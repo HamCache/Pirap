@@ -24,7 +24,10 @@ struct Inner {
     state: WorkspaceState,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     fail_next: Option<StoreError>,
+    before_next_write: Option<Interruption>,
 }
+
+type Interruption = Box<dyn FnOnce() + Send>;
 
 impl MemoryDocuments {
     pub fn with(documents: impl IntoIterator<Item = (DocPath, Document)>) -> Self {
@@ -50,6 +53,17 @@ impl MemoryDocuments {
 
     pub fn fail_next(&self, error: StoreError) {
         lock(&self.inner).fail_next = Some(error);
+    }
+
+    pub fn before_next_write(&self, interruption: impl FnOnce() + Send + 'static) {
+        lock(&self.inner).before_next_write = Some(Box::new(interruption));
+    }
+
+    fn interrupt(&self) {
+        let interruption = lock(&self.inner).before_next_write.take();
+        if let Some(interruption) = interruption {
+            interruption();
+        }
     }
 }
 
@@ -123,6 +137,7 @@ impl DocumentStore for MemoryDocuments {
     }
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
+        self.interrupt();
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
         inner.check_base(&request.path, request.base.as_ref())?;
@@ -191,6 +206,7 @@ impl DocumentStore for MemoryDocuments {
     }
 
     fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError> {
+        self.interrupt();
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
         inner.drafts.insert(

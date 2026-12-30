@@ -6,7 +6,8 @@ use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSe
 use pirap_application::testing::MemoryApp;
 use pirap_domain::history::ClientName;
 use pirap_domain::{
-    Actor, DocPath, Document, Event, HeaderEntry, HeaderSet, SecretValue, Workspace,
+    Actor, AuthData, DocPath, Document, Event, Group, HeaderEntry, HeaderSet, SecretValue,
+    Variable, VariableValue, Workspace,
 };
 
 use crate::lab::{Lab, dev, environment, name, pairs, set, shown, slot, staging};
@@ -478,4 +479,82 @@ fn a_finding_gives_the_text_to_show_but_never_prints_it() {
     };
     assert_eq!(findings[0].text(), SecretValue::new("typed-key"));
     assert!(!format!("{findings:?}").contains("typed-key"));
+}
+
+fn orders() -> DocPath {
+    "collections/orders/collection.yaml".parse().unwrap()
+}
+
+fn collection_with(variables: Vec<Variable>, token: &str) -> Document {
+    let fields = [("token".to_owned(), token.into())];
+    let auth = (!token.is_empty()).then(|| AuthData(fields.into()));
+    Document::Collection(Group {
+        variables,
+        auth,
+        ..Group::default()
+    })
+}
+
+fn save_with(session: &WorkspaceSession, path: &DocPath, answer: Answer) -> SaveOutcome {
+    let save = |answers: &Answers| session.save(path, answers, &Actor::User).unwrap();
+    match save(&Answers::default()) {
+        SaveOutcome::NeedsAnswer(findings) => save(&Answers::the_same_for(&findings, answer)),
+        done => done,
+    }
+}
+
+fn type_token(session: &WorkspaceSession, token: &str) {
+    let fields = [("token".to_owned(), token.into())];
+    session
+        .edit_document(&orders(), |document| {
+            let Document::Collection(group) = document else {
+                panic!("a collection");
+            };
+            group.auth = Some(AuthData(fields.into()));
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_secret_stays_while_another_variable_of_its_name_uses_it() {
+    for secret_first in [true, false] {
+        let mut document = environment(&[("token_x", ""), ("token_x", ""), ("b", "1")]);
+        let variables = document.variables_mut().unwrap();
+        let (secret, plain) = if secret_first { (0, 1) } else { (1, 0) };
+        variables[secret].value = VariableValue::Secret;
+        variables[plain].enabled = false;
+        let lab = Lab::new([(dev(), document)]);
+        lab.put_secret(&dev(), "token_x", "real-secret");
+        let session = lab.open();
+        session.edit_variable(&dev(), set("b", "2")).unwrap();
+        assert!(is_saved(&save(&session)));
+        let (_, secrets) = lab.on_disk(&dev()).unwrap();
+        assert_eq!(secrets[&slot("token_x")].expose(), "real-secret");
+    }
+}
+
+#[test]
+fn a_renamed_secret_without_a_value_does_not_take_the_value_of_a_removed_one() {
+    let mut document = environment(&[("a", ""), ("b", "")]);
+    for variable in document.variables_mut().unwrap() {
+        variable.value = VariableValue::Secret;
+    }
+    let lab = Lab::new([(dev(), document)]);
+    lab.put_secret(&dev(), "b", "value-of-b");
+    let session = lab.open();
+    let rename = VariableEdit::Rename {
+        from: name("a"),
+        to: name("b"),
+    };
+    for edit in [VariableEdit::Remove(name("b")), rename] {
+        session.edit_variable(&dev(), edit).unwrap();
+    }
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+    session.flush().unwrap();
+    drop(session);
+    let session = lab.open();
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+    assert!(is_saved(&save(&session)));
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+    assert!(lab.on_disk(&dev()).unwrap().1.is_empty());
 }

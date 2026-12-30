@@ -113,10 +113,7 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn secret(self, name: &VarName) -> Option<&'a SecretValue> {
-        let slot = SecretSlot::variable(name);
-        self.edited
-            .get(&slot)
-            .or_else(|| self.stored_secrets().get(&slot))
+        value_of_secret(name, self.edited, self.stored_secrets())
     }
 
     pub fn secrets_in_use(self) -> SecretMap {
@@ -276,26 +273,24 @@ impl<'a> Sheet<'a> {
 
     pub fn secret_changes(self, cleared: &Document, found: SecretMap) -> SecretChanges {
         let mut set = found;
-        let mut remove = BTreeSet::new();
-        for variable in cleared.variables() {
+        let mut in_use = BTreeSet::new();
+        for variable in cleared.variables().iter().filter(|v| v.is_secret()) {
             let slot = SecretSlot::variable(&variable.name);
-            match variable.value {
-                VariableValue::Secret => {
-                    if let Some(value) = self.edited.get(&slot) {
-                        set.entry(slot).or_insert_with(|| value.clone());
-                    }
-                }
-                VariableValue::Plain(_) => {
-                    remove.insert(slot);
-                }
+            if let Some(value) = self.edited.get(&slot) {
+                set.entry(slot.clone()).or_insert_with(|| value.clone());
+            }
+            if self.secret(&variable.name).is_some() {
+                in_use.insert(slot);
             }
         }
-        for variable in self.stored_variables() {
-            if !cleared.variables().iter().any(|v| v.name == variable.name) {
-                remove.insert(SecretSlot::variable(&variable.name));
-            }
-        }
-        remove.retain(|slot| self.stored_secrets().contains_key(slot) && !set.contains_key(slot));
+        let declared = cleared.variables().iter().chain(self.stored_variables());
+        let mut remove: BTreeSet<SecretSlot> = declared
+            .map(|variable| SecretSlot::variable(&variable.name))
+            .collect();
+        remove.retain(|slot| {
+            let is_stored = self.stored_secrets().contains_key(slot);
+            is_stored && !in_use.contains(slot) && !set.contains_key(slot)
+        });
         SecretChanges { set, remove }
     }
 
@@ -315,6 +310,36 @@ impl<'a> Sheet<'a> {
                 .collect(),
         }
     }
+}
+
+fn without_a_value(name: &VarName) -> SecretSlot {
+    SecretSlot::parse(&format!("without_a_value/{name}")).expect("a variable name fits in a slot")
+}
+
+fn value_of_secret<'a>(
+    name: &VarName,
+    edited: &'a SecretMap,
+    stored: &'a SecretMap,
+) -> Option<&'a SecretValue> {
+    let slot = SecretSlot::variable(name);
+    let in_the_file = || {
+        let has_one = !edited.contains_key(&without_a_value(name));
+        has_one.then(|| stored.get(&slot)).flatten()
+    };
+    edited.get(&slot).or_else(in_the_file)
+}
+
+fn forget_unused(edited: &mut SecretMap, variables: &[Variable]) {
+    let secret_names = variables.iter().filter(|v| v.is_secret()).map(|v| &v.name);
+    let in_use: BTreeSet<SecretSlot> = secret_names
+        .flat_map(|name| {
+            let slot = SecretSlot::variable(name);
+            let is_typed = edited.contains_key(&slot);
+            [Some(slot), (!is_typed).then(|| without_a_value(name))]
+        })
+        .flatten()
+        .collect();
+    edited.retain(|slot, _| in_use.contains(slot));
 }
 
 fn without_values(document: &Document) -> Document {
@@ -388,11 +413,9 @@ pub fn edit(
     stored: Option<&LoadedDocument>,
     change: VariableEdit,
 ) -> Result<(), EditError> {
-    let secret_of = |edited: &SecretMap, name: &VarName| {
-        let slot = SecretSlot::variable(name);
-        let in_the_file = || stored.and_then(|stored| stored.secrets.get(&slot));
-        edited.get(&slot).or_else(in_the_file).cloned()
-    };
+    let in_the_file = stored.map_or(&NOTHING_EDITED, |stored| &stored.secrets);
+    let secret_of =
+        |edited: &SecretMap, name: &VarName| value_of_secret(name, edited, in_the_file).cloned();
     let variables = document.variables_mut().ok_or(EditError::NoVariables)?;
     let index_of = |variables: &[Variable], name: &VarName| {
         effective_index(variables, name).ok_or_else(|| EditError::NoSuchVariable(name.clone()))
@@ -415,11 +438,13 @@ pub fn edit(
                 return Ok(());
             }
             check_is_free(variables, &to)?;
-            if variables[index].is_secret()
-                && let Some(value) = secret_of(edited, &from)
-            {
-                edited.remove(&SecretSlot::variable(&from));
-                edited.insert(SecretSlot::variable(&to), value);
+            if variables[index].is_secret() {
+                let slot = SecretSlot::variable(&to);
+                if let Some(value) = secret_of(edited, &from) {
+                    edited.insert(slot, value);
+                } else if in_the_file.contains_key(&slot) {
+                    edited.insert(without_a_value(&to), SecretValue::new(""));
+                }
             }
             variables[index].name = to;
         }
@@ -453,7 +478,6 @@ pub fn edit(
                 let value = secret_of(edited, &name);
                 let text = value.map_or_else(String::new, |value| value.expose().to_owned());
                 variables[index].value = VariableValue::Plain(text);
-                edited.remove(&SecretSlot::variable(&name));
             }
         }
         VariableEdit::KeepScriptValue(name) => {
@@ -480,11 +504,9 @@ pub fn edit(
         VariableEdit::Remove(name) => {
             let index = index_of(variables, &name)?;
             variables.remove(index);
-            if !variables.iter().any(|variable| variable.name == name) {
-                edited.remove(&SecretSlot::variable(&name));
-            }
         }
     }
+    forget_unused(edited, variables);
     Ok(())
 }
 
@@ -510,7 +532,6 @@ pub fn merge(
             edited.insert(slot, row.value.clone());
             VariableValue::Secret
         } else {
-            edited.remove(&slot);
             VariableValue::Plain(row.value.expose().to_owned())
         };
         match effective_index(variables, &row.name) {
@@ -527,6 +548,7 @@ pub fn merge(
             }),
         }
     }
+    forget_unused(edited, variables);
     Ok(())
 }
 

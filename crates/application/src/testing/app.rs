@@ -11,6 +11,7 @@ use crate::ports::{AppStore, AppStoreError, SettingsProblem};
 pub struct MemoryApp {
     settings: Mutex<Settings>,
     is_broken: Mutex<bool>,
+    refuses_writes: Mutex<bool>,
     not_secret: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     sources: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
 }
@@ -21,6 +22,10 @@ impl MemoryApp {
             settings: Mutex::new(settings),
             ..Self::default()
         }
+    }
+
+    pub fn refuse_writes(&self, refuses: bool) {
+        *lock(&self.refuses_writes) = refuses;
     }
 
     pub fn break_the_settings(&self) {
@@ -40,6 +45,9 @@ impl AppStore for MemoryApp {
     }
 
     fn save_settings(&self, settings: &Settings) -> Result<(), AppStoreError> {
+        if *lock(&self.refuses_writes) {
+            return Err(AppStoreError::Permission(PathBuf::from("settings.yaml")));
+        }
         *lock(&self.settings) = settings.clone();
         *lock(&self.is_broken) = false;
         Ok(())
