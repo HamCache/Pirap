@@ -465,6 +465,20 @@ fn a_worktree_follows_its_own_head_and_sees_refs_of_the_others() {
 }
 
 #[test]
+fn the_first_worktree_of_a_repository_is_noticed_without_a_branch() {
+    let (sandbox, repo) = repository_with_two_branches();
+    let linked = sandbox.path().join("linked");
+    let watch = Watch::start(&repo);
+    let place = linked.to_str().unwrap();
+    assert_eq!(watch.until_last_change(), []);
+    sandbox.git(&repo, &["worktree", "add", "--quiet", "--detach", place]);
+    assert_eq!(watch.next(), WatchEvent::RefsChanged);
+    assert_eq!(watch.until_last_change(), []);
+    sandbox.commit(&linked, "in the new worktree");
+    assert_eq!(watch.next(), WatchEvent::RefsChanged);
+}
+
+#[test]
 fn a_workspace_inside_a_larger_repository_follows_its_branch() {
     let (sandbox, repo) = Sandbox::with_repository();
     let service = repo.join("services/shop");

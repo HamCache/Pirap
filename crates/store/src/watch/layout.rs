@@ -105,7 +105,9 @@ fn meaning_in_git(inside: &Path) -> Option<Signal> {
     match first {
         _ if is_lock => Some(Signal::GitIsWriting),
         "HEAD" | "packed-refs" | "refs" | "shallow" => Some(Signal::Changed),
-        "worktrees" if inside.ends_with("HEAD") => Some(Signal::Changed),
+        "worktrees" if inside == Path::new("worktrees") || inside.ends_with("HEAD") => {
+            Some(Signal::Changed)
+        }
         "index" | "sequencer" | "rebase-merge" | "rebase-apply" => Some(Signal::GitIsWriting),
         _ => None,
     }
@@ -118,4 +120,21 @@ fn is_fresh(lock: &Path, now: SystemTime) -> bool {
             now.duration_since(written)
                 .is_ok_and(|age| age < LONGEST_GIT_COMMAND)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worktrees_that_come_and_go_change_the_graph() {
+        for (path, meaning) in [
+            ("worktrees", Some(Signal::Changed)),
+            ("worktrees/linked/HEAD", Some(Signal::Changed)),
+            ("worktrees/linked/index", None),
+            ("worktrees/linked/HEAD.lock", Some(Signal::GitIsWriting)),
+        ] {
+            assert_eq!(meaning_in_git(Path::new(path)), meaning, "{path}");
+        }
+    }
 }
