@@ -6,11 +6,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 work="$(mktemp -d "${TMPDIR:-/tmp}/pirap-perf.XXXXXX")"
 trap 'rm -rf "${work:?}"' EXIT
 
+built="${CARGO_TARGET_DIR:-target}/release"
 mkdir -p target/perf
 
 measure_the_session() {
   cargo build --release --locked --quiet -p pirap-e2e --example perf || return 1
-  local perf="target/release/examples/perf"
+  local perf="$built/examples/perf"
   "$perf" make "$work" && "$perf" measure "$work"
 }
 
@@ -20,7 +21,7 @@ measure_the_window() {
     return 1
   fi
   cargo build --release --locked --quiet -p pirap --features perf || return 1
-  PIRAP_DATA_DIR="$work/app" target/release/pirap --perf "$work/workspace"
+  PIRAP_DATA_DIR="$work/app" "$built/pirap" --perf "$work/workspace"
 }
 
 measure_the_session >target/perf/session.json || echo "perf: the session was not measured" >&2

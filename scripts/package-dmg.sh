@@ -26,8 +26,9 @@ check_binary() {
   done
 }
 
-arm="target/aarch64-apple-darwin/release/pirap"
-intel="target/x86_64-apple-darwin/release/pirap"
+built="${CARGO_TARGET_DIR:-target}"
+arm="$built/aarch64-apple-darwin/release/pirap"
+intel="$built/x86_64-apple-darwin/release/pirap"
 for binary in "$arm" "$intel"; do
   [[ -f "$binary" ]] || fail "${binary} is missing, so build it with: ${build}"
 done
