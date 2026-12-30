@@ -372,7 +372,7 @@ export default defineConfig({
     outline: { level: [2, 3] },
     footer: {
       message: `${inDevelopment ? "In development, not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} MIT or Apache-2.0 license. Sister project: <a href="${autodocUrl}">axum-autodoc</a>.`,
-      copyright: "Pirap (พิราบ) is Thai for pigeon, the bird that carries messages.",
+      copyright: "Copyright © 2026 Jirapat Sukhonthapong. Pirap (พิราบ) is Thai for pigeon, the bird that carries messages.",
     },
   },
 });

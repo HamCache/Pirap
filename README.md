@@ -45,4 +45,6 @@ The terminal prints the address to open.
 
 ## Licence
 
+Copyright (c) 2026 Jirapat Sukhonthapong
+
 Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option.

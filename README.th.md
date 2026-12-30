@@ -45,4 +45,6 @@ terminal จะแสดงที่อยู่ให้เปิดในเ�
 
 ## สัญญาอนุญาต
 
+Copyright (c) 2026 Jirapat Sukhonthapong
+
 ใช้ได้ภายใต้ [Apache License, Version 2.0](LICENSE-APACHE) หรือ [MIT license](LICENSE-MIT) โดยเลือกอย่างใดอย่างหนึ่ง

@@ -4,7 +4,7 @@ description: Open before you add a crate, create Cargo.toml, change the licence,
 type: decision
 ---
 
-**Rule:** Pirap is licensed `MIT OR Apache-2.0`, the same pair as its sister project axum-autodoc. The texts are `LICENSE-MIT` and `LICENSE-APACHE`.
+**Rule:** Pirap is licensed `MIT OR Apache-2.0`, the same pair as its sister project axum-autodoc. The texts are `LICENSE-MIT` and `LICENSE-APACHE`. The copyright holder is Jirapat Sukhonthapong, named in `LICENSE-MIT`, both READMEs, `packaging/Info.plist` and the docs footer (owner, 2026-12-30).
 
 **Means:** The user of Pirap picks either licence. It covers the source, the docs and the app. Every crate in the workspace says `license = "MIT OR Apache-2.0"`, and `scripts/release-check.sh` refuses a release when one does not. The DMG carries both texts.
 
