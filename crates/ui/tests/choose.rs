@@ -2,11 +2,12 @@ mod common;
 
 use std::path::PathBuf;
 
+use common::shop::Shop;
 use common::{Fakes, Opened, open, root};
 use gpui_kit::TestAppContext;
-use pirap_application::ports::AppStore as _;
+use pirap_application::ports::{AppStore as _, WatchEvent};
 use pirap_domain::{Settings, Timestamp};
-use pirap_ui::model::Command;
+use pirap_ui::model::{Command, Menu};
 
 fn send(app: &mut Opened<'_>, command: Command) {
     let outbox = app.shell.read_with(app.cx, |shell, _| shell.outbox.clone());
@@ -109,4 +110,19 @@ fn an_idle_window_does_not_draw(cx: &mut TestAppContext) {
         .advance_clock(std::time::Duration::from_secs(60));
     app.cx.run_until_parked();
     assert_eq!(drawn.get(), 0);
+}
+
+#[gpui_kit::test]
+fn opening_another_workspace_closes_the_first(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let other = shop.fakes.add_workspace("/work/blog");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    let changed = WatchEvent::DocumentsChanged(Vec::new());
+    assert_eq!(shop.workspace.watcher.send(&changed), 1);
+    app.send(Command::OpenWorkspace(other));
+    assert_eq!(app.label("workspace"), "Workspace: blog");
+    assert!(app.says("No environments yet"));
+    assert_eq!(shop.workspace.watcher.send(&changed), 0);
+    assert!(shop.has_draft("main", &common::shop::dev()));
 }

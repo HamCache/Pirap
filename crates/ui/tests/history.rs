@@ -1,9 +1,11 @@
 mod common;
 
+use common::shop::Shop;
 use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
+use pirap_application::session::HistoryWaiting;
 use pirap_domain::history::ActorFilter;
-use pirap_domain::{BranchKey, EntryId, HistoryMenu, Settings};
+use pirap_domain::{BranchKey, EntryId, HistoryMenu, Settings, Timestamp};
 use pirap_ui::dev::states::{branch_name, history};
 use pirap_ui::model::{Command, HistoryModel, HistoryTrouble, Menu, Period};
 
@@ -204,4 +206,78 @@ fn the_other_tabs_say_they_come_later(cx: &mut TestAppContext) {
         "{:?}",
         app.texts()
     );
+}
+
+fn entries(app: &mut Opened<'_>) -> usize {
+    (0_usize..100)
+        .take_while(|index| app.has(("entry", *index)))
+        .count()
+}
+
+#[gpui_kit::test]
+fn what_the_user_does_is_in_history_at_once(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.pick("environment", 0);
+    app.click(("menu", Menu::History as usize));
+    assert_eq!(entries(&mut app), 1);
+    app.pick("environment", 1);
+    assert_eq!(entries(&mut app), 2, "an open page follows new entries");
+    app.pick("history-who", 2);
+    assert_eq!(entries(&mut app), 0);
+    app.pick("history-who", 1);
+    assert_eq!(entries(&mut app), 2);
+}
+
+#[gpui_kit::test]
+fn a_full_disk_is_shown_until_the_entries_are_written(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::History, cx);
+    shop.workspace.history.set_disk_full(true);
+    app.pick("environment", 0);
+    assert!(app.says("Can't write history"));
+    assert!(app.has("shrink-history"));
+    app.click("history-again");
+    assert!(app.has("shrink-history"));
+    shop.workspace.history.set_disk_full(false);
+    app.click("history-again");
+    assert!(!app.has("shrink-history"));
+    assert_eq!(entries(&mut app), 1);
+}
+
+#[gpui_kit::test]
+fn dropped_entries_are_counted(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("hist-error");
+    let mut model = history();
+    let waiting = |dropped| {
+        HistoryTrouble::DiskFull(HistoryWaiting {
+            entries: 12,
+            since: Timestamp::from_millis(common::NOW),
+            dropped,
+        })
+    };
+    let says_dropped = |app: &mut Opened<'_>| app.texts().iter().any(|text| text.contains("345"));
+    model.trouble = Some(waiting(0));
+    set(&mut app, model.clone());
+    assert!(!says_dropped(&mut app));
+    model.trouble = Some(waiting(345));
+    set(&mut app, model);
+    assert!(says_dropped(&mut app));
+}
+
+#[gpui_kit::test]
+fn an_entry_that_was_cut_says_how_big_it_was(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("hist-list");
+    let said = "This entry was 3 MB. Pirap keeps the first 1 MB.";
+    app.click(("entry", 0_usize));
+    assert!(!app.says(said));
+    let mut model = history();
+    let mut entry = model.entries[0].as_ref().clone();
+    entry.cut_from = Some(3_000_000);
+    model.entries[0] = entry.into();
+    set(&mut app, model);
+    app.click(("entry", 0_usize));
+    assert!(app.says(said));
 }

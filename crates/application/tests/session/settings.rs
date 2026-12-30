@@ -6,7 +6,7 @@ use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, HistoryLimits, Settings, SidebarWidth, Theme, WorkspaceRoot,
+    Actor, ContentHash, HistoryLimits, Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};
@@ -66,6 +66,14 @@ fn a_change_is_seen_at_once_and_written_once() {
     assert_eq!(book.current().theme, Theme::Dark);
     book.change(SettingChange::Theme(Theme::Light));
     book.change(SettingChange::SidebarWidth(SidebarWidth::clamped(300)));
+    let place = WindowPlace {
+        x: 10,
+        y: 20,
+        width: 1200,
+        height: 700,
+    };
+    book.change(SettingChange::WindowPlace(place));
+    assert_eq!(book.current().window, Some(place));
     assert_eq!(book.current().theme, Theme::Light);
     assert!(store.saved.lock().unwrap().is_empty());
     book.write().unwrap();

@@ -2,6 +2,7 @@ mod common;
 
 use std::path::PathBuf;
 
+use common::shop::{Shop, dev as dev_file, env_file, pairs, staging, values};
 use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
 use pirap_application::session::NewName;
@@ -490,4 +491,252 @@ fn a_long_list_draws_only_what_is_seen(cx: &mut TestAppContext) {
         .count();
     assert!((5..40).contains(&drawn), "{drawn}");
     assert!(app.has("add-variable"));
+}
+
+#[gpui_kit::test]
+fn an_edit_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    app.click("add-variable");
+    app.write("region");
+    app.press("tab");
+    app.write("asia");
+    app.press("enter");
+    app.click(("variable-name", 1_usize));
+    app.replace("RUST_LOG");
+    app.press("enter");
+    assert!(app.says("Draft, 4 edits"));
+    assert!(shop.has_draft("main", &dev_file()));
+    assert_eq!(shop.on_disk(&dev_file())[0].1, "http://localhost:3000");
+    app.click("save");
+    assert!(!app.says("Draft, 4 edits"));
+    assert_eq!(
+        shop.on_disk(&dev_file()),
+        pairs(&[
+            ("base_url", "http://localhost:4000"),
+            ("RUST_LOG", "info"),
+            ("api_token", "secret"),
+            ("region", "asia"),
+        ])
+    );
+    assert!(!shop.has_draft("main", &dev_file()));
+}
+
+#[gpui_kit::test]
+fn a_secret_is_read_from_its_file_only_when_asked(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    assert!(!app.says("demo-token-not-real"));
+    app.click(("reveal", 2_usize));
+    assert!(app.says("demo-token-not-real"));
+    app.click(("reveal", 2_usize));
+    assert!(!app.says("demo-token-not-real"));
+    app.click(("copy", 2_usize));
+    let copied = app.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("demo-token-not-real"));
+    let history = format!("{:?}", shop.workspace.history.written());
+    assert!(history.contains("SecretViewed"));
+    assert!(!history.contains("demo-token"));
+}
+
+#[gpui_kit::test]
+fn a_secret_that_is_not_on_this_mac_says_so(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut document = values(&[]);
+    if let pirap_domain::Document::Environment(environment) = &mut document {
+        let missing = pirap_domain::Variable::secret(variable("payment_key"));
+        environment.variables.push(missing);
+    }
+    let mut app = shop.open(Menu::Environment, cx);
+    shop.edit_outside(&staging(), document);
+    app.click(("environment", 1_usize));
+    assert!(app.says("payment_key"));
+    assert!(app.says("No value on this Mac"));
+    assert!(!app.has(("reveal", 0_usize)));
+    assert!(!app.has(("copy", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn a_likely_secret_is_kept_out_of_the_yaml(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    let key = "sk_live_51demoNOTREAL00000000";
+    app.click("add-variable");
+    app.write("stripe_key");
+    app.press("tab");
+    app.write(key);
+    app.press("enter");
+    app.click("save");
+    assert!(app.has("label-and-save"));
+    assert_eq!(shop.on_disk(&dev_file()).len(), 3);
+    app.click("label-and-save");
+    assert!(!app.has("modal-panel"));
+    assert!(app.says("Saved. stripe_key is now labelled secret."));
+    assert!(
+        shop.on_disk(&dev_file())
+            .contains(&("stripe_key".into(), "secret".into()))
+    );
+    assert_eq!(
+        shop.secret_on_disk(&dev_file(), "stripe_key"),
+        Some(SecretValue::new(key))
+    );
+}
+
+#[gpui_kit::test]
+fn an_import_is_read_chosen_and_brought_in(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let file = "PORT=3000\nJWT_SECRET=demo-jwt-not-real\nLOG=debug\nSKIP=$(date)";
+    shop.fakes.files.put(env_file(), file);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import");
+    assert!(app.says("Import 4 variables"));
+    assert!(app.says("1 line needs a look"));
+    app.click(("choose-imported", 3_usize));
+    app.click("import-chosen");
+    assert!(!app.has("import-chosen"));
+    assert!(!app.says("demo-jwt-not-real"));
+    assert_eq!(shop.on_disk(&dev_file())[1].1, "info");
+    app.click("save");
+    assert_eq!(
+        shop.on_disk(&dev_file()),
+        pairs(&[
+            ("base_url", "http://localhost:3000"),
+            ("LOG", "debug"),
+            ("api_token", "secret"),
+            ("PORT", "3000"),
+            ("JWT_SECRET", "secret"),
+        ])
+    );
+    shop.change_env_file("PORT=4000\nJWT_SECRET=demo-jwt-not-real\nLOG=debug");
+    app.settle();
+    assert!(app.has("review"));
+    app.click("review");
+    assert!(app.says("Import 1 variable"));
+    app.click("leave-import");
+    app.click("later");
+    assert!(!app.has("review"));
+}
+
+#[gpui_kit::test]
+fn a_compose_file_is_read_one_service_at_a_time(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let file = "[api]\nPORT=3000\n[worker]\nQUEUE=jobs\nTRIES=3";
+    shop.fakes.files.put(env_file(), file);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import");
+    assert_eq!(app.label("import-service"), "Service: api");
+    assert!(app.says("Import 1 variable"));
+    app.pick("import-service", 1);
+    assert_eq!(app.label("import-service"), "Service: worker");
+    assert!(app.says("QUEUE"));
+    assert!(!app.says("PORT"));
+    assert!(app.says("Import 2 variables"));
+}
+
+#[gpui_kit::test]
+fn a_mended_file_is_read_again_when_the_window_is_active(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.fakes.files.put(env_file(), "PORT=3000\noops");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import");
+    assert!(app.says("Can't read line 2 of .env"));
+    app.cx.deactivate_window();
+    shop.fakes.files.put(env_file(), "PORT=3000");
+    app.cx.update(|window, _| window.activate_window());
+    app.settle();
+    assert!(app.says("Import 1 variable"));
+}
+
+#[gpui_kit::test]
+fn a_first_import_makes_an_environment(cx: &mut TestAppContext) {
+    let shop = Shop::with([]).finds(ImportKind::Dotenv, env_file());
+    shop.fakes.files.put(env_file(), "PORT=3000");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import-found");
+    app.click("import-chosen");
+    app.click("save");
+    assert_eq!(shop.on_disk(&dev_file()), pairs(&[("PORT", "3000")]));
+    assert!(app.has(("environment", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn an_export_writes_one_file_and_says_what_it_holds(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("export");
+    assert!(app.says("This file will hold no credentials"));
+    let failure = pirap_application::ports::ExternalFileError::DiskFull;
+    shop.fakes.files.fail_next(failure);
+    app.click("choose-destination");
+    app.cx
+        .simulate_new_path_selection(|_| Some("/out/dev.env".into()));
+    app.settle();
+    assert!(app.has("modal-panel"));
+    assert!(app.says("Can't write dev.env"));
+    app.click("choose-destination");
+    app.cx
+        .simulate_new_path_selection(|_| Some("/out/dev.env".into()));
+    app.settle();
+    assert!(!app.has("modal-panel"));
+    let written = shop.fakes.files.text(&PathBuf::from("/out/dev.env"));
+    let written = written.expect("the file is written");
+    assert!(written.contains("http://localhost:3000"));
+    assert!(!written.contains("demo-token"));
+    assert!(app.has("show-export"));
+}
+
+#[gpui_kit::test]
+fn a_value_from_a_script_is_saved_at_once(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.put_local(&dev_file(), "order_id", "1042");
+    let mut app = shop.open(Menu::Environment, cx);
+    let row = 3_usize;
+    assert!(app.says("order_id"));
+    app.click(("save-local", row));
+    assert!(
+        shop.on_disk(&dev_file())
+            .contains(&("order_id".into(), "1042".into()))
+    );
+    assert!(!app.has(("save-local", row)));
+}
+
+#[gpui_kit::test]
+fn a_new_environment_is_shown_and_can_be_made_active(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("new-environment");
+    app.write("QA");
+    app.press("enter");
+    assert_eq!(shop.on_disk(&environment("QA")), []);
+    app.click("use-environment");
+    assert_eq!(app.label("environment"), "Active environment: QA");
+    app.pick("environment", 0);
+    assert_ne!(app.label("environment"), "Active environment: QA");
+}
+
+#[gpui_kit::test]
+fn a_draft_is_there_after_the_app_is_opened_again(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    let desk = app.desk.clone();
+    desk.update(app.cx, |desk, _| desk.finish());
+    app.close();
+    let mut again = shop.open_as_saved(Menu::Environment, cx);
+    assert!(again.says("http://localhost:4000"));
+    assert!(again.says("Draft, 1 edit"));
+}
+
+#[gpui_kit::test]
+fn an_environment_that_cannot_be_read_is_left_alone(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = open(&shop.fakes, Settings::default(), cx);
+    app.show("env-broken");
+    assert!(app.says("Can't read line 4 of dev.yaml"));
+    let sent = app.sent();
+    for button in ["export", "import", "save"] {
+        app.click(button);
+    }
+    assert_eq!(sent.take(), []);
 }

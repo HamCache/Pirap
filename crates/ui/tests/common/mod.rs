@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod shop;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -73,6 +75,10 @@ impl Fakes {
         self.app
             .save_settings(settings)
             .expect("the memory store always saves");
+    }
+
+    pub fn is_broken(&self) -> bool {
+        self.app.load_settings().is_err()
     }
 
     pub fn saved(&self) -> Settings {
@@ -154,6 +160,20 @@ impl Opened<'_> {
     pub fn click(&mut self, id: impl Into<ElementId>) {
         self.cx.update(|window, cx| window.click(id, cx));
         self.settle();
+    }
+
+    pub fn send(&mut self, command: Command) {
+        let outbox = self
+            .shell
+            .read_with(self.cx, |shell, _| shell.outbox.clone());
+        self.cx.update(|_, cx| outbox.send(command, cx));
+        self.settle();
+    }
+
+    pub fn write_value(&mut self, row: usize, value: &str) {
+        self.click(("variable-value", row));
+        self.replace(value);
+        self.press("enter");
     }
 
     pub fn press(&mut self, key: &str) {

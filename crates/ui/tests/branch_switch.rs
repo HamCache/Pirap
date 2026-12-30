@@ -1,10 +1,11 @@
 mod common;
 
+use common::shop::{Shop, dev, dev_document, values};
 use common::{Fakes, Opened, open};
 use gpui_kit::ClipboardItem;
-use pirap_domain::{BranchKey, Settings};
+use pirap_domain::{BranchInfo, BranchKey, CommitInfo, Settings, Timestamp};
 use pirap_ui::dev::states::{branch_name, commit, git};
-use pirap_ui::model::{BranchModel, BranchRow, Command, GitView};
+use pirap_ui::model::{BranchModel, BranchRow, Command, GitView, Menu};
 
 fn set(app: &mut Opened<'_>, model: BranchModel) {
     let branches = app
@@ -12,6 +13,10 @@ fn set(app: &mut Opened<'_>, model: BranchModel) {
         .read_with(app.cx, |shell, _| shell.branches.clone());
     branches.update(app.cx, |branches, cx| branches.set(model, cx));
     app.settle();
+}
+
+fn has_draft(app: &mut Opened<'_>) -> bool {
+    app.texts().iter().any(|text| text.starts_with("Draft, "))
 }
 
 fn clipboard(app: &mut Opened<'_>) -> Option<String> {
@@ -120,4 +125,113 @@ fn typing_filters_the_branches(cx: &mut gpui_kit::TestAppContext) {
     assert!(!app.has(("branch", 1_usize)));
     app.replace("zzz");
     assert!(app.says("No branch with this name"));
+}
+
+#[gpui_kit::test]
+fn a_switch_keeps_the_draft_of_each_branch(cx: &mut gpui_kit::TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    assert!(app.says("Draft, 1 edit"));
+
+    let on_feature = values(&[("base_url", "https://feature.test")]);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(dev(), on_feature);
+    shop.switch_git_to("feature");
+    app.settle();
+    assert_eq!(app.label("branch"), "Branch: feature");
+    assert!(app.says("https://feature.test"));
+    assert!(!app.says("Draft, 1 edit"));
+    assert!(app.says("Now on feature. 1 draft of the last branch is kept there."));
+
+    documents.edit_outside(dev(), dev_document());
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.label("branch"), "Branch: main");
+    assert!(app.says("http://localhost:4000"));
+    assert!(app.says("Draft, 1 edit"));
+    assert!(app.says("Now on main. 1 draft is back."));
+    assert!(shop.has_draft("main", &dev()));
+    assert!(!shop.has_draft("feature", &dev()));
+}
+
+#[gpui_kit::test]
+fn a_file_changed_outside_reloads_at_once_without_a_draft(cx: &mut gpui_kit::TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    shop.edit_outside(&dev(), values(&[("base_url", "http://localhost:9000")]));
+    app.settle();
+    assert!(app.says("http://localhost:9000"));
+    assert!(!app.has("keep-draft"));
+}
+
+#[gpui_kit::test]
+fn a_draft_stays_when_its_file_changes_outside(cx: &mut gpui_kit::TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    shop.edit_outside(&dev(), values(&[("base_url", "http://localhost:9000")]));
+    app.settle();
+    assert!(app.says("http://localhost:4000"));
+    assert!(app.has("keep-draft"));
+
+    app.click("keep-draft");
+    assert!(!app.has("keep-draft"));
+    assert!(has_draft(&mut app));
+    app.click("save");
+    assert_eq!(shop.on_disk(&dev())[0].1, "http://localhost:4000");
+
+    app.write_value(0, "http://localhost:5000");
+    shop.edit_outside(&dev(), values(&[("base_url", "http://localhost:9000")]));
+    app.settle();
+    app.click("take-file");
+    assert!(app.says("http://localhost:9000"));
+    assert!(!has_draft(&mut app));
+    assert!(!shop.has_draft("main", &dev()));
+}
+
+#[gpui_kit::test]
+fn a_draft_stays_when_its_file_is_deleted_outside(cx: &mut gpui_kit::TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    shop.delete_outside(&dev());
+    app.settle();
+    assert!(app.says("http://localhost:4000"));
+    assert!(app.says("Discard my draft"));
+    app.click("take-file");
+    assert!(!app.says("http://localhost:4000"));
+    assert!(app.says("https://staging.test"));
+}
+
+#[gpui_kit::test]
+fn the_panel_reads_the_repository_page_by_page(cx: &mut gpui_kit::TestAppContext) {
+    let shop = Shop::usual();
+    let id = |number: usize| commit(&format!("{number:07x}"));
+    let commits: Vec<CommitInfo> = (1..=450)
+        .map(|number| CommitInfo {
+            id: id(number),
+            parents: (number < 450).then(|| id(number + 1)).into_iter().collect(),
+            author: "Mali".to_owned(),
+            committed_at: Timestamp::from_millis(common::NOW),
+            summary: format!("commit {number}"),
+            refs: Vec::new(),
+        })
+        .collect();
+    let main = BranchInfo {
+        name: branch_name("main"),
+        tip: id(1),
+    };
+    shop.workspace.git.set_history(vec![main], commits);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("branch");
+    assert!(app.says("commit 1"));
+    assert!(app.says("200+ commits, current"));
+    let mut pages = 0;
+    while !app.says("450 commits, current") {
+        app.send(Command::LoadMoreCommits);
+        pages += 1;
+        assert!(pages < 5, "the last page never came");
+    }
+    assert_eq!(pages, 2);
 }

@@ -468,3 +468,14 @@ fn a_repository_that_cannot_be_read_removes_no_secret() {
     let (_, secrets) = lab.on_disk(&dev()).unwrap();
     assert!(secrets.contains_key(&slot("api_key")));
 }
+
+#[test]
+fn a_finding_gives_the_text_to_show_but_never_prints_it() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    let SaveOutcome::NeedsAnswer(findings) = save(&session) else {
+        panic!("the guard asks first");
+    };
+    assert_eq!(findings[0].text(), SecretValue::new("typed-key"));
+    assert!(!format!("{findings:?}").contains("typed-key"));
+}

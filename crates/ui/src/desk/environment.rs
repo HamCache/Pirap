@@ -210,6 +210,10 @@ impl EnvironmentDesk {
         }
     }
 
+    pub fn forget_what_was_done(&mut self) {
+        self.notice = None;
+    }
+
     fn look_at(&mut self, document: Option<DocPath>) {
         if self.shown != document {
             self.notice = None;

@@ -176,8 +176,13 @@ impl Desk {
                 | Notice::DraftChanged(_)
                 | Notice::DraftConflicts(_)
                 | Notice::EnvironmentSwitched(_)
-                | Notice::TabsChanged
-                | Notice::SourcesChanged => documents = true,
+                | Notice::TabsChanged => documents = true,
+                Notice::SourcesChanged => {
+                    documents = true;
+                    if let Some(open) = &mut self.open {
+                        open.environment.forget_what_was_done();
+                    }
+                }
                 Notice::BranchSwitched {
                     to,
                     kept_drafts,

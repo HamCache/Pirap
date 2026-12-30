@@ -371,3 +371,37 @@ fn an_import_needs_an_environment_that_is_open() {
     assert!(preview(&session).rows[0].is_secret, "nothing is remembered");
     assert!(lab.events().is_empty());
 }
+
+#[test]
+fn a_file_can_be_read_before_there_is_an_environment() {
+    let lab = Lab::new([]);
+    lab.files.put(env_file(), "PORT=3000\nJWT_SECRET=s3");
+    let session = lab.open();
+    let found = session
+        .preview_first_import(&DOTENV, &env_file(), None)
+        .unwrap();
+    let changes: Vec<_> = found.rows.iter().map(|row| row.change).collect();
+    assert_eq!(changes, [Change::Added, Change::Added]);
+    assert!(found.rows[1].is_secret);
+    assert!(found.gone.is_empty());
+    assert!(session.overview().environments.is_empty());
+}
+
+#[test]
+fn the_overview_counts_the_sources_that_changed() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    lab.files.put(env_file(), "PORT=3000");
+    let session = lab.open();
+    let changed = || session.overview().environments[0].changed_sources;
+    let found = preview(&session);
+    let chosen = choose(&[("PORT", false)]);
+    session
+        .import(&dev(), &found, &chosen, &Actor::User)
+        .unwrap();
+    assert!(matches!(save(&session), SaveOutcome::Saved { .. }));
+    assert_eq!(changed(), 0);
+    change_env_file(&lab, "PORT=4000");
+    assert_eq!(changed(), 1);
+    change_env_file(&lab, "PORT=3000");
+    assert_eq!(changed(), 0);
+}

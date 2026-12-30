@@ -1,8 +1,12 @@
 mod common;
 
-use common::{Fakes, Opened, open};
+use common::shop::Shop;
+use common::{Fakes, NOW, Opened, open, open_as_saved};
 use gpui_kit::TestAppContext;
-use pirap_domain::{HistoryLimits, Settings, Theme};
+use pirap_application::ports::HistoryStore as _;
+use pirap_domain::{
+    Actor, EntryId, Event, EventStamp, HistoryEntry, HistoryLimits, Settings, Theme, Timestamp,
+};
 use pirap_ui::dev::states::{over, settings};
 use pirap_ui::model::{Clearing, Command, Menu, SettingsModel, Stored};
 use pirap_ui::theme::{Scheme, look};
@@ -197,4 +201,134 @@ fn without_a_workspace_there_is_nothing_to_clear(cx: &mut TestAppContext) {
     );
     assert!(app.says("Open a workspace to see its history space."));
     assert!(!app.has("clear-history"));
+}
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+fn put_old_entries(shop: &Shop, ages_in_days: &[i64]) {
+    for (number, age) in ages_in_days.iter().enumerate() {
+        let entry = HistoryEntry {
+            stamp: EventStamp {
+                id: EntryId::new(number as u128),
+                at: Timestamp::from_millis(NOW - age * DAY),
+                actor: Actor::User,
+                branch: common::shop::head("main").branch,
+                commit: None,
+            },
+            event: Event::EnvironmentSwitched {
+                from: None,
+                to: Some(common::shop::dev()),
+                differences: Vec::new(),
+            },
+        };
+        let written = shop.workspace.history.append(entry);
+        assert!(written.is_ok(), "the memory history has room");
+    }
+}
+
+fn kept(shop: &Shop) -> usize {
+    let written = shop.workspace.history.written();
+    let is_switch =
+        |entry: &&HistoryEntry| matches!(entry.event, Event::EnvironmentSwitched { .. });
+    written.iter().filter(is_switch).count()
+}
+
+#[gpui_kit::test]
+fn a_lower_limit_deletes_only_after_the_answer(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    put_old_entries(&shop, &[80, 40, 2]);
+    let mut app = shop.open(Menu::Settings, cx);
+    app.click(("settings-page", 1_usize));
+    app.click("history-days");
+    app.replace("30");
+    app.press("enter");
+    assert!(app.has("use-limit"));
+    assert_eq!(kept(&shop), 3);
+    assert_eq!(shop.fakes.saved().history, HistoryLimits::default());
+    app.click("keep-limit");
+    assert!(!app.has("use-limit"));
+    app.click("history-days");
+    app.replace("30");
+    app.press("enter");
+    app.click("use-limit");
+    app.click("confirm-question");
+    assert_eq!(kept(&shop), 1);
+    assert_eq!(shop.fakes.saved().history, limits(30, 500));
+}
+
+#[gpui_kit::test]
+fn clearing_removes_what_the_question_said(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    put_old_entries(&shop, &[80, 40, 2]);
+    let mut app = shop.open(Menu::Settings, cx);
+    app.click(("settings-page", 1_usize));
+    app.click("clear-history");
+    assert!(app.says("Delete 2 entries"));
+    assert_eq!(kept(&shop), 3);
+    app.click("confirm-question");
+    assert_eq!(kept(&shop), 1);
+    assert!(!app.has("modal-panel"));
+}
+
+#[gpui_kit::test]
+fn a_broken_file_is_left_alone_until_something_changes(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    put_old_entries(&shop, &[200, 2]);
+    shop.fakes.app.break_the_settings();
+    let mut app = shop.open_as_saved(Menu::Settings, cx);
+    assert!(app.says("Can't read the settings file. Defaults are in use."));
+    assert!(shop.fakes.is_broken(), "opening writes nothing");
+    assert_eq!(kept(&shop), 2);
+
+    app.pick("settings-theme", 2);
+    assert!(!shop.fakes.is_broken());
+    assert!(!app.says("Can't read the settings file. Defaults are in use."));
+    assert_eq!(shop.fakes.saved().theme, Theme::Dark);
+    assert_eq!(kept(&shop), 2, "nothing is pruned before the answer");
+
+    app.click(("settings-page", 1_usize));
+    assert!(app.says("Pirap has stopped deleting old history"));
+    app.click("keep-limits");
+    assert!(app.says("More is stored than these limits allow"));
+    assert!(!app.has("keep-limit"));
+    assert_eq!(kept(&shop), 2);
+    app.click("use-limit");
+    assert!(app.says("Keep 90 days and 500 MB?"));
+    app.click("confirm-question");
+    assert_eq!(kept(&shop), 1);
+    assert!(!app.says("Pirap has stopped deleting old history"));
+    assert!(!shop.fakes.saved().history_limits_need_an_answer);
+}
+
+#[gpui_kit::test]
+fn limits_that_remove_nothing_are_kept_with_one_press(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let settings = Settings {
+        history_limits_need_an_answer: true,
+        ..Settings::default()
+    };
+    shop.fakes.save(&settings);
+    let mut app = shop.open_as_saved(Menu::Settings, cx);
+    app.click(("settings-page", 1_usize));
+    app.click("keep-limits");
+    assert!(!app.has("answer-limits"));
+    assert!(!shop.fakes.saved().history_limits_need_an_answer);
+    assert_eq!(shop.fakes.saved().history, HistoryLimits::default());
+}
+
+#[gpui_kit::test]
+fn a_mended_settings_file_is_read_again(cx: &mut TestAppContext) {
+    let fakes = Fakes::default();
+    fakes.app.break_the_settings();
+    let mut app = open_as_saved(&fakes, cx);
+    app.show("set-general");
+    app.send(Command::ReadSettingsAgain);
+    assert!(app.has("read-settings"));
+    fakes.save(&Settings {
+        theme: Theme::Dark,
+        ..Settings::default()
+    });
+    app.click("read-settings");
+    assert!(!app.has("read-settings"));
+    assert!(app.cx.update(|_, cx| look(cx).scheme == Scheme::Dark));
 }
