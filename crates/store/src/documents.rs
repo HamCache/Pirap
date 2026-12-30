@@ -2,8 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use pirap_application::ports::{
-    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, SaveRequest,
-    SecretChanges, SkippedFile, StoreError,
+    DocumentStore, DraftSummary, FileReaders, Listing, LoadedDocument, LoadedDraft, LocalChanges,
+    PrivateFiles, SaveRequest, SecretChanges, SkippedFile, StoreError,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -14,7 +14,6 @@ use serde::{Serialize, Serializer};
 use crate::disk::{At, if_present};
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::replace::Readers;
 use crate::{drafts, sidecar, state, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
@@ -187,18 +186,25 @@ impl DocumentStore for FileDocuments {
         let hash = ContentHash::of(text.as_bytes());
         if base != Some(hash) {
             self.folder
-                .replace(path.as_str(), text.as_bytes(), Readers::AsTheUserSet)?;
+                .replace(path.as_str(), text.as_bytes(), FileReaders::AsTheUserSet)?;
         }
         sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
         Ok(hash)
     }
 
-    fn delete(&self, path: &DocPath, base: &ContentHash) -> Result<(), StoreError> {
+    fn delete(
+        &self,
+        path: &DocPath,
+        base: &ContentHash,
+        private: PrivateFiles,
+    ) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         self.check_base(path, Some(base))?;
         self.folder.remove(path.as_str())?;
-        self.folder.remove(&path.secret_file())?;
-        self.folder.remove(&path.local_file())?;
+        if private == PrivateFiles::Remove {
+            self.folder.remove(&path.secret_file())?;
+            self.folder.remove(&path.local_file())?;
+        }
         self.folder.remove_empty_directories(path.as_str(), "")
     }
 

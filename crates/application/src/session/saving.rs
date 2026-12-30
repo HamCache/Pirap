@@ -1,0 +1,562 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use pirap_domain::history::Change;
+use pirap_domain::{
+    Actor, ContentHash, DocKind, DocPath, Document, Event, Globals, RedactedText, SecretMap,
+    SecretSlot, SecretValue, VarName, Variable, VariableValue,
+};
+
+use super::{Entry, Notice, OpenDraft, ReadyDocument, SessionError, WorkspaceSession};
+use crate::document_fields::{TextField, text_leaves_outside_variables};
+use crate::ports::{LocalChanges, SaveRequest, StoreError};
+use crate::privacy::Privacy;
+use crate::save_guard::{
+    Answers, Finding, Passed, Refusal, SaveGuard, VariableHome, variable_home,
+};
+use crate::variables::{Sheet, differences_in_the_file};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub enum SaveOutcome {
+    Saved {
+        labelled: Vec<VarName>,
+        moved_to: Vec<VarName>,
+    },
+    NothingToSave,
+    NeedsAnswer(Vec<Finding>),
+    EditByHand(Vec<Finding>),
+    Conflict,
+}
+
+pub(super) struct Job {
+    pub path: DocPath,
+    pub document: Document,
+    pub edited: SecretMap,
+    pub base: Option<ContentHash>,
+    pub answers: Answers,
+}
+
+pub(super) enum Stopped {
+    Outcome(SaveOutcome),
+    Failed(SessionError),
+}
+
+impl<E: Into<SessionError>> From<E> for Stopped {
+    fn from(error: E) -> Self {
+        Self::Failed(error.into())
+    }
+}
+
+const MOST_SINGLE_CHANGES: usize = 10;
+
+impl WorkspaceSession {
+    pub fn save(
+        &self,
+        path: &DocPath,
+        answers: &Answers,
+        actor: &Actor,
+    ) -> Result<SaveOutcome, SessionError> {
+        self.work(|notices| {
+            if self.follow_git(notices) {
+                return Err(SessionError::BranchMoved);
+            }
+            let open = {
+                let state = self.state();
+                let Some(open) = state.drafts.get(path).cloned() else {
+                    return Ok(SaveOutcome::NothingToSave);
+                };
+                if state.is_in_conflict(path) {
+                    return Ok(SaveOutcome::Conflict);
+                }
+                open
+            };
+            let before = self.state().ready(path).cloned();
+            let answers = match actor {
+                Actor::Mcp { .. } => {
+                    let finder = self.state().finder.clone();
+                    let saved = before.as_ref().map(|ready| &ready.loaded.document);
+                    SaveGuard::new(&finder).answer_without_asking(&open.draft.document, saved)
+                }
+                Actor::User | Actor::Git | Actor::Pirap | Actor::Unknown => answers.clone(),
+            };
+            let job = Job {
+                path: path.clone(),
+                document: open.draft.document.clone(),
+                edited: open.edited.clone(),
+                base: open.draft.base,
+                answers,
+            };
+            match self.put(job, notices) {
+                Ok(passed) => {
+                    self.settle_draft(&open, &passed, notices);
+                    self.record_save(path, before.as_deref(), actor, notices);
+                    let _ = self.write_what_waits(notices);
+                    self.check_sources(notices);
+                    Ok(SaveOutcome::Saved {
+                        labelled: passed.labelled,
+                        moved_to: passed.moved_to,
+                    })
+                }
+                Err(Stopped::Outcome(outcome)) => {
+                    let _ = self.write_what_waits(notices);
+                    Ok(outcome)
+                }
+                Err(Stopped::Failed(error)) => Err(error),
+            }
+        })
+    }
+
+    pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Passed, Stopped> {
+        let (ready, finder) = {
+            let state = self.state();
+            (state.ready(&job.path).cloned(), state.finder.clone())
+        };
+        let guard = SaveGuard::new(&finder);
+        let home_path = variable_home(&job.path);
+        let home_secrets = self.secrets_in_the_file(&home_path);
+        let home = VariableHome {
+            is_this_document: home_path == job.path,
+            names_in_use: self.names_in_use(&home_path),
+            secrets: &home_secrets,
+        };
+        let sheet_document = job.document.clone();
+        let passed =
+            guard
+                .pass(job.document, &job.answers, &home)
+                .map_err(|refusal| match refusal {
+                    Refusal::Unanswered(findings) => {
+                        Stopped::Outcome(SaveOutcome::NeedsAnswer(findings))
+                    }
+                    Refusal::CannotMove(findings) => {
+                        Stopped::Outcome(SaveOutcome::EditByHand(findings))
+                    }
+                    Refusal::TwoVariablesShareAName(name) => {
+                        Stopped::Failed(SessionError::TwoVariablesShareAName(name))
+                    }
+                })?;
+        self.remember_not_secret(&passed.not_secret)?;
+        if !passed.for_the_home.is_empty() {
+            self.add_secrets_to(&home_path, &passed.for_the_home, notices)?;
+        }
+        let sheet = Sheet {
+            document: &sheet_document,
+            edited: &job.edited,
+            stored: ready.as_ref().map(|ready| &ready.loaded),
+        };
+        let mut secrets = sheet.secret_changes(passed.document.get(), passed.secrets.clone());
+        let mut locals = sheet.local_changes();
+        let removes_a_value = !(secrets.remove.is_empty() && locals.remove.is_empty());
+        if removes_a_value && self.is_on_another_branch(&job.path) {
+            secrets.remove.clear();
+            locals.remove.retain(|name| sheet.has_a_new_value(name));
+        }
+        let request = SaveRequest {
+            path: job.path.clone(),
+            document: passed.document.clone(),
+            secrets,
+            base: job.base,
+        };
+        match self.documents.save(request) {
+            Ok(_) => {}
+            Err(StoreError::Conflict { path, .. }) => {
+                self.reload(&[path], notices);
+                return Err(Stopped::Outcome(SaveOutcome::Conflict));
+            }
+            Err(error) => return Err(error.into()),
+        }
+        if locals != LocalChanges::default()
+            && let Err(error) = self.documents.change_locals(&job.path, locals)
+        {
+            notices.push(Notice::Trouble(error.into()));
+        }
+        self.read_after_save(&job.path, notices);
+        Ok(passed)
+    }
+
+    pub(super) fn is_on_another_branch(&self, path: &DocPath) -> bool {
+        self.git.is_on_another_branch(path).unwrap_or(true)
+    }
+
+    pub(super) fn remember_not_secret(
+        &self,
+        values: &BTreeSet<ContentHash>,
+    ) -> Result<(), SessionError> {
+        if values.is_empty() {
+            return Ok(());
+        }
+        for value in values {
+            self.app.store.remember_not_secret(&self.root, *value)?;
+        }
+        let mut state = self.state();
+        let finder = state.finder.with_not_secret(values.iter().copied());
+        state.use_finder(finder);
+        Ok(())
+    }
+
+    pub(super) fn read_after_save(&self, path: &DocPath, notices: &mut Vec<Notice>) {
+        let finder = self.state().finder.clone();
+        let entry = self.load_entry(path, &finder);
+        let mut state = self.state();
+        match entry {
+            Some(entry) => state.documents.insert(path.clone(), entry),
+            None => state.documents.remove(path),
+        };
+        state.secrets_changed();
+        notices.push(Notice::DocumentsChanged(vec![path.clone()]));
+    }
+
+    fn secrets_in_the_file(&self, path: &DocPath) -> SecretMap {
+        let state = self.state();
+        state
+            .ready(path)
+            .map(|ready| ready.loaded.secrets.clone())
+            .unwrap_or_default()
+    }
+
+    fn names_in_use(&self, home: &DocPath) -> BTreeSet<VarName> {
+        let state = self.state();
+        let mut names = BTreeSet::new();
+        for (path, entry) in &state.documents {
+            let Entry::Ready(ready) = entry else {
+                continue;
+            };
+            let loaded = &ready.loaded;
+            names.extend(loaded.locals.keys().cloned());
+            let secret_names = loaded.secrets.keys().filter_map(SecretSlot::as_variable);
+            if path == home {
+                let has_no_secret = |variable: &&Variable| {
+                    let slot = SecretSlot::variable(&variable.name);
+                    !(variable.is_secret() && loaded.secrets.contains_key(&slot))
+                };
+                let declared = loaded.document.variables().iter().filter(has_no_secret);
+                names.extend(declared.map(|variable| variable.name.clone()));
+            } else {
+                names.extend(secret_names);
+                let declared = loaded.document.variables().iter();
+                names.extend(declared.map(|variable| variable.name.clone()));
+            }
+        }
+        for (path, open) in &state.drafts {
+            let ready = state.ready(path);
+            let in_the_file = |name: &VarName| {
+                path == home
+                    && ready.is_some_and(|ready| {
+                        let mut declared = ready.loaded.document.variables().iter();
+                        declared.any(|variable| variable.name == *name)
+                    })
+            };
+            let declared = open.draft.document.variables().iter();
+            names.extend(
+                declared
+                    .map(|variable| variable.name.clone())
+                    .filter(|name| !in_the_file(name)),
+            );
+        }
+        names
+    }
+
+    fn add_secrets_to(
+        &self,
+        home: &DocPath,
+        values: &[(VarName, SecretValue)],
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), Stopped> {
+        let ready = self.state().ready(home).cloned();
+        let (saved, base) = match &ready {
+            Some(ready) => (ready.loaded.document.clone(), Some(ready.loaded.hash)),
+            None if home.kind() == DocKind::Globals => {
+                (Document::Globals(Globals::default()), None)
+            }
+            None => {
+                self.state().expect_ready(home)?;
+                return Ok(());
+            }
+        };
+        let mut document = saved.clone();
+        declare_secrets(&mut document, values.iter().map(|(name, _)| name));
+        let finder = self.state().finder.clone();
+        let guard = SaveGuard::new(&finder);
+        let nothing = SecretMap::new();
+        let passed = guard
+            .pass(
+                document,
+                &Answers::default().keeping_what_is_saved(guard, &saved),
+                &VariableHome {
+                    is_this_document: true,
+                    names_in_use: BTreeSet::new(),
+                    secrets: &nothing,
+                },
+            )
+            .map_err(|_| SessionError::NameLooksSecret)?;
+        let set = values
+            .iter()
+            .map(|(name, value)| (SecretSlot::variable(name), value.clone()))
+            .collect();
+        let request = SaveRequest {
+            path: home.clone(),
+            document: passed.document,
+            secrets: crate::ports::SecretChanges {
+                set,
+                remove: BTreeSet::new(),
+            },
+            base,
+        };
+        let hash = match self.documents.save(request) {
+            Ok(hash) => hash,
+            Err(StoreError::Conflict { path, .. }) => {
+                self.reload(&[path], notices);
+                return Err(Stopped::Outcome(SaveOutcome::Conflict));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        self.read_after_save(home, notices);
+        let mut state = self.state();
+        if let Some(open) = state.drafts.get_mut(home)
+            && open.draft.base == base
+        {
+            open.draft.base = Some(hash);
+            let names = values.iter().map(|(name, _)| name);
+            declare_secrets(&mut open.draft.document, names);
+            open.revision += 1;
+        }
+        Ok(())
+    }
+
+    fn settle_draft(&self, saved: &OpenDraft, passed: &Passed, notices: &mut Vec<Notice>) {
+        let path = &saved.draft.path;
+        let mut state = self.state();
+        state.keep_sources_read_in_draft(path);
+        let hash = state.ready(path).map(|ready| ready.loaded.hash);
+        let was_edited_meanwhile = state
+            .drafts
+            .get(path)
+            .is_some_and(|open| open.revision != saved.revision);
+        if !was_edited_meanwhile {
+            state.drop_draft(path);
+        } else if let Some(open) = state.drafts.get_mut(path) {
+            open.draft.base = hash;
+            open.revision += 1;
+            for variable in open.draft.document.variables_mut().into_iter().flatten() {
+                let slot = SecretSlot::variable(&variable.name);
+                let is_the_labelled_value = match (&variable.value, passed.secrets.get(&slot)) {
+                    (VariableValue::Plain(text), Some(secret)) => text == secret.expose(),
+                    (VariableValue::Plain(_) | VariableValue::Secret, _) => false,
+                };
+                if is_the_labelled_value {
+                    variable.value = VariableValue::Secret;
+                }
+            }
+        }
+        notices.push(Notice::DraftChanged(path.clone()));
+    }
+
+    pub(super) fn record_save(
+        &self,
+        path: &DocPath,
+        before: Option<&ReadyDocument>,
+        actor: &Actor,
+        notices: &mut Vec<Notice>,
+    ) {
+        let Some(after) = self.state().ready(path).cloned() else {
+            return;
+        };
+        let events = events_of_a_save(path, before, &after, &self.state().privacy());
+        for event in events {
+            self.record_now(actor, |_| event, notices);
+        }
+    }
+
+    pub fn discard_draft(&self, path: &DocPath, actor: &Actor) -> Result<(), SessionError> {
+        self.work(|notices| {
+            if self.state().drop_draft(path).is_none() {
+                return Ok(());
+            }
+            notices.push(Notice::DraftChanged(path.clone()));
+            let document = path.clone();
+            self.record_now(actor, |_| Event::DraftDiscarded { document }, notices);
+            let is_gone = !self.state().knows(path);
+            if is_gone {
+                self.state()
+                    .change_workspace(|state| crate::tabs::close_everywhere(state, path));
+                notices.push(Notice::TabsChanged);
+            }
+            let written = self.write_what_waits(notices);
+            self.check_sources(notices);
+            written
+        })
+    }
+
+    pub fn keep_mine(&self, path: &DocPath) {
+        let mut state = self.state();
+        let on_disk = state.ready(path).map(|ready| ready.loaded.hash);
+        let is_broken = matches!(state.documents.get(path), Some(Entry::Broken(_)));
+        if !is_broken && let Some(open) = state.drafts.get_mut(path) {
+            open.draft.base = on_disk;
+            open.revision += 1;
+        }
+        drop(state);
+        self.tell(Notice::DraftChanged(path.clone()));
+    }
+
+    pub fn draft_differences(&self, path: &DocPath) -> Vec<Change<RedactedText>> {
+        let mut state = self.state();
+        let privacy = state.privacy();
+        let ready = state.ready(path).cloned();
+        let empty = SecretMap::new();
+        let Some(open) = state.drafts.get(path) else {
+            return Vec::new();
+        };
+        let nothing = blank(&open.draft.document);
+        let before = ready.as_deref().map_or(
+            Sheet {
+                document: &nothing,
+                edited: &empty,
+                stored: None,
+            },
+            ReadyDocument::sheet,
+        );
+        let after = open.sheet(ready.as_deref());
+        let mut changes = variable_changes(before, after, &privacy);
+        changes.extend(other_changes(before.document, after.document, &privacy));
+        changes
+    }
+}
+
+fn declare_secrets<'a>(document: &mut Document, names: impl Iterator<Item = &'a VarName>) {
+    let Some(variables) = document.variables_mut() else {
+        return;
+    };
+    for name in names {
+        if !variables.iter().any(|variable| variable.name == *name) {
+            variables.push(Variable::secret(name.clone()));
+        }
+    }
+}
+
+fn blank(like: &Document) -> Document {
+    match like {
+        Document::Workspace(_) => Document::Workspace(Default::default()),
+        Document::Globals(_) => Document::Globals(Default::default()),
+        Document::Collection(_) => Document::Collection(Default::default()),
+        Document::Folder(_) => Document::Folder(Default::default()),
+        Document::Environment(_) => Document::Environment(Default::default()),
+    }
+}
+
+fn events_of_a_save(
+    path: &DocPath,
+    before: Option<&ReadyDocument>,
+    after: &Arc<ReadyDocument>,
+    privacy: &Privacy,
+) -> Vec<Event> {
+    let document = path.clone();
+    let Some(before) = before else {
+        let title = after.loaded.document.title(path);
+        return vec![Event::Saved {
+            document,
+            changes: vec![Change {
+                field: privacy.hide(None, "name"),
+                from: None,
+                to: Some(privacy.hide(None, title)),
+            }],
+        }];
+    };
+    let differences = differences_in_the_file(before.sheet(), after.sheet());
+    let others = other_changes(&before.loaded.document, &after.loaded.document, privacy);
+    if differences.len() > MOST_SINGLE_CHANGES {
+        let mut changes = variable_changes(before.sheet(), after.sheet(), privacy);
+        changes.extend(others);
+        return vec![Event::Saved { document, changes }];
+    }
+    let mut events: Vec<Event> = differences
+        .iter()
+        .map(|difference| {
+            let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+            Event::VariableChanged {
+                document: document.clone(),
+                name: difference.name.clone(),
+                from: difference.from.map(hide),
+                to: difference.to.map(hide),
+            }
+        })
+        .collect();
+    if !others.is_empty() || events.is_empty() {
+        events.push(Event::Saved {
+            document,
+            changes: others,
+        });
+    }
+    events
+}
+
+pub(super) fn variable_changes(
+    before: Sheet<'_>,
+    after: Sheet<'_>,
+    privacy: &Privacy,
+) -> Vec<Change<RedactedText>> {
+    differences_in_the_file(before, after)
+        .into_iter()
+        .map(|difference| {
+            let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+            Change {
+                field: privacy.hide(None, difference.name.as_str()),
+                from: difference.from.map(hide),
+                to: difference.to.map(hide),
+            }
+        })
+        .collect()
+}
+
+pub(super) fn other_changes(
+    before: &Document,
+    after: &Document,
+    privacy: &Privacy,
+) -> Vec<Change<RedactedText>> {
+    let texts = |document: &Document| -> BTreeMap<String, TextField> {
+        let outside_variables = text_leaves_outside_variables(document).into_iter();
+        outside_variables
+            .chain(variable_settings(document))
+            .map(|field| (field.pointer.trim_start_matches('/').to_owned(), field))
+            .collect()
+    };
+    let (before, after) = (texts(before), texts(after));
+    let pointers: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    let hide = |field: &TextField| privacy.hide(field.hint.as_deref(), &field.text);
+    pointers
+        .into_iter()
+        .filter(|pointer| {
+            let text = |fields: &BTreeMap<String, TextField>| {
+                fields.get(*pointer).map(|field| field.text.clone())
+            };
+            text(&before) != text(&after)
+        })
+        .map(|pointer| Change {
+            field: privacy.hide(None, pointer),
+            from: before.get(pointer).map(hide),
+            to: after.get(pointer).map(hide),
+        })
+        .collect()
+}
+
+fn variable_settings(document: &Document) -> Vec<TextField> {
+    let setting = |variable: &Variable, setting: &str, text: String| TextField {
+        pointer: format!("{}.{setting}", variable.name),
+        draft_key: String::new(),
+        place: crate::document_fields::FieldPlace::Variable(variable.name.to_string()),
+        kind: crate::document_fields::FieldKind::Prose,
+        hint: None,
+        text,
+    };
+    document
+        .variables()
+        .iter()
+        .flat_map(|variable| {
+            let enabled = (!variable.enabled)
+                .then(|| setting(variable, "enabled", variable.enabled.to_string()));
+            let description = (!variable.description.is_empty())
+                .then(|| setting(variable, "description", variable.description.clone()));
+            enabled.into_iter().chain(description)
+        })
+        .collect()
+}

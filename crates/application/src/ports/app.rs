@@ -5,6 +5,11 @@ use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AppStoreError {
+    #[error("{path}: {problem}")]
+    BrokenSettings {
+        path: PathBuf,
+        problem: SettingsProblem,
+    },
     #[error("the disk is full")]
     DiskFull,
     #[error("no permission for {0}")]
@@ -16,18 +21,16 @@ pub enum AppStoreError {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SettingsProblem {
+    #[error("the settings cannot be read")]
     Unreadable { line: Option<usize> },
+    #[error("the settings need a newer format")]
     NewerFormat { needed: FormatVersion },
 }
 
 pub trait AppStore: Send + Sync {
     fn load_settings(&self) -> Result<Settings, AppStoreError>;
-
-    fn settings_problem(&self) -> Result<Option<SettingsProblem>, AppStoreError> {
-        Ok(None)
-    }
 
     fn save_settings(&self, settings: &Settings) -> Result<(), AppStoreError>;
 

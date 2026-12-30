@@ -1,0 +1,671 @@
+mod branches;
+mod environments;
+mod records;
+mod saving;
+mod sources;
+mod views;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, Weak};
+
+use pirap_domain::env_file::ImportError;
+use pirap_domain::{
+    BranchKey, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor, SecretMap,
+    SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
+};
+
+pub use environments::NewName;
+pub use records::{HistoryView, HistoryWaiting};
+pub use saving::SaveOutcome;
+pub use sources::{
+    ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
+};
+pub use views::{
+    BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
+};
+
+use crate::app::AppPorts;
+use crate::document_fields::text_fields;
+use crate::draft_secrets::{put_secrets_back, take_secrets_out};
+use crate::lock;
+use crate::ports::{
+    AppStoreError, DocumentStore, DraftSummary, ExternalFileError, GitError, GitReader,
+    HistoryError, HistoryStore, LoadedDocument, OpenWorkspace, SkippedFile, StoreError, WatchError,
+    WatchEvent, WatchHandle,
+};
+use crate::privacy::Privacy;
+use crate::secret_finder::SecretFinder;
+use crate::settings::SettingsBook;
+use crate::tabs;
+use crate::variables::{self, EditError, Sheet, VariableEdit};
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SessionError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    App(#[from] AppStoreError),
+    #[error(transparent)]
+    Git(#[from] GitError),
+    #[error(transparent)]
+    History(#[from] HistoryError),
+    #[error(transparent)]
+    Watch(#[from] WatchError),
+    #[error(transparent)]
+    ExternalFile(#[from] ExternalFileError),
+    #[error(transparent)]
+    Import(#[from] ImportError),
+    #[error(transparent)]
+    Edit(#[from] EditError),
+    #[error(transparent)]
+    Name(#[from] NameError),
+    #[error("{0} is not open")]
+    NotOpen(DocPath),
+    #[error("there is already an Environment with this name")]
+    TitleTaken,
+    #[error("the name looks like a secret")]
+    NameLooksSecret,
+    #[error("there is no value for {0} on this computer")]
+    NoValue(VarName),
+    #[error("two variables are named {0}")]
+    TwoVariablesShareAName(VarName),
+    #[error("the branch changed before this was done")]
+    BranchMoved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    DocumentsChanged(Vec<DocPath>),
+    DraftChanged(DocPath),
+    DraftConflicts(DocPath),
+    BranchSwitched {
+        from: BranchKey,
+        to: BranchKey,
+        kept_drafts: usize,
+        restored_drafts: usize,
+    },
+    BranchesChanged,
+    EnvironmentSwitched(Option<DocPath>),
+    TabsChanged,
+    SourcesChanged,
+    HistoryAdded,
+    HistoryWaiting(Option<HistoryWaiting>),
+    Trouble(SessionError),
+}
+
+pub type NoticeSink = Arc<dyn Fn(Notice) + Send + Sync>;
+
+pub struct WorkspaceSession {
+    root: WorkspaceRoot,
+    documents: Arc<dyn DocumentStore>,
+    history: Arc<dyn HistoryStore>,
+    git: Arc<dyn GitReader>,
+    app: AppPorts,
+    settings: Arc<SettingsBook>,
+    notify: NoticeSink,
+    disk_work: Mutex<()>,
+    state: Mutex<State>,
+    watch: Mutex<Option<Box<dyn WatchHandle>>>,
+}
+
+struct State {
+    head: Head,
+    documents: BTreeMap<DocPath, Entry>,
+    skipped: Vec<SkippedFile>,
+    drafts: BTreeMap<DocPath, OpenDraft>,
+    unsaved_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
+    drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
+    drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
+    workspace: WorkspaceState,
+    workspace_is_changed: bool,
+    finder: Arc<SecretFinder>,
+    known_secrets: Option<Arc<Redactor>>,
+    sources: BTreeMap<DocPath, Vec<SourceView>>,
+    history_waiting: Option<HistoryWaiting>,
+    last_prune: Option<Timestamp>,
+}
+
+#[derive(Clone)]
+enum Entry {
+    Ready(Arc<ReadyDocument>),
+    Broken(StoreError),
+}
+
+struct ReadyDocument {
+    loaded: LoadedDocument,
+    unlabelled_secrets: Vec<SecretValue>,
+}
+
+impl ReadyDocument {
+    fn new(loaded: LoadedDocument, finder: &SecretFinder) -> Self {
+        let mut unlabelled_secrets = secret_texts(&loaded.document, finder);
+        for (name, text) in &loaded.locals {
+            let parts = finder.parts(Some(name.as_str()), text);
+            unlabelled_secrets.extend(parts.into_iter().map(|part| SecretValue::new(&text[part])));
+        }
+        Self {
+            loaded,
+            unlabelled_secrets,
+        }
+    }
+
+    fn sheet(&self) -> Sheet<'_> {
+        Sheet::of_the_file(&self.loaded)
+    }
+}
+
+fn secret_texts(document: &Document, finder: &SecretFinder) -> Vec<SecretValue> {
+    text_fields(document)
+        .iter()
+        .flat_map(|field| {
+            finder
+                .parts(field.hint.as_deref(), &field.text)
+                .into_iter()
+                .map(|part| SecretValue::new(&field.text[part]))
+        })
+        .collect()
+}
+
+#[derive(Clone)]
+struct OpenDraft {
+    draft: Draft,
+    edited: SecretMap,
+    revision: u64,
+    written: u64,
+}
+
+impl OpenDraft {
+    fn is_written(&self) -> bool {
+        self.revision == self.written
+    }
+
+    fn sheet<'a>(&'a self, ready: Option<&'a ReadyDocument>) -> Sheet<'a> {
+        Sheet {
+            document: &self.draft.document,
+            edited: &self.edited,
+            stored: ready.map(|ready| &ready.loaded),
+        }
+    }
+
+    fn touch(&mut self, now: Timestamp) {
+        self.draft.changed_at = now;
+        self.revision += 1;
+    }
+}
+
+impl State {
+    fn ready(&self, path: &DocPath) -> Option<&Arc<ReadyDocument>> {
+        match self.documents.get(path) {
+            Some(Entry::Ready(ready)) => Some(ready),
+            Some(Entry::Broken(_)) | None => None,
+        }
+    }
+
+    fn expect_ready(&self, path: &DocPath) -> Result<Arc<ReadyDocument>, SessionError> {
+        match self.documents.get(path) {
+            Some(Entry::Ready(ready)) => Ok(ready.clone()),
+            Some(Entry::Broken(error)) => Err(error.clone().into()),
+            None => Err(SessionError::NotOpen(path.clone())),
+        }
+    }
+
+    fn knows(&self, path: &DocPath) -> bool {
+        self.documents.contains_key(path) || self.drafts.contains_key(path)
+    }
+
+    fn sheet(&self, path: &DocPath) -> Option<Sheet<'_>> {
+        let ready = self.ready(path).map(Arc::as_ref);
+        match self.drafts.get(path) {
+            Some(open) => Some(open.sheet(ready)),
+            None => ready.map(ReadyDocument::sheet),
+        }
+    }
+
+    fn active_environment(&self) -> Option<&DocPath> {
+        let active = self.workspace.active_environment.as_ref();
+        active.filter(|path| self.knows(path))
+    }
+
+    fn secrets_changed(&mut self) {
+        self.known_secrets = None;
+    }
+
+    fn change_workspace(&mut self, change: impl FnOnce(&mut WorkspaceState)) -> bool {
+        let before = self.workspace.clone();
+        change(&mut self.workspace);
+        let is_changed = self.workspace != before;
+        self.workspace_is_changed |= is_changed;
+        is_changed
+    }
+
+    fn privacy(&mut self) -> Privacy {
+        let known = self
+            .known_secrets
+            .take()
+            .unwrap_or_else(|| Arc::new(self.redactor()));
+        self.known_secrets = Some(known.clone());
+        Privacy {
+            finder: self.finder.clone(),
+            known,
+        }
+    }
+
+    fn redactor(&self) -> Redactor {
+        Redactor::new(&self.secrets())
+    }
+
+    fn secrets(&self) -> Vec<SecretValue> {
+        let ready = self.documents.values().filter_map(|entry| match entry {
+            Entry::Ready(ready) => Some(ready),
+            Entry::Broken(_) => None,
+        });
+        let in_files = ready.flat_map(|ready| {
+            let labelled = ready.loaded.secrets.values();
+            labelled.chain(&ready.unlabelled_secrets)
+        });
+        let drafts: Vec<&OpenDraft> = self
+            .drafts
+            .values()
+            .chain(self.unsaved_elsewhere.values())
+            .collect();
+        let typed: Vec<SecretValue> = drafts
+            .iter()
+            .flat_map(|open| secret_texts(&open.draft.document, &self.finder))
+            .collect();
+        let in_drafts = drafts.iter().flat_map(|open| open.edited.values());
+        in_files.chain(in_drafts).chain(&typed).cloned().collect()
+    }
+
+    fn use_finder(&mut self, finder: SecretFinder) {
+        self.finder = Arc::new(finder);
+        for entry in self.documents.values_mut() {
+            if let Entry::Ready(ready) = entry {
+                let loaded = ready.loaded.clone();
+                *ready = Arc::new(ReadyDocument::new(loaded, &self.finder));
+            }
+        }
+        self.secrets_changed();
+    }
+
+    fn sources_read_in_draft(&self, path: &DocPath) -> bool {
+        self.workspace
+            .sources_read_in_drafts
+            .get(&self.head.branch)
+            .is_some_and(|read| read.contains_key(path))
+    }
+
+    fn drop_draft(&mut self, path: &DocPath) -> Option<OpenDraft> {
+        let branch = self.head.branch.clone();
+        let dropped = self.drafts.remove(path)?;
+        if self
+            .drafts_on_disk
+            .contains_key(&(branch.clone(), path.clone()))
+        {
+            self.drafts_to_discard
+                .insert((branch.clone(), path.clone()));
+        }
+        self.change_workspace(|workspace| {
+            let read = &mut workspace.sources_read_in_drafts;
+            if let Some(documents) = read.get_mut(&branch) {
+                documents.remove(path);
+            }
+            read.retain(|_, documents| !documents.is_empty());
+        });
+        self.secrets_changed();
+        Some(dropped)
+    }
+}
+
+struct LoadedBranch {
+    is_complete: bool,
+    documents: BTreeMap<DocPath, Entry>,
+    skipped: Vec<SkippedFile>,
+    drafts: BTreeMap<DocPath, OpenDraft>,
+    drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
+}
+
+impl WorkspaceSession {
+    pub(crate) fn open(
+        app: &AppPorts,
+        settings: Arc<SettingsBook>,
+        root: &WorkspaceRoot,
+        notify: NoticeSink,
+    ) -> Result<Arc<Self>, SessionError> {
+        let OpenWorkspace {
+            root,
+            documents,
+            history,
+            git,
+            watcher,
+        } = app.workspaces.open(root)?;
+        let not_secret = app.store.values_that_are_not_secret(&root)?;
+        let finder = Arc::new(SecretFinder::new(not_secret));
+        let head = git.head()?;
+        let workspace = documents.load_state().unwrap_or_default();
+        let session = Arc::new(Self {
+            root,
+            documents,
+            history,
+            git,
+            app: app.clone(),
+            settings,
+            notify,
+            disk_work: Mutex::new(()),
+            state: Mutex::new(State {
+                head: Head {
+                    branch: workspace
+                        .branch
+                        .clone()
+                        .unwrap_or_else(|| head.branch.clone()),
+                    commit: head.commit.clone(),
+                },
+                documents: BTreeMap::new(),
+                skipped: Vec::new(),
+                drafts: BTreeMap::new(),
+                unsaved_elsewhere: BTreeMap::new(),
+                drafts_on_disk: BTreeMap::new(),
+                drafts_to_discard: BTreeSet::new(),
+                workspace,
+                workspace_is_changed: false,
+                finder,
+                known_secrets: None,
+                sources: BTreeMap::new(),
+                history_waiting: None,
+                last_prune: None,
+            }),
+            watch: Mutex::new(None),
+        });
+        session.work(|notices| {
+            let weak: Weak<Self> = Arc::downgrade(&session);
+            let sink = move |event: WatchEvent| {
+                if let Some(session) = weak.upgrade() {
+                    session.on_watch_event(event);
+                }
+            };
+            match watcher.start(Arc::new(sink)) {
+                Ok(handle) => *lock(&session.watch) = Some(handle),
+                Err(error) => notices.push(Notice::Trouble(error.into())),
+            }
+            session.load_first_time(head, notices);
+            session.prune_when_due(notices);
+        });
+        Ok(session)
+    }
+
+    pub fn root(&self) -> &WorkspaceRoot {
+        &self.root
+    }
+
+    fn work<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
+        let mut notices = Vec::new();
+        let result = {
+            let _one_at_a_time = lock(&self.disk_work);
+            task(&mut notices)
+        };
+        for notice in notices {
+            (self.notify)(notice);
+        }
+        result
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        lock(&self.state)
+    }
+
+    fn tell(&self, notice: Notice) {
+        (self.notify)(notice);
+    }
+
+    pub fn edit_variable(&self, path: &DocPath, change: VariableEdit) -> Result<(), SessionError> {
+        self.edit_draft(path, |open, ready| {
+            let stored = ready.map(|ready| &ready.loaded);
+            variables::edit(&mut open.draft.document, &mut open.edited, stored, change)
+        })?;
+        self.tell(Notice::DraftChanged(path.clone()));
+        Ok(())
+    }
+
+    pub fn edit_document(
+        &self,
+        path: &DocPath,
+        change: impl FnOnce(&mut Document),
+    ) -> Result<(), SessionError> {
+        self.edit_draft(path, |open, _| {
+            change(&mut open.draft.document);
+            Ok(())
+        })?;
+        self.tell(Notice::DraftChanged(path.clone()));
+        Ok(())
+    }
+
+    fn edit_draft(
+        &self,
+        path: &DocPath,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
+    ) -> Result<(), SessionError> {
+        let now = self.app.clock.now();
+        let mut state = self.state();
+        let ready = state.ready(path).cloned();
+        let mut open = match state.drafts.get(path) {
+            Some(open) => open.clone(),
+            None => state.new_draft(path, now)?,
+        };
+        change(&mut open, ready.as_deref())?;
+        let is_the_file = open.sheet(ready.as_deref()).is_the_same_as_the_file()
+            && !open
+                .draft
+                .conflicts_with(ready.as_ref().map(|ready| &ready.loaded.hash))
+            && !state.sources_read_in_draft(path);
+        if is_the_file {
+            state.drop_draft(path);
+        } else {
+            open.touch(now);
+            let key = (state.head.branch.clone(), path.clone());
+            state.drafts_to_discard.remove(&key);
+            state.drafts.insert(path.clone(), open);
+            state.secrets_changed();
+        }
+        Ok(())
+    }
+
+    pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
+        self.change_tabs(|workspace| tabs::open(workspace, menu, path));
+    }
+
+    pub fn close_tab(&self, menu: TabMenu, path: &DocPath) {
+        self.change_tabs(|workspace| tabs::close(workspace, menu, path));
+    }
+
+    fn change_tabs(&self, change: impl FnOnce(&mut WorkspaceState)) {
+        let is_changed = self.state().change_workspace(change);
+        if is_changed {
+            self.tell(Notice::TabsChanged);
+        }
+    }
+
+    pub fn flush(&self) -> Result<(), SessionError> {
+        self.work(|notices| self.write_what_waits(notices))
+    }
+
+    pub fn close(&self) -> Result<(), SessionError> {
+        let written = self.retry_history();
+        self.flush().and(written)
+    }
+
+    fn write_what_waits(&self, notices: &mut Vec<Notice>) -> Result<(), SessionError> {
+        let mut first_error = Ok(());
+        let mut check = |result: Result<(), StoreError>| {
+            if let Err(error) = result {
+                notices.push(Notice::Trouble(error.clone().into()));
+                if first_error.is_ok() {
+                    first_error = Err(error.into());
+                }
+            }
+        };
+        let (discards, waiting, privacy) = {
+            let mut state = self.state();
+            let discards = std::mem::take(&mut state.drafts_to_discard);
+            let waiting: Vec<OpenDraft> = state
+                .drafts
+                .values()
+                .filter(|open| !open.is_written())
+                .chain(state.unsaved_elsewhere.values())
+                .cloned()
+                .collect();
+            let privacy = (!waiting.is_empty()).then(|| state.privacy());
+            (discards, waiting, privacy)
+        };
+        for (branch, path) in discards {
+            let discarded = self.documents.discard_draft(&branch, &path);
+            let mut state = self.state();
+            if discarded.is_ok() {
+                state.drafts_on_disk.remove(&(branch, path));
+            } else {
+                state.drafts_to_discard.insert((branch, path));
+            }
+            drop(state);
+            check(discarded);
+        }
+        if let Some(privacy) = privacy {
+            for open in waiting {
+                check(self.write_draft(&open, &privacy));
+            }
+        }
+        let workspace = {
+            let mut state = self.state();
+            let branch = Some(state.head.branch.clone());
+            state.change_workspace(|workspace| workspace.branch = branch);
+            let is_changed = std::mem::take(&mut state.workspace_is_changed);
+            is_changed.then(|| state.workspace.clone())
+        };
+        if let Some(workspace) = workspace {
+            let saved = self.documents.save_state(&workspace);
+            if saved.is_err() {
+                self.state().workspace_is_changed = true;
+            }
+            check(saved);
+        }
+        first_error
+    }
+
+    fn write_draft(&self, open: &OpenDraft, privacy: &Privacy) -> Result<(), StoreError> {
+        let (document, secrets) = take_secrets_out(
+            &open.draft.document,
+            &open.edited,
+            &privacy.finder,
+            &privacy.known,
+        );
+        let draft = Draft {
+            document,
+            ..open.draft.clone()
+        };
+        self.documents.save_draft(&draft, &secrets)?;
+        let key = (draft.branch, draft.path);
+        let mut state = self.state();
+        state.drafts_on_disk.insert(key.clone(), draft.changed_at);
+        let is_this_revision = |waiting: &OpenDraft| waiting.revision == open.revision;
+        if state
+            .unsaved_elsewhere
+            .get(&key)
+            .is_some_and(is_this_revision)
+        {
+            state.unsaved_elsewhere.remove(&key);
+        }
+        if state.head.branch == key.0 {
+            match state.drafts.get_mut(&key.1) {
+                Some(current) => current.written = open.revision,
+                None => {
+                    state.drafts_to_discard.insert(key);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn load_branch(&self, branch: &BranchKey, notices: &mut Vec<Notice>) -> LoadedBranch {
+        let finder = self.state().finder.clone();
+        let mut trouble = |error: StoreError| notices.push(Notice::Trouble(error.into()));
+        let listed = self.documents.list();
+        let is_complete = listed.is_ok();
+        let listing = listed.unwrap_or_else(|error| {
+            trouble(error);
+            Default::default()
+        });
+        let documents = listing
+            .documents
+            .into_iter()
+            .filter_map(|path| Some((path.clone(), self.load_entry(&path, &finder)?)))
+            .collect();
+        let summaries = self.documents.list_drafts().unwrap_or_else(|error| {
+            trouble(error);
+            Vec::new()
+        });
+        let mut drafts = BTreeMap::new();
+        for DraftSummary { path, .. } in summaries.iter().filter(|draft| draft.branch == *branch) {
+            match self.documents.load_draft(branch, path) {
+                Ok(Some(loaded)) => {
+                    let (document, edited) =
+                        put_secrets_back(&loaded.draft.document, loaded.secrets);
+                    let draft = Draft {
+                        document,
+                        ..loaded.draft
+                    };
+                    let open = OpenDraft {
+                        draft,
+                        edited,
+                        revision: 0,
+                        written: 0,
+                    };
+                    drafts.insert(path.clone(), open);
+                }
+                Ok(None) => {}
+                Err(error) => trouble(error),
+            }
+        }
+        LoadedBranch {
+            is_complete,
+            documents,
+            skipped: listing.skipped,
+            drafts,
+            drafts_on_disk: summaries
+                .into_iter()
+                .map(|draft| ((draft.branch, draft.path), draft.changed_at))
+                .collect(),
+        }
+    }
+
+    fn load_entry(&self, path: &DocPath, finder: &SecretFinder) -> Option<Entry> {
+        if !Document::is_supported(path.kind()) {
+            return Some(Entry::Broken(StoreError::UnsupportedKind(path.kind())));
+        }
+        match self.documents.load(path) {
+            Ok(loaded) => Some(Entry::Ready(Arc::new(ReadyDocument::new(loaded, finder)))),
+            Err(StoreError::NotFound(_)) => None,
+            Err(error) => Some(Entry::Broken(error)),
+        }
+    }
+}
+
+impl State {
+    fn new_draft(&self, path: &DocPath, now: Timestamp) -> Result<OpenDraft, SessionError> {
+        let (document, base) = match self.expect_ready(path) {
+            Ok(ready) => (ready.loaded.document.clone(), Some(ready.loaded.hash)),
+            Err(SessionError::NotOpen(_)) if path.kind() == DocKind::Globals => {
+                (Document::Globals(Globals::default()), None)
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(OpenDraft {
+            draft: Draft {
+                path: path.clone(),
+                branch: self.head.branch.clone(),
+                base,
+                changed_at: now,
+                document,
+            },
+            edited: SecretMap::new(),
+            revision: 0,
+            written: 0,
+        })
+    }
+}

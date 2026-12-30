@@ -107,20 +107,17 @@ impl LevelValues<'_> {
         if let Some(local) = self.locals.get(name) {
             return Some((ResolvedValue::Plain(local.clone()), ValueSource::LocalFile));
         }
-        if let Some(secret) = self.secrets.get(&SecretSlot::variable(name)) {
-            return Some((
-                ResolvedValue::Secret(secret.clone()),
-                ValueSource::SecretFile,
-            ));
-        }
         enabled.map(|variable| match &variable.value {
             VariableValue::Plain(text) => {
                 (ResolvedValue::Plain(text.clone()), ValueSource::Document)
             }
-            VariableValue::Secret => (
-                ResolvedValue::SecretNotOnThisComputer,
-                ValueSource::SecretFile,
-            ),
+            VariableValue::Secret => {
+                let secret = self.secrets.get(&SecretSlot::variable(name));
+                let value = secret.map_or(ResolvedValue::SecretNotOnThisComputer, |secret| {
+                    ResolvedValue::Secret(secret.clone())
+                });
+                (value, ValueSource::SecretFile)
+            }
         })
     }
 }
@@ -264,9 +261,14 @@ mod tests {
         assert_eq!(resolved.value, ResolvedValue::Secret(secret.clone()));
         assert_eq!(resolved.source, ValueSource::SecretFile);
 
+        values.variables = vec![Variable::plain(token(), "open")];
+        let unlabelled_here = resolve_in(&values).unwrap();
+        assert_eq!(
+            unlabelled_here.value,
+            ResolvedValue::Plain("open".to_owned())
+        );
         values.variables.clear();
-        let from_a_script = resolve_in(&values).unwrap();
-        assert_eq!(from_a_script.value, ResolvedValue::Secret(secret));
+        assert_eq!(resolve_in(&values), None, "it belongs to another branch");
     }
 
     #[test]

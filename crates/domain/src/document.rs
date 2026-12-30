@@ -246,8 +246,19 @@ pub struct Environment {
 pub struct ImportSource {
     pub kind: ImportKind,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+impl ImportSource {
+    pub fn key(&self) -> String {
+        self.group.as_ref().map_or_else(
+            || self.path.clone(),
+            |group| format!("{}#{group}", self.path),
+        )
+    }
 }
 
 #[cfg(test)]

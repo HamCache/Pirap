@@ -89,6 +89,12 @@ pub struct DraftSummary {
     pub changed_at: Timestamp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivateFiles {
+    Keep,
+    Remove,
+}
+
 pub trait DocumentStore: Send + Sync {
     fn list(&self) -> Result<Listing, StoreError>;
 
@@ -96,7 +102,12 @@ pub trait DocumentStore: Send + Sync {
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError>;
 
-    fn delete(&self, path: &DocPath, base: &ContentHash) -> Result<(), StoreError>;
+    fn delete(
+        &self,
+        path: &DocPath,
+        base: &ContentHash,
+        private: PrivateFiles,
+    ) -> Result<(), StoreError>;
 
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError>;
 

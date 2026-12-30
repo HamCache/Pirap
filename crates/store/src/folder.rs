@@ -5,14 +5,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pirap_application::ports::StoreError;
+use pirap_application::ports::{FileReaders, StoreError};
 use pirap_domain::WorkspaceRoot;
 
 use crate::disk::{At, Disk, if_present};
 use crate::ignore_rules::{self, RepositoryRules};
 use crate::lock::FileLock;
 use crate::replace::{
-    Readers, Replacer, create_private_directory, remove_empty_directories, remove_if_present,
+    Replacer, create_private_directory, remove_empty_directories, remove_if_present,
 };
 use crate::watch::OwnWrites;
 
@@ -150,7 +150,7 @@ impl WorkspaceFolder {
         &self,
         relative: &str,
         bytes: &[u8],
-        readers: Readers,
+        readers: FileReaders,
     ) -> Result<(), StoreError> {
         self.private_directory(STATE)?;
         self.locate(&format!("{STATE}/tmp"))?;

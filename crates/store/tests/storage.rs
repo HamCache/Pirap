@@ -15,8 +15,8 @@ use files::{
     save_with_secret, say, secret, snapshot, temporary, token, write,
 };
 use pirap_application::ports::{
-    AppStore, DocumentStore, FoundFile, LocalChanges, SaveRequest, SecretChanges, SettingsProblem,
-    StoreError, WatchEvent, Workspaces,
+    AppStore, AppStoreError, DocumentStore, FoundFile, LocalChanges, PrivateFiles, SaveRequest,
+    SecretChanges, SettingsProblem, StoreError, WatchEvent, Workspaces,
 };
 use pirap_application::save_guard;
 use pirap_domain::{
@@ -168,7 +168,7 @@ fn a_changed_file_is_a_conflict_and_nothing_is_written() {
         );
     }
     assert!(matches!(
-        documents.delete(&dev(), &first),
+        documents.delete(&dev(), &first, PrivateFiles::Remove),
         Err(StoreError::Conflict { .. })
     ));
     assert_eq!(snapshot(folder.path()), before);
@@ -202,7 +202,9 @@ fn deleting_takes_the_files_beside_it_and_the_empty_folder() {
     let folder = temporary();
     let documents = open(folder.path()).documents;
     let hash = documents.save(save_with_secret("a", "s", None)).unwrap();
-    documents.delete(&dev(), &hash).unwrap();
+    documents
+        .delete(&dev(), &hash, PrivateFiles::Remove)
+        .unwrap();
     assert!(!folder.path().join("pirap/environments").exists());
     assert!(folder.path().join("pirap/.gitignore").exists());
 }
@@ -709,6 +711,8 @@ fn the_open_tabs_come_back_and_a_broken_list_is_kept_aside() {
         )]
         .into(),
         open_folders: vec![path("collections/orders/collection.yaml")],
+        branch: Some(branch("branch:main")),
+        ..WorkspaceState::default()
     };
     documents.save_state(&state).unwrap();
     assert_eq!(
@@ -730,7 +734,6 @@ fn settings_come_back_and_values_of_a_newer_app_stay() {
     let folder = temporary();
     let app = AppFolder::at(folder.path().join("app"));
     assert_eq!(app.load_settings(), Ok(Settings::default()));
-    assert_eq!(app.settings_problem(), Ok(None));
     assert!(!folder.path().join("app").exists());
 
     let file = folder.path().join("app/settings.yaml");
@@ -772,12 +775,15 @@ fn broken_settings_are_left_alone_until_the_first_write() {
     .enumerate()
     {
         write(&file, text);
-        assert_eq!(app.load_settings(), Ok(Settings::default()));
-        assert_eq!(app.settings_problem(), Ok(Some(problem)));
+        let broken = AppStoreError::BrokenSettings {
+            path: file.clone(),
+            problem,
+        };
+        assert_eq!(app.load_settings(), Err(broken));
         assert_eq!(fs::read_to_string(&file).unwrap(), text);
 
         app.save_settings(&Settings::default()).unwrap();
-        assert_eq!(app.settings_problem(), Ok(None));
+        assert_eq!(app.load_settings(), Ok(Settings::default()));
         let aside = format!("settings.unreadable-{}.yaml", number + 1);
         let aside = fs::read_to_string(folder.path().join(aside)).unwrap();
         assert_eq!(aside, text);
@@ -908,7 +914,9 @@ fn a_save_of_pirap_is_silent_and_an_outside_edit_is_not() {
     documents
         .save_draft(&draft("branch:main", "x"), &secret("s"))
         .unwrap();
-    documents.delete(&globals, &new.unwrap()).unwrap();
+    documents
+        .delete(&globals, &new.unwrap(), PrivateFiles::Remove)
+        .unwrap();
 
     write(
         &folder.path().join("pirap/environments/theirs.yaml"),
@@ -925,11 +933,26 @@ fn a_save_of_pirap_is_silent_and_an_outside_edit_is_not() {
     let conflict = documents.save(save("c", Some(second)));
     assert!(matches!(conflict, Err(StoreError::Conflict { .. })));
     let hash = documents.load(&dev()).unwrap().hash;
-    documents.delete(&dev(), &hash).unwrap();
+    documents
+        .delete(&dev(), &hash, PrivateFiles::Remove)
+        .unwrap();
     write(
         &folder.path().join("pirap/environments/theirs.yaml"),
         "pirap: 1\nname: x\n",
     );
     let theirs = path("environments/theirs.yaml");
     assert_eq!(next(), Ok(WatchEvent::DocumentsChanged(vec![theirs])));
+}
+
+#[test]
+fn a_deleted_document_can_leave_its_private_files() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let hash = documents
+        .save(save_with_secret("a", "hidden", None))
+        .unwrap();
+    documents.delete(&dev(), &hash, PrivateFiles::Keep).unwrap();
+    assert_eq!(documents.list().unwrap().documents, []);
+    documents.save(save("b", None)).unwrap();
+    assert_eq!(documents.load(&dev()).unwrap().secrets, secret("hidden"));
 }

@@ -1,0 +1,470 @@
+use std::sync::Arc;
+
+use pirap_application::VariableEdit;
+use pirap_application::save_guard::{Answer, Answers};
+use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::testing::MemoryApp;
+use pirap_domain::history::ClientName;
+use pirap_domain::{
+    Actor, DocPath, Document, Event, HeaderEntry, HeaderSet, SecretValue, Workspace,
+};
+
+use crate::lab::{Lab, dev, environment, name, pairs, set, shown, slot, staging};
+
+fn save(session: &WorkspaceSession) -> SaveOutcome {
+    session
+        .save(&dev(), &Answers::default(), &Actor::User)
+        .unwrap()
+}
+
+fn answer(session: &WorkspaceSession, answer: Answer) -> SaveOutcome {
+    let SaveOutcome::NeedsAnswer(findings) = save(session) else {
+        panic!("the guard asks first");
+    };
+    let answers = Answers::the_same_for(&findings, answer);
+    session.save(&dev(), &answers, &Actor::User).unwrap()
+}
+
+fn typed_key(lab: &Lab, value: &str) -> Arc<WorkspaceSession> {
+    let session = lab.open();
+    let edit = VariableEdit::Add {
+        name: name("stripe_key"),
+        value: SecretValue::new(value),
+    };
+    session.edit_variable(&dev(), edit).unwrap();
+    session
+}
+
+fn is_saved(outcome: &SaveOutcome) -> bool {
+    matches!(outcome, SaveOutcome::Saved { .. })
+}
+
+#[test]
+fn a_plain_change_is_saved_and_recorded() {
+    let lab = Lab::new([(dev(), environment(&[("base_url", "a")]))]);
+    let session = lab.open();
+    assert_eq!(save(&session), SaveOutcome::NothingToSave);
+    session.edit_variable(&dev(), set("base_url", "b")).unwrap();
+    session.flush().unwrap();
+    assert!(is_saved(&save(&session)));
+    assert_eq!(
+        lab.on_disk(&dev()).unwrap().0,
+        environment(&[("base_url", "b")])
+    );
+    assert!(lab.draft_on_disk("main", &dev()).is_none());
+    assert!(session.document(&dev()).unwrap().summary.draft.is_none());
+    let events = lab.events();
+    let Event::VariableChanged { from, to, .. } = &events[0].1 else {
+        panic!("a changed variable is one event");
+    };
+    assert_eq!(from.as_ref().unwrap().as_str(), "a");
+    assert_eq!(to.as_ref().unwrap().as_str(), "b");
+}
+
+#[test]
+fn cancel_changes_no_file_and_keeps_what_was_typed() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    let before = lab.on_disk(&dev()).unwrap();
+    assert!(matches!(save(&session), SaveOutcome::NeedsAnswer(_)));
+    assert_eq!(lab.on_disk(&dev()).unwrap(), before);
+    assert_eq!(
+        shown(&session, &dev()),
+        pairs(&[("stripe_key", "typed-key")])
+    );
+    let (text, secrets) = lab.draft_on_disk("main", &dev()).unwrap();
+    assert!(!text.contains("typed-key"));
+    assert!(secrets.values().any(|value| value.expose() == "typed-key"));
+}
+
+#[test]
+fn label_and_save_puts_the_value_only_in_the_secret_file() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    let outcome = answer(&session, Answer::KeepSecret);
+    let SaveOutcome::Saved { labelled, .. } = outcome else {
+        panic!("the answer was given");
+    };
+    assert_eq!(labelled, [name("stripe_key")]);
+    let (document, secrets) = lab.on_disk(&dev()).unwrap();
+    assert!(document.variables()[0].is_secret());
+    assert_eq!(secrets[&slot("stripe_key")].expose(), "typed-key");
+    assert_eq!(shown(&session, &dev()), pairs(&[("stripe_key", "***")]));
+    assert!(!lab.history_text().contains("typed-key"));
+    session
+        .edit_variable(&dev(), set("stripe_key", "new"))
+        .unwrap();
+    assert!(is_saved(&save(&session)));
+    let (_, secrets) = lab.on_disk(&dev()).unwrap();
+    assert_eq!(secrets[&slot("stripe_key")].expose(), "new");
+}
+
+#[test]
+fn saving_as_it_is_asks_again_the_next_time() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    assert!(is_saved(&answer(&session, Answer::SaveAsItIs)));
+    let (document, _) = lab.on_disk(&dev()).unwrap();
+    assert_eq!(document, environment(&[("stripe_key", "typed-key")]));
+    assert!(session.document(&dev()).unwrap().rows[0].looks_secret);
+    let add = VariableEdit::Add {
+        name: name("other"),
+        value: SecretValue::new("1"),
+    };
+    session.edit_variable(&dev(), add).unwrap();
+    assert!(matches!(save(&session), SaveOutcome::NeedsAnswer(_)));
+    assert!(!lab.history_text().contains("typed-key"));
+}
+
+#[test]
+fn not_a_secret_is_remembered_until_the_value_changes() {
+    let store = Arc::new(MemoryApp::default());
+    let lab = Lab::with_store(store, [(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    assert!(is_saved(&answer(&session, Answer::NotASecret)));
+    assert!(!session.document(&dev()).unwrap().rows[0].looks_secret);
+    assert!(lab.history_text().contains("typed-key"));
+    drop(session);
+    let session = lab.open();
+    let note = VariableEdit::SetDescription {
+        name: name("stripe_key"),
+        description: "a demo".to_owned(),
+    };
+    session.edit_variable(&dev(), note).unwrap();
+    assert!(is_saved(&save(&session)));
+    session
+        .edit_variable(&dev(), set("stripe_key", "real"))
+        .unwrap();
+    assert!(matches!(save(&session), SaveOutcome::NeedsAnswer(_)));
+}
+
+#[test]
+fn an_ai_never_asks_and_never_touches_what_was_there() {
+    let lab = Lab::new([(dev(), environment(&[("old_key", "as-it-is")]))]);
+    let session = typed_key(&lab, "typed-key");
+    let actor = Actor::Mcp {
+        client: ClientName::parse("Claude Code").unwrap(),
+    };
+    let outcome = session.save(&dev(), &Answers::default(), &actor).unwrap();
+    assert!(is_saved(&outcome));
+    let (document, _) = lab.on_disk(&dev()).unwrap();
+    assert!(!document.variables()[0].is_secret());
+    assert!(document.variables()[1].is_secret());
+    assert_eq!(lab.events()[0].0, actor);
+}
+
+#[test]
+fn a_file_that_changed_since_is_not_overwritten() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "mine")).unwrap();
+    let theirs = environment(&[("a", "theirs")]);
+    lab.workspace.documents.edit_outside(dev(), theirs.clone());
+    assert_eq!(save(&session), SaveOutcome::Conflict);
+    assert_eq!(save(&session), SaveOutcome::Conflict);
+    assert_eq!(lab.on_disk(&dev()).unwrap().0, theirs);
+    session.keep_mine(&dev());
+    assert!(is_saved(&save(&session)));
+    assert_eq!(
+        lab.on_disk(&dev()).unwrap().0,
+        environment(&[("a", "mine")])
+    );
+}
+
+#[test]
+fn a_draft_that_was_saved_before_a_crash_is_dropped() {
+    let lab = Lab::new([(dev(), environment(&[("stripe_key", "")]))]);
+    let session = lab.open();
+    session
+        .edit_variable(&dev(), set("stripe_key", "typed-key"))
+        .unwrap();
+    session.flush().unwrap();
+    drop(session);
+    let mut saved = environment(&[("stripe_key", "")]);
+    saved.variables_mut().unwrap()[0].value = pirap_domain::VariableValue::Secret;
+    lab.workspace.documents.edit_outside(dev(), saved);
+    let session = lab.open();
+    let conflict = |session: &WorkspaceSession| {
+        let draft = session.document(&dev()).unwrap().summary.draft;
+        draft.map(|draft| draft.conflict.is_some())
+    };
+    assert_eq!(conflict(&session), Some(true));
+    drop(session);
+    lab.put_secret(&dev(), "stripe_key", "typed-key");
+    let session = lab.open();
+    assert_eq!(conflict(&session), None);
+    assert!(lab.draft_on_disk("main", &dev()).is_none());
+}
+
+#[test]
+fn a_removed_secret_leaves_the_secret_file() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    assert!(is_saved(&answer(&session, Answer::KeepSecret)));
+    session
+        .edit_variable(
+            &dev(),
+            VariableEdit::Rename {
+                from: name("stripe_key"),
+                to: name("pay_key"),
+            },
+        )
+        .unwrap();
+    assert!(is_saved(&save(&session)));
+    let (_, secrets) = lab.on_disk(&dev()).unwrap();
+    assert_eq!(secrets.keys().collect::<Vec<_>>(), [&slot("pay_key")]);
+    session
+        .edit_variable(&dev(), VariableEdit::Remove(name("pay_key")))
+        .unwrap();
+    assert!(is_saved(&save(&session)));
+    assert!(lab.on_disk(&dev()).unwrap().1.is_empty());
+}
+
+fn workspace_with_header(value: &str) -> Document {
+    Document::Workspace(Workspace {
+        header_sets: vec![HeaderSet {
+            name: "api".to_owned(),
+            headers: vec![HeaderEntry {
+                name: "Authorization".to_owned(),
+                value: value.to_owned(),
+                enabled: true,
+                description: String::new(),
+                extra: Default::default(),
+            }],
+            extra: Default::default(),
+        }],
+        ..Workspace::default()
+    })
+}
+
+#[test]
+fn a_moved_header_secret_reaches_the_globals_and_not_their_draft() {
+    let (globals, workspace) = (DocPath::globals(), DocPath::workspace());
+    let lab = Lab::new([
+        (workspace.clone(), workspace_with_header("")),
+        (dev(), environment(&[("authorization", "elsewhere")])),
+        (globals.clone(), Document::Globals(Default::default())),
+    ]);
+    let session = lab.open();
+    let add = VariableEdit::Add {
+        name: name("draft_only"),
+        value: SecretValue::new("1"),
+    };
+    session.edit_variable(&globals, add).unwrap();
+    session
+        .edit_document(&workspace, |document| {
+            *document = workspace_with_header("Bearer demo-9");
+        })
+        .unwrap();
+    let save = |answers: &Answers| session.save(&workspace, answers, &Actor::User).unwrap();
+    let SaveOutcome::NeedsAnswer(findings) = save(&Answers::default()) else {
+        panic!("the guard asks first");
+    };
+    let answers = Answers::the_same_for(&findings, Answer::KeepSecret);
+    let SaveOutcome::Saved { moved_to, .. } = save(&answers) else {
+        panic!("the answer was given");
+    };
+    assert_eq!(moved_to, [name("authorization_2")]);
+    let moved = workspace_with_header("Bearer {{authorization_2}}");
+    assert_eq!(lab.on_disk(&workspace).unwrap().0, moved);
+    let (saved, secrets) = lab.on_disk(&globals).unwrap();
+    let names: Vec<_> = saved.variables().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["authorization_2"]);
+    assert_eq!(secrets[&slot("authorization_2")].expose(), "demo-9");
+    let draft = session.document(&globals).unwrap();
+    assert_eq!(draft.summary.draft.unwrap().conflict, None);
+    assert_eq!(
+        shown(&session, &globals),
+        pairs(&[("draft_only", "1"), ("authorization_2", "***")])
+    );
+    assert!(!lab.history_text().contains("demo-9"));
+}
+
+#[test]
+fn environments_are_made_copied_renamed_and_deleted() {
+    let lab = Lab::new([(dev(), environment(&[("old_key", "as-it-is")]))]);
+    let session = lab.open();
+    let new = |text: &str| NewName::parse(text).unwrap();
+    let made = session
+        .create_environment(&new("Staging"), &Actor::User)
+        .unwrap();
+    assert_eq!(made.as_str(), "environments/Staging.yaml");
+    let taken = session.create_environment(&new("staging"), &Actor::User);
+    assert_eq!(taken, Err(SessionError::TitleTaken));
+    session
+        .rename_environment(&made, &new("Test: EU/1"), &Actor::User)
+        .unwrap();
+    let second = session
+        .create_environment(&new("STAGING"), &Actor::User)
+        .unwrap();
+    assert_eq!(second.as_str(), "environments/STAGING-2.yaml");
+
+    lab.put_secret(&dev(), "unused", "u");
+    let copy = session
+        .duplicate_environment(&dev(), &new("copy"), &Actor::User)
+        .unwrap();
+    assert_eq!(shown(&session, &copy), pairs(&[("old_key", "as-it-is")]));
+    assert!(lab.on_disk(&copy).unwrap().1.is_empty());
+
+    session
+        .edit_variable(&dev(), set("old_key", "typed"))
+        .unwrap();
+    session
+        .rename_environment(&dev(), &new("local"), &Actor::User)
+        .unwrap();
+    let summary = session.document(&dev()).unwrap().summary;
+    assert_eq!(summary.title, "local");
+    assert_eq!(summary.draft.unwrap().conflict, None);
+    assert_eq!(shown(&session, &dev()), pairs(&[("old_key", "typed")]));
+    let titles: Vec<String> = session
+        .overview()
+        .environments
+        .into_iter()
+        .map(|environment| environment.title)
+        .collect();
+    assert_eq!(titles, ["copy", "local", "STAGING", "Test: EU/1"]);
+
+    session.delete_environment(&dev(), &Actor::User).unwrap();
+    assert_eq!(session.document(&dev()), None);
+    assert!(lab.on_disk(&dev()).is_err());
+    assert!(lab.draft_on_disk("main", &dev()).is_none());
+    assert!(!lab.history_text().contains("as-it-is"));
+}
+
+#[test]
+fn a_copy_takes_the_secrets_along() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    assert!(is_saved(&answer(&session, Answer::KeepSecret)));
+    let copy = session
+        .duplicate_environment(&dev(), &NewName::parse("staging").unwrap(), &Actor::User)
+        .unwrap();
+    assert_eq!(copy, staging());
+    let value = session.copy_secret(&copy, &name("stripe_key")).unwrap();
+    assert_eq!(value.expose(), "typed-key");
+    let copied = Event::SecretCopied {
+        document: copy,
+        slot: slot("stripe_key"),
+    };
+    assert_eq!(lab.events().pop().unwrap().1, copied);
+}
+
+#[test]
+fn a_conflict_is_told_before_any_question_about_secrets() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    lab.edit_outside(&dev(), environment(&[("a", "theirs")]));
+    assert_eq!(save(&session), SaveOutcome::Conflict);
+}
+
+#[test]
+fn an_old_value_that_looked_secret_is_hidden_when_it_changes() {
+    let lab = Lab::new([(dev(), environment(&[("stripe_key", "old-key")]))]);
+    let session = lab.open();
+    session
+        .edit_variable(&dev(), set("stripe_key", "new-key"))
+        .unwrap();
+    assert!(is_saved(&answer(&session, Answer::SaveAsItIs)));
+    let history = lab.history_text();
+    assert!(history.contains("stripe_key"));
+    assert!(!history.contains("old-key") && !history.contains("new-key"));
+}
+
+fn labelled(variable: &str) -> Document {
+    let mut document = environment(&[(variable, ""), ("url", "a")]);
+    document.variables_mut().unwrap()[0].value = pirap_domain::VariableValue::Secret;
+    document
+}
+
+#[test]
+fn a_secret_stays_while_another_branch_has_the_document() {
+    let edits = [
+        VariableEdit::Remove(name("api_key")),
+        VariableEdit::RemoveSecretLabel(name("api_key")),
+        VariableEdit::Rename {
+            from: name("api_key"),
+            to: name("new_key"),
+        },
+    ];
+    for is_shared in [true, false] {
+        for edit in &edits {
+            let lab = Lab::new([(dev(), labelled("api_key"))]);
+            lab.put_secret(&dev(), "api_key", "typed-9");
+            lab.put_local(&dev(), "url", "from-a-script");
+            if is_shared {
+                lab.workspace.git.put_on_another_branch(dev());
+            }
+            let session = lab.open();
+            session.edit_variable(&dev(), edit.clone()).unwrap();
+            assert!(is_saved(&answer_if_asked(&session)));
+            let (_, secrets) = lab.on_disk(&dev()).unwrap();
+            assert_eq!(
+                secrets.contains_key(&slot("api_key")),
+                is_shared,
+                "{edit:?}"
+            );
+            let rows = shown(&session, &dev());
+            assert!(
+                !rows.contains(&("api_key".to_owned(), "***".to_owned())),
+                "{rows:?}"
+            );
+            assert!(rows.contains(&("url".to_owned(), "script:from-a-script".to_owned())));
+        }
+    }
+}
+
+fn answer_if_asked(session: &WorkspaceSession) -> SaveOutcome {
+    let first = session.save(&dev(), &Answers::default(), &Actor::User);
+    match first.unwrap() {
+        SaveOutcome::NeedsAnswer(_) => answer(session, Answer::SaveAsItIs),
+        done => done,
+    }
+}
+
+#[test]
+fn a_script_value_stays_for_another_branch_until_a_new_value_is_typed() {
+    let removed_or_typed = [
+        (VariableEdit::Remove(name("url")), true),
+        (set("url", "typed"), false),
+    ];
+    for (edit, is_kept) in removed_or_typed {
+        let lab = Lab::new([(dev(), labelled("api_key"))]);
+        lab.put_local(&dev(), "url", "from-a-script");
+        lab.workspace.git.put_on_another_branch(dev());
+        let session = lab.open();
+        session.edit_variable(&dev(), edit).unwrap();
+        assert!(is_saved(&answer_if_asked(&session)));
+        let shows_it = shown(&session, &dev())
+            .iter()
+            .any(|(_, value)| value == "script:from-a-script");
+        assert_eq!(shows_it, is_kept);
+    }
+}
+
+#[test]
+fn a_deleted_environment_leaves_its_secrets_to_the_other_branch() {
+    for is_shared in [true, false] {
+        let lab = Lab::new([(dev(), labelled("api_key"))]);
+        lab.put_secret(&dev(), "api_key", "typed-9");
+        if is_shared {
+            lab.workspace.git.put_on_another_branch(dev());
+        }
+        lab.open().delete_environment(&dev(), &Actor::User).unwrap();
+        let kept = lab.workspace.documents.kept_secrets(&dev());
+        assert_eq!(kept.is_some(), is_shared);
+    }
+}
+
+#[test]
+fn a_repository_that_cannot_be_read_removes_no_secret() {
+    let lab = Lab::new([(dev(), labelled("api_key"))]);
+    lab.put_secret(&dev(), "api_key", "typed-9");
+    let session = lab.open();
+    session
+        .edit_variable(&dev(), VariableEdit::Remove(name("api_key")))
+        .unwrap();
+    lab.workspace.git.break_the_branches();
+    assert!(is_saved(&answer_if_asked(&session)));
+    let (_, secrets) = lab.on_disk(&dev()).unwrap();
+    assert!(secrets.contains_key(&slot("api_key")));
+}

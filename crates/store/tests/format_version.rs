@@ -6,7 +6,9 @@ use std::fs;
 use std::num::NonZeroU32;
 
 use files::{branch, dev, environment, open, root, save, secret, snapshot, temporary, write};
-use pirap_application::ports::{DocumentStore, LocalChanges, SecretChanges, StoreError};
+use pirap_application::ports::{
+    DocumentStore, LocalChanges, PrivateFiles, SecretChanges, StoreError,
+};
 use pirap_domain::{
     ContentHash, DocKind, Document, Draft, FormatVersion, SecretMap, Timestamp, VarName,
     VariableValue,
@@ -121,7 +123,10 @@ fn a_newer_format_is_refused_and_keeps_every_byte() {
     for base in [None, Some(hash)] {
         assert_eq!(documents.save(save("mine", base)), Err(newer(file)));
     }
-    assert_eq!(documents.delete(&dev(), &hash), Err(newer(file)));
+    assert_eq!(
+        documents.delete(&dev(), &hash, PrivateFiles::Remove),
+        Err(newer(file))
+    );
     let secrets = SecretChanges {
         set: secret("s"),
         ..SecretChanges::default()

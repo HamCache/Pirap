@@ -93,6 +93,7 @@ pub enum Actor {
         client: ClientName,
     },
     Git,
+    Pirap,
     #[serde(other)]
     Unknown,
 }

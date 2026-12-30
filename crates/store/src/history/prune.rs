@@ -3,14 +3,13 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-use pirap_application::ports::{HistoryError, PruneReport};
-use pirap_domain::{Event, EventStamp, HistoryEntry, HistoryLimits, Timestamp};
+use pirap_application::ports::{FileReaders, HistoryError, PruneReport, PruneRule};
+use pirap_domain::{Event, EventStamp, HistoryEntry, Timestamp};
 
 use super::segment::{Row, Segment, SegmentNumber, index_line, length_of, without_rows};
 use super::{FileHistory, InHistory, Inner, WaitingLine, from_store};
 use crate::disk::{if_present, is_full};
 use crate::folder::{HISTORY, LockName};
-use crate::replace::Readers;
 
 const ROOM_FOR_THE_RECORD: u64 = 1_000;
 
@@ -31,7 +30,7 @@ pub(super) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn new(inner: &Inner, limits: HistoryLimits, now: Timestamp) -> io::Result<Self> {
+    pub(super) fn new(inner: &Inner, rule: PruneRule, now: Timestamp) -> io::Result<Self> {
         let mut rows = Vec::new();
         let mut size: u64 = inner
             .segments
@@ -48,18 +47,19 @@ impl Plan {
         }
         rows.sort_unstable_by_key(|(_, row, _)| row.cursor);
 
-        let oldest_kept = limits.oldest_kept(now);
-        let most = if size > limits.max_bytes() {
-            limits.max_bytes().saturating_sub(ROOM_FOR_THE_RECORD)
+        let oldest_kept = rule.oldest_kept(now);
+        let is_young = |at: Timestamp| oldest_kept.is_some_and(|oldest| at >= oldest);
+        let most = if size > rule.max_bytes() {
+            rule.max_bytes().saturating_sub(ROOM_FOR_THE_RECORD)
         } else {
-            limits.max_bytes()
+            rule.max_bytes()
         };
         let mut plan = Self {
             removed: BTreeMap::new(),
             report: PruneReport::default(),
         };
         for (number, row, cost) in rows {
-            if row.cursor.at >= oldest_kept && size <= most {
+            if is_young(row.cursor.at) && size <= most {
                 plan.report.remaining += 1;
                 continue;
             }
@@ -82,7 +82,7 @@ impl Plan {
 impl FileHistory {
     pub(super) fn prune_now(
         &self,
-        limits: HistoryLimits,
+        rule: PruneRule,
         record_as: EventStamp,
     ) -> Result<PruneReport, HistoryError> {
         let mut inner = self.inner();
@@ -90,7 +90,7 @@ impl FileHistory {
         let _alone = self.folder.lock(LockName::History).map_err(from_store)?;
         let directory = self.folder.private_directory(HISTORY).map_err(from_store)?;
         inner.refresh(&directory).within(&directory)?;
-        let plan = Plan::new(inner, limits, record_as.at).within(&directory)?;
+        let plan = Plan::new(inner, rule, record_as.at).within(&directory)?;
         let report = plan.report();
         if report.removed == 0 {
             return Ok(report);
@@ -152,7 +152,11 @@ impl FileHistory {
                 .ok_or(ErrorKind::InvalidFilename.into())
                 .within(directory)?;
             self.folder
-                .replace(&format!("{HISTORY}/{name}"), &kept, Readers::OnlyTheOwner)
+                .replace(
+                    &format!("{HISTORY}/{name}"),
+                    &kept,
+                    FileReaders::OnlyTheOwner,
+                )
                 .map_err(from_store)?;
             inner.refresh(directory).within(directory)?;
             self.write_whole_index(inner, directory, number)

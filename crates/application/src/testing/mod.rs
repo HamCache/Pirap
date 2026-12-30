@@ -1,21 +1,19 @@
 mod app;
 mod documents;
+mod environment_files;
 mod git;
 mod history;
 mod system;
 mod watch;
 mod workspaces;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use crate::lock;
 
 pub use app::MemoryApp;
 pub use documents::MemoryDocuments;
+pub use environment_files::{LineCodec, MemoryFiles};
 pub use git::MemoryGit;
 pub use history::MemoryHistory;
 pub use system::{CountingIds, ManualClock, RecordingEditor};
 pub use watch::ManualWatcher;
 pub use workspaces::{MemoryWorkspace, MemoryWorkspaces};
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}

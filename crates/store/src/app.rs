@@ -7,13 +7,13 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem};
+use pirap_application::ports::{AppStore, AppStoreError, FileReaders, SettingsProblem};
 use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
 use serde::{Deserialize, Serialize};
 
 use crate::disk::{Disk, RealDisk, app_error, if_present};
 use crate::lock::FileLock;
-use crate::replace::{Readers, Replacer, create_private_directory};
+use crate::replace::{Replacer, create_private_directory};
 use crate::yaml::{self, NotReadable};
 
 const SETTINGS: &str = "settings.yaml";
@@ -90,7 +90,10 @@ impl AppFolder {
     fn replace(&self, file: &Path, bytes: &[u8]) -> Result<(), AppStoreError> {
         self.replacer
             .remove_leftovers()
-            .and_then(|()| self.replacer.replace(file, bytes, Readers::OnlyTheOwner))
+            .and_then(|()| {
+                self.replacer
+                    .replace(file, bytes, FileReaders::OnlyTheOwner)
+            })
             .in_app(file)
     }
 
@@ -140,16 +143,13 @@ fn parsed(bytes: &[u8]) -> Result<Settings, SettingsProblem> {
 impl AppStore for AppFolder {
     fn load_settings(&self) -> Result<Settings, AppStoreError> {
         let file = self.settings_file();
-        let bytes = if_present(fs::read(&file)).in_app(&file)?;
-        Ok(bytes
-            .and_then(|bytes| parsed(&bytes).ok())
-            .unwrap_or_default())
-    }
-
-    fn settings_problem(&self) -> Result<Option<SettingsProblem>, AppStoreError> {
-        let file = self.settings_file();
-        let bytes = if_present(fs::read(&file)).in_app(&file)?;
-        Ok(bytes.and_then(|bytes| parsed(&bytes).err()))
+        match if_present(fs::read(&file)).in_app(&file)? {
+            Some(bytes) => parsed(&bytes).map_err(|problem| AppStoreError::BrokenSettings {
+                path: file,
+                problem,
+            }),
+            None => Ok(Settings::default()),
+        }
     }
 
     fn save_settings(&self, settings: &Settings) -> Result<(), AppStoreError> {

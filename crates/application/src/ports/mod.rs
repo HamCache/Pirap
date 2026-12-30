@@ -9,14 +9,14 @@ mod workspaces;
 
 pub use app::{AppStore, AppStoreError, SettingsProblem};
 pub use documents::{
-    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, SaveRequest,
-    SecretChanges, SkippedFile, StoreError,
+    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles,
+    SaveRequest, SecretChanges, SkippedFile, StoreError,
 };
-pub use environment_files::EnvironmentFiles;
+pub use environment_files::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReaders};
 pub use git::{CommitPage, GitError, GitReader};
 pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
-    PruneReport, TextSearch,
+    PruneReport, PruneRule, TextSearch,
 };
 pub use system::{Clock, EditorError, EditorOpener, IdSource};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};

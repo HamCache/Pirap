@@ -1,10 +1,9 @@
-use pirap_application::ports::StoreError;
+use pirap_application::ports::{FileReaders, StoreError};
 use pirap_domain::{FormatVersion, WorkspaceState};
 use serde::{Deserialize, Serialize};
 
 use crate::folder::{STATE, WorkspaceFolder};
 use crate::format::{current_text, unreadable};
-use crate::replace::Readers;
 use crate::yaml;
 
 #[derive(Serialize)]
@@ -46,12 +45,12 @@ pub(crate) fn save(folder: &WorkspaceFolder, state: &WorkspaceState) -> Result<(
     if let Some(before) = folder.read_private(&file)?
         && parsed(&before).is_err()
     {
-        folder.replace(&unreadable_copy(), &before, Readers::OnlyTheOwner)?;
+        folder.replace(&unreadable_copy(), &before, FileReaders::OnlyTheOwner)?;
     }
     let text = yaml::write(&StateFile {
         pirap: FormatVersion::CURRENT,
         state,
     })
     .map_err(|error| unreadable(&file, error))?;
-    folder.replace(&file, text.as_bytes(), Readers::OnlyTheOwner)
+    folder.replace(&file, text.as_bytes(), FileReaders::OnlyTheOwner)
 }

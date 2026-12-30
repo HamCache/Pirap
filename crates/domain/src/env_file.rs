@@ -1,11 +1,14 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::document::Environment;
+use crate::document::{Environment, ImportSource};
+pub use crate::history::ExportFormat;
 use crate::lookup::LevelValues;
 use crate::name::{NameError, VarName};
 use crate::secret::{SecretMap, SecretSlot, SecretValue};
 use crate::secret_guess::{SecretPart, guess};
 use crate::variable::{ImportKind, Origin, Variable, VariableValue};
+
+pub const MAX_IMPORT_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportedVariable {
@@ -151,7 +154,7 @@ pub fn import_rows(
 }
 
 pub fn source_changes(
-    kind: &ImportKind,
+    source: &ImportSource,
     incoming: &[ImportedVariable],
     environment: &Environment,
     secrets: &SecretMap,
@@ -162,25 +165,23 @@ pub fn source_changes(
     let sources_of_this_kind = environment
         .sources
         .iter()
-        .filter(|source| source.kind == *kind)
+        .filter(|known| known.kind == source.kind)
         .count();
     let still_there: HashSet<&VarName> = incoming.iter().map(|variable| &variable.name).collect();
-    let origin = Origin::Imported(kind.clone());
+    let origin = Origin::Imported(source.kind.clone());
+    let key = source.key();
+    let came_from_it = |variable: &Variable| match &variable.source {
+        Some(known) => *known == key,
+        None => sources_of_this_kind <= 1,
+    };
     let gone = environment
         .variables
         .iter()
-        .filter(|variable| variable.origin == origin && !still_there.contains(&variable.name))
+        .filter(|variable| variable.origin == origin && came_from_it(variable))
         .map(|variable| variable.name.clone())
-        .filter(|_| sources_of_this_kind <= 1)
+        .filter(|name| !still_there.contains(name))
         .collect();
     SourceChanges { rows, gone }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ExportFormat {
-    Dotenv,
-    Json,
-    Postman,
 }
 
 impl ExportFormat {
@@ -249,13 +250,13 @@ pub enum LeftOutReason {
 
 pub fn export_rows(
     values: LevelValues<'_>,
+    other_secrets: &[SecretValue],
     is_not_secret: impl Fn(&VarName, &str) -> bool,
 ) -> Vec<ExportRow> {
     let declared = variables_in_use(values.variables);
     let mut written = HashSet::new();
     let mut names: Vec<VarName> = values.variables.iter().map(|v| v.name.clone()).collect();
     names.extend(values.locals.keys().cloned());
-    names.extend(values.secrets.keys().filter_map(SecretSlot::as_variable));
     names.retain(|name| written.insert(name.clone()));
 
     let mut rows: Vec<ExportRow> = names
@@ -263,7 +264,11 @@ pub fn export_rows(
         .map(|name| {
             let variable = declared.get(&name).copied();
             let enabled = variable.is_none_or(|variable| variable.enabled);
-            let secret = values.secrets.get(&SecretSlot::variable(&name));
+            let is_labelled = variable.is_some_and(Variable::is_secret);
+            let secret = values
+                .secrets
+                .get(&SecretSlot::variable(&name))
+                .filter(|_| is_labelled);
             let local = values.locals.get(&name).filter(|_| enabled);
             let value = match (local, secret, variable.map(|variable| &variable.value)) {
                 (Some(local), _, _) => Some(SecretValue::new(local)),
@@ -271,7 +276,6 @@ pub fn export_rows(
                 (None, None, Some(VariableValue::Plain(text))) => Some(SecretValue::new(text)),
                 (None, None, Some(VariableValue::Secret) | None) => None,
             };
-            let is_labelled = secret.is_some() || variable.is_some_and(Variable::is_secret);
             let text = value.as_ref().map_or("", SecretValue::expose);
             let sensitivity = if is_labelled {
                 Sensitivity::Secret
@@ -289,21 +293,19 @@ pub fn export_rows(
             }
         })
         .collect();
-    mark_copies_of_secrets(&mut rows, values.secrets, is_not_secret);
+    let known = values.secrets.values().chain(other_secrets);
+    mark_copies_of_secrets(&mut rows, known, is_not_secret);
     rows
 }
 
-fn mark_copies_of_secrets(
+fn mark_copies_of_secrets<'a>(
     rows: &mut [ExportRow],
-    secrets: &SecretMap,
+    secrets: impl Iterator<Item = &'a SecretValue>,
     is_not_secret: impl Fn(&VarName, &str) -> bool,
 ) {
     const SHORTEST_COPY: usize = 6;
 
-    let mut needles: BTreeSet<String> = secrets
-        .values()
-        .map(|secret| secret.expose().to_owned())
-        .collect();
+    let mut needles: BTreeSet<String> = secrets.map(|secret| secret.expose().to_owned()).collect();
     for row in rows.iter() {
         let text = row.value.as_ref().map_or("", SecretValue::expose);
         match row.sensitivity {

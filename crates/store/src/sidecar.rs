@@ -1,12 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use pirap_application::ports::StoreError;
+use pirap_application::ports::{FileReaders, StoreError};
 use pirap_domain::{FormatVersion, LocalMap, SecretMap, SecretSlot, SecretValue, VarName};
 use serde::{Deserialize, Serialize};
 
 use crate::folder::WorkspaceFolder;
 use crate::format::{current_text, unreadable};
-use crate::replace::Readers;
 use crate::yaml;
 
 #[derive(Serialize)]
@@ -62,7 +61,7 @@ fn write_secrets(
             .collect(),
     })
     .map_err(|error| unreadable(file, error))?;
-    folder.replace(file, text.as_bytes(), Readers::OnlyTheOwner)
+    folder.replace(file, text.as_bytes(), FileReaders::OnlyTheOwner)
 }
 
 pub(crate) fn add_secrets(
@@ -129,5 +128,5 @@ pub(crate) fn change_locals(
         values: &after,
     })
     .map_err(|error| unreadable(file, error))?;
-    folder.replace(file, text.as_bytes(), Readers::OnlyTheOwner)
+    folder.replace(file, text.as_bytes(), FileReaders::OnlyTheOwner)
 }

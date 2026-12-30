@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use pirap_application::ports::{
     AppStore, Appended, Clock, DocumentStore, EditorError, EditorOpener, GitReader, HistoryQuery,
-    HistoryStore, IdSource, LocalChanges, SaveRequest, SecretChanges, StoreError, WatchEvent,
-    Watcher, Workspaces,
+    HistoryStore, IdSource, LocalChanges, PruneRule, SaveRequest, SecretChanges, StoreError,
+    WatchEvent, Watcher, Workspaces,
 };
 use pirap_application::save_guard;
 use pirap_application::testing::{
@@ -206,7 +206,11 @@ fn events_wait_while_the_disk_is_full() {
     for entries in 1..=2 {
         assert_eq!(
             history.append(entry(&ids, &clock)),
-            Ok(Appended::WaitingForSpace { entries, since })
+            Ok(Appended::WaitingForSpace {
+                entries,
+                since,
+                dropped: 0
+            })
         );
         clock.advance_millis(1);
     }
@@ -229,14 +233,18 @@ fn a_prune_records_itself() {
         days: NonZeroU32::new(1).unwrap(),
         ..HistoryLimits::default()
     };
-    let report = history.prune(limits, stamp(&ids, &clock)).unwrap();
+    let report = history
+        .prune(PruneRule::KeepWithin(limits), stamp(&ids, &clock))
+        .unwrap();
     assert_eq!((report.removed, report.remaining), (2, 1));
     let last = history.written().pop().unwrap();
     assert!(matches!(
         last.event,
         Event::HistoryPruned { removed: 2, .. }
     ));
-    let report = history.prune(limits, stamp(&ids, &clock)).unwrap();
+    let report = history
+        .prune(PruneRule::KeepWithin(limits), stamp(&ids, &clock))
+        .unwrap();
     assert_eq!(report.removed, 0);
     assert_eq!(history.written().len(), 2);
 }

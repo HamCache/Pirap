@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -7,14 +8,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use pirap_application::ports::FileReaders;
+
 use crate::disk::{Disk, if_present};
 use crate::lock::FileLock;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Readers {
-    OnlyTheOwner,
-    AsTheUserSet,
-}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Replacer {
@@ -33,43 +30,16 @@ impl Replacer {
         }
     }
 
-    pub(crate) fn replace(&self, target: &Path, bytes: &[u8], readers: Readers) -> io::Result<()> {
-        create_private_directory(&self.temporary)?;
-        let _in_use = FileLock::shared(&self.in_use)?;
-        let temporary = self.temporary.join(unique_name());
-        let written = self
-            .write_temporary(&temporary, target, bytes, readers)
-            .and_then(|()| fs::rename(&temporary, target))
-            .and_then(|()| sync_parent(target));
-        if written.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        written
-    }
-
-    fn write_temporary(
+    pub(crate) fn replace(
         &self,
-        temporary: &Path,
         target: &Path,
         bytes: &[u8],
-        readers: Readers,
+        readers: FileReaders,
     ) -> io::Result<()> {
-        let mode = match readers {
-            Readers::OnlyTheOwner => 0o600,
-            Readers::AsTheUserSet => 0o666,
-        };
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(temporary)?;
-        if readers == Readers::AsTheUserSet
-            && let Some(existing) = if_present(fs::metadata(target))?
-        {
-            file.set_permissions(existing.permissions())?;
-        }
-        self.disk.write_all(&mut file, bytes)?;
-        file.sync_all()
+        create_private_directory(&self.temporary)?;
+        let _in_use = FileLock::shared(&self.in_use)?;
+        let temporary = self.temporary.join(temporary_name(target));
+        replace_from(&*self.disk, &temporary, target, bytes, readers)
     }
 
     pub(crate) fn remove_leftovers(&self) -> io::Result<()> {
@@ -84,6 +54,52 @@ impl Replacer {
         }
         Ok(())
     }
+}
+
+pub(crate) fn replace_from(
+    disk: &dyn Disk,
+    temporary: &Path,
+    target: &Path,
+    bytes: &[u8],
+    readers: FileReaders,
+) -> io::Result<()> {
+    let written = write_temporary(disk, temporary, target, bytes, readers)
+        .and_then(|()| fs::rename(temporary, target))
+        .and_then(|()| sync_parent(target));
+    if written.is_err() {
+        let _ = fs::remove_file(temporary);
+    }
+    written
+}
+
+fn write_temporary(
+    disk: &dyn Disk,
+    temporary: &Path,
+    target: &Path,
+    bytes: &[u8],
+    readers: FileReaders,
+) -> io::Result<()> {
+    let mode = match readers {
+        FileReaders::OnlyTheOwner => 0o600,
+        FileReaders::AsTheUserSet => 0o666,
+    };
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(temporary)?;
+    if readers == FileReaders::AsTheUserSet
+        && let Some(existing) = if_present(fs::metadata(target))?
+    {
+        file.set_permissions(existing.permissions())?;
+    }
+    disk.write_all(&mut file, bytes)?;
+    file.sync_all()
+}
+
+pub(crate) fn temporary_name(target: &Path) -> String {
+    let ending = target.extension().and_then(OsStr::to_str);
+    ending.map_or_else(unique_name, |ending| format!("{}.{ending}", unique_name()))
 }
 
 fn unique_name() -> String {

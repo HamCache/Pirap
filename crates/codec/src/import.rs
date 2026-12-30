@@ -10,12 +10,10 @@ mod yaml;
 use std::path::Path;
 
 use pirap_domain::ImportKind;
-use pirap_domain::env_file::{ImportError, ImportedFile, ImportedGroup};
+use pirap_domain::env_file::{ImportError, ImportedFile, ImportedGroup, MAX_IMPORT_BYTES};
 
 use collect::Collector;
 pub(crate) use dotenv::is_a_name as is_a_dotenv_name;
-
-pub const MAX_IMPORT_BYTES: usize = 5 * 1024 * 1024;
 
 const DEEPEST_NESTING: usize = 64;
 

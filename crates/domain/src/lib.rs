@@ -41,6 +41,6 @@ pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
 pub use settings::{
     HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth, Theme,
 };
-pub use state::{TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
+pub use state::{SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;
 pub use variable::{ImportKind, Origin, Variable, VariableValue};

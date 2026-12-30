@@ -13,11 +13,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pirap_application::ports::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
-    PruneReport, StoreError, TextSearch,
+    PruneReport, PruneRule, StoreError, TextSearch,
 };
-use pirap_domain::{
-    EventStamp, HistoryEntry, HistoryFilter, HistoryLimits, HistoryMenu, StoredEntry, Timestamp,
-};
+use pirap_domain::{EventStamp, HistoryEntry, HistoryFilter, HistoryMenu, StoredEntry, Timestamp};
 
 use crate::disk::{history_error, if_present, is_full};
 use crate::folder::{HISTORY, LockName, WorkspaceFolder};
@@ -38,6 +36,7 @@ struct Inner {
     segments: Vec<Segment>,
     origins: Origins,
     waiting: VecDeque<WaitingLine>,
+    dropped: u64,
 }
 
 #[derive(Debug)]
@@ -90,6 +89,8 @@ impl<T> InHistory<T> for io::Result<T> {
 
 impl FileHistory {
     pub(crate) const SEGMENT_BYTES: u64 = 4_000_000;
+    pub const MOST_WAITING: usize = 10_000;
+    pub const MOST_WAITING_BYTES: usize = 50_000_000;
 
     pub(crate) fn new(folder: WorkspaceFolder, segment_bytes: u64) -> Self {
         Self {
@@ -130,18 +131,12 @@ impl FileHistory {
     fn flush(&self, inner: &mut Inner) -> Result<Appended, HistoryError> {
         if !inner.waiting.is_empty() {
             match self.write_all_waiting(inner) {
-                Ok(()) => {}
+                Ok(()) => inner.dropped = 0,
                 Err(HistoryError::Io { kind, .. }) if is_full(kind) => {}
                 Err(error) => return Err(error),
             }
         }
-        Ok(inner
-            .waiting
-            .front()
-            .map_or(Appended::Written, |first| Appended::WaitingForSpace {
-                entries: inner.waiting.len(),
-                since: first.stamp.at,
-            }))
+        Ok(inner.appended())
     }
 
     fn write_all_waiting(&self, inner: &mut Inner) -> Result<(), HistoryError> {
@@ -298,7 +293,27 @@ impl<'a> OpenData<'a> {
     }
 }
 
+impl Drop for FileHistory {
+    fn drop(&mut self) {
+        let _ = self.write_waiting();
+    }
+}
+
 impl Inner {
+    fn appended(&self) -> Appended {
+        let first = self.waiting.front();
+        first.map_or(Appended::Written, |first| Appended::WaitingForSpace {
+            entries: self.waiting.len(),
+            since: first.stamp.at,
+            dropped: self.dropped,
+        })
+    }
+
+    fn waits_for_too_much(&self) -> bool {
+        let bytes: usize = self.waiting.iter().map(|line| line.text.len()).sum();
+        self.waiting.len() > FileHistory::MOST_WAITING || bytes > FileHistory::MOST_WAITING_BYTES
+    }
+
     fn refresh(&mut self, directory: &Path) -> io::Result<()> {
         let mut before: HashMap<_, _> = std::mem::take(&mut self.segments)
             .into_iter()
@@ -372,6 +387,10 @@ impl HistoryStore for FileHistory {
         let appended = self.flush(&mut inner);
         if appended.is_err() {
             inner.waiting.pop_back();
+        } else if inner.waits_for_too_much() {
+            inner.waiting.pop_back();
+            inner.dropped += 1;
+            return Ok(inner.appended());
         }
         appended
     }
@@ -424,19 +443,11 @@ impl HistoryStore for FileHistory {
         prune::size_of(&directory).within(&directory)
     }
 
-    fn preview_prune(
-        &self,
-        limits: HistoryLimits,
-        now: Timestamp,
-    ) -> Result<PruneReport, HistoryError> {
-        self.read(|inner, _| Ok(prune::Plan::new(inner, limits, now)?.report()))
+    fn preview_prune(&self, rule: PruneRule, now: Timestamp) -> Result<PruneReport, HistoryError> {
+        self.read(|inner, _| Ok(prune::Plan::new(inner, rule, now)?.report()))
     }
 
-    fn prune(
-        &self,
-        limits: HistoryLimits,
-        record_as: EventStamp,
-    ) -> Result<PruneReport, HistoryError> {
-        self.prune_now(limits, record_as)
+    fn prune(&self, rule: PruneRule, record_as: EventStamp) -> Result<PruneReport, HistoryError> {
+        self.prune_now(rule, record_as)
     }
 }

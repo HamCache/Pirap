@@ -13,6 +13,7 @@ mod lock;
 mod replace;
 mod sidecar;
 mod state;
+mod user_files;
 mod workspaces;
 mod yaml;
 
@@ -24,4 +25,5 @@ pub use disk::{Disk, RealDisk};
 pub use documents::FileDocuments;
 pub use format::{Formats, Upgrade};
 pub use history::FileHistory;
+pub use user_files::UserFiles;
 pub use workspaces::{FileOptions, FolderWorkspaces, WorkspaceFiles};

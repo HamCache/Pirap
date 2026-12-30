@@ -72,16 +72,24 @@ pub struct TabSet {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct WorkspaceState {
     #[serde(default)]
+    pub branch: Option<BranchKey>,
+    #[serde(default)]
     pub active_environment: Option<DocPath>,
     #[serde(default)]
     pub open_tabs: BTreeMap<TabMenu, TabSet>,
     #[serde(default)]
     pub draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, Vec<DocPath>>>,
     #[serde(default)]
+    pub active_draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, DocPath>>,
+    #[serde(default)]
     pub open_folders: Vec<DocPath>,
     #[serde(default)]
-    pub seen_sources: BTreeMap<DocPath, BTreeMap<String, ContentHash>>,
+    pub seen_sources: BTreeMap<DocPath, SourceHashes>,
+    #[serde(default)]
+    pub sources_read_in_drafts: BTreeMap<BranchKey, BTreeMap<DocPath, SourceHashes>>,
 }
+
+pub type SourceHashes = BTreeMap<String, ContentHash>;
 
 #[cfg(test)]
 mod tests {
@@ -100,7 +108,10 @@ mod tests {
     #[test]
     fn the_state_reads_back_and_starts_empty() {
         let dev: DocPath = "environments/dev.yaml".parse().unwrap();
+        let main: BranchKey = "branch:main".parse().unwrap();
+        let hashes = SourceHashes::from([(".env".to_owned(), ContentHash::of(b"a=1"))]);
         let state = WorkspaceState {
+            branch: Some(main.clone()),
             active_environment: Some(dev.clone()),
             open_tabs: BTreeMap::from([(
                 TabMenu::Environment,
@@ -113,11 +124,13 @@ mod tests {
                 "branch:feat/x".parse().unwrap(),
                 BTreeMap::from([(TabMenu::Environment, vec![dev.clone()])]),
             )]),
-            open_folders: Vec::new(),
-            seen_sources: BTreeMap::from([(
-                dev,
-                BTreeMap::from([(".env".to_owned(), ContentHash::of(b"a=1"))]),
+            active_draft_tabs: BTreeMap::from([(
+                main.clone(),
+                BTreeMap::from([(TabMenu::Environment, dev.clone())]),
             )]),
+            open_folders: Vec::new(),
+            seen_sources: BTreeMap::from([(dev.clone(), hashes.clone())]),
+            sources_read_in_drafts: BTreeMap::from([(main, BTreeMap::from([(dev, hashes)]))]),
         };
         let text = serde_json::to_string(&state).unwrap();
         assert_eq!(

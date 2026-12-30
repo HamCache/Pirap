@@ -1,4 +1,4 @@
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::PathBuf;
 
 use pirap_domain::{
@@ -22,7 +22,11 @@ pub enum HistoryError {
 #[must_use]
 pub enum Appended {
     Written,
-    WaitingForSpace { entries: usize, since: Timestamp },
+    WaitingForSpace {
+        entries: usize,
+        since: Timestamp,
+        dropped: u64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -125,6 +129,30 @@ pub struct PruneReport {
     pub freed_bytes: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PruneRule {
+    KeepWithin(HistoryLimits),
+    OlderThan { days: NonZeroU32 },
+    Everything,
+}
+
+impl PruneRule {
+    pub fn oldest_kept(self, now: Timestamp) -> Option<Timestamp> {
+        match self {
+            Self::KeepWithin(limits) => Some(limits.oldest_kept(now)),
+            Self::OlderThan { days } => Some(now.days_before(days.get())),
+            Self::Everything => None,
+        }
+    }
+
+    pub fn max_bytes(self) -> u64 {
+        match self {
+            Self::KeepWithin(limits) => limits.max_bytes(),
+            Self::OlderThan { .. } | Self::Everything => u64::MAX,
+        }
+    }
+}
+
 pub trait HistoryStore: Send + Sync {
     fn append(&self, entry: HistoryEntry) -> Result<Appended, HistoryError>;
 
@@ -148,17 +176,9 @@ pub trait HistoryStore: Send + Sync {
 
     fn size_in_bytes(&self) -> Result<u64, HistoryError>;
 
-    fn preview_prune(
-        &self,
-        limits: HistoryLimits,
-        now: Timestamp,
-    ) -> Result<PruneReport, HistoryError>;
+    fn preview_prune(&self, rule: PruneRule, now: Timestamp) -> Result<PruneReport, HistoryError>;
 
-    fn prune(
-        &self,
-        limits: HistoryLimits,
-        record_as: EventStamp,
-    ) -> Result<PruneReport, HistoryError>;
+    fn prune(&self, rule: PruneRule, record_as: EventStamp) -> Result<PruneReport, HistoryError>;
 }
 
 #[cfg(test)]

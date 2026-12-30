@@ -11,11 +11,14 @@ use std::sync::{Mutex, PoisonError};
 use gix::Repository;
 use gix::bstr::{BStr, ByteSlice};
 use pirap_application::ports::{CommitPage, GitError, GitReader};
-use pirap_domain::{BranchInfo, BranchKey, CommitId, CommitInfo, Head, Timestamp, WorkspaceRoot};
+use pirap_domain::{
+    BranchInfo, BranchKey, CommitId, CommitInfo, DocPath, Head, Timestamp, WorkspaceRoot,
+};
 
 pub(crate) use refs::GitState;
 pub(crate) use repository::GitFolders;
 
+use crate::folder::PIRAP;
 use refs::RefSnapshot;
 use walk::{CommitTable, TopoWalk};
 
@@ -79,6 +82,13 @@ impl GitReader for RepositoryReader {
         Ok(CommitPage {
             commits,
             has_more: page.has_more,
+        })
+    }
+
+    fn is_on_another_branch(&self, document: &DocPath) -> Result<bool, GitError> {
+        repository::open(&self.root)?.map_or(Ok(false), |repository| {
+            let file = Path::new(PIRAP).join(document.as_str());
+            refs::is_on_another_branch(&repository, &self.root, &file)
         })
     }
 

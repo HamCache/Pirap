@@ -11,8 +11,6 @@ use pirap_domain::env_file::{
     ExportFormat, ExportRow, ExportedFile, ImportError, ImportedFile, SecretsInExport,
 };
 
-pub use import::MAX_IMPORT_BYTES;
-
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EnvironmentCodec;
 

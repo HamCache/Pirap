@@ -1,14 +1,13 @@
 use std::sync::Mutex;
 
 use pirap_domain::{
-    Event, EventStamp, HistoryEntry, HistoryFilter, HistoryLimits, LoggedEvent, RawText,
-    StoredEntry, Timestamp,
+    Event, EventStamp, HistoryEntry, HistoryFilter, LoggedEvent, RawText, StoredEntry, Timestamp,
 };
 
 use super::lock;
 use crate::ports::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
-    PruneReport, TextSearch,
+    PruneReport, PruneRule, TextSearch,
 };
 
 pub const BYTES_OF_AN_ENTRY: u64 = 1_000;
@@ -45,6 +44,7 @@ impl Inner {
             .map_or(Appended::Written, |first| Appended::WaitingForSpace {
                 entries: self.waiting.len(),
                 since: first.stamp.at,
+                dropped: 0,
             })
     }
 
@@ -87,12 +87,13 @@ impl Inner {
         counts
     }
 
-    fn keep_within(&mut self, limits: HistoryLimits, now: Timestamp) -> PruneReport {
+    fn remove(&mut self, rule: PruneRule, now: Timestamp) -> PruneReport {
         let before = self.written.len();
-        let oldest = limits.oldest_kept(now);
+        let oldest = rule.oldest_kept(now);
         self.written.sort_by_key(|entry| cursor(&entry.stamp));
-        self.written.retain(|entry| entry.stamp.at >= oldest);
-        let room = usize::try_from(limits.max_bytes() / BYTES_OF_AN_ENTRY).unwrap_or(usize::MAX);
+        self.written
+            .retain(|entry| oldest.is_some_and(|oldest| entry.stamp.at >= oldest));
+        let room = usize::try_from(rule.max_bytes() / BYTES_OF_AN_ENTRY).unwrap_or(usize::MAX);
         let excess = self.written.len().saturating_sub(room);
         self.written.drain(..excess);
         let removed = count(before - self.written.len());
@@ -168,26 +169,18 @@ impl HistoryStore for MemoryHistory {
         Ok(count(lock(&self.inner).written.len()) * BYTES_OF_AN_ENTRY)
     }
 
-    fn preview_prune(
-        &self,
-        limits: HistoryLimits,
-        now: Timestamp,
-    ) -> Result<PruneReport, HistoryError> {
+    fn preview_prune(&self, rule: PruneRule, now: Timestamp) -> Result<PruneReport, HistoryError> {
         let written = lock(&self.inner).written.clone();
         let mut copy = Inner {
             written,
             ..Inner::default()
         };
-        Ok(copy.keep_within(limits, now))
+        Ok(copy.remove(rule, now))
     }
 
-    fn prune(
-        &self,
-        limits: HistoryLimits,
-        record_as: EventStamp,
-    ) -> Result<PruneReport, HistoryError> {
+    fn prune(&self, rule: PruneRule, record_as: EventStamp) -> Result<PruneReport, HistoryError> {
         let mut inner = lock(&self.inner);
-        let report = inner.keep_within(limits, record_as.at);
+        let report = inner.remove(rule, record_as.at);
         if report.removed > 0 {
             inner.written.push(HistoryEntry {
                 stamp: record_as,

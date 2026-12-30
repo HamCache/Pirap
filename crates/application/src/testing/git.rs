@@ -1,7 +1,8 @@
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 use std::sync::Mutex;
 
-use pirap_domain::{BranchInfo, BranchKey, CommitInfo, Head};
+use pirap_domain::{BranchInfo, BranchKey, CommitInfo, DocPath, Head};
 
 use super::lock;
 use crate::ports::{CommitPage, GitError, GitReader};
@@ -14,6 +15,8 @@ struct Inner {
     head: Head,
     branches: Vec<BranchInfo>,
     commits: Vec<CommitInfo>,
+    on_other_branches: BTreeSet<DocPath>,
+    has_broken_branches: bool,
     has_uncommitted_ignore_line: bool,
 }
 
@@ -31,6 +34,8 @@ impl MemoryGit {
                 head,
                 branches: Vec::new(),
                 commits: Vec::new(),
+                on_other_branches: BTreeSet::new(),
+                has_broken_branches: false,
                 has_uncommitted_ignore_line: false,
             }),
         }
@@ -44,6 +49,14 @@ impl MemoryGit {
         let mut inner = lock(&self.inner);
         inner.branches = branches;
         inner.commits = commits;
+    }
+
+    pub fn put_on_another_branch(&self, document: DocPath) {
+        lock(&self.inner).on_other_branches.insert(document);
+    }
+
+    pub fn break_the_branches(&self) {
+        lock(&self.inner).has_broken_branches = true;
     }
 
     pub fn set_uncommitted_ignore_line(&self, is_uncommitted: bool) {
@@ -68,6 +81,14 @@ impl GitReader for MemoryGit {
             commits,
             has_more: rest.next().is_some(),
         })
+    }
+
+    fn is_on_another_branch(&self, document: &DocPath) -> Result<bool, GitError> {
+        let inner = lock(&self.inner);
+        if inner.has_broken_branches {
+            return Err(GitError::Unreadable("a broken branch".to_owned()));
+        }
+        Ok(inner.on_other_branches.contains(document))
     }
 
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError> {

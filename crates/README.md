@@ -5,7 +5,7 @@
 | Crate | Holds | May depend on |
 | --- | --- | --- |
 | `domain` | Types and pure functions, no I/O | The list in `layers.rs` |
-| `application` | `ports`, `save_guard`, and the fakes in `testing` | `domain` and the list in `layers.rs` |
+| `application` | `App`, `session`, `save_guard`, `ports`, and the fakes in `testing` | `domain` and the list in `layers.rs` |
 | `store` | Files, history, git, watcher, app settings | `application`, `domain` |
 | `codec` | Import and export formats | `application`, `domain` |
 | `ui` | Windows and text in every language | `application`, `domain` |
@@ -22,6 +22,7 @@
 | `SecretMap`, `LocalMap` | The contents of `*.secret` and `*.local`. `SecretValue` prints `***`; only `expose()` gives the value. |
 | `LookupScope` | Finds a variable: run, Environment, Flow, folders, Collection, global. |
 | `BranchKey` | `directory_name()` is the folder under `drafts/`. A very long name becomes a hash, so read the branch from the `Draft` inside. |
+| `Actor` | Who did it. `Pirap` is the app itself, for the automatic pruning. |
 | `HistoryEntry`, `StoredEntry` | Write the first, read the second. `StoredEntry::redact` is the only way to its text. |
 | `secret_guess::guess` | Gives the exact parts of a value that look secret, and why. `guess_in_text` is for text that has no name. |
 | `env_file` | What an import read, how it differs from an Environment (`import_rows`, `source_changes`), and what an export writes (`export_rows`). |
@@ -35,14 +36,16 @@
 
 - `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose.
 - `save` takes changes to secrets, not the whole map. Write `set` before the YAML and `remove` after it, so a crash loses nothing.
-- `save` takes a `Cleared<Document>`, which only `save_guard::clear` makes.
+- `save` takes a `Cleared<Document>`, which only `SaveGuard::pass` makes. `save_guard::clear` is for tests and exists only with the `testing` feature.
 - `StoreError::Parse` has a line and no text. Errors of `serde-saphyr` print the source, so never log or show them: the file may hold a secret.
-- `append` answers `WaitingForSpace` when the disk is full and keeps the entry. `write_waiting` tries again.
-- `prune` writes its own `HistoryPruned` entry with the stamp it is given. Keep lines it cannot read as they are.
-- Dropping the `WatchHandle` stops the watch.
+- `append` answers `WaitingForSpace` when the disk is full and keeps the entry. `write_waiting` tries again. At most 10,000 entries or 50 MB wait: the oldest stay, and `dropped` counts the rest.
+- `prune` takes a `PruneRule`: the limits, an age in days, or everything. It writes its own `HistoryPruned` entry with the stamp it is given. Keep lines it cannot read as they are. `preview_prune` answers what `prune` would remove.
+- Dropping the `WatchHandle` stops the watch. The last reference to a session can go away inside the watch sink, so the drop must not wait for the thread it runs on.
+- `ExternalFiles` reads and writes files outside `pirap/`: the source of an import and the target of an export.
 - `commits(0, n)` takes a new picture of the repository. Later pages continue that picture, so start again from 0 after `RefsChanged`.
-- `settings_problem` says that `load_settings` gave defaults because the file cannot be read. Prune no history while it answers `Some`.
-- `preview_prune` answers what `prune` would remove. `search` looks only at text the `Redactor` leaves visible.
+- `load_settings` fails with `BrokenSettings` when the file cannot be read. `SettingsBook` then gives defaults and no history limits, so nothing is pruned.
+- `delete` with `PrivateFiles::Keep` leaves the `*.secret` and `*.local` beside the document. `is_on_another_branch` asks the tips of the other local branches.
+- `search` looks only at text the `Redactor` leaves visible.
 - `StoredEntry::cut_from` is the size in bytes before an entry over 1 MB was cut.
 
 Tests use the fakes: `pirap-application = { workspace = true, features = ["testing"] }`.
@@ -57,6 +60,33 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - A symbolic link under `pirap/` is refused, for reads and writes.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
+
+## Use cases in `application`
+
+`App` holds the settings and opens a `WorkspaceSession`. The session owns the documents, drafts, tabs, branch and Environment of one workspace, and tells what changed with a `Notice`.
+
+These calls only touch memory, so the UI thread can make them. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
+
+- Read: `overview`, `document`, `draft_differences`, `preview_export`, `root`, and `current` of the settings.
+- Change: `edit_variable`, `edit_document`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+
+| To do | How |
+| --- | --- |
+| Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. |
+| Settle a conflict | `keep_mine`, then `save`; or `discard_draft` to take the file. |
+| Close a tab with a draft | Ask first. Discard is `discard_draft`, keep is `close_tab` alone. |
+| Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |
+| Export | `preview_export` gives the rows and the `left_out` names, `export` writes the file. |
+| Search history | Pass the text to `history` and `history_counts`. |
+| Delete old history | `preview_removal`, ask, then `remove_history`. |
+| Close a workspace or quit | `close` writes the drafts and the history that waits. |
+| Once an hour | `do_regular_work` writes what waits and prunes history once a day. |
+
+- The `NoticeSink` runs on the thread that made the change. It must not make a call that uses the disk.
+- Renaming an Environment changes its name and not its file, so every branch still finds its `*.secret`.
+- `*.secret` and `*.local` are shared by every branch. A value that is deleted or unlabelled on one branch stays in them while another local branch has the document. So a slot counts only when the document on this branch labels the variable as secret.
+- A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
+- A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.
 
 ## Check
 

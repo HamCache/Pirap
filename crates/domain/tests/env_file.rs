@@ -3,8 +3,8 @@ use pirap_domain::env_file::{
     source_changes,
 };
 use pirap_domain::{
-    ContentHash, Environment, ImportKind, ImportSource, LevelValues, LocalMap, Origin, SecretMap,
-    SecretSlot, SecretValue, VarName, Variable,
+    Environment, ImportKind, ImportSource, LevelValues, LocalMap, Origin, SecretMap, SecretSlot,
+    SecretValue, VarName, Variable,
 };
 
 fn name(text: &str) -> VarName {
@@ -109,7 +109,7 @@ fn a_changed_source_lists_what_differs_and_what_is_gone() {
     let source = |path: &str| ImportSource {
         kind: ImportKind::Dotenv,
         path: path.to_owned(),
-        hash: ContentHash::of(b"x"),
+        group: None,
         extra: Default::default(),
     };
     let mut environment = environment(vec![
@@ -123,7 +123,7 @@ fn a_changed_source_lists_what_differs_and_what_is_gone() {
     let values = incoming(&[("same", "1"), ("changed", "2"), ("new", "1")]);
     let changes = |environment: &Environment| {
         let changes = source_changes(
-            &ImportKind::Dotenv,
+            &source(".env"),
             &values,
             environment,
             &SecretMap::new(),
@@ -145,6 +145,15 @@ fn a_changed_source_lists_what_differs_and_what_is_gone() {
         (expected.clone(), vec![name("gone")])
     );
     environment.sources.push(source(".env.local"));
+    assert_eq!(changes(&environment), (expected.clone(), vec![]));
+
+    environment.variables[2].source = Some(".env".to_owned());
+    assert_eq!(
+        changes(&environment),
+        (expected.clone(), vec![name("gone")])
+    );
+    environment.variables[2].source = Some(".env.local".to_owned());
+    environment.sources.pop();
     assert_eq!(changes(&environment), (expected, vec![]));
 }
 
@@ -155,6 +164,7 @@ fn exported(variables: &[Variable], locals: &LocalMap, secrets: &SecretMap) -> V
             locals,
             secrets,
         },
+        &[],
         |_, _| false,
     )
 }

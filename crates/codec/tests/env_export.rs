@@ -101,7 +101,8 @@ fn shop() -> Shop {
         ]),
         secrets: SecretMap::from([
             secret("api_token", "topsecret9"),
-            secret("made_by_script", "another-one"),
+            secret("of_another_branch", "another-one"),
+            secret("base_url", "labelled-on-another-branch"),
         ]),
     }
 }
@@ -113,6 +114,7 @@ fn shop_rows(shop: &Shop) -> Vec<ExportRow> {
             locals: &shop.locals,
             secrets: &shop.secrets,
         },
+        &[],
         |name, value| name.as_str() == "test_password" && value == "public-demo",
     )
 }
@@ -148,7 +150,6 @@ fn every_row_says_what_the_screen_shows() {
             ("old_url", Some("http://old"), Plain, false),
             ("order_id", Some("42"), Plain, true),
             ("session", Some("from-a-script"), Plain, true),
-            ("made_by_script", Some("another-one"), Secret, false),
         ]
     );
 }

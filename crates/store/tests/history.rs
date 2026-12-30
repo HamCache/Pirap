@@ -15,7 +15,7 @@ use files::{
     private_files_in_index, role, root, say, temporary, write,
 };
 use pirap_application::ports::{
-    Appended, HistoryQuery, HistoryStore, MenuCounts, PruneReport, TextSearch,
+    Appended, HistoryQuery, HistoryStore, MenuCounts, PruneReport, PruneRule, TextSearch,
 };
 use pirap_domain::history::{ActorFilter, Change};
 use pirap_domain::{
@@ -157,11 +157,11 @@ fn lines(folder: &Path) -> Vec<String> {
         .collect()
 }
 
-fn limits(days: u32, megabytes: u32) -> HistoryLimits {
-    HistoryLimits {
+fn limits(days: u32, megabytes: u32) -> PruneRule {
+    PruneRule::KeepWithin(HistoryLimits {
         days: NonZeroU32::new(days).unwrap(),
         megabytes: NonZeroU32::new(megabytes).unwrap(),
-    }
+    })
 }
 
 #[test]
@@ -528,7 +528,10 @@ fn two_processes_lose_and_tear_nothing_while_a_third_prunes() {
             ..HistoryLimits::default()
         };
         history
-            .prune(limits, stamp(10_000 + u128::from(round), NOW))
+            .prune(
+                PruneRule::KeepWithin(limits),
+                stamp(10_000 + u128::from(round), NOW),
+            )
             .unwrap();
         append(&history, entry(20_000 + u128::from(round), NOW - 200 * DAY));
         let now = all(&history)
@@ -626,13 +629,21 @@ fn events_wait_for_space_and_are_written_when_there_is_some() {
         let at = NOW + i64::try_from(number).unwrap() - 1;
         assert_eq!(
             history.append(entry(number, at)),
-            Ok(Appended::WaitingForSpace { entries, since })
+            Ok(Appended::WaitingForSpace {
+                entries,
+                since,
+                dropped: 0
+            })
         );
         assert_eq!(lines(folder.path()), before);
     }
     assert_eq!(
         history.write_waiting(),
-        Ok(Appended::WaitingForSpace { entries: 2, since })
+        Ok(Appended::WaitingForSpace {
+            entries: 2,
+            since,
+            dropped: 0
+        })
     );
     assert_eq!(ids(&all(&history)), numbers([1]));
     let another = open(folder.path()).history;
@@ -809,4 +820,86 @@ fn ten_thousand_entries_open_fast() {
         fs::remove_file(index).unwrap();
     }
     timed("without an index", 10 * most);
+}
+
+#[test]
+fn the_user_removes_by_age_or_everything() {
+    let folder = temporary();
+    let history = open(folder.path()).history;
+    for age in [40, 20, 5, 0] {
+        append(
+            &history,
+            entry(age, NOW - i64::try_from(age).unwrap() * DAY),
+        );
+    }
+    let now = Timestamp::from_millis(NOW);
+    let older_than = |days| PruneRule::OlderThan {
+        days: NonZeroU32::new(days).unwrap(),
+    };
+    let would_remove = |rule| history.preview_prune(rule, now).unwrap().removed;
+    let rules = [60, 30, 7].map(older_than);
+    assert_eq!(rules.map(would_remove), [0, 1, 2]);
+    assert_eq!(would_remove(PruneRule::Everything), 4);
+    history.prune(older_than(7), stamp(100, NOW)).unwrap();
+    assert_eq!(ids(&all(&history)), numbers([100, 0, 5]));
+    let report = history
+        .prune(PruneRule::Everything, stamp(101, NOW))
+        .unwrap();
+    assert_eq!((report.removed, report.remaining), (3, 0));
+    assert_eq!(ids(&all(&history)), numbers([101]));
+}
+
+#[test]
+fn events_that_wait_have_a_cap_and_a_close_writes_them() {
+    let folder = temporary();
+    let disk = Arc::new(FullDisk::default());
+    let history = open_on(folder.path(), disk.clone()).history;
+    disk.set_full(true);
+    let most = u128::try_from(FileHistory::MOST_WAITING).unwrap();
+    for number in 0..most {
+        let _ = history.append(entry(number, NOW)).unwrap();
+    }
+    let since = Timestamp::from_millis(NOW);
+    let entries = FileHistory::MOST_WAITING;
+    for dropped in [1, 2] {
+        assert_eq!(
+            history.append(entry(most + u128::from(dropped), NOW)),
+            Ok(Appended::WaitingForSpace {
+                entries,
+                since,
+                dropped
+            })
+        );
+    }
+    disk.set_full(false);
+    drop(history);
+    let history = open(folder.path()).history;
+    let counts = history.counts(&HistoryFilter::default()).unwrap();
+    assert_eq!(counts.workspace, entries);
+    let page = history.query(&query(1)).unwrap();
+    assert_eq!(ids(&page.newest_first), numbers([most - 1]));
+}
+
+#[test]
+fn large_events_that_wait_are_capped_by_size() {
+    let folder = temporary();
+    let disk = Arc::new(FullDisk::default());
+    let history = open_on(folder.path(), disk.clone()).history;
+    disk.set_full(true);
+    let text = "x".repeat(990_000);
+    let waiting = |number| {
+        history.append(HistoryEntry {
+            stamp: stamp(number, NOW),
+            event: changed("", &text),
+        })
+    };
+    let last = (0..60).map(waiting).last().unwrap();
+    let Ok(Appended::WaitingForSpace {
+        entries, dropped, ..
+    }) = last
+    else {
+        panic!("the disk is full");
+    };
+    assert_eq!((entries, dropped), (50, 10));
+    disk.set_full(false);
 }

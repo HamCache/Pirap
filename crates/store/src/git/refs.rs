@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use gix::bstr::ByteSlice;
 use gix::head::Kind;
@@ -53,6 +54,45 @@ pub(super) fn branches(repository: &Repository) -> Result<Vec<BranchInfo>, GitEr
         })
         .collect();
     Ok(branches)
+}
+
+pub(super) fn is_on_another_branch(
+    repository: &Repository,
+    root: &Path,
+    file: &Path,
+) -> Result<bool, GitError> {
+    let Some(worktree) = repository.workdir() else {
+        return Ok(false);
+    };
+    let worktree = worktree.canonicalize().map_err(unreadable)?;
+    let root = root.canonicalize().map_err(unreadable)?;
+    let file = root.strip_prefix(&worktree).map_err(unreadable)?.join(file);
+    let own = head(repository)?.branch;
+    let mut tips = HashSet::new();
+    for reference in repository
+        .references()
+        .map_err(unreadable)?
+        .local_branches()
+        .map_err(unreadable)?
+        .filter_map(Result::ok)
+    {
+        let is_own =
+            branch_name(reference.name().as_bstr()).is_ok_and(|name| own == BranchKey::Named(name));
+        if !is_own && let Ok(tip) = reference.into_fully_peeled_id() {
+            tips.insert(tip.detach());
+        }
+    }
+    for tip in tips {
+        let tree = repository
+            .find_commit(tip)
+            .map_err(unreadable)?
+            .tree()
+            .map_err(unreadable)?;
+        if (tree.lookup_entry_by_path(&file).map_err(unreadable)?).is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(super) struct RefSnapshot {

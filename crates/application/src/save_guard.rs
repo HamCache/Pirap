@@ -1,4 +1,16 @@
-use pirap_domain::Document;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::ops::Range;
+
+use pirap_domain::{
+    ContentHash, DocKind, DocPath, Document, SecretMap, SecretSlot, SecretValue, VarName, Variable,
+    VariableValue,
+};
+
+use crate::document_fields::{
+    FieldKind, FieldPlace, TextField, text_fields, variable_name_from, with_changed_text,
+};
+use crate::secret_finder::SecretFinder;
 
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
@@ -18,6 +30,343 @@ impl<T> Cleared<T> {
     }
 }
 
+#[cfg(feature = "testing")]
 pub fn clear(document: Document) -> Cleared<Document> {
     Cleared::new(document)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Remedy {
+    LabelAsSecret,
+    MoveToSecretVariable,
+    EditByHand,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FindingId {
+    pointer: String,
+    text: ContentHash,
+}
+
+impl fmt::Debug for FindingId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.pointer)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub id: FindingId,
+    pub place: FieldPlace,
+    pub remedy: Remedy,
+    pub line: usize,
+    field: TextField,
+    parts: Vec<Range<usize>>,
+}
+
+impl fmt::Debug for Finding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Finding")
+            .field("id", &self.id)
+            .field("remedy", &self.remedy)
+            .field("line", &self.line)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Finding {
+    fn texts(&self) -> impl Iterator<Item = &str> {
+        self.parts.iter().map(|part| &self.field.text[part.clone()])
+    }
+
+    fn hashes(&self) -> impl Iterator<Item = ContentHash> {
+        self.texts().map(|text| ContentHash::of(text.as_bytes()))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Answer {
+    KeepSecret,
+    SaveAsItIs,
+    NotASecret,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Answers {
+    given: BTreeMap<FindingId, Answer>,
+    in_the_saved_file: BTreeSet<ContentHash>,
+}
+
+impl Answers {
+    pub fn the_same_for(findings: &[Finding], answer: Answer) -> Self {
+        findings.iter().fold(Self::default(), |answers, finding| {
+            answers.with(finding, answer)
+        })
+    }
+
+    pub fn with(mut self, finding: &Finding, answer: Answer) -> Self {
+        self.given.insert(finding.id.clone(), answer);
+        self
+    }
+
+    pub fn keeping_what_is_saved(mut self, guard: SaveGuard<'_>, saved: &Document) -> Self {
+        self.in_the_saved_file
+            .extend(guard.inspect(saved).iter().flat_map(Finding::hashes));
+        self
+    }
+
+    fn to(&self, finding: &Finding) -> Option<Answer> {
+        self.given.get(&finding.id).copied().or_else(|| {
+            finding
+                .hashes()
+                .all(|hash| self.in_the_saved_file.contains(&hash))
+                .then_some(Answer::SaveAsItIs)
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct VariableHome<'a> {
+    pub is_this_document: bool,
+    pub names_in_use: BTreeSet<VarName>,
+    pub secrets: &'a SecretMap,
+}
+
+pub fn variable_home(path: &DocPath) -> DocPath {
+    match path.kind() {
+        DocKind::Workspace | DocKind::Nft | DocKind::LoadTest => DocPath::globals(),
+        DocKind::Globals | DocKind::Collection | DocKind::Folder | DocKind::Environment => {
+            path.clone()
+        }
+        DocKind::Request | DocKind::Flow | DocKind::Layout => outermost_group(path),
+    }
+}
+
+fn outermost_group(path: &DocPath) -> DocPath {
+    let mut home = path.clone();
+    while let Some(above) = home.enclosing_group() {
+        home = above;
+    }
+    let flow = home
+        .as_str()
+        .rsplit_once('/')
+        .and_then(|(directory, _)| format!("{directory}/flow.yaml").parse().ok());
+    match home.kind() {
+        DocKind::Collection => home,
+        _ => flow.unwrap_or_else(DocPath::globals),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Passed {
+    pub document: Cleared<Document>,
+    pub secrets: SecretMap,
+    pub for_the_home: Vec<(VarName, SecretValue)>,
+    pub moved_to: Vec<VarName>,
+    pub labelled: Vec<VarName>,
+    pub not_secret: BTreeSet<ContentHash>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    Unanswered(Vec<Finding>),
+    CannotMove(Vec<Finding>),
+    TwoVariablesShareAName(VarName),
+}
+
+#[derive(Clone, Copy)]
+pub struct SaveGuard<'a> {
+    finder: &'a SecretFinder,
+}
+
+impl<'a> SaveGuard<'a> {
+    pub fn new(finder: &'a SecretFinder) -> Self {
+        Self { finder }
+    }
+
+    pub fn inspect(self, document: &Document) -> Vec<Finding> {
+        text_fields(document)
+            .into_iter()
+            .filter_map(|field| {
+                let parts = self.finder.parts(field.hint.as_deref(), &field.text);
+                let first = parts.first()?;
+                Some(Finding {
+                    id: FindingId {
+                        pointer: field.pointer.clone(),
+                        text: ContentHash::of(field.text.as_bytes()),
+                    },
+                    place: field.place.clone(),
+                    remedy: match field.kind {
+                        FieldKind::VariableValue => Remedy::LabelAsSecret,
+                        FieldKind::AcceptsVariables => Remedy::MoveToSecretVariable,
+                        FieldKind::VariableName | FieldKind::Prose => Remedy::EditByHand,
+                    },
+                    line: field.text[..first.start].matches('\n').count() + 1,
+                    field,
+                    parts,
+                })
+            })
+            .collect()
+    }
+
+    pub fn answer_without_asking(self, document: &Document, saved: Option<&Document>) -> Answers {
+        let kept = saved.map_or_else(Answers::default, |saved| {
+            Answers::default().keeping_what_is_saved(self, saved)
+        });
+        self.inspect(document)
+            .iter()
+            .filter(|finding| kept.to(finding).is_none())
+            .fold(kept.clone(), |answers, finding| {
+                answers.with(finding, Answer::KeepSecret)
+            })
+    }
+
+    pub fn pass(
+        self,
+        document: Document,
+        answers: &Answers,
+        home: &VariableHome<'_>,
+    ) -> Result<Passed, Refusal> {
+        let findings = self.inspect(&document);
+        let (answered, unanswered): (Vec<_>, Vec<_>) = findings
+            .into_iter()
+            .map(|finding| (answers.to(&finding), finding))
+            .partition(|(answer, _)| answer.is_some());
+        if !unanswered.is_empty() {
+            let findings = unanswered.into_iter().map(|(_, finding)| finding);
+            return Err(Refusal::Unanswered(findings.collect()));
+        }
+        let with_answer = |wanted: Answer| {
+            answered
+                .iter()
+                .filter(move |(answer, _)| *answer == Some(wanted))
+                .map(|(_, finding)| finding)
+        };
+        let by_hand: Vec<Finding> = with_answer(Answer::KeepSecret)
+            .filter(|finding| finding.remedy == Remedy::EditByHand)
+            .cloned()
+            .collect();
+        if !by_hand.is_empty() {
+            return Err(Refusal::CannotMove(by_hand));
+        }
+
+        let mut moves = Moves::new(home);
+        let mut texts = BTreeMap::new();
+        let mut labels = BTreeSet::new();
+        for finding in with_answer(Answer::KeepSecret) {
+            match finding.remedy {
+                Remedy::LabelAsSecret => {
+                    labels.insert(finding.field.pointer.clone());
+                }
+                Remedy::MoveToSecretVariable => {
+                    texts.insert(finding.field.pointer.clone(), moves.text_without(finding));
+                }
+                Remedy::EditByHand => {}
+            }
+        }
+        let mut document = with_changed_text(&document, |field| texts.get(&field.pointer).cloned());
+        let labelled = label(&mut document, &labels)?;
+        let mut secrets: SecretMap = labelled
+            .iter()
+            .map(|(name, value)| (SecretSlot::variable(name), value.clone()))
+            .collect();
+        let moved_to = moves.names_used.iter().cloned().collect();
+        let mut for_the_home = Vec::new();
+        match document.variables_mut() {
+            Some(variables) if home.is_this_document => {
+                for name in &moves.names_used {
+                    if !variables.iter().any(|variable| variable.name == *name) {
+                        variables.push(Variable::secret(name.clone()));
+                    }
+                }
+                secrets.extend(
+                    (moves.values.iter())
+                        .map(|(name, value)| (SecretSlot::variable(name), value.clone())),
+                );
+            }
+            Some(_) | None => for_the_home = moves.values.into_iter().collect(),
+        }
+        Ok(Passed {
+            document: Cleared::new(document),
+            secrets,
+            for_the_home,
+            moved_to,
+            labelled: labelled.into_iter().map(|(name, _)| name).collect(),
+            not_secret: with_answer(Answer::NotASecret)
+                .flat_map(Finding::hashes)
+                .collect(),
+        })
+    }
+}
+
+fn label(
+    document: &mut Document,
+    pointers: &BTreeSet<String>,
+) -> Result<Vec<(VarName, SecretValue)>, Refusal> {
+    let Some(variables) = document.variables_mut() else {
+        return Ok(Vec::new());
+    };
+    let mut labelled = Vec::new();
+    for index in 0..variables.len() {
+        if !pointers.contains(&format!("/variables/{index}/value")) {
+            continue;
+        }
+        let name = variables[index].name.clone();
+        if variables.iter().filter(|other| other.name == name).count() > 1 {
+            return Err(Refusal::TwoVariablesShareAName(name));
+        }
+        let value = std::mem::replace(&mut variables[index].value, VariableValue::Secret);
+        if let VariableValue::Plain(text) = value {
+            labelled.push((name, SecretValue::new(text)));
+        }
+    }
+    Ok(labelled)
+}
+
+struct Moves<'a> {
+    home: &'a VariableHome<'a>,
+    values: BTreeMap<VarName, SecretValue>,
+    names_used: BTreeSet<VarName>,
+}
+
+impl<'a> Moves<'a> {
+    fn new(home: &'a VariableHome<'a>) -> Self {
+        Self {
+            home,
+            values: BTreeMap::new(),
+            names_used: BTreeSet::new(),
+        }
+    }
+
+    fn text_without(&mut self, finding: &Finding) -> String {
+        let wanted = variable_name_from(finding.field.hint.as_deref().unwrap_or_default());
+        let mut text = finding.field.text.clone();
+        for part in finding.parts.iter().rev() {
+            let name = self.name_for(&wanted, &SecretValue::new(&text[part.clone()]));
+            text.replace_range(part.clone(), &format!("{{{{{name}}}}}"));
+        }
+        text
+    }
+
+    fn name_for(&mut self, wanted: &VarName, value: &SecretValue) -> VarName {
+        let numbered = (2_u32..).filter_map(|n| VarName::parse(&format!("{wanted}_{n}")).ok());
+        let name = std::iter::once(wanted.clone())
+            .chain(numbered)
+            .find(|name| self.is_free(name) || self.holds(name, value))
+            .expect("numbers never run out before names do");
+        self.values.insert(name.clone(), value.clone());
+        self.names_used.insert(name.clone());
+        name
+    }
+
+    fn is_free(&self, name: &VarName) -> bool {
+        !self.home.names_in_use.contains(name)
+            && !self.values.contains_key(name)
+            && !self.home.secrets.contains_key(&SecretSlot::variable(name))
+    }
+
+    fn holds(&self, name: &VarName, value: &SecretValue) -> bool {
+        let stored = self.home.secrets.get(&SecretSlot::variable(name));
+        !self.home.names_in_use.contains(name) && self.values.get(name).or(stored) == Some(value)
+    }
 }

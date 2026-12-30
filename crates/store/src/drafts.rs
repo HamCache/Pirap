@@ -1,7 +1,7 @@
 use std::fs;
 use std::time::UNIX_EPOCH;
 
-use pirap_application::ports::{DraftSummary, LoadedDraft, StoreError};
+use pirap_application::ports::{DraftSummary, FileReaders, LoadedDraft, StoreError};
 use pirap_domain::{BranchKey, DocPath, Draft, FormatVersion, SecretMap, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,6 @@ use crate::disk::At;
 use crate::documents::{Entry, entries};
 use crate::folder::{DRAFTS, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::replace::Readers;
 use crate::{sidecar, yaml};
 
 #[derive(Serialize)]
@@ -68,7 +67,7 @@ pub(crate) fn save(
     })
     .map_err(|error| unreadable(&file, error))?;
     sidecar::add_secrets(folder, &secret_file, secrets)?;
-    folder.replace(&file, text.as_bytes(), Readers::OnlyTheOwner)?;
+    folder.replace(&file, text.as_bytes(), FileReaders::OnlyTheOwner)?;
     let no_longer_used = sidecar::load_secrets(folder, &secret_file)?
         .into_keys()
         .filter(|slot| !secrets.contains_key(slot))

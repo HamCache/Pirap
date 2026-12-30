@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use git_fixture::{Sandbox, contents, root, write};
 use pirap_application::ports::{CommitPage, GitError, GitReader};
-use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, RefLabel};
+use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, DocPath, RefLabel};
 use pirap_store::git::RepositoryReader;
 
 const IGNORE_LINES: [&str; 2] = ["pirap/**/*.secret", "pirap/history/"];
@@ -497,4 +497,33 @@ fn ten_thousand_commits_open_within_a_second_and_go_on_from_there() {
     assert_eq!(contents(&sandbox.path()), before);
     assert_eq!(as_git_prints(&shown), git_log(&sandbox, &repo));
     assert_eq!(shown.len(), 10_000);
+}
+
+#[test]
+fn a_document_is_looked_up_on_the_other_local_branches_only() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    let shop = repo.join("services/ร้าน");
+    let dev: DocPath = "environments/dev.yaml".parse().unwrap();
+    let file = shop.join("pirap/environments/dev.yaml");
+    std::fs::create_dir_all(&shop).unwrap();
+    let is_elsewhere = || reader(&shop).is_on_another_branch(&dev).unwrap();
+    assert!(!is_elsewhere(), "there is no commit yet");
+    write(&file, "a");
+    sandbox.commit(&repo, "with a document");
+    assert!(!is_elsewhere(), "only this branch has it");
+    sandbox.git(&repo, &["tag", "v1"]);
+    sandbox.git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    assert!(!is_elsewhere(), "a tag or a remote branch does not count");
+    sandbox.git(&repo, &["switch", "--quiet", "--create", "feat/a"]);
+    assert!(is_elsewhere());
+    std::fs::remove_file(&file).unwrap();
+    sandbox.commit(&repo, "gone here");
+    assert!(is_elsewhere());
+    sandbox.git(&repo, &["switch", "--quiet", "main"]);
+    assert!(!is_elsewhere(), "the other branch deleted it");
+    sandbox.git(&repo, &["switch", "--quiet", "--detach"]);
+    assert!(is_elsewhere(), "main is another branch now");
+
+    let alone = Sandbox::new();
+    assert_eq!(reader(&alone.path()).is_on_another_branch(&dev), Ok(false));
 }

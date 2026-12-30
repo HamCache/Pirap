@@ -2,12 +2,14 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use pirap_domain::{BranchKey, ContentHash, DocPath, Document, Draft, SecretMap, WorkspaceState};
+use pirap_domain::{
+    BranchKey, ContentHash, DocPath, Document, Draft, LocalMap, SecretMap, WorkspaceState,
+};
 
 use super::lock;
 use crate::ports::{
-    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, SaveRequest,
-    SecretChanges, StoreError,
+    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles,
+    SaveRequest, SecretChanges, StoreError,
 };
 
 #[derive(Default)]
@@ -20,6 +22,7 @@ struct Inner {
     documents: BTreeMap<DocPath, LoadedDocument>,
     drafts: BTreeMap<(BranchKey, DocPath), LoadedDraft>,
     state: WorkspaceState,
+    kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     fail_next: Option<StoreError>,
 }
 
@@ -40,6 +43,11 @@ impl MemoryDocuments {
         lock(&self.inner).documents.remove(path);
     }
 
+    pub fn kept_secrets(&self, path: &DocPath) -> Option<SecretMap> {
+        let inner = lock(&self.inner);
+        inner.kept.get(path).map(|(secrets, _)| secrets.clone())
+    }
+
     pub fn fail_next(&self, error: StoreError) {
         lock(&self.inner).fail_next = Some(error);
     }
@@ -55,6 +63,7 @@ fn put(inner: &mut Inner, path: DocPath, document: Document) -> ContentHash {
         .documents
         .remove(&path)
         .map(|old| (old.secrets, old.locals))
+        .or_else(|| inner.kept.remove(&path))
         .unwrap_or_default();
     inner.documents.insert(
         path,
@@ -123,11 +132,21 @@ impl DocumentStore for MemoryDocuments {
         Ok(hash)
     }
 
-    fn delete(&self, path: &DocPath, base: &ContentHash) -> Result<(), StoreError> {
+    fn delete(
+        &self,
+        path: &DocPath,
+        base: &ContentHash,
+        private: PrivateFiles,
+    ) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
         inner.check_base(path, Some(base))?;
-        inner.documents.remove(path);
+        if let Some(deleted) = inner.documents.remove(path)
+            && private == PrivateFiles::Keep
+        {
+            let private = (deleted.secrets, deleted.locals);
+            inner.kept.insert(path.clone(), private);
+        }
         Ok(())
     }
 

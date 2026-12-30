@@ -1,0 +1,177 @@
+use pirap_application::ports::StoreError;
+use pirap_application::save_guard::Answers;
+use pirap_application::session::{Notice, SessionError};
+use pirap_domain::{Actor, Event, TabMenu};
+
+use crate::lab::{Lab, branch, dev, environment, head, pairs, set, shown, staging};
+
+#[test]
+fn drafts_and_tabs_wait_with_their_branch_and_come_back() {
+    let lab = Lab::new([
+        (dev(), environment(&[("a", "main")])),
+        (staging(), environment(&[("a", "s")])),
+    ]);
+    let session = lab.open();
+    session.open_tab(TabMenu::Environment, &staging());
+    session.open_tab(TabMenu::Environment, &dev());
+    session.edit_variable(&dev(), set("a", "draft")).unwrap();
+    session.flush().unwrap();
+    let draft = lab.draft_on_disk("main", &dev()).unwrap();
+    let tabs = session.overview().tabs;
+    lab.take_notices();
+
+    for round in 0..3 {
+        lab.workspace
+            .documents
+            .edit_outside(dev(), environment(&[("a", "feature")]));
+        lab.switch_git_to("feature");
+        assert_eq!(shown(&session, &dev()), pairs(&[("a", "feature")]));
+        let view = session.overview();
+        assert_eq!(view.head.branch, branch("feature"));
+        assert_eq!(view.tabs[&TabMenu::Environment].tabs, [staging()]);
+        assert_eq!(view.drafts_by_branch[&branch("main")], 1);
+        assert!(session.document(&dev()).unwrap().summary.draft.is_none());
+
+        lab.workspace
+            .documents
+            .edit_outside(dev(), environment(&[("a", "main")]));
+        lab.switch_git_to("main");
+        assert_eq!(shown(&session, &dev()), pairs(&[("a", "draft")]));
+        assert_eq!(session.overview().tabs, tabs, "round {round}");
+        assert_eq!(lab.draft_on_disk("main", &dev()).unwrap(), draft);
+        let view = session.document(&dev()).unwrap().summary;
+        assert_eq!(view.draft.unwrap().conflict, None);
+    }
+
+    let switched = |from: &str, to: &str| Event::BranchSwitched {
+        from: branch(from),
+        to: branch(to),
+    };
+    let events = lab.events();
+    assert_eq!(events.len(), 6);
+    assert_eq!(events[0], (Actor::Git, switched("main", "feature")));
+    assert_eq!(events[1], (Actor::Git, switched("feature", "main")));
+    assert!(lab.take_notices().contains(&Notice::BranchSwitched {
+        from: branch("main"),
+        to: branch("feature"),
+        kept_drafts: 1,
+        restored_drafts: 0,
+    }));
+}
+
+#[test]
+fn an_edit_that_was_not_written_yet_is_kept_with_its_branch() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    lab.workspace.documents.fail_next(StoreError::DiskFull);
+    lab.switch_git_to("feature");
+    assert!(session.document(&dev()).unwrap().summary.draft.is_none());
+    lab.switch_git_to("main");
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "typed")]));
+    assert!(lab.draft_on_disk("main", &dev()).is_some());
+    assert!(lab.draft_on_disk("feature", &dev()).is_none());
+}
+
+#[test]
+fn a_file_event_before_the_head_event_does_not_make_a_conflict() {
+    use pirap_application::ports::WatchEvent;
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    lab.take_notices();
+    lab.workspace.git.switch_to(head("feature"));
+    lab.edit_outside(&dev(), environment(&[("a", "2")]));
+    lab.workspace
+        .watcher
+        .send(&WatchEvent::HeadMoved(head("feature")));
+    let notices = lab.take_notices();
+    assert!(
+        !notices
+            .iter()
+            .any(|n| matches!(n, Notice::DraftConflicts(_)))
+    );
+    let switches = notices
+        .iter()
+        .filter(|n| matches!(n, Notice::BranchSwitched { .. }));
+    assert_eq!(switches.count(), 1);
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "2")]));
+}
+
+#[test]
+fn a_switch_while_the_app_was_closed_parks_the_tabs() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.open_tab(TabMenu::Environment, &dev());
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    session.flush().unwrap();
+    drop(session);
+    lab.workspace.git.switch_to(head("feature"));
+    let session = lab.open();
+    assert!(
+        session.overview().tabs[&TabMenu::Environment]
+            .tabs
+            .is_empty()
+    );
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "1")]));
+    lab.switch_git_to("main");
+    assert_eq!(session.overview().tabs[&TabMenu::Environment].tabs, [dev()]);
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "typed")]));
+}
+
+#[test]
+fn a_save_after_a_silent_switch_writes_nothing() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    lab.workspace.git.switch_to(head("feature"));
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert_eq!(saved, Err(SessionError::BranchMoved));
+    assert_eq!(lab.on_disk(&dev()).unwrap().0, environment(&[("a", "1")]));
+    assert_eq!(session.overview().head.branch, branch("feature"));
+    assert!(lab.draft_on_disk("main", &dev()).is_some());
+}
+
+#[test]
+fn the_active_environment_comes_back_with_its_file() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    lab.workspace.documents.delete_outside(&dev());
+    lab.switch_git_to("empty");
+    assert_eq!(session.overview().active_environment, None);
+    lab.workspace
+        .documents
+        .edit_outside(dev(), environment(&[]));
+    lab.switch_git_to("main");
+    assert_eq!(session.overview().active_environment, Some(dev()));
+}
+
+#[test]
+fn the_branch_panel_tells_what_waits() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "2")).unwrap();
+    lab.workspace.git.set_uncommitted_ignore_line(true);
+    let panel = session.branch_panel().unwrap();
+    assert!(panel.must_commit_ignore_line);
+    assert_eq!(panel.drafts_by_branch[&branch("main")], 1);
+}
+
+#[test]
+fn a_folder_that_cannot_be_listed_closes_no_tab() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = lab.open();
+    session.open_tab(TabMenu::Environment, &dev());
+    session.flush().unwrap();
+    lab.workspace.documents.fail_next(StoreError::DiskFull);
+    lab.switch_git_to("feature");
+    let trouble = Notice::Trouble(StoreError::DiskFull.into());
+    assert!(lab.take_notices().contains(&trouble));
+    assert_eq!(session.document(&dev()), None);
+    session.refresh();
+    assert!(session.document(&dev()).is_some());
+    assert_eq!(session.overview().tabs[&TabMenu::Environment].tabs, [dev()]);
+}

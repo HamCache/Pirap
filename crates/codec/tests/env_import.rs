@@ -3,12 +3,13 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use pirap_application::ports::EnvironmentFiles;
-use pirap_codec::{EnvironmentCodec, MAX_IMPORT_BYTES};
+use pirap_codec::EnvironmentCodec;
+use pirap_domain::env_file::MAX_IMPORT_BYTES;
 use pirap_domain::env_file::{
     BrokenReason, Change, ImportError, ImportedFile, ImportedGroup, WarningReason, import_rows,
     source_changes,
 };
-use pirap_domain::{Environment, ImportKind, SecretMap, Variable};
+use pirap_domain::{Environment, ImportKind, ImportSource, SecretMap, Variable};
 
 use WarningReason::{
     AssignmentInsideBlockSkipped, CommandKeptAsText, CommandSkipped, FolderUnknown, NameSkipped,
@@ -784,8 +785,14 @@ fn the_import_screen_labels_the_secrets_and_not_the_port() {
             ("RUST_LOG", Change::Same, false, vec![]),
         ]
     );
+    let source = ImportSource {
+        kind: file.kind.clone(),
+        path: ".env".to_owned(),
+        group: None,
+        extra: Default::default(),
+    };
     let changes = source_changes(
-        &file.kind,
+        &source,
         incoming,
         &environment,
         &SecretMap::new(),

@@ -1,0 +1,287 @@
+use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
+use std::sync::Arc;
+
+use pirap_domain::{Actor, BranchKey, DocPath, Event, Head};
+
+use super::{Entry, LoadedBranch, Notice, SessionError, WorkspaceSession};
+use crate::ports::{CommitPage, EditorError, WatchEvent};
+use crate::tabs;
+
+impl WorkspaceSession {
+    pub(super) fn on_watch_event(&self, event: WatchEvent) {
+        self.work(|notices| match event {
+            WatchEvent::HeadMoved(head) => self.follow(head, notices),
+            WatchEvent::DocumentsChanged(paths) => {
+                if !self.follow_git(notices) {
+                    self.reload(&paths, notices);
+                }
+            }
+            WatchEvent::EventsWereLost => {
+                if !self.follow_git(notices) {
+                    self.reload_all(notices);
+                    self.check_sources(notices);
+                }
+            }
+            WatchEvent::RefsChanged => notices.push(Notice::BranchesChanged),
+            WatchEvent::SourceFileChanged(_) => self.check_sources(notices),
+        });
+    }
+
+    pub(super) fn follow_git(&self, notices: &mut Vec<Notice>) -> bool {
+        match self.git.head() {
+            Ok(head) if head.branch != self.state().head.branch => {
+                self.follow(head, notices);
+                true
+            }
+            Ok(_) => false,
+            Err(error) => {
+                notices.push(Notice::Trouble(error.into()));
+                false
+            }
+        }
+    }
+
+    fn follow(&self, head: Head, notices: &mut Vec<Notice>) {
+        let from = self.state().head.branch.clone();
+        if from == head.branch {
+            self.state().head = head;
+            notices.push(Notice::BranchesChanged);
+            self.reload_all(notices);
+        } else {
+            self.switch_branch(from, head, notices);
+        }
+        self.check_sources(notices);
+    }
+
+    pub(super) fn load_first_time(&self, head: Head, notices: &mut Vec<Notice>) {
+        let last = self.state().head.branch.clone();
+        if last != head.branch {
+            let drafted = self.documents.list_drafts().unwrap_or_default();
+            let with_drafts: BTreeSet<DocPath> = drafted
+                .into_iter()
+                .filter(|draft| draft.branch == last)
+                .map(|draft| draft.path)
+                .collect();
+            self.state()
+                .change_workspace(|state| tabs::leave_branch(state, &last, &with_drafts));
+        }
+        let loaded = self.load_branch(&head.branch, notices);
+        self.arrive(head, loaded);
+        self.drop_saved_drafts(notices);
+        let _ = self.write_what_waits(notices);
+        let branch = self.state().head.branch.clone();
+        if last != branch {
+            self.record_now(
+                &Actor::Git,
+                |_| Event::BranchSwitched {
+                    from: last,
+                    to: branch,
+                },
+                notices,
+            );
+        }
+        self.check_sources(notices);
+    }
+
+    fn switch_branch(&self, from: BranchKey, head: Head, notices: &mut Vec<Notice>) {
+        let _ = self.write_what_waits(notices);
+        let to = head.branch.clone();
+        let loaded = self.load_branch(&to, notices);
+        let kept_drafts = self.leave(&from);
+        let restored_drafts = self.arrive(head, loaded);
+        let _ = self.write_what_waits(notices);
+        notices.push(Notice::BranchSwitched {
+            from: from.clone(),
+            to: to.clone(),
+            kept_drafts,
+            restored_drafts,
+        });
+        notices.push(Notice::TabsChanged);
+        self.drop_saved_drafts(notices);
+        self.record_now(&Actor::Git, |_| Event::BranchSwitched { from, to }, notices);
+    }
+
+    fn leave(&self, branch: &BranchKey) -> usize {
+        let mut state = self.state();
+        let left = std::mem::take(&mut state.drafts);
+        let with_drafts: BTreeSet<DocPath> = left.keys().cloned().collect();
+        state.change_workspace(|state| tabs::leave_branch(state, branch, &with_drafts));
+        for (path, open) in left {
+            if !open.is_written() {
+                state.unsaved_elsewhere.insert((branch.clone(), path), open);
+            }
+        }
+        with_drafts.len()
+    }
+
+    fn arrive(&self, head: Head, loaded: LoadedBranch) -> usize {
+        let mut state = self.state();
+        let branch = head.branch.clone();
+        state.head = head;
+        state.documents = loaded.documents;
+        state.skipped = loaded.skipped;
+        state.drafts = loaded.drafts;
+        for (draft_branch, path) in state.drafts_to_discard.clone() {
+            if draft_branch == branch {
+                state.drafts.remove(&path);
+            }
+        }
+        state.drafts_on_disk = loaded.drafts_on_disk;
+        let waiting = std::mem::take(&mut state.unsaved_elsewhere);
+        for ((draft_branch, path), open) in waiting {
+            if draft_branch == branch {
+                state.drafts.insert(path, open);
+            } else {
+                state.unsaved_elsewhere.insert((draft_branch, path), open);
+            }
+        }
+        let existing: BTreeSet<DocPath> = state
+            .documents
+            .keys()
+            .chain(state.drafts.keys())
+            .cloned()
+            .collect();
+        state.change_workspace(|state| {
+            tabs::arrive_at_branch(state, &branch, |tab| {
+                !loaded.is_complete || existing.contains(tab)
+            });
+        });
+        state.secrets_changed();
+        state.drafts.len()
+    }
+
+    fn reload_all(&self, notices: &mut Vec<Notice>) {
+        match self.documents.list() {
+            Ok(listing) => {
+                let mut paths: BTreeSet<DocPath> = listing.documents.into_iter().collect();
+                let mut state = self.state();
+                state.skipped = listing.skipped;
+                paths.extend(state.documents.keys().cloned());
+                drop(state);
+                self.reload(&paths.into_iter().collect::<Vec<_>>(), notices);
+            }
+            Err(error) => notices.push(Notice::Trouble(error.into())),
+        }
+    }
+
+    pub(super) fn reload(&self, paths: &[DocPath], notices: &mut Vec<Notice>) {
+        let finder = self.state().finder.clone();
+        let mut changed = Vec::new();
+        for path in paths {
+            let entry = self.load_entry(path, &finder);
+            if self.put_entry(path, entry) {
+                changed.push(path.clone());
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        self.drop_saved_drafts(notices);
+        let (conflicts, tabs_changed) = {
+            let mut state = self.state();
+            let gone: Vec<DocPath> = changed
+                .iter()
+                .filter(|path| !state.knows(path))
+                .cloned()
+                .collect();
+            let tabs_changed = state.change_workspace(|workspace| {
+                for path in &gone {
+                    tabs::close_everywhere(workspace, path);
+                }
+            });
+            let conflicts: Vec<DocPath> = changed
+                .iter()
+                .filter(|path| state.is_in_conflict(path))
+                .cloned()
+                .collect();
+            (conflicts, tabs_changed)
+        };
+        notices.push(Notice::DocumentsChanged(changed));
+        notices.extend(conflicts.into_iter().map(Notice::DraftConflicts));
+        if tabs_changed {
+            notices.push(Notice::TabsChanged);
+        }
+    }
+
+    fn put_entry(&self, path: &DocPath, entry: Option<Entry>) -> bool {
+        let mut state = self.state();
+        let is_same = match (state.documents.get(path), &entry) {
+            (Some(Entry::Ready(before)), Some(Entry::Ready(after))) => {
+                before.loaded == after.loaded
+            }
+            (Some(Entry::Broken(before)), Some(Entry::Broken(after))) => before == after,
+            (None, None) => true,
+            (Some(_), _) | (None, Some(_)) => false,
+        };
+        if is_same {
+            return false;
+        }
+        match entry {
+            Some(entry) => state.documents.insert(path.clone(), entry),
+            None => state.documents.remove(path),
+        };
+        state.secrets_changed();
+        true
+    }
+
+    fn drop_saved_drafts(&self, notices: &mut Vec<Notice>) {
+        let mut state = self.state();
+        let saved: Vec<DocPath> = state
+            .drafts
+            .iter()
+            .filter(|(path, open)| {
+                let ready = state.ready(path).map(Arc::as_ref);
+                state.is_in_conflict(path) && open.sheet(ready).was_saved_already()
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in saved {
+            state.keep_sources_read_in_draft(&path);
+            state.drop_draft(&path);
+            notices.push(Notice::DraftChanged(path));
+        }
+    }
+
+    pub fn commits(&self, skip: usize, limit: NonZeroUsize) -> Result<CommitPage, SessionError> {
+        Ok(self.git.commits(skip, limit)?)
+    }
+
+    pub fn open_in_editor(&self) -> Result<(), EditorError> {
+        self.app.editor.open_folder(&self.root)
+    }
+
+    pub fn refresh(&self) {
+        self.on_watch_event(WatchEvent::EventsWereLost);
+    }
+}
+
+impl super::State {
+    pub(super) fn is_in_conflict(&self, path: &DocPath) -> bool {
+        let on_disk = match self.documents.get(path) {
+            Some(Entry::Ready(ready)) => Some(&ready.loaded.hash),
+            Some(Entry::Broken(_)) => return false,
+            None => None,
+        };
+        self.drafts
+            .get(path)
+            .is_some_and(|open| open.draft.conflicts_with(on_disk))
+    }
+
+    pub(super) fn keep_sources_read_in_draft(&mut self, path: &DocPath) {
+        let branch = self.head.branch.clone();
+        self.change_workspace(|workspace| {
+            let read = workspace
+                .sources_read_in_drafts
+                .get_mut(&branch)
+                .and_then(|documents| documents.remove(path));
+            if let Some(read) = read {
+                workspace
+                    .seen_sources
+                    .entry(path.clone())
+                    .or_default()
+                    .extend(read);
+            }
+        });
+    }
+}

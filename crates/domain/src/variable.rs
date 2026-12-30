@@ -17,6 +17,7 @@ pub struct Variable {
     pub enabled: bool,
     pub description: String,
     pub origin: Origin,
+    pub source: Option<String>,
     pub extra: Extra,
 }
 
@@ -36,6 +37,7 @@ impl Variable {
             enabled: true,
             description: String::new(),
             origin: Origin::Typed,
+            source: None,
             extra: Extra::new(),
         }
     }
@@ -141,6 +143,8 @@ struct VariableFields {
     description: String,
     #[serde(default, skip_serializing_if = "is_typed")]
     origin: Origin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
     #[serde(flatten)]
     extra: Extra,
 }
@@ -168,6 +172,7 @@ impl TryFrom<VariableFields> for Variable {
             enabled: fields.enabled,
             description: fields.description,
             origin: fields.origin,
+            source: fields.source,
             extra: fields.extra,
         })
     }
@@ -186,6 +191,7 @@ impl From<Variable> for VariableFields {
             enabled: variable.enabled,
             description: variable.description,
             origin: variable.origin,
+            source: variable.source,
             extra: variable.extra,
         }
     }
@@ -209,9 +215,10 @@ mod tests {
         let variable = Variable {
             enabled: false,
             origin: Origin::Imported(ImportKind::Dotenv),
+            source: Some(".env".to_owned()),
             ..Variable::secret(VarName::parse("api_token").unwrap())
         };
-        let text = r#"{"name":"api_token","secret":true,"enabled":false,"origin":"dotenv"}"#;
+        let text = r#"{"name":"api_token","secret":true,"enabled":false,"origin":"dotenv","source":".env"}"#;
         assert_eq!(serde_json::to_string(&variable).unwrap(), text);
         assert_eq!(serde_json::from_str::<Variable>(text).unwrap(), variable);
     }
