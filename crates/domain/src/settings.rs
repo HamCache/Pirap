@@ -161,6 +161,8 @@ pub struct Settings {
     pub language: LanguageCode,
     pub sidebar_width: SidebarWidth,
     pub history: HistoryLimits,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub history_limits_need_an_answer: bool,
     pub recent_workspaces: Vec<RecentWorkspace>,
     #[serde(flatten)]
     pub extra: Extra,

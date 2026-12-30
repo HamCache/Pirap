@@ -747,6 +747,7 @@ fn settings_come_back_and_values_of_a_newer_app_stay() {
     assert_eq!((history.days.get(), history.megabytes.get()), (3650, 10));
     let opened = root(Path::new("/work/shop"));
     settings.remember_workspace(opened, Timestamp::from_millis(9));
+    settings.history_limits_need_an_answer = true;
     app.save_settings(&settings).unwrap();
     assert_eq!(app.load_settings(), Ok(settings));
     let text = fs::read_to_string(&file).unwrap();

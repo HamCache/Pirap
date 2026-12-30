@@ -28,6 +28,7 @@ struct Page {
     trouble: Option<AppStoreError>,
     revision: u64,
     written: u64,
+    limits_are_chosen: bool,
 }
 
 impl SettingsBook {
@@ -40,6 +41,7 @@ impl SettingsBook {
                 trouble: None,
                 revision: 0,
                 written: 0,
+                limits_are_chosen: false,
             }),
         };
         book.read_again();
@@ -58,7 +60,10 @@ impl SettingsBook {
                 page.settings = settings;
                 page.trouble = None;
             }
-            Err(error) => page.trouble = Some(error),
+            Err(error) => {
+                page.trouble = Some(error);
+                page.settings.history_limits_need_an_answer = true;
+            }
         }
     }
 
@@ -72,7 +77,8 @@ impl SettingsBook {
 
     pub fn history_limits(&self) -> Option<HistoryLimits> {
         let page = lock(&self.page);
-        page.trouble.is_none().then_some(page.settings.history)
+        let are_known = page.trouble.is_none() && !page.settings.history_limits_need_an_answer;
+        are_known.then_some(page.settings.history)
     }
 
     pub fn change(&self, change: SettingChange) {
@@ -81,7 +87,11 @@ impl SettingsBook {
             SettingChange::Theme(theme) => page.settings.theme = theme,
             SettingChange::Language(language) => page.settings.language = language,
             SettingChange::SidebarWidth(width) => page.settings.sidebar_width = width,
-            SettingChange::HistoryLimits(limits) => page.settings.history = limits,
+            SettingChange::HistoryLimits(limits) => {
+                page.settings.history = limits;
+                page.settings.history_limits_need_an_answer = false;
+                page.limits_are_chosen = true;
+            }
             SettingChange::WorkspaceOpened { root, at } => {
                 page.settings.remember_workspace(root, at);
             }
@@ -92,10 +102,14 @@ impl SettingsBook {
 
     pub fn write(&self) -> Result<(), AppStoreError> {
         let _writing = lock(&self.writing);
+        if !self.has_changes() {
+            return Ok(());
+        }
+        let is_broken = self.store.load_settings().is_err();
         let (settings, revision) = {
-            let page = lock(&self.page);
-            if page.revision == page.written {
-                return Ok(());
+            let mut page = lock(&self.page);
+            if is_broken && !page.limits_are_chosen {
+                page.settings.history_limits_need_an_answer = true;
             }
             (page.settings.clone(), page.revision)
         };
@@ -103,6 +117,14 @@ impl SettingsBook {
         let mut page = lock(&self.page);
         page.written = revision;
         page.trouble = None;
+        if page.revision == revision {
+            page.limits_are_chosen = false;
+        }
         Ok(())
+    }
+
+    fn has_changes(&self) -> bool {
+        let page = lock(&self.page);
+        page.revision != page.written
     }
 }

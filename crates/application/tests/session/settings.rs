@@ -4,10 +4,14 @@ use std::sync::{Arc, Mutex};
 
 use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem};
 use pirap_application::testing::MemoryApp;
-use pirap_application::{SettingChange, SettingsBook};
-use pirap_domain::{ContentHash, Settings, SidebarWidth, Theme, WorkspaceRoot};
+use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
+use pirap_domain::{
+    Actor, ContentHash, HistoryLimits, Settings, SidebarWidth, Theme, WorkspaceRoot,
+};
 
-use crate::lab::Lab;
+use crate::lab::{Lab, dev, environment};
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Default)]
 struct BrokenThenGood {
@@ -68,7 +72,8 @@ fn a_broken_settings_file_gives_defaults_and_no_limits() {
     let store = Arc::new(BrokenThenGood::default());
     *store.is_broken.lock().unwrap() = true;
     let book = SettingsBook::read(store.clone());
-    assert_eq!(book.current(), Settings::default());
+    assert_eq!(book.current().recent_workspaces, []);
+    assert_eq!(book.current().history, HistoryLimits::default());
     assert!(book.trouble().is_some());
     assert_eq!(book.history_limits(), None);
     *store.is_broken.lock().unwrap() = false;
@@ -90,7 +95,92 @@ fn opening_a_workspace_remembers_it_and_leaves_a_broken_file_alone() {
     *store.is_broken.lock().unwrap() = true;
     let mut ports = lab.ports.clone();
     ports.store = store.clone();
-    let app = pirap_application::App::start(ports);
+    let app = App::start(ports);
     app.open(&lab.root, Arc::new(|_| {})).unwrap();
     assert!(store.saved.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_rewrite_of_broken_settings_prunes_nothing_until_the_user_sets_the_limits() {
+    let store = Arc::new(MemoryApp::default());
+    let lab = Lab::with_store(store.clone(), [(dev(), environment(&[]))]);
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    drop(session);
+    lab.clock.advance_millis(200 * DAY);
+    store.break_the_settings();
+
+    let app = App::start(lab.ports.clone());
+    app.settings().change(SettingChange::Theme(Theme::Dark));
+    app.settings().write().unwrap();
+    assert_eq!(app.settings().trouble(), None);
+    let is_kept = || lab.events().len() == 1;
+    for app in [app, App::start(lab.ports.clone())] {
+        assert_eq!(app.settings().current().theme, Theme::Dark);
+        let session = app.open(&lab.root, Arc::new(|_| {})).unwrap();
+        session.do_regular_work().unwrap();
+        assert_eq!(app.settings().history_limits(), None);
+        assert!(is_kept(), "nobody chose these limits");
+    }
+
+    let app = App::start(lab.ports.clone());
+    let session = app.open(&lab.root, Arc::new(|_| {})).unwrap();
+    let limits = HistoryLimits::default();
+    let confirm = |is_confirmed| {
+        app.change_history_limits(limits, Some(&session), is_confirmed)
+            .unwrap()
+    };
+    assert!(matches!(confirm(false), LimitChange::WouldRemove(_)));
+    assert!(is_kept());
+    assert_eq!(app.settings().history_limits(), None);
+    assert!(matches!(confirm(true), LimitChange::Applied(_)));
+    let after = App::start(lab.ports.clone());
+    for app in [&app, &after] {
+        assert_eq!(app.settings().history_limits(), Some(limits));
+    }
+}
+
+#[test]
+fn settings_that_break_while_the_app_runs_put_the_limits_in_doubt() {
+    let theme = || SettingChange::Theme(Theme::Dark);
+    let chosen = || SettingChange::HistoryLimits(HistoryLimits::checked(365, 500).unwrap());
+    for (changes, are_known) in [(vec![theme()], false), (vec![chosen(), theme()], true)] {
+        let store = Arc::new(MemoryApp::default());
+        let book = SettingsBook::read(store.clone());
+        assert!(book.history_limits().is_some());
+        store.break_the_settings();
+        for change in changes {
+            book.change(change);
+        }
+        book.write().unwrap();
+        assert_eq!(book.history_limits().is_some(), are_known);
+        assert_eq!(
+            SettingsBook::read(store).history_limits().is_some(),
+            are_known
+        );
+        assert_eq!(book.current().theme, Theme::Dark);
+    }
+
+    let store = Arc::new(MemoryApp::default());
+    let book = SettingsBook::read(store.clone());
+    book.change(chosen());
+    book.write().unwrap();
+    store.break_the_settings();
+    book.change(theme());
+    book.write().unwrap();
+    assert_eq!(book.history_limits(), None, "an old choice does not count");
+}
+
+#[test]
+fn a_file_that_could_not_be_read_once_leaves_the_limits_in_doubt() {
+    let store = Arc::new(BrokenThenGood::default());
+    *store.is_broken.lock().unwrap() = true;
+    let book = SettingsBook::read(store.clone());
+    *store.is_broken.lock().unwrap() = false;
+    book.change(SettingChange::Theme(Theme::Light));
+    book.write().unwrap();
+    assert_eq!(book.trouble(), None);
+    assert_eq!(book.history_limits(), None);
 }
