@@ -18,7 +18,9 @@ pirap-domain = { path = "crates/domain" }
 pirap-store = { path = "crates/store" }
 pirap-ui = { path = "crates/ui" }
 
+gix = { version = "0.90.0", default-features = false, features = ["sha1", "sha256"] }
 indexmap = { version = "2.15.0", features = ["serde"] }
+notify = "9.0.1"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -26,6 +28,7 @@ serde-saphyr = "3.2.0"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 syn = { version = "3.0.12", features = ["full"] }
+tempfile = "3.27.0"
 thiserror = "2.0.27"
 unicode-normalization = "0.1.26"
 

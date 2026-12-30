@@ -1,0 +1,238 @@
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::{Instant, SystemTime};
+
+use notify::{Config, RecommendedWatcher, Watcher as _};
+use pirap_application::ports::{WatchEvent, WatchSink};
+
+use super::forward;
+use super::layout::Layout;
+use super::own_writes::{SharedDocuments, lock};
+use super::sources::SourceFiles;
+use super::timing::{HEARTBEAT, POLL, Pending, SleepDetector};
+use crate::git::{self, GitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Signal {
+    Stop,
+    Changed,
+    GitIsWriting,
+}
+
+pub(super) struct Worker {
+    root: PathBuf,
+    signals: Sender<Signal>,
+    layout: Layout,
+    watcher: RecommendedWatcher,
+    documents: SharedDocuments,
+    sources: Arc<SourceFiles>,
+    git: Option<GitState>,
+    documents_are_readable: bool,
+}
+
+impl Worker {
+    pub(super) fn start_watching(
+        root: PathBuf,
+        signals: Sender<Signal>,
+        sources: Arc<SourceFiles>,
+    ) -> notify::Result<Self> {
+        let layout = Layout::read(&root);
+        let watcher = watch(&layout, &signals)?;
+        Ok(Self {
+            root,
+            signals,
+            layout,
+            watcher,
+            documents: SharedDocuments::default(),
+            sources,
+            git: None,
+            documents_are_readable: true,
+        })
+    }
+
+    pub(super) fn documents(&self) -> SharedDocuments {
+        Arc::clone(&self.documents)
+    }
+
+    pub(super) fn read_first_state(&mut self) -> io::Result<()> {
+        self.git = git::state(&self.root).ok();
+        let mut documents = lock(&self.documents);
+        let scan = documents.scan(&self.layout.pirap)?;
+        documents.accept(scan);
+        Ok(())
+    }
+
+    pub(super) fn run(mut self, inbox: &Receiver<Signal>, sink: &WatchSink) {
+        let mut pending: Option<Pending> = None;
+        let mut sleep = SleepDetector::starting(Instant::now(), SystemTime::now());
+        loop {
+            let patience = if pending.is_some() { POLL } else { HEARTBEAT };
+            match inbox.recv_timeout(patience) {
+                Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(signal) => note(&mut pending, signal),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            if sleep.has_slept(Instant::now(), SystemTime::now()) {
+                note(&mut pending, Signal::Changed);
+            }
+            let Some(waiting) = &mut pending else {
+                continue;
+            };
+            let activity = self.layout.git_activity(SystemTime::now());
+            let now = Instant::now();
+            waiting.observe(now, activity);
+            if !waiting.is_due(now, activity) {
+                continue;
+            }
+            match self.report(inbox, waiting) {
+                Report::Ready(events) => {
+                    pending = None;
+                    events.into_iter().for_each(|event| sink(event));
+                    if self.follow_layout() {
+                        note(&mut pending, Signal::Changed);
+                    }
+                }
+                Report::MovedWhileReading => {}
+                Report::Stopped => return,
+            }
+        }
+    }
+
+    fn report(&mut self, inbox: &Receiver<Signal>, waiting: &mut Pending) -> Report {
+        let git = git::state(&self.root);
+        let shared = self.documents();
+        let mut documents = lock(&shared);
+        let scan = documents.scan(&self.layout.pirap);
+        for signal in inbox.try_iter() {
+            match signal {
+                Signal::Stop => return Report::Stopped,
+                Signal::Changed | Signal::GitIsWriting => waiting.touch(Instant::now()),
+            }
+        }
+        let activity = self.layout.git_activity(SystemTime::now());
+        let now = Instant::now();
+        waiting.observe(now, activity);
+        if !waiting.is_due(now, activity) {
+            return Report::MovedWhileReading;
+        }
+
+        let mut events = Vec::new();
+        let was_readable = self.git.is_some() && self.documents_are_readable;
+        match git {
+            Ok(now) => {
+                let before = self.git.replace(now.clone());
+                if before.as_ref().map(|state| &state.head) != Some(&now.head) {
+                    events.push(WatchEvent::HeadMoved(now.head));
+                }
+                if before.map(|state| state.refs) != Some(now.refs) {
+                    events.push(WatchEvent::RefsChanged);
+                }
+            }
+            Err(_) => self.git = None,
+        }
+        self.documents_are_readable = scan.is_ok();
+        if let Ok(mut scan) = scan {
+            let changed = std::mem::take(&mut scan.changed);
+            documents.accept(scan);
+            if !changed.is_empty() {
+                events.push(WatchEvent::DocumentsChanged(changed));
+            }
+        }
+        drop(documents);
+        let sources = self.sources.take_changed();
+        events.extend(sources.into_iter().map(WatchEvent::SourceFileChanged));
+        let is_readable = self.git.is_some() && self.documents_are_readable;
+        if was_readable && !is_readable {
+            events.push(WatchEvent::EventsWereLost);
+        }
+        Report::Ready(events)
+    }
+
+    fn follow_layout(&mut self) -> bool {
+        let layout = Layout::read(&self.root);
+        if layout == self.layout {
+            return false;
+        }
+        let Ok(watcher) = watch(&layout, &self.signals) else {
+            return false;
+        };
+        self.watcher = watcher;
+        self.layout = layout;
+        true
+    }
+}
+
+enum Report {
+    Ready(Vec<WatchEvent>),
+    MovedWhileReading,
+    Stopped,
+}
+
+fn note(pending: &mut Option<Pending>, signal: Signal) {
+    let now = Instant::now();
+    match (pending.as_mut(), signal) {
+        (Some(waiting), _) => waiting.touch(now),
+        (None, Signal::Changed) => *pending = Some(Pending::starting(now)),
+        (None, Signal::GitIsWriting | Signal::Stop) => {}
+    }
+}
+
+fn watch(layout: &Layout, signals: &Sender<Signal>) -> notify::Result<RecommendedWatcher> {
+    let places = layout.clone();
+    let handler = forward(signals.clone(), move |path| places.meaning_of(path));
+    let mut watcher = RecommendedWatcher::new(handler, Config::default())?;
+    for (path, mode) in layout.watched() {
+        watcher.watch(path, *mode)?;
+    }
+    Ok(watcher)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::mpsc::channel;
+    use std::thread;
+    use std::time::Duration;
+
+    use notify::EventHandler;
+    use notify::event::{Event, EventKind, Flag};
+
+    use super::*;
+
+    #[test]
+    fn a_loss_of_events_leads_to_a_look_at_every_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let file = root.join("pirap/environments/dev.yaml");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "old").unwrap();
+        let (signals, inbox) = channel();
+        let mut worker =
+            Worker::start_watching(root, signals.clone(), Arc::new(SourceFiles::default()))
+                .unwrap();
+        worker.read_first_state().unwrap();
+        for (path, _) in worker.layout.watched().to_vec() {
+            worker.watcher.unwatch(&path).unwrap();
+        }
+        fs::write(&file, "new").unwrap();
+
+        let (seen, events) = channel();
+        let sink: WatchSink = Arc::new(move |event| seen.send(event).unwrap());
+        let running = thread::spawn(move || worker.run(&inbox, &sink));
+        let nothing = events.recv_timeout(Duration::from_millis(300));
+        assert!(nothing.is_err(), "{nothing:?}");
+
+        let lost = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        forward(signals.clone(), |_| None).handle_event(Ok(lost));
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(20)),
+            Ok(WatchEvent::DocumentsChanged(vec![
+                "environments/dev.yaml".parse().unwrap()
+            ]))
+        );
+        signals.send(Signal::Stop).unwrap();
+        running.join().unwrap();
+    }
+}

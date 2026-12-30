@@ -1,0 +1,178 @@
+use std::collections::HashMap;
+
+use gix::bstr::ByteSlice;
+use gix::head::Kind;
+use gix::refs::TargetRef;
+use gix::{ObjectId, Repository};
+use pirap_application::ports::GitError;
+use pirap_domain::{BranchInfo, BranchKey, BranchName, Head, RefLabel};
+
+use super::{commit_id, lossy, unreadable};
+
+const BRANCHES: &[u8] = b"refs/heads/";
+const REMOTES: &[u8] = b"refs/remotes/";
+const TAGS: &[u8] = b"refs/tags/";
+
+pub(super) fn head(repository: &Repository) -> Result<Head, GitError> {
+    let mut head = repository.head().map_err(unreadable)?;
+    let branch = match &head.kind {
+        Kind::Symbolic(reference) => Some(branch_name(reference.name.as_bstr())?),
+        Kind::Unborn(name) => Some(branch_name(name.as_bstr())?),
+        Kind::Detached { .. } => None,
+    };
+    let commit = head
+        .try_peel_to_id()
+        .map_err(unreadable)?
+        .map(|id| commit_id(id.detach()));
+    let branch = match (branch, &commit) {
+        (Some(name), _) => BranchKey::Named(name),
+        (None, Some(commit)) => BranchKey::Detached(commit.clone()),
+        (None, None) => return Err(unreadable("HEAD names no commit")),
+    };
+    Ok(Head { branch, commit })
+}
+
+fn branch_name(full: &gix::bstr::BStr) -> Result<BranchName, GitError> {
+    let short = full.strip_prefix(BRANCHES).unwrap_or(full);
+    BranchName::parse(&short.to_str_lossy()).map_err(unreadable)
+}
+
+pub(super) fn branches(repository: &Repository) -> Result<Vec<BranchInfo>, GitError> {
+    let platform = repository.references().map_err(unreadable)?;
+    let branches = platform
+        .local_branches()
+        .map_err(unreadable)?
+        .filter_map(Result::ok)
+        .filter_map(|reference| {
+            let name = branch_name(reference.name().as_bstr()).ok()?;
+            let tip = reference.into_fully_peeled_id().ok()?;
+            Some(BranchInfo {
+                name,
+                tip: commit_id(tip.detach()),
+            })
+        })
+        .collect();
+    Ok(branches)
+}
+
+pub(super) struct RefSnapshot {
+    tips: Vec<ObjectId>,
+    labels: HashMap<ObjectId, Vec<RefLabel>>,
+}
+
+impl RefSnapshot {
+    pub(super) fn read(repository: &Repository) -> Result<Self, GitError> {
+        let mut tips = Vec::new();
+        let mut labels: HashMap<ObjectId, Vec<RefLabel>> = HashMap::new();
+        let own_head = head_commit(repository)?;
+        if let Some(commit) = own_head {
+            labels.entry(commit).or_default().push(RefLabel::Head);
+        }
+        let platform = repository.references().map_err(unreadable)?;
+        for reference in platform.all().map_err(unreadable)?.filter_map(Result::ok) {
+            let label = label(reference.name().as_bstr());
+            let Ok(target) = reference.into_fully_peeled_id() else {
+                continue;
+            };
+            tips.push(target.detach());
+            if let Some(label) = label {
+                labels.entry(target.detach()).or_default().push(label);
+            }
+        }
+        tips.extend(own_head);
+        tips.extend(heads_of_other_worktrees(repository)?);
+        Ok(Self { tips, labels })
+    }
+
+    pub(super) fn tips(&self) -> &[ObjectId] {
+        &self.tips
+    }
+
+    pub(super) fn labels_of(&self, commit: ObjectId) -> Vec<RefLabel> {
+        self.labels.get(&commit).cloned().unwrap_or_default()
+    }
+}
+
+fn label(full: &gix::bstr::BStr) -> Option<RefLabel> {
+    if let Some(name) = full.strip_prefix(BRANCHES) {
+        return BranchName::parse(&name.to_str_lossy())
+            .ok()
+            .map(RefLabel::Branch);
+    }
+    if let Some(name) = full.strip_prefix(REMOTES) {
+        let is_default_branch_pointer = name.ends_with(b"/HEAD");
+        return (!is_default_branch_pointer)
+            .then(|| BranchName::parse(&name.to_str_lossy()).ok())?
+            .map(RefLabel::Remote);
+    }
+    full.strip_prefix(TAGS)
+        .map(|name| RefLabel::Tag(lossy(name.as_bstr())))
+}
+
+fn head_commit(repository: &Repository) -> Result<Option<ObjectId>, GitError> {
+    let mut head = repository.head().map_err(unreadable)?;
+    let commit = head.try_peel_to_id().map_err(unreadable)?;
+    Ok(commit.map(gix::Id::detach))
+}
+
+fn heads_of_other_worktrees(repository: &Repository) -> Result<Vec<ObjectId>, GitError> {
+    let own = repository.git_dir().canonicalize().map_err(unreadable)?;
+    let heads = repository
+        .worktrees_including_main()
+        .map_err(unreadable)?
+        .filter_map(Result::ok)
+        .filter(|worktree| {
+            worktree
+                .git_dir()
+                .canonicalize()
+                .is_ok_and(|dir| dir != own)
+        })
+        .filter_map(|worktree| head_commit(&worktree).ok()?)
+        .collect();
+    Ok(heads)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GitState {
+    pub head: Head,
+    pub refs: Vec<(String, String)>,
+}
+
+impl GitState {
+    pub(super) fn without_repository() -> Self {
+        Self {
+            head: Head {
+                branch: BranchKey::NoGit,
+                commit: None,
+            },
+            refs: Vec::new(),
+        }
+    }
+
+    pub(super) fn read(repository: &Repository) -> Result<Self, GitError> {
+        let platform = repository.references().map_err(unreadable)?;
+        let mut refs: Vec<(String, String)> = platform
+            .all()
+            .map_err(unreadable)?
+            .filter_map(Result::ok)
+            .map(|reference| {
+                let name = reference.name().as_bstr().to_string();
+                let target = match reference.target() {
+                    TargetRef::Object(id) => id.to_string(),
+                    TargetRef::Symbolic(name) => name.as_bstr().to_string(),
+                };
+                (name, target)
+            })
+            .collect();
+        let others = heads_of_other_worktrees(repository)?;
+        refs.extend(
+            others
+                .into_iter()
+                .map(|id| ("HEAD".to_owned(), id.to_string())),
+        );
+        Ok(Self {
+            head: head(repository)?,
+            refs,
+        })
+    }
+}

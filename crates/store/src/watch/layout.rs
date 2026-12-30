@@ -1,0 +1,121 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use notify::RecursiveMode;
+
+use super::documents::KEPT_BY_PIRAP;
+use super::worker::Signal;
+use crate::git::GitFolders;
+
+const PIRAP: &str = "pirap";
+const DOT_GIT: &str = ".git";
+const LONGEST_GIT_COMMAND: Duration = Duration::from_secs(10);
+const LOCKS: [&str; 2] = ["index.lock", "HEAD.lock"];
+const SEVERAL_STEPS: [&str; 3] = ["rebase-merge", "rebase-apply", "sequencer"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GitActivity {
+    Idle,
+    BetweenSteps,
+    Writing,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Layout {
+    root: PathBuf,
+    pub pirap: PathBuf,
+    has_pirap: bool,
+    git: Option<GitFolders>,
+    watched: Vec<(PathBuf, RecursiveMode)>,
+}
+
+impl Layout {
+    pub(super) fn read(root: &Path) -> Self {
+        let named = root.join(PIRAP);
+        let pirap = named.canonicalize().unwrap_or(named);
+        let has_pirap = pirap.is_dir();
+        let git = GitFolders::find(root);
+        let mut watched = Vec::new();
+        if has_pirap {
+            watched.push((pirap.clone(), RecursiveMode::Recursive));
+        }
+        if !has_pirap || git.is_none() {
+            watched.push((root.to_owned(), RecursiveMode::NonRecursive));
+        }
+        if let Some(git) = &git {
+            watched.push((git.shared.clone(), RecursiveMode::NonRecursive));
+            if git.own != git.shared {
+                watched.push((git.own.clone(), RecursiveMode::NonRecursive));
+            }
+            for name in ["refs", "worktrees"] {
+                let folder = git.shared.join(name);
+                if folder.is_dir() {
+                    watched.push((folder, RecursiveMode::Recursive));
+                }
+            }
+        }
+        Self {
+            root: root.to_owned(),
+            pirap,
+            has_pirap,
+            git,
+            watched,
+        }
+    }
+
+    pub(super) fn watched(&self) -> &[(PathBuf, RecursiveMode)] {
+        &self.watched
+    }
+
+    pub(super) fn meaning_of(&self, path: &Path) -> Option<Signal> {
+        if let Ok(inside) = path.strip_prefix(&self.pirap) {
+            let is_kept = KEPT_BY_PIRAP.iter().any(|name| inside.starts_with(name));
+            return (!is_kept).then_some(Signal::Changed);
+        }
+        if let Some(git) = &self.git {
+            for folder in [&git.own, &git.shared] {
+                if let Ok(inside) = path.strip_prefix(folder) {
+                    return meaning_in_git(inside);
+                }
+            }
+        }
+        (path == self.root.join(DOT_GIT)).then_some(Signal::Changed)
+    }
+
+    pub(super) fn git_activity(&self, now: SystemTime) -> GitActivity {
+        let Some(git) = &self.git else {
+            return GitActivity::Idle;
+        };
+        if LOCKS.iter().any(|lock| is_fresh(&git.own.join(lock), now)) {
+            GitActivity::Writing
+        } else if SEVERAL_STEPS.iter().any(|name| git.own.join(name).exists()) {
+            GitActivity::BetweenSteps
+        } else {
+            GitActivity::Idle
+        }
+    }
+}
+
+fn meaning_in_git(inside: &Path) -> Option<Signal> {
+    let is_lock = inside
+        .extension()
+        .is_some_and(|extension| extension == "lock");
+    let first = inside.components().next()?.as_os_str().to_str()?;
+    match first {
+        _ if is_lock => Some(Signal::GitIsWriting),
+        "HEAD" | "packed-refs" | "refs" | "shallow" => Some(Signal::Changed),
+        "worktrees" if inside.ends_with("HEAD") => Some(Signal::Changed),
+        "index" | "sequencer" | "rebase-merge" | "rebase-apply" => Some(Signal::GitIsWriting),
+        _ => None,
+    }
+}
+
+fn is_fresh(lock: &Path, now: SystemTime) -> bool {
+    fs::metadata(lock)
+        .and_then(|metadata| metadata.modified())
+        .is_ok_and(|written| {
+            now.duration_since(written)
+                .is_ok_and(|age| age < LONGEST_GIT_COMMAND)
+        })
+}

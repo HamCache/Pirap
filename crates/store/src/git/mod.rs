@@ -1,0 +1,138 @@
+mod ignore_lines;
+mod refs;
+mod repository;
+mod walk;
+
+use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use gix::Repository;
+use gix::bstr::{BStr, ByteSlice};
+use pirap_application::ports::{CommitPage, GitError, GitReader};
+use pirap_domain::{BranchInfo, BranchKey, CommitId, CommitInfo, Head, Timestamp, WorkspaceRoot};
+
+pub(crate) use refs::GitState;
+pub(crate) use repository::GitFolders;
+
+use refs::RefSnapshot;
+use walk::{CommitTable, TopoWalk};
+
+pub struct RepositoryReader {
+    root: PathBuf,
+    ignore_lines: BTreeSet<String>,
+    graph: Mutex<Option<Graph>>,
+}
+
+struct Graph {
+    table: CommitTable,
+    refs: RefSnapshot,
+    walk: TopoWalk,
+}
+
+impl RepositoryReader {
+    pub fn new(
+        root: &WorkspaceRoot,
+        ignore_lines: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self {
+            root: root.as_path().to_owned(),
+            ignore_lines: ignore_lines.into_iter().map(Into::into).collect(),
+            graph: Mutex::new(None),
+        }
+    }
+}
+
+impl GitReader for RepositoryReader {
+    fn head(&self) -> Result<Head, GitError> {
+        match repository::open(&self.root)? {
+            Some(repository) => refs::head(&repository),
+            None => Ok(Head {
+                branch: BranchKey::NoGit,
+                commit: None,
+            }),
+        }
+    }
+
+    fn branches(&self) -> Result<Vec<BranchInfo>, GitError> {
+        repository::open(&self.root)?.map_or_else(|| Ok(Vec::new()), |repo| refs::branches(&repo))
+    }
+
+    fn commits(&self, skip: usize, limit: NonZeroUsize) -> Result<CommitPage, GitError> {
+        let mut graph = self.graph.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(repository) = repository::open(&self.root)? else {
+            *graph = None;
+            return Ok(CommitPage::default());
+        };
+        let current = match graph.take() {
+            Some(current) if skip > 0 => current,
+            earlier => start_graph(&repository, earlier)?,
+        };
+        let current = graph.insert(current);
+        let page = current.walk.page(&current.table, skip, limit);
+        let commits = page
+            .ids
+            .iter()
+            .map(|id| commit_info(&repository, *id, current))
+            .collect::<Result<_, _>>()?;
+        Ok(CommitPage {
+            commits,
+            has_more: page.has_more,
+        })
+    }
+
+    fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError> {
+        repository::open(&self.root)?.map_or(Ok(false), |repository| {
+            ignore_lines::any_uncommitted(&repository, &self.root, &self.ignore_lines)
+        })
+    }
+}
+
+fn start_graph(repository: &Repository, earlier: Option<Graph>) -> Result<Graph, GitError> {
+    let refs = RefSnapshot::read(repository)?;
+    let mut table = CommitTable::matching(repository, earlier.map(|graph| graph.table))?;
+    let tips = table.load(repository, refs.tips())?;
+    let walk = TopoWalk::from_tips(&table, tips);
+    Ok(Graph { table, refs, walk })
+}
+
+fn commit_info(
+    repository: &Repository,
+    id: gix::ObjectId,
+    graph: &Graph,
+) -> Result<CommitInfo, GitError> {
+    let commit = repository.find_commit(id).map_err(unreadable)?;
+    let decoded = commit.decode().map_err(unreadable)?;
+    let author = decoded
+        .author()
+        .map_or_else(|_| String::new(), |author| lossy(author.name));
+    let seconds = decoded.committer().map_or(0, |by| by.seconds());
+    Ok(CommitInfo {
+        id: commit_id(id),
+        parents: graph.table.parents_of(id).map(commit_id).collect(),
+        author,
+        committed_at: Timestamp::from_millis(seconds.saturating_mul(1000)),
+        summary: lossy(decoded.message().summary().as_ref()),
+        refs: graph.refs.labels_of(id),
+    })
+}
+
+fn commit_id(id: gix::ObjectId) -> CommitId {
+    CommitId::parse(&id.to_hex().to_string()).expect("git writes ids as 40 or 64 hex digits")
+}
+
+fn lossy(text: &BStr) -> String {
+    text.to_str_lossy().trim().to_owned()
+}
+
+fn unreadable(error: impl std::fmt::Display) -> GitError {
+    GitError::Unreadable(error.to_string())
+}
+
+pub(crate) fn state(root: &Path) -> Result<GitState, GitError> {
+    repository::open(root)?.map_or_else(
+        || Ok(GitState::without_repository()),
+        |repository| GitState::read(&repository),
+    )
+}
