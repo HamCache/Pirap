@@ -21,8 +21,17 @@ pub(crate) fn kind_of(path: &Path) -> Option<ImportKind> {
     let name = path.file_name()?.to_str()?.to_lowercase();
     let folder = path.parent().and_then(Path::file_name);
     let is_yaml = name.ends_with(".yaml") || name.ends_with(".yml");
-    let is_compose = is_yaml && (name.starts_with("docker-compose") || name.starts_with("compose"));
-    if name == ".envrc" {
+    let is_compose = ["docker-compose", "compose"].iter().any(|start| {
+        name.strip_prefix(start)
+            .is_some_and(|rest| rest.starts_with(['.', '-', '_']))
+    });
+    if is_yaml && is_compose {
+        Some(ImportKind::Compose)
+    } else if is_yaml {
+        Some(ImportKind::Yaml)
+    } else if name.ends_with(".json") {
+        Some(ImportKind::Json)
+    } else if name == ".envrc" {
         Some(ImportKind::Envrc)
     } else if name == ".env" || name.starts_with(".env.") || name.ends_with(".env") {
         Some(ImportKind::Dotenv)
@@ -30,12 +39,6 @@ pub(crate) fn kind_of(path: &Path) -> Option<ImportKind> {
         && matches!(name.as_str(), "config" | "config.toml")
     {
         Some(ImportKind::Cargo)
-    } else if is_compose {
-        Some(ImportKind::Compose)
-    } else if is_yaml {
-        Some(ImportKind::Yaml)
-    } else if name.ends_with(".json") {
-        Some(ImportKind::Json)
     } else {
         None
     }
