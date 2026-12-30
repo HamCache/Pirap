@@ -186,7 +186,6 @@ fn is_a_path(value: &str) -> bool {
 fn is_an_address(value: &str) -> bool {
     value.split_once("://").is_some_and(|(scheme, rest)| {
         scheme.len() > 1
-            && scheme.starts_with(|c: char| c.is_ascii_lowercase())
             && scheme
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '+')
@@ -583,17 +582,13 @@ fn named_members(text: &str, parts: &mut Vec<SecretPart>) {
 
 fn member_name(before_the_colon: &str) -> (&str, bool) {
     let trimmed = before_the_colon.trim_end();
-    for quote in QUOTES {
-        let Some(inside) = trimmed.strip_suffix(quote) else {
-            continue;
-        };
-        let name = name_before(inside);
-        let is_opened = inside[..inside.len() - name.len()].ends_with(quote);
-        return (if is_opened { name } else { "" }, true);
-    }
-    let name = name_before(before_the_colon);
-    let is_a_whole_word = starts_a_word(before_the_colon, before_the_colon.len() - name.len());
-    (if is_a_whole_word { name } else { "" }, false)
+    QUOTES
+        .into_iter()
+        .find_map(|quote| trimmed.strip_suffix(quote))
+        .map_or_else(
+            || (name_before(before_the_colon), false),
+            |inside| (name_before(inside), true),
+        )
 }
 
 fn opening_quote(text: &str) -> Option<&'static str> {

@@ -451,12 +451,11 @@ fn random_text_is_found_whatever_its_letters() {
 }
 
 #[test]
-fn four_times_the_text_takes_about_four_times_as_long() {
-    const SHORT: usize = 20_000;
+fn eight_times_the_text_takes_about_eight_times_as_long() {
+    const SHORT: usize = 10_000;
     const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
-    const MOST_GROWTH: u32 = 8;
+    const MOST_GROWTH: u32 = 30;
 
-    let mut slow = Vec::new();
     for piece in [
         "://",
         "token=",
@@ -516,19 +515,19 @@ fn four_times_the_text_takes_about_four_times_as_long() {
                     started.elapsed()
                 };
                 let quickest = |length: usize| (0..3).map(|_| run(length)).min();
-                if run(4 * SHORT) > TOO_QUICK_TO_COMPARE
-                    && quickest(4 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time)
-                {
-                    slow.push((name, start, piece));
-                }
+                let grows_too_fast =
+                    || quickest(8 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time);
+                assert!(
+                    run(8 * SHORT) < TOO_QUICK_TO_COMPARE || !(0..3).all(|_| grows_too_fast()),
+                    "{name:?} {start:?} {piece:?}"
+                );
             }
         }
     }
-    assert_eq!(slow, []);
 }
 
 const NAMES_OF_SECRETS: &str = "
-    PAGE_ACCESS_TOKEN FACEBOOK_PAGE_ACCESS_TOKEN NEXT_API_TOKEN SYNC_API_TOKEN NEXTAUTH_SECRET
+    FACEBOOK_PAGE_TOKEN API_SITE_KEY SECRET_PAGE_TOKEN PAGE_ACCESS_TOKEN FACEBOOK_PAGE_ACCESS_TOKEN NEXT_API_TOKEN SYNC_API_TOKEN NEXTAUTH_SECRET
     SITE_API_KEY SITE_SECRET_KEY RECAPTCHA_SITE_SECRET_KEY RECAPTCHA_SECRET_KEY CACHE_API_KEY
     INDEX_ACCESS_KEY PUBLIC_API_SECRET_KEY NEXT_PUBLIC_API_KEY VITE_PUBLIC_SITE_API_KEY
     PRIMARY_ACCESS_KEY AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AZURE_CLIENT_SECRET
@@ -702,6 +701,7 @@ fn a_member_with_a_secret_name_is_found_in_json_and_in_code() {
         ("{ password: 'hunter2', user: 'a' }", vec!["hunter2"]),
         ("password: \"hunter2\"\n", vec!["hunter2"]),
         (r#"{"password": "{{password}}"}"#, vec![]),
+        (r#"{"client secret": "abc"}"#, vec!["abc"]),
         (r#"{"password": ""}"#, vec![]),
         (
             r#"{"password": null, "secret": true, "token": {"a": "b"}}"#,

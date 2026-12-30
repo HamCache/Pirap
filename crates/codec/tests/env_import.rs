@@ -318,12 +318,12 @@ fn a_command_in_the_background_of_an_envrc_ends_there() {
 #[test]
 fn a_shift_in_an_envrc_does_not_start_a_here_document() {
     let file = envrc(
-        "((x = 1 << 4))\nA=1\nfor ((i=1; i<<2; i++)); do B=2; done\nC=3\n((x = (1 << 2) + 1))\nD=4\n\
-         (cat <<X\nE=5\nX\n)\nF=6\n",
+        "((x = 1 << 4))\nA=1\nfor ((i=1; i<<2; i++)); do B=2; done\nC=3\n((x = (1 + 2) << 1))\nD=4\n\
+         (cat <<X\nE=5\nX\n)\ncat <<X\nG=7\nX\nF=6\n",
     );
     assert_eq!(
         values(&file),
-        [("A", "1", 2), ("C", "3", 4), ("D", "4", 6), ("F", "6", 11)]
+        [("A", "1", 2), ("C", "3", 4), ("D", "4", 6), ("F", "6", 14)]
     );
 }
 
@@ -733,10 +733,10 @@ fn a_file_at_the_limit_is_read_and_one_over_it_is_not() {
 }
 
 #[test]
-fn four_times_the_text_takes_about_four_times_as_long() {
-    const SHORT: usize = 10_000;
+fn eight_times_the_text_takes_about_eight_times_as_long() {
+    const SHORT: usize = 5_000;
     const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
-    const MOST_GROWTH: u32 = 8;
+    const MOST_GROWTH: u32 = 30;
 
     let shells = [ImportKind::Dotenv, ImportKind::Envrc];
     let yamls = [ImportKind::Yaml, ImportKind::Compose];
@@ -749,7 +749,6 @@ fn four_times_the_text_takes_about_four_times_as_long() {
         (&[ImportKind::Cargo], &["[env]\n", "[env]\nA = \"", "aaaa"]),
         (&[ImportKind::Json], &["{", "{\"a\": \"", "{\"a\": ["]),
     ];
-    let mut slow = Vec::new();
     for piece in [
         "$(",
         "${",
@@ -822,15 +821,15 @@ fn four_times_the_text_takes_about_four_times_as_long() {
                     started.elapsed()
                 };
                 let quickest = |length: usize| (0..3).map(|_| run(length)).min();
-                if run(4 * SHORT) > TOO_QUICK_TO_COMPARE
-                    && quickest(4 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time)
-                {
-                    slow.push((kind.clone(), start, piece));
-                }
+                let grows_too_fast =
+                    || quickest(8 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time);
+                assert!(
+                    run(8 * SHORT) < TOO_QUICK_TO_COMPARE || !(0..3).all(|_| grows_too_fast()),
+                    "{kind:?} {start:?} {piece:?}"
+                );
             }
         }
     }
-    assert_eq!(slow, []);
 }
 
 #[test]

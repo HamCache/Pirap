@@ -219,6 +219,7 @@ mod tests {
             ("\u{212a}ey", "key"),
             ("\u{130}d", "i\u{307}d"),
             ("\u{390}", "\u{1fd3}"),
+            ("\u{3ac}\u{345}\u{301}", "\u{3ac}\u{301}\u{3b9}"),
         ] {
             assert_eq!(key(one), key(other), "{one} {other}");
         }

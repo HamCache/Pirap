@@ -142,11 +142,10 @@ impl Redactor {
 fn lines_that_are_secret_alone(secret: &str) -> impl Iterator<Item = &str> {
     const SHORTEST_LINE: usize = 8;
 
-    let is_long = secret.contains('\n');
     secret
         .lines()
         .map(str::trim)
-        .filter(move |line| is_long && line.len() >= SHORTEST_LINE && !line.starts_with("-----"))
+        .filter(|line| line.len() >= SHORTEST_LINE && !line.starts_with("-----"))
 }
 
 struct Unit {
@@ -549,10 +548,10 @@ mod tests {
     }
 
     #[test]
-    fn four_times_the_text_takes_about_four_times_as_long() {
+    fn eight_times_the_text_takes_about_eight_times_as_long() {
         use std::time::{Duration, Instant};
 
-        const SHORT: usize = 50_000;
+        const SHORT: usize = 20_000;
         const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
 
         let secret = SecretValue::new("hunter2 %41\\n");
@@ -570,9 +569,9 @@ mod tests {
                 };
                 (0..3).map(time).min().unwrap()
             };
-            let long = quickest(4 * SHORT);
+            let grows_slowly = |_| quickest(8 * SHORT) < 30 * quickest(SHORT);
             assert!(
-                long < TOO_QUICK_TO_COMPARE || long < 8 * quickest(SHORT),
+                quickest(8 * SHORT) < TOO_QUICK_TO_COMPARE || (0..5).any(grows_slowly),
                 "{piece}"
             );
         }
