@@ -101,8 +101,22 @@ impl FileStem {
     }
 
     pub fn clash_key(&self) -> String {
-        self.0.to_lowercase().nfc().collect()
+        self.0.nfd().flat_map(folded_as_on_a_mac).nfc().collect()
     }
+}
+
+fn folded_as_on_a_mac(c: char) -> impl Iterator<Item = char> {
+    const DOTLESS_I: char = '\u{131}';
+
+    let folded: Vec<char> = if c == DOTLESS_I {
+        vec![c]
+    } else {
+        c.to_lowercase()
+            .flat_map(char::to_uppercase)
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    folded.into_iter()
 }
 
 fn is_unsafe_in_a_file_name(c: char) -> bool {
@@ -188,6 +202,29 @@ mod tests {
         let lower = FileStem::parse("dev").unwrap();
         assert_ne!(upper, lower);
         assert_eq!(upper.clash_key(), lower.clash_key());
+    }
+
+    #[test]
+    fn names_that_are_one_file_on_a_mac_clash() {
+        let key = |name: &str| FileStem::parse(name).unwrap().clash_key();
+        for (one, other) in [
+            ("\u{fb02}ow", "flow"),
+            ("\u{fb01}x", "FIX"),
+            ("stra\u{df}e", "STRASSE"),
+            ("stra\u{1e9e}e", "strasse"),
+            ("\u{3bf}\u{3c2}", "\u{39f}\u{3a3}"),
+            ("\u{3bf}\u{3c2}", "\u{3bf}\u{3c3}"),
+            ("te\u{17f}t", "test"),
+            ("\u{b5}s", "\u{3bc}s"),
+            ("\u{212a}ey", "key"),
+            ("\u{130}d", "i\u{307}d"),
+            ("\u{390}", "\u{1fd3}"),
+        ] {
+            assert_eq!(key(one), key(other), "{one} {other}");
+        }
+        for (one, other) in [("\u{131}d", "id"), ("\u{130}d", "id"), ("a", "\u{e0}")] {
+            assert_ne!(key(one), key(other), "{one} {other}");
+        }
     }
 
     #[test]

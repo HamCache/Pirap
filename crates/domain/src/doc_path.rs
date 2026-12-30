@@ -309,6 +309,7 @@ mod tests {
             "environments/a\0.yaml",
             "collections/orders/Collection.yaml",
             "flows/checkout/FLOW.yaml",
+            "flows/checkout/\u{fb02}ow.yaml",
         ] {
             assert!(raw.parse::<DocPath>().is_err(), "{raw:?}");
         }
