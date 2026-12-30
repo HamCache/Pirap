@@ -6264,7 +6264,6 @@ dependencies = [
  "jiff 1.1.1",
  "pirap-application",
  "pirap-domain",
- "pirap-ui",
  "serde_json",
  "thiserror 2.0.27",
 ]

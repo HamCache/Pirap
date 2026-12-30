@@ -2,7 +2,7 @@
 
 pub mod actions;
 pub mod desk;
-#[cfg(feature = "dev")]
+#[cfg(any(feature = "dev", debug_assertions))]
 pub mod dev;
 pub mod icons;
 pub mod model;

@@ -31,4 +31,3 @@ serde_json.workspace = true
 image = { workspace = true, features = ["png"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 pirap-application = { workspace = true, features = ["testing"] }
-pirap-ui = { path = ".", features = ["dev"] }
