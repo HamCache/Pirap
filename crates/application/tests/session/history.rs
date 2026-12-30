@@ -1,5 +1,5 @@
 use pirap_application::LimitChange;
-use pirap_application::ports::{PruneReport, PruneRule};
+use pirap_application::ports::{HistoryError, PruneReport, PruneRule};
 use pirap_application::session::{HistoryWaiting, Notice};
 use pirap_domain::history::Change;
 use pirap_domain::{Actor, Event, HistoryLimits, HistoryMenu, RedactedText, Redactor};
@@ -260,4 +260,24 @@ fn a_close_writes_what_waited() {
     session.close().unwrap();
     assert_eq!(lab.events().len(), 1);
     assert!(lab.draft_on_disk("main", &dev()).is_some());
+}
+
+#[test]
+fn a_known_secret_is_hidden_whole_when_a_part_of_it_looks_secret_too() {
+    let mut document = environment(&[("db", ""), ("note", "x")]);
+    document.variables_mut().unwrap()[0].value = pirap_domain::VariableValue::Secret;
+    let lab = Lab::new([(dev(), document)]);
+    let url = "https://bob:pw12345@db.internal/private-tenant-77";
+    lab.put_secret(&dev(), "db", url);
+    let session = lab.open();
+    let typed = format!("see {url} and https://amy:pw98765@other");
+    session.edit_variable(&dev(), set("note", &typed)).unwrap();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let history = lab.history_text();
+    for hidden in ["bob", "pw12345", "private-tenant-77", "pw98765"] {
+        assert!(!history.contains(hidden), "{hidden}: {history}");
+    }
+    assert!(history.contains("see ***") && history.contains("@other"));
 }
