@@ -46,6 +46,10 @@ const DISK_METHODS: [&str; 10] = [
 ];
 const CODE_FROM_ELSEWHERE: [&str; 3] = ["include", "include_str", "include_bytes"];
 const SAVE_GUARD: &str = "application/src/save_guard.rs";
+const TESTING: &str = "testing";
+const TESTING_OF_APPLICATION: &str = "pirap-application/testing";
+const YAML_WRITER: &str = "write_file";
+const YAML_CRATE: &str = "serde_saphyr";
 
 #[derive(Debug, PartialEq, Eq)]
 struct Violation {
@@ -287,6 +291,159 @@ fn public_ways_to_make_cleared(source: &str) -> Vec<String> {
     ways
 }
 
+struct Function {
+    signature: TokenStream,
+    body: TokenStream,
+    attributes: TokenStream,
+    name: Ident,
+    serializes: Option<String>,
+}
+
+fn functions_outside_tests(items: Vec<syn::Item>) -> Vec<Function> {
+    let mut functions = Vec::new();
+    for item in items {
+        match item {
+            syn::Item::Fn(item) if !is_for_tests(&item.attrs) => {
+                functions.push(function(item.sig, item.block, &item.attrs, None));
+            }
+            syn::Item::Mod(module) if !is_for_tests(&module.attrs) => {
+                let inside = module.content.map(|(_, items)| items).unwrap_or_default();
+                functions.extend(functions_outside_tests(inside));
+            }
+            syn::Item::Impl(item) if !is_for_tests(&item.attrs) => {
+                let serializes = item
+                    .trait_
+                    .as_ref()
+                    .is_some_and(|(path, _)| has_ident(path.to_token_stream(), "Serialize"))
+                    .then(|| first_ident(item.self_ty.to_token_stream()))
+                    .flatten();
+                for member in item.items {
+                    if let syn::ImplItem::Fn(member) = member {
+                        let block = Box::new(member.block);
+                        functions.push(function(
+                            member.sig,
+                            block,
+                            &member.attrs,
+                            serializes.clone(),
+                        ));
+                    }
+                }
+            }
+            syn::Item::Trait(item) => {
+                for member in item.items {
+                    if let syn::TraitItem::Fn(member) = member
+                        && let Some(block) = member.default
+                    {
+                        functions.push(function(member.sig, Box::new(block), &member.attrs, None));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    functions
+}
+
+fn function(
+    signature: syn::Signature,
+    body: Box<syn::Block>,
+    attributes: &[syn::Attribute],
+    serializes: Option<String>,
+) -> Function {
+    Function {
+        name: signature.ident.clone(),
+        signature: signature.into_token_stream(),
+        body: body.into_token_stream(),
+        attributes: attributes.iter().map(ToTokens::to_token_stream).collect(),
+        serializes,
+    }
+}
+
+fn is_for_tests(attributes: &[syn::Attribute]) -> bool {
+    attributes.iter().any(|attribute| {
+        let text = attribute.to_token_stream().to_string().replace(' ', "");
+        text == "#[cfg(test)]" || text == "#[test]"
+    })
+}
+
+fn first_ident(stream: TokenStream) -> Option<String> {
+    stream.into_iter().find_map(|token| match token {
+        TokenTree::Ident(ident) => Some(plain(&ident)),
+        TokenTree::Group(group) => first_ident(group.stream()),
+        TokenTree::Punct(_) | TokenTree::Literal(_) => None,
+    })
+}
+
+fn makers_of_cleared(source: &str) -> Vec<(String, bool)> {
+    let file = syn::parse_file(source).expect("the source of this workspace parses");
+    functions_outside_tests(file.items)
+        .into_iter()
+        .filter(|function| {
+            let mut made = Vec::new();
+            find_cleared(function.body.clone(), &mut made);
+            !made.is_empty()
+        })
+        .map(|function| {
+            let attributes = function.attributes.to_string().replace(' ', "");
+            let is_only_for_tests = attributes == "#[cfg(feature=\"testing\")]";
+            (function.name.to_string(), is_only_for_tests)
+        })
+        .collect()
+}
+
+fn unguarded_yaml(source: &str) -> Vec<Violation> {
+    let file = syn::parse_file(source).expect("the source of this workspace parses");
+    let guarded: Vec<String> = file
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            syn::Item::Struct(item) => Some(item),
+            _ => None,
+        })
+        .filter(|item| has_ident(item.fields.to_token_stream(), "Cleared"))
+        .map(|item| plain(&item.ident))
+        .collect();
+    let functions = functions_outside_tests(file.items);
+    let writes_a_document = |function: &Function| has_ident(function.body.clone(), YAML_WRITER);
+    let wrappers: Vec<&String> = functions
+        .iter()
+        .filter(|function| writes_a_document(function))
+        .filter_map(|function| function.serializes.as_ref())
+        .filter(|name| !guarded.contains(name))
+        .collect();
+    functions
+        .iter()
+        .filter(|function| function.serializes.is_none())
+        .filter(|function| !has_ident(function.signature.clone(), "Cleared"))
+        .filter(|function| {
+            let names = |stream: &TokenStream, name: &str| has_ident(stream.clone(), name);
+            let takes_a_document = names(&function.signature, "Document");
+            writes_a_document(function)
+                || wrappers.iter().any(|name| names(&function.body, name))
+                || (takes_a_document
+                    && names(&function.body, YAML_CRATE)
+                    && writes_with_the_yaml_crate(function.body.clone()))
+        })
+        .map(|function| violation(&function.name, "YAML of a document without the save guard"))
+        .collect()
+}
+
+fn writes_with_the_yaml_crate(stream: TokenStream) -> bool {
+    let tokens: Vec<TokenTree> = stream.into_iter().collect();
+    tokens.iter().enumerate().any(|(index, token)| match token {
+        TokenTree::Group(group) => writes_with_the_yaml_crate(group.stream()),
+        TokenTree::Ident(ident) if plain(ident) == YAML_CRATE => {
+            let after = &tokens[index + 1..];
+            let is_writer = matches!(
+                after.get(2),
+                Some(TokenTree::Ident(name)) if plain(name).starts_with("to_") || plain(name) == "Serializer"
+            );
+            is_path_separator(after) && is_writer
+        }
+        TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => false,
+    })
+}
+
 fn has_ident(stream: TokenStream, wanted: &str) -> bool {
     stream.into_iter().any(|token| match token {
         TokenTree::Ident(ident) => plain(&ident) == wanted,
@@ -300,11 +457,13 @@ struct Package {
     folder: PathBuf,
     has_build_script: bool,
     dependencies: Vec<Dependency>,
+    turns_on: Vec<String>,
 }
 
 struct Dependency {
     name: String,
     is_for_tests: bool,
+    features: Vec<String>,
 }
 
 fn text(value: &Value) -> &str {
@@ -313,6 +472,24 @@ fn text(value: &Value) -> &str {
 
 fn list(value: &Value) -> &[Value] {
     value.as_array().expect("cargo metadata gives a list here")
+}
+
+fn texts(value: &Value) -> Vec<String> {
+    list(value)
+        .iter()
+        .map(|item| text(item).to_owned())
+        .collect()
+}
+
+fn opens_the_save_guard(package: &Package) -> bool {
+    let has_testing = |dependency: &Dependency| {
+        dependency.name == APPLICATION
+            && !dependency.is_for_tests
+            && dependency.features.iter().any(|feature| feature == TESTING)
+    };
+    package.name != CROSS_CRATE_TESTS
+        && (package.dependencies.iter().any(has_testing)
+            || (package.turns_on.iter()).any(|feature| feature == TESTING_OF_APPLICATION))
 }
 
 fn packages() -> Vec<Package> {
@@ -346,7 +523,14 @@ fn packages() -> Vec<Package> {
                 .map(|dependency| Dependency {
                     name: text(&dependency["name"]).to_owned(),
                     is_for_tests: dependency["kind"] == "dev",
+                    features: texts(&dependency["features"]),
                 })
+                .collect(),
+            turns_on: package["features"]
+                .as_object()
+                .expect("cargo metadata gives a map here")
+                .values()
+                .flat_map(texts)
                 .collect(),
         })
         .collect()
@@ -441,7 +625,9 @@ fn the_dependency_rule_sees_each_kind_of_mistake() {
             dependencies: vec![Dependency {
                 name: to.to_owned(),
                 is_for_tests,
+                features: Vec::new(),
             }],
+            turns_on: Vec::new(),
         };
         !wrong_dependencies(&package, &workspace).is_empty()
     };
@@ -501,6 +687,10 @@ fn only_the_save_guard_makes_a_cleared_document() {
                 guards += 1;
                 let source = fs::read_to_string(&file).expect("a source file is readable");
                 assert_eq!(public_ways_to_make_cleared(&source), ["clear"]);
+                assert_eq!(
+                    makers_of_cleared(&source),
+                    [("clear".to_owned(), true), ("pass".to_owned(), false)]
+                );
             } else {
                 files.push(file);
             }
@@ -509,6 +699,84 @@ fn only_the_save_guard_makes_a_cleared_document() {
     assert_eq!(guards, 1, "the save guard is in {SAVE_GUARD}");
     let wrong = check_files(&files, makes_cleared);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_door_for_tests_is_shut_in_the_app() {
+    let packages = packages();
+    let open: Vec<&str> = packages
+        .iter()
+        .filter(|package| opens_the_save_guard(package))
+        .map(|package| package.name.as_str())
+        .collect();
+    assert_eq!(open, [""; 0]);
+
+    let package = |is_for_tests: bool, turns_on: &[&str]| Package {
+        name: "pirap-store".to_owned(),
+        folder: PathBuf::new(),
+        has_build_script: false,
+        dependencies: vec![Dependency {
+            name: APPLICATION.to_owned(),
+            is_for_tests,
+            features: vec![TESTING.to_owned()],
+        }],
+        turns_on: turns_on.iter().map(|text| (*text).to_owned()).collect(),
+    };
+    assert!(opens_the_save_guard(&package(false, &[])));
+    assert!(opens_the_save_guard(&package(
+        true,
+        &[TESTING_OF_APPLICATION]
+    )));
+    assert!(!opens_the_save_guard(&package(true, &[])));
+}
+
+#[test]
+fn no_adapter_writes_the_yaml_of_a_document_around_the_guard() {
+    let files: Vec<PathBuf> = packages()
+        .iter()
+        .filter(|package| package.name != DOMAIN)
+        .flat_map(|package| rust_files(&package.folder.join("src")))
+        .collect();
+    let wrong = check_files(&files, unguarded_yaml);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn yaml_around_the_guard_is_seen() {
+    let wrapper = "struct Body<'a>(&'a Document); \
+        impl Serialize for Body<'_> { fn serialize<S: Serializer>(&self, s: S) { self.0.write_file(s) } }";
+    let guarded_wrapper = wrapper.replace("&'a Document", "&'a Cleared<Document>");
+    for source in [
+        "fn f(d: &Document) { d.write_file(s); }",
+        "impl Store { fn f(&self, d: &Document) { d.write_file(s); } }",
+        "mod a { fn f(d: &Document) { run(|| Document::write_file(d, s)); } }",
+        "fn f(d: &Document) -> String { serde_saphyr::to_string(d) }",
+        "fn f(d: &Document) { m!(serde_saphyr::to_io_writer(w, d)); }",
+        "trait T { fn f(d: &Document) { d.write_file(s); } }",
+        &format!("{wrapper} fn f(d: &Draft) {{ put(&Body(&d.document)); }}"),
+    ] {
+        assert!(!unguarded_yaml(source).is_empty(), "missed: {source}");
+    }
+    for source in [
+        "fn f(d: &Cleared<Document>) { d.get().write_file(s); }",
+        "fn f(d: &Draft) { serde_saphyr::to_string(d); }",
+        "fn f(t: &str) -> Document { serde_saphyr::from_str(t) }",
+        "#[cfg(test)] mod tests { fn f(d: &Document) { d.write_file(s); } }",
+        &format!("{wrapper} fn f(d: &Cleared<Document>) {{ put(&Body(d.get())); }}"),
+        &format!("{guarded_wrapper} fn f(r: Request) {{ put(&Body(&r.document)); }}"),
+    ] {
+        assert_eq!(unguarded_yaml(source), [], "wrongly refused: {source}");
+    }
+}
+
+#[test]
+fn a_second_maker_of_cleared_is_seen() {
+    let source = "#[cfg(feature = \"testing\")] pub fn clear(d: D) -> Cleared<D> { Cleared::new(d) } \
+        impl Guard { pub fn pass(d: D) -> Passed { Passed { d: Cleared::new(d) } } \
+        pub fn skip(d: D) -> Passed { Passed { d: Cleared(d) } } }";
+    let names: Vec<(String, bool)> = makers_of_cleared(source);
+    let expected = [("clear", true), ("pass", false), ("skip", false)];
+    assert_eq!(names, expected.map(|(name, only)| (name.to_owned(), only)));
 }
 
 #[test]
