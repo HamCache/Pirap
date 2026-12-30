@@ -354,12 +354,12 @@ document.addEventListener('DOMContentLoaded', () => {
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="../plan.html">แผนหลัก</a>
     <p>แบ่งเป็น 7 phase</p>
-    <a class="doc" href="00-glass-lab.html"><span class="no plan">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="01-workspace.html"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="02-request.html" aria-current="page"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions" class="empty">การตัดสินใจ<span class="sr"> · ยังว่าง</span></a>
+    <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -376,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">9</span></a>
+    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">11</span></a>
   </nav>
 </header>
 <main>
@@ -396,7 +396,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+  <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
+  <ul>
+    <li>ช่องเขียนโค้ดของ gpui-kit 1.2.0 ลบอักษรไทยทั้งพยางค์เมื่อกด backspace ครั้งเดียว เช่น "ที่" หายทั้งตัว ต้องเลือกว่าจะแก้ให้ลบทีละเครื่องหมายหรือไม่ (test <code>backspace_removes_a_thai_letter_with_its_marks</code> ในช่วง 0)</li>
+    <li>Visualizer ต้องปิดฟีเจอร์ <code>LinkPreconnect</code> ของ WebKit และยังต้องตรวจเมนูคลิกขวา Download Linked File กับตัวอย่างลิงก์ ซึ่งช่วง 0 ไม่ได้ลอง ใช้หน้า probe ใน prototype/glass-lab/src/probe.rs เป็นต้นแบบ (รีวิวความปลอดภัยของช่วง 0)</li>
+  </ul>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
 </section>
 
 <section id="design">
