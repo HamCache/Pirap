@@ -23,6 +23,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 lipo -create "$arm" "$intel" -output "$app/Contents/MacOS/pirap"
 cp packaging/pirap.icns "$app/Contents/Resources/pirap.icns"
+cp LICENSE-MIT LICENSE-APACHE "$app/Contents/Resources/"
 cp packaging/Info.plist "$app/Contents/Info.plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 plutil -insert CFBundleVersion -string "$version" "$app/Contents/Info.plist"

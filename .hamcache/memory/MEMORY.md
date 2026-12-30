@@ -1,1 +1,2 @@
 - [Git flow](git-flow.md) — Open before any commit, branch, push, PR, approval, merge or release
+- [Licence](licence.md) — Open before you add a crate, create Cargo.toml, change the licence, or prepare the first release

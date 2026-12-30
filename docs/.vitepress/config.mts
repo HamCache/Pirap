@@ -18,6 +18,7 @@ const siteName = "Pirap";
 const changelogUrl = `${repo}/blob/main/CHANGELOG.md`;
 const downloadUrl = `${repo}/releases/latest`;
 const autodocUrl = "https://axum-autodoc.hamcache.work/";
+const licenses = ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"];
 const shareImage = `${siteUrl}/social-preview.png`;
 const inDevelopment = releasedVersion === undefined;
 const description = `Pirap is an API client for macOS, ${inDevelopment ? "planned in Rust and still in development" : "written in Rust"}. It sends requests, chains them into flows, load tests them and keeps everything as files in a folder you choose.`;
@@ -145,6 +146,7 @@ const softwareNode = {
   image: shareImage,
   applicationCategory: "DeveloperApplication",
   operatingSystem: "macOS",
+  license: licenses,
   ...(inDevelopment
     ? { creativeWorkStatus: "In development" }
     : { softwareVersion: releasedVersion, releaseNotes: changelogUrl, downloadUrl }),
@@ -369,7 +371,7 @@ export default defineConfig({
     },
     outline: { level: [2, 3] },
     footer: {
-      message: `${inDevelopment ? "In development, not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} Sister project: <a href="${autodocUrl}">axum-autodoc</a>.`,
+      message: `${inDevelopment ? "In development, not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} MIT or Apache-2.0 license. Sister project: <a href="${autodocUrl}">axum-autodoc</a>.`,
       copyright: "Pirap (พิราบ) is Thai for pigeon, the bird that carries messages.",
     },
   },

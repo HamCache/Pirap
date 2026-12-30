@@ -15,6 +15,9 @@ metadata="$(cargo metadata --no-deps --format-version 1 --quiet)" || fail "cargo
 others="$(jq -r --arg version "$version" '[.packages[] | select(.version != $version) | "\(.name) \(.version)"] | join(", ")' <<<"$metadata")"
 [[ -z "$others" ]] || fail "every crate must have version ${version}, but these do not: ${others}"
 
+unlicensed="$(jq -r '[.packages[] | select(.license != "MIT OR Apache-2.0") | .name] | join(", ")' <<<"$metadata")"
+[[ -z "$unlicensed" ]] || fail "every crate must have license \"MIT OR Apache-2.0\", but these do not: ${unlicensed}"
+
 heading="$(grep -m 1 -E '^## \[[0-9]' CHANGELOG.md || true)"
 [[ "$heading" =~ ^"## [${version}] - "([0-9]{4}-[0-9]{2}-[0-9]{2})$ ]] ||
   fail "the first version in CHANGELOG.md must be '## [${version}] - YYYY-MM-DD', not '${heading}'"

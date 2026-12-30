@@ -45,4 +45,4 @@ The terminal prints the address to open.
 
 ## Licence
 
-Not decided yet.
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option.
