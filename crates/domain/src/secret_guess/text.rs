@@ -286,20 +286,20 @@ fn pem_blocks(text: &str) -> (Vec<SecretPart>, Vec<Range<usize>>) {
         let title = &text[start + BEGIN.len()..];
         let title = &title[..length_while(title, |c| c.is_ascii_uppercase() || c == ' ')];
         let body = start + BEGIN.len() + title.len();
-        let end = text[body..]
+        let next_block = text[body..].find(BEGIN).map_or(text.len(), |at| body + at);
+        let end = text[body..next_block]
             .find(END)
             .map(|at| body + at + END.len())
-            .and_then(|at| Some(at + text[at..].find(DASHES)? + DASHES.len()))
-            .unwrap_or(text.len());
+            .and_then(|at| Some(at + text[at..next_block].find(DASHES)? + DASHES.len()));
         if title.contains("PRIVATE KEY") {
             secret.push(SecretPart {
-                range: start..end,
+                range: start..end.unwrap_or(next_block),
                 reason: SecretReason::PrivateKey,
             });
-        } else {
+        } else if let Some(end) = end {
             public.push(start..end);
         }
-        from = end;
+        from = end.unwrap_or(next_block);
     }
     (secret, public)
 }

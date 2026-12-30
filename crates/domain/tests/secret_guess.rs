@@ -616,3 +616,25 @@ fn a_secret_that_starts_like_a_path_is_still_a_secret() {
         assert_eq!(whole_parts("credentials", path), [] as [&str; 0], "{path}");
     }
 }
+
+#[test]
+fn a_block_without_an_end_stops_at_the_next_block() {
+    let begin = |title: &str| format!("-----BEGIN {title}-----\n");
+    let end = |title: &str| format!("-----END {title}-----");
+    let key = ["PRIV", "ATE KEY"].concat();
+    let private = format!("{}abc\n{}", begin(&key), end(&key));
+    let cut_private = format!("{}abc\n", begin(&key));
+    let cut_certificate = format!("{}abc\n", begin("CERTIFICATE"));
+    let certificate = format!("{cut_certificate}{}", end("CERTIFICATE"));
+
+    for before in [&cut_certificate, &certificate] {
+        let text = format!("{before}\n{private}\nlater");
+        assert_eq!(found("text", &text), [(private.as_str(), PrivateKey)]);
+    }
+    let text = format!("{cut_private}{certificate}");
+    assert_eq!(found("text", &text), [(cut_private.as_str(), PrivateKey)]);
+
+    let random = fake(40);
+    let text = format!("{cut_certificate}token {random}");
+    assert_eq!(found("text", &text), [(random.as_str(), LooksRandom)]);
+}
