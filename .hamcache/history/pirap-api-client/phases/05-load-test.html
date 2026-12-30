@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/phases/05-load-test.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ช่วง 5: Load test</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2026-12-30" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
+  <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
+  <h1>ช่วง 5: Load test</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2026-12-30</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="../plan.html">แผนหลัก</a>
+    <p>แบ่งเป็น 7 phase</p>
+    <a class="doc" href="00-glass-lab.html"><span class="no plan">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="01-workspace.html"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="05-load-test.html" aria-current="page"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions" class="empty">การตัดสินใจ<span class="sr"> · ยังว่าง</span></a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next" class="empty">ส่งมอบและขั้นต่อไป<span class="sr"> · ยังว่าง</span></a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context" class="empty">บริบท<span class="sr"> · ยังว่าง</span></a>
+    <a href="#glossary" class="empty">คำศัพท์<span class="sr"> · ยังว่าง</span></a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+    <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
+    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">8</span></a>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/05-load-test.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1418-flow-canvas-mcp-language.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/8</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>คนที่เคยใช้ k6 ตั้งแผนและอ่านผลในพิราบได้ทันที</span></div>
+    <div><b>Smallest change</b><span>ตัวยิงโหลดด้วย Rust, executor 6 แบบ, thresholds, ตัว export k6, หน้า Load test</span></div>
+    <div><b>Done check</b><span>แผนเดียวกันบนเครื่องเดียวกัน จำนวน request ต่อวินาทีต่างจาก k6 ไม่เกิน 10%</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <p>ตัวยิงทำงานคนละ thread กับหน้าจอ และส่งยอดสรุปให้กราฟวินาทีละครั้ง หน้าจอจึงไม่ช้าตามจำนวน request</p>
+  <p>แบบร่าง: <a href="../drafts/loadtest.html">Load test</a>, <a href="../drafts/loadtest-report.html">รายงาน HTML</a>, <a href="../drafts/history.html">History</a></p>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <p class="empty-note">ยังว่าง · จะมีในขั้นส่งมอบ</p>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>ตัวยิงโหลดและ executor 6 แบบ วัดเวลาด้วยนิยามเดียวกับ <code>http_req_duration</code> และนับรอบที่ยิงไม่ทันเป็น <code>dropped_iterations</code></td><td>ไม่มี</td><td><code>crates/loadgen</code></td><td><code>executors</code> ผ่านด้วยเวลาจำลอง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>รูปแบบไฟล์ load test, thresholds แบบ k6 รวม <code>abortOnFail</code>, checks จาก <code>pm.test</code>, think time, สวิตช์ปิด pm script และ export script ของ k6</td><td>1</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/loadgen</code>, <code>crates/codec</code></td><td>บันทึกแล้วเปิดใหม่ได้ค่าเดิม <code>k6 inspect</code> อ่าน script ที่ export ได้ options เท่าที่ตั้ง และ <code>k6 run</code> ส่ง method, URL, header และ body ตรงกับ request ต้นทาง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>หน้า Load test พร้อมกราฟสด และ History tab ของมัน แบบร่างตอนนี้มีฟอร์มของ <code>ramping-vus</code> แบบเดียว ให้ร่างฟอร์มอีก 6 executor รวม <code>externally-controlled</code> ที่มีตัวเลื่อน VUs กับปุ่มพักและไปต่อ, ผลของ checks และร่างที่ยังไม่บันทึกตาม Q51 ให้ผู้ใช้ดูก่อนสร้าง</td><td>1, 2</td><td><code>crates/ui</code></td><td>ตรงกับร่าง <code>loadtest</code> และหน้าจอไม่ค้างระหว่างยิง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td><code>externally-controlled</code> ตาม Q65: ปรับ VUs, พัก และไปต่อระหว่างรัน ไม่เกิน maxVUs และ export เป็น <code>ramping-vus</code></td><td>1, 2, 3</td><td><code>crates/loadgen, crates/codec, crates/ui</code></td><td><code>live_control</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>import script ของ k6 ตาม Q65 ใน sandbox พร้อมรายงานส่วนที่แปลงไม่ได้ รหัสที่พบย้ายไป <code>*.secret</code> และบอกในรายงานเหมือนการ import แบบอื่น ร่างหน้า import ให้ผู้ใช้ดูก่อนสร้าง</td><td>2, 3</td><td><code>crates/codec, crates/script, crates/ui</code></td><td><code>k6_import</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>ให้ ⌘K หา load test เจอ แล้วออกรุ่น 0.5.0: เลขรุ่น, CHANGELOG, DMG และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง</td><td>3, 4, 5, 7</td><td><code>crates/application, Cargo.toml, CHANGELOG.md, docs/</code></td><td><code>search</code> ผ่าน, release-check ผ่าน และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>export ผลเป็น HTML ไฟล์เดียวตาม Q78 และ Q84 จากหน้า Load test และจากผลเก่าใน History และรวมกับ export script ของ k6 เป็นปุ่ม Export ปุ่มเดียวตาม Q85</td><td>2, 3</td><td><code>crates/application, crates/codec, crates/ui</code></td><td><code>load_report</code> ผ่าน และตรงกับร่าง <code>loadtest</code> สถานะ export แล้ว กับร่าง <code>loadtest-report</code> ทั้ง 4 สถานะ และปุ่ม export ในร่าง <code>history</code></td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/8</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>ผลใกล้เคียง k6 จริง</td><td>end-to-end</td><td><code>cargo run --release -p pirap-e2e --bin k6-compare</code> 3 รอบต่อ executor สลับกัน กับ server ที่ตอบ 5 ms, 200 ms และแบบที่ VUs ไม่พอ</td><td>ค่ากลางของ request ต่อวินาทีต่างไม่เกิน 10% ทั้ง 6 executor, p95 ต่างไม่เกิน 10% หรือ 2 ms, อัตรา error ต่างไม่เกิน 1 จุด และมี <code>dropped_iterations</code> เมื่อ k6 มี</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>executor, thresholds และ script ที่ export ถูกต้อง</td><td>integration</td><td><code>cargo test -p pirap-loadgen</code> และ <code>cargo test -p pirap-codec --test k6_export</code> ซึ่งเรียก <code>k6 inspect</code> และ <code>k6 run</code> กับ server ที่บันทึกคำขอ</td><td>ผ่านทุกข้อ รวมหยุดเองเมื่อเกินเกณฑ์ คำขอที่ k6 ส่งตรงกับที่พิราบส่งทั้ง method, URL, header และ body think time เว้นช่วงระหว่างรอบตามที่ตั้ง ปิด pm script แล้วไม่มี script รัน และ script จากไฟล์ import ที่ยังไม่เชื่อถือไม่รันระหว่างยิง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>กดหยุดแล้วหยุดจริง หน้าจอไม่ค้าง และแผนที่ยังไม่บันทึกไม่หาย</td><td>ui</td><td><code>cargo test -p pirap-ui --test loadtest</code> ยิง 200 VUs แล้วกดหยุด แล้วรันใหม่และสลับ branch ระหว่างยิง จากนั้นแก้แผนโดยไม่บันทึก สลับ branch ปิด tab และ kill แอป</td><td>ไม่มี request ใหม่หลัง 1 วินาที การรันที่สลับ branch ทำต่อจนจบและ History บอก branch ที่เริ่ม และหน้าจอตอบภายใน 100 ms ตลอด ร่างของแผนกลับมาครบ ปิด tab ถามก่อน กราฟเปลี่ยนอย่างน้อยทุก 1 วินาทีระหว่างยิง การรันใช้แผนที่ยังไม่บันทึกบนหน้าจอ และไฟล์จริงไม่เปลี่ยนจนกว่ากดบันทึก</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>ของเดิมไม่พัง หน้าจอตรงร่าง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./scripts/check.sh</code>, เปิดแอปเทียบร่าง <code>loadtest</code> และ <code>history</code> tab Load test, export script ที่มีค่าลับ, <code>hamcache:review</code> และ <code>comments.py --check</code></td><td>exit 0 script ที่ export ใช้ชื่อตัวแปรแทนค่าลับ เมนู Export ใช้ด้วยเมาส์และคีย์บอร์ดได้ และรายการผลเป็น HTML ใช้ไม่ได้พร้อมบอกเหตุผลก่อนรันจบ ไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>script ของ k6 ที่ import มาได้แผนเดียวกัน และส่วนที่แปลงไม่ได้ไม่หายเงียบ</td><td>integration</td><td>cargo test -p pirap-codec --test k6_import กับ script ตัวอย่างจากเอกสาร k6, หลาย scenario, หลาย request, custom metrics, open(), browser และ script ที่วนไม่จบหรือลองส่ง request ตอน import และ script ที่มี Bearer, API key และรหัสผ่านใน URL แล้ว export กลับและเทียบ options ด้วย k6 inspect</td><td>options ที่รองรับเท่าเดิม ทุกส่วนที่แปลงไม่ได้อยู่ในรายงาน รหัสอยู่ใน <code>*.secret</code> เท่านั้น มีในรายงาน และไม่อยู่ใน script ที่ export ไม่มี request ออกและไม่มีไฟล์ถูกอ่านระหว่าง import และ script ที่ไม่จบถูกหยุด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>ปรับจำนวน VUs ระหว่างยิงได้ผลจริง</td><td>integration</td><td>cargo test -p pirap-loadgen --test live_control ปรับขึ้น ลง เกิน maxVUs พัก และไปต่อ แล้ว export การรันนั้น เทียบด้วย k6 inspect เพราะ k6 รุ่น 2 ไม่มี executor นี้ให้เทียบ</td><td>จำนวน VUs ตรงค่าที่ตั้งภายใน 1 วินาที ไม่เกิน maxVUs พักแล้วไม่มี request ใหม่ และ script ที่ export มี stages ตรงกับการปรับจริง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./scripts/release-check.sh 0.5.0 และ ./scripts/package-dmg.sh 0.5.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>รายงาน HTML ตรงกับผลจริง เปิดได้โดยไม่มีอินเทอร์เน็ต และไม่มีค่าลับ</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test load_report</code> ยิงด้วยค่าลับใน header, body, query และชื่อ check ของ <code>pm.test</code> กับชื่อแผนและ URL ที่มี <code>&lt;script&gt;</code> แล้ว export ผลที่ผ่าน ผลที่รันเสร็จแต่ไม่ผ่าน ผลที่หยุดตามเกณฑ์ ผลที่ผู้ใช้หยุด และผลเก่าจาก History ทั้งสองภาษา เปิดไฟล์ในเบราว์เซอร์ที่ตัด network แล้วพิมพ์เป็น PDF และบันทึกลงโฟลเดอร์ที่เขียนไม่ได้</td><td>คำตัดสินตรงทั้งสี่แบบ บันทึกไม่ได้แล้วบอกสาเหตุ ทุกตัวเลขตรงกับผลที่เก็บไว้ ไม่มี request ออก ไม่มี script ในไฟล์และข้อความที่มี <code>&lt;script&gt;</code> แสดงเป็นตัวหนังสือ ค้นไม่พบค่าลับแบบตรง, base64 และ URL-encoded, header, body, ชื่อเครื่อง หรือชื่อผู้ใช้ และ PDF ไม่ตัดกราฟหรือตารางกลางหน้า</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>

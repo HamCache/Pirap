@@ -1,0 +1,16 @@
+{"schema_version":1,"diagram_type":"sequence","meta":{"title":"สลับ branch แล้วร่างไม่หาย","locale":"en","output":"branch-switch.html","quality_profile":"showcase"},
+"participants":[{"id":"user","type":"external","label":"คุณ","sublabel":"เครื่องมือ git เดิม"},{"id":"disk","type":"database","label":"โฟลเดอร์ workspace","sublabel":"ไฟล์และ git"},{"id":"watch","type":"backend","label":"ตัวเฝ้า git","sublabel":"อ่านอย่างเดียว"},{"id":"app","type":"backend","label":"ชั้น application","sublabel":"workspace"},{"id":"ui","type":"frontend","label":"หน้าจอ","sublabel":"tab และรายการ"}],
+"messages":[
+{"id":"m1","from":"ui","to":"app","y":180,"label":"แก้ค้างไว้"},
+{"id":"m2","from":"app","to":"disk","y":212,"label":"เก็บร่างของ branch เดิม","variant":"dashed"},
+{"id":"m3","from":"user","to":"disk","y":262,"label":"git switch main","variant":"emphasis"},
+{"id":"m4","from":"disk","to":"watch","y":294,"label":"HEAD เปลี่ยน"},
+{"id":"m5","from":"watch","to":"app","y":326,"label":"branch คือ main","variant":"emphasis"},
+{"id":"m6","from":"app","to":"disk","y":358,"label":"อ่านไฟล์ใหม่ทั้งหมด"},
+{"id":"m7","from":"disk","to":"app","y":390,"label":"ข้อมูลของ main","variant":"return"},
+{"id":"m8","from":"app","to":"ui","y":422,"label":"แสดงใหม่ พักร่างไว้","variant":"emphasis"},
+{"id":"m9","from":"user","to":"disk","y":476,"label":"git switch กลับ"},
+{"id":"m10","from":"watch","to":"app","y":508,"label":"branch เดิม"},
+{"id":"m11","from":"app","to":"ui","y":540,"label":"คืนร่างและ tab","variant":"return"}],
+"segments":[{"from":150,"to":230,"label":"ก่อนสลับ"},{"from":236,"to":440,"label":"สลับไป main"},{"from":448,"to":560,"label":"สลับกลับ"}],
+"cards":[{"dot":"emerald","title":"เกณฑ์","items":["หน้าจอเปลี่ยนตามภายใน 1 วินาที","พิราบไม่เขียนทับไฟล์เองระหว่างสลับ"]},{"dot":"rose","title":"งานที่กำลังรัน","items":["Flow หรือ load test ที่รันอยู่ใช้ข้อมูลตอนเริ่มจนจบ"]}]}

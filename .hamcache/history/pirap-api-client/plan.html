@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/plan.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>พิราบ: แอปเรียกและทดสอบ API บน desktop</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2026-12-30" data-handoff="2026-12-30-1646-docs-review-t5.md">
+  <div class="top"><a class="back" href="../index.html">← หน้าโปรเจ็ค</a></div>
+  <h1>พิราบ: แอปเรียกและทดสอบ API บน desktop</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2026-12-30</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="plan.html" aria-current="page">แผนหลัก</a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions">การตัดสินใจ</a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next">ส่งมอบและขั้นต่อไป</a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context">บริบท</a>
+    <a href="#glossary">คำศัพท์</a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+    <p>แบ่งเป็น 7 phase</p>
+    <a class="doc" href="phases/00-glass-lab.html"><span class="no plan">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/01-workspace.html"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
+    <a href="#handoffs">เอกสารส่งต่อ <span class="count plain">8</span></a>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">เปิดโฟลเดอร์งานหนึ่งโฟลเดอร์ แล้วเรียก API ต่อเป็น Flow ยิง load test และดูประวัติย้อนหลังได้ในแอปเดียว โดยทุกอย่างเก็บเป็นไฟล์ในโฟลเดอร์นั้น</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1646-docs-review-t5.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no plan">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">วางแผน · การทดสอบ 0/5</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no plan">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">วางแผน · การทดสอบ 0/17</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no plan">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/7</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และใช้ SSE, WebSocket กับ webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/8</span><span class="says">ต่อ request เป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/8</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/8</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>ได้แผนที่ตกลงร่วมกันสำหรับพิราบ แอป desktop สาย Postman ที่เขียนด้วย Rust แบบ Hexagonal และเก็บทุกอย่างใน folder workspace</span></div>
+    <div><b>Smallest change</b><span>เขียนเฉพาะเอกสารแผน อภิธานศัพท์ และแบบร่าง UI ใน .hamcache/ ยังไม่เขียนโค้ดแอป</span></div>
+    <div><b>Done check</b><span>ทุกการตัดสินใจในแผนมีคำตอบจากผู้ใช้ ไม่มีคำถามค้าง และผู้ใช้ยืนยันว่าเข้าใจตรงกัน</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>พิราบมี MCP server ที่เปิด port ของตัวเอง และใช้งานได้โดยไม่ต้องเปิดแอป <span class="who">ผู้ใช้</span></li>
+    <li>Environment import ได้จาก <code>.env</code>, ค่า env ของ Cargo และแหล่งอื่น <span class="who">ผู้ใช้</span></li>
+    <li>มุมขวาบนของหน้าต่างมีปุ่มสลับธีมสว่างและมืด อยู่ในทุกหน้า <span class="who">ผู้ใช้</span></li>
+    <li>แอปมีไอคอนโทนสีฟ้าของตัวเอง <span class="who">ผู้ใช้</span></li>
+    <li>ธีมมืดเข้มเกือบดำ และมีไล่สีฟ้า น้ำเงิน ครามที่ชั้นกระจก ปุ่มหลัก รายการที่เลือก และขอบหน้าต่าง <span class="who">ผู้ใช้</span></li>
+    <li>หน้า Request เปิดได้หลาย tab พร้อมกันแบบ Postman และแต่ละ tab มีสถานะ draft <span class="who">ผู้ใช้</span></li>
+    <li>แต่ละเมนูมีชุด tab ของตัวเอง สลับเมนูแล้วไม่เห็น tab ของเมนูอื่น และกลับมาแล้ว tab เดิมยังอยู่ครบ <span class="who">ผู้ใช้</span></li>
+    <li>ผู้ใช้ยืนยันสรุปความเข้าใจร่วมกันเมื่อ 2026-12-30 การเขียนโค้ดเริ่มเมื่อผู้ใช้สั่งเท่านั้น <span class="who">ผู้ใช้</span></li>
+    <li>แบ่งโค้ดเป็น crate ตามชั้น: <code>domain</code>, <code>application</code> แล้ว adapter <code>ui</code>, <code>mcp</code>, <code>store</code>, <code>net</code>, <code>script</code>, <code>codec</code>, <code>loadgen</code> เพื่อให้ตัวตรวจชั้นบังคับได้จากรายการ dependency <span class="who">Claude</span> <span class="touches"><code>Cargo.toml</code> <code>crates</code></span></li>
+    <li>เก็บทุกอย่างของพิราบในโฟลเดอร์ <code>pirap/</code> ใต้ workspace โดย <code>*.secret</code>, <code>*.local</code>, <code>history/</code> และ <code>drafts/</code> ไม่เข้า git <span class="who">Claude</span> <span class="touches"><code>crates/store</code></span></li>
+    <li>กันไฟล์ลับจาก git สองชั้น: บรรทัดใน <code>.gitignore</code> ของ repo และ <code>pirap/.gitignore</code> ที่ไม่เข้า git เอง จึงยังกันได้เมื่อสลับไป branch ที่ไม่มีบรรทัดนั้น ทดลองใน repo ชั่วคราวแล้ว ชั้นเดียวรั่ว สองชั้นไม่รั่ว <span class="who">Claude</span> <span class="touches"><code>crates/store</code></span></li>
+    <li>ค่าลับที่ไม่ได้ติดป้ายไว้ เช่น token จาก script, OAuth2, cookie หรือรหัสที่พิมพ์ในช่อง Auth เก็บที่ไหน: เก็บเฉพาะเครื่อง: ค่าที่ script ตั้งลงไฟล์ <code>*.local</code> ซึ่งไม่เข้า git ค่าที่ชื่อหรือรูปแบบคล้ายรหัส พิราบติดป้ายลับและย้ายไป <code>*.secret</code> ให้เอง ค่าจะลง YAML ที่เข้า git เมื่อผู้ใช้กดบันทึกลง Environment เท่านั้น ส่วน OAuth2, cookie, ช่อง Auth และรหัสที่พบตอน import อยู่ใน <code>*.secret</code> เสมอ ยกเว้นที่ผู้ใช้เอาป้ายลับออกหรือพิราบเดาพลาด (ดูข้อจำกัดที่ยอมรับ) ข้อแลกคือ token ที่พิราบเดาพลาดอาจเห็นได้ใน History และผ่าน MCP แต่ไม่เข้า git <span class="who">ผู้ใช้</span></li>
+    <li>AI ที่ได้สิทธิ์แก้ไฟล์อาจเขียน script แปลงค่าลับ หรือเปลี่ยน URL ให้ส่งค่าลับไปที่อื่น จะกันอย่างไร: ถามเฉพาะจุดเสี่ยง: พิราบจำว่าผู้ใช้เคยส่งค่าลับแต่ละตัวไป host ไหน ถ้า AI แก้ให้ส่งไป host อื่น จะหยุดถามก่อนส่ง แม้ผู้ใช้กดส่งเอง script ที่ AI แก้ไม่รันจนกว่าผู้ใช้ดูและอนุมัติ และถามใหม่เมื่อแก้อีก AI ถอดป้ายลับหรือแนบไฟล์ในเครื่องไม่ได้ การแก้อื่นใช้ได้ทันทีตามสิทธิ์ของ workspace ข้อแลกคือไม่กันการส่งไปผิด path ใน host เดิม และไม่กันค่าใน <code>*.local</code> ที่ไม่ได้ติดป้ายลับ <span class="who">ผู้ใช้</span></li>
+    <li>ค่าของตัวแอปที่ไม่ใช่ของ workspace ใด เช่น token ของ MCP, port, รายชื่อ workspace, ธีม และภาษา เก็บที่ไหน: คงเดิม: token ของ MCP อยู่ใน Keychain ของ macOS ค่าอื่น รวม host ที่ค่าลับเคยไปและ script ที่อนุมัติแล้ว อยู่ใน <code>~/Library/Application Support/Pirap/</code> ซึ่งไม่มีคำสั่ง MCP ใดเปลี่ยนการอนุมัติ host หรือค่าตั้งได้ งานทั้งหมดยังอยู่ใน workspace ถ้า Keychain ถามรหัสซ้ำเพราะแอปยังไม่เซ็นชื่อ จะเก็บ token ในไฟล์ที่อ่านได้เฉพาะบัญชีผู้ใช้แทน <span class="who">ผู้ใช้</span></li>
+    <li>host ที่จำไว้ผูกกับ workspace, Environment, ตัวแปร และ host พร้อม port เริ่มจำตั้งแต่ช่วง 2 ถ้า AI เปลี่ยน proxy, ปิดการตรวจ TLS หรือเปลี่ยน https เป็น http ให้นับเป็นปลายทางใหม่ เพราะคนกลางอ่านค่าลับได้แม้ host เดิม และเมื่อ AI เป็นคนสั่งส่ง ปลายทางที่ผู้ใช้ไม่เคยส่งต้องถามเสมอ แม้ไม่มีใครแก้ request <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>crates/application</code> <code>crates/store</code></span></li>
+    <li>ชั้น application บันทึกว่า AI แก้อะไรไว้ในโฟลเดอร์แอป แม้แอปปิดอยู่ ไม่มีคำสั่ง MCP ใดล้างบันทึกหรืออนุมัติได้ มีแต่ผู้ใช้ในแอปที่ทำได้ การปฏิเสธคืนค่าเดิม ค่าเดิมที่เป็นความลับเก็บใน <code>*.secret</code> ไม่อยู่ในบันทึกนี้ การอนุมัติ script ผูกกับเนื้อหานั้นถาวร <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>crates/application</code> <code>crates/mcp</code> <code>crates/store</code></span></li>
+    <li>ข้อจำกัดที่ยอมรับ: ค่าจากไฟล์ import ที่ผู้ใช้เอาป้ายลับออก หรือที่พิราบเดาพลาดและผู้ใช้ไม่ทักในหน้า import จะลง YAML ที่เข้า git ค่าที่ติดป้ายลับทีหลังถูกปิดเมื่อเปิด History หรืออ่านผ่าน MCP แต่ไฟล์ history เดิมในเครื่องยังมีค่านั้นจนถูกตัดตามอายุ และโปรแกรมที่แก้หรืออ่านไฟล์ใน workspace ได้เองโดยไม่ผ่าน MCP อยู่นอกการกันนี้ <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>crates/codec</code> <code>crates/application</code> <code>crates/store</code></span></li>
+    <li>ชี้ที่ <code>{{ตัวแปร}}</code> แล้วเห็นค่าปัจจุบันของตัวแปรนั้นใน Environment ที่กำลังใช้ <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code> <code>crates/application</code></span></li>
+    <li>การ์ดค่าของตัวแปรใช้ได้ทุกช่องที่ใส่ตัวแปรได้ รวมขั้นใน Flow บอกว่าค่ามาจากไหน ค่าลับซ่อนไว้ก่อนและมีปุ่มตากับ copy ตัวแปรที่ไม่มีค่าใน Environment นั้นเป็นสีแดง และเปิดด้วยคีย์บอร์ดได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>crates/ui</code></span></li>
+    <li>ตัวเลือกแบบเลือกได้หนึ่งอย่างทุกจุดในแอปเป็น dropdown และแต่ละรายการมีหัวข้อกับคำอธิบายสั้น <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code></span></li>
+    <li>คลิกปุ่ม branch แล้วเห็นรายการ branch พร้อม git graph <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code> <code>crates/store</code></span></li>
+    <li>การเลือก branch ในแผงนี้เน้นเส้นของ branch นั้นใน graph และให้คัดลอกคำสั่ง <code>git switch</code> โดยไม่สลับให้ ตาม Q29 ที่ให้พิราบอ่าน git อย่างเดียว โหลด commit ทีละ 200 รายการ <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>crates/ui</code> <code>crates/store</code></span></li>
+    <li>รหัสที่พิมพ์ตรง ๆ ใน Header, URL, Body หรือตัวแปรที่ไม่ได้ติดป้ายลับ จะลงไฟล์ที่เข้า git ตอนกดบันทึก ให้พิราบทำอย่างไร: เตือนตอนกดบันทึก มีปุ่มเดียวเพื่อย้ายไป <code>*.secret</code> แล้วบันทึก หรือเลือกบันทึกตามเดิม กด "ไม่ใช่รหัส" แล้วพิราบจำไว้และไม่เตือนค่านั้นซ้ำ ถ้า AI บันทึกผ่าน MCP พิราบย้ายให้เองและแจ้ง AI <span class="who">ผู้ใช้</span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>รหัสที่พิมพ์ตรง ๆ ใน Header, URL, Body หรือตัวแปรที่ไม่ได้ติดป้ายลับ จะลงไฟล์ที่เข้า git ตอนกดบันทึก ให้พิราบทำอย่างไร</h3>
+      <p><b>เลือกไว้:</b> ตอนกดบันทึก ถ้าพบค่าที่คล้ายรหัส พิราบเตือนและเสนอปุ่มเดียวเพื่อย้ายไป <code>*.secret</code> ผู้ใช้เลือกบันทึกตามเดิมได้</p>
+      <p><b>เพราะ:</b> ตอนนี้แผนกันเฉพาะช่อง Auth, script, cookie และไฟล์ import การเตือนใช้ตัวเดาค่าลับที่มีอยู่แล้วในช่วง 1 ข้อแลกคือบางครั้งจะเตือนค่าที่ไม่ใช่รหัส</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>ค่าของตัวแอปที่ไม่ใช่ของ workspace ใด เช่น token ของ MCP, port, รายชื่อ workspace, ธีม และภาษา เก็บที่ไหน</h3>
+      <p><b>เลือกไว้:</b> token ของ MCP เก็บใน Keychain ของ macOS ที่เหลือ รวมรายการที่อนุมัติ host และ script ที่เชื่อถือ เก็บใน <code>~/Library/Application Support/Pirap/</code> ซึ่งไม่มีคำสั่ง MCP ใดเปลี่ยนการอนุมัติ host หรือค่าตั้งได้ ส่วนงานทั้งหมดยังอยู่ใน workspace</p>
+      <p><b>เพราะ:</b> ค่าเหล่านี้ใช้ก่อนเลือก workspace และ AI ต้องอนุมัติให้ตัวเองไม่ได้ ถ้า Keychain ถามรหัสซ้ำเพราะแอปยังไม่เซ็นชื่อ จะใช้ไฟล์ที่อ่านได้เฉพาะบัญชีคุณแทน</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>AI ที่ได้สิทธิ์แก้ไฟล์อาจเขียน script แปลงค่าลับ หรือเปลี่ยน URL ให้ส่งค่าลับไปที่อื่น จะกันอย่างไร</h3>
+      <p><b>ข้อเสนอเดิมก่อนคุณตอบ ไม่ใช้แล้ว (คำตอบอยู่ในข้อตัดสินที่ใช้อยู่ด้านบน):</b> ทุกอย่างที่ AI แก้และมีผลต่อการใช้ค่าลับ (URL, ตัวแปรใน Environment, script, Auth, ขั้นใน Flow, ไฟล์ที่แนบ) ใช้ค่าลับไม่ได้จนกว่าคุณจะอนุมัติในแอป มีผลทั้งตอน AI สั่งและตอนคุณกดส่งเอง AI ถอดป้ายลับไม่ได้ และเมื่อ AI สั่งยิง ค่าลับไปได้เฉพาะ host ที่คุณอนุญาต</p>
+      <p><b>เพราะ:</b> การแสดงเป็น <code>***</code> อย่างเดียวกันได้แค่ค่าที่แสดงตรง ๆ ข้อแลกคือคุณต้องกดอนุมัติเมื่อ AI แก้ request ที่ใช้ค่าลับ</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>ค่าลับที่ไม่ได้ติดป้ายไว้ เช่น token จาก script, OAuth2, cookie หรือรหัสที่พิมพ์ในช่อง Auth เก็บที่ไหน</h3>
+      <p><b>ข้อเสนอเดิมก่อนคุณตอบ ไม่ใช้แล้ว (คำตอบอยู่ในข้อตัดสินที่ใช้อยู่ด้านบน):</b> เก็บใน <code>*.secret</code> ทั้งหมด ทุกค่าที่ script ตั้งเป็นค่าลับไว้ก่อนจนกว่าคุณจะเปลี่ยนเป็นปกติ เช่น order_id ตอน import ถ้าพบรหัสในไฟล์จะย้ายไปเก็บเป็นค่าลับและบอกในรายงาน</p>
+      <p><b>เพราะ:</b> พิราบแยกไม่ออกว่าค่าจาก script เป็น token หรือเลขธรรมดา ถ้าเดาผิด token จะลงไฟล์ที่เข้า git</p>
+    </article>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 1 · หน้าตา แพลตฟอร์ม ไฟล์ใน workspace และขอบเขตรุ่นแรก</h3>
+    <div class="q" id="q1">
+      <p><b>Q1</b> · "rust glass" คืออะไร และใช้ UI library ไหน</p>
+      <p class="advice"><b>แนะนำ</b> gpui-kit แล้วทำชั้นกระจกเอง</p>
+      <p class="answer"><b>เลือก</b> UI กระจกแบบ Liquid Glass บน <code>gpui-kit</code> โดยทำชั้นกระจกเอง และต้องมีตัวทดลองชั้นกระจกก่อนสร้างจริง <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q2">
+      <p><b>Q2</b> · NFTs คืออะไร</p>
+      <p class="advice"><b>แนะนำ</b> Non-Functional Tests ที่เลือก Flow มาตรวจ</p>
+      <p class="answer"><b>เลือก</b> Non-Functional Tests: เลือกได้หลาย Flow ต่อหนึ่ง NFT ตั้งเกณฑ์ผ่านหรือไม่ผ่าน แล้วได้รายงาน <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q3">
+      <p><b>Q3</b> · รองรับระบบปฏิบัติการไหน</p>
+      <p class="advice"><b>แนะนำ</b> macOS ก่อน</p>
+      <p class="answer"><b>เลือก</b> macOS ก่อน และกันโค้ดเฉพาะ macOS ไว้ใน adapter เพื่อเพิ่มระบบอื่นทีหลัง <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q4">
+      <p><b>Q4</b> · เก็บไฟล์ใน workspace ด้วยรูปแบบไหน</p>
+      <p class="advice"><b>แนะนำ</b> YAML ของพิราบเอง หนึ่งไฟล์ต่อ request</p>
+      <p class="answer"><b>เลือก</b> YAML ของพิราบเอง หนึ่งไฟล์ต่อหนึ่ง request ส่วน OpenCollection และ Postman v3 รองรับผ่าน import/export <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q5">
+      <p><b>Q5</b> · เก็บค่าลับใน ENV อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> แยกไฟล์ใน workspace และใส่ .gitignore ให้</p>
+      <p class="answer"><b>เลือก</b> ตัวแปรที่ติดป้ายลับเก็บแยกในไฟล์ <code>*.secret</code> ใน workspace พิราบเพิ่มไฟล์นั้นลง <code>.gitignore</code> ให้ ไฟล์ ENV ปกติเก็บแค่ชื่อ และ history ปิดค่าลับเสมอ <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q6">
+      <p><b>Q6</b> · History เข้า git หรือไม่</p>
+      <p class="advice"><b>แนะนำ</b> อยู่ใน workspace แต่ไม่เข้า git</p>
+      <p class="answer"><b>เลือก</b> อยู่ใน workspace แต่ไม่เข้า git ทุกรายการบอก branch ที่เกิดและกรองตาม branch ได้ <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q7">
+      <p><b>Q7</b> · สลับ branch ตอนมีงานยังไม่บันทึกแล้วทำอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> เก็บเป็นฉบับร่างผูกกับ branch เดิม</p>
+      <p class="answer"><b>เลือก</b> UI โหลดไฟล์ของ branch ใหม่เอง งานค้างเก็บเป็นฉบับร่างผูกกับ branch เดิมและแจ้งเตือน ไม่เขียนทับไฟล์เอง งานที่รันอยู่รันต่อด้วยข้อมูลตอนเริ่ม <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q8">
+      <p><b>Q8</b> · ต้นฉบับถูกแก้แล้วสำเนาใน Flow เป็นอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> สำเนาเป็นอิสระแต่จำต้นฉบับไว้</p>
+      <p class="answer"><b>เลือก</b> สำเนาเป็นอิสระ จำต้นฉบับไว้ ขึ้นป้ายเมื่อต้นฉบับเปลี่ยน ให้ดูความต่างและเลือกดึงมาได้ <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q9">
+      <p><b>Q9</b> · load test ใช้เครื่องยนต์อะไร</p>
+      <p class="advice"><b>แนะนำ</b> เขียนด้วย Rust ในแอป</p>
+      <p class="answer"><b>เลือก</b> เขียนด้วย Rust ในแอป ใช้คำและค่าตั้งแบบ k6 export เป็น script ของ k6 ได้ และเทียบผลกับ k6 จริงเป็นด่านทดสอบ <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q10">
+      <p><b>Q10</b> · รุ่นแรกมี request ชนิดไหน</p>
+      <p class="advice"><b>แนะนำ</b> HTTP, GraphQL, SSE และ WebSocket</p>
+      <p class="answer"><b>เลือก</b> HTTP, GraphQL, SSE และ WebSocket ส่วน webhook เปิดดูและยิงตัวอย่างได้ gRPC ไว้รุ่นถัดไป <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q11">
+      <p><b>Q11</b> · import และ export รูปแบบไหนบ้าง</p>
+      <p class="advice"><b>แนะนำ</b> ตามตารางในคำถาม</p>
+      <p class="answer"><b>เลือก</b> ทั้งเข้าและออก: OpenAPI 3.0, 3.1, 3.2, Postman collection v2.1 และ environment, Insomnia v5, Bruno/OpenCollection, HAR, cURL เข้าอย่างเดียว: Swagger 2.0, Postman v2.0 และ v3, Insomnia v4 ทุกครั้งมีรายงานส่วนที่แปลงไม่ได้ <span class="who">ผู้ใช้</span></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 2 · MCP, script, Flow, NFT, history และการแจกจ่าย</h3>
+    <div class="q" id="q12">
+      <p><b>Q12</b> · MCP ทำงานอย่างไรตอนแอปปิด</p>
+      <p class="advice"><b>แนะนำ</b> บริการเบื้องหลังที่เปิดจากสวิตช์ในแอป</p>
+      <p class="answer"><b>เลือก</b> บริการเบื้องหลังที่ macOS เปิดให้ทุกครั้งที่ login เปิดจากสวิตช์ในแอป (ค่าเริ่มต้นปิด) มีคำสั่ง <code>pirap mcp</code> ด้วย ใช้ port 7472 ที่เปลี่ยนได้ และรับเฉพาะจากเครื่องตัวเอง <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q13">
+      <p><b>Q13</b> · MCP เห็น workspace ไหน</p>
+      <p class="advice"><b>แนะนำ</b> เฉพาะที่ผู้ใช้อนุญาต</p>
+      <p class="answer"><b>เลือก</b> เฉพาะ workspace ที่ผู้ใช้กดอนุญาตในแอป มีได้หลายอัน และต้องระบุชื่อ workspace ทุกครั้ง <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q14">
+      <p><b>Q14</b> · AI ทำอะไรผ่าน MCP ได้ และใครเห็นค่าลับ</p>
+      <p class="advice"><b>แนะนำ</b> อ่านและยิงได้ ที่เหลือปิดไว้ และไม่มีใครอ่านค่าลับผ่าน MCP</p>
+      <p class="answer"><b>เลือก</b> ต้องใช้ token สิทธิ์แยกตาม workspace: อ่าน ยิง request รัน Flow และ NFT เปิดไว้ ส่วนแก้ไฟล์ import รัน load test และลบ ปิดไว้ก่อน ผู้ใช้ปรับเรื่องค่าลับ: ในหน้าจอแอปมีปุ่มรูปตาเพื่อดูค่าและปุ่ม copy <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q15">
+      <p><b>Q15</b> · pm script รองรับแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> คำสั่งที่ script ทั่วไปใช้</p>
+      <p class="answer"><b>เลือก</b> ตัวแปรทุกระดับ, <code>pm.request</code>, <code>pm.response</code>, <code>pm.test</code>, <code>pm.expect</code>, <code>pm.sendRequest</code>, <code>pm.cookies</code>, <code>setNextRequest</code>, lodash, moment และ crypto-js ไม่ทำ <code>pm.vault</code>, <code>pm.visualizer</code> และ package ภายนอก คำสั่งที่ไม่รองรับแจ้งชื่อและบรรทัด และ script อ่านไฟล์ในเครื่องไม่ได้ <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q62">Q62</a></p>
+    </div>
+    <div class="q" id="q16">
+      <p><b>Q16</b> · หน้าสร้าง Flow เป็นแบบไหน</p>
+      <p class="advice"><b>แนะนำ</b> รายการเรียงบนลงล่าง</p>
+      <p class="answer"><b>เลือก</b> รายการเรียงบนลงล่าง มีเงื่อนไข วนซ้ำ และหน่วงเวลา พร้อมภาพผังแบบดูอย่างเดียว <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q35">Q35</a></p>
+    </div>
+    <div class="q" id="q17">
+      <p><b>Q17</b> · NFT รุ่นแรกตรวจอะไร</p>
+      <p class="advice"><b>แนะนำ</b> สี่เรื่อง</p>
+      <p class="answer"><b>เลือก</b> เวลาตอบ อัตรา error ขนาดคำตอบ และความปลอดภัยพื้นฐาน (security header, TLS, ได้ 401 เมื่อไม่ส่ง token) ตั้งจำนวนรอบได้แต่ไม่ยิงหนัก <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q18">
+      <p><b>Q18</b> · Load test เหมือน k6 แค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> executor 6 แบบ</p>
+      <p class="answer"><b>เลือก</b> executor 6 แบบของ k6, thresholds, checks, think time และกราฟสด ไม่ทำ <code>externally-controlled</code> และไม่ import script ของ k6 ในรุ่นแรก <code>pm</code> script รันทุกรอบแต่ปิดได้ <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q64">Q64</a></p>
+    </div>
+    <div class="q" id="q19">
+      <p><b>Q19</b> · History เก็บอะไรและนานแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> 90 วันหรือ 500 MB</p>
+      <p class="answer"><b>เลือก</b> 4 tab: Request, Flows + NFTs, Load test และ Workspace เก็บคำขอและคำตอบเต็มสูงสุด 1 MB ต่อรายการ นาน 90 วันหรือ 500 MB ปรับได้ แก้ย้อนหลังในแอปไม่ได้ และการลบถูกบันทึกด้วย <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q33">Q33</a></p>
+    </div>
+    <div class="q" id="q20">
+      <p><b>Q20</b> · UI ใช้ภาษาอะไร</p>
+      <p class="advice"><b>แนะนำ</b> ไทยและอังกฤษ</p>
+      <p class="answer"><b>เลือก</b> ไทยและอังกฤษ สลับได้ เริ่มตามภาษาของเครื่อง คำเทคนิคคงภาษาอังกฤษ <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q36">Q36</a></p>
+    </div>
+    <div class="q" id="q21">
+      <p><b>Q21</b> · แจกจ่ายแอปอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ใช้บนเครื่องผู้ใช้เองก่อน</p>
+      <p class="answer"><b>เลือก</b> build เป็น <code>.app</code> ใช้บนเครื่องผู้ใช้เองก่อน เรื่องเซ็น แจก และเปิด source ตัดสินใจทีหลัง <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q60">Q60</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 3 · ค่าลับ การ import env สี ลำดับการสร้าง และด่านทดสอบ</h3>
+    <div class="q" id="q22">
+      <p><b>Q22</b> · AI ผ่าน MCP เห็นค่าลับไหม</p>
+      <p class="advice"><b>แนะนำ</b> ไม่เห็น</p>
+      <p class="answer"><b>เลือก</b> ไม่เห็น AI ได้ <code>***</code> เสมอ ปุ่มตาและ copy ใช้ในหน้าจอแอปเท่านั้น ค่าที่เปิดดูซ่อนกลับเมื่อออกจากหน้า และ history บันทึกการเปิดดูหรือ copy โดยไม่เก็บค่า <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q23">
+      <p><b>Q23</b> · env import จากแหล่งไหนได้บ้าง</p>
+      <p class="advice"><b>แนะนำ</b> ตามรายการในคำถาม</p>
+      <p class="answer"><b>เลือก</b> เข้า: <code>.env</code> ทุกชื่อ, <code>[env]</code> ใน <code>.cargo/config.toml</code>, Docker Compose, <code>.envrc</code> แบบกำหนดค่าตรง ๆ, Postman, Insomnia, Bruno, JSON และ YAML ออก: <code>.env</code>, Postman และ JSON โดยถามก่อนถ้ามีค่าลับ อ่านไฟล์อย่างเดียว ไม่รันคำสั่งในไฟล์ <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q24">
+      <p><b>Q24</b> · ไฟล์ .env เปลี่ยนหลัง import แล้วทำอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> จำไฟล์ไว้และขึ้นป้าย</p>
+      <p class="answer"><b>เลือก</b> จำไฟล์ต้นทางไว้ ขึ้นป้ายเมื่อไฟล์เปลี่ยน ให้ดูความต่างแล้วเลือกดึงใหม่ <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q25">
+      <p><b>Q25</b> · สีหลักและการจัดวางของแอป</p>
+      <p class="advice"><b>แนะนำ</b> สีฟ้าตามไอคอน จัดวางตามร่าง</p>
+      <p class="answer"><b>เลือก</b> สีหลักเป็นฟ้าให้เข้ากับไอคอน สีเขียวใช้บอกว่าผ่านเท่านั้น การจัดวางใช้ตามแบบร่าง Request และ Environment <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q26">
+      <p><b>Q26</b> · สร้างตามลำดับไหน</p>
+      <p class="advice"><b>แนะนำ</b> 7 ช่วง เริ่มจากตัวทดลอง</p>
+      <p class="answer"><b>เลือก</b> 0 ตัวทดลองกระจกและช่องเขียนโค้ด, 1 workspace กับ git และ Environment, 2 Request และ script, 3 import/export กับ SSE, WebSocket และ webhook, 4 Flows + NFTs, 5 Load test, 6 MCP และเก็บงาน history เริ่มบันทึกตั้งแต่ช่วง 1 <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q27">
+      <p><b>Q27</b> · ต้องผ่านด่านอะไรก่อนถือว่าเสร็จ</p>
+      <p class="advice"><b>แนะนำ</b> 7 ด่านตามคำถาม</p>
+      <p class="answer"><b>เลือก</b> 7 ด่าน: เอกสาร axum-autodoc สามรุ่นยิงได้จริง, import แล้ว export ไม่มีข้อมูลหายเงียบ, สลับ branch แล้ว UI ตามใน 1 วินาทีและร่างไม่หาย, load test ต่างจาก k6 ไม่เกิน 10%, MCP ใช้ได้ตอนแอปปิดและปฏิเสธคำขอที่ไม่มี token, ค่าลับอยู่ใน <code>*.secret</code> เท่านั้น, domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง <span class="who">ผู้ใช้</span></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 4 · การยืนยันตัวตน git การแก้ชนกัน และอายุของ tab</h3>
+    <div class="q" id="q28">
+      <p><b>Q28</b> · รองรับวิธียืนยันตัวตนแบบไหน</p>
+      <p class="advice"><b>แนะนำ</b> ทุกแบบที่ axum-autodoc ประกาศได้ และ Digest</p>
+      <p class="answer"><b>เลือก</b> Bearer, Basic, API key, OAuth2, OpenID Connect, mutual TLS และ Digest ส่วน AWS Signature, NTLM และ Hawk ไว้รุ่นถัดไป โดย import แล้วเก็บค่าไว้และแจ้ง ตั้ง proxy และข้ามการตรวจ TLS ต่อ request ได้โดยมีป้ายเตือน <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q46">Q46</a></p>
+    </div>
+    <div class="q" id="q29">
+      <p><b>Q29</b> · พิราบสั่ง git ได้แค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> อ่านอย่างเดียว</p>
+      <p class="answer"><b>เลือก</b> อ่านอย่างเดียว ปุ่ม branch แสดง branch ปัจจุบันและร่างที่ค้างของแต่ละ branch ผู้ใช้สลับ branch, commit และ push ในเครื่องมือเดิม <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q30">
+      <p><b>Q30</b> · ไฟล์เดียวกันถูกแก้จากที่อื่นระหว่างแก้ค้างอยู่แล้วทำอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ไม่ทับกันเอง ให้ผู้ใช้เลือก</p>
+      <p class="answer"><b>เลือก</b> ไม่ทับกันเอง ร่างยังอยู่และขึ้นป้ายให้ดูความต่างแล้วเลือกเก็บของใคร ถ้าไม่มีร่างค้าง หน้าจอโหลดของใหม่ทันที <span class="who">ผู้ใช้</span></p>
+    </div>
+    <div class="q" id="q31">
+      <p><b>Q31</b> · Tab กับ draft อยู่นานแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> อยู่ข้ามการปิดแอปและผูกกับ branch</p>
+      <p class="answer"><b>เลือก</b> ปิดแอปแล้วเปิดใหม่ยังอยู่ครบ ปิด tab ที่มีร่างถามก่อนว่า ทิ้ง เก็บเป็นร่าง หรือบันทึก สลับ branch แล้ว tab ของร่างพักไว้กับ branch เดิม tab อื่นเปิดต่อถ้าไฟล์ยังมี เก็บใน workspace แต่ไม่เข้า git และค่าลับในร่างแยกเก็บ <span class="who">ผู้ใช้</span></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 5 · แยกเมนู Flows ออกจาก NFTs</h3>
+    <div class="q" id="q32">
+      <p><b>Q32</b> · Flows กับ NFTs อยู่เมนูเดียวกันหรือไม่</p>
+      <p class="answer"><b>เลือก</b> คนละเมนู มี tab คนละชุด เมนู Flows สร้างและรัน Flow ได้เองโดยไม่ต้องมี NFT ส่วนเมนู NFTs เลือก Flow ที่มีอยู่มาตรวจอีกที <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code></p>
+    </div>
+    <div class="q" id="q33">
+      <p><b>Q33</b> · History แบ่ง tab อย่างไรเมื่อเมนูแยกกันแล้ว</p>
+      <p class="answer"><b>เลือก</b> 5 tab ตามเมนู: Request, Flows, NFTs, Load test และ Workspace ส่วนอื่นเหมือนเดิม: เก็บคำขอและคำตอบเต็มสูงสุด 1 MB ต่อรายการ นาน 90 วันหรือ 500 MB ปรับได้ แก้ย้อนหลังในแอปไม่ได้ และการลบถูกบันทึกด้วย <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q19">Q19</a></p>
+    </div>
+    <div class="q" id="q34">
+      <p><b>Q34</b> · NFT ใช้ Flow ตัวจริงหรือคัดลอกมา</p>
+      <p class="answer"><b>เลือก</b> อ้างถึง Flow ตัวจริง จึงใช้ฉบับล่าสุดทุกครั้งที่รัน ถ้า Flow ที่เลือกไว้ถูกลบ NFT จะบอกชื่อที่หายไปและไม่นับว่าผ่าน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 6 · หน้า Flow เป็นผืนงานลากต่อกล่อง</h3>
+    <div class="q" id="q35">
+      <p><b>Q35</b> · หน้าสร้าง Flow เป็นผืนงานแบบ React Flow หรือไม่</p>
+      <p class="advice"><b>แนะนำ</b> ผืนงานลากต่อกล่อง รันทีละกล่อง</p>
+      <p class="answer"><b>เลือก</b> เป็นผืนงานที่ลากกล่อง ต่อเส้น ซูม และเลื่อนได้ หนึ่งกล่องคือหนึ่ง request คลิกแล้วแก้ค่าเฉพาะของขั้นที่แผงด้านขวา เงื่อนไขมีทางออก "ใช่" กับ "ไม่ใช่" วนซ้ำเป็นกรอบครอบขั้นข้างใน รุ่นแรกรันทีละกล่องตามเส้น ไม่รันขนาน ตำแหน่งกล่องเก็บแยกจากลำดับการทำงาน และลอง <code>jellyflow-gpui-kit</code> ในช่วง 0 ก่อนสร้างจริง <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q16">Q16</a></p>
+    </div>
+    <div class="q" id="q36">
+      <p><b>Q36</b> · แอปเริ่มด้วยภาษาอะไร และเปลี่ยนที่ไหน</p>
+      <p class="answer"><b>เลือก</b> เริ่มเป็นภาษาอังกฤษเสมอ ไม่ตามภาษาของเครื่อง มีปุ่มเปลี่ยนอังกฤษกับไทยอยู่ขวาสุดของแถบบนข้างปุ่มธีม (ตำแหน่งเปลี่ยนตาม <a href="#q71">Q71</a>) <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q20">Q20</a></p>
+    </div>
+    <div class="q" id="q37">
+      <p><b>Q37</b> · MCP อยู่ที่ไหนในแอป</p>
+      <p class="answer"><b>เลือก</b> เป็นเมนูของตัวเองที่แถบซ้าย มีคำอธิบายว่า MCP คืออะไรและเครื่องมือแต่ละตัวทำอะไร กับปุ่มติดตั้งลงโปรแกรม AI อัตโนมัติ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/mcp</code> <code>crates/application</code></p>
+    </div>
+    <div class="q" id="q38">
+      <p><b>Q38</b> · ส่งค่าจากขั้นหนึ่งไปขั้นถัดไปใน Flow อย่างไร</p>
+      <p class="answer"><b>เลือก</b> มีแผงจัดการค่าส่งต่อ: เก็บค่าจากคำตอบของขั้นหนึ่ง เช่น token จาก login แล้วเลือกว่าขั้นไหนใช้และใส่ที่ช่องใด <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q39">
+      <p><b>Q39</b> · ค่าส่งต่ออยู่นานแค่ไหน และเก็บที่ไหน</p>
+      <p class="answer"><b>เลือก</b> ค่าอยู่ในหน่วยความจำเฉพาะการรันครั้งนั้น ไม่ลง <code>*.local</code> หรือ YAML ไฟล์ Flow เก็บแค่ชื่อ ที่มา และช่องที่ใช้ ค่าที่ชื่อหรือตำแหน่งคล้ายรหัสถูกติดป้ายลับ และ History กับ MCP แสดงเป็น <code>***</code> ถ้าขั้นใช้ค่าที่ยังไม่มี ขั้นนั้นไม่ผ่านโดยไม่ส่ง request และแผงเตือนก่อนรัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code></p>
+    </div>
+    <div class="q" id="q40">
+      <p><b>Q40</b> · ปุ่มติดตั้ง MCP ทำอะไรบ้าง</p>
+      <p class="answer"><b>เลือก</b> กดครั้งเดียว พิราบเพิ่มคำสั่ง <code>pirap mcp</code> ด้วยพาธเต็มลงไฟล์ตั้งค่าของ Claude Code, Claude Desktop, Codex หรือ VS Code ที่พบในเครื่อง สำรองไฟล์เดิมก่อน ไม่แตะรายการอื่นในไฟล์ และไม่เขียน token เพราะ <code>pirap mcp</code> อ่านจาก Keychain เอง ไฟล์ที่อ่านไม่ได้จะไม่ถูกแก้ ถอดออกได้ด้วยปุ่มเดียว โปรแกรมอื่นใช้ปุ่มคัดลอกค่าตั้ง ถ้าสวิตช์ MCP ปิดอยู่ <code>pirap mcp</code> ตอบว่าให้เปิดในแอปก่อน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/mcp</code> <code>crates/application</code> <code>crates/store</code></p>
+    </div>
+    <div class="q" id="q41">
+      <p><b>Q41</b> · ผืนงาน Flow มีกติกาการต่อกล่องอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ทางออกหนึ่งต่อไปได้กล่องเดียว ต่อย้อนกลับไม่ได้ ให้ใช้กรอบวนซ้ำ ต่อข้ามกรอบไม่ได้ กล่องที่ไม่ได้ต่อจะไม่ถูกรันและมีป้ายบอก ทางออกที่ไม่ต่อถือว่าจบและผ่าน แก้ผังไม่ได้ระหว่างรัน ทุกอย่างที่ลากได้ทำจาก dropdown หรือคีย์บอร์ดได้ด้วย ตำแหน่งกล่องอยู่ใน <code>layout.yaml</code> แยกจาก <code>flow.yaml</code> <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q42">
+      <p><b>Q42</b> · หน้าต่างถาม (modal) ปิดอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ฉากหลังคลุมทั้งแอป รวมแถบบนและเมนูซ้าย จึงเปลี่ยนเมนูระหว่างถามไม่ได้ กดฉากหลังไม่ปิด ปิดได้ผ่านปุ่มในหน้าต่างเท่านั้น <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q43">
+      <p><b>Q43</b> · ปุ่ม Esc ปิด modal ได้ไหม</p>
+      <p class="answer"><b>เลือก</b> ไม่ได้ ตามคำว่าปิดผ่านปุ่มเท่านั้น โฟกัสเริ่มที่ปุ่มที่ปลอดภัยและ Tab วนอยู่ในหน้าต่าง จึงใช้คีย์บอร์ดปิดผ่านปุ่มได้ แผงและ dropdown ที่ไม่ใช่ modal ยังปิดด้วย Esc ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q44">
+      <p><b>Q44</b> · แถบข้างปรับความกว้างได้และจำไว้ไหม</p>
+      <p class="answer"><b>เลือก</b> ลากขอบแถบข้างเพื่อปรับความกว้างได้ จำค่าไว้ในเครื่อง ปิดแล้วเปิดแอปใหม่ได้ความกว้างเดิมเสมอ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/store</code></p>
+    </div>
+    <div class="q" id="q45">
+      <p><b>Q45</b> · ความกว้างของแถบข้างเก็บอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ใช้ค่าเดียวกันทุกเมนูและทุก workspace อยู่ในโฟลเดอร์แอปร่วมกับธีมและภาษา จึงไม่เข้า git กว้าง 180 ถึง 420 px เริ่มที่ 238 ปรับด้วยลูกศรซ้ายขวาได้ และดับเบิลคลิกเพื่อคืนค่าเริ่มต้น <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/store</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 7 · แท็บของ Request, แผง branch, ภาษา และเลขรุ่น</h3>
+    <div class="q" id="q46">
+      <p><b>Q46</b> · แท็บ Params, Auth, Headers, Body และ Script ตั้งค่าได้แค่ไหน</p>
+      <p class="answer"><b>เลือก</b> ตั้งค่าได้เท่า Postman <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/domain</code> <code>crates/store</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q28">Q28</a></p>
+    </div>
+    <div class="q" id="q47">
+      <p><b>Q47</b> · เท่า Postman หมายถึงอะไรบ้าง</p>
+      <p class="answer"><b>เลือก</b> Auth 12 แบบ (Bearer, Basic, API Key, JWT Bearer, OAuth 2.0, OpenID Connect, Digest, OAuth 1.0, AWS Signature, NTLM, Hawk, Akamai EdgeGrid) กับรับจาก Collection และไม่ใช้ ทุกแบบอยู่ในรุ่น 1.0 mutual TLS ย้ายไปแท็บ Settings เพิ่มแท็บ Settings (รุ่น HTTP, timeout, proxy, cookie, redirect, TLS) กับ Docs ตารางเปิดปิดทีละแถวและแก้แบบข้อความได้ และ header ที่พิราบเติมเองดูและปิดได้ ยังต้องร่างหน้าตั้งค่าของ Collection กับโฟลเดอร์ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/domain</code> <code>crates/codec</code></p>
+    </div>
+    <div class="q" id="q48">
+      <p><b>Q48</b> · แผง branch เปิดโปรแกรมอื่นได้ไหม</p>
+      <p class="answer"><b>เลือก</b> มีปุ่มเปิดโฟลเดอร์ workspace ใน VS Code <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code></p>
+    </div>
+    <div class="q" id="q49">
+      <p><b>Q49</b> · ตัวเปลี่ยนภาษาเป็นแบบไหน</p>
+      <p class="answer"><b>เลือก</b> เป็น dropdown เพื่อเพิ่มภาษาอื่นได้ทีหลัง ยังอยู่ข้างปุ่มธีมและเริ่มเป็นอังกฤษตาม Q36 <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q50">
+      <p><b>Q50</b> · จัดการเลขรุ่นอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ใช้ Semantic Versioning จบช่วง 1 ถึง 6 ได้รุ่น 0.1.0 ถึง 0.6.0 แล้วเป็น 1.0.0 เมื่อรูปแบบไฟล์นิ่งและผ่านทุกด่าน เลขอยู่ที่ <code>[workspace.package]</code> ใน <code>Cargo.toml</code> ที่เดียว และ <code>scripts/release-check.sh</code> ไม่ให้ออกรุ่นถ้าไม่ตรงกับ <code>CHANGELOG.md</code> ไฟล์ใน workspace มีเลขรูปแบบของตัวเอง แอปรุ่นใหม่อ่านรูปแบบเก่าได้ แอปรุ่นเก่าเจอรูปแบบใหม่กว่าต้องไม่เปิดและไม่เขียนทับ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>CHANGELOG.md</code> <code>scripts/release-check.sh</code> <code>.github/workflows/release.yml</code> <code>crates/store</code></p>
+    </div>
+    <div class="q" id="q56">
+      <p><b>Q56</b> · รูปหน้าจอในเว็บ docs และ README ใช้รูปไหน</p>
+      <p class="answer"><b>เลือก</b> ตอนนี้ใช้ภาพแบบร่างไปก่อน เมื่อสร้างแอปแล้วให้เปลี่ยนเป็นภาพหน้าจอจริงทั้งหมด โดยแต่ละช่วงเปลี่ยนภาพ คำบรรยาย และป้าย Not released yet ของหน้าที่ช่วงนั้นสร้าง <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>docs/public/screens</code> <code>docs/public/social-preview.png</code> <code>docs/guide</code> <code>docs/index.md</code> <code>README.md</code> <code>README.th.md</code></p>
+    </div>
+    <div class="q" id="q57">
+      <p><b>Q57</b> · กดส่งแล้ว ปุ่มส่งเป็นอย่างไรระหว่างรอคำตอบ</p>
+      <p class="answer"><b>เลือก</b> สลับเป็นปุ่มหยุดทันที กดแล้วยกเลิก request ที่กำลังวิ่ง ได้คำตอบแล้วกลับเป็นปุ่มส่ง <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/application</code></p>
+    </div>
+    <div class="q" id="q58">
+      <p><b>Q58</b> · ปุ่มหยุดทำงานละเอียดอย่างไร</p>
+      <p class="answer"><b>เลือก</b> เป็นปุ่มเดิมที่เปลี่ยนหน้าที่ ตำแหน่ง ความกว้าง และ focus ไม่ขยับ แต่ละ tab แยกกัน กดซ้ำภายใน 0.4 วินาทีหลังปุ่มเปลี่ยน ไม่ว่าเพิ่งส่ง เพิ่งหยุด หรือเพิ่งได้คำตอบ ไม่นับ เพื่อกันดับเบิลคลิก <code>⌘↩</code> ส่ง และ <code>⌘.</code> หยุด หยุดแล้วยกเลิก request ทันที (HTTP/1.1 ปิดการเชื่อมต่อ HTTP/2 ยกเลิก stream) ไม่รัน script หลังคำตอบ บันทึกใน History ว่าผู้ใช้หยุด และเตือนว่าปลายทางอาจได้รับ request ไปแล้ว ปิด tab ที่กำลังส่งเท่ากับหยุด SSE ใช้ปุ่มเดียวกันและเก็บ event ที่ได้มาแล้วไว้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/application</code> <code>crates/store</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 8 · ช่องว่างที่ผู้ตรวจอิสระพบในแผน</h3>
+    <div class="q" id="q51">
+      <p><b>Q51</b> · งานที่ยังไม่บันทึกใน Flows, NFTs และ Load tests เป็นอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ใช้กฎร่างเดียวกับ Request ทุกเมนู: แก้แล้วเป็นร่างผูกกับ branch, มีปุ่มบันทึกและป้ายร่าง, ปิด tab แล้วถามก่อน และอยู่ข้ามการปิดแอป การรันใช้ฉบับที่เห็นบนหน้าจอ รวมส่วนที่ยังไม่บันทึก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q52">
+      <p><b>Q52</b> · คำสั่ง pirap mcp กับบริการเบื้องหลังต่างกันอย่างไร</p>
+      <p class="answer"><b>เลือก</b> <code>pirap mcp</code> คุยกับโปรแกรม AI ทาง stdio แล้วส่งต่อไปที่บริการบน port 7472 ส่วน <code>pirap mcp --serve</code> คือบริการที่ macOS เปิดให้ ถ้าสวิตช์ปิดอยู่ <code>pirap mcp</code> ตอบทุกคำสั่งว่าให้เปิดในแอปก่อน และไม่เปิด port เอง <code>list_workspaces</code> บอกชื่อ Environment, Flow, NFT และ load test ของแต่ละ workspace ด้วย AI จึงรู้ชื่อที่ใช้กับ <code>run_flow</code> และ <code>run_nft</code> <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/mcp</code> <code>crates/application</code></p>
+    </div>
+    <div class="q" id="q53">
+      <p><b>Q53</b> · ไฟล์ชั่วคราว ตัวล็อก และรายการ tab เก็บที่ไหน</p>
+      <p class="answer"><b>เลือก</b> อยู่ใน <code>pirap/.state/</code> ทั้งหมดและไม่เข้า git ไฟล์ชั่วคราวของค่าลับก็อยู่ที่นี่ จึงไม่หลุดเข้า git แม้แอปถูกปิดกลางการเขียน ถ้าบรรทัดที่พิราบเพิ่มใน <code>.gitignore</code> ยังไม่ถูก commit และ git ไม่ยอมสลับ branch แผง branch จะบอกให้ commit บรรทัดนั้นก่อน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q54">
+      <p><b>Q54</b> · setNextRequest ทำงานอย่างไรในผืนงาน Flow</p>
+      <p class="answer"><b>เลือก</b> ข้ามไปขั้นที่อยู่ถัดไปในกรอบเดียวกันได้ และ <code>null</code> จบการรัน ถ้าชี้ย้อนกลับหรือข้ามกรอบ ขั้นนั้นไม่ผ่านและข้อความบอกให้ใช้กรอบวนซ้ำ ตามกติกาการต่อใน Q41 เมื่อส่ง request เดี่ยว คำสั่งนี้ไม่มีผล ผังมีกล่อง "จบแบบไม่ผ่าน" ตามแบบร่าง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/script</code> <code>crates/application</code></p>
+    </div>
+    <div class="q" id="q55">
+      <p><b>Q55</b> · แยก SSE กับ JSON Lines จากเอกสาร axum-autodoc อย่างไร</p>
+      <p class="answer"><b>เลือก</b> ดูที่ชนิดเนื้อหาในเอกสาร: <code>text/event-stream</code> เป็น SSE ส่วนชนิดอื่น เช่น <code>application/jsonl</code> อ่านทีละบรรทัด เพราะทั้งสองแบบใช้ <code>itemSchema</code> เหมือนกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/codec</code> <code>crates/net</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 9 · การดาวน์โหลด, git flow และขอบเขตที่เพิ่มในรุ่น 1.0</h3>
+    <div class="q" id="q59">
+      <p><b>Q59</b> · งานเข้า <code>main</code> อย่างไร</p>
+      <p class="answer"><b>เลือก</b> <code>main</code> รับเฉพาะการ merge ผ่าน PR ห้าม push ตรง งานทุกอย่างทำบน branch <code>feat/&lt;ชื่องาน&gt;</code> แล้วเปิด PR และต้อง rebase branch นั้นบน <code>main</code> ล่าสุดก่อน approve <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/ci.yml</code> <code>.github/workflows/release.yml</code> <code>CLAUDE.md</code></p>
+    </div>
+    <div class="q" id="q60">
+      <p><b>Q60</b> · ผู้ใช้ดาวน์โหลดแอปจากไหน</p>
+      <p class="answer"><b>เลือก</b> CI สร้างไฟล์ <code>.dmg</code> แล้วแนบกับ GitHub Release ให้ดาวน์โหลด <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/release.yml</code> <code>scripts/package-dmg.sh</code> <code>packaging</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q21">Q21</a></p>
+    </div>
+    <div class="q" id="q61">
+      <p><b>Q61</b> · DMG เป็นแบบไหน และเซ็นชื่ออย่างไร</p>
+      <p class="answer"><b>เลือก</b> ไฟล์เดียวใช้ได้ทั้งชิป Apple และ Intel ตั้งแต่ macOS 13 มีทุกรุ่นตั้งแต่ 0.1.0 พร้อมไฟล์ checksum ตอนนี้เซ็นแบบ ad-hoc เพราะยังไม่มีใบรับรอง Apple Developer ผู้ใช้จึงต้องกด Open Anyway ใน System Settings ครั้งแรกของแต่ละรุ่น เมื่อมีใบรับรองแล้วค่อยเพิ่มการเซ็นและ notarize ใน <code>scripts/package-dmg.sh</code> ส่วนใบอนุญาตของโปรเจ็คยังต้องเลือกก่อนออกรุ่นแรก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>scripts/package-dmg.sh</code> <code>packaging</code> <code>docs/guide/install.md</code></p>
+    </div>
+    <div class="q" id="q62">
+      <p><b>Q62</b> · pm script ในรุ่น 1.0 รองรับแค่ไหน</p>
+      <p class="answer"><b>เลือก</b> ทุกคำสั่งที่เคยเลือกไว้ คือตัวแปรทุกระดับ, <code>pm.request</code>, <code>pm.response</code>, <code>pm.test</code>, <code>pm.expect</code>, <code>pm.sendRequest</code>, <code>pm.cookies</code>, <code>setNextRequest</code>, lodash, moment และ crypto-js และเพิ่ม <code>pm.vault</code>, <code>pm.visualizer</code> กับ package ภายนอก คำสั่งที่ไม่รองรับยังแจ้งชื่อและบรรทัด และ script อ่านไฟล์ในเครื่องไม่ได้ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/script</code> <code>crates/application</code> <code>crates/ui</code> <code>crates/store</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q15">Q15</a></p>
+    </div>
+    <div class="q" id="q63">
+      <p><b>Q63</b> · <code>pm.vault</code>, <code>pm.visualizer</code> และ package ภายนอกทำงานและกันอันตรายอย่างไร</p>
+      <p class="answer"><b>เลือก</b> vault: <code>get</code>, <code>set</code>, <code>unset</code> คืน promise แบบ Postman เก็บใน <code>vault.secret</code> ของ workspace ถามผู้ใช้ครั้งแรกที่ script ของแต่ละ Collection เปิดใช้ AI ตอบแทนไม่ได้ และค่าที่อ่านถูกปิดทุกที่เหมือนค่าลับอื่น · visualizer: template แบบ Handlebars กับ <code>pm.getData</code> แสดงในแท็บ Visualize ของคำตอบ ใน webview แยกที่อ่านไฟล์ ตัวแปร และค่าลับไม่ได้ เริ่มโดยไม่มี network และถามก่อนเปิดทีละ host · package: <code>pm.require</code> กับ <code>npm:</code> และ <code>jsr:</code> ต้องระบุรุ่นตรงตัว ถามก่อนดาวน์โหลดครั้งแรก รวมไม่เกิน 50 MB บันทึกรุ่นกับ checksum ใน <code>packages.lock.yaml</code> ที่เข้า git และรันใน sandbox เดิม ส่วน <code>@team/ชื่อ</code> ของ Postman ดึงไม่ได้ รายงานตอน import จะบอกชื่อ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/script</code> <code>crates/application</code> <code>crates/ui</code> <code>crates/store</code> <code>crates/net</code></p>
+    </div>
+    <div class="q" id="q64">
+      <p><b>Q64</b> · Load test ในรุ่น 1.0 รองรับ k6 แค่ไหน</p>
+      <p class="answer"><b>เลือก</b> executor 6 แบบของ k6 และ <code>externally-controlled</code>, thresholds, checks, think time และกราฟสด import กับ export script ของ k6 ได้ pm script รันทุกรอบแต่ปิดได้ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/loadgen</code> <code>crates/codec</code> <code>crates/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q18">Q18</a></p>
+    </div>
+    <div class="q" id="q65">
+      <p><b>Q65</b> · import script ของ k6 และ <code>externally-controlled</code> ทำงานอย่างไร</p>
+      <p class="answer"><b>เลือก</b> import อ่าน <code>options</code> และรันโค้ดหนึ่งรอบใน sandbox โดยไม่ส่ง request จริงและไม่อ่านไฟล์ scenario หนึ่งเป็น load test หนึ่งรายการ คำสั่ง HTTP เป็น request ใน Collection ถ้ามีหลายตัวผู้ใช้เลือกตัวที่จะยิง ส่วนที่แปลงไม่ได้ เช่น custom metrics, ไฟล์, browser และโค้ดที่ขึ้นกับคำตอบ เข้ารายงานทุกข้อ <code>externally-controlled</code> มีตัวเลื่อนจำนวน VUs ไม่เกิน <code>maxVUs</code> กับปุ่มพักและไปต่อระหว่างรัน k6 รุ่น 2 ไม่มี executor นี้แล้ว จึง export เป็น <code>ramping-vus</code> ตามการปรับจริงในการรันล่าสุด และถ้ายังไม่เคยรันให้ใช้ค่าเริ่มต้นคงที่ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/loadgen</code> <code>crates/codec</code> <code>crates/script</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q66">
+      <p><b>Q66</b> · ขั้นใน Flow รันพร้อมกันได้ไหม</p>
+      <p class="answer"><b>เลือก</b> รันหลายขั้นพร้อมกันได้ในรุ่น 1.0 <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q67">
+      <p><b>Q67</b> · การรันพร้อมกันมีกติกาอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ใช้กรอบ "ทำพร้อมกัน" ที่มีได้ 10 เลน กติกาทางออกหนึ่งต่อหนึ่งกล่องใน Q41 จึงคงเดิม ทุกเลนเริ่มพร้อมกันและ Flow ไปต่อเมื่อเลนสุดท้ายจบ ถ้าเลนหนึ่งไม่ผ่าน เลนอื่นรันจนจบแล้วกรอบนับว่าไม่ผ่าน ตั้งให้หยุดทันทีได้ ค่าที่เก็บในเลนใช้ได้หลังกรอบ แต่ใช้ข้ามเลนไม่ได้ สองเลนตั้งชื่อค่าซ้ำกันไม่ได้ และ <code>setNextRequest</code> ข้ามออกนอกเลนไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q68">
+      <p><b>Q68</b> · ปุ่มภาษาบนแถบบนแสดงอะไร</p>
+      <p class="answer"><b>เลือก</b> ตัวย่อของภาษา เช่น EN หรือ TH ส่วนชื่อเต็มอยู่ในรายการตอนกดเปิด <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q69">
+      <p><b>Q69</b> · dropdown ตอนปิดแสดงอะไร และแถว Import from จัดอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ตอนปิดเป็นกล่องบรรทัดเดียวสูงเท่าช่องกรอก คำอธิบายสั้นอยู่ในรายการตอนเปิด ส่วนแถว Import วางชนิดกับไฟล์ไว้แถวเดียวกัน เพราะผู้ใช้บอกว่าแบบเดิมไม่สวย <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q70">
+      <p><b>Q70</b> · คำเตือนก่อนบันทึกรหัสทำงานละเอียดอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ตรวจในชั้น application ทุกครั้งที่แอปหรือ MCP จะเขียนค่าลง YAML ที่เข้า git ทุกเมนู ย้ายเฉพาะส่วนที่เป็นรหัส เช่น ส่วนหลัง Bearer หรือรหัสผ่านใน URL ไปเป็นตัวแปรลับของ Collection ที่ request อยู่ เพื่อให้ใช้ได้ทุก Environment และ request ส่งค่าเดิมทุก byte ชื่อมาจากช่องนั้น ถ้าซ้ำกับตัวแปรที่มีค่าอื่นให้เติมเลข ส่วนตัวแปรที่คล้ายรหัสถูกติดป้ายลับที่เดิมโดยไม่เปลี่ยนชื่อ เขียน <code>*.secret</code> ให้เสร็จก่อน YAML เพื่อไม่ให้ค่าหายถ้าแอปถูกปิดกลางทาง คำว่า "ไม่ใช่รหัส" จำเป็น hash ของค่าในโฟลเดอร์แอป แยกตาม workspace จึงเตือนใหม่เมื่อค่าเปลี่ยน ส่วน "บันทึกตามเดิม" ไม่จำ การบันทึกครั้งหน้าจึงเตือนอีก AI ถูกย้ายเฉพาะค่าที่ AI เพิ่มหรือแก้ คำตอบกับ History บอกชื่อตัวแปรแต่ไม่บอกค่า และ AI กด "ไม่ใช่รหัส" แทนผู้ใช้ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>crates/mcp</code></p>
+    </div>
+    <div class="q" id="q71">
+      <p><b>Q71</b> · ปุ่มภาษากับปุ่มธีมบนแถบบนเรียงอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ปุ่มภาษาอยู่ก่อน แล้วตามด้วยปุ่มธีมที่มุมขวาสุด <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q72">
+      <p><b>Q72</b> · ช่องค้นหาบนแถบบนกว้างเท่าไร</p>
+      <p class="answer"><b>เลือก</b> ยาวกว่าเดิม เป็น 240 px โดย ⌘K อยู่ชิดขวา และหดได้เมื่อหน้าต่างแคบ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q73">
+      <p><b>Q73</b> · แท็บของหน้า History หน้าตาอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ปรับใหม่เป็นแถบเดียว แต่ละแท็บมีไอคอนเดียวกับเมนูซ้าย ชื่อ และป้ายจำนวน แท็บที่เลือกเป็นปุ่มนูนสีเน้น รายละเอียดที่เลือกให้: ป้ายนับเฉพาะรายการที่ตรงกับตัวกรอง เกิน 999 แสดง 999+ ข้อความ "แก้ย้อนหลังไม่ได้" ย้ายไปแถบล่าง ใช้ลูกศรซ้ายขวา Home และ End ได้ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/history.html</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 10 · ช่องว่างของคำเตือนก่อนบันทึกรหัสที่ผู้ตรวจอิสระพบ และป้ายจำนวนของเมนู MCP</h3>
+    <div class="q" id="q74">
+      <p><b>Q74</b> · คำเตือนก่อนบันทึกรหัสครอบคลุมช่องไหนบ้าง และกรณีพิเศษทำอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ตรวจทุกช่องข้อความในไฟล์ YAML ทุกชนิด ช่องที่ใส่ <code>{{ตัวแปร}}</code> ได้มีปุ่มย้าย รวม proxy, ช่องเพิ่มเติมของ OAuth 2.0 และชุด header ที่บันทึกไว้ รหัสผ่านของ proxy เก็บใน <code>*.secret</code> เสมอเหมือนช่อง Auth ส่วน script, Docs และคำอธิบายย้ายเองไม่ได้ จึงเตือนพร้อมบอกบรรทัด ผู้ใช้เลือกบันทึกตามเดิมหรือกลับไปแก้ ถ้า AI เป็นคนบันทึก พิราบไม่รับและบอกบรรทัดให้ workspace ที่ไม่มี git ก็เตือน เพราะแชร์หรือเพิ่ม git ทีหลังได้ เปลี่ยนชื่อ ย้าย หรือทำซ้ำสิ่งที่บันทึกตามเดิมไว้แล้วไม่เตือนซ้ำ การเอาป้ายลับออกในหน้า import นับเป็น "ไม่ใช่รหัส" และค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส AI บันทึกได้โดยไม่ถูกย้าย <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>crates/mcp</code></p>
+    </div>
+    <div class="q" id="q75">
+      <p><b>Q75</b> · รหัสที่ย้ายไปอยู่ที่ไหน และชื่อชนกันทำอย่างไร</p>
+      <p class="answer"><b>เลือก</b> request ไปที่ตัวแปรลับของ Collection, ขั้นใน Flow ไปที่ตัวแปรลับของ Flow นั้น (<code>flow.secret</code>) และชุด header ที่บันทึกไว้ไปที่ global ลำดับการหาตัวแปรคือ ค่าของการรันครั้งนั้น, Environment, Flow, โฟลเดอร์, Collection แล้ว global โดยแต่ละระดับใช้ <code>*.local</code> ก่อน YAML ขั้นใน Flow ใช้โฟลเดอร์และ Collection ของ request ต้นฉบับ ชื่อใหม่ต้องไม่ซ้ำกับชื่อในทุก Environment ทุกระดับ และใน <code>*.secret</code> ที่มีอยู่ รวมค่าที่ branch อื่นย้ายไว้ ถ้าซ้ำและค่าต่างกันให้เติมเลข เขียนตามลำดับ <code>*.secret</code>, <code>collection.yaml</code> แล้วไฟล์ของ request ร่างของ <code>collection.yaml</code> ที่ค้างอยู่ไม่ถูกบันทึกไปด้วย ย้ายหรือทำซ้ำ request ข้าม Collection ต้องพาตัวแปรของ Collection เดิมที่ใช้ไปด้วยกฎชื่อเดียวกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code></p>
+    </div>
+    <div class="q" id="q76">
+      <p><b>Q76</b> · รหัสที่พิมพ์แล้วแต่ยังไม่กดบันทึกอยู่ที่ไหน และ Environment บันทึกอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ใช้ตัวเดาค่าลับตัวเดียวกันกับร่าง History และคำตอบของ MCP: ในร่าง ค่านั้นอยู่ใน <code>*.secret</code> ข้างร่าง ส่วนใน History และ MCP เป็น <code>***</code> รวมค่าที่ผู้ใช้บันทึกตามเดิมไว้ ยกเว้นค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส เปิด request จาก History ที่มี <code>***</code> แล้วช่องนั้นว่างและบอกให้ใส่ค่าเอง Environment ใช้กฎร่างเดียวกับ Request คือมีปุ่มบันทึกกับป้ายร่าง คำเตือนขึ้นเมื่อกดบันทึก และยกเลิกแล้วค่าที่พิมพ์ยังอยู่เป็นร่าง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/mcp</code> <code>crates/ui</code></p>
+    </div>
+    <div class="q" id="q77">
+      <p><b>Q77</b> · รู้ได้อย่างไรว่ามีงานของ AI รออนุมัติ</p>
+      <p class="answer"><b>เลือก</b> ไอคอนเมนู MCP มีป้ายจำนวนที่รออนุมัติ เห็นจากทุกเมนู รายละเอียดที่เลือกให้: เป็นเลขเดียวกับแถว "รอคุณอนุมัติ" นับรวมทุก workspace ที่อนุญาต เกิน 99 แสดง 99+ และหายเมื่อไม่มีอะไรรอ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/mcp.html</code></p>
+    </div>
+    <div class="q" id="q78">
+      <p><b>Q78</b> · export ผลของ load test เป็นไฟล์แบบไหน</p>
+      <p class="answer"><b>เลือก</b> export เป็น HTML ได้ รายละเอียดที่เลือกให้: เป็นไฟล์เดียวที่เปิดได้โดยไม่ต้องมีอินเทอร์เน็ต ไม่มี script กราฟเป็น SVG มีตารางตัวเลขแทนกราฟ รองรับธีมสว่างกับมืด และพิมพ์เป็น PDF ได้ ใช้ภาษาของแอปตอนกด ปุ่มมีเมื่อรันจบหรือหยุดแล้ว และใช้กับผลเก่าใน History ได้ ในไฟล์มีผล เกณฑ์ กราฟ เวลาตอบ จำนวนคำตอบ และแผนที่ใช้ แต่ไม่มี header, body, ชื่อเครื่อง หรือชื่อผู้ใช้ ส่วนค่าลับและค่าที่คล้ายรหัสใน URL เป็น <code>***</code> <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/codec</code> <code>crates/ui</code> <code>drafts/loadtest.html</code> <code>drafts/loadtest-report.html</code></p>
+    </div>
+    <div class="q" id="q79">
+      <p><b>Q79</b> · ค่าที่คล้ายรหัสแต่ไม่ได้ติดป้ายลับ รวมค่าที่บันทึกตามเดิม ได้รับการกันแค่ไหน</p>
+      <p class="answer"><b>เลือก</b> นับเป็นค่าลับทุกจุด ยกเว้นที่เก็บซึ่งเป็น YAML ตามที่ผู้ใช้เลือก คือปิดเป็น <code>***</code> ใน History, MCP และรายงาน, ถามก่อนส่งไป host ใหม่เมื่อ AI แก้หรือสั่งส่ง, ถามก่อน export และเมื่อตอบไม่ ไฟล์ต้องไม่มีค่านั้น และค่าเดิมที่ AI แก้ทับเก็บใน <code>*.secret</code> ไม่อยู่ในบันทึกว่า AI แก้อะไร ยกเว้นค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส เมื่อ AI บันทึกข้อความที่มี <code>***</code> กลับมา ให้ถือว่าค่าตรงนั้นไม่เปลี่ยน ถ้าหาตำแหน่งเดิมไม่ได้ให้ไม่รับการบันทึก รหัสใน script หรือ Docs ของไฟล์ import ขึ้นถามในหน้า import พร้อมบรรทัด ถ้า import ผ่าน MCP ให้ข้ามส่วนนั้นและบอกในคำตอบ ป้ายที่ไอคอน MCP นับทั้งการแก้และการส่งของ AI ที่รออนุมัติ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/mcp</code> <code>crates/codec</code> <code>crates/store</code></p>
+    </div>
+    <div class="q" id="q80">
+      <p><b>Q80</b> · แถบข้างของหน้า Request แสดง Collection อย่างไร</p>
+      <p class="answer"><b>เลือก</b> เป็น tree ของ Collection โฟลเดอร์ และ request สร้าง Flow แล้วมี Collection ของ Flow นั้นเพิ่มใน tree ใช้ไอคอนคนละแบบกับ Collection ของ request เมนูคลิกขวาของ Collection จาก Flow ลบไม่ได้ และมีข้อความจางบอกว่าลบได้ที่เมนู Flows รายละเอียดที่เลือกให้: เมนูเดียวกันเปิดได้จากปุ่มจุดสามจุดและ Shift+F10, request ในชุดของ Flow ก็ลบได้ที่เมนู Flows เท่านั้น, เปิด request ในชุดของ Flow แล้วแก้ได้เหมือน request อื่นและบอกว่าเป็นของ Flow ไหน, เปลี่ยนชื่อ Flow หรือ Collection ของมันที่ไหนก็เปลี่ยนทั้งคู่, ลบ Flow ถามก่อนแล้วลบ Collection ของมันด้วย, ลบแล้วปิดเฉพาะ tab ของรายการที่ถูกลบ และถ้ามีร่างค้างให้บอกในคำถามก่อนลบ, ลบ Collection ของ request ถามก่อนและบอกว่าขั้นใน Flow ที่ใช้ตัวแปรหรือ Auth จาก Collection นั้นจะไม่ผ่าน <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code> <code>crates/store</code> <code>drafts/request.html</code> <code>drafts/flows.html</code></p>
+    </div>
+    <div class="q" id="q81">
+      <p><b>Q81</b> · แผงตั้งค่าของขั้นใน Flow เลือกอะไรได้</p>
+      <p class="answer"><b>เลือก</b> ไม่มีช่อง Environment และ URL ทุกขั้นใช้ Environment ที่เลือกไว้มุมขวาบนของแอป และขั้นเลือก request จาก tree ของ Collection ชุดเดียวกับหน้า Request โดยเลือกจาก Collection ของ Flow ตัวเองไม่ได้ รายละเอียดที่เลือกให้: Collection ของ Flow ตัวเองยังเห็นอยู่แต่จาง พร้อมข้อความบอกเหตุผล, เลือกจาก Flow อื่นได้, SSE, WebSocket และ webhook เลือกไม่ได้เพราะขั้นหนึ่งต้องได้คำตอบเดียว, มีช่องค้นหา, เพิ่มกล่อง Request แล้วตัวเลือกเปิดทันที และกล่องที่ยังไม่เลือกรันไม่ได้, เปลี่ยน request ของขั้นแล้วสำเนาเดิมถูกแทนและกดย้อนกลับได้, แก้ URL ของขั้นได้จากปุ่ม เปิดใน Request ซึ่งเปิดขั้นที่เลือกอยู่, กดรันแล้วมีกล่องที่ต่อไว้แต่ยังไม่เลือก request ให้ไม่รันและพาไปที่กล่องนั้น, ขั้นที่คัดลอกจาก Flow อื่นใช้โฟลเดอร์และ Collection ของ request ต้นฉบับแรก ไม่ใช่ของ Flow ที่คัดลอกมา <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/domain</code> <code>crates/application</code> <code>drafts/flows.html</code></p>
+    </div>
+    <div class="q" id="q82">
+      <p><b>Q82</b> · จัดลำดับใน tree ของ Collection และจำตำแหน่งอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ลากวางเพื่อจัดลำดับได้ และจำตำแหน่งไว้ รายละเอียดที่เลือกให้: ลำดับเก็บเป็นรายการ <code>order</code> ใน <code>workspace.yaml</code>, <code>collection.yaml</code> และ <code>folder.yaml</code> ทันทีที่วาง จึงเข้า git และทีมเห็นลำดับเดียวกัน ไฟล์ที่ไม่อยู่ในรายการต่อท้ายตามชื่อ และชื่อในรายการที่ไม่มีไฟล์ข้ามไป ส่วนการกางหรือพับเก็บเฉพาะเครื่องใน <code>.state/</code> ลากเข้าโฟลเดอร์หรือ Collection อื่นได้ และพาตัวแปรที่ใช้ไปด้วยตาม Q75 ชี้ค้างที่โฟลเดอร์ที่พับอยู่แล้วกางเอง Escape ยกเลิก และมีปุ่มเลิกทำหลังวาง ทำโดยไม่ลากได้ด้วย ⌥↑ ⌥↓ และเมนู ย้ายไปที่… ที่มีรายการโฟลเดอร์และ Collection ให้เลือก request และโฟลเดอร์ต้องอยู่ใน Collection เสมอ การวางเขียนเฉพาะรายการ <code>order</code> ร่างของ <code>collection.yaml</code> ที่ค้างอยู่ไม่ถูกบันทึกไปด้วย และ request ที่ยังไม่เคยบันทึกอยู่ในรายการร่าง จึงยังไม่มีลำดับ Collection ของ Flow สลับลำดับกับ Collection อื่นได้ แต่ request ข้างในเรียงตามผังของ Flow จึงลากเข้า ออก หรือสลับไม่ได้ และบอกเหตุผลตอนลาก <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code> <code>crates/store</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q83">
+      <p><b>Q83</b> · หัวข้อกับเมนูในแถบข้างต่างกันอย่างไร</p>
+      <p class="answer"><b>เลือก</b> หัวข้อต้องดูต่างจากเมนู รายละเอียดที่เลือกให้: หัวข้อเป็นตัวเล็กสีจาง ไม่มีไอคอน และมีเส้นบางต่อท้าย ส่วนเมนูใช้สีข้อความปกติและมีพื้นเมื่อเลือกหรือชี้ ใช้เหมือนกันทุกหน้าที่มีแถบข้าง <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts</code></p>
+    </div>
+    <div class="q" id="q84">
+      <p><b>Q84</b> · รายงาน load test บอกผลแต่ละแบบ บันทึกที่ไหน และปิดค่าลับแค่ไหน</p>
+      <p class="answer"><b>เลือก</b> ผลมีสี่แบบ: ผ่าน, รันเสร็จแต่ไม่ผ่าน, หยุดเองตามเกณฑ์ (ไม่ผ่าน) และผู้ใช้หยุด (ยังไม่นับว่าผ่านหรือไม่ผ่าน) กดแล้วเปิดหน้าต่างบันทึกของ macOS พร้อมชื่อไฟล์ที่ตั้งให้และเริ่มที่โฟลเดอร์ Downloads บันทึกไม่ได้ให้บอกสาเหตุและเลือกที่ใหม่ได้ ค่าลับและค่าที่คล้ายรหัสเป็น <code>***</code> ทุกที่ในรายงาน รวมชื่อ check และชื่อแผน รายงานบอกชื่อ Environment, branch, commit, รุ่นของพิราบ, รุ่น macOS และจำนวน core ด้วย <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/codec</code> <code>crates/ui</code> <code>drafts/loadtest-report.html</code></p>
+    </div>
+    <div class="q" id="q85">
+      <p><b>Q85</b> · ปุ่ม export บนหน้า Load test วางอย่างไร</p>
+      <p class="answer"><b>เลือก</b> รวมเป็นปุ่ม Export ปุ่มเดียวที่เปิดเมนูให้เลือก รายละเอียดที่เลือกให้: มีสองรายการคือ ผลเป็น HTML กับ Script ของ k6 แต่ละรายการมีคำอธิบายสั้น, ผลเป็น HTML จางและบอกเหตุผลจนกว่าจะรันจบหรือหยุด, Script ของ k6 ใช้ได้ตลอด, หน้า History ยังเป็นปุ่มเดียวเพราะมีแบบเดียว <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/loadtest.html</code></p>
+    </div>
+  </div>
+  <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
+  <ul>
+    <li>axum-autodoc 0.4 สร้างเอกสาร OpenAPI 3.2.0 เป็นค่าเริ่มต้น และเลือกออก 3.1.0 หรือ 3.0.3 ได้ พิราบจึงต้องอ่านทั้งสามรุ่น (ที่มา: <code>axum-autodoc/src/domain/primitives.rs</code>, <code>README.md</code>)</li>
+    <li>axum-autodoc ใช้ส่วนที่เกิน HTTP ปกติสามเรื่อง: WebSocket ผ่าน <code>x-autodoc-websocket</code>, SSE ผ่าน <code>itemSchema</code> (3.2) หรือ <code>x-autodoc-item-schema</code> (3.0 และ 3.1), และ <code>webhooks</code> (ที่มา: <code>docs/guide/websockets.md</code>, <code>event-streams.md</code>, <code>webhooks.md</code>)</li>
+    <li>axum-autodoc เสิร์ฟเอกสารที่ <code>/openapi/json</code> ถ้าไม่ได้ตั้งค่าเอง (ที่มา: <code>docs/guide/documentation-page.md</code>)</li>
+    <li><code>gpui-kit</code> 1.2.0 มี code editor ที่ต่อ autocomplete ได้, ตารางและ dock แต่ไม่มีวัสดุกระจก ส่วน <code>glassloom</code> 0.2.0 มีกระจกแต่เป็น developer preview อายุไม่ถึงเดือน และผูกกับ <code>glassloom-gpui</code> ที่ fork เอง คนละ crate กับ <code>gpui</code> 0.3.0 ที่ gpui-kit ใช้ จึงนำ component มาผสมกันตรง ๆ ไม่ได้ (ที่มา: crates.io และ README ของทั้งสอง, 2026-12-30)</li>
+    <li>Postman มีสองรูปแบบ: v2.1 JSON ที่ใช้ export และ v3 YAML ที่ใช้ใน Native Git ส่วน Insomnia ปัจจุบัน export เป็น v5 YAML และยังมี v4 JSON รุ่นเก่า (ที่มา: learning.postman.com, developer.konghq.com)</li>
+    <li>เครื่องนี้มี Rust 1.100.1, macOS 27.3.1, Xcode และ k6 ติดตั้งแล้ว จึงเทียบผล load test กับ k6 จริงได้</li>
+    <li>MCP มี SDK ทางการสำหรับ Rust คือ <code>rmcp</code> 3.17.1 ซึ่งเปิด port แบบ Streamable HTTP ได้ และข้อกำหนด MCP บังคับให้ตรวจ <code>Origin</code> ทุกคำขอ ถ้าไม่ถูกต้องตอบ 403 (ที่มา: crates.io และ modelcontextprotocol.io รุ่น 2026-07-28)</li>
+    <li>เครื่องนี้ยังไม่มีใบรับรองสำหรับเซ็นแอป macOS (<code>security find-identity</code> พบ 0 รายการ) และมี k6 v2.4.0</li>
+    <li>ค่า env ของ Cargo อยู่ในตาราง <code>[env]</code> ของ <code>.cargo/config.toml</code> ค่าหนึ่งมี <code>force</code> และ <code>relative</code> ได้ โดย <code>relative = true</code> หมายถึงพาธนับจากโฟลเดอร์ที่มี <code>.cargo</code> ตัว import จึงต้องแปลงพาธให้ถูก (ที่มา: The Cargo Book, Configuration)</li>
+    <li>axum-autodoc ประกาศการยืนยันตัวตนได้หลายแบบ: bearer, basic, API key ใน header, query หรือ cookie, OAuth2, OpenID Connect และ mutual TLS (ที่มา: ค้นใน <code>axum-autodoc/src</code> และ <code>docs/guide/auth.md</code>)</li>
+    <li>หน้า Flow แบบลากกล่องต่อเส้นเหมือน React Flow มี crate <code>jellyflow-gpui-kit</code> 0.21.0 ที่ทำมาต่อกับ gpui-kit ^1.1 โดยตรง (MIT หรือ Apache-2.0, ต้องใช้ Rust 1.95) แต่ออกรุ่นใหม่ 12 รุ่นใน 9 วัน และมียอดดาวน์โหลด 127 ครั้ง จึงยังไม่นิ่ง ยังไม่ได้ลอง compile กับ gpui-kit 1.2.0 (ที่มา: crates.io API และ README ของ crate, 2026-12-30)</li>
+    <li>Claude Code และ Codex เพิ่ม MCP แบบ stdio ด้วยคำสั่ง <code>claude mcp add</code> และ <code>codex mcp add</code>, VS Code ใช้ <code>code --add-mcp</code> ส่วน Claude Desktop ต้องแก้ <code>claude_desktop_config.json</code> แล้วเปิดโปรแกรมใหม่ หน้าเอกสารของ Cursor เปิดอ่านไม่ได้ จึงยังไม่อยู่ในรายการ รายละเอียดของ VS Code กับ Codex มาจากบทสรุปของหน้า ต้องลองจริงในช่วง 6 (ที่มา: code.claude.com, modelcontextprotocol.io, code.visualstudio.com, learn.chatgpt.com, 2026-12-30)</li>
+    <li>clippy <code>disallowed-types</code> และ <code>disallowed-methods</code> จับ <code>use std::fs;</code> และ <code>use std::{fs, net::TcpStream};</code> ไม่ได้ (exit 0) จับได้แค่ชื่อที่ระบุตรง ๆ ตัวตรวจชั้นจึงต้องอ่านโค้ดของ domain เอง (ที่มา: ผู้ตรวจอิสระลองกับ clippy 0.1.101, 2026-12-30)</li>
+    <li>k6 รุ่น 2 ถอด <code>externally-controlled</code> กับคำสั่ง pause, resume, scale และ status ออกแล้ว โดยไม่มีตัวแทน และ k6 v2.4.0 ในเครื่องนี้ตอบ unknown executor type (ที่มา: grafana.com/docs/k6 release notes v2.0.0 และลองรัน <code>k6 inspect</code>, 2026-12-30)</li>
+    <li>ใน Postman คำสั่ง <code>pm.vault</code> คืน promise และถามสิทธิ์ก่อนใช้ แต่ Newman ไม่รองรับทั้ง <code>pm.vault</code> และ package ภายนอก สองเรื่องนี้จึงเทียบผลกับ Newman ไม่ได้ ต้องเทียบกับตัวอย่างในเอกสาร ส่วน <code>pm.visualizer.set(layout, data, options)</code> ใช้ Handlebars และ package รวมกันเกิน 50 MB ไม่ได้ (ที่มา: learning.postman.com, 2026-12-30)</li>
+    <li>Postman v3 เข้าได้อย่างเดียวตาม Q11 ซึ่งใช้แทนส่วนที่ Q4 เขียนว่า export ได้ด้วย (ที่มา: Q4 กับ Q11 ในหน้านี้)</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <h3>โครงสร้าง</h3>
+  <p>แอปหน้าจอและบริการ MCP เป็นคนละโปรแกรม แต่เรียกชั้น application เดียวกัน ชั้น domain เก็บกฎล้วนและไม่รู้จัก UI เครือข่าย หรือไฟล์</p>
+  <p><a href="diagrams/architecture/architecture.html"><img src="diagrams/architecture/architecture.svg" alt="ผังโครงสร้าง: แอปหน้าจอและบริการ MCP เรียกชั้น application ซึ่งใช้กฎจากชั้น domain แล้วสั่งตัวยิง request ตัวแปลงเอกสาร ตัวรัน pm script และโฟลเดอร์ workspace โดยตัวเฝ้า git แจ้งกลับเมื่อ branch เปลี่ยน"></a></p>
+  <h3>ตอนสลับ branch</h3>
+  <p>ร่างถูกเก็บก่อนเสมอ แล้วจึงอ่านไฟล์ของ branch ใหม่ พิราบไม่เขียนทับไฟล์ในขั้นตอนนี้</p>
+  <p><a href="diagrams/branch-switch/branch-switch.html"><img src="diagrams/branch-switch/branch-switch.svg" alt="ลำดับเหตุการณ์: แก้ค้างไว้ เก็บร่างของ branch เดิม สลับไป main อ่านไฟล์ใหม่และแสดงผล แล้วคืนร่างกับ tab เมื่อสลับกลับ"></a></p>
+  <h3>ไฟล์ใน workspace</h3>
+  <pre><code>pirap/
+  workspace.yaml                 ค่าตั้งของ workspace และชุด header ที่บันทึกไว้
+  globals.yaml                   ตัวแปรระดับ global
+  packages.lock.yaml             รุ่นและ checksum ของ package ที่ script ใช้
+  vault.secret                   ไม่เข้า git ค่าของ pm.vault
+  collections/&lt;ชื่อ&gt;/              collection.yaml, &lt;request&gt;.yaml และโฟลเดอร์ที่มี folder.yaml ลำดับใน tree อยู่ในรายการ order ของไฟล์เหล่านี้
+  environments/&lt;ชื่อ&gt;.yaml
+  environments/&lt;ชื่อ&gt;.local      ไม่เข้า git ค่าที่ script ตั้ง ใช้ก่อนค่าใน YAML
+  environments/&lt;ชื่อ&gt;.secret     ไม่เข้า git
+  flows/&lt;ชื่อ&gt;/                  flow.yaml, layout.yaml (ตำแหน่งกล่อง) และ request ที่คัดลอกมา ตัวแปรลับของ Flow อยู่ใน flow.secret ซึ่งไม่เข้า git
+  nfts/&lt;ชื่อ&gt;.yaml
+  loadtests/&lt;ชื่อ&gt;.yaml
+  history/                       ไม่เข้า git
+  drafts/&lt;branch&gt;/               ไม่เข้า git
+  .state/                        ไม่เข้า git รายการ tab การกางหรือพับ tree ตัวล็อก และไฟล์ชั่วคราว
+  .gitignore                     ไม่เข้า git เอง กันไฟล์ลับในทุก branch</code></pre>
+  <p>ตัวแปรที่ script ตั้งในระดับ Collection, โฟลเดอร์ และ global ใช้ไฟล์ <code>*.local</code> และ <code>*.secret</code> ด้วยกฎเดียวกัน ค่าลับจากช่อง Auth, OAuth2 และร่างอยู่ในไฟล์ <code>*.secret</code> ข้างไฟล์ของมัน ส่วน cookie อยู่ใน <code>pirap/cookies.secret</code></p>
+  <h3>ไอคอนแอป</h3>
+  <p><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0i4Lie4Li04Lij4Liy4LiaIj4KPGRlZnM+CjxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9Ii40IiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNjNjNmZmIi8+PHN0b3Agb2Zmc2V0PSIuNDgiIHN0b3AtY29sb3I9IiMyMTgwZjIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTNhYTgiLz48L2xpbmVhckdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9Imdsb3ciIGN4PSIuMTYiIGN5PSIuMDgiIHI9Ii43NSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZTJmNmZmIiBzdG9wLW9wYWNpdHk9Ii43Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZTJmNmZmIiBzdG9wLW9wYWNpdHk9IjAiLz48L3JhZGlhbEdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InJpbSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuNzUiLz48c3RvcCBvZmZzZXQ9Ii4zNSIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuMSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuMjUiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9ImxpZ2h0IiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmIiBzdG9wLW9wYWNpdHk9Ii4yOCIvPjxzdG9wIG9mZnNldD0iLjQ1IiBzdG9wLWNvbG9yPSIjZmZmIiBzdG9wLW9wYWNpdHk9IjAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTNhYTgiIHN0b3Atb3BhY2l0eT0iLjIiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9ImJlYWsiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxYTRmYzAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwNzJhODAiLz48L2xpbmVhckdyYWRpZW50Pgo8Y2xpcFBhdGggaWQ9InNxIj48cmVjdCB4PSIxMDAiIHk9IjEwMCIgd2lkdGg9IjgyNCIgaGVpZ2h0PSI4MjQiIHJ4PSIxODYiLz48L2NsaXBQYXRoPgo8Y2xpcFBhdGggaWQ9ImJvZHkiPjxwYXRoIGQ9Ik0zOTggMzk4QzM5OCAzMDQgNDY2IDIzNiA1NTIgMjM2QzYzNCAyMzYgNjk0IDI5MiA3MDIgMzcyQzcxMCA0NzggNzUyIDU1NiA3OTYgNjQ4QzgzOCA3MzggODU0IDgzNiA4NTYgOTUwSDE2OEMxNzIgODIwIDIxNCA3MzAgMjg4IDY0MEMzNTQgNTYwIDM5OCA1MDAgMzk4IDM5OFoiLz48L2NsaXBQYXRoPgo8ZmlsdGVyIGlkPSJzaCIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTUwJSI+PGZlRHJvcFNoYWRvdyBkeD0iMCIgZHk9IjE0IiBzdGREZXZpYXRpb249IjIyIiBmbG9vZC1jb2xvcj0iIzA0MjQ2ZSIgZmxvb2Qtb3BhY2l0eT0iLjQiLz48L2ZpbHRlcj4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9InVybCgjc3EpIj4KPHJlY3QgeD0iMTAwIiB5PSIxMDAiIHdpZHRoPSI4MjQiIGhlaWdodD0iODI0IiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjEwMCIgeT0iMTAwIiB3aWR0aD0iODI0IiBoZWlnaHQ9IjgyNCIgZmlsbD0idXJsKCNnbG93KSIvPgo8ZyBmaWx0ZXI9InVybCgjc2gpIj4KPHBhdGggZD0iTTY4MCAzNDZDNzM2IDM0NiA3ODAgMzcwIDc5OCA0MDRDODA0IDQxNyA3OTYgNDI2IDc4MiA0MjZDNzQ4IDQyNyA3MTggNDM0IDY5MiA0NDZaIiBmaWxsPSJ1cmwoI2JlYWspIi8+CjxnIGNsaXAtcGF0aD0idXJsKCNib2R5KSI+CjxyZWN0IHg9IjEwMCIgeT0iMjAwIiB3aWR0aD0iODI0IiBoZWlnaHQ9Ijc2MCIgZmlsbD0iIzNhOTBmNiIvPgo8Y2lyY2xlIGN4PSI1NTQiIGN5PSIzNzgiIHI9IjQ5OCIgZmlsbD0iIzVmYWJmYyIvPjxjaXJjbGUgY3g9IjU1NCIgY3k9IjM3OCIgcj0iNDA0IiBmaWxsPSIjOGNjN2ZmIi8+PGNpcmNsZSBjeD0iNTU0IiBjeT0iMzc4IiByPSIzMTQiIGZpbGw9IiNiOWRmZmYiLz48Y2lyY2xlIGN4PSI1NTQiIGN5PSIzNzgiIHI9IjIzMCIgZmlsbD0iI2RlZjFmZiIvPgo8cmVjdCB4PSIxMDAiIHk9IjIwMCIgd2lkdGg9IjgyNCIgaGVpZ2h0PSI3NjAiIGZpbGw9InVybCgjbGlnaHQpIi8+PGNpcmNsZSBjeD0iNTU0IiBjeT0iMzc4IiByPSIxNTYiIGZpbGw9IiNmZmYiLz4KPC9nPgo8ZWxsaXBzZSBjeD0iNzAyIiBjeT0iMzUwIiByeD0iMzEiIHJ5PSIxOCIgdHJhbnNmb3JtPSJyb3RhdGUoMTQgNzAyIDM1MCkiIGZpbGw9IiNmZmYiLz4KPC9nPgo8Y2lyY2xlIGN4PSI2MDYiIGN5PSIzNTYiIHI9IjI5IiBmaWxsPSIjMGEyYzgwIi8+PGNpcmNsZSBjeD0iNjE2IiBjeT0iMzQ2IiByPSI5IiBmaWxsPSIjZmZmIi8+CjwvZz4KPHJlY3QgeD0iMTAzIiB5PSIxMDMiIHdpZHRoPSI4MTgiIGhlaWdodD0iODE4IiByeD0iMTgzIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjcmltKSIgc3Ryb2tlLXdpZHRoPSI2Ii8+Cjwvc3ZnPgo=" width="180" height="180" alt="ไอคอนแอปพิราบ: หัวนกพิราบสีขาวบนพื้นสีฟ้า แถบที่คอเป็นคลื่นสัญญาณ"></p>
+  <p>แถบที่คอคือคลื่นสัญญาณที่แผ่ออกจากหัว ไฟล์ต้นฉบับอยู่ที่ <code>.hamcache/design/assets/app-icon/</code></p>
+  <h3>แบบร่างหน้าจอ</h3>
+  <p>แถบด้านบนของแต่ละแบบร่างใช้สลับสถานะและธีม มุมขวาบนของหน้าต่างแอปมีปุ่มภาษา แล้วตามด้วยปุ่มธีม</p>
+  <figure class="draft">
+    <figcaption><a href="drafts/request.html">หน้า Request</a> <span class="badge">ผู้ใช้อนุมัติแล้ว · สถานะใหม่รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/request.html" title="หน้า Request" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/environment.html">หน้า Environment</a> <span class="badge">ผู้ใช้อนุมัติแล้ว · สถานะใหม่รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/environment.html" title="หน้า Environment" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/workspace.html">หน้าเลือก workspace</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/workspace.html" title="หน้าเลือก workspace" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/flows.html">หน้า Flows</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/flows.html" title="หน้า Flows" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/nfts.html">หน้า NFTs</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/nfts.html" title="หน้า NFTs" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/loadtest.html">หน้า Load test</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/loadtest.html" title="หน้า Load test" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/loadtest-report.html">รายงาน load test (HTML)</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/loadtest-report.html" title="รายงาน load test" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/history.html">หน้า History</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/history.html" title="หน้า History" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
+    <figcaption><a href="drafts/mcp.html">เมนู MCP</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/mcp.html" title="เมนู MCP" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <p>แผนพร้อมแล้วและรอคุณสั่งเริ่ม งานแรกคือช่วง 0 ซึ่งตอบว่ากระจกบน gpui-kit ทำได้จริงหรือไม่</p>
+  <p>เรื่องที่ยังไม่มีใครเห็นทำงานจริง:</p>
+  <ul>
+    <li>กระจกและไล่สีบน gpui-kit แบบร่างเป็น HTML จึงยังไม่พิสูจน์ว่า Rust วาดได้เหมือน ช่วง 0 ตอบเรื่องนี้</li>
+    <li>ความเร็วของ load test เทียบกับ k6 จะรู้ในช่วง 5</li>
+    <li>pm script ที่ให้ผลตรงกับ Postman จะรู้ในช่วง 2</li>
+    <li>ผืนงานของ Flow บน gpui-kit จะรู้ในช่วง 0 เพราะ <code>jellyflow-gpui-kit</code> ยังใหม่และยังไม่ได้ลอง compile</li>
+    <li>หน้าจอที่ยังไม่มีแบบร่าง และจะร่างให้คุณดูก่อนสร้าง: หน้าตั้งค่า และ export ของ Environment (ช่วง 1), หน้าตั้งค่าของ Collection กับโฟลเดอร์, Cookies, แท็บ Visualize และคำถามของ vault กับ package (ช่วง 2), import, export, SSE, WebSocket และ webhook (ช่วง 3), กรอบทำพร้อมกัน และร่างที่ยังไม่บันทึกของ Flows กับ NFTs (ช่วง 4), ฟอร์มของ executor ที่เหลือ และ import script ของ k6 (ช่วง 5)</li>
+  </ul>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <p>Repo พิราบยังว่าง ไม่มีโค้ดและไม่มี commit งานนี้เริ่มจากศูนย์</p>
+  <p>งานที่ต้องรองรับคือ <code>axum-autodoc</code> ซึ่งเป็น Rust crate ที่สร้างเอกสาร OpenAPI จากโค้ด axum เอกสารของมันมี WebSocket, SSE และ webhook ที่แอปอ่าน OpenAPI ทั่วไปมักข้ามไป โครงของ crate นั้นแบ่งเป็น <code>domain</code>, <code>application</code> และ <code>adapters</code> (inbound และ outbound) อยู่แล้ว พิราบใช้โครงแบบเดียวกันได้</p>
+  <div class="handoffs" id="handoffs" data-handoffs><h3>เอกสารส่งต่อ</h3><p class="meta">บันทึกที่ session หนึ่งเขียนไว้ให้ session ถัดไปทำต่อ ใหม่สุดอยู่บน</p><ul><li><a href="handoffs/2026-12-30-1646-docs-review-t5.md">30 ธ.ค. 16:46 · docs review t5</a></li><li><a href="handoffs/2026-12-30-1609-tree-flow-picker-review.md">30 ธ.ค. 16:09 · tree flow picker review</a></li><li><a href="handoffs/2026-12-30-1535-save-warning-review.md">30 ธ.ค. 15:35 · save warning review</a></li><li><a href="handoffs/2026-12-30-1520-secret-warning-decision.md">30 ธ.ค. 15:20 · secret warning decision</a></li><li><a href="handoffs/2026-12-30-1448-docs-site-and-plan-review.md">30 ธ.ค. 14:48 · docs site and plan review</a></li><li><a href="handoffs/2026-12-30-1418-flow-canvas-mcp-language.md">30 ธ.ค. 14:18 · flow canvas mcp language</a></li><li><a href="handoffs/2026-12-30-1356-branch-panel-and-dropdowns.md">30 ธ.ค. 13:56 · branch panel and dropdowns</a></li><li><a href="handoffs/2026-12-30-1335-three-open-decisions.md">30 ธ.ค. 13:35 · three open decisions</a></li></ul></div>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <dl>
+    <dt>Workspace</dt><dd>โฟลเดอร์ที่ผู้ใช้เลือก ซึ่งเก็บทุกอย่างของพิราบสำหรับงานหนึ่งงาน จะเป็น git repository หรือไม่ก็ได้</dd>
+    <dt>Collection</dt><dd>กลุ่มของ Request ใน Workspace ที่ซ้อนโฟลเดอร์ได้</dd>
+    <dt>Request</dt><dd>คำเรียก API หนึ่งรายการที่บันทึกไว้ พร้อมค่าตั้งและ script ของมัน</dd>
+    <dt>Environment</dt><dd>ชุดตัวแปรที่มีชื่อ ซึ่งใช้ทีละชุด เช่น dev หรือ staging</dd>
+    <dt>Secret</dt><dd>ตัวแปรที่ติดป้ายลับ ไม่ว่าจะอยู่ใน Environment, Collection, โฟลเดอร์, Flow หรือ global ค่าของมันไม่เข้า git และไม่ปรากฏใน History</dd>
+    <dt>Local value</dt><dd>ค่าของตัวแปรที่ script ตั้งไว้ในเครื่องนี้ ใช้ก่อนค่าใน Environment และไม่เข้า git จนกว่าผู้ใช้กดบันทึกลง Environment</dd>
+    <dt>Draft</dt><dd>การแก้ไข Request, Environment, Flow, NFT หรือ Load test ที่ยังไม่บันทึก รวมรายการใหม่ที่ยังไม่เคยบันทึก ผูกกับ git branch ที่เริ่มแก้</dd>
+    <dt>Tab</dt><dd>รายการหนึ่งที่เปิดค้างไว้ในเมนูหนึ่ง แต่ละเมนูมีชุด Tab ของตัวเอง การปิด Tab ไม่ได้ลบ Draft</dd>
+    <dt>Flow</dt><dd>Collection ชนิดพิเศษที่ต่อ Step เป็นผังด้วยเส้น และรันทีละกล่องตามเส้น ยกเว้นในกรอบทำพร้อมกันที่หลายเลนรันพร้อมกัน เห็นใน tree ของหน้า Request ด้วย และลบได้ที่เมนู Flows</dd>
+    <dt>Step</dt><dd>สำเนาของ Request ใน Flow ที่แก้แยกจาก Source request ได้</dd>
+    <dt>Shared value</dt><dd>ค่าที่เก็บจากคำตอบของ Step หนึ่งให้ Step ถัดไปใช้ อยู่เฉพาะระหว่างการรัน Flow ครั้งนั้น ต่างจาก Local value ที่อยู่ต่อหลังรัน</dd>
+    <dt>Source request</dt><dd>Request ที่ Step ถูกคัดลอกมา</dd>
+    <dt>NFT</dt><dd>Non-Functional Test ชุดเกณฑ์ผ่านหรือไม่ผ่านที่ใช้ตรวจ Flow หนึ่งรายการหรือมากกว่า ในเรื่องที่ไม่ใช่ความถูกต้องของคำตอบ</dd>
+    <dt>Load test</dt><dd>การยิง Request หนึ่งรายการซ้ำจำนวนมากตามแผนโหลด โดยใช้คำแบบ k6</dd>
+    <dt>History</dt><dd>บันทึกเหตุการณ์ใน Workspace ที่เพิ่มต่อท้ายอย่างเดียว บอกว่าใครทำอะไร เมื่อไร บน branch ไหน และค่าเปลี่ยนจากอะไรเป็นอะไร</dd>
+  </dl>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td><a href="phases/00-glass-lab.html">ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</a></td><td>ไม่มี</td><td><code>prototype/glass-lab/</code></td><td>p95 ต่อเฟรมไม่เกิน 16.7 ms และผู้ใช้รับ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td><a href="phases/01-workspace.html">ช่วง 1: Workspace, git และ Environment</a></td><td>ช่วง 0</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/codec</code>, <code>crates/ui</code>, <code>crates/e2e</code></td><td>สลับ branch แล้วตามใน 1 วินาที ร่างไม่หาย</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td><a href="phases/02-request.html">ช่วง 2: Request และ pm script</a></td><td>ช่วง 1</td><td><code>crates/domain, crates/net, crates/script, crates/application, crates/store, crates/ui</code></td><td>pm script กับ server ตัวอย่างถูกทุกข้อ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td><a href="phases/03-import-export.html">ช่วง 3: Import, export และ realtime</a></td><td>ช่วง 2</td><td><code>crates/codec</code>, <code>crates/net</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/ui</code></td><td>เอกสาร axum-autodoc สามรุ่นยิงได้จริง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td><a href="phases/04-flows-nfts.html">ช่วง 4: Flows และ NFTs</a></td><td>ช่วง 3</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/ui</code></td><td>Flow ตัวอย่างรันถูกลำดับ NFT ตัดสินถูก</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td><a href="phases/05-load-test.html">ช่วง 5: Load test</a></td><td>ช่วง 4</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/loadgen</code>, <code>crates/codec</code>, <code>crates/ui</code></td><td>ต่างจาก k6 ไม่เกิน 10%</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td><a href="phases/06-mcp.html">ช่วง 6: MCP และเก็บงาน</a></td><td>ช่วง 5</td><td><code>crates/application, crates/store, crates/mcp, crates/ui, packaging/</code></td><td>MCP ใช้ได้ตอนแอปปิด และปฏิเสธคำขอที่ไม่มี token</td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>เอกสารจาก axum-autodoc 3.0, 3.1 และ 3.2 import แล้วยิงได้จริง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test axum_autodoc</code> สร้าง server ด้วย axum-autodoc ที่มี HTTP, อัปโหลดไฟล์แบบ multipart, SSE, WebSocket และ webhook ตั้ง <code>spec_version</code> ทีละรุ่น แล้ว import จาก <code>/openapi/json</code></td><td>ทุก operation ของทั้งสามรุ่นได้สถานะสำเร็จและ body ที่คาดไว้ ไม่นับสถานะปฏิเสธที่เอกสารประกาศ รับ SSE ได้หนึ่ง event, WebSocket ตอบกลับหนึ่งข้อความ และตัวรับได้ webhook ตัวอย่างหนึ่งรายการ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>import แล้ว export กลับ ไม่มีข้อมูลหายโดยไม่แจ้ง</td><td>integration</td><td><code>cargo test -p pirap-codec --test round_trip</code> กับไฟล์จริงของทุกรูปแบบที่ออกได้ และไฟล์ที่นำเข้าได้อย่างเดียว</td><td>ส่วนที่ต่างทุกจุดอยู่ในรายงาน และ method, URL, header, body, auth, script และตัวแปรที่รูปแบบปลายทางรองรับต้องอยู่ครบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>สลับ branch แล้ว UI ตาม และร่างไม่หาย</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test branch_switch</code> สลับไปกลับ 20 รอบบน workspace 500 request</td><td>ทุกรอบไม่เกิน 1 วินาที และร่างตรงกับก่อนสลับทุก byte</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>load test ใกล้เคียง k6</td><td>end-to-end</td><td><code>cargo run --release -p pirap-e2e --bin k6-compare</code> รันแผนเดียวกันสลับกัน 3 รอบต่อ executor กับ server ในเครื่อง ทั้งแบบตอบ 5 ms, 200 ms และแบบที่ VUs ไม่พอ</td><td>ค่ากลางของ request ต่อวินาทีต่างไม่เกิน 10% ทั้ง 6 executor, p95 ต่างไม่เกิน 10% หรือ 2 ms, อัตรา error ต่างไม่เกิน 1 จุด และมี <code>dropped_iterations</code> เมื่อ k6 มี</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>MCP ใช้ได้ตอนแอปปิด และกันคำขอที่ไม่มีสิทธิ์</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_headless</code> ไม่มี process ของแอป แล้วเรียกด้วย client ของ <code>rmcp</code></td><td>มี token อ่านและยิงได้ ไม่มี token ได้ 401, Origin แปลกปลอมได้ 403, เกินสิทธิ์ถูกปฏิเสธ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>ค่า secret อยู่ใน <code>*.secret</code> เท่านั้น และค่าที่ script ตั้งไม่เข้า git เอง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test secret_leak</code> ใช้ค่าสุ่มผ่านตัวแปรลับ, script, OAuth2, cookie, ช่อง Auth, ไฟล์ import, ร่าง, history, export และ MCP สลับไป branch ที่ไม่เคยมีพิราบแล้ว <code>git add -A</code> จากนั้นค้นทั้ง workspace, index และคำตอบของ MCP รวมค่าส่งต่อของ Flow โฟลเดอร์แอป และ log และรหัสที่พิมพ์ใน Header, URL, Body กับตัวแปรที่ไม่ได้ติดป้าย แล้วกดย้ายในคำเตือน อีกรอบพิมพ์รหัสใน Header แล้วส่งและเก็บเป็นร่างโดยไม่กดบันทึก จากนั้นอ่านด้วย <code>get_history</code></td><td>ค่าที่ติดป้ายลับพบเฉพาะใน <code>*.secret</code> ทั้งแบบตรง, base64, hex, URL-encoded และเมื่อถอด base64 ทุกช่วงที่พบ เช่น header ของ Basic auth ยกเว้นไฟล์ export ที่ผู้ใช้กดยืนยันให้ใส่ค่าลับ ค่าที่ script ตั้งและไม่คล้ายรหัสอยู่ใน <code>*.local</code> และไม่พบใน index จนกว่าผู้ใช้กดบันทึกลง Environment รหัสที่พิมพ์แต่ยังไม่บันทึกอยู่ใน <code>*.secret</code> ของร่างเท่านั้น และเป็น <code>***</code> ใน History กับคำตอบของ MCP ยกเว้นรายการ History ที่เขียนก่อนติดป้าย ซึ่งหน้าจอและ MCP ต้องปิด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง</td><td>script</td><td><code>cargo test -p pirap-e2e --test layers</code> อ่าน <code>cargo metadata</code> และอ่านโค้ดของ <code>crates/domain</code> เพื่อห้ามพาธ <code>std::fs</code>, <code>std::net</code>, <code>std::process</code> ทุกแบบ รวม <code>use</code> ที่จับกลุ่ม</td><td>domain พึ่งเฉพาะ crate ที่อนุญาต application ไม่พึ่ง adapter และตัวตรวจล้มเมื่อเติม <code>use std::{fs, net::TcpStream}</code></td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ของที่เคยใช้ได้ยังใช้ได้ทั้งแอป</td><td>integration</td><td><code>./scripts/check.sh</code> รัน fmt, clippy แบบ <code>-D warnings</code> และ test ทั้ง workspace</td><td>exit 0</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอจริงตรงกับแบบร่างทุกหน้า</td><td>look</td><td>เปิด <code>.app</code> ที่ build แล้ว เทียบกับทุกไฟล์ใน <code>drafts/</code> รวมหน้า import, SSE และ WebSocket ที่ช่วง 3 จะเพิ่ม ทุกสถานะ สองธีม สองภาษา</td><td>ไม่มีสถานะที่ขาด ตัวหนังสือไม่ล้น และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T10" data-status="todo"><td>T10</td><td>โค้ดทั้งแอปผ่านผู้ตรวจอิสระ และ test ใหม่จับข้อผิดพลาดได้จริง</td><td>review</td><td><code>hamcache:review</code> รวมด้านความปลอดภัย, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ล้ม</td><td>ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้มอย่างน้อยหนึ่งตัว</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>รูปใน docs และ README เป็นหน้าจอจริงของแอป ไม่ใช่แบบร่าง</td><td>look</td><td><code>test -z "$(grep -rilE 'design draft|แบบร่าง' README.md README.th.md docs/index.md docs/guide)"</code> และ <code>! grep -rlE '^planned:' docs/guide</code> แล้วเปิดทุกภาพใน <code>docs/public/screens</code> กับ <code>docs/public/social-preview.png</code> เทียบกับแอปที่ build แล้ว สองธีม</td><td>คำสั่งออกด้วย 0 และทุกภาพถ่ายจากแอปรุ่นที่จะออก ไม่มีค่าลับจริงในภาพ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>

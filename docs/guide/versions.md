@@ -1,0 +1,56 @@
+---
+title: Versions
+description: How Pirap versions work. Each build phase ends in a 0.x version, 1.0.0 follows when the file format is stable, and workspace files carry a format number of their own.
+planned: true
+faq:
+  - q: Which version of Pirap is current?
+    a: None is released yet. The menu at the top of this site shows the newest released version, or "Unreleased" until there is one.
+  - q: Will a new version of Pirap open my old workspace?
+    a: Yes. A newer version is designed to read every older file format.
+  - q: What if a teammate has an older version than mine?
+    a: The older version refuses to open files in a newer format and says which version it needs. It does not change them.
+---
+
+# Versions
+
+Pirap follows [Semantic Versioning](https://semver.org/). Each build phase ends in a `0.x` version, and `1.0.0` follows when the file format is stable and every test in the plan passes. No version is released yet. Each one will be a [DMG to download](./install).
+
+## From 0.1 to 1.0
+
+| Version | Phase | Brings |
+| --- | --- | --- |
+| None | 0 | A trial window, not released |
+| `0.1.0` | 1 | Workspaces, git branches, environments, secrets and the core of History |
+| `0.2.0` | 2 | Requests and scripts |
+| `0.3.0` | 3 | Import, export, SSE, WebSocket and webhooks |
+| `0.4.0` | 4 | Flows and NFTs |
+| `0.5.0` | 5 | Load tests and k6 script import |
+| `0.6.0` | 6 | MCP |
+| `1.0.0` | After 6 | All of the above, with a stable file format |
+
+Fixes between phases raise the last number, such as `0.2.1`.
+
+## What a number promises
+
+| Change | Before 1.0 | From 1.0 |
+| --- | --- | --- |
+| Fix | `0.2.0` to `0.2.1` | `1.0.0` to `1.0.1` |
+| New feature | With the next phase, `0.2.0` to `0.3.0` | `1.0.0` to `1.1.0` |
+| Something you rely on breaks | With the next phase, `0.2.0` to `0.3.0` | `1.0.0` to `2.0.0` |
+
+"Something you rely on" means the workspace files, the `pm` commands, the MCP tools and the `pirap` command.
+
+## File format
+
+Workspace files carry their own format number, separate from the app's version. It goes up only when the format changes.
+
+- A newer app reads older formats. It writes the new format only when you save.
+- An older app does not open a newer format. It names the version you need and leaves the file as it is.
+
+## Changelog
+
+[CHANGELOG.md](https://github.com/HamCache/Pirap/blob/main/CHANGELOG.md) lists the changes in each version.
+
+## Common questions
+
+<Faq />

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Pirap">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#63c6ff"/><stop offset=".48" stop-color="#2180f2"/><stop offset="1" stop-color="#0a3aa8"/></linearGradient>
+<radialGradient id="glow" cx=".16" cy=".08" r=".75"><stop offset="0" stop-color="#e2f6ff" stop-opacity=".7"/><stop offset="1" stop-color="#e2f6ff" stop-opacity="0"/></radialGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".35" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/></linearGradient>
+<linearGradient id="light" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#0a3aa8" stop-opacity=".2"/></linearGradient>
+<linearGradient id="beak" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a4fc0"/><stop offset="1" stop-color="#072a80"/></linearGradient>
+<clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+<clipPath id="body"><path d="M398 398C398 304 466 236 552 236C634 236 694 292 702 372C710 478 752 556 796 648C838 738 854 836 856 950H168C172 820 214 730 288 640C354 560 398 500 398 398Z"/></clipPath>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#04246e" flood-opacity=".4"/></filter>
+</defs>
+<g clip-path="url(#sq)">
+<rect x="100" y="100" width="824" height="824" fill="url(#bg)"/><rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+<g filter="url(#sh)">
+<path d="M680 346C736 346 780 370 798 404C804 417 796 426 782 426C748 427 718 434 692 446Z" fill="url(#beak)"/>
+<g clip-path="url(#body)">
+<rect x="100" y="200" width="824" height="760" fill="#3a90f6"/>
+<circle cx="554" cy="378" r="498" fill="#5fabfc"/><circle cx="554" cy="378" r="404" fill="#8cc7ff"/><circle cx="554" cy="378" r="314" fill="#b9dfff"/><circle cx="554" cy="378" r="230" fill="#def1ff"/>
+<rect x="100" y="200" width="824" height="760" fill="url(#light)"/><circle cx="554" cy="378" r="156" fill="#fff"/>
+</g>
+<ellipse cx="702" cy="350" rx="31" ry="18" transform="rotate(14 702 350)" fill="#fff"/>
+</g>
+<circle cx="606" cy="356" r="29" fill="#0a2c80"/><circle cx="616" cy="346" r="9" fill="#fff"/>
+</g>
+<rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="url(#rim)" stroke-width="6"/>
+</svg>
