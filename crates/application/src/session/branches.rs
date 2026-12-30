@@ -184,7 +184,9 @@ impl WorkspaceSession {
             .iter()
             .filter(|(path, open)| {
                 let ready = state.ready(path).map(Arc::as_ref);
-                state.is_in_conflict(path) && open.sheet(ready).was_saved_already()
+                open.without_a_place.is_empty()
+                    && state.is_in_conflict(path)
+                    && open.sheet(ready).was_saved_already()
             })
             .map(|(path, _)| path.clone())
             .collect();

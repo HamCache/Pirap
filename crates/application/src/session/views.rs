@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use pirap_domain::{
-    BranchInfo, BranchKey, DocKind, DocPath, Head, ImportKind, TabMenu, TabSet, Timestamp,
+    BranchInfo, BranchKey, DocKind, DocPath, Head, ImportKind, SecretValue, TabMenu, TabSet,
+    Timestamp,
 };
 
 use super::saving::other_changes;
@@ -105,6 +106,15 @@ impl WorkspaceSession {
                 .unwrap_or_default(),
             sources: state.sources.get(path).cloned().unwrap_or_default(),
         })
+    }
+
+    pub fn texts_without_a_place(&self, path: &DocPath) -> Vec<SecretValue> {
+        let state = self.state();
+        let texts = state.drafts.get(path).map(|open| &open.without_a_place);
+        texts
+            .into_iter()
+            .flat_map(|texts| texts.values().cloned())
+            .collect()
     }
 
     pub fn branch_panel(&self) -> Result<BranchPanel, SessionError> {

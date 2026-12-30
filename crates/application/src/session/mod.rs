@@ -29,7 +29,7 @@ pub use views::{
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
-use crate::draft_secrets::{put_secrets_back, take_secrets_out};
+use crate::draft_secrets::{Restored, put_secrets_back, take_secrets_out};
 use crate::lock;
 use crate::ports::{
     AppStoreError, DocumentStore, DraftSummary, ExternalFileError, GitError, GitReader,
@@ -81,6 +81,7 @@ pub enum Notice {
     DocumentsChanged(Vec<DocPath>),
     DraftChanged(DocPath),
     DraftConflicts(DocPath),
+    DraftHasTextWithoutAPlace(DocPath),
     BranchSwitched {
         from: BranchKey,
         to: BranchKey,
@@ -174,6 +175,7 @@ fn secret_texts(document: &Document, finder: &SecretFinder) -> Vec<SecretValue> 
 struct OpenDraft {
     draft: Draft,
     edited: SecretMap,
+    without_a_place: SecretMap,
     revision: u64,
     written: u64,
 }
@@ -292,7 +294,9 @@ impl State {
             .iter()
             .flat_map(|open| secret_texts(&open.draft.document, &self.finder))
             .collect();
-        let in_drafts = drafts.iter().flat_map(|open| open.edited.values());
+        let in_drafts = drafts
+            .iter()
+            .flat_map(|open| open.edited.values().chain(open.without_a_place.values()));
         in_files.chain(in_drafts).chain(&typed).cloned().collect()
     }
 
@@ -474,7 +478,8 @@ impl WorkspaceSession {
             None => state.new_draft(path, now)?,
         };
         change(&mut open, ready.as_deref())?;
-        let is_the_file = open.sheet(ready.as_deref()).is_the_same_as_the_file()
+        let is_the_file = open.without_a_place.is_empty()
+            && open.sheet(ready.as_deref()).is_the_same_as_the_file()
             && !open
                 .draft
                 .conflicts_with(ready.as_ref().map(|ready| &ready.loaded.hash))
@@ -573,12 +578,13 @@ impl WorkspaceSession {
     }
 
     fn write_draft(&self, open: &OpenDraft, privacy: &Privacy) -> Result<(), StoreError> {
-        let (document, secrets) = take_secrets_out(
+        let (document, mut secrets) = take_secrets_out(
             &open.draft.document,
             &open.edited,
             &privacy.finder,
             &privacy.known,
         );
+        secrets.extend(open.without_a_place.clone());
         let draft = Draft {
             document,
             ..open.draft.clone()
@@ -625,11 +631,18 @@ impl WorkspaceSession {
             Vec::new()
         });
         let mut drafts = BTreeMap::new();
+        let mut not_placed = Vec::new();
         for DraftSummary { path, .. } in summaries.iter().filter(|draft| draft.branch == *branch) {
             match self.documents.load_draft(branch, path) {
                 Ok(Some(loaded)) => {
-                    let (document, edited) =
-                        put_secrets_back(&loaded.draft.document, loaded.secrets);
+                    let Restored {
+                        document,
+                        edited,
+                        without_a_place,
+                    } = put_secrets_back(&loaded.draft.document, loaded.secrets);
+                    if !without_a_place.is_empty() {
+                        not_placed.push(path.clone());
+                    }
                     let draft = Draft {
                         document,
                         ..loaded.draft
@@ -637,6 +650,7 @@ impl WorkspaceSession {
                     let open = OpenDraft {
                         draft,
                         edited,
+                        without_a_place,
                         revision: 0,
                         written: 0,
                     };
@@ -646,6 +660,11 @@ impl WorkspaceSession {
                 Err(error) => trouble(error),
             }
         }
+        notices.extend(
+            not_placed
+                .into_iter()
+                .map(Notice::DraftHasTextWithoutAPlace),
+        );
         LoadedBranch {
             is_complete,
             documents,
@@ -714,6 +733,7 @@ impl State {
                 document,
             },
             edited: SecretMap::new(),
+            without_a_place: SecretMap::new(),
             revision: 0,
             written: 0,
         })

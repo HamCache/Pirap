@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pirap_domain::{RedactedText, Redactor};
+use pirap_domain::{RedactedText, Redactor, VarName};
 
 use crate::secret_finder::SecretFinder;
 use crate::variables::SeenValue;
@@ -14,6 +14,12 @@ pub struct Privacy {
 impl Privacy {
     pub fn hide(&self, name: Option<&str>, text: &str) -> RedactedText {
         self.known.redact_with(text, self.finder.parts(name, text))
+    }
+
+    pub fn hide_name(&self, name: &VarName) -> VarName {
+        VarName::parse(self.hide(None, name.as_str()).as_str())
+            .or_else(|_| VarName::parse(RedactedText::hidden().as_str()))
+            .expect("three stars are a variable name")
     }
 
     pub fn hide_value(&self, name: &str, value: SeenValue<'_>) -> RedactedText {

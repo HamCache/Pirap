@@ -1,4 +1,4 @@
-use pirap_application::ports::StoreError;
+use pirap_application::ports::{DocumentStore, StoreError};
 use pirap_application::save_guard::{Answer, Answers};
 use pirap_application::session::{Conflict, Notice, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::{EditError, VariableEdit};
@@ -8,7 +8,7 @@ use pirap_domain::{
     Variable,
 };
 
-use crate::lab::{Lab, dev, environment, name, pairs, set, shown, slot, staging};
+use crate::lab::{Lab, branch, dev, environment, name, pairs, set, shown, slot, staging};
 
 #[test]
 fn an_edit_is_a_draft_until_it_is_undone() {
@@ -339,6 +339,83 @@ fn document_of(session: &WorkspaceSession, path: &DocPath) -> Document {
 }
 
 #[test]
+fn a_text_with_a_secret_comes_back_to_every_place_it_was_typed() {
+    let title = |title: &str| {
+        Document::Environment(Environment {
+            name: title.to_owned(),
+            ..Environment::default()
+        })
+    };
+    let lab = Lab::new([
+        (collection(), Document::Collection(Group::default())),
+        (dev(), title("dev")),
+    ]);
+    let session = lab.open();
+    let odd_title = title(&format!("staging {TOKEN}"));
+    let typed = [
+        (collection(), secret_everywhere()),
+        (dev(), odd_title.clone()),
+    ];
+    for (path, wanted) in &typed {
+        session
+            .edit_document(path, |document| *document = wanted.clone())
+            .unwrap();
+    }
+    session.flush().unwrap();
+    for path in [collection(), dev()] {
+        let (text, _) = lab.draft_on_disk("main", &path).unwrap();
+        assert!(!text.contains(TOKEN), "{text}");
+    }
+    lab.switch_git_to("feature");
+    lab.switch_git_to("main");
+    for (path, wanted) in &typed {
+        assert_eq!(document_of(&session, path), *wanted, "after a switch");
+    }
+    drop(session);
+    let session = lab.open();
+    for (path, wanted) in &typed {
+        assert_eq!(document_of(&session, path), *wanted, "after a restart");
+    }
+}
+
+#[test]
+fn a_number_that_is_a_secret_stays_out_of_the_draft_file() {
+    let auth = |password: serde_json::Value| {
+        let fields = [
+            ("user".to_owned(), "bob".into()),
+            ("password".to_owned(), password),
+        ];
+        Document::Collection(Group {
+            auth: Some(AuthData(fields.into())),
+            ..Group::default()
+        })
+    };
+    let lab = Lab::new([(collection(), auth("".into()))]);
+    let session = lab.open();
+    session
+        .edit_document(&collection(), |document| {
+            *document = auth(83_710_462.into())
+        })
+        .unwrap();
+    session.flush().unwrap();
+    let (text, _) = lab.draft_on_disk("main", &collection()).unwrap();
+    assert!(!text.contains("83710462"), "{text}");
+    drop(session);
+    let session = lab.open();
+    assert_eq!(
+        document_of(&session, &collection()),
+        auth(83_710_462.into())
+    );
+    let outcome = session
+        .save(&collection(), &Answers::default(), &Actor::User)
+        .unwrap();
+    assert!(
+        matches!(outcome, SaveOutcome::NeedsAnswer(_)),
+        "{outcome:?}"
+    );
+}
+
+#[test]
 fn typing_again_after_an_undo_during_a_write_is_kept() {
     let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
     let session = lab.open();
@@ -353,4 +430,103 @@ fn typing_again_after_an_undo_during_a_write_is_kept() {
     lab.switch_git_to("feature");
     lab.switch_git_to("main");
     assert_eq!(shown(&session, &dev()), pairs(&[("a", "3")]));
+}
+
+#[test]
+fn a_secret_in_a_variable_name_is_only_in_the_secret_file_of_the_draft() {
+    let lab = Lab::new([(dev(), environment(&[("hidden_name_1", "taken")]))]);
+    let session = lab.open();
+    let labelled = format!("{TOKEN}_two");
+    for (variable, value) in [(TOKEN, "http://a"), (&labelled, "labelled-1")] {
+        let edit = VariableEdit::Add {
+            name: name(variable),
+            value: SecretValue::new(value),
+        };
+        session.edit_variable(&dev(), edit).unwrap();
+    }
+    let label = VariableEdit::LabelSecret(name(&labelled));
+    session.edit_variable(&dev(), label).unwrap();
+    session.flush().unwrap();
+    let (text, _) = lab.draft_on_disk("main", &dev()).unwrap();
+    assert!(!text.contains(TOKEN), "{text}");
+    drop(session);
+    let session = lab.open();
+    let all = [
+        ("hidden_name_1", "taken"),
+        (TOKEN, "http://a"),
+        (&labelled, "***"),
+    ];
+    assert_eq!(shown(&session, &dev()), pairs(&all));
+
+    let SaveOutcome::NeedsAnswer(findings) = session
+        .save(&dev(), &Answers::default(), &Actor::User)
+        .unwrap()
+    else {
+        panic!("the guard asks about the names");
+    };
+    let answers = Answers::the_same_for(&findings, Answer::SaveAsItIs);
+    let saved = session.save(&dev(), &answers, &Actor::User).unwrap();
+    assert!(matches!(saved, SaveOutcome::Saved { .. }));
+    session.reveal_secret(&dev(), &name(&labelled)).unwrap();
+    session.copy_secret(&dev(), &name(&labelled)).unwrap();
+    let history = lab.history_text();
+    assert!(history.contains("http://a") && !history.contains(TOKEN));
+}
+
+#[test]
+fn a_text_that_lost_its_place_waits_until_the_draft_is_discarded() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    let describe = VariableEdit::SetDescription {
+        name: name("a"),
+        description: TOKEN.to_owned(),
+    };
+    session.edit_variable(&dev(), describe).unwrap();
+    session.flush().unwrap();
+    drop(session);
+    let documents = &lab.workspace.documents;
+    let mut draft = documents
+        .load_draft(&branch("main"), &dev())
+        .unwrap()
+        .unwrap();
+    draft.draft.document.variables_mut().unwrap()[0].description = "by hand".to_owned();
+    documents.save_draft(&draft.draft, &draft.secrets).unwrap();
+    lab.take_notices();
+
+    let texts = |session: &WorkspaceSession| {
+        let texts = session.texts_without_a_place(&dev());
+        texts
+            .iter()
+            .map(|text| text.expose().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let is_told = || {
+        let told = Notice::DraftHasTextWithoutAPlace(dev());
+        lab.take_notices().contains(&told)
+    };
+    let session = lab.open();
+    assert!(is_told());
+    assert_eq!(texts(&session), [TOKEN]);
+    let rows = session.document(&dev()).unwrap().rows;
+    assert_eq!(rows[0].description, "by hand");
+
+    session.edit_variable(&dev(), set("a", "2")).unwrap();
+    let saved = session
+        .save(&dev(), &Answers::default(), &Actor::User)
+        .unwrap();
+    assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+    session.edit_variable(&dev(), set("a", "3")).unwrap();
+    session.edit_variable(&dev(), set("a", "2")).unwrap();
+    session.flush().unwrap();
+    drop(session);
+    let session = lab.open();
+    assert!(is_told());
+    assert_eq!(texts(&session), [TOKEN]);
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "2")]));
+    let (text, _) = lab.draft_on_disk("main", &dev()).unwrap();
+    assert!(!text.contains(TOKEN));
+
+    session.discard_draft(&dev(), &Actor::User).unwrap();
+    assert_eq!(texts(&session), [""; 0]);
+    assert!(lab.draft_on_disk("main", &dev()).is_none());
 }

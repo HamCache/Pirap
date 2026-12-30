@@ -103,3 +103,27 @@ fn a_draft_that_cannot_be_read_is_kept_beside_the_new_one() {
         assert_eq!(drafts.values().sum::<usize>(), usize::from(!is_saved));
     }
 }
+
+#[test]
+fn a_description_with_a_secret_survives_a_branch_switch() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("description");
+    let root = folder.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    write(root, "pirap/environments/dev.yaml", DEV);
+    let app = start(app_folder.path());
+    drop(open(&app, root));
+    commit_all(root, "main");
+    git(root, &["branch", "feature"]);
+    drop(with_a_draft(root, app_folder.path()));
+    let session = open(&app, root);
+    for branch in ["feature", "main"] {
+        git(root, &["switch", "-q", branch]);
+        session.refresh();
+    }
+    let rows = session.document(&environment("dev")).expect("open").rows;
+    assert_eq!(
+        rows[0].description,
+        "ask Bob, key sk_test_abcdefghij0123456789"
+    );
+}

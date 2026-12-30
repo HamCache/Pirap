@@ -333,9 +333,18 @@ impl WorkspaceSession {
         state.keep_sources_read_in_draft(path);
         let hash = state.ready(path).map(|ready| ready.loaded.hash);
         match state.drafts.get(path).map(|open| open.revision) {
-            Some(revision) if revision == saved.revision => {
-                state.drop_draft(path);
-            }
+            Some(revision) if revision == saved.revision => match state.ready(path).cloned() {
+                Some(ready) if !saved.without_a_place.is_empty() => {
+                    state.change_draft(path, |open| {
+                        open.draft.base = hash;
+                        open.draft.document = ready.loaded.document.clone();
+                        open.edited.clear();
+                    });
+                }
+                Some(_) | None => {
+                    state.drop_draft(path);
+                }
+            },
             Some(_) => state.change_draft(path, |open| {
                 open.draft.base = hash;
                 label_what_was_labelled(&mut open.draft.document, &passed.secrets);
@@ -504,7 +513,7 @@ fn events_of_a_save(
             let hide = |value| privacy.hide_value(difference.name.as_str(), value);
             Event::VariableChanged {
                 document: document.clone(),
-                name: difference.name.clone(),
+                name: privacy.hide_name(difference.name),
                 from: difference.from.map(hide),
                 to: difference.to.map(hide),
             }
@@ -571,7 +580,8 @@ pub(super) fn other_changes(
 fn variable_settings(document: &Document) -> Vec<TextField> {
     let setting = |variable: &Variable, setting: &str, text: String| TextField {
         pointer: format!("{}.{setting}", variable.name),
-        draft_key: String::new(),
+        earlier_of_this_name: 0,
+        is_a_number: false,
         place: crate::document_fields::FieldPlace::Variable(variable.name.to_string()),
         kind: crate::document_fields::FieldKind::Prose,
         hint: None,

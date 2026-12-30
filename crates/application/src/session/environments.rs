@@ -10,6 +10,7 @@ use pirap_domain::{
 use super::saving::{Job, Stopped};
 use super::{Notice, ReadyDocument, SaveOutcome, SessionError, WorkspaceSession};
 use crate::ports::{LocalChanges, PrivateFiles};
+use crate::privacy::Privacy;
 use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
 use crate::variables::differences_in_effect;
@@ -326,8 +327,9 @@ impl WorkspaceSession {
                 .secret(name)
                 .cloned()
                 .ok_or_else(|| SessionError::NoValue(name.clone()))?;
-            let event = event(path.clone(), SecretSlot::variable(name));
-            self.record_now(&Actor::User, |_| event, notices);
+            let slot = |privacy: &Privacy| SecretSlot::variable(&privacy.hide_name(name));
+            let event = |privacy: &Privacy| event(path.clone(), slot(privacy));
+            self.record_now(&Actor::User, event, notices);
             Ok(value)
         })
     }
@@ -352,7 +354,7 @@ impl WorkspaceSession {
                 let privacy = self.state().privacy();
                 Event::VariableChanged {
                     document: path.clone(),
-                    name: name.clone(),
+                    name: privacy.hide_name(name),
                     from: Some(privacy.hide(Some(name.as_str()), before)),
                     to: None,
                 }

@@ -21,11 +21,18 @@ pub enum FieldPlace {
 #[derive(Clone, PartialEq, Eq)]
 pub struct TextField {
     pub pointer: String,
-    pub draft_key: String,
+    pub earlier_of_this_name: usize,
+    pub is_a_number: bool,
     pub place: FieldPlace,
     pub kind: FieldKind,
     pub hint: Option<String>,
     pub text: String,
+}
+
+struct Leaf {
+    steps: Vec<Step>,
+    text: String,
+    is_a_number: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +47,7 @@ pub fn text_fields(document: &Document) -> Vec<TextField> {
     collect_text(&body, &mut Vec::new(), &mut leaves);
     leaves
         .into_iter()
-        .map(|(steps, text)| describe(&body, &steps, text))
+        .map(|leaf| describe(&body, leaf))
         .collect()
 }
 
@@ -75,7 +82,15 @@ fn whole_value(document: &Document) -> Value {
     serde_json::to_value(document).expect("a document has text keys and plain values")
 }
 
-fn body_of(document: &Document) -> Value {
+pub fn with_body(document: &Document, change: impl FnOnce(&mut Value) -> bool) -> Option<Document> {
+    let mut whole = whole_value(document);
+    let is_changed = change(body_mut(&mut whole)?);
+    is_changed
+        .then(|| serde_json::from_value(whole).ok())
+        .flatten()
+}
+
+pub fn body_of(document: &Document) -> Value {
     body_mut(&mut whole_value(document))
         .map(Value::take)
         .unwrap_or_default()
@@ -87,9 +102,18 @@ fn body_mut(whole: &mut Value) -> Option<&mut Value> {
         .and_then(|kinds| kinds.values_mut().next())
 }
 
-fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<(Vec<Step>, String)>) {
+fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<Leaf>) {
+    let is_in_auth = matches!(steps.first(), Some(Step::Key(key)) if key == "auth");
+    let mut add = |text: String, is_a_number| {
+        leaves.push(Leaf {
+            steps: steps.clone(),
+            text,
+            is_a_number,
+        });
+    };
     match value {
-        Value::String(text) => leaves.push((steps.clone(), text.clone())),
+        Value::String(text) => add(text.clone(), false),
+        Value::Number(number) if is_in_auth => add(number.to_string(), true),
         Value::Array(items) => {
             for (index, item) in items.iter().enumerate() {
                 steps.push(Step::Index(index));
@@ -108,7 +132,13 @@ fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<(Vec<Step
     }
 }
 
-fn describe(body: &Value, steps: &[Step], text: String) -> TextField {
+fn describe(body: &Value, leaf: Leaf) -> TextField {
+    let Leaf {
+        steps,
+        text,
+        is_a_number,
+    } = leaf;
+    let steps = steps.as_slice();
     let pointer = pointer_of(steps);
     let names: Vec<&str> = steps
         .iter()
@@ -159,18 +189,16 @@ fn describe(body: &Value, steps: &[Step], text: String) -> TextField {
         }
         _ => (FieldPlace::Other { field }, FieldKind::Prose, Some(hint)),
     };
-    let draft_key = match (&place, kind) {
+    let earlier_of_this_name = match (&place, kind) {
         (FieldPlace::Variable(name), FieldKind::VariableValue) => {
-            format!(
-                "variables/{}/{name}",
-                earlier_variables_named(body, steps, name)
-            )
+            earlier_variables_named(body, steps, name)
         }
-        _ => pointer.trim_start_matches('/').to_owned(),
+        _ => 0,
     };
     TextField {
         pointer,
-        draft_key,
+        earlier_of_this_name,
+        is_a_number,
         place,
         kind,
         hint,

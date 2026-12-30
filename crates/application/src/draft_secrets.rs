@@ -1,11 +1,25 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use pirap_domain::{ContentHash, Document, Redactor, SecretMap, SecretSlot, SecretValue};
+use pirap_domain::{Document, Redactor, SecretMap, SecretSlot, SecretValue, VarName};
+use serde_json::{Map, Value};
 
-use crate::document_fields::{TextField, with_changed_text};
+use crate::document_fields::{FieldKind, TextField, body_of, with_body, with_changed_text};
 use crate::secret_finder::SecretFinder;
 
-const TYPED: &str = "typed";
+const TYPED: &str = "typed/";
+const WITHOUT_A_PLACE: &str = "without_a_place/";
+const FIELD: &str = "field/";
+const NUMBER: &str = "number/";
+const VALUE: &str = "value/";
+const NAME: &str = "name/";
+const NO_KEY: &str = "%";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Restored {
+    pub document: Document,
+    pub edited: SecretMap,
+    pub without_a_place: SecretMap,
+}
 
 pub fn take_secrets_out(
     document: &Document,
@@ -13,38 +27,306 @@ pub fn take_secrets_out(
     finder: &SecretFinder,
     known: &Redactor,
 ) -> (Document, SecretMap) {
+    let is_secret = |hint: Option<&str>, text: &str| {
+        finder.looks_secret(hint, text) || known.finds_a_secret_in(text)
+    };
     let mut secrets = edited.clone();
-    let clean = with_changed_text(document, |field| {
-        let is_secret = finder.looks_secret(field.hint.as_deref(), &field.text)
-            || known.finds_a_secret_in(&field.text);
-        is_secret.then(|| {
+    let mut clean = with_changed_text(document, |field| {
+        is_secret(field.hint.as_deref(), &field.text).then(|| {
             secrets.insert(slot_of(field), SecretValue::new(field.text.clone()));
             String::new()
         })
     });
+    let mut used: BTreeSet<VarName> = names_in(&clean);
+    for variable in clean.variables_mut().into_iter().flatten() {
+        if is_secret(None, variable.name.as_str()) {
+            let stand_in = free_stand_in(&used);
+            let slot = typed_slot(NAME, stand_in.as_str());
+            secrets.insert(slot, SecretValue::new(variable.name.as_str()));
+            used.insert(stand_in.clone());
+            variable.name = stand_in;
+        }
+    }
     (clean, secrets)
 }
 
-pub fn put_secrets_back(document: &Document, secrets: SecretMap) -> (Document, SecretMap) {
-    let is_typed = |slot: &SecretSlot| {
-        let area = slot.as_str().split_once('/').map(|(area, _)| area);
-        area == Some(TYPED)
+fn names_in(document: &Document) -> BTreeSet<VarName> {
+    let variables = document.variables().iter();
+    variables.map(|variable| variable.name.clone()).collect()
+}
+
+fn free_stand_in(used: &BTreeSet<VarName>) -> VarName {
+    (1_u32..)
+        .filter_map(|number| VarName::parse(&format!("hidden_name_{number}")).ok())
+        .find(|name| !used.contains(name))
+        .expect("numbers never run out before names do")
+}
+
+pub fn put_secrets_back(document: &Document, secrets: SecretMap) -> Restored {
+    let mut restored = Restored {
+        document: document.clone(),
+        edited: SecretMap::new(),
+        without_a_place: SecretMap::new(),
     };
-    let (mut typed, edited): (BTreeMap<_, _>, BTreeMap<_, _>) =
-        secrets.into_iter().partition(|(slot, _)| is_typed(slot));
-    let whole = with_changed_text(document, |field| {
-        typed
-            .remove(&slot_of(field))
-            .map(|text| text.expose().to_owned())
+    let mut names = Vec::new();
+    let mut texts = Vec::new();
+    for (slot, text) in secrets {
+        if slot.as_str().starts_with(WITHOUT_A_PLACE) {
+            restored.without_a_place.insert(slot, text);
+        } else if let Some(key) = slot.as_str().strip_prefix(TYPED) {
+            let is_a_name = key.starts_with(NAME);
+            let typed = Typed {
+                key: key.to_owned(),
+                text,
+            };
+            if is_a_name {
+                names.push(typed);
+            } else {
+                texts.push(typed);
+            }
+        } else {
+            restored.edited.insert(slot, text);
+        }
+    }
+    names.retain(|typed| !typed.name_is_put_in(&mut restored.document));
+    let all_at_once = with_body(&restored.document, |body| {
+        texts.iter().all(|typed| typed.is_put_in(body))
     });
-    (whole, edited)
+    match all_at_once {
+        Some(whole) if all_are_in(&texts, &whole) => {
+            restored.document = whole;
+            texts.clear();
+        }
+        Some(_) | None => texts.retain(|typed| {
+            let whole = with_body(&restored.document, |body| typed.is_put_in(body));
+            match whole.filter(|whole| all_are_in(std::slice::from_ref(typed), whole)) {
+                Some(whole) => {
+                    restored.document = whole;
+                    false
+                }
+                None => true,
+            }
+        }),
+    }
+    for typed in names.into_iter().chain(texts) {
+        restored.keep(typed);
+    }
+    restored
+}
+
+impl Restored {
+    fn keep(&mut self, typed: Typed) {
+        let slot = (1_u32..)
+            .filter_map(|number| {
+                SecretSlot::parse(&format!("{WITHOUT_A_PLACE}{number}/{}", typed.key)).ok()
+            })
+            .find(|slot| !self.without_a_place.contains_key(slot))
+            .expect("numbers never run out before memory does");
+        self.without_a_place.insert(slot, typed.text);
+    }
+}
+
+struct Typed {
+    key: String,
+    text: SecretValue,
+}
+
+impl Typed {
+    fn name_is_put_in(&self, document: &mut Document) -> bool {
+        let stand_in = self.key.strip_prefix(NAME);
+        let variable = document.variables_mut().and_then(|variables| {
+            variables
+                .iter_mut()
+                .find(|v| Some(v.name.as_str()) == stand_in)
+        });
+        match (variable, VarName::parse(self.text.expose())) {
+            (Some(variable), Ok(name)) => {
+                variable.name = name;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn is_put_in(&self, body: &mut Value) -> bool {
+        let Some((pointer, value)) = self.place(body) else {
+            return false;
+        };
+        let Some(place) = place_at(body, &pointer) else {
+            return false;
+        };
+        let is_free = place.is_null() || place.as_str() == Some("");
+        if is_free {
+            *place = value.clone();
+        }
+        *place == value
+    }
+
+    fn place(&self, body: &Value) -> Option<(String, Value)> {
+        let text = || Value::String(self.text.expose().to_owned());
+        if let Some(key) = self.key.strip_prefix(FIELD) {
+            return Some((pointer_from(key)?, text()));
+        }
+        if let Some(key) = self.key.strip_prefix(NUMBER) {
+            let number = serde_json::from_str(self.text.expose()).ok()?;
+            return Some((pointer_from(key)?, Value::Number(number)));
+        }
+        let (earlier, name) = self.key.strip_prefix(VALUE)?.split_once('/')?;
+        let variables = body.get("variables")?.as_array()?;
+        let (index, _) = variables
+            .iter()
+            .enumerate()
+            .filter(|(_, variable)| variable.get("name").and_then(Value::as_str) == Some(name))
+            .nth(earlier.parse().ok()?)?;
+        Some((format!("/variables/{index}/value"), text()))
+    }
+}
+
+fn all_are_in(texts: &[Typed], document: &Document) -> bool {
+    let body = body_of(document);
+    texts.iter().all(|typed| {
+        typed
+            .place(&body)
+            .is_some_and(|(pointer, value)| body.pointer(&pointer) == Some(&value))
+    })
+}
+
+fn place_at<'a>(body: &'a mut Value, pointer: &str) -> Option<&'a mut Value> {
+    let mut place = body;
+    for step in pointer.split('/').skip(1) {
+        let is_a_number = !step.is_empty() && step.bytes().all(|byte| byte.is_ascii_digit());
+        if place.is_null() && !is_a_number {
+            *place = Value::Object(Map::new());
+        }
+        place = match place {
+            Value::Object(fields) => {
+                let key = step.replace("~1", "/").replace("~0", "~");
+                fields.entry(key).or_insert(Value::Null)
+            }
+            Value::Array(items) => items.get_mut(step.parse::<usize>().ok()?)?,
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => return None,
+        };
+    }
+    Some(place)
 }
 
 fn slot_of(field: &TextField) -> SecretSlot {
-    SecretSlot::parse(&format!("{TYPED}/{}", field.draft_key))
-        .or_else(|_| {
-            let hash = ContentHash::of(field.draft_key.as_bytes());
-            SecretSlot::parse(&format!("{TYPED}/{hash}"))
-        })
-        .expect("a hash is a usable slot name")
+    if let (FieldKind::VariableValue, Some(name)) = (field.kind, &field.hint) {
+        let earlier = field.earlier_of_this_name;
+        return typed_slot(VALUE, &format!("{earlier}/{name}"));
+    }
+    let area = if field.is_a_number { NUMBER } else { FIELD };
+    typed_slot(area, &key_of(&field.pointer))
+}
+
+fn typed_slot(area: &str, key: &str) -> SecretSlot {
+    SecretSlot::parse(&format!("{TYPED}{area}{key}")).expect("a key has no control characters")
+}
+
+fn key_of(pointer: &str) -> String {
+    let key = pointer.strip_prefix('/').unwrap_or(pointer);
+    if key.is_empty() {
+        return NO_KEY.to_owned();
+    }
+    key.chars().fold(String::new(), |mut key, character| {
+        if character.is_control() || character == '%' {
+            key.push_str(&format!("%{:x};", u32::from(character)));
+        } else {
+            key.push(character);
+        }
+        key
+    })
+}
+
+fn pointer_from(key: &str) -> Option<String> {
+    if key == NO_KEY {
+        return Some("/".to_owned());
+    }
+    let mut parts = key.split('%');
+    let mut pointer = format!("/{}", parts.next()?);
+    for part in parts {
+        let (code, rest) = part.split_once(';')?;
+        pointer.push(char::from_u32(u32::from_str_radix(code, 16).ok()?)?);
+        pointer.push_str(rest);
+    }
+    Some(pointer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Document {
+        serde_json::from_str(text).unwrap()
+    }
+
+    fn parked(texts: &[(&str, &str)]) -> SecretMap {
+        texts
+            .iter()
+            .map(|(slot, text)| (SecretSlot::parse(slot).unwrap(), SecretValue::new(*text)))
+            .collect()
+    }
+
+    #[test]
+    fn a_text_whose_place_is_gone_is_kept() {
+        let document = read(
+            r#"{"collection":{"name":"typed by hand","auth":{"pin":true},"variables":[{"name":"a","value":"1"},{"name":"b","secret":true}]}}"#,
+        );
+        let kept = [
+            ("typed/field/name", "other name"),
+            ("typed/field/auth/pin", "a pin"),
+            ("typed/field/auth/more/0/value", "one of a list"),
+            ("typed/field/variables/7/description", "description"),
+            ("typed/field/scripts/new/deep", "new script field"),
+            ("typed/number/auth/port", "not a number"),
+            ("typed/value/0/a", "another value"),
+            ("typed/value/0/b", "value of a secret"),
+            ("typed/value/1/a", "second a"),
+            ("typed/name/hidden_name_1", "name"),
+            ("typed/5f3a", "an older key"),
+        ];
+        let mut secrets = parked(&kept);
+        secrets.extend(parked(&[
+            ("variables/b", "labelled"),
+            ("typed/field/variables/0/description", "placed"),
+            ("without_a_place/1/value/0/a", "kept before"),
+        ]));
+        let restored = put_secrets_back(&document, secrets);
+        assert_eq!(restored.edited, parked(&[("variables/b", "labelled")]));
+        let mut wanted = document;
+        wanted.variables_mut().unwrap()[0].description = "placed".to_owned();
+        let texts: BTreeSet<&str> = restored
+            .without_a_place
+            .values()
+            .map(SecretValue::expose)
+            .collect();
+        let is_in_the_document = |text: &str| {
+            serde_json::to_string(&restored.document)
+                .unwrap()
+                .contains(text)
+        };
+        for (slot, text) in kept {
+            assert!(texts.contains(text) || is_in_the_document(text), "{slot}");
+        }
+        assert!(texts.contains("kept before"));
+        assert_eq!(restored.document.variables(), wanted.variables());
+
+        let again = put_secrets_back(&restored.document, restored.without_a_place.clone());
+        assert_eq!(
+            again,
+            Restored {
+                edited: SecretMap::new(),
+                ..restored
+            }
+        );
+    }
+
+    #[test]
+    fn a_key_leads_back_to_its_place() {
+        for pointer in ["/", "//", "/a/0/b", "/50%/a\n;%a;", "/~0~1/é"] {
+            let slot = typed_slot(FIELD, &key_of(pointer));
+            let key = slot.as_str().strip_prefix("typed/field/").unwrap();
+            assert_eq!(pointer_from(key).as_deref(), Some(pointer));
+        }
+    }
 }
