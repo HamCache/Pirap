@@ -11,12 +11,14 @@ Status: the plan, UI drafts and documentation site exist, but there is no app co
 - `.hamcache/history/pirap-api-client/drafts/`: screen drafts (HTML), the reference for the UI
 - `.hamcache/design/`: color system and app icon
 - `.hamcache/memory/GLOSSARY.md`: terms used in this project
+- `prototype/glass-lab/`: throwaway Phase 0 prototype (glass, editor, Flow canvas, isolated webview)
 - `docs/`: the English documentation site (VitePress, Bun), published at pirap.hamcache.work
 - `README.md` (English, default) and `README.th.md` (Thai): change both together
 - `CHANGELOG.md`: a user-visible change gets a line under `## [Unreleased]`; the site reads its version from here
 
 ## Commands
 
+- Prototype: `cd prototype/glass-lab && cargo test`, then `cargo run --release -p glass-lab -- --backdrop`; its gates are T1 to T5 in `phases/00-glass-lab.html`
 - Docs: `cd docs && bun install && bun run build` (a dead link fails the build), then `bun run preview`
 - Release check: `./scripts/release-check.sh <version>` fails until `Cargo.toml` and `CHANGELOG.md` agree
 - DMG: `./scripts/package-dmg.sh <version>` packs the two release binaries; the Release workflow runs it and attaches the file to a GitHub release
