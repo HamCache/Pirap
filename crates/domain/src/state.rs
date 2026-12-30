@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::doc_path::DocPath;
 use crate::git::BranchKey;
+use crate::hash::ContentHash;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("the workspace folder needs an absolute path")]
@@ -78,6 +79,8 @@ pub struct WorkspaceState {
     pub draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, Vec<DocPath>>>,
     #[serde(default)]
     pub open_folders: Vec<DocPath>,
+    #[serde(default)]
+    pub seen_sources: BTreeMap<DocPath, BTreeMap<String, ContentHash>>,
 }
 
 #[cfg(test)]
@@ -108,9 +111,13 @@ mod tests {
             )]),
             draft_tabs: BTreeMap::from([(
                 "branch:feat/x".parse().unwrap(),
-                BTreeMap::from([(TabMenu::Environment, vec![dev])]),
+                BTreeMap::from([(TabMenu::Environment, vec![dev.clone()])]),
             )]),
             open_folders: Vec::new(),
+            seen_sources: BTreeMap::from([(
+                dev,
+                BTreeMap::from([(".env".to_owned(), ContentHash::of(b"a=1"))]),
+            )]),
         };
         let text = serde_json::to_string(&state).unwrap();
         assert_eq!(

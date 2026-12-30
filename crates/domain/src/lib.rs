@@ -38,7 +38,9 @@ pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunVa
 pub use name::{FileStem, NameError, VarName};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
-pub use settings::{HistoryLimits, LanguageCode, RecentWorkspace, Settings, SidebarWidth, Theme};
+pub use settings::{
+    HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth, Theme,
+};
 pub use state::{TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;
 pub use variable::{ImportKind, Origin, Variable, VariableValue};

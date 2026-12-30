@@ -86,6 +86,14 @@ impl From<SidebarWidth> for u16 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum LimitError {
+    #[error("history is kept from 1 to 3650 days")]
+    Days,
+    #[error("history is kept from 10 to 10000 MB")]
+    Megabytes,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HistoryLimits {
@@ -110,6 +118,16 @@ impl HistoryLimits {
                 .megabytes
                 .clamp(*Self::MEGABYTES.start(), *Self::MEGABYTES.end()),
         }
+    }
+
+    pub fn checked(days: u32, megabytes: u32) -> Result<Self, LimitError> {
+        let within = |value: u32, range: RangeInclusive<NonZeroU32>| {
+            NonZeroU32::new(value).filter(|value| range.contains(value))
+        };
+        Ok(Self {
+            days: within(days, Self::DAYS).ok_or(LimitError::Days)?,
+            megabytes: within(megabytes, Self::MEGABYTES).ok_or(LimitError::Megabytes)?,
+        })
     }
 
     pub fn oldest_kept(self, now: Timestamp) -> Timestamp {
@@ -202,6 +220,24 @@ mod tests {
             }
             .clamped();
             assert_eq!((limits.days.get(), limits.megabytes.get()), kept);
+        }
+    }
+
+    #[test]
+    fn a_limit_outside_its_range_is_refused() {
+        for (days, megabytes) in [(1, 10), (3650, 10_000), (90, 500)] {
+            let limits = HistoryLimits::checked(days, megabytes).unwrap();
+            assert_eq!(
+                (limits.days.get(), limits.megabytes.get()),
+                (days, megabytes)
+            );
+        }
+        for days in [0, 3651] {
+            assert_eq!(HistoryLimits::checked(days, 500), Err(LimitError::Days));
+        }
+        for megabytes in [0, 9, 10_001] {
+            let refused = HistoryLimits::checked(90, megabytes);
+            assert_eq!(refused, Err(LimitError::Megabytes));
         }
     }
 

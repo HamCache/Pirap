@@ -5,7 +5,6 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::doc_path::{DocKind, DocPath};
 use crate::format::FormatVersion;
-use crate::hash::ContentHash;
 use crate::variable::{ImportKind, Variable};
 
 pub type Extra = IndexMap<String, serde_json::Value>;
@@ -66,6 +65,15 @@ impl Document {
             Self::Globals(globals) => &globals.variables,
             Self::Collection(group) | Self::Folder(group) => &group.variables,
             Self::Environment(environment) => &environment.variables,
+        }
+    }
+
+    pub fn variables_mut(&mut self) -> Option<&mut Vec<Variable>> {
+        match self {
+            Self::Workspace(_) => None,
+            Self::Globals(globals) => Some(&mut globals.variables),
+            Self::Collection(group) | Self::Folder(group) => Some(&mut group.variables),
+            Self::Environment(environment) => Some(&mut environment.variables),
         }
     }
 
@@ -238,7 +246,6 @@ pub struct Environment {
 pub struct ImportSource {
     pub kind: ImportKind,
     pub path: String,
-    pub hash: ContentHash,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -265,10 +272,6 @@ mod tests {
 
     #[test]
     fn fields_of_a_newer_app_survive_a_load_and_a_save() {
-        let hash = ContentHash::of(b"x");
-        let source = format!(
-            r#"{{"pirap":1,"name":"dev","variables":[{{"name":"a","value":"1","new":[1,{{"z":1,"a":2}}]}}],"sources":[{{"kind":"dotenv","path":".env","hash":"{hash}","new":true}}],"new":{{"z":1.5,"a":null}}}}"#
-        );
         for (kind, text) in [
             (
                 DocKind::Workspace,
@@ -283,7 +286,10 @@ mod tests {
                 r#"{"pirap":1,"name":"Orders","auth":{"type":"future","n":{"deep":1}},"scripts":{"before_request":"x","new":1},"variables":[{"name":"a","value":""}],"order":["a.yaml","b"],"new":2}"#,
             ),
             (DocKind::Folder, r#"{"pirap":1,"scripts":{"new":1}}"#),
-            (DocKind::Environment, source.as_str()),
+            (
+                DocKind::Environment,
+                r#"{"pirap":1,"name":"dev","variables":[{"name":"a","value":"1","new":[1,{"z":1,"a":2}]}],"sources":[{"kind":"dotenv","path":".env","new":true}],"new":{"z":1.5,"a":null}}"#,
+            ),
         ] {
             assert_eq!(reread(kind, text), text);
         }
