@@ -29,7 +29,7 @@ pub use document::{
 pub use draft::Draft;
 pub use format::FormatVersion;
 pub use git::{BranchInfo, BranchKey, BranchName, CommitId, CommitInfo, Head, RefLabel};
-pub use hash::ContentHash;
+pub use hash::{ContentHash, ContentHasher};
 pub use history::{
     Actor, ClientName, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
     LoggedEntry, LoggedEvent, StoredEntry,

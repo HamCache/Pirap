@@ -18,6 +18,19 @@ impl ContentHash {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ContentHasher(Sha256);
+
+impl ContentHasher {
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    pub fn finish(self) -> ContentHash {
+        ContentHash(self.0.finalize().into())
+    }
+}
+
 impl fmt::Display for ContentHash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
@@ -72,6 +85,10 @@ mod tests {
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
         assert_eq!(hash.to_string().parse(), Ok(hash));
+        let mut parts = ContentHasher::default();
+        parts.add(b"a");
+        parts.add(b"bc");
+        assert_eq!(parts.finish(), hash);
         assert_eq!("ba78".parse::<ContentHash>(), Err(HashError));
         assert_eq!(
             hash.to_string().to_uppercase().parse::<ContentHash>(),

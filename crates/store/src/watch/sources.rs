@@ -10,6 +10,7 @@ use super::documents::Fingerprint;
 use super::forward;
 use super::own_writes::lock;
 use super::worker::Signal;
+use crate::regular_file::Links;
 
 #[derive(Default)]
 pub(super) struct SourceFiles {
@@ -42,7 +43,7 @@ impl SourceFiles {
                 let fingerprint = known
                     .get(file)
                     .copied()
-                    .unwrap_or_else(|| Fingerprint::read(file, None));
+                    .unwrap_or_else(|| Fingerprint::read(file, None, Links::Follow));
                 (file.clone(), fingerprint)
             })
             .collect();
@@ -62,7 +63,7 @@ impl SourceFiles {
     pub(super) fn take_changed(&self) -> Vec<PathBuf> {
         let mut changed = Vec::new();
         for (file, before) in lock(&self.known).iter_mut() {
-            let now = Fingerprint::read(file, before.as_ref());
+            let now = Fingerprint::read(file, before.as_ref(), Links::Follow);
             let is_same = match (&now, &before) {
                 (Some(now), Some(before)) => !now.has_other_content_than(before),
                 (None, None) => true,

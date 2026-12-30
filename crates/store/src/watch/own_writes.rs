@@ -1,8 +1,6 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use pirap_domain::ContentHash;
-
-use super::documents::KnownDocuments;
+use super::documents::{Content, KnownDocuments};
 
 pub(super) type SharedDocuments = Arc<Mutex<KnownDocuments>>;
 
@@ -25,9 +23,9 @@ impl OwnWrites {
         let live: Vec<SharedDocuments> = followers.iter().filter_map(Weak::upgrade).collect();
         let mut known: Vec<_> = live.iter().map(|documents| lock(documents)).collect();
         let written = write()?;
-        let hash = content.map(ContentHash::of);
+        let content = content.map(Content::of);
         for documents in &mut known {
-            documents.expect(file, hash);
+            documents.expect(file, content);
         }
         Ok(written)
     }

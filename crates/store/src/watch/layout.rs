@@ -33,8 +33,13 @@ pub(super) struct Layout {
 impl Layout {
     pub(super) fn read(root: &Path) -> Self {
         let named = root.join(PIRAP);
-        let pirap = named.canonicalize().unwrap_or(named);
-        let has_pirap = pirap.is_dir();
+        let has_pirap = named
+            .symlink_metadata()
+            .is_ok_and(|metadata| metadata.is_dir());
+        let pirap = match named.canonicalize() {
+            Ok(real) if has_pirap => real,
+            Ok(_) | Err(_) => named,
+        };
         let git = GitFolders::find(root);
         let mut watched = Vec::new();
         if has_pirap {

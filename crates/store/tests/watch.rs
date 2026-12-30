@@ -5,6 +5,7 @@ mod git_fixture;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -624,4 +625,44 @@ fn a_repository_that_breaks_is_told_once_and_followed_again_when_it_heals() {
     assert_eq!(watch.until_last_change(), []);
     write(&head, "ref: refs/heads/feat/x\n");
     assert_eq!(heads(&[watch.next()]), [named("feat/x")]);
+}
+
+#[test]
+fn nothing_outside_is_read_or_reported_through_a_link() {
+    let (sandbox, folder) = folder_with(&[("environments/dev.yaml", "x")]);
+    let outside = sandbox.path().join("elsewhere");
+    write(&outside.join("staging.yaml"), "theirs");
+    write(&outside.join("folder/orders/create.yaml"), "theirs");
+    let pirap = folder.join("pirap");
+    let link = |to: &str, from: &str| {
+        std::os::unix::fs::symlink(outside.join(to), pirap.join(from)).unwrap();
+    };
+    link("staging.yaml", "environments/staging.yaml");
+    link("folder", "collections");
+    let pipe = pirap.join("environments/pipe.yaml");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let watch = Watch::start(&folder);
+    assert_eq!(watch.until_last_change(), []);
+    write(&outside.join("staging.yaml"), "changed");
+    write(&outside.join("folder/orders/create.yaml"), "changed");
+    assert_eq!(watch.until_last_change(), []);
+    fs::remove_file(folder.join("pirap/environments/dev.yaml")).unwrap();
+    link("staging.yaml", "environments/dev.yaml");
+    assert_eq!(watch.next(), documents(&["environments/dev.yaml"]));
+}
+
+#[test]
+fn a_pirap_folder_that_is_a_link_is_not_followed() {
+    let sandbox = Sandbox::new();
+    let outside = sandbox.path().join("elsewhere");
+    write(&outside.join("environments/dev.yaml"), "theirs");
+    let folder = sandbox.path().join("shop");
+    fs::create_dir(&folder).unwrap();
+    std::os::unix::fs::symlink(&outside, folder.join("pirap")).unwrap();
+    let watch = Watch::start(&folder);
+    write(&outside.join("environments/dev.yaml"), "changed");
+    fs::remove_file(folder.join("pirap")).unwrap();
+    watch.write("environments/real.yaml", "x");
+    assert_eq!(watch.next(), documents(&["environments/real.yaml"]));
 }
