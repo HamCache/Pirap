@@ -9,6 +9,8 @@ pub const USAGE: &str = "usage: pirap [--workspace PATH] [--version]";
 pub enum Call {
     Version,
     Open(Launch),
+    #[cfg(feature = "dev")]
+    State(pirap_ui::dev::Picture),
     #[cfg(feature = "perf")]
     Perf(crate::perf::Call),
 }
@@ -17,6 +19,9 @@ pub enum Call {
 pub enum CallError {
     #[error("--workspace needs a folder")]
     NoFolder,
+    #[cfg(feature = "dev")]
+    #[error("{0}")]
+    NoState(String),
     #[error("unknown argument {}", .0.display())]
     Unknown(OsString),
 }
@@ -41,6 +46,11 @@ pub fn read(
                     .ok_or(CallError::NoFolder)?;
                 let folder = PathBuf::from(folder);
                 launch.workspace = Some(std::path::absolute(&folder).unwrap_or(folder));
+            }
+            #[cfg(feature = "dev")]
+            Some(crate::dev::OPTION) => {
+                let picture = crate::dev::read(launch.is_background, arguments);
+                return picture.map(Call::State).map_err(CallError::NoState);
             }
             #[cfg(feature = "perf")]
             Some(crate::perf::OPTION | crate::perf::ONE_RUN) => {

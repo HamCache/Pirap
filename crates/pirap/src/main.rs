@@ -1,3 +1,5 @@
+#[cfg(feature = "dev")]
+mod dev;
 mod launch;
 #[cfg(feature = "perf")]
 mod perf;
@@ -56,6 +58,11 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             pirap_ui::window::run(backend(folder), launch);
+            ExitCode::SUCCESS
+        }
+        #[cfg(feature = "dev")]
+        Ok(Call::State(picture)) => {
+            pirap_ui::dev::run(backend(dev::folder()), picture);
             ExitCode::SUCCESS
         }
         #[cfg(feature = "perf")]
