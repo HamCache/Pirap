@@ -632,6 +632,22 @@ fn flat_yaml_keeps_every_value_as_it_is_written() {
 }
 
 #[test]
+fn an_empty_first_document_gives_way_to_the_next() {
+    for text in ["---\n---\nA: 1\n", "---\n# note\n---\n~\n---\nA: 1\n"] {
+        let line = text.lines().count();
+        let file = yaml(text).unwrap();
+        assert_eq!(values(&file), [("A", "1", line)], "{text:?}");
+        assert_eq!(warnings(&file), []);
+    }
+    let file = yaml("---\n---\nA: 1\n---\nB: 2\n").unwrap();
+    assert_eq!(values(&file), [("A", "1", 3)]);
+    assert_eq!(warnings(&file), [(4, "", OtherDocumentSkipped)]);
+    let file = compose("---\n---\nservices: {web: {environment: {A: 1}}}\n").unwrap();
+    assert_eq!(in_group(&file.groups[0]), [("A", "1", 3)]);
+    assert_eq!(values(&yaml("---\n---\n").unwrap()), []);
+}
+
+#[test]
 fn a_broken_yaml_file_says_where() {
     use BrokenReason::{NotNamesAndValues, Syntax, UnclosedQuote, UnexpectedEnd};
     for (text, line, reason) in [

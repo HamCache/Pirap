@@ -98,6 +98,10 @@ impl Node {
         }
     }
 
+    fn is_null(&self) -> bool {
+        matches!(self.body, Body::Null)
+    }
+
     pub(super) fn broken(&self, reason: BrokenReason) -> ImportError {
         self.at.broken(reason)
     }
@@ -182,7 +186,7 @@ pub(super) fn parse(text: &str) -> Result<YamlFile, ImportError> {
     let mut open: Vec<OpenCollection> = Vec::new();
     let mut anchors: HashMap<usize, Rc<Node>> = HashMap::new();
     let mut nodes_from_aliases = 0_usize;
-    let mut root = None;
+    let mut root: Option<Rc<Node>> = None;
     for event in Parser::new_from_str_with_options(text, options) {
         let (event, span) = event.map_err(|error| broken(&error))?;
         let at = Place::of(span.start);
@@ -227,7 +231,7 @@ pub(super) fn parse(text: &str) -> Result<YamlFile, ImportError> {
                 };
                 (collection.anchor, Rc::new(collection.close()))
             }
-            Event::DocumentStart { .. } if root.is_some() => {
+            Event::DocumentStart { .. } if root.as_ref().is_some_and(|root| !root.is_null()) => {
                 return Ok(YamlFile {
                     root,
                     other_document: Some(at),
@@ -246,7 +250,7 @@ pub(super) fn parse(text: &str) -> Result<YamlFile, ImportError> {
             None => root = Some(node),
         }
     }
-    let root = root.filter(|root| !matches!(root.body, Body::Null));
+    let root = root.filter(|root| !root.is_null());
     Ok(YamlFile {
         root,
         other_document: None,
