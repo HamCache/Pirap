@@ -18,7 +18,7 @@ use pirap_domain::{
 
 pub(crate) use privacy::PrivacyCheck;
 pub(crate) use refs::GitState;
-pub(crate) use repository::GitFolders;
+pub(crate) use repository::{GitFolders, kind_of_failure};
 
 use crate::folder::PIRAP;
 use refs::RefSnapshot;
@@ -114,8 +114,10 @@ fn commit_info(
     id: gix::ObjectId,
     graph: &Graph,
 ) -> Result<CommitInfo, GitError> {
-    let commit = repository.find_commit(id).map_err(unreadable)?;
-    let decoded = commit.decode().map_err(unreadable)?;
+    let commit = repository
+        .find_commit(id)
+        .map_err(unreadable(Part::Commits))?;
+    let decoded = commit.decode().map_err(unreadable(Part::Commits))?;
     let author = decoded
         .author()
         .map_or_else(|_| String::new(), |author| lossy(author.name));
@@ -138,8 +140,34 @@ fn lossy(text: &BStr) -> String {
     text.to_str_lossy().trim().to_owned()
 }
 
-fn unreadable(error: impl std::fmt::Display) -> GitError {
-    GitError::Unreadable(error.to_string())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Repository,
+    Head,
+    References,
+    Reftables,
+    Commits,
+    Index,
+    IgnoreFile,
+}
+
+impl From<Part> for GitError {
+    fn from(part: Part) -> Self {
+        let text = match part {
+            Part::Repository => "its folder or config is damaged",
+            Part::Head => "its HEAD is damaged",
+            Part::References => "its branches or tags are damaged",
+            Part::Reftables => "it keeps its branches in the reftable format",
+            Part::Commits => "a commit is missing or damaged",
+            Part::Index => "its index or ignore rules cannot be read",
+            Part::IgnoreFile => "a .gitignore cannot be read",
+        };
+        Self::Unreadable(text.to_owned())
+    }
+}
+
+fn unreadable<E>(part: Part) -> impl FnOnce(E) -> GitError {
+    move |_| part.into()
 }
 
 pub(crate) fn state(root: &Path) -> Result<GitState, GitError> {

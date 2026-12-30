@@ -8,7 +8,7 @@ use gix::traverse::commit::{Either, find};
 use gix::{ObjectId, Repository};
 use pirap_application::ports::GitError;
 
-use super::unreadable;
+use super::{Part, unreadable};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Node(u32);
@@ -17,7 +17,7 @@ impl Node {
     fn at(index: usize) -> Result<Self, GitError> {
         u32::try_from(index)
             .map(Self)
-            .map_err(|_| unreadable("the history has too many commits"))
+            .map_err(|_| Part::Commits.into())
     }
 
     fn index(self) -> usize {
@@ -52,7 +52,7 @@ impl CommitTable {
         let overrides = Overrides {
             shallow: repository
                 .shallow_commits()
-                .map_err(unreadable)?
+                .map_err(unreadable(Part::Commits))?
                 .map(|commits| commits.iter().copied().collect())
                 .unwrap_or_default(),
             replacements: repository.objects.store_ref().replacements().collect(),
@@ -79,7 +79,9 @@ impl CommitTable {
                 starts.push(self.node_of(*tip)?);
             }
         }
-        let cache = repository.commit_graph_if_enabled().map_err(unreadable)?;
+        let cache = repository
+            .commit_graph_if_enabled()
+            .map_err(unreadable(Part::Commits))?;
         let mut buffer = Vec::new();
         let mut unread = starts.clone();
         while let Some(node) = unread.pop() {
@@ -87,8 +89,8 @@ impl CommitTable {
                 continue;
             }
             let id = self.commits[node.index()].id;
-            let found =
-                find(cache.as_ref(), &repository.objects, &id, &mut buffer).map_err(unreadable)?;
+            let found = find(cache.as_ref(), &repository.objects, &id, &mut buffer)
+                .map_err(unreadable(Part::Commits))?;
             let committed = found.commit_time().unwrap_or(0);
             let ids = if self.overrides.shallow.contains(&id) {
                 Vec::new()
@@ -155,10 +157,10 @@ fn parent_ids(
             .map(|position| {
                 position
                     .map(|position| cache.commit_at(position).id().to_owned())
-                    .map_err(unreadable)
+                    .map_err(unreadable(Part::Commits))
             })
             .collect(),
-        (Either::CachedCommit(_), None) => Err(unreadable("the commit-graph is gone")),
+        (Either::CachedCommit(_), None) => Err(Part::Commits.into()),
     }
 }
 

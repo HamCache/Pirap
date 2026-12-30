@@ -4,13 +4,15 @@ mod git_fixture;
 
 use std::fmt::Write as _;
 use std::fs;
+use std::io::ErrorKind;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use git_fixture::{Sandbox, contents, root, write};
-use pirap_application::ports::{CommitPage, GitError, GitReader};
-use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, DocPath, RefLabel};
+use pirap_application::ports::{CommitPage, GitError, GitReader, StoreError, Workspaces};
+use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, DocPath, RefLabel, WorkspaceRoot};
+use pirap_store::FolderWorkspaces;
 use pirap_store::git::RepositoryReader;
 
 const IGNORE_LINES: [&str; 2] = ["pirap/**/*.secret", "pirap/history/"];
@@ -526,4 +528,54 @@ fn a_document_is_looked_up_on_the_other_local_branches_only() {
 
     let alone = Sandbox::new();
     assert_eq!(reader(&alone.path()).is_on_another_branch(&dev), Ok(false));
+}
+
+#[test]
+fn an_error_never_quotes_what_the_repository_says() {
+    let line = "url = https://me:hunter2@example.com/shop.git";
+    for (file, text) in [
+        (
+            "config",
+            format!("[remote \"origin\"]\n\t{line}\n[broken\n"),
+        ),
+        (
+            "config",
+            format!("[core]\n\trepositoryformatversion = {line}\n"),
+        ),
+        ("HEAD", format!("ref: refs/heads/{line}\n")),
+        ("packed-refs", format!("{line}\n")),
+    ] {
+        let (_sandbox, repo) = Sandbox::with_repository();
+        fs::write(repo.join(".git").join(file), text).unwrap();
+        let reader = reader(&repo);
+        for answer in [
+            reader.head().map(|_| ()),
+            reader.branches().map(|_| ()),
+            reader.commits(0, count(1)).map(|_| ()),
+        ] {
+            let told = format!("{answer:?}");
+            assert!(!told.contains("hunter2"), "{file}: {told}");
+        }
+    }
+}
+
+#[test]
+fn a_repository_with_reftables_is_named_as_such() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.path().join("shop");
+    fs::create_dir(&repo).unwrap();
+    let init = ["init", "--quiet", "--ref-format=reftable", "-b", "main"];
+    sandbox.git(&repo, &init);
+    let text = "it keeps its branches in the reftable format";
+    let expected = GitError::Unreadable(text.to_owned());
+    assert_eq!(reader(&repo).head(), Err(expected.clone()));
+    assert_eq!(reader(&repo).commits(0, count(1)), Err(expected));
+    let inspected = FolderWorkspaces::default().inspect(&WorkspaceRoot::new(&repo).unwrap());
+    assert_eq!(
+        inspected,
+        Err(StoreError::Io {
+            path: repo.join(".git"),
+            kind: ErrorKind::Unsupported
+        })
+    );
 }

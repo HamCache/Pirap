@@ -57,6 +57,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 `FolderWorkspaces` opens a workspace and wires the parts below. `AppFolder` holds the settings.
 
 - Every write or delete of a `.yaml`, `.secret` or `.local` file goes through `WorkspaceFolder::replace` or `remove`. They call `OwnWrites::record` with the `Arc<OwnWrites>` that the `WorkspaceWatcher` has, so Pirap's own saves are not reported as outside changes.
+- `GitError::Unreadable` says which part cannot be read, in fixed words from `git::Part`. The errors of `gix` quote the repository, and a config line can hold a password, so never pass them on. A repository with reftables is refused by name; `inspect` answers `ErrorKind::Unsupported` for it.
 - `RepositoryReader::new` gets the exact lines that `RepositoryRules` appends to the repository's `.gitignore`.
 - `WorkspaceFolder::protect` runs before every private write. It keeps `pirap/.gitignore` complete, also after a branch switch or `git clean`.
 - Every write with `FileReaders::OnlyTheOwner`, and every history entry, first asks `PrivacyCheck`: git must not track the file, in any spelling macOS takes for the same name, and the effective ignore rules must cover it. The answer is kept until the index, the config or an ignore file on the way changes. A call that writes the YAML before the private file must call `check_private` first.

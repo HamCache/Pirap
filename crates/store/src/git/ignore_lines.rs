@@ -5,7 +5,7 @@ use std::{fs, io};
 use gix::Repository;
 use pirap_application::ports::GitError;
 
-use super::unreadable;
+use super::{Part, unreadable};
 
 const FILE: &str = ".gitignore";
 
@@ -17,18 +17,20 @@ pub(super) fn any_uncommitted(
     let Some(worktree) = repository.workdir() else {
         return Ok(false);
     };
-    let worktree = worktree.canonicalize().map_err(unreadable)?;
-    let root = root.canonicalize().map_err(unreadable)?;
+    let worktree = worktree
+        .canonicalize()
+        .map_err(unreadable(Part::IgnoreFile))?;
+    let root = root.canonicalize().map_err(unreadable(Part::IgnoreFile))?;
     for folder in root.ancestors().take_while(|at| at.starts_with(&worktree)) {
         let file = folder.join(FILE);
         let on_disk = match fs::read(&file) {
             Ok(bytes) => lines(&bytes, wanted),
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(unreadable(error)),
+            Err(_) => return Err(Part::IgnoreFile.into()),
         };
         let in_repository = file
             .strip_prefix(&worktree)
-            .map_err(unreadable)?
+            .map_err(unreadable(Part::IgnoreFile))?
             .to_path_buf();
         if !on_disk.is_subset(&committed_lines(repository, &in_repository, wanted)?) {
             return Ok(true);
@@ -42,15 +44,20 @@ fn committed_lines(
     file: &PathBuf,
     wanted: &BTreeSet<String>,
 ) -> Result<BTreeSet<String>, GitError> {
-    let head = repository.head().map_err(unreadable)?;
+    let head = repository.head().map_err(unreadable(Part::IgnoreFile))?;
     if head.is_unborn() {
         return Ok(BTreeSet::new());
     }
-    let tree = repository.head_tree().map_err(unreadable)?;
-    let Some(entry) = tree.lookup_entry_by_path(file).map_err(unreadable)? else {
+    let tree = repository
+        .head_tree()
+        .map_err(unreadable(Part::IgnoreFile))?;
+    let Some(entry) = tree
+        .lookup_entry_by_path(file)
+        .map_err(unreadable(Part::IgnoreFile))?
+    else {
         return Ok(BTreeSet::new());
     };
-    let object = entry.object().map_err(unreadable)?;
+    let object = entry.object().map_err(unreadable(Part::IgnoreFile))?;
     Ok(lines(&object.data, wanted))
 }
 

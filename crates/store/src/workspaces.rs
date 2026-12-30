@@ -1,4 +1,3 @@
-use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -13,7 +12,7 @@ use crate::export_folder;
 use crate::folder::WorkspaceFolder;
 use crate::format::Formats;
 use crate::found::found_in;
-use crate::git::RepositoryReader;
+use crate::git::{RepositoryReader, kind_of_failure};
 use crate::history::FileHistory;
 use crate::ignore_rules::RepositoryRules;
 use crate::watch::{OwnWrites, WorkspaceWatcher};
@@ -90,9 +89,9 @@ impl Workspaces for FolderWorkspaces {
         let folder = WorkspaceFolder::at(root, self.options.disk.clone(), Arc::default())?;
         let head = RepositoryReader::new(root, ignore_lines(folder.root()))
             .head()
-            .map_err(|_| StoreError::Io {
+            .map_err(|error| StoreError::Io {
                 path: root.as_path().join(".git"),
-                kind: ErrorKind::InvalidData,
+                kind: kind_of_failure(&error),
             })?;
         let found = found_in(folder.root())?;
         let listing = FileDocuments::new(folder, self.options.formats.clone()).list()?;

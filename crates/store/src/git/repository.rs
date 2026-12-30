@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use gix::discover::upwards;
@@ -5,7 +6,7 @@ use gix::sec::trust::Mapping;
 use gix::{Repository, ThreadSafeRepository};
 use pirap_application::ports::GitError;
 
-use super::unreadable;
+use super::Part;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GitFolders {
@@ -30,9 +31,29 @@ pub(super) fn open(root: &Path) -> Result<Option<Repository>, GitError> {
         reduced: isolated(),
     };
     match ThreadSafeRepository::discover_opts(root, upwards::Options::default(), options) {
-        Ok(repository) => Ok(Some(repository.to_thread_local())),
+        Ok(repository) => {
+            let repository = repository.to_thread_local();
+            if uses_reftables(&repository) {
+                return Err(Part::Reftables.into());
+            }
+            Ok(Some(repository))
+        }
         Err(error) if error.is_not_found() && !has_git_entry_above(root) => Ok(None),
-        Err(error) => Err(unreadable(error)),
+        Err(_) => Err(Part::Repository.into()),
+    }
+}
+
+fn uses_reftables(repository: &Repository) -> bool {
+    let config = repository.config_snapshot();
+    let format = config.string("extensions.refStorage");
+    format.is_some_and(|format| format.eq_ignore_ascii_case(b"reftable"))
+}
+
+pub(crate) fn kind_of_failure(error: &GitError) -> ErrorKind {
+    if *error == Part::Reftables.into() {
+        ErrorKind::Unsupported
+    } else {
+        ErrorKind::InvalidData
     }
 }
 

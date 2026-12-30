@@ -8,14 +8,14 @@ use gix::{ObjectId, Repository};
 use pirap_application::ports::GitError;
 use pirap_domain::{BranchInfo, BranchKey, BranchName, Head, RefLabel};
 
-use super::{commit_id, lossy, unreadable};
+use super::{Part, commit_id, lossy, unreadable};
 
 const BRANCHES: &[u8] = b"refs/heads/";
 const REMOTES: &[u8] = b"refs/remotes/";
 const TAGS: &[u8] = b"refs/tags/";
 
 pub(super) fn head(repository: &Repository) -> Result<Head, GitError> {
-    let mut head = repository.head().map_err(unreadable)?;
+    let mut head = repository.head().map_err(unreadable(Part::Head))?;
     let branch = match &head.kind {
         Kind::Symbolic(reference) => Some(branch_name(reference.name.as_bstr())?),
         Kind::Unborn(name) => Some(branch_name(name.as_bstr())?),
@@ -23,26 +23,28 @@ pub(super) fn head(repository: &Repository) -> Result<Head, GitError> {
     };
     let commit = head
         .try_peel_to_id()
-        .map_err(unreadable)?
+        .map_err(unreadable(Part::References))?
         .map(|id| commit_id(id.detach()));
     let branch = match (branch, &commit) {
         (Some(name), _) => BranchKey::Named(name),
         (None, Some(commit)) => BranchKey::Detached(commit.clone()),
-        (None, None) => return Err(unreadable("HEAD names no commit")),
+        (None, None) => return Err(Part::Head.into()),
     };
     Ok(Head { branch, commit })
 }
 
 fn branch_name(full: &gix::bstr::BStr) -> Result<BranchName, GitError> {
     let short = full.strip_prefix(BRANCHES).unwrap_or(full);
-    BranchName::parse(&short.to_str_lossy()).map_err(unreadable)
+    BranchName::parse(&short.to_str_lossy()).map_err(unreadable(Part::References))
 }
 
 pub(super) fn branches(repository: &Repository) -> Result<Vec<BranchInfo>, GitError> {
-    let platform = repository.references().map_err(unreadable)?;
+    let platform = repository
+        .references()
+        .map_err(unreadable(Part::References))?;
     let branches = platform
         .local_branches()
-        .map_err(unreadable)?
+        .map_err(unreadable(Part::References))?
         .filter_map(Result::ok)
         .filter_map(|reference| {
             let name = branch_name(reference.name().as_bstr()).ok()?;
@@ -64,16 +66,21 @@ pub(super) fn is_on_another_branch(
     let Some(worktree) = repository.workdir() else {
         return Ok(false);
     };
-    let worktree = worktree.canonicalize().map_err(unreadable)?;
-    let root = root.canonicalize().map_err(unreadable)?;
-    let file = root.strip_prefix(&worktree).map_err(unreadable)?.join(file);
+    let worktree = worktree
+        .canonicalize()
+        .map_err(unreadable(Part::References))?;
+    let root = root.canonicalize().map_err(unreadable(Part::References))?;
+    let file = root
+        .strip_prefix(&worktree)
+        .map_err(unreadable(Part::References))?
+        .join(file);
     let own = head(repository)?.branch;
     let mut tips = HashSet::new();
     for reference in repository
         .references()
-        .map_err(unreadable)?
+        .map_err(unreadable(Part::References))?
         .local_branches()
-        .map_err(unreadable)?
+        .map_err(unreadable(Part::References))?
         .filter_map(Result::ok)
     {
         let is_own =
@@ -85,10 +92,14 @@ pub(super) fn is_on_another_branch(
     for tip in tips {
         let tree = repository
             .find_commit(tip)
-            .map_err(unreadable)?
+            .map_err(unreadable(Part::References))?
             .tree()
-            .map_err(unreadable)?;
-        if (tree.lookup_entry_by_path(&file).map_err(unreadable)?).is_some() {
+            .map_err(unreadable(Part::References))?;
+        if (tree
+            .lookup_entry_by_path(&file)
+            .map_err(unreadable(Part::References))?)
+        .is_some()
+        {
             return Ok(true);
         }
     }
@@ -108,8 +119,14 @@ impl RefSnapshot {
         if let Some(commit) = own_head {
             labels.entry(commit).or_default().push(RefLabel::Head);
         }
-        let platform = repository.references().map_err(unreadable)?;
-        for reference in platform.all().map_err(unreadable)?.filter_map(Result::ok) {
+        let platform = repository
+            .references()
+            .map_err(unreadable(Part::References))?;
+        for reference in platform
+            .all()
+            .map_err(unreadable(Part::References))?
+            .filter_map(Result::ok)
+        {
             let label = label(reference.name().as_bstr());
             let Ok(target) = reference.into_fully_peeled_id() else {
                 continue;
@@ -150,16 +167,19 @@ fn label(full: &gix::bstr::BStr) -> Option<RefLabel> {
 }
 
 fn head_commit(repository: &Repository) -> Result<Option<ObjectId>, GitError> {
-    let mut head = repository.head().map_err(unreadable)?;
-    let commit = head.try_peel_to_id().map_err(unreadable)?;
+    let mut head = repository.head().map_err(unreadable(Part::Head))?;
+    let commit = head.try_peel_to_id().map_err(unreadable(Part::Head))?;
     Ok(commit.map(gix::Id::detach))
 }
 
 fn heads_of_other_worktrees(repository: &Repository) -> Result<Vec<ObjectId>, GitError> {
-    let own = repository.git_dir().canonicalize().map_err(unreadable)?;
+    let own = repository
+        .git_dir()
+        .canonicalize()
+        .map_err(unreadable(Part::References))?;
     let heads = repository
         .worktrees_including_main()
-        .map_err(unreadable)?
+        .map_err(unreadable(Part::References))?
         .filter_map(Result::ok)
         .filter(|worktree| {
             worktree
@@ -190,10 +210,12 @@ impl GitState {
     }
 
     pub(super) fn read(repository: &Repository) -> Result<Self, GitError> {
-        let platform = repository.references().map_err(unreadable)?;
+        let platform = repository
+            .references()
+            .map_err(unreadable(Part::References))?;
         let mut refs: Vec<(String, String)> = platform
             .all()
-            .map_err(unreadable)?
+            .map_err(unreadable(Part::References))?
             .filter_map(Result::ok)
             .map(|reference| {
                 let name = reference.name().as_bstr().to_string();

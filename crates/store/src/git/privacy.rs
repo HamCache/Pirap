@@ -9,7 +9,7 @@ use gix::worktree::stack::state::ignore::Source;
 use pirap_application::ports::{GitError, NotPrivate};
 use unicode_normalization::UnicodeNormalization;
 
-use super::{repository, unreadable};
+use super::{Part, repository, unreadable};
 use crate::stamp::Stamp;
 
 #[derive(Debug, Default)]
@@ -56,7 +56,9 @@ impl PrivacyCheck {
         let Some(real_worktree) = repository.workdir() else {
             return Ok(None);
         };
-        let real_worktree = real_worktree.canonicalize().map_err(unreadable)?;
+        let real_worktree = real_worktree
+            .canonicalize()
+            .map_err(unreadable(Part::Index))?;
         let known = known.entry(worktree.to_owned()).or_default();
         known.places = Places::of(&repository);
         let stamps = known.places.stamps(worktree, file);
@@ -65,7 +67,9 @@ impl PrivacyCheck {
             known.tracked = Tracked::read(&repository)?;
             known.index = index;
         }
-        let relative = file.strip_prefix(&real_worktree).map_err(unreadable)?;
+        let relative = file
+            .strip_prefix(&real_worktree)
+            .map_err(unreadable(Part::Index))?;
         let answer = if known.tracked.has(relative) {
             Some(NotPrivate::TrackedByGit)
         } else if is_ignored(&repository, relative)? {
@@ -101,7 +105,9 @@ impl Places {
 
 impl Tracked {
     fn read(repository: &Repository) -> Result<Self, GitError> {
-        let index = repository.index_or_empty().map_err(unreadable)?;
+        let index = repository
+            .index_or_empty()
+            .map_err(unreadable(Part::Index))?;
         let mut tracked = Self::default();
         for entry in index.entries() {
             let path = entry.path(&index);
@@ -137,11 +143,15 @@ fn spelling(path: &BStr) -> String {
 }
 
 fn is_ignored(repository: &Repository, file: &Path) -> Result<bool, GitError> {
-    let index = repository.index_or_empty().map_err(unreadable)?;
+    let index = repository
+        .index_or_empty()
+        .map_err(unreadable(Part::Index))?;
     let mut rules = repository
         .excludes(&index, None, Source::WorktreeThenIdMappingIfNotSkipped)
-        .map_err(unreadable)?;
-    let at_file = rules.at_path(file, Some(Mode::FILE)).map_err(unreadable)?;
+        .map_err(unreadable(Part::Index))?;
+    let at_file = rules
+        .at_path(file, Some(Mode::FILE))
+        .map_err(unreadable(Part::Index))?;
     Ok(at_file.is_excluded())
 }
 
