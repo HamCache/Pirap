@@ -538,10 +538,14 @@ impl WorkspaceSession {
         for (branch, path) in discards {
             let discarded = self.documents.discard_draft(&branch, &path);
             let mut state = self.state();
-            if discarded.is_ok() {
-                state.drafts_on_disk.remove(&(branch, path));
-            } else {
-                state.drafts_to_discard.insert((branch, path));
+            match &discarded {
+                Ok(()) => {
+                    state.drafts_on_disk.remove(&(branch, path));
+                }
+                Err(StoreError::NewerFormat { .. }) => {}
+                Err(_) => {
+                    state.drafts_to_discard.insert((branch, path));
+                }
             }
             drop(state);
             check(discarded);

@@ -54,6 +54,45 @@ pub(crate) fn load(
     Ok(Some(LoadedDraft { draft, secrets }))
 }
 
+fn make_room(
+    folder: &WorkspaceFolder,
+    branch: &BranchKey,
+    path: &DocPath,
+) -> Result<(), StoreError> {
+    let file = file_in(branch, path.as_str());
+    let secret_file = file_in(branch, &path.secret_file());
+    let before = read(folder, &Formats::default(), path, &file)
+        .and_then(|_| sidecar::load_secrets(folder, &secret_file));
+    match before {
+        Ok(_) => return Ok(()),
+        Err(StoreError::Parse { .. }) => {}
+        Err(error) => return Err(error),
+    }
+    let copy = free_copy(folder, &file)?;
+    for (from, to) in [(&file, copy.clone()), (&secret_file, secret_copy(&copy))] {
+        if let Some(bytes) = folder.read_private(from)? {
+            folder.replace(&to, &bytes, FileReaders::OnlyTheOwner)?;
+        }
+    }
+    folder.remove(&secret_file)
+}
+
+fn secret_copy(copy: &str) -> String {
+    format!("{copy}.secret")
+}
+
+fn free_copy(folder: &WorkspaceFolder, file: &str) -> Result<String, StoreError> {
+    let is_there = |copy: &str| Ok(fs::symlink_metadata(folder.locate(copy)?).is_ok());
+    let mut number = 1_u32;
+    loop {
+        let copy = format!("{file}.unreadable-{number}");
+        if !is_there(&copy)? && !is_there(&secret_copy(&copy))? {
+            return Ok(copy);
+        }
+        number += 1;
+    }
+}
+
 pub(crate) fn save(
     folder: &WorkspaceFolder,
     draft: &Draft,
@@ -61,6 +100,11 @@ pub(crate) fn save(
 ) -> Result<(), StoreError> {
     let file = file_in(&draft.branch, draft.path.as_str());
     let secret_file = file_in(&draft.branch, &draft.path.secret_file());
+    if !secrets.is_empty() {
+        folder.check_private(&secret_file)?;
+    }
+    folder.check_private(&file)?;
+    make_room(folder, &draft.branch, &draft.path)?;
     let text = yaml::write(&DraftFile {
         pirap: FormatVersion::CURRENT,
         draft,
@@ -80,6 +124,7 @@ pub(crate) fn discard(
     branch: &BranchKey,
     path: &DocPath,
 ) -> Result<(), StoreError> {
+    make_room(folder, branch, path)?;
     let file = file_in(branch, path.as_str());
     folder.remove(&file)?;
     folder.remove(&file_in(branch, &path.secret_file()))?;
