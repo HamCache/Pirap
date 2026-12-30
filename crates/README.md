@@ -46,6 +46,7 @@
 - `ExternalFiles` reads and writes files outside `pirap/`: the source of an import and the target of an export.
 - `commits(0, n)` takes a new picture of the repository. Later pages continue that picture, so start again from 0 after `RefsChanged`.
 - `load_settings` fails with `BrokenSettings` when the file cannot be read. `SettingsBook` then gives defaults and no history limits, so nothing is pruned. When a broken file is written again, `history_limits_need_an_answer` keeps automatic pruning off until the user sets or confirms the limits with `change_history_limits`. Ask when it is true.
+- `update_settings` reads the settings, applies a change and writes them, so a second process does not lose its own changes. The default body does this without a lock: a store on disk must do all three under its lock.
 - `delete` with `PrivateFiles::Keep` leaves the `*.secret` and `*.local` beside the document. `is_on_another_branch` asks the tips of the other local branches.
 - `search` looks only at text the `Redactor` leaves visible.
 - `StoredEntry::cut_from` is the size in bytes before an entry over 1 MB was cut.
@@ -64,6 +65,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - A symbolic link under `pirap/` is refused, for reads and writes. `locate` checks each folder, and `regular_file::open` with `Links::Refuse` opens the file: use it for every file under `pirap/`. It also refuses folders and pipes. History passes over such a name and takes the next number.
 - An export is written in a new folder beside its target, `.pirap-export-…`, which holds a `.gitignore` with `*`. A kill can leave that folder and the secrets in it, and git still adds nothing. The next export to the same place removes it, and so does opening the workspace when the target was in its top folder.
 - The watcher passes over links, folders and pipes, and hashes at most 5 MB of a file.
+- A write or a discard of a draft in a newer format fails with `NewerFormat` and changes nothing. A draft that does not parse is copied to `<draft>.unreadable-<n>`, with its secrets beside it, before it is replaced.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
@@ -73,12 +75,12 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 These calls only touch memory, so the UI thread can make them. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
-- Read: `overview`, `document`, `draft_differences`, `preview_export`, `root`, and `current` of the settings.
+- Read: `overview`, `document`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings.
 - Change: `edit_variable`, `edit_document`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
-| Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. |
+| Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. A finding with `copy_of` holds a copy of a labelled secret, and names the variable that has the value. |
 | Settle a conflict | `keep_mine`, then `save`; or `discard_draft` to take the file. |
 | Close a tab with a draft | Ask first. Discard is `discard_draft`, keep is `close_tab` alone. |
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |
@@ -89,6 +91,9 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 | Once an hour | `do_regular_work` writes what waits and prunes history once a day. |
 
 - The `NoticeSink` runs on the thread that made the change. It must not make a call that uses the disk.
+- `DraftHasTextWithoutAPlace` tells that the draft file was changed by hand and a text from its secret file fits nowhere. `texts_without_a_place` gives the text. It stays with the draft, also after a save, until `discard_draft`.
+- A text or a variable name that looks secret is empty, or `hidden_name_<n>`, in the draft file. `draft_secrets.rs` puts it back from the draft's `*.secret`.
+- A draft belongs to the name of its branch. After `git branch -m` it stays under the old name: `drafts_by_branch` still counts it there, and a branch with the old name brings it back.
 - Renaming an Environment changes its name and not its file, so every branch still finds its `*.secret`.
 - `*.secret` and `*.local` are shared by every branch. A value that is deleted or unlabelled on one branch stays in them while another local branch has the document. So a slot counts only when the document on this branch labels the variable as secret.
 - A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
