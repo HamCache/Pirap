@@ -130,13 +130,11 @@ impl WorkspaceSession {
             )?;
             let mut state = self.state();
             let renamed = state.ready(path).map(|ready| ready.loaded.hash);
-            if let Some(open) = state.drafts.get_mut(path)
-                && open.draft.base == base
-            {
-                open.draft.base = renamed;
-                set_title(&mut open.draft.document, name)?;
-                open.revision += 1;
-            }
+            state.change_draft(path, |open| {
+                if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
+                    open.draft.base = renamed;
+                }
+            });
             drop(state);
             self.record_save(path, Some(&ready), actor, notices);
             self.write_what_waits(notices)

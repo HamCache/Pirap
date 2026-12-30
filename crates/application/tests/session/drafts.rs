@@ -1,8 +1,12 @@
 use pirap_application::ports::StoreError;
-use pirap_application::session::{Conflict, Notice, SessionError};
+use pirap_application::save_guard::{Answer, Answers};
+use pirap_application::session::{Conflict, Notice, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::{EditError, VariableEdit};
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
-use pirap_domain::{Actor, Event, SecretValue, TabMenu};
+use pirap_domain::{
+    Actor, AuthData, DocPath, Document, Environment, Event, Group, Scripts, SecretValue, TabMenu,
+    Variable,
+};
 
 use crate::lab::{Lab, dev, environment, name, pairs, set, shown, slot, staging};
 
@@ -290,4 +294,63 @@ fn a_removed_label_waits_for_the_save_while_other_files_change() {
         .unwrap();
     lab.edit_outside(&staging(), environment(&[("a", "2")]));
     assert_eq!(shown(&session, &dev()), pairs(&[("dull", "was-hidden")]));
+}
+
+const TOKEN: &str = "sk_test_abcdefghij0123456789";
+
+fn collection() -> DocPath {
+    "collections/orders/collection.yaml".parse().unwrap()
+}
+
+fn secret_everywhere() -> Document {
+    let text = |place: &str| format!("{place} with {TOKEN} inside");
+    let list = serde_json::json!([{ "key": "token", "value": TOKEN }]);
+    let mut variable = Variable::plain(name("a"), "1");
+    variable.description = text("a description");
+    Document::Collection(Group {
+        name: text("a name"),
+        auth: Some(AuthData(
+            [
+                ("type".to_owned(), "custom".into()),
+                ("more".to_owned(), list),
+            ]
+            .into(),
+        )),
+        scripts: Scripts {
+            before_request: format!("line one\n{}\nline three", text("a script")),
+            ..Scripts::default()
+        },
+        variables: vec![variable],
+        order: vec!["first".to_owned(), text("an order")],
+        extra: [
+            ("docs".to_owned(), text("docs").into()),
+            ("odd\n~key/".to_owned(), text("odd").into()),
+        ]
+        .into(),
+    })
+}
+
+fn document_of(session: &WorkspaceSession, path: &DocPath) -> Document {
+    let mut found = None;
+    session
+        .edit_document(path, |document| found = Some(document.clone()))
+        .unwrap();
+    found.unwrap()
+}
+
+#[test]
+fn typing_again_after_an_undo_during_a_write_is_kept() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "2")).unwrap();
+    let typing = session.clone();
+    lab.workspace.documents.before_next_write(move || {
+        typing.edit_variable(&dev(), set("a", "1")).unwrap();
+        typing.edit_variable(&dev(), set("a", "3")).unwrap();
+    });
+    session.flush().unwrap();
+    session.close().unwrap();
+    lab.switch_git_to("feature");
+    lab.switch_git_to("main");
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "3")]));
 }

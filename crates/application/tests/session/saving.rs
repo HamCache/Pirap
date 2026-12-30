@@ -534,6 +534,25 @@ fn a_secret_stays_while_another_variable_of_its_name_uses_it() {
 }
 
 #[test]
+fn typing_during_a_save_is_kept() {
+    for (typed, shown_after) in [(&["1", "3"][..], "3"), (&["1"][..], "1")] {
+        let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+        let session = lab.open();
+        session.edit_variable(&dev(), set("a", "2")).unwrap();
+        let typing = session.clone();
+        lab.workspace.documents.before_next_write(move || {
+            for value in typed {
+                typing.edit_variable(&dev(), set("a", value)).unwrap();
+            }
+        });
+        assert!(is_saved(&save(&session)));
+        assert_eq!(shown(&session, &dev()), pairs(&[("a", shown_after)]));
+        assert_eq!(lab.on_disk(&dev()).unwrap().0, environment(&[("a", "2")]));
+        assert!(is_saved(&save(&session)), "the draft is based on the save");
+    }
+}
+
+#[test]
 fn a_renamed_secret_without_a_value_does_not_take_the_value_of_a_removed_one() {
     let mut document = environment(&[("a", ""), ("b", "")]);
     for variable in document.variables_mut().unwrap() {

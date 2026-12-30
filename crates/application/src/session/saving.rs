@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use pirap_domain::history::Change;
 use pirap_domain::{
-    Actor, ContentHash, DocKind, DocPath, Document, Event, Globals, RedactedText, SecretMap,
+    Actor, ContentHash, DocKind, DocPath, Document, Draft, Event, Globals, RedactedText, SecretMap,
     SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
@@ -89,7 +89,7 @@ impl WorkspaceSession {
             };
             match self.put(job, notices) {
                 Ok(passed) => {
-                    self.settle_draft(&open, &passed, notices);
+                    self.settle_draft(&open, before.as_deref(), &passed, notices);
                     self.record_save(path, before.as_deref(), actor, notices);
                     let _ = self.write_what_waits(notices);
                     self.check_sources(notices);
@@ -311,40 +311,43 @@ impl WorkspaceSession {
             Err(error) => return Err(error.into()),
         };
         self.read_after_save(home, notices);
-        let mut state = self.state();
-        if let Some(open) = state.drafts.get_mut(home)
-            && open.draft.base == base
-        {
-            open.draft.base = Some(hash);
-            let names = values.iter().map(|(name, _)| name);
-            declare_secrets(&mut open.draft.document, names);
-            open.revision += 1;
-        }
+        self.state().change_draft(home, |open| {
+            if open.draft.base == base {
+                open.draft.base = Some(hash);
+                let names = values.iter().map(|(name, _)| name);
+                declare_secrets(&mut open.draft.document, names);
+            }
+        });
         Ok(())
     }
 
-    fn settle_draft(&self, saved: &OpenDraft, passed: &Passed, notices: &mut Vec<Notice>) {
+    fn settle_draft(
+        &self,
+        saved: &OpenDraft,
+        before: Option<&ReadyDocument>,
+        passed: &Passed,
+        notices: &mut Vec<Notice>,
+    ) {
         let path = &saved.draft.path;
         let mut state = self.state();
         state.keep_sources_read_in_draft(path);
         let hash = state.ready(path).map(|ready| ready.loaded.hash);
-        let was_edited_meanwhile = state
-            .drafts
-            .get(path)
-            .is_some_and(|open| open.revision != saved.revision);
-        if !was_edited_meanwhile {
-            state.drop_draft(path);
-        } else if let Some(open) = state.drafts.get_mut(path) {
-            open.draft.base = hash;
-            open.revision += 1;
-            for variable in open.draft.document.variables_mut().into_iter().flatten() {
-                let slot = SecretSlot::variable(&variable.name);
-                let is_the_labelled_value = match (&variable.value, passed.secrets.get(&slot)) {
-                    (VariableValue::Plain(text), Some(secret)) => text == secret.expose(),
-                    (VariableValue::Plain(_) | VariableValue::Secret, _) => false,
+        match state.drafts.get(path).map(|open| open.revision) {
+            Some(revision) if revision == saved.revision => {
+                state.drop_draft(path);
+            }
+            Some(_) => state.change_draft(path, |open| {
+                open.draft.base = hash;
+                label_what_was_labelled(&mut open.draft.document, &passed.secrets);
+            }),
+            None => {
+                let undone = before.map(|before| saved.undone_to(before, hash));
+                let is_the_file = |open: &OpenDraft| {
+                    let ready = state.ready(path).map(Arc::as_ref);
+                    open.sheet(ready).is_the_same_as_the_file()
                 };
-                if is_the_labelled_value {
-                    variable.value = VariableValue::Secret;
+                if let Some(open) = undone.filter(|open| !is_the_file(open)) {
+                    state.put_draft(open);
                 }
             }
         }
@@ -391,9 +394,8 @@ impl WorkspaceSession {
         let mut state = self.state();
         let on_disk = state.ready(path).map(|ready| ready.loaded.hash);
         let is_broken = matches!(state.documents.get(path), Some(Entry::Broken(_)));
-        if !is_broken && let Some(open) = state.drafts.get_mut(path) {
-            open.draft.base = on_disk;
-            open.revision += 1;
+        if !is_broken {
+            state.change_draft(path, |open| open.draft.base = on_disk);
         }
         drop(state);
         self.tell(Notice::DraftChanged(path.clone()));
@@ -420,6 +422,33 @@ impl WorkspaceSession {
         let mut changes = variable_changes(before, after, &privacy);
         changes.extend(other_changes(before.document, after.document, &privacy));
         changes
+    }
+}
+
+fn label_what_was_labelled(document: &mut Document, labelled: &SecretMap) {
+    for variable in document.variables_mut().into_iter().flatten() {
+        let slot = SecretSlot::variable(&variable.name);
+        let is_the_labelled_value = match (&variable.value, labelled.get(&slot)) {
+            (VariableValue::Plain(text), Some(secret)) => text == secret.expose(),
+            (VariableValue::Plain(_) | VariableValue::Secret, _) => false,
+        };
+        if is_the_labelled_value {
+            variable.value = VariableValue::Secret;
+        }
+    }
+}
+
+impl OpenDraft {
+    fn undone_to(&self, before: &ReadyDocument, base: Option<ContentHash>) -> Self {
+        Self {
+            draft: Draft {
+                base,
+                document: before.loaded.document.clone(),
+                ..self.draft.clone()
+            },
+            edited: before.sheet().secrets_in_use(),
+            ..self.clone()
+        }
     }
 }
 

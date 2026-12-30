@@ -126,6 +126,7 @@ struct State {
     sources: BTreeMap<DocPath, Vec<SourceView>>,
     history_waiting: Option<HistoryWaiting>,
     last_prune: Option<Timestamp>,
+    last_revision: u64,
 }
 
 #[derive(Clone)]
@@ -189,14 +190,30 @@ impl OpenDraft {
             stored: ready.map(|ready| &ready.loaded),
         }
     }
-
-    fn touch(&mut self, now: Timestamp) {
-        self.draft.changed_at = now;
-        self.revision += 1;
-    }
 }
 
 impl State {
+    fn next_revision(&mut self) -> u64 {
+        self.last_revision += 1;
+        self.last_revision
+    }
+
+    fn put_draft(&mut self, open: OpenDraft) {
+        let path = open.draft.path.clone();
+        self.drafts_to_discard
+            .remove(&(self.head.branch.clone(), path.clone()));
+        let revision = self.next_revision();
+        self.drafts.insert(path, OpenDraft { revision, ..open });
+        self.secrets_changed();
+    }
+
+    fn change_draft(&mut self, path: &DocPath, change: impl FnOnce(&mut OpenDraft)) {
+        if let Some(mut open) = self.drafts.remove(path) {
+            change(&mut open);
+            self.put_draft(open);
+        }
+    }
+
     fn ready(&self, path: &DocPath) -> Option<&Arc<ReadyDocument>> {
         match self.documents.get(path) {
             Some(Entry::Ready(ready)) => Some(ready),
@@ -377,6 +394,7 @@ impl WorkspaceSession {
                 sources: BTreeMap::new(),
                 history_waiting: None,
                 last_prune: None,
+                last_revision: 0,
             }),
             watch: Mutex::new(None),
         });
@@ -464,11 +482,8 @@ impl WorkspaceSession {
         if is_the_file {
             state.drop_draft(path);
         } else {
-            open.touch(now);
-            let key = (state.head.branch.clone(), path.clone());
-            state.drafts_to_discard.remove(&key);
-            state.drafts.insert(path.clone(), open);
-            state.secrets_changed();
+            open.draft.changed_at = now;
+            state.put_draft(open);
         }
         Ok(())
     }

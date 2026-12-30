@@ -11,7 +11,7 @@ use crate::tabs;
 impl WorkspaceSession {
     pub(super) fn on_watch_event(&self, event: WatchEvent) {
         self.work(|notices| match event {
-            WatchEvent::HeadMoved(head) => self.follow(head, notices),
+            WatchEvent::HeadMoved(head) => self.follow(self.git.head().unwrap_or(head), notices),
             WatchEvent::DocumentsChanged(paths) => {
                 if !self.follow_git(notices) {
                     self.reload(&paths, notices);
@@ -67,7 +67,7 @@ impl WorkspaceSession {
                 .change_workspace(|state| tabs::leave_branch(state, &last, &with_drafts));
         }
         let loaded = self.load_branch(&head.branch, notices);
-        self.arrive(head, loaded);
+        self.state().arrive(head, loaded);
         self.drop_saved_drafts(notices);
         let _ = self.write_what_waits(notices);
         let branch = self.state().head.branch.clone();
@@ -88,8 +88,10 @@ impl WorkspaceSession {
         let _ = self.write_what_waits(notices);
         let to = head.branch.clone();
         let loaded = self.load_branch(&to, notices);
-        let kept_drafts = self.leave(&from);
-        let restored_drafts = self.arrive(head, loaded);
+        let (kept_drafts, restored_drafts) = {
+            let mut state = self.state();
+            (state.leave(&from), state.arrive(head, loaded))
+        };
         let _ = self.write_what_waits(notices);
         notices.push(Notice::BranchSwitched {
             from: from.clone(),
@@ -100,55 +102,6 @@ impl WorkspaceSession {
         notices.push(Notice::TabsChanged);
         self.drop_saved_drafts(notices);
         self.record_now(&Actor::Git, |_| Event::BranchSwitched { from, to }, notices);
-    }
-
-    fn leave(&self, branch: &BranchKey) -> usize {
-        let mut state = self.state();
-        let left = std::mem::take(&mut state.drafts);
-        let with_drafts: BTreeSet<DocPath> = left.keys().cloned().collect();
-        state.change_workspace(|state| tabs::leave_branch(state, branch, &with_drafts));
-        for (path, open) in left {
-            if !open.is_written() {
-                state.unsaved_elsewhere.insert((branch.clone(), path), open);
-            }
-        }
-        with_drafts.len()
-    }
-
-    fn arrive(&self, head: Head, loaded: LoadedBranch) -> usize {
-        let mut state = self.state();
-        let branch = head.branch.clone();
-        state.head = head;
-        state.documents = loaded.documents;
-        state.skipped = loaded.skipped;
-        state.drafts = loaded.drafts;
-        for (draft_branch, path) in state.drafts_to_discard.clone() {
-            if draft_branch == branch {
-                state.drafts.remove(&path);
-            }
-        }
-        state.drafts_on_disk = loaded.drafts_on_disk;
-        let waiting = std::mem::take(&mut state.unsaved_elsewhere);
-        for ((draft_branch, path), open) in waiting {
-            if draft_branch == branch {
-                state.drafts.insert(path, open);
-            } else {
-                state.unsaved_elsewhere.insert((draft_branch, path), open);
-            }
-        }
-        let existing: BTreeSet<DocPath> = state
-            .documents
-            .keys()
-            .chain(state.drafts.keys())
-            .cloned()
-            .collect();
-        state.change_workspace(|state| {
-            tabs::arrive_at_branch(state, &branch, |tab| {
-                !loaded.is_complete || existing.contains(tab)
-            });
-        });
-        state.secrets_changed();
-        state.drafts.len()
     }
 
     fn reload_all(&self, notices: &mut Vec<Notice>) {
@@ -256,6 +209,53 @@ impl WorkspaceSession {
 }
 
 impl super::State {
+    fn leave(&mut self, branch: &BranchKey) -> usize {
+        let left = std::mem::take(&mut self.drafts);
+        let with_drafts: BTreeSet<DocPath> = left.keys().cloned().collect();
+        self.change_workspace(|workspace| tabs::leave_branch(workspace, branch, &with_drafts));
+        for (path, open) in left {
+            if !open.is_written() {
+                self.unsaved_elsewhere.insert((branch.clone(), path), open);
+            }
+        }
+        with_drafts.len()
+    }
+
+    fn arrive(&mut self, head: Head, loaded: LoadedBranch) -> usize {
+        let branch = head.branch.clone();
+        self.head = head;
+        self.documents = loaded.documents;
+        self.skipped = loaded.skipped;
+        self.drafts = loaded.drafts;
+        for (draft_branch, path) in self.drafts_to_discard.clone() {
+            if draft_branch == branch {
+                self.drafts.remove(&path);
+            }
+        }
+        self.drafts_on_disk = loaded.drafts_on_disk;
+        let waiting = std::mem::take(&mut self.unsaved_elsewhere);
+        for ((draft_branch, path), open) in waiting {
+            if draft_branch == branch {
+                self.drafts.insert(path, open);
+            } else {
+                self.unsaved_elsewhere.insert((draft_branch, path), open);
+            }
+        }
+        let existing: BTreeSet<DocPath> = self
+            .documents
+            .keys()
+            .chain(self.drafts.keys())
+            .cloned()
+            .collect();
+        self.change_workspace(|workspace| {
+            tabs::arrive_at_branch(workspace, &branch, |tab| {
+                !loaded.is_complete || existing.contains(tab)
+            });
+        });
+        self.secrets_changed();
+        self.drafts.len()
+    }
+
     pub(super) fn is_in_conflict(&self, path: &DocPath) -> bool {
         let on_disk = match self.documents.get(path) {
             Some(Entry::Ready(ready)) => Some(&ready.loaded.hash),

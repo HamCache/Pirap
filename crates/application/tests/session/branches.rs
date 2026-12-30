@@ -1,4 +1,6 @@
-use pirap_application::ports::StoreError;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use pirap_application::ports::{StoreError, WatchEvent};
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{Notice, SessionError};
 use pirap_domain::{Actor, DocPath, Event, TabMenu};
@@ -194,4 +196,45 @@ fn every_one_of_many_documents_is_loaded_with_its_own_text() {
     assert_all_shown();
     session.refresh();
     assert_all_shown();
+}
+
+#[test]
+fn nobody_sees_a_branch_without_its_draft_during_a_switch() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    for branch in ["feature", "main"] {
+        lab.switch_git_to(branch);
+        session.edit_variable(&dev(), set("a", branch)).unwrap();
+    }
+    let is_done = AtomicBool::new(false);
+    let seen_without: usize = std::thread::scope(|scope| {
+        let look = || {
+            let mut without = 0;
+            while !is_done.load(Ordering::SeqCst) {
+                let seen = session.overview();
+                without += usize::from(!seen.drafts_by_branch.contains_key(&seen.head.branch));
+                std::thread::sleep(std::time::Duration::from_nanos(1));
+            }
+            without
+        };
+        let lookers: Vec<_> = (0..2).map(|_| scope.spawn(look)).collect();
+        for _ in 0..400 {
+            lab.switch_git_to("feature");
+            lab.switch_git_to("main");
+        }
+        is_done.store(true, Ordering::SeqCst);
+        let counts = lookers.into_iter().map(|looker| looker.join().unwrap());
+        counts.sum()
+    });
+    assert_eq!(seen_without, 0);
+}
+
+#[test]
+fn a_late_head_event_does_not_bring_the_old_branch_back() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = lab.open();
+    lab.switch_git_to("feature");
+    let late = WatchEvent::HeadMoved(head("main"));
+    lab.workspace.watcher.send(&late);
+    assert_eq!(session.overview().head.branch, branch("feature"));
 }
