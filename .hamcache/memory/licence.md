@@ -13,4 +13,5 @@ type: decision
 **How to apply:**
 
 - Do not add a crate under GPL, AGPL or another licence that would bind the whole app without asking the owner.
-- Before the first release, the DMG must also carry the licence texts of the crates built into it. That file does not exist yet, because there is no `Cargo.lock` to make it from.
+- `scripts/licences.py` writes the licence texts of every crate and of the Rust standard library, and `scripts/package-dmg.sh` puts them in the DMG. A crate with no usable licence fails the packaging.
+- `deny.toml` lists the licences a crate may have. BSL-1.0 is allowed because `gpui-kit` needs `xxhash-rust`.
