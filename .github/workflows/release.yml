@@ -55,6 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build for Apple silicon and Intel
         run: |
+          rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo build --release --locked --bin pirap --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Make the DMG

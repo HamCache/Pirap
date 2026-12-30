@@ -11,5 +11,6 @@ step() {
 step cargo fmt --all --check
 step cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 step cargo test --workspace --all-features --locked --quiet
+step python3 -B scripts/licences_test.py
 step cargo deny --all-features --locked check licenses bans sources
 echo "check: passed"
