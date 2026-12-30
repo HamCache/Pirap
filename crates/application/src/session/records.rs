@@ -139,6 +139,7 @@ impl WorkspaceSession {
         actor: Actor,
         notices: &mut Vec<Notice>,
     ) -> Result<PruneReport, SessionError> {
+        self.settings.read_again();
         let Some(limits) = self.settings.history_limits() else {
             return Ok(PruneReport::default());
         };

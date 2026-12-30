@@ -7,7 +7,7 @@ mod system;
 mod watch;
 mod workspaces;
 
-pub use app::{AppStore, AppStoreError, SettingsProblem};
+pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
 pub use documents::{
     DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, NotPrivate,
     PrivateFiles, SaveRequest, SecretChanges, SkippedFile, StoreError,

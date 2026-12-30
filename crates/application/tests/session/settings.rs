@@ -192,7 +192,7 @@ fn settings_that_break_while_the_app_runs_put_the_limits_in_doubt() {
 }
 
 #[test]
-fn a_file_that_could_not_be_read_once_leaves_the_limits_in_doubt() {
+fn a_file_that_can_be_read_again_gives_its_own_limits() {
     let store = Arc::new(BrokenThenGood::default());
     *store.is_broken.lock().unwrap() = true;
     let book = SettingsBook::read(store.clone());
@@ -200,7 +200,51 @@ fn a_file_that_could_not_be_read_once_leaves_the_limits_in_doubt() {
     book.change(SettingChange::Theme(Theme::Light));
     book.write().unwrap();
     assert_eq!(book.trouble(), None);
-    assert_eq!(book.history_limits(), None);
+    assert_eq!(book.history_limits(), Some(HistoryLimits::default()));
+}
+
+#[test]
+fn a_change_in_one_window_keeps_what_another_one_wrote() {
+    let store = Arc::new(MemoryApp::default());
+    let (first, second) = (
+        SettingsBook::read(store.clone()),
+        SettingsBook::read(store.clone()),
+    );
+    let wide = HistoryLimits::checked(365, 500).unwrap();
+    let opened = |path: &str| SettingChange::WorkspaceOpened {
+        root: WorkspaceRoot::new(path).unwrap(),
+        at: Timestamp::default(),
+    };
+    for change in [SettingChange::HistoryLimits(wide), opened("/work/a")] {
+        first.change(change);
+    }
+    first.write().unwrap();
+    for change in [SettingChange::Theme(Theme::Dark), opened("/work/b")] {
+        second.change(change);
+    }
+    second.write().unwrap();
+    let written = store.load_settings().unwrap();
+    assert_eq!((written.history, written.theme), (wide, Theme::Dark));
+    assert_eq!(written.recent_workspaces.len(), 2);
+    assert_eq!(second.current(), written);
+}
+
+#[test]
+fn pruning_follows_the_limits_that_another_window_wrote() {
+    let store = Arc::new(MemoryApp::default());
+    let lab = Lab::with_store(store.clone(), [(dev(), environment(&[]))]);
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let other = SettingsBook::read(store);
+    let wide = HistoryLimits::checked(365, 500).unwrap();
+    other.change(SettingChange::HistoryLimits(wide));
+    other.write().unwrap();
+    lab.clock.advance_millis(200 * DAY);
+    session.do_regular_work().unwrap();
+    let is_kept = matches!(lab.events()[..], [(_, Event::EnvironmentSwitched { .. })]);
+    assert!(is_kept, "{:?}", lab.events());
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use std::mem::discriminant;
 use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
@@ -28,9 +29,53 @@ pub struct SettingsBook {
 struct Page {
     settings: Settings,
     trouble: Option<AppStoreError>,
-    revision: u64,
-    written: u64,
-    limits_are_chosen: bool,
+    waiting: Vec<(u64, SettingChange)>,
+    last_change: u64,
+}
+
+impl SettingChange {
+    fn apply_to(&self, settings: &mut Settings) {
+        match self {
+            Self::Theme(theme) => settings.theme = *theme,
+            Self::Language(language) => settings.language = language.clone(),
+            Self::SidebarWidth(width) => settings.sidebar_width = *width,
+            Self::HistoryLimits(limits) => {
+                settings.history = *limits;
+                settings.history_limits_need_an_answer = false;
+            }
+            Self::WindowPlace(place) => settings.window = Some(*place),
+            Self::WorkspaceOpened { root, at } => settings.remember_workspace(root.clone(), *at),
+            Self::WorkspaceForgotten(root) => settings.forget_workspace(root),
+        }
+    }
+
+    fn is_undone_by(&self, later: &Self) -> bool {
+        match (self, later) {
+            (Self::WorkspaceOpened { root, .. } | Self::WorkspaceForgotten(root), later) => {
+                match later {
+                    Self::WorkspaceOpened { root: later, .. } | Self::WorkspaceForgotten(later) => {
+                        root == later
+                    }
+                    _ => false,
+                }
+            }
+            _ => discriminant(self) == discriminant(later),
+        }
+    }
+}
+
+fn with_changes(mut settings: Settings, changes: &[(u64, SettingChange)]) -> Settings {
+    for (_, change) in changes {
+        change.apply_to(&mut settings);
+    }
+    settings
+}
+
+fn with_limits_in_doubt(settings: Settings) -> Settings {
+    Settings {
+        history_limits_need_an_answer: true,
+        ..settings
+    }
 }
 
 impl SettingsBook {
@@ -41,9 +86,8 @@ impl SettingsBook {
             page: Mutex::new(Page {
                 settings: Settings::default(),
                 trouble: None,
-                revision: 0,
-                written: 0,
-                limits_are_chosen: false,
+                waiting: Vec::new(),
+                last_change: 0,
             }),
         };
         book.read_again();
@@ -54,19 +98,12 @@ impl SettingsBook {
         let _writing = lock(&self.writing);
         let read = self.store.load_settings();
         let mut page = lock(&self.page);
-        if page.revision != page.written {
-            return;
-        }
-        match read {
-            Ok(settings) => {
-                page.settings = settings;
-                page.trouble = None;
-            }
-            Err(error) => {
-                page.trouble = Some(error);
-                page.settings.history_limits_need_an_answer = true;
-            }
-        }
+        let (settings, trouble) = match read {
+            Ok(settings) => (settings, None),
+            Err(error) => (with_limits_in_doubt(page.settings.clone()), Some(error)),
+        };
+        page.settings = with_changes(settings, &page.waiting);
+        page.trouble = trouble;
     }
 
     pub fn current(&self) -> Settings {
@@ -85,49 +122,35 @@ impl SettingsBook {
 
     pub fn change(&self, change: SettingChange) {
         let mut page = lock(&self.page);
-        match change {
-            SettingChange::Theme(theme) => page.settings.theme = theme,
-            SettingChange::Language(language) => page.settings.language = language,
-            SettingChange::SidebarWidth(width) => page.settings.sidebar_width = width,
-            SettingChange::HistoryLimits(limits) => {
-                page.settings.history = limits;
-                page.settings.history_limits_need_an_answer = false;
-                page.limits_are_chosen = true;
-            }
-            SettingChange::WindowPlace(place) => page.settings.window = Some(place),
-            SettingChange::WorkspaceOpened { root, at } => {
-                page.settings.remember_workspace(root, at);
-            }
-            SettingChange::WorkspaceForgotten(root) => page.settings.forget_workspace(&root),
-        }
-        page.revision += 1;
+        change.apply_to(&mut page.settings);
+        page.waiting
+            .retain(|(_, before)| !before.is_undone_by(&change));
+        page.last_change += 1;
+        let number = page.last_change;
+        page.waiting.push((number, change));
     }
 
     pub fn write(&self) -> Result<(), AppStoreError> {
         let _writing = lock(&self.writing);
-        if !self.has_changes() {
+        let (shown, waiting, last_change) = {
+            let page = lock(&self.page);
+            (
+                page.settings.clone(),
+                page.waiting.clone(),
+                page.last_change,
+            )
+        };
+        if waiting.is_empty() {
             return Ok(());
         }
-        let is_broken = self.store.load_settings().is_err();
-        let (settings, revision) = {
-            let mut page = lock(&self.page);
-            if is_broken && !page.limits_are_chosen {
-                page.settings.history_limits_need_an_answer = true;
-            }
-            (page.settings.clone(), page.revision)
-        };
-        self.store.save_settings(&settings)?;
+        let written = self.store.update_settings(&|on_disk| {
+            let before = on_disk.unwrap_or_else(|| with_limits_in_doubt(shown.clone()));
+            with_changes(before, &waiting)
+        })?;
         let mut page = lock(&self.page);
-        page.written = revision;
+        page.waiting.retain(|(number, _)| *number > last_change);
+        page.settings = with_changes(written, &page.waiting);
         page.trouble = None;
-        if page.revision == revision {
-            page.limits_are_chosen = false;
-        }
         Ok(())
-    }
-
-    fn has_changes(&self) -> bool {
-        let page = lock(&self.page);
-        page.revision != page.written
     }
 }

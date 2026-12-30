@@ -29,10 +29,23 @@ pub enum SettingsProblem {
     NewerFormat { needed: FormatVersion },
 }
 
+pub type SettingsUpdate<'a> = &'a dyn Fn(Option<Settings>) -> Settings;
+
 pub trait AppStore: Send + Sync {
     fn load_settings(&self) -> Result<Settings, AppStoreError>;
 
     fn save_settings(&self, settings: &Settings) -> Result<(), AppStoreError>;
+
+    fn update_settings(&self, change: SettingsUpdate<'_>) -> Result<Settings, AppStoreError> {
+        let before = match self.load_settings() {
+            Ok(settings) => Some(settings),
+            Err(AppStoreError::BrokenSettings { .. }) => None,
+            Err(error) => return Err(error),
+        };
+        let after = change(before);
+        self.save_settings(&after)?;
+        Ok(after)
+    }
 
     fn values_that_are_not_secret(
         &self,
