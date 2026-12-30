@@ -16,8 +16,8 @@ use super::sight::{Exported, Question, Sight};
 use super::{Desk, trouble};
 use crate::model::{
     EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
-    ExportedAs, GuardModel, GuardedValue, Kept, NewVariable, Saved, Shown, Source, VariableEdit,
-    VariableKind, VariableRow,
+    ExportedAs, GuardModel, GuardedValue, Kept, Leak, NewVariable, Saved, Shown, Source,
+    VariableEdit, VariableKind, VariableRow,
 };
 use crate::parts::Toast;
 
@@ -28,6 +28,7 @@ pub(super) struct EnvironmentDesk {
     pub import: Option<Importing>,
     guard: Option<Guarding>,
     export: Option<Exporting>,
+    leak: Option<Leak>,
     sight: Sight,
     looks: u64,
     last_look: u64,
@@ -126,6 +127,7 @@ impl EnvironmentDesk {
             import: None,
             guard: None,
             export: None,
+            leak: None,
             found: found
                 .into_iter()
                 .filter_map(|found| match found {
@@ -151,6 +153,7 @@ impl EnvironmentDesk {
             self.import = None;
             self.guard = None;
             self.export = None;
+            self.leak = None;
         }
         self.shown = document;
     }
@@ -201,6 +204,7 @@ impl EnvironmentDesk {
                 .and_then(|view| view.summary.problem.as_ref())
                 .map(trouble::of_a_file),
             notice: view.and_then(|view| self.notice_of(view)),
+            leak: self.leak.clone().filter(|_| draft.is_some()),
             rows: view
                 .map(|view| view.rows.as_slice())
                 .unwrap_or_default()
@@ -520,6 +524,7 @@ impl Desk {
                     return;
                 };
                 environments.guard = None;
+                environments.leak = outcome.as_ref().err().and_then(trouble::leak_of_a_save);
                 match outcome {
                     Ok(SaveOutcome::Saved { labelled, moved_to }) => {
                         let labelled: Vec<VarName> = labelled.into_iter().chain(moved_to).collect();
@@ -539,6 +544,7 @@ impl Desk {
                             answers,
                         });
                     }
+                    Err(_) if environments.leak.is_some() => {}
                     Err(error) => {
                         let message = trouble::words(&error, Some(&document));
                         desk.toast(Toast::Problem(message), cx);

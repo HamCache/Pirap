@@ -55,12 +55,23 @@ pub fn problem(
     more: Vec<gpui_kit::AnyElement>,
     cx: &App,
 ) -> Stateful<Div> {
-    let tokens = tokens(cx);
     let title = title.into();
+    problem_with(id, title.clone(), words(title), about, more, cx)
+}
+
+pub fn problem_with(
+    id: &'static str,
+    spoken: SharedString,
+    title: impl Styled + IntoElement,
+    about: impl IntoElement,
+    more: Vec<gpui_kit::AnyElement>,
+    cx: &App,
+) -> Stateful<Div> {
+    let tokens = tokens(cx);
     div()
         .id(id)
         .role(Role::Alert)
-        .aria_label(title.clone())
+        .aria_label(spoken)
         .flex()
         .gap(px(12.))
         .px(px(16.))
@@ -72,7 +83,7 @@ pub fn problem(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(words(title).font_weight(FontWeight::SEMIBOLD))
+                .child(title.font_weight(FontWeight::SEMIBOLD))
                 .child(div().mt(px(2.)).child(about))
                 .children(more),
         )

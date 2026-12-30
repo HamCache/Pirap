@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::Leak;
 use pirap_application::ports::MenuCounts;
 use pirap_application::session::HistoryWaiting;
 use pirap_domain::history::ActorFilter;
@@ -43,6 +44,7 @@ pub struct HistoryModel {
     pub is_loading: bool,
     pub is_empty_everywhere: bool,
     pub trouble: Option<HistoryTrouble>,
+    pub leak: Option<Leak>,
     pub usage: Option<Usage>,
     pub now: Timestamp,
 }
@@ -80,6 +82,7 @@ impl Default for HistoryModel {
             is_loading: true,
             is_empty_everywhere: false,
             trouble: None,
+            leak: None,
             usage: None,
             now: Timestamp::from_millis(0),
         }

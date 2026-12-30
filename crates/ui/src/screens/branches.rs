@@ -15,7 +15,7 @@ use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, RefLabel, Timestamp};
 
 use crate::icons::Icon;
-use crate::model::{BranchModel, BranchRow, Command, GitView, Outbox};
+use crate::model::{BranchModel, BranchRow, Command, GitView, Outbox, shell_word};
 use crate::parts::{Button, Field, Notice, PopupSide, Press, code, popup, rich, words};
 use crate::text::{Language, Moment, Msg, digits, language};
 use crate::theme::{Tokens, tokens};
@@ -578,17 +578,6 @@ impl Render for BranchPanel {
             .on_prepaint(move |bounds, _, cx| {
                 this.update(cx, |panel, _| panel.place = bounds);
             })
-    }
-}
-
-fn shell_word(name: &str) -> String {
-    let is_plain = name
-        .chars()
-        .all(|letter| letter.is_alphanumeric() || "/._-+@".contains(letter));
-    if is_plain {
-        name.to_owned()
-    } else {
-        format!("'{}'", name.replace('\'', r"'\''"))
     }
 }
 

@@ -7,7 +7,7 @@ use pirap_application::session::{HistoryWaiting, SessionError, WorkspaceSession}
 use pirap_domain::{BranchKey, HistoryFilter, HistoryMenu, LoggedEntry, RedactedText, Timestamp};
 
 use super::Desk;
-use crate::model::{HistoryModel, HistoryTrouble, Menu, Period, Usage, WhoFilter};
+use crate::model::{HistoryModel, HistoryTrouble, Leak, Menu, Period, Usage, WhoFilter};
 use crate::text::Moment;
 
 const PAGE: NonZeroUsize = NonZeroUsize::new(200).expect("200 is not zero");
@@ -23,6 +23,7 @@ pub(super) struct HistoryDesk {
     next: Option<HistoryCursor>,
     bytes: Option<u64>,
     waiting: Option<HistoryWaiting>,
+    leak: Option<Leak>,
     is_unreadable: bool,
     is_empty_everywhere: bool,
     is_loading: bool,
@@ -42,6 +43,7 @@ impl Default for HistoryDesk {
             next: None,
             bytes: None,
             waiting: None,
+            leak: None,
             is_unreadable: false,
             is_empty_everywhere: false,
             is_loading: false,
@@ -122,6 +124,7 @@ impl Desk {
             counts: open.history.counts,
             bytes: open.history.bytes,
             waiting: open.history.waiting,
+            leak: open.history.leak.take(),
             asked: open.history.asked,
             ..HistoryDesk::default()
         };
@@ -240,6 +243,20 @@ impl Desk {
         self.show_history_model(window, cx);
     }
 
+    pub(super) fn history_leaks(
+        &mut self,
+        leak: Option<Leak>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(open) = &mut self.open
+            && open.history.leak != leak
+        {
+            open.history.leak = leak;
+            self.show_history_model(window, cx);
+        }
+    }
+
     pub(super) fn write_history_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.in_background(
             window,
@@ -290,6 +307,7 @@ impl Desk {
             is_loading: history.is_loading || !history.is_loaded,
             is_empty_everywhere: history.is_empty_everywhere,
             trouble,
+            leak: history.leak.clone(),
             usage: history.bytes.map(|bytes| Usage { bytes, limits }),
             now,
         };

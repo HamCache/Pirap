@@ -7,9 +7,30 @@ use pirap_domain::DocPath;
 use pirap_domain::env_file::{BrokenReason, ImportError};
 
 use crate::model::{
-    BrokenFile, BrokenSettings, ImportProblem, ImportReason, TroubleReason, WriteFailure, home_path,
+    BrokenFile, BrokenSettings, ImportProblem, ImportReason, Leak, TroubleReason, WriteFailure,
+    home_path,
 };
 use crate::text::Msg;
+
+pub(super) fn leak_of_a_save(error: &SessionError) -> Option<Leak> {
+    let SessionError::Store(StoreError::NotPrivate { file, reason }) = error else {
+        return None;
+    };
+    Some(Leak {
+        file: file.clone(),
+        reason: *reason,
+    })
+}
+
+pub(super) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
+    let SessionError::History(HistoryError::NotPrivate { file, reason }) = error else {
+        return None;
+    };
+    Some(Leak {
+        file: file.clone(),
+        reason: *reason,
+    })
+}
 
 pub(super) fn of_a_folder(error: &StoreError) -> TroubleReason {
     match error {
@@ -20,6 +41,7 @@ pub(super) fn of_a_folder(error: &StoreError) -> TroubleReason {
         | StoreError::Parse { .. }
         | StoreError::UnsupportedKind(_)
         | StoreError::Symlink(_)
+        | StoreError::NotPrivate { .. }
         | StoreError::DiskFull
         | StoreError::Io { .. } => TroubleReason::Unreadable,
     }
@@ -54,6 +76,7 @@ pub(super) fn of_a_file(error: &StoreError) -> BrokenFile {
         StoreError::Conflict { .. }
         | StoreError::UnsupportedKind(_)
         | StoreError::NotFound(_)
+        | StoreError::NotPrivate { .. }
         | StoreError::DiskFull
         | StoreError::Io { .. } => BrokenFile::Unreadable,
     }
@@ -154,6 +177,10 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         None => Msg::ToastNotDone,
     };
     match error {
+        SessionError::Store(StoreError::NotPrivate { file, .. })
+        | SessionError::History(HistoryError::NotPrivate { file, .. }) => Msg::LeakToast {
+            file: file.rsplit('/').next().unwrap_or(file).to_owned(),
+        },
         SessionError::Store(StoreError::DiskFull)
         | SessionError::App(AppStoreError::DiskFull)
         | SessionError::ExternalFile(ExternalFileError::DiskFull) => Msg::ToastDiskFull,

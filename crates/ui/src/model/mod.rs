@@ -3,6 +3,7 @@ mod command;
 mod environment;
 mod git;
 mod history;
+mod leak;
 mod settings;
 
 use gpui_kit::SharedString;
@@ -19,6 +20,7 @@ pub use environment::{
 };
 pub use git::{BranchModel, BranchRow, GitView};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
+pub use leak::{Leak, shell_word};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
 
 use crate::icons::Icon;

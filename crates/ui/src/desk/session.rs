@@ -213,9 +213,22 @@ impl Desk {
                     (documents, branches) = (true, true);
                 }
                 Notice::BranchesChanged => branches = true,
-                Notice::HistoryAdded => history = true,
+                Notice::HistoryAdded => {
+                    history = true;
+                    self.history_leaks(None, window, cx);
+                }
                 Notice::HistoryWaiting(waiting) => self.history_waits(waiting, window, cx),
-                Notice::Trouble(error) => self.complain(&error, cx),
+                Notice::Trouble(error) => {
+                    let leak = trouble::leak_of_the_history(&error);
+                    let is_on_screen =
+                        leak.is_some() && self.shell.read(cx).menu() == Menu::History;
+                    if leak.is_some() {
+                        self.history_leaks(leak, window, cx);
+                    }
+                    if !is_on_screen {
+                        self.complain(&error, cx);
+                    }
+                }
             }
         }
         if documents {

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, FocusHandle, FontWeight, KeyDownEvent, Role, ScrollStrategy,
-    SharedString, UniformListScrollHandle, Window, div, px, uniform_list,
+    AnyElement, App, ClipboardItem, Context, FocusHandle, FontWeight, KeyDownEvent, Role,
+    ScrollStrategy, SharedString, UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_domain::history::{ActorFilter, Change, ExportFormat, SettingName};
 use pirap_domain::{
@@ -20,8 +20,8 @@ use crate::model::{
     document_name,
 };
 use crate::parts::{
-    Button, Choice, Columns, Dropdown, Notice, Segment, Segments, Track, code, focus_ring, heading,
-    rich, words,
+    Button, Choice, Columns, Dropdown, LeakOf, Notice, Segment, Segments, Track, code, focus_ring,
+    heading, leak_box, rich, words,
 };
 use crate::text::{Moment, Msg, digits, megabytes};
 use crate::theme::tokens;
@@ -49,6 +49,7 @@ pub struct HistoryScreen {
     outbox: Outbox,
     selected: Option<EntryId>,
     list: FocusHandle,
+    has_copied_command: bool,
     scroll: UniformListScrollHandle,
 }
 
@@ -267,6 +268,7 @@ impl HistoryScreen {
             outbox,
             selected: None,
             list: cx.focus_handle(),
+            has_copied_command: false,
             scroll: UniformListScrollHandle::new(),
         }
     }
@@ -280,6 +282,7 @@ impl HistoryScreen {
         if self.model.menu != model.menu {
             self.scroll = UniformListScrollHandle::new();
         }
+        self.has_copied_command &= self.model.leak == model.leak;
         self.model = model;
         cx.notify();
     }
@@ -810,6 +813,14 @@ impl HistoryScreen {
                 )
                 .into_any_element()
         };
+        let leak = self.model.leak.clone().map(|leak| {
+            let copy = cx.listener(|screen, command: &String, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
+                screen.has_copied_command = true;
+                cx.notify();
+            });
+            leak_box(&leak, LeakOf::History, self.has_copied_command, copy, cx)
+        });
         let usage = self.model.usage.map(|usage| {
             let used = megabytes(usage.bytes);
             Msg::HistoryUsed {
@@ -834,6 +845,7 @@ impl HistoryScreen {
                     .border_color(tokens.line)
                     .child(self.tabs(room, cx)),
             )
+            .children(leak)
             .child(body)
             .child(
                 div()

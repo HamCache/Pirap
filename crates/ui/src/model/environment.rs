@@ -6,6 +6,8 @@ use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
 
+use super::Leak;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvironmentItem {
     pub path: DocPath,
@@ -238,6 +240,7 @@ pub struct EnvironmentModel {
     pub edits: usize,
     pub broken: Option<BrokenFile>,
     pub notice: Option<EnvironmentNotice>,
+    pub leak: Option<Leak>,
     pub import: Option<ImportModel>,
     pub guard: Option<GuardModel>,
     pub export: Option<ExportModel>,

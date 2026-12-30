@@ -5,13 +5,13 @@ use crate::model::{
     BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, EnvironmentItem,
     EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow, ExportedAs,
     GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel, ImportProblem,
-    ImportReason, ImportRow, Imported, LimitChange, Menu, Period, Recent, Saved, SettingsModel,
-    SettingsPage, Shown, Source, Stored, Trouble, TroubleReason, Usage, VariableKind, VariableRow,
-    WriteFailure,
+    ImportReason, ImportRow, Imported, Leak, LimitChange, Menu, Period, Recent, Saved,
+    SettingsModel, SettingsPage, Shown, Source, Stored, Trouble, TroubleReason, Usage,
+    VariableKind, VariableRow, WriteFailure,
 };
 use crate::shell::Shell;
 use gpui_kit::{Context, Window};
-use pirap_application::ports::{FoundFile, Inspection, MenuCounts};
+use pirap_application::ports::{FoundFile, Inspection, MenuCounts, NotPrivate};
 use pirap_application::session::{HistoryWaiting, ImportGroup};
 use pirap_domain::env_file::{ImportWarning, LeftOut, LeftOutReason, WarningReason};
 use pirap_domain::graph::Lanes;
@@ -40,6 +40,8 @@ pub const STATES: &[&str] = &[
     "env-error",
     "env-broken",
     "env-edit",
+    "env-tracked",
+    "env-unignored",
     "env-leak",
     "env-moved",
     "env-asis",
@@ -55,6 +57,8 @@ pub const STATES: &[&str] = &[
     "hist-none",
     "hist-empty",
     "hist-error",
+    "hist-tracked",
+    "hist-unignored",
     "set-general",
     "set-history",
     "set-ask",
@@ -159,6 +163,35 @@ fn edited() -> EnvironmentModel {
         row.is_edited = true;
     }
     model
+}
+
+fn leaking(reason: NotPrivate) -> EnvironmentModel {
+    let mut model = dev();
+    let edited = model
+        .rows
+        .iter_mut()
+        .find(|row| row.name.as_str() == "api_token");
+    if let Some(row) = edited {
+        row.is_edited = true;
+    }
+    EnvironmentModel {
+        edits: 1,
+        leak: Some(Leak {
+            file: "pirap/environments/dev.secret".to_owned(),
+            reason,
+        }),
+        ..model
+    }
+}
+
+fn history_leaking(reason: NotPrivate) -> HistoryModel {
+    HistoryModel {
+        leak: Some(Leak {
+            file: "pirap/history/2026-12.jsonl".to_owned(),
+            reason,
+        }),
+        ..history()
+    }
 }
 
 pub fn guarded() -> EnvironmentModel {
@@ -389,6 +422,8 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "warn" => warned(),
         "broken" => broken(BrokenFile::Invalid { line: Some(4) }),
         "edit" => edited(),
+        "tracked" => leaking(NotPrivate::TrackedByGit),
+        "unignored" => leaking(NotPrivate::NotIgnored),
         "leak" => guarded(),
         "moved" => with_notice(
             with_stripe(dev(), VariableKind::Secret),
@@ -593,6 +628,8 @@ fn history_state(state: &str) -> Option<HistoryModel> {
     let model = match state {
         "list" => history(),
         "none" => bare(),
+        "tracked" => history_leaking(NotPrivate::TrackedByGit),
+        "unignored" => history_leaking(NotPrivate::NotIgnored),
         "empty" => HistoryModel {
             is_empty_everywhere: true,
             period: Period::Everything,

@@ -740,3 +740,42 @@ fn an_environment_that_cannot_be_read_is_left_alone(cx: &mut TestAppContext) {
     }
     assert_eq!(sent.take(), []);
 }
+
+#[gpui_kit::test]
+fn a_save_that_git_could_take_keeps_the_draft_and_says_what_to_do(cx: &mut TestAppContext) {
+    use pirap_application::ports::{NotPrivate, StoreError};
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    let refusal = |reason| StoreError::NotPrivate {
+        file: "pirap/environments/dev.secret".to_owned(),
+        reason,
+    };
+    shop.workspace
+        .documents
+        .fail_next(refusal(NotPrivate::TrackedByGit));
+    app.click("save");
+    assert!(app.has("git-could-take-it"));
+    assert!(app.says("Not saved, because git tracks dev.secret"));
+    assert!(app.says("Draft, 1 edit"));
+    assert!(!app.has("toast"));
+    assert_eq!(shop.on_disk(&dev_file())[0].1, "http://localhost:3000");
+    app.click("copy-command");
+    let copied = app.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(
+        copied.as_deref(),
+        Some("git rm --cached pirap/environments/dev.secret")
+    );
+
+    shop.workspace
+        .documents
+        .fail_next(refusal(NotPrivate::NotIgnored));
+    app.click("save");
+    assert!(app.says("Not saved, because git does not ignore dev.secret"));
+    assert!(!app.has("copy-command"));
+
+    app.click("save");
+    assert!(!app.has("git-could-take-it"));
+    assert!(!app.says("Draft, 1 edit"));
+    assert_eq!(shop.on_disk(&dev_file())[0].1, "http://localhost:4000");
+}

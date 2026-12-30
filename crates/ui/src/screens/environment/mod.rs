@@ -10,8 +10,8 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FontWeight, KeyDownEvent, ScrollStrategy, SharedString,
-    Subscription, Task, UniformListScrollHandle, Window, div, px, uniform_list,
+    AnyElement, App, ClipboardItem, Context, Entity, FontWeight, KeyDownEvent, ScrollStrategy,
+    SharedString, Subscription, Task, UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
@@ -22,8 +22,8 @@ use crate::model::{
     BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Outbox, Saved, Shown,
 };
 use crate::parts::{
-    Button, ButtonKind, Field, ModalFocus, Notice, SideRow, Tone, banner, chip, dot, heading,
-    problem, words,
+    Button, ButtonKind, Field, LeakOf, ModalFocus, Notice, SideRow, Tone, banner, chip, dot,
+    heading, leak_box, problem, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -69,6 +69,7 @@ pub struct EnvironmentScreen {
     copied_until: Option<Task<()>>,
     scroll: UniformListScrollHandle,
     side_scroll: UniformListScrollHandle,
+    has_copied_command: bool,
 }
 
 impl EnvironmentScreen {
@@ -84,6 +85,7 @@ impl EnvironmentScreen {
             copied_until: None,
             scroll: UniformListScrollHandle::new(),
             side_scroll: UniformListScrollHandle::new(),
+            has_copied_command: false,
         }
     }
 
@@ -127,6 +129,7 @@ impl EnvironmentScreen {
                     .scroll_to_item(shown, ScrollStrategy::Nearest);
             }
         }
+        self.has_copied_command &= self.model.leak == model.leak;
         self.model = model;
         cx.notify();
     }
@@ -650,11 +653,20 @@ impl EnvironmentScreen {
             }
             (None, None) => self.nothing_yet(cx),
         };
+        let leak = self.model.leak.clone().map(|leak| {
+            let copy = cx.listener(|screen, command: &String, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
+                screen.has_copied_command = true;
+                cx.notify();
+            });
+            leak_box(&leak, LeakOf::Save, self.has_copied_command, copy, cx)
+        });
         let guard = self.guard_modal(cx);
         let export = self.export_modal(cx);
         frame
             .children(notice)
             .children(header)
+            .children(leak)
             .child(body)
             .children(guard)
             .children(export)

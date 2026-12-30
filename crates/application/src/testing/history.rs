@@ -22,11 +22,16 @@ struct Inner {
     written: Vec<HistoryEntry>,
     waiting: Vec<HistoryEntry>,
     is_disk_full: bool,
+    refusal: Option<HistoryError>,
 }
 
 impl MemoryHistory {
     pub fn set_disk_full(&self, is_full: bool) {
         lock(&self.inner).is_disk_full = is_full;
+    }
+
+    pub fn refuse(&self, refusal: Option<HistoryError>) {
+        lock(&self.inner).refusal = refusal;
     }
 
     pub fn written(&self) -> Vec<HistoryEntry> {
@@ -133,6 +138,9 @@ fn count(entries: usize) -> u64 {
 impl HistoryStore for MemoryHistory {
     fn append(&self, entry: HistoryEntry) -> Result<Appended, HistoryError> {
         let mut inner = lock(&self.inner);
+        if let Some(refusal) = &inner.refusal {
+            return Err(refusal.clone());
+        }
         inner.waiting.push(entry);
         Ok(inner.write_waiting())
     }

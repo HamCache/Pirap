@@ -619,6 +619,17 @@
       "dec": "Dec",
       "full": "{month} {day}, {year}",
       "short": "{month} {day}"
+    },
+    "leak": {
+      "save_tracked": "Not saved, because git tracks `{file}`",
+      "save_open": "Not saved, because git does not ignore `{file}`",
+      "save_tracked_about": "Saving would put your secrets in the next commit. Run this in the workspace folder, then save again. Your draft is kept, and Pirap never changes git.",
+      "save_open_about": "Saving could put your secrets in the next commit. Add `{rule}` in `.gitignore` or remove the line that lets this file in, then save again. Your draft is kept.",
+      "history_tracked": "History is not written, because git tracks `{file}`",
+      "history_open": "History is not written, because git does not ignore `{file}`",
+      "history_tracked_about": "Writing would put private values in the next commit. Run this in the workspace folder. New actions are recorded after that. Pirap never changes git.",
+      "history_open_about": "Writing could put private values in the next commit. Add `{rule}` in `.gitignore` or remove the line that lets this file in. New actions are recorded after that.",
+      "toast": "Git could take `{file}`, so Pirap wrote nothing to it"
     }
   }
 }

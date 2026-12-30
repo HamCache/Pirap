@@ -281,3 +281,29 @@ fn an_entry_that_was_cut_says_how_big_it_was(cx: &mut TestAppContext) {
     app.click(("entry", 0_usize));
     assert!(app.says(said));
 }
+
+#[gpui_kit::test]
+fn history_that_git_could_take_is_said_until_an_entry_is_written(cx: &mut TestAppContext) {
+    use pirap_application::ports::{HistoryError, NotPrivate};
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.pick("environment", 0);
+    shop.workspace
+        .history
+        .refuse(Some(HistoryError::NotPrivate {
+            file: "pirap/history/2026-12.jsonl".to_owned(),
+            reason: NotPrivate::TrackedByGit,
+        }));
+    app.pick("environment", 1);
+    assert!(app.says("Git could take 2026-12.jsonl, so Pirap wrote nothing to it"));
+    app.click(("menu", Menu::History as usize));
+    assert!(app.says("History is not written, because git tracks 2026-12.jsonl"));
+    assert_eq!(entries(&mut app), 1, "what is written stays readable");
+    app.pick("history-who", 1);
+    assert!(app.has("git-could-take-it"));
+
+    shop.workspace.history.refuse(None);
+    app.pick("environment", 0);
+    assert!(!app.has("git-could-take-it"));
+    assert_eq!(entries(&mut app), 2);
+}
