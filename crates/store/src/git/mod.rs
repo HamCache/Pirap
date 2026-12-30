@@ -1,4 +1,5 @@
 mod ignore_lines;
+mod privacy;
 mod refs;
 mod repository;
 mod walk;
@@ -15,6 +16,7 @@ use pirap_domain::{
     BranchInfo, BranchKey, CommitId, CommitInfo, DocPath, Head, Timestamp, WorkspaceRoot,
 };
 
+pub(crate) use privacy::PrivacyCheck;
 pub(crate) use refs::GitState;
 pub(crate) use repository::GitFolders;
 

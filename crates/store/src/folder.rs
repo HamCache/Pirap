@@ -9,6 +9,7 @@ use pirap_application::ports::{FileReaders, StoreError};
 use pirap_domain::WorkspaceRoot;
 
 use crate::disk::{At, Disk, if_present};
+use crate::git::PrivacyCheck;
 use crate::ignore_rules::{self, RepositoryRules};
 use crate::lock::FileLock;
 use crate::regular_file::{self, Links, is_a_link};
@@ -43,6 +44,7 @@ pub(crate) struct WorkspaceFolder {
     disk: Arc<dyn Disk>,
     replacer: Replacer,
     own_writes: Arc<OwnWrites>,
+    privacy: Arc<PrivacyCheck>,
 }
 
 impl fmt::Debug for WorkspaceFolder {
@@ -68,6 +70,7 @@ impl WorkspaceFolder {
             root,
             disk,
             own_writes,
+            privacy: Arc::default(),
         })
     }
 
@@ -149,6 +152,22 @@ impl WorkspaceFolder {
         Ok(Some(bytes))
     }
 
+    pub(crate) fn check_private(&self, relative: &str) -> Result<(), StoreError> {
+        self.protect()?;
+        let path = self.locate(relative)?;
+        let reason = self.privacy.why_git_could_take(&path);
+        match reason
+            .map_err(|_| ErrorKind::InvalidData.into())
+            .at(&path)?
+        {
+            None => Ok(()),
+            Some(reason) => Err(StoreError::NotPrivate {
+                file: format!("{PIRAP}/{relative}"),
+                reason,
+            }),
+        }
+    }
+
     pub(crate) fn replace(
         &self,
         relative: &str,
@@ -159,6 +178,9 @@ impl WorkspaceFolder {
         self.locate(&format!("{STATE}/tmp"))?;
         if relative.starts_with(&format!("{DRAFTS}/")) {
             self.private_directory(DRAFTS)?;
+        }
+        if readers == FileReaders::OnlyTheOwner {
+            self.check_private(relative)?;
         }
         let target = self.locate(relative)?;
         if let Some(folder) = target.parent() {

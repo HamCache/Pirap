@@ -182,6 +182,9 @@ impl DocumentStore for FileDocuments {
         self.check_base(&path, base.as_ref())?;
         let _ = self.folder.protect_repository();
         let secret_file = path.secret_file();
+        if !secrets.remove.is_empty() {
+            self.folder.check_private(&secret_file)?;
+        }
         sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)?;
         let hash = ContentHash::of(text.as_bytes());
         if base != Some(hash) {

@@ -96,6 +96,9 @@ impl FileHistory {
         if report.removed == 0 {
             return Ok(report);
         }
+        for number in plan.removed.keys() {
+            self.check_private(&directory, *number)?;
+        }
         let record = HistoryEntry {
             stamp: record_as,
             event: Event::HistoryPruned {
@@ -107,7 +110,10 @@ impl FileHistory {
         inner
             .waiting
             .push_back(WaitingLine::of(record, &directory)?);
-        self.write_what_fits(inner, &directory)?;
+        if let Err(error) = self.write_what_fits(inner, &directory) {
+            inner.waiting.pop_back();
+            return Err(error);
+        }
         self.remove_planned(inner, &directory, plan)?;
         self.write_what_fits(inner, &directory)?;
         Ok(report)
@@ -115,8 +121,8 @@ impl FileHistory {
 
     fn write_what_fits(&self, inner: &mut Inner, directory: &Path) -> Result<(), HistoryError> {
         match self.write_lines(inner, directory) {
-            Err(error) if is_full(error.kind()) => Ok(()),
-            written => written.within(directory),
+            Err(HistoryError::Io { kind, .. }) if is_full(kind) => Ok(()),
+            written => written,
         }
     }
 
@@ -146,7 +152,10 @@ impl FileHistory {
             let path = number.data_file(directory);
             let bytes = regular_file::read(&path, Links::Refuse).within(directory)?;
             let kept = without_rows(&bytes, &removed);
-            remove_file(&number.index_file(directory)).within(directory)?;
+            let index = number.index_file(directory);
+            if !index.is_symlink() {
+                remove_file(&index).within(directory)?;
+            }
             let name = path
                 .file_name()
                 .and_then(|name| name.to_str())

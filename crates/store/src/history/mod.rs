@@ -151,13 +151,11 @@ impl FileHistory {
     fn write_all_waiting(&self, inner: &mut Inner) -> Result<(), HistoryError> {
         let _alone = self.folder.lock(LockName::History).map_err(from_store)?;
         let directory = self.folder.private_directory(HISTORY).map_err(from_store)?;
-        inner
-            .refresh(&directory)
-            .and_then(|()| self.write_lines(inner, &directory))
-            .within(&directory)
+        inner.refresh(&directory).within(&directory)?;
+        self.write_lines(inner, &directory)
     }
 
-    fn write_lines(&self, inner: &mut Inner, directory: &Path) -> io::Result<()> {
+    fn write_lines(&self, inner: &mut Inner, directory: &Path) -> Result<(), HistoryError> {
         while let Some(line) = inner.waiting.pop_front() {
             if let Err(error) = self.write_line(inner, directory, &line) {
                 inner.waiting.push_front(line);
@@ -172,9 +170,38 @@ impl FileHistory {
         inner: &mut Inner,
         directory: &Path,
         line: &WaitingLine,
+    ) -> Result<(), HistoryError> {
+        if let Some(active) = inner.segments.last() {
+            self.check_private(directory, active.number)?;
+        }
+        inner.repair_torn_end(directory).within(directory)?;
+        let number = inner
+            .segment_for(line, self.segment_bytes)
+            .within(directory)?;
+        self.check_private(directory, number)?;
+        self.write_line_to(number, inner, directory, line)
+            .within(directory)
+    }
+
+    fn check_private(&self, directory: &Path, number: SegmentNumber) -> Result<(), HistoryError> {
+        let check = |file: PathBuf| {
+            let checked = self.folder.check_private(&file.to_string_lossy());
+            checked.map_err(from_store)
+        };
+        check(number.data_file(Path::new(HISTORY)))?;
+        if number.index_file(directory).is_symlink() {
+            return Ok(());
+        }
+        check(number.index_file(Path::new(HISTORY)))
+    }
+
+    fn write_line_to(
+        &self,
+        number: SegmentNumber,
+        inner: &mut Inner,
+        directory: &Path,
+        line: &WaitingLine,
     ) -> io::Result<()> {
-        inner.repair_torn_end(directory)?;
-        let number = inner.segment_for(line, self.segment_bytes)?;
         let path = number.data_file(directory);
         let mut data = open_to_append(&path)?;
         let before = data.metadata()?.len();
@@ -221,6 +248,9 @@ impl FileHistory {
     ) -> io::Result<()> {
         if let Some(segment) = inner.segments.iter().find(|s| s.number == number) {
             let path = number.index_file(directory);
+            if path.is_symlink() {
+                return Ok(());
+            }
             let text = segment.index_text(&inner.origins)?;
             if_present(fs::remove_file(&path))?;
             let _ = self.append_to_index(&path, text.as_bytes());

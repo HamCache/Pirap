@@ -954,6 +954,7 @@ fn an_index_that_is_a_link_is_not_used_beside_real_entries() {
     let folder = temporary();
     let outside = temporary();
     append(&open(folder.path()).history, entry(1, NOW));
+    append(&open(folder.path()).history, entry(2, NOW + DAY / 2));
     let index = history_folder(folder.path()).join("00000001.index");
     let theirs = outside.path().join("theirs");
     let other_menu = fs::read_to_string(&index)
@@ -964,9 +965,15 @@ fn an_index_that_is_a_link_is_not_used_beside_real_entries() {
     symlink(&theirs, &index).unwrap();
     let before = snapshot(outside.path());
     let history = open(folder.path()).history;
-    append(&history, entry(2, NOW));
-    assert_eq!(ids(&all(&history)), numbers([2, 1]));
+    append(&history, entry(3, NOW + DAY / 2 + 1));
+    assert_eq!(ids(&all(&history)), numbers([3, 2, 1]));
+    let days = NonZeroU32::new(10).unwrap();
+    let later = NOW + 10 * DAY + DAY / 4;
+    let removed = history.prune(PruneRule::OlderThan { days }, stamp(4, later));
+    assert_eq!(removed.unwrap().removed, 1);
+    assert_eq!(ids(&all(&history)), numbers([4, 3, 2]));
     assert_eq!(snapshot(outside.path()), before);
+    assert!(index.is_symlink());
 }
 
 #[test]
