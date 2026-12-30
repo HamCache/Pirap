@@ -3,10 +3,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem};
+use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, HistoryLimits, Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot,
+    Actor, ContentHash, Event, HistoryLimits, Settings, SidebarWidth, Theme, Timestamp, WindowPlace,
+    WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};
@@ -199,4 +201,24 @@ fn a_file_that_could_not_be_read_once_leaves_the_limits_in_doubt() {
     book.write().unwrap();
     assert_eq!(book.trouble(), None);
     assert_eq!(book.history_limits(), None);
+}
+
+#[test]
+fn a_workspace_opens_when_the_recent_list_cannot_be_written() {
+    let store = Arc::new(MemoryApp::default());
+    let lab = Lab::with_store(store.clone(), [(dev(), environment(&[]))]);
+    store.refuse_writes(true);
+    let session = lab.open();
+    assert!(session.document(&dev()).is_some());
+    let notices = lab.take_notices();
+    let is_told = |notice: &Notice| {
+        matches!(
+            notice,
+            Notice::Trouble(SessionError::App(AppStoreError::Permission(_)))
+        )
+    };
+    assert!(notices.iter().any(is_told), "{notices:?}");
+    store.refuse_writes(false);
+    lab.app.settings().write().unwrap();
+    assert_eq!(store.load_settings().unwrap().recent_workspaces.len(), 1);
 }

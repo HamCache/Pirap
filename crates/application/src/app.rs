@@ -7,7 +7,7 @@ use crate::ports::{
     AppStore, AppStoreError, Clock, EditorError, EditorOpener, EnvironmentFiles, ExternalFiles,
     IdSource, Inspection, PruneReport, PruneRule, StoreError, Workspaces,
 };
-use crate::session::{NoticeSink, SessionError, WorkspaceSession};
+use crate::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 use crate::settings::{SettingChange, SettingsBook};
 
 #[derive(Clone)]
@@ -52,13 +52,16 @@ impl App {
         root: &WorkspaceRoot,
         notify: NoticeSink,
     ) -> Result<Arc<WorkspaceSession>, SessionError> {
-        let session = WorkspaceSession::open(&self.ports, self.settings.clone(), root, notify)?;
+        let session =
+            WorkspaceSession::open(&self.ports, self.settings.clone(), root, notify.clone())?;
         if self.settings.trouble().is_none() {
             self.settings.change(SettingChange::WorkspaceOpened {
                 root: root.clone(),
                 at: self.ports.clock.now(),
             });
-            self.settings.write()?;
+            if let Err(error) = self.settings.write() {
+                notify(Notice::Trouble(error.into()));
+            }
         }
         Ok(session)
     }

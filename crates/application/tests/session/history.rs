@@ -281,3 +281,20 @@ fn a_known_secret_is_hidden_whole_when_a_part_of_it_looks_secret_too() {
     }
     assert!(history.contains("see ***") && history.contains("@other"));
 }
+
+#[test]
+fn regular_work_goes_on_when_history_cannot_be_written() {
+    let lab = Lab::new([(dev(), environment(&[("a", "1")]))]);
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    session.edit_variable(&dev(), set("a", "2")).unwrap();
+    lab.clock.advance_millis(200 * DAY);
+    let error = HistoryError::Permission("history".into());
+    lab.workspace.history.refuse(Some(error.clone()));
+    assert_eq!(session.do_regular_work(), Err(error.into()));
+    assert!(lab.draft_on_disk("main", &dev()).is_some());
+    let was_pruned = |(_, event): &(Actor, Event)| matches!(event, Event::HistoryPruned { .. });
+    assert!(lab.events().iter().any(was_pruned));
+}

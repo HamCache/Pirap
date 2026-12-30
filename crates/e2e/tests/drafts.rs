@@ -127,3 +127,16 @@ fn a_description_with_a_secret_survives_a_branch_switch() {
         "ask Bob, key sk_test_abcdefghij0123456789"
     );
 }
+
+#[test]
+fn a_workspace_opens_when_the_app_folder_cannot_be_written() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("read-only-app");
+    write(folder.path(), "pirap/environments/dev.yaml", DEV);
+    let app = start(app_folder.path());
+    let set_mode = |mode| fs::set_permissions(app_folder.path(), fs::Permissions::from_mode(mode));
+    set_mode(0o500).expect("the folder is ours");
+    let session = open(&app, folder.path());
+    set_mode(0o700).expect("the folder is ours");
+    assert!(session.document(&environment("dev")).is_some());
+}

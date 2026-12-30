@@ -170,10 +170,11 @@ impl WorkspaceSession {
     }
 
     pub fn do_regular_work(&self) -> Result<(), SessionError> {
-        self.retry_history()?;
-        self.work(|notices| {
+        let retried = self.retry_history();
+        let written = self.work(|notices| {
             self.prune_when_due(notices);
             self.write_what_waits(notices)
-        })
+        });
+        retried.and(written)
     }
 }

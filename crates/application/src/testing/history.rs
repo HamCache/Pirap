@@ -40,6 +40,10 @@ impl MemoryHistory {
 }
 
 impl Inner {
+    fn check(&self) -> Result<(), HistoryError> {
+        self.refusal.clone().map_or(Ok(()), Err)
+    }
+
     fn write_waiting(&mut self) -> Appended {
         if !self.is_disk_full {
             self.written.append(&mut self.waiting);
@@ -138,15 +142,15 @@ fn count(entries: usize) -> u64 {
 impl HistoryStore for MemoryHistory {
     fn append(&self, entry: HistoryEntry) -> Result<Appended, HistoryError> {
         let mut inner = lock(&self.inner);
-        if let Some(refusal) = &inner.refusal {
-            return Err(refusal.clone());
-        }
+        inner.check()?;
         inner.waiting.push(entry);
         Ok(inner.write_waiting())
     }
 
     fn write_waiting(&self) -> Result<Appended, HistoryError> {
-        Ok(lock(&self.inner).write_waiting())
+        let mut inner = lock(&self.inner);
+        inner.check()?;
+        Ok(inner.write_waiting())
     }
 
     fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, HistoryError> {
