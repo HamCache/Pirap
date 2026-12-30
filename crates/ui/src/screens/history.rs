@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
@@ -41,7 +42,7 @@ const COLUMNS: Columns<6> = Columns {
     gap: 10.,
 };
 
-type Entry = LoggedEntry<RedactedText>;
+type Entry = Arc<LoggedEntry<RedactedText>>;
 
 pub struct HistoryScreen {
     pub model: HistoryModel,
@@ -87,7 +88,7 @@ pub(crate) fn branch_name(branch: &BranchKey, cx: &App) -> SharedString {
     }
 }
 
-fn import_name(kind: &ImportKind) -> String {
+pub(crate) fn import_name(kind: &ImportKind) -> String {
     match kind {
         ImportKind::Dotenv => ".env".to_owned(),
         ImportKind::Envrc => ".envrc".to_owned(),
@@ -607,7 +608,7 @@ impl HistoryScreen {
         let at = Moment::new(entry.stamp.at, cx);
         let who = match &entry.stamp.actor {
             Actor::User => Msg::HistoryYouOnly,
-            Actor::Mcp { .. } | Actor::Git | Actor::Unknown => {
+            Actor::Mcp { .. } | Actor::Git | Actor::Pirap | Actor::Unknown => {
                 HistoryModel::who_label(&entry.stamp.actor)
             }
         };
@@ -733,12 +734,16 @@ impl HistoryScreen {
                 screen.outbox.send(Command::WriteHistoryAgain, cx);
             }));
         match trouble {
-            HistoryTrouble::DiskFull { since } => Notice::new(
+            HistoryTrouble::DiskFull(waiting) => Notice::new(
                 Msg::HistoryDiskFull.text(cx),
                 Msg::HistoryDiskFullAbout {
-                    time: Moment::new(*since, cx).hour_and_minute().to_string(),
+                    count: digits(waiting.entries as u64),
+                    time: Moment::new(waiting.since, cx).hour_and_minute().to_string(),
                 },
             )
+            .also((waiting.dropped > 0).then(|| Msg::HistoryDropped {
+                count: digits(waiting.dropped),
+            }))
             .action(again)
             .action(
                 Button::new("shrink-history", Msg::HistoryShrink.text(cx)).on_click(

@@ -31,10 +31,11 @@ const COLUMNS: Columns<4> = Columns {
     gap: 0.,
 };
 
-pub(super) fn shown_text(shown: &Shown) -> SharedString {
+fn shown_text(shown: &Shown, cx: &App) -> SharedString {
     match shown {
         Shown::Plain(value) => value.clone(),
         Shown::Hidden => HIDDEN_VALUE.into(),
+        Shown::Missing => Msg::EnvironmentMissing.text(cx),
         Shown::Revealed(value) => value.expose().to_owned().into(),
     }
 }
@@ -64,8 +65,13 @@ pub(super) fn this_mac_label(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn kind_label(kind: VariableKind, cx: &App) -> AnyElement {
-    match kind {
+fn kind_label(row: &VariableRow, cx: &App) -> AnyElement {
+    if row.is_off {
+        return words(Msg::EnvironmentOff.text(cx))
+            .text_color(tokens(cx).muted)
+            .into_any_element();
+    }
+    match row.kind {
         VariableKind::Normal => words(Msg::EnvironmentNormal.text(cx)).into_any_element(),
         VariableKind::ThisMacOnly => this_mac_label(cx),
         VariableKind::Secret => secret_label(cx),
@@ -101,7 +107,7 @@ impl EnvironmentScreen {
                     .map(|row| match &row.value {
                         Shown::Plain(value) => value.to_string(),
                         Shown::Revealed(value) => value.expose().to_owned(),
-                        Shown::Hidden => String::new(),
+                        Shown::Hidden | Shown::Missing => String::new(),
                     });
                 (String::new(), value.unwrap_or_default())
             }
@@ -186,7 +192,7 @@ impl EnvironmentScreen {
                 let is_same = before.is_none_or(|row| match &row.value {
                     Shown::Plain(value) => *value == typed_value,
                     Shown::Revealed(value) => value.expose() == typed_value,
-                    Shown::Hidden => typed_value.is_empty(),
+                    Shown::Hidden | Shown::Missing => typed_value.is_empty(),
                 });
                 (!is_same).then(|| Command::EditVariable {
                     document,
@@ -233,6 +239,7 @@ impl EnvironmentScreen {
     ) -> AnyElement {
         let tokens = tokens(cx);
         let name = row.name.to_string();
+        let is_faint = row.is_off;
         let edited = |cell: &Cell| {
             self.editing
                 .as_ref()
@@ -249,7 +256,11 @@ impl EnvironmentScreen {
                 .on_click(cx.listener(move |screen, _, window, cx| {
                     screen.start_edit(document.clone(), cell.clone(), window, cx);
                 }))
-                .child(code(text).truncate())
+                .child(
+                    code(text)
+                        .truncate()
+                        .when(is_faint, |text| text.text_color(tokens.muted)),
+                )
         };
         let name_side = match edited(&name_cell) {
             Some(editing) => Field::new(
@@ -316,7 +327,7 @@ impl EnvironmentScreen {
             .hover(|style| style.bg(tokens.sunk))
             .child(COLUMNS.cell(0).child(name_side))
             .child(COLUMNS.cell(1).child(value_side))
-            .child(COLUMNS.cell(2).child(kind_label(row.kind, cx)))
+            .child(COLUMNS.cell(2).child(kind_label(row, cx)))
             .child(
                 COLUMNS
                     .cell(3)
@@ -339,7 +350,8 @@ impl EnvironmentScreen {
         cx: &Context<Self>,
     ) -> AnyElement {
         let name = row.name.to_string();
-        let eye = (row.kind == VariableKind::Secret).then(|| {
+        let has_value = row.value != Shown::Missing;
+        let eye = (row.kind == VariableKind::Secret && has_value).then(|| {
             let is_open = matches!(row.value, Shown::Revealed(_));
             let (icon, label) = if is_open {
                 (Icon::EyeOff, Msg::EnvironmentHide { name: name.clone() })
@@ -417,13 +429,13 @@ impl EnvironmentScreen {
             .child(editable(
                 "variable-value",
                 Msg::EnvironmentEditValue { name },
-                shown_text(&row.value),
+                shown_text(&row.value, cx),
                 cell,
             ))
             .child(div().flex_1())
             .children(tip)
             .children(eye)
-            .child(copy)
+            .children(has_value.then_some(copy))
             .into_any_element()
     }
 

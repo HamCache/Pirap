@@ -19,9 +19,9 @@ impl EnvironmentScreen {
     ) -> Option<AnyElement> {
         let asking = self.guard.as_ref()?;
         let tokens = tokens(cx);
-        let name = guarded.name.to_string();
-        let is_kept = asking.not_secret.contains(&guarded.name);
-        let is_open = asking.revealed.contains(&guarded.name);
+        let name = guarded.place.to_string();
+        let is_kept = asking.not_secret.contains(&index);
+        let is_open = asking.revealed.contains(&index);
         let (icon, label) = if is_open {
             (Icon::EyeOff, Msg::EnvironmentHide { name: name.clone() })
         } else {
@@ -32,11 +32,14 @@ impl EnvironmentScreen {
         } else {
             HIDDEN_VALUE.to_owned()
         };
-        let (shown, kept) = (guarded.name.clone(), guarded.name.clone());
         let screen = cx.entity();
         let fate = if is_kept {
             words(Msg::GuardKept.text(cx))
                 .text_color(tokens.muted)
+                .into_any_element()
+        } else if !guarded.can_be_labelled {
+            words(Msg::GuardByHand.text(cx))
+                .text_color(tokens.amber)
                 .into_any_element()
         } else {
             div()
@@ -93,9 +96,9 @@ impl EnvironmentScreen {
                                     .on_click(cx.listener(
                                         move |screen, _, _, cx| {
                                             if let Some(asking) = &mut screen.guard
-                                                && !asking.revealed.remove(&shown)
+                                                && !asking.revealed.remove(&index)
                                             {
-                                                asking.revealed.insert(shown.clone());
+                                                asking.revealed.insert(index);
                                             }
                                             cx.notify();
                                         },
@@ -113,9 +116,9 @@ impl EnvironmentScreen {
                             screen.update(cx, |screen, cx| {
                                 if let Some(asking) = &mut screen.guard {
                                     if is_on {
-                                        asking.not_secret.insert(kept.clone());
+                                        asking.not_secret.insert(index);
                                     } else {
-                                        asking.not_secret.remove(&kept);
+                                        asking.not_secret.remove(&index);
                                     }
                                 }
                                 cx.notify();
@@ -137,21 +140,18 @@ impl EnvironmentScreen {
         let about = Msg::GuardAbout {
             file: format!("{stem}.yaml"),
         };
-        let all_kept = model
-            .values
-            .iter()
-            .all(|value| asking.not_secret.contains(&value.name));
+        let is_kept = |index: usize| asking.not_secret.contains(&index);
+        let all_kept = (0..model.values.len()).all(is_kept);
+        let is_settled = (model.values.iter().enumerate())
+            .all(|(index, value)| value.can_be_labelled || is_kept(index));
         let decide = |kept: Kept| Command::AnswerGuard {
             document: document.clone(),
             kept,
         };
         let as_typed = decide(Kept::AsTyped);
         let decided = decide(Kept::Decided {
-            not_secret: model
-                .values
-                .iter()
-                .map(|value| value.name.clone())
-                .filter(|name| asking.not_secret.contains(name))
+            not_secret: (0..model.values.len())
+                .filter(|index| is_kept(*index))
                 .collect(),
         });
         let go = if all_kept {
@@ -215,6 +215,7 @@ impl EnvironmentScreen {
                 .action(
                     Button::new("label-and-save", go.text(cx))
                         .primary()
+                        .disabled(!is_settled)
                         .safe(&asking.focus)
                         .on_click(cx.listener(move |screen, _, _, cx| {
                             screen.outbox.send(decided.clone(), cx);

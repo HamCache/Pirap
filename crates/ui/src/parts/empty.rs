@@ -9,6 +9,7 @@ use crate::theme::tokens;
 pub struct Notice {
     title: SharedString,
     about: Msg,
+    also: Option<Msg>,
     actions: Vec<AnyElement>,
 }
 
@@ -17,8 +18,14 @@ impl Notice {
         Self {
             title: title.into(),
             about,
+            also: None,
             actions: Vec::new(),
         }
+    }
+
+    pub fn also(mut self, also: Option<Msg>) -> Self {
+        self.also = also;
+        self
     }
 
     pub fn action(mut self, action: impl IntoElement) -> Self {
@@ -47,6 +54,10 @@ impl RenderOnce for Notice {
                 rich(&self.about, cx)
                     .max_w(px(420.))
                     .text_color(tokens(cx).muted),
+            )
+            .children(
+                self.also
+                    .map(|also| rich(&also, cx).max_w(px(420.)).text_color(tokens(cx).muted)),
             )
             .when(!self.actions.is_empty(), |notice| {
                 notice.child(

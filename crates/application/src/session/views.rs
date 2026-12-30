@@ -38,6 +38,7 @@ pub struct DocumentSummary {
     pub title: String,
     pub variables: usize,
     pub draft: Option<DraftView>,
+    pub changed_sources: usize,
     pub problem: Option<StoreError>,
 }
 
@@ -128,6 +129,11 @@ impl State {
             title: title.to_owned(),
             variables: sheet.map_or(0, |sheet| sheet.document.variables().len()),
             draft: self.draft_view(path),
+            changed_sources: self.sources.get(path).map_or(0, |sources| {
+                let is_changed =
+                    |source: &&SourceView| matches!(source.state, SourceState::Changed { .. });
+                sources.iter().filter(is_changed).count()
+            }),
             problem: match self.documents.get(path) {
                 Some(Entry::Broken(error)) => Some(error.clone()),
                 Some(Entry::Ready(_)) | None => None,

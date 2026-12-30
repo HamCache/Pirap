@@ -75,6 +75,10 @@ impl fmt::Debug for Finding {
 }
 
 impl Finding {
+    pub fn text(&self) -> SecretValue {
+        SecretValue::new(&self.field.text)
+    }
+
     fn texts(&self) -> impl Iterator<Item = &str> {
         self.parts.iter().map(|part| &self.field.text[part.clone()])
     }

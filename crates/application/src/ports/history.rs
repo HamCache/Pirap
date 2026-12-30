@@ -127,6 +127,10 @@ impl MenuCounts {
         }
     }
 
+    pub fn total(&self) -> usize {
+        HistoryMenu::ALL.iter().map(|menu| self.of(*menu)).sum()
+    }
+
     pub fn add_one(&mut self, menu: HistoryMenu) {
         *match menu {
             HistoryMenu::Request => &mut self.request,

@@ -1,12 +1,15 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
+use pirap_application::session::ImportGroup;
+use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
-use pirap_domain::{DocPath, ImportKind, SecretValue, VarName};
+use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvironmentItem {
     pub path: DocPath,
+    pub title: SharedString,
     pub variables: usize,
     pub needs_a_look: bool,
 }
@@ -15,6 +18,7 @@ pub struct EnvironmentItem {
 pub enum Shown {
     Plain(SharedString),
     Hidden,
+    Missing,
     Revealed(SecretValue),
 }
 
@@ -41,6 +45,7 @@ pub struct VariableRow {
     pub kind: VariableKind,
     pub source: Source,
     pub is_edited: bool,
+    pub is_off: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +75,8 @@ pub enum EnvironmentNotice {
         variables: usize,
     },
     ChangedOutside,
+    DeletedOutside,
+    BrokenOutside,
     Saved(Saved),
     Exported {
         file: PathBuf,
@@ -88,7 +95,7 @@ pub enum Compared {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportRow {
     pub name: VarName,
-    pub value: Shown,
+    pub value: SecretValue,
     pub compared: Compared,
     pub is_chosen: bool,
     pub is_secret: bool,
@@ -97,6 +104,13 @@ pub struct ImportRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportReason {
     UnclosedQuote,
+    UnclosedCommand,
+    TextAfterQuote,
+    EndsEarly,
+    Syntax,
+    WrongType,
+    TooManyAliases,
+    NoServices,
     NotThisFormat,
     NotAPair,
     TooLarge,
@@ -104,21 +118,23 @@ pub enum ImportReason {
     NotText,
     Missing,
     NoPermission,
+    Unreadable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportProblem {
     pub line: Option<usize>,
     pub reason: ImportReason,
-    pub excerpt: Option<SharedString>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Imported {
+    NoFile,
     Reading,
     Rows {
         rows: Vec<ImportRow>,
-        skipped: usize,
+        warnings: Vec<ImportWarning>,
+        gone: Vec<VarName>,
     },
     Problem(ImportProblem),
 }
@@ -128,13 +144,16 @@ pub struct ImportModel {
     pub kind: ImportKind,
     pub file: PathBuf,
     pub shown_as: SharedString,
+    pub services: Vec<ImportGroup>,
+    pub service: Option<String>,
     pub result: Imported,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardedValue {
-    pub name: VarName,
+    pub place: SharedString,
     pub value: SecretValue,
+    pub can_be_labelled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,14 +164,14 @@ pub struct GuardModel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kept {
     AsTyped,
-    Decided { not_secret: Vec<VarName> },
+    Decided { not_secret: Vec<usize> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportedAs {
     Normal(SharedString),
     ThisMacOnly(SharedString),
-    Secret,
+    Secret { has_value: bool },
     LikelyCredential,
 }
 
@@ -160,7 +179,14 @@ impl ExportedAs {
     pub fn is_sensitive(&self) -> bool {
         match self {
             Self::Normal(_) | Self::ThisMacOnly(_) => false,
-            Self::Secret | Self::LikelyCredential => true,
+            Self::Secret { .. } | Self::LikelyCredential => true,
+        }
+    }
+
+    pub fn holds_a_secret(&self) -> bool {
+        match self {
+            Self::Normal(_) | Self::ThisMacOnly(_) | Self::Secret { has_value: false } => false,
+            Self::Secret { has_value: true } | Self::LikelyCredential => true,
         }
     }
 }
@@ -189,7 +215,17 @@ pub struct ExportModel {
     pub format: ExportFormat,
     pub with_secrets: bool,
     pub rows: Vec<ExportRow>,
+    pub left_out: Vec<LeftOut>,
     pub problem: Option<ExportProblem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrokenFile {
+    Invalid { line: Option<usize> },
+    NewerFormat(FormatVersion),
+    NoPermission,
+    Link,
+    Unreadable,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -200,9 +236,19 @@ pub struct EnvironmentModel {
     pub shown: Option<DocPath>,
     pub rows: Vec<VariableRow>,
     pub edits: usize,
+    pub broken: Option<BrokenFile>,
     pub notice: Option<EnvironmentNotice>,
     pub import: Option<ImportModel>,
     pub guard: Option<GuardModel>,
     pub export: Option<ExportModel>,
     pub found: Vec<(ImportKind, PathBuf, SharedString)>,
+}
+
+impl EnvironmentModel {
+    pub fn title(&self, document: &DocPath) -> SharedString {
+        self.items
+            .iter()
+            .find(|item| item.path == *document)
+            .map_or_else(|| super::document_name(document), |item| item.title.clone())
+    }
 }

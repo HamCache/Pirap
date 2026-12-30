@@ -7,7 +7,7 @@ use pirap_domain::{DocPath, WorkspaceRoot};
 
 use super::{Choice, Dropdown, PopupSide, Press, words};
 use crate::icons::Icon;
-use crate::model::{Command, EnvironmentItem, Outbox, Recent, document_name, home_path};
+use crate::model::{Command, EnvironmentItem, Outbox, Recent, home_path};
 use crate::text::{LANGUAGES, Msg, digits, language};
 use crate::theme::{look, tokens};
 
@@ -145,7 +145,7 @@ impl TopBar {
             .map(|item| {
                 Choice::new(
                     Some(item.path.clone()),
-                    document_name(&item.path),
+                    item.title.clone(),
                     Msg::CommonVariables {
                         count: digits(item.variables as u64),
                     }

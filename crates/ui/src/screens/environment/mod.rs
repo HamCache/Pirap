@@ -9,17 +9,20 @@ use std::time::Duration;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, FontWeight, KeyDownEvent, SharedString, Subscription, Task,
+    AnyElement, App, Context, Entity, FontWeight, KeyDownEvent, SharedString, Subscription, Task,
     UniformListScrollHandle, Window, div, px,
 };
-use pirap_domain::{DocPath, FileStem, ImportKind, VarName};
+use pirap_application::session::NewName;
+use pirap_domain::history::ExportFormat;
+use pirap_domain::{DocPath, ImportKind, SecretValue, VarName};
 
 use crate::icons::Icon;
 use crate::model::{
-    Command, EnvironmentModel, EnvironmentNotice, Outbox, Saved, Shown, document_name,
+    BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Outbox, Saved, Shown,
 };
 use crate::parts::{
-    Button, ButtonKind, Field, ModalFocus, Notice, SideRow, Tone, banner, chip, dot, heading, words,
+    Button, ButtonKind, Field, ModalFocus, Notice, SideRow, Tone, banner, chip, dot, heading,
+    problem, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -50,8 +53,8 @@ struct Editing {
 
 struct Asking {
     focus: ModalFocus,
-    not_secret: HashSet<VarName>,
-    revealed: HashSet<VarName>,
+    not_secret: HashSet<usize>,
+    revealed: HashSet<usize>,
 }
 
 pub struct EnvironmentScreen {
@@ -118,6 +121,20 @@ impl EnvironmentScreen {
         self.guard.is_some() || self.export.is_some()
     }
 
+    pub fn reveal(
+        &mut self,
+        document: &DocPath,
+        name: &VarName,
+        value: SecretValue,
+        cx: &mut Context<Self>,
+    ) {
+        let row = self.model.rows.iter_mut().find(|row| row.name == *name);
+        if let Some(row) = row.filter(|_| self.model.shown.as_ref() == Some(document)) {
+            row.value = Shown::Revealed(value);
+            cx.notify();
+        }
+    }
+
     pub fn copied(&mut self, name: VarName, is_done: bool, cx: &mut Context<Self>) {
         self.copied = Some((name, is_done));
         self.copied_until = Some(cx.spawn(async move |screen, cx| {
@@ -165,20 +182,16 @@ impl EnvironmentScreen {
             return;
         };
         let typed = naming.input.read(cx).value().trim().to_owned();
-        let stem = FileStem::parse(&typed).ok();
-        let is_taken = stem.as_ref().is_some_and(|stem| {
-            self.model.items.iter().any(|item| {
-                FileStem::parse(item.path.file_stem())
-                    .is_ok_and(|used| used.clash_key() == stem.clash_key())
-            })
-        });
-        match stem {
+        let name = NewName::parse(&typed).ok();
+        let wanted = typed.to_lowercase();
+        let is_taken = (self.model.items.iter()).any(|item| item.title.to_lowercase() == wanted);
+        match name {
             _ if typed.is_empty() => naming.problem = Some(Msg::EnvironmentNameEmpty),
             None => naming.problem = Some(Msg::EnvironmentNameInvalid),
             Some(_) if is_taken => naming.problem = Some(Msg::EnvironmentNameTaken),
-            Some(stem) => {
+            Some(name) => {
                 self.naming = None;
-                self.outbox.send(Command::CreateEnvironment(stem), cx);
+                self.outbox.send(Command::CreateEnvironment(name), cx);
             }
         }
         cx.notify();
@@ -188,6 +201,7 @@ impl EnvironmentScreen {
         &mut self,
         kind: ImportKind,
         file: Option<std::path::PathBuf>,
+        service: Option<String>,
         cx: &mut Context<Self>,
     ) {
         let document = self.model.shown.clone();
@@ -196,6 +210,7 @@ impl EnvironmentScreen {
                 document,
                 kind,
                 file,
+                service,
             },
             cx,
         );
@@ -239,7 +254,7 @@ impl EnvironmentScreen {
             let is_active = self.model.active.as_ref() == Some(&item.path);
             let is_shown = self.model.shown.as_ref() == Some(&item.path);
             let path = item.path.clone();
-            let name = document_name(&item.path);
+            let name = item.title.clone();
             let spoken = if item.needs_a_look {
                 Msg::EnvironmentNeedsLook {
                     name: name.to_string(),
@@ -294,7 +309,7 @@ impl EnvironmentScreen {
 
     fn notice(&self, notice: &EnvironmentNotice, cx: &mut Context<Self>) -> Option<AnyElement> {
         let document = self.model.shown.clone()?;
-        let name = document_name(&document).to_string();
+        let name = self.model.title(&document).to_string();
         let button =
             |id: &'static str, label: Msg, cx: &Context<Self>| Button::new(id, label.text(cx));
         let mut actions = Vec::new();
@@ -326,10 +341,16 @@ impl EnvironmentScreen {
                     },
                 )
             }
-            EnvironmentNotice::ChangedOutside => {
+            EnvironmentNotice::ChangedOutside | EnvironmentNotice::DeletedOutside => {
+                let is_deleted = *notice == EnvironmentNotice::DeletedOutside;
                 let (keep, take) = (document.clone(), document.clone());
+                let instead = if is_deleted {
+                    Msg::EnvironmentDropDraft
+                } else {
+                    Msg::EnvironmentTakeTheirs
+                };
                 actions.push(
-                    button("take-file", Msg::EnvironmentTakeTheirs, cx)
+                    button("take-file", instead, cx)
                         .on_click(cx.listener(move |screen, _, _, cx| {
                             screen.outbox.send(Command::TakeFile(take.clone()), cx);
                         }))
@@ -342,13 +363,22 @@ impl EnvironmentScreen {
                         }))
                         .into_any_element(),
                 );
+                let file = format!("{}.yaml", document.file_stem());
                 (
                     Tone::Notice,
-                    Msg::EnvironmentConflict {
-                        file: format!("{name}.yaml"),
+                    if is_deleted {
+                        Msg::EnvironmentDeletedOutside { file }
+                    } else {
+                        Msg::EnvironmentConflict { file }
                     },
                 )
             }
+            EnvironmentNotice::BrokenOutside => (
+                Tone::Notice,
+                Msg::EnvironmentBrokenDraft {
+                    file: format!("{}.yaml", document.file_stem()),
+                },
+            ),
             EnvironmentNotice::Saved(saved) => (
                 Tone::Done,
                 match saved {
@@ -400,6 +430,7 @@ impl EnvironmentScreen {
         let has_draft = self.model.edits > 0;
         let (save, export, used) = (document.clone(), document.clone(), document.clone());
         let first_found = self.model.found.first().cloned();
+        let is_broken = self.model.broken.is_some();
         div()
             .flex()
             .flex_none()
@@ -410,7 +441,7 @@ impl EnvironmentScreen {
             .border_b_1()
             .border_color(tokens.line)
             .child(
-                words(document_name(document))
+                words(self.model.title(document))
                     .text_size(px(16.))
                     .font_weight(FontWeight::BOLD)
                     .truncate(),
@@ -440,24 +471,28 @@ impl EnvironmentScreen {
             }))
             .child(div().flex_1())
             .child(
-                Button::new("export", Msg::EnvironmentExport.text(cx)).on_click(cx.listener(
-                    move |screen, _, _, cx| {
-                        screen
-                            .outbox
-                            .send(Command::PrepareExport(export.clone()), cx);
-                    },
-                )),
+                Button::new("export", Msg::EnvironmentExport.text(cx))
+                    .disabled(is_broken)
+                    .on_click(cx.listener(move |screen, _, _, cx| {
+                        let command = Command::PrepareExport {
+                            document: export.clone(),
+                            format: ExportFormat::Dotenv,
+                            with_secrets: false,
+                        };
+                        screen.outbox.send(command, cx);
+                    })),
             )
             .child(
                 Button::new("import", Msg::EnvironmentImport.text(cx))
                     .primary()
                     .icon(Icon::Download)
+                    .disabled(is_broken)
                     .on_click(cx.listener(move |screen, _, _, cx| {
                         let (kind, file) = match &first_found {
                             Some((kind, file, _)) => (kind.clone(), Some(file.clone())),
                             None => (ImportKind::Dotenv, None),
                         };
-                        screen.ask_import(kind, file, cx);
+                        screen.ask_import(kind, file, None, cx);
                     })),
             )
             .child(
@@ -507,7 +542,7 @@ impl EnvironmentScreen {
                 .primary()
                 .icon(Icon::Download)
                 .on_click(cx.listener(move |screen, _, _, cx| {
-                    screen.ask_import(kind.clone(), Some(file.clone()), cx);
+                    screen.ask_import(kind.clone(), Some(file.clone()), None, cx);
                 })),
             ),
             None => notice,
@@ -518,6 +553,35 @@ impl EnvironmentScreen {
                     .icon(Icon::Plus)
                     .on_click(cx.listener(|screen, _, window, cx| screen.start_naming(window, cx))),
             )
+            .into_any_element()
+    }
+
+    fn broken(&self, document: &DocPath, broken: BrokenFile, cx: &App) -> AnyElement {
+        let file = format!("{}.yaml", document.file_stem());
+        let title = match broken {
+            BrokenFile::Invalid { line: Some(line) } => Msg::EnvironmentBrokenLine {
+                file,
+                line: line.to_string(),
+            },
+            BrokenFile::Invalid { line: None }
+            | BrokenFile::NewerFormat(_)
+            | BrokenFile::NoPermission
+            | BrokenFile::Link
+            | BrokenFile::Unreadable => Msg::EnvironmentBrokenFile { file },
+        };
+        let about = match broken {
+            BrokenFile::Invalid { .. } | BrokenFile::Unreadable => Msg::EnvironmentBrokenAbout {
+                name: self.model.title(document).to_string(),
+            },
+            BrokenFile::NewerFormat(format) => Msg::EnvironmentBrokenNewer {
+                format: format.get().to_string(),
+            },
+            BrokenFile::NoPermission => Msg::EnvironmentBrokenAccess,
+            BrokenFile::Link => Msg::EnvironmentBrokenLink,
+        };
+        let about = words(about.text(cx));
+        problem("environment-problem", title.text(cx), about, Vec::new(), cx)
+            .m(px(16.))
             .into_any_element()
     }
 
@@ -549,7 +613,10 @@ impl EnvironmentScreen {
             }
             (None, Some(document)) => {
                 let document = document.clone();
-                self.table(&document, cx)
+                match self.model.broken {
+                    Some(broken) => self.broken(&document, broken, cx),
+                    None => self.table(&document, cx),
+                }
             }
             (None, None) => self.nothing_yet(cx),
         };

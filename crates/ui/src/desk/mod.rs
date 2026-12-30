@@ -1,3 +1,10 @@
+mod branches;
+mod environment;
+mod history;
+mod session;
+mod settings;
+mod trouble;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -5,9 +12,8 @@ use gpui_kit::{
     AppContext as _, Context, Entity, SharedString, Subscription, Task, Window, WindowAppearance,
     px, size,
 };
-use pirap_application::ports::{
-    AppStore, Clock, EditorError, EditorOpener, Inspection, StoreError, Workspaces,
-};
+use pirap_application::SettingChange;
+use pirap_application::ports::{Clock, EditorError};
 use pirap_domain::{Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
 
 use crate::actions::set_menu_bar;
@@ -18,12 +24,11 @@ use crate::parts::Toast;
 use crate::shell::Shell;
 use crate::text::{Language, Msg, speak};
 use crate::theme::{Scheme, wear};
+use session::Open;
 
 #[derive(Clone)]
 pub struct Backend {
-    pub app: Arc<dyn AppStore>,
-    pub workspaces: Arc<dyn Workspaces>,
-    pub editor: Arc<dyn EditorOpener>,
+    pub app: Arc<pirap_application::App>,
     pub clock: Arc<dyn Clock>,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
@@ -33,36 +38,20 @@ pub struct Backend {
 pub struct Desk {
     pub shell: Entity<Shell>,
     backend: Backend,
-    settings: Settings,
     settings_model: SettingsModel,
     chooser: Chooser,
+    open: Option<Open>,
     is_dirty: bool,
     saving: Option<Task<()>>,
     looking: Option<Task<()>>,
     _requests: Subscription,
     _appearance: Subscription,
-}
-
-fn trouble_reason(error: &StoreError) -> TroubleReason {
-    match error {
-        StoreError::NotFound(_) => TroubleReason::NotFound,
-        StoreError::Permission(_) => TroubleReason::NoPermission,
-        StoreError::NewerFormat { needed, .. } => TroubleReason::NewerFormat(*needed),
-        StoreError::Conflict { .. }
-        | StoreError::Parse { .. }
-        | StoreError::UnsupportedKind(_)
-        | StoreError::DiskFull
-        | StoreError::Io { .. } => TroubleReason::Unreadable,
-    }
+    _activation: Subscription,
 }
 
 impl Desk {
-    pub fn new(
-        backend: Backend,
-        settings: Settings,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(backend: Backend, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let settings = backend.app.settings().current();
         let outbox = Outbox::new(cx);
         speak(Language::of(&settings.language), cx);
         wear(
@@ -77,8 +66,13 @@ impl Desk {
                 desk.obey(command.clone(), window, cx);
             });
         let appearance = cx.observe_window_appearance(window, |desk, window, cx| {
-            if desk.settings.theme == Theme::System {
+            if desk.settings().theme == Theme::System {
                 desk.wear(window.appearance(), cx);
+            }
+        });
+        let activation = cx.observe_window_activation(window, |desk, window, cx| {
+            if window.is_window_active() {
+                desk.look_again(window, cx);
             }
         });
         let settings_model = SettingsModel {
@@ -90,14 +84,15 @@ impl Desk {
         let mut desk = Self {
             shell,
             backend,
-            settings,
             settings_model,
             chooser: Chooser::default(),
+            open: None,
             is_dirty: false,
             saving: None,
             looking: None,
             _requests: requests,
             _appearance: appearance,
+            _activation: activation,
         };
         desk.chooser.recent = desk.recent();
         desk.show_chooser(cx);
@@ -106,28 +101,35 @@ impl Desk {
         desk
     }
 
-    pub fn settings(&self) -> &Settings {
-        &self.settings
+    pub fn settings(&self) -> Settings {
+        self.backend.app.settings().current()
+    }
+
+    fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings_model.broken.is_some() {
+            self.read_settings_again(window, cx);
+        }
+        self.read_import_again(window, cx);
     }
 
     fn recent(&self) -> Vec<Recent> {
-        self.settings
+        self.settings()
             .recent_workspaces
-            .iter()
+            .into_iter()
             .map(|recent| Recent {
-                root: recent.root.clone(),
                 branch: self
                     .chooser
                     .recent
                     .iter()
                     .find(|known| known.root == recent.root)
                     .and_then(|known| known.branch.clone()),
+                root: recent.root,
             })
             .collect()
     }
 
     fn look_at_recent(&mut self, cx: &mut Context<Self>) {
-        let workspaces = self.backend.workspaces.clone();
+        let app = self.backend.app.clone();
         let roots: Vec<WorkspaceRoot> = self
             .chooser
             .recent
@@ -137,7 +139,7 @@ impl Desk {
         let looking = cx.background_spawn(async move {
             roots
                 .into_iter()
-                .filter_map(|root| workspaces.inspect(&root).ok())
+                .filter_map(|root| app.inspect(&root).ok())
                 .map(|inspection| (inspection.root, inspection.branch))
                 .collect::<Vec<_>>()
         });
@@ -166,78 +168,22 @@ impl Desk {
         chooser.update(cx, |chooser, cx| chooser.set(model, cx));
     }
 
-    fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let settings = &self.settings;
-        self.settings_model.language = settings.language.clone();
-        self.settings_model.theme = settings.theme;
-        self.settings_model.sidebar_width = settings.sidebar_width;
-        self.settings_model.limits = settings.history;
-        let model = self.settings_model.clone();
-        let screen = self.shell.read(cx).settings.clone();
-        screen.update(cx, |screen, cx| screen.set(model, window, cx));
+    fn leave_chooser(&mut self, cx: &mut Context<Self>) {
+        self.chooser.chosen = None;
+        self.chooser.trouble = None;
+        let model = self.chooser.clone();
+        self.shell
+            .update(cx, |shell, cx| shell.leave_choosing(model, cx));
     }
 
     fn wear(&self, system: WindowAppearance, cx: &mut Context<Self>) {
-        let theme = self.settings.theme;
+        let theme = self.settings().theme;
         wear(Scheme::of(theme, system), theme, cx);
     }
 
     fn toast(&self, toast: Toast, cx: &mut Context<Self>) {
         let toasts = self.shell.read(cx).toasts.clone();
         toasts.update(cx, |toasts, cx| toasts.show(toast, cx));
-    }
-
-    fn change_settings(
-        &mut self,
-        change: impl FnOnce(&mut Settings),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let before = self.settings.clone();
-        change(&mut self.settings);
-        if self.settings != before {
-            self.save_settings(window, cx);
-        }
-        self.show_settings(window, cx);
-    }
-
-    fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.is_dirty = true;
-        if self.saving.is_some() {
-            return;
-        }
-        self.saving = Some(cx.spawn_in(window, async move |desk, cx| {
-            loop {
-                let next = desk.update(cx, |desk, _| {
-                    if !std::mem::take(&mut desk.is_dirty) {
-                        desk.saving = None;
-                        return None;
-                    }
-                    Some((desk.backend.app.clone(), desk.settings.clone()))
-                });
-                let Ok(Some((app, settings))) = next else {
-                    return;
-                };
-                let saved = cx
-                    .background_spawn(async move { app.save_settings(&settings) })
-                    .await;
-                let _ = desk.update_in(cx, |desk, window, cx| {
-                    desk.settings_model.is_saved = saved.is_ok();
-                    desk.settings_model.save_failed = saved.is_err();
-                    if saved.is_err() {
-                        desk.toast(Toast::Problem(Msg::SettingsSaveFailed), cx);
-                    }
-                    desk.show_settings(window, cx);
-                });
-            }
-        }));
-    }
-
-    pub fn finish_saving(&mut self) {
-        let is_unsaved = std::mem::take(&mut self.is_dirty) || self.saving.take().is_some();
-        if is_unsaved {
-            let _ = self.backend.app.save_settings(&self.settings);
-        }
     }
 
     pub fn remember_window(
@@ -247,9 +193,9 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let is_settled = !self.shell.read(cx).is_choosing();
-        if is_settled && self.settings.window != Some(place) {
-            self.settings.window = Some(place);
-            self.save_settings(window, cx);
+        let can_be_kept = self.settings_model.broken.is_none();
+        if is_settled && can_be_kept && self.settings().window != Some(place) {
+            self.change_settings(SettingChange::WindowPlace(place), window, cx);
         }
     }
 
@@ -258,19 +204,18 @@ impl Desk {
         self.chooser.trouble = None;
         self.chooser.is_busy = true;
         self.show_chooser(cx);
-        let workspaces = self.backend.workspaces.clone();
+        let app = self.backend.app.clone();
         let path = folder.clone();
         let looking = cx.background_spawn(async move {
             if path.is_file() {
                 return Err(TroubleReason::NotAFolder);
             }
             let root = WorkspaceRoot::new(path).map_err(|_| TroubleReason::NotAFolder)?;
-            workspaces
-                .inspect(&root)
-                .map_err(|error| trouble_reason(&error))
+            app.inspect(&root)
+                .map_err(|error| trouble::of_a_folder(&error))
         });
         self.looking = Some(cx.spawn(async move |desk, cx| {
-            let found: Result<Inspection, TroubleReason> = looking.await;
+            let found = looking.await;
             let _ = desk.update(cx, |desk, cx| {
                 desk.chooser.is_busy = false;
                 match found {
@@ -291,35 +236,33 @@ impl Desk {
         self.chooser.is_busy = true;
         self.chooser.trouble = None;
         self.refresh_chooser(cx);
-        let workspaces = self.backend.workspaces.clone();
+        let app = self.backend.app.clone();
         let wanted = root.clone();
-        let opening = cx.background_spawn(async move { workspaces.open(&wanted) });
+        let (sink, inbox) = session::line();
+        let opening = cx.background_spawn(async move {
+            let session = app.open(&wanted, sink)?;
+            let found = app.inspect(&wanted).map(|inspection| inspection.found);
+            Ok((session, found.unwrap_or_default()))
+        });
         self.looking = Some(cx.spawn_in(window, async move |desk, cx| {
             let opened = opening.await;
             let _ = desk.update_in(cx, |desk, window, cx| {
                 desk.chooser.is_busy = false;
-                desk.chooser.chosen = None;
                 match opened {
-                    Ok(workspace) => {
-                        let now = desk.backend.clock.now();
-                        let root = workspace.root;
-                        desk.change_settings(
-                            |settings| settings.remember_workspace(root.clone(), now),
-                            window,
-                            cx,
-                        );
+                    Ok((session, found)) => {
+                        desk.chooser.chosen = None;
+                        desk.start(session, found, inbox, window, cx);
                         desk.chooser.recent = desk.recent();
                         desk.refresh_chooser(cx);
-                        if desk.settings.window.is_none() {
+                        if desk.settings().window.is_none() {
                             let (width, height) = crate::window::FULL;
                             window.resize(size(px(width), px(height)));
                         }
-                        desk.shell.update(cx, |shell, cx| shell.enter(root, cx));
                     }
                     Err(error) => {
                         desk.chooser.trouble = Some(Trouble {
                             path: root.as_path().to_owned(),
-                            reason: trouble_reason(&error),
+                            reason: trouble::of_opening(&error),
                         });
                         desk.show_chooser(cx);
                     }
@@ -328,13 +271,20 @@ impl Desk {
         }));
     }
 
+    pub fn finish(&mut self) {
+        let _ = self.backend.app.settings().write();
+        if let Some(open) = self.open.take() {
+            let _ = open.session.close();
+        }
+    }
+
     fn open_editor(&mut self, cx: &mut Context<Self>) {
         let Some(root) = self.shell.read(cx).workspace.root.clone() else {
             return;
         };
-        let editor = self.backend.editor.clone();
+        let app = self.backend.app.clone();
         let folder = root.clone();
-        let opening = cx.background_spawn(async move { editor.open_folder(&folder) });
+        let opening = cx.background_spawn(async move { app.open_in_editor(&folder) });
         cx.spawn(async move |desk, cx| {
             let opened = opening.await;
             let _ = desk.update(cx, |desk, cx| {
@@ -353,82 +303,111 @@ impl Desk {
 
     fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
+            Command::OpenedMenu(menu) => self.opened_menu(menu, window, cx),
             Command::SwitchLanguage(code) => {
                 speak(Language::of(&code), cx);
                 set_menu_bar(cx);
-                self.change_settings(|settings| settings.language = code, window, cx);
+                self.change_settings(SettingChange::Language(code), window, cx);
             }
             Command::SwitchTheme(theme) => {
-                self.change_settings(|settings| settings.theme = theme, window, cx);
+                self.change_settings(SettingChange::Theme(theme), window, cx);
                 self.wear(window.appearance(), cx);
             }
             Command::ResizeSidebar(width) => self.resize_sidebar(width, window, cx),
+            Command::ReadSettingsAgain => self.read_settings_again(window, cx),
             Command::InspectFolder(folder) => self.inspect(folder, cx),
-            Command::LeaveInspection => {
-                self.chooser.chosen = None;
-                self.chooser.trouble = None;
-                let model = self.chooser.clone();
-                self.shell
-                    .update(cx, |shell, cx| shell.leave_choosing(model, cx));
-            }
+            Command::LeaveInspection => self.leave_chooser(cx),
             Command::OpenWorkspace(root) => {
-                if self.shell.read(cx).workspace.root.as_ref() != Some(&root) {
-                    self.open(root, window, cx);
+                if self.shell.read(cx).workspace.root.as_ref() == Some(&root) {
+                    self.leave_chooser(cx);
                 } else {
-                    self.chooser.chosen = None;
-                    let model = self.chooser.clone();
-                    self.shell
-                        .update(cx, |shell, cx| shell.leave_choosing(model, cx));
+                    self.open(root, window, cx);
                 }
             }
             Command::ForgetWorkspace(root) => {
-                self.change_settings(|settings| settings.forget_workspace(&root), window, cx);
+                self.change_settings(SettingChange::WorkspaceForgotten(root), window, cx);
                 self.chooser.trouble = None;
                 self.chooser.recent = self.recent();
                 self.refresh_chooser(cx);
             }
             Command::OpenEditor => self.open_editor(cx),
-            Command::ReadSettingsAgain
-            | Command::LoadBranches
-            | Command::LoadMoreCommits
-            | Command::UseEnvironment(_)
-            | Command::ShowEnvironment(_)
-            | Command::CreateEnvironment(_)
-            | Command::EditVariable { .. }
-            | Command::AddVariable { .. }
-            | Command::RevealSecret { .. }
-            | Command::CopyVariable { .. }
-            | Command::SaveLocalValue { .. }
-            | Command::SaveEnvironment(_)
-            | Command::AnswerGuard { .. }
-            | Command::LeaveGuard
-            | Command::KeepDraft(_)
-            | Command::TakeFile(_)
-            | Command::ReviewSource(_)
-            | Command::LeaveNotice
-            | Command::ReadImport { .. }
-            | Command::ChooseImported { .. }
-            | Command::LabelImported { .. }
-            | Command::Import
-            | Command::LeaveImport
-            | Command::PrepareExport(_)
-            | Command::Export { .. }
-            | Command::LeaveExport
-            | Command::ShowHistory { .. }
-            | Command::LoadMoreHistory
-            | Command::WriteHistoryAgain
-            | Command::ChangeLimits(_)
-            | Command::LowerLimits(_)
-            | Command::KeepLimits
-            | Command::MeasureClearing(_)
-            | Command::ClearHistory(_) => {}
+            Command::LoadBranches => self.load_branches(window, cx),
+            Command::LoadMoreCommits => self.load_more_commits(window, cx),
+            Command::UseEnvironment(document) => self.use_environment(document, window, cx),
+            Command::ShowEnvironment(document) => self.show_environment(document, window, cx),
+            Command::CreateEnvironment(name) => self.create_environment(name, window, cx),
+            Command::EditVariable {
+                document,
+                name,
+                edit,
+            } => self.edit_variable(&document, name, edit, window, cx),
+            Command::AddVariable { document, variable } => {
+                self.add_variable(&document, variable, window, cx);
+            }
+            Command::RevealSecret { document, name } => {
+                self.reveal_secret(document, name, window, cx);
+            }
+            Command::CopyVariable { document, name } => {
+                self.copy_variable(document, name, window, cx);
+            }
+            Command::SaveLocalValue { document, name } => {
+                self.save_local_value(document, name, window, cx);
+            }
+            Command::SaveEnvironment(document) => self.save_environment(document, window, cx),
+            Command::AnswerGuard { document, kept } => {
+                self.answer_guard(document, kept, window, cx);
+            }
+            Command::LeaveGuard => self.leave_guard(window, cx),
+            Command::KeepDraft(document) => self.keep_draft(&document, window, cx),
+            Command::TakeFile(document) => self.take_file(document, window, cx),
+            Command::ReviewSource(document) => self.review_source(&document, window, cx),
+            Command::LeaveNotice => self.leave_notice(window, cx),
+            Command::ReadImport {
+                document,
+                kind,
+                file,
+                service,
+            } => self.read_import(document, kind, file, service, window, cx),
+            Command::ChooseImported { name, is_chosen } => {
+                self.change_imported(&name, |row| row.is_chosen = is_chosen, window, cx);
+            }
+            Command::LabelImported { name, is_secret } => {
+                self.change_imported(&name, |row| row.is_secret = is_secret, window, cx);
+            }
+            Command::Import => self.import(window, cx),
+            Command::LeaveImport => self.leave_import(window, cx),
+            Command::PrepareExport {
+                document,
+                format,
+                with_secrets,
+            } => self.prepare_export(&document, format, with_secrets, window, cx),
+            Command::Export {
+                document,
+                format,
+                with_secrets,
+                file,
+            } => self.export(document, format, with_secrets, file, window, cx),
+            Command::LeaveExport => self.leave_export(window, cx),
+            Command::ShowHistory {
+                menu,
+                period,
+                who,
+                branch,
+            } => self.show_history(menu, period, who, branch, window, cx),
+            Command::LoadMoreHistory => self.load_more_history(window, cx),
+            Command::WriteHistoryAgain => self.write_history_again(window, cx),
+            Command::ChangeLimits(limits) => self.change_limits(limits, false, window, cx),
+            Command::LowerLimits(limits) => self.change_limits(limits, true, window, cx),
+            Command::KeepLimits => self.keep_limits(window, cx),
+            Command::MeasureClearing(clearing) => self.measure_clearing(clearing, window, cx),
+            Command::ClearHistory(clearing) => self.clear_history(clearing, window, cx),
         }
     }
 
     fn resize_sidebar(&mut self, width: SidebarWidth, window: &mut Window, cx: &mut Context<Self>) {
         let sidebar = self.shell.read(cx).sidebar.clone();
         sidebar.update(cx, |sidebar, cx| sidebar.set_width(width, cx));
-        self.change_settings(|settings| settings.sidebar_width = width, window, cx);
+        self.change_settings(SettingChange::SidebarWidth(width), window, cx);
     }
 }
 

@@ -5,16 +5,18 @@ use gpui_kit::{
     AnyElement, App, Context, FontWeight, ListSizingBehavior, PathPromptOptions, Role,
     SharedString, div, px, uniform_list,
 };
-use pirap_domain::ImportKind;
+use pirap_domain::env_file::{ImportWarning, WarningReason};
+use pirap_domain::{ImportKind, VarName};
 
 use super::EnvironmentScreen;
-use super::table::{code_text, shown_text};
+use super::table::{HIDDEN_VALUE, code_text};
 use crate::icons::Icon;
 use crate::model::{
-    Command, Compared, ImportModel, ImportProblem, ImportReason, ImportRow, Imported, Shown,
-    document_name,
+    Command, Compared, ImportModel, ImportProblem, ImportReason, ImportRow, Imported,
 };
-use crate::parts::{Button, Check, Choice, Columns, Dropdown, Press, Track, code, problem, words};
+use crate::parts::{
+    Button, Check, Choice, Columns, Dropdown, Note, Press, Track, code, notes, problem, words,
+};
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
@@ -56,6 +58,13 @@ fn kinds(cx: &App) -> Vec<Choice<ImportKind>> {
 fn reason(problem: &ImportProblem) -> Msg {
     match problem.reason {
         ImportReason::UnclosedQuote => Msg::ImportUnclosedQuote,
+        ImportReason::UnclosedCommand => Msg::ImportUnclosedCommand,
+        ImportReason::TextAfterQuote => Msg::ImportTextAfterQuote,
+        ImportReason::EndsEarly => Msg::ImportEndsEarly,
+        ImportReason::Syntax => Msg::ImportSyntax,
+        ImportReason::WrongType => Msg::ImportWrongType,
+        ImportReason::TooManyAliases => Msg::ImportTooManyAliases,
+        ImportReason::NoServices => Msg::ImportNoServices,
         ImportReason::NotThisFormat => Msg::ImportNotThisFormat,
         ImportReason::NotAPair => Msg::ImportNotAPair,
         ImportReason::TooLarge => Msg::ImportTooLarge,
@@ -63,6 +72,39 @@ fn reason(problem: &ImportProblem) -> Msg {
         ImportReason::NotText => Msg::ImportNotText,
         ImportReason::Missing => Msg::ImportMissing,
         ImportReason::NoPermission => Msg::ImportNoPermission,
+        ImportReason::Unreadable => Msg::ImportUnreadable,
+    }
+}
+
+const REFERENCE: &str = "${…}";
+
+fn warning(warning: &ImportWarning) -> Msg {
+    let name = || {
+        let name = warning.name.as_ref();
+        name.map(ToString::to_string).unwrap_or_default()
+    };
+    match warning.reason {
+        WarningReason::ReferenceKeptAsText => Msg::ImportReference {
+            name: name(),
+            reference: REFERENCE.to_owned(),
+        },
+        WarningReason::CommandKeptAsText => Msg::ImportCommandText { name: name() },
+        WarningReason::CommandSkipped if warning.name.is_some() => {
+            Msg::ImportCommandValue { name: name() }
+        }
+        WarningReason::CommandSkipped => Msg::ImportCommand,
+        WarningReason::AssignmentInsideBlockSkipped => Msg::ImportInBlock { name: name() },
+        WarningReason::RepeatedName { first_line } => Msg::ImportRepeated {
+            name: name(),
+            line: first_line.to_string(),
+        },
+        WarningReason::NoValueInFile => Msg::ImportNoValue { name: name() },
+        WarningReason::NullReadAsEmpty => Msg::ImportNull { name: name() },
+        WarningReason::NestedValueSkipped => Msg::ImportNested { name: name() },
+        WarningReason::NameSkipped(_) => Msg::ImportBadName,
+        WarningReason::OtherFileNotRead => Msg::ImportEnvFile,
+        WarningReason::OtherDocumentSkipped => Msg::ImportOtherDocument,
+        WarningReason::FolderUnknown => Msg::ImportFolderUnknown { name: name() },
     }
 }
 
@@ -78,7 +120,9 @@ impl EnvironmentScreen {
             if let Ok(Ok(Some(paths))) = answer.await
                 && let Some(file) = paths.into_iter().next()
             {
-                let _ = screen.update(cx, |screen, cx| screen.ask_import(kind, Some(file), cx));
+                let _ = screen.update(cx, |screen, cx| {
+                    screen.ask_import(kind, Some(file), None, cx);
+                });
             }
         })
         .detach();
@@ -94,6 +138,42 @@ impl EnvironmentScreen {
         let screen = cx.entity();
         let kind = import.kind.clone();
         let another = Msg::ImportOtherFile.text(cx);
+        let service = (import.services.len() > 1).then(|| {
+            let (screen, kind, file) = (cx.entity(), import.kind.clone(), import.file.clone());
+            let choices = import
+                .services
+                .iter()
+                .map(|service| {
+                    Choice::new(
+                        service.title.clone(),
+                        service.title.clone().unwrap_or_default(),
+                        Msg::CommonVariables {
+                            count: digits(service.variables as u64),
+                        }
+                        .text(cx),
+                    )
+                })
+                .collect();
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(px(200.))
+                .gap(px(6.))
+                .child(label(Msg::ImportService))
+                .child(Dropdown::new(
+                    "import-service",
+                    Msg::ImportService.text(cx),
+                    choices,
+                    Some(&import.service),
+                    move |service, _, cx| {
+                        screen.update(cx, |screen, cx| {
+                            let (kind, file) = (kind.clone(), Some(file.clone()));
+                            screen.ask_import(kind, file, service.clone(), cx);
+                        });
+                    },
+                ))
+        });
         div()
             .flex()
             .flex_none()
@@ -116,11 +196,12 @@ impl EnvironmentScreen {
                         Some(&import.kind),
                         move |kind, _, cx| {
                             screen.update(cx, |screen, cx| {
-                                screen.ask_import(kind.clone(), None, cx);
+                                screen.ask_import(kind.clone(), None, None, cx);
                             });
                         },
                     )),
             )
+            .children(service)
             .child(
                 div()
                     .flex()
@@ -174,9 +255,9 @@ impl EnvironmentScreen {
         let (chosen, labelled) = (row.name.clone(), row.name.clone());
         let (outbox, to_label) = (self.outbox.clone(), self.outbox.clone());
         let value = if row.is_secret {
-            shown_text(&Shown::Hidden)
+            HIDDEN_VALUE.into()
         } else {
-            shown_text(&row.value)
+            SharedString::from(row.value.expose().to_owned())
         };
         COLUMNS
             .row()
@@ -225,13 +306,25 @@ impl EnvironmentScreen {
         let source = self.import_source(import, cx);
         let muted = tokens(cx).muted;
         let content = match &import.result {
-            Imported::Reading => vec![
-                words(Msg::CommonLoading.text(cx))
-                    .px(px(16.))
-                    .text_color(muted)
-                    .into_any_element(),
-            ],
-            Imported::Rows { rows, skipped } => self.import_rows(rows, *skipped, cx),
+            Imported::Reading | Imported::NoFile => {
+                let message = if import.result == Imported::NoFile {
+                    Msg::ImportChooseFirst
+                } else {
+                    Msg::CommonLoading
+                };
+                vec![
+                    words(message.text(cx))
+                        .px(px(16.))
+                        .text_color(muted)
+                        .into_any_element(),
+                    leave_import(cx),
+                ]
+            }
+            Imported::Rows {
+                rows,
+                warnings,
+                gone,
+            } => self.import_rows(rows, warnings, gone, cx),
             Imported::Problem(problem) => vec![self.import_problem(import, problem, cx)],
         };
         div()
@@ -247,15 +340,15 @@ impl EnvironmentScreen {
     fn import_rows(
         &self,
         rows: &[ImportRow],
-        skipped: usize,
+        warnings: &[ImportWarning],
+        gone: &[VarName],
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let tokens = tokens(cx);
-        let target = self
-            .model
-            .shown
-            .as_ref()
-            .map_or_else(|| Msg::EnvironmentNew.text(cx), document_name);
+        let target = self.model.shown.as_ref().map_or_else(
+            || Msg::EnvironmentNew.text(cx),
+            |document| self.model.title(document),
+        );
         let screen = cx.entity();
         let total = rows.len();
         let list = uniform_list("imported", total, move |range: Range<usize>, _, cx| {
@@ -306,10 +399,38 @@ impl EnvironmentScreen {
             content.push(list.into_any_element());
             content.push(line(Msg::ImportLabels));
         }
-        if skipped > 0 {
-            content.push(line(Msg::ImportSkipped {
-                count: digits(skipped as u64),
-            }));
+        let count = |found: usize| digits(found as u64);
+        if !warnings.is_empty() {
+            let title = Msg::ImportLook {
+                count: count(warnings.len()),
+            };
+            let lines = warnings.iter().map(|found| Note {
+                line: Some(found.line),
+                about: warning(found),
+            });
+            content.push(
+                notes("import-warnings", &title, lines.collect(), cx)
+                    .mx(px(16.))
+                    .mt(px(10.))
+                    .into_any_element(),
+            );
+        }
+        if !gone.is_empty() {
+            let title = Msg::ImportLookGone {
+                count: count(gone.len()),
+            };
+            let lines = gone.iter().map(|name| Note {
+                line: None,
+                about: Msg::ImportGone {
+                    name: name.to_string(),
+                },
+            });
+            content.push(
+                notes("import-gone", &title, lines.collect(), cx)
+                    .mx(px(16.))
+                    .mt(px(10.))
+                    .into_any_element(),
+            );
         }
         content.push(
             div()
@@ -364,33 +485,32 @@ impl EnvironmentScreen {
             },
             None => Msg::ImportFailed { file },
         };
-        let about = Msg::ImportReadsAgain {
+        let about = Msg::ImportFix {
             reason: reason(found).text(cx).to_string(),
         };
-        let excerpt = found.excerpt.clone().map(|excerpt| {
-            div()
-                .mt(px(10.))
-                .children(excerpt.lines().map(|line| {
-                    code(line.to_owned())
-                        .line_height(gpui_kit::relative(1.7))
-                        .whitespace_nowrap()
-                }))
-                .into_any_element()
-        });
         div()
             .mx(px(16.))
             .child(problem(
                 "import-problem",
                 title.text(cx),
                 words(about.text(cx)),
-                excerpt.into_iter().collect(),
+                Vec::new(),
                 cx,
             ))
-            .child(div().flex().justify_end().pt(px(12.)).child(
-                Button::new("leave-import", Msg::CommonCancel.text(cx)).on_click(
-                    cx.listener(|screen, _, _, cx| screen.outbox.send(Command::LeaveImport, cx)),
-                ),
-            ))
+            .child(leave_import(cx))
             .into_any_element()
     }
+}
+
+fn leave_import(cx: &mut Context<EnvironmentScreen>) -> AnyElement {
+    div()
+        .flex()
+        .justify_end()
+        .pt(px(12.))
+        .child(
+            Button::new("leave-import", Msg::CommonCancel.text(cx)).on_click(
+                cx.listener(|screen, _, _, cx| screen.outbox.send(Command::LeaveImport, cx)),
+            ),
+        )
+        .into_any_element()
 }

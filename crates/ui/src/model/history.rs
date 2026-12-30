@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use pirap_application::ports::MenuCounts;
+use pirap_application::session::HistoryWaiting;
 use pirap_domain::history::ActorFilter;
 use pirap_domain::{
     Actor, BranchKey, HistoryLimits, HistoryMenu, LoggedEntry, RedactedText, Timestamp,
@@ -16,7 +19,7 @@ pub type WhoFilter = Option<ActorFilter>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HistoryTrouble {
-    DiskFull { since: Timestamp },
+    DiskFull(HistoryWaiting),
     Unreadable,
 }
 
@@ -35,7 +38,7 @@ pub struct HistoryModel {
     pub current_branch: BranchKey,
     pub branches: Vec<BranchKey>,
     pub counts: MenuCounts,
-    pub entries: Vec<LoggedEntry<RedactedText>>,
+    pub entries: Vec<Arc<LoggedEntry<RedactedText>>>,
     pub has_more: bool,
     pub is_loading: bool,
     pub is_empty_everywhere: bool,
@@ -56,6 +59,7 @@ impl HistoryModel {
                 client: client.to_string(),
             },
             Actor::Git => crate::text::Msg::HistoryGit,
+            Actor::Pirap => crate::text::Msg::HistoryPirap,
             Actor::Unknown => crate::text::Msg::HistoryUnknownActor,
         }
     }

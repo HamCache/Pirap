@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::ops::Range;
+use std::sync::Arc;
 
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -291,8 +292,8 @@ impl BranchPanel {
 
     fn history(
         &self,
-        commits: &[CommitInfo],
-        graph: &[GraphRow],
+        commits: &[Arc<CommitInfo>],
+        graph: &[Arc<GraphRow>],
         branches: &[BranchRow],
         has_more: bool,
         cx: &mut Context<Self>,
@@ -332,7 +333,7 @@ impl BranchPanel {
         };
         let lanes = graph
             .iter()
-            .map(GraphRow::width)
+            .map(|row| row.width())
             .max()
             .unwrap_or(1)
             .clamp(4, LANES_SHOWN);
@@ -555,7 +556,11 @@ struct Lit {
 }
 
 impl Lit {
-    fn from(start: Option<&CommitId>, commits: &[CommitInfo], graph: &[GraphRow]) -> Self {
+    fn from(
+        start: Option<&CommitId>,
+        commits: &[Arc<CommitInfo>],
+        graph: &[Arc<GraphRow>],
+    ) -> Self {
         let mut wanted: HashSet<&CommitId> = start.into_iter().collect();
         let mut lanes = HashSet::new();
         let mut lit = Self {
@@ -579,8 +584,8 @@ impl Lit {
 }
 
 struct Rows {
-    commits: std::rc::Rc<[CommitInfo]>,
-    graph: std::rc::Rc<[GraphRow]>,
+    commits: std::rc::Rc<[Arc<CommitInfo>]>,
+    graph: std::rc::Rc<[Arc<GraphRow>]>,
     lit: Lit,
     head: Option<CommitId>,
     lanes: usize,

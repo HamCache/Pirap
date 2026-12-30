@@ -1,17 +1,41 @@
-mod before_store;
 mod launch;
 mod system;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use pirap_application::{App, AppPorts};
+use pirap_codec::EnvironmentCodec;
+use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, UserFiles};
 use pirap_ui::desk::Backend;
 
-use before_store::{NoWorkspaces, SettingsInMemory, data_folder};
 use launch::{Call, USAGE};
-use system::{SystemClock, VsCode};
+use system::{RandomIds, SystemClock, VsCode, licences_beside};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn backend(folder: PathBuf) -> Backend {
+    let clock = Arc::new(SystemClock);
+    let app = App::start(AppPorts {
+        workspaces: Arc::new(FolderWorkspaces::new(FileOptions::default())),
+        store: Arc::new(AppFolder::at(&folder)),
+        clock: clock.clone(),
+        ids: Arc::new(RandomIds::default()),
+        editor: Arc::new(VsCode::default()),
+        codec: Arc::new(EnvironmentCodec),
+        files: Arc::new(UserFiles::default()),
+    });
+    Backend {
+        app: Arc::new(app),
+        clock,
+        settings_file: folder.join(AppFolder::SETTINGS),
+        licences: std::env::current_exe()
+            .ok()
+            .and_then(|program| licences_beside(&program)),
+        version: VERSION.into(),
+    }
+}
 
 fn main() -> ExitCode {
     let arguments = std::env::args_os().skip(1);
@@ -21,16 +45,14 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Call::Open(launch)) => {
-            let backend = Backend {
-                app: Arc::new(SettingsInMemory::default()),
-                workspaces: Arc::new(NoWorkspaces),
-                editor: Arc::new(VsCode::default()),
-                clock: Arc::new(SystemClock),
-                settings_file: data_folder().join("settings.yaml"),
-                licences: None,
-                version: VERSION.into(),
+            let Some(folder) = AppFolder::default_path() else {
+                eprintln!(
+                    "pirap: there is no home folder, so set {}",
+                    AppFolder::VARIABLE
+                );
+                return ExitCode::FAILURE;
             };
-            pirap_ui::window::run(backend, launch);
+            pirap_ui::window::run(backend(folder), launch);
             ExitCode::SUCCESS
         }
         Err(error) => {

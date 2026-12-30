@@ -1,7 +1,8 @@
 use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
-    HistoryLimits, LanguageCode, Settings, SidebarWidth, Theme, Timestamp, WorkspaceRoot,
+    HistoryLimits, LanguageCode, Settings, SidebarWidth, Theme, Timestamp, WindowPlace,
+    WorkspaceRoot,
 };
 
 use crate::lock;
@@ -13,6 +14,7 @@ pub enum SettingChange {
     Language(LanguageCode),
     SidebarWidth(SidebarWidth),
     HistoryLimits(HistoryLimits),
+    WindowPlace(WindowPlace),
     WorkspaceOpened { root: WorkspaceRoot, at: Timestamp },
     WorkspaceForgotten(WorkspaceRoot),
 }
@@ -92,6 +94,7 @@ impl SettingsBook {
                 page.settings.history_limits_need_an_answer = false;
                 page.limits_are_chosen = true;
             }
+            SettingChange::WindowPlace(place) => page.settings.window = Some(place),
             SettingChange::WorkspaceOpened { root, at } => {
                 page.settings.remember_workspace(root, at);
             }

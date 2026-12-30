@@ -1,0 +1,220 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_channel::mpsc::{UnboundedReceiver, unbounded};
+use gpui_kit::{AppContext as _, Context, Task, Window};
+use pirap_application::ports::FoundFile;
+use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
+
+use super::branches::BranchDesk;
+use super::environment::EnvironmentDesk;
+use super::history::HistoryDesk;
+use super::{Desk, trouble};
+use crate::model::Menu;
+use crate::parts::Toast;
+use crate::screens::branch_name;
+use crate::text::{Msg, digits};
+
+const REGULAR_WORK: Duration = Duration::from_secs(60 * 60);
+
+pub(super) struct Open {
+    pub session: Arc<WorkspaceSession>,
+    pub environment: EnvironmentDesk,
+    pub branches: BranchDesk,
+    pub history: HistoryDesk,
+    needs_flush: bool,
+    flushing: bool,
+    _listening: Task<()>,
+    _regular_work: Task<()>,
+}
+
+pub(super) type Inbox = UnboundedReceiver<Notice>;
+
+pub(super) fn line() -> (NoticeSink, Inbox) {
+    let (sender, inbox) = unbounded();
+    let sink = move |notice| {
+        let _ = sender.unbounded_send(notice);
+    };
+    (Arc::new(sink), inbox)
+}
+
+impl Desk {
+    pub(super) fn start(
+        &mut self,
+        session: Arc<WorkspaceSession>,
+        found: Vec<FoundFile>,
+        mut inbox: Inbox,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let listening = cx.spawn_in(window, async move |desk, cx| {
+            while let Ok(first) = inbox.recv().await {
+                let mut notices = vec![first];
+                while let Ok(next) = inbox.try_recv() {
+                    notices.push(next);
+                }
+                let heard = desk.update_in(cx, |desk, window, cx| desk.hear(notices, window, cx));
+                if heard.is_err() {
+                    return;
+                }
+            }
+        });
+        let working = session.clone();
+        let regular_work = cx.spawn(async move |_, cx| {
+            loop {
+                cx.background_executor().timer(REGULAR_WORK).await;
+                let session = working.clone();
+                let work = cx.background_spawn(async move { session.do_regular_work() });
+                let _ = work.await;
+            }
+        });
+        let root = session.root().clone();
+        self.settings_model.workspace = Some(root.folder_name().into());
+        self.settings_model.stored = None;
+        self.settings_model.clears = None;
+        self.settings_model.cleared = None;
+        self.settings_model.lower = None;
+        let before = self.open.replace(Open {
+            environment: EnvironmentDesk::new(&session.overview(), found, &root),
+            branches: BranchDesk::default(),
+            history: HistoryDesk::default(),
+            session,
+            needs_flush: false,
+            flushing: false,
+            _listening: listening,
+            _regular_work: regular_work,
+        });
+        if let Some(before) = before {
+            cx.background_spawn(async move {
+                let _ = before.session.close();
+            })
+            .detach();
+        }
+        self.shell.update(cx, |shell, cx| shell.enter(root, cx));
+        self.show_settings(window, cx);
+        self.refresh_environment(window, cx);
+        self.load_branches(window, cx);
+        let menu = self.shell.read(cx).menu();
+        self.opened_menu(menu, window, cx);
+    }
+
+    pub(super) fn in_background<T: Send + 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&WorkspaceSession) -> T + Send + 'static,
+        then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let session = open.session.clone();
+        let asked = session.clone();
+        let working = cx.background_spawn(async move { work(&session) });
+        cx.spawn_in(window, async move |desk, cx| {
+            let done = working.await;
+            let _ = desk.update_in(cx, |desk, window, cx| {
+                let is_same = desk
+                    .open
+                    .as_ref()
+                    .is_some_and(|open| Arc::ptr_eq(&open.session, &asked));
+                if is_same {
+                    then(desk, done, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn flush(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        open.needs_flush = true;
+        if open.flushing {
+            return;
+        }
+        open.flushing = true;
+        open.needs_flush = false;
+        self.in_background(
+            window,
+            cx,
+            |session| session.flush(),
+            |desk, _, window, cx| {
+                if let Some(open) = &mut desk.open {
+                    open.flushing = false;
+                    if open.needs_flush {
+                        desk.flush(window, cx);
+                    }
+                }
+            },
+        );
+    }
+
+    pub(super) fn complain(&self, error: &SessionError, cx: &mut Context<Self>) {
+        self.toast(Toast::Problem(trouble::words(error, None)), cx);
+    }
+
+    pub(super) fn opened_menu(&mut self, menu: Menu, window: &mut Window, cx: &mut Context<Self>) {
+        match menu {
+            Menu::History => self.load_history(window, cx),
+            Menu::Settings => self.measure_history(window, cx),
+            Menu::Request
+            | Menu::Flows
+            | Menu::Nfts
+            | Menu::LoadTest
+            | Menu::Environment
+            | Menu::Mcp => {}
+        }
+    }
+
+    fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
+        let (mut documents, mut branches, mut history) = (false, false, false);
+        for notice in notices {
+            match notice {
+                Notice::DocumentsChanged(_)
+                | Notice::DraftChanged(_)
+                | Notice::DraftConflicts(_)
+                | Notice::EnvironmentSwitched(_)
+                | Notice::TabsChanged
+                | Notice::SourcesChanged => documents = true,
+                Notice::BranchSwitched {
+                    to,
+                    kept_drafts,
+                    restored_drafts,
+                    ..
+                } => {
+                    let branch = branch_name(&to, cx).to_string();
+                    let count = |drafts: usize| digits(drafts as u64);
+                    let message = match (restored_drafts, kept_drafts) {
+                        (0, 0) => Msg::ToastBranchSwitched { branch },
+                        (0, kept) => Msg::ToastKeptDrafts {
+                            branch,
+                            count: count(kept),
+                        },
+                        (restored, _) => Msg::ToastRestoredDrafts {
+                            branch,
+                            count: count(restored),
+                        },
+                    };
+                    self.toast(Toast::Done(message), cx);
+                    self.follow_branch(window, cx);
+                    (documents, branches) = (true, true);
+                }
+                Notice::BranchesChanged => branches = true,
+                Notice::HistoryAdded => history = true,
+                Notice::HistoryWaiting(waiting) => self.history_waits(waiting, window, cx),
+                Notice::Trouble(error) => self.complain(&error, cx),
+            }
+        }
+        if documents {
+            self.refresh_environment(window, cx);
+        }
+        if branches {
+            self.load_branches(window, cx);
+        }
+        if history {
+            self.history_changed(window, cx);
+        }
+    }
+}

@@ -16,7 +16,7 @@ mod top_bar;
 mod words;
 
 pub use badge::{chip, count_badge, dot, menu_badge};
-pub use banner::{Tone, banner, problem};
+pub use banner::{Note, Tone, banner, notes, problem};
 pub use button::{Button, ButtonKind, IconButton, Press};
 pub use dropdown::{Choice, Dropdown, DropdownLook};
 pub use empty::Notice;

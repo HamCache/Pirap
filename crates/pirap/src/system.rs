@@ -1,10 +1,12 @@
+use std::hash::{BuildHasher as _, RandomState};
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pirap_application::ports::{Clock, EditorError, EditorOpener};
-use pirap_domain::{Timestamp, WorkspaceRoot};
+use pirap_application::ports::{Clock, EditorError, EditorOpener, IdSource};
+use pirap_domain::{EntryId, Timestamp, WorkspaceRoot};
 
 pub struct SystemClock;
 
@@ -15,6 +17,38 @@ impl Clock for SystemClock {
             .unwrap_or_default();
         Timestamp::from_millis(i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
     }
+}
+
+const RANDOM_BITS: u32 = 80;
+
+pub struct RandomIds(Mutex<u128>);
+
+impl Default for RandomIds {
+    fn default() -> Self {
+        Self(Mutex::new(0))
+    }
+}
+
+fn random_bits() -> u128 {
+    let part = |salt: u8| u128::from(RandomState::new().hash_one(salt));
+    (part(0) << 64 | part(1)) & ((1 << (RANDOM_BITS - 1)) - 1)
+}
+
+impl IdSource for RandomIds {
+    fn next_id(&self, now: Timestamp) -> EntryId {
+        let millis = u128::from(now.as_millis().max(0).unsigned_abs());
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let next = (millis << RANDOM_BITS | random_bits()).max(*last + 1);
+        *last = next;
+        EntryId::new(next)
+    }
+}
+
+pub fn licences_beside(program: &Path) -> Option<PathBuf> {
+    let program = program.canonicalize().ok()?;
+    let contents = program.parent()?.parent()?;
+    let file = contents.join("Resources/THIRD-PARTY-LICENSES.txt");
+    file.is_file().then_some(file)
 }
 
 pub struct VsCode {
@@ -84,6 +118,36 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn ids_are_new_and_in_the_order_they_were_made() {
+        let ids = RandomIds::default();
+        let at = Timestamp::from_millis;
+        let made: Vec<EntryId> = [1000, 1000, 1000, 1001, 900]
+            .into_iter()
+            .map(|millis| ids.next_id(at(millis)))
+            .collect();
+        assert!(
+            made.is_sorted_by(|before, after| before < after),
+            "{made:?}"
+        );
+        assert_ne!(RandomIds::default().next_id(at(1000)), made[0]);
+    }
+
+    #[test]
+    fn the_licences_are_found_only_beside_a_packaged_app() {
+        let folder = Folder::new("bundle");
+        let contents = folder.0.join("Pirap.app/Contents");
+        let program = contents.join("MacOS/pirap");
+        for directory in ["MacOS", "Resources"] {
+            fs::create_dir_all(contents.join(directory)).unwrap();
+        }
+        fs::write(&program, "").unwrap();
+        assert_eq!(licences_beside(&program), None);
+        let texts = contents.join("Resources/THIRD-PARTY-LICENSES.txt");
+        fs::write(&texts, "texts").unwrap();
+        assert_eq!(licences_beside(&program), texts.canonicalize().ok());
     }
 
     #[test]

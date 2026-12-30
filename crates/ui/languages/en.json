@@ -190,6 +190,8 @@
       "normal": "Normal",
       "local": "This Mac only",
       "secret": "Secret",
+      "off": "Off",
+      "missing": "No value on this Mac",
       "typed": "Typed in",
       "script": "script",
       "script_secret": "script, labelled by Pirap",
@@ -211,6 +213,8 @@
       "later": "Later",
       "review": "Review and choose",
       "conflict": "**{file} changed outside Pirap** Your draft is kept. Choose which one stays.",
+      "deleted_outside": "**{file} was deleted outside Pirap** Your draft is kept. Choose what to do with it.",
+      "drop_draft": "Discard my draft",
       "keep_mine": "Keep my draft",
       "take_theirs": "Use the file",
       "saved_secret": "**Saved.** {name} is now labelled secret.",
@@ -224,12 +228,21 @@
       "empty_found_two": "Keep values that differ by machine, such as base_url and tokens. Found `{file}` and `{other}` in this workspace.",
       "empty_import": "Import from {file}",
       "create": "Create manually",
-      "no_variables": "No variables yet"
+      "no_variables": "No variables yet",
+      "broken_line": "Can't read line {line} of {file}",
+      "broken_file": "Can't read {file}",
+      "broken_about": "Fix the file and Pirap reads it again. Until then {name} has no values, and Pirap leaves the file alone.",
+      "broken_draft": "**Can't read {file}** Your draft is kept. You can save it when the file is fixed.",
+      "broken_newer": "A newer Pirap saved this file. It needs a version that reads format {format}.",
+      "broken_access": "macOS does not let Pirap read this file.",
+      "broken_link": "This file is a link to another file. Pirap reads only real files in the workspace."
     },
     "import": {
       "from": "Import from",
       "file": "File",
       "other_file": "Choose another file",
+      "service": "Service",
+      "choose_first": "Choose the file to read",
       "dotenv": ".env",
       "dotenv_about": "Any name, such as .env.local",
       "envrc": ".envrc",
@@ -250,10 +263,29 @@
       "changed": "Changed",
       "same": "Same",
       "labels": "Pirap labels secrets by name. You can change this before importing.",
-      "skipped": {
-        "one": "{count} line was skipped, because Pirap runs no commands.",
-        "other": "{count} lines were skipped, because Pirap runs no commands."
+      "look": {
+        "one": "{count} line needs a look",
+        "other": "{count} lines need a look"
       },
+      "look_gone": {
+        "one": "{count} variable is no longer in the file",
+        "other": "{count} variables are no longer in the file"
+      },
+      "line": "Line {line}",
+      "gone": "`{name}` keeps its value until you change it here.",
+      "reference": "`{name}` keeps `{reference}` as text. Pirap does not fill it in.",
+      "command_text": "`{name}` keeps its command as text. Pirap runs no commands.",
+      "command": "This command was skipped. Pirap runs no commands.",
+      "command_value": "`{name}` was skipped. Its value comes from a command, and Pirap runs none.",
+      "in_block": "`{name}` was skipped, because it is set inside a condition or a function.",
+      "repeated": "`{name}` is on line {line} too. The last value is used.",
+      "no_value": "`{name}` was skipped, because the file gives it no value.",
+      "null": "`{name}` is null, so it comes in empty.",
+      "nested": "`{name}` was skipped, because it holds a list or a group.",
+      "bad_name": "A name was skipped, because a variable cannot have that name.",
+      "env_file": "`env_file` is another file, which was not read. Import it by itself.",
+      "other_document": "Only the first YAML document in the file was read.",
+      "folder_unknown": "`{name}` starts from a folder Pirap cannot tell, so its path is kept as it is.",
       "go": {
         "one": "Import {count} variable",
         "other": "Import {count} variables"
@@ -269,7 +301,15 @@
       "not_text": "The file is not UTF-8 text.",
       "missing": "The file is not there any more.",
       "no_permission": "macOS does not let Pirap read it.",
-      "reads_again": "{reason} Fix the file and Pirap reads it again. Nothing was imported."
+      "unclosed_command": "A command is opened but never closed.",
+      "text_after_quote": "There is text after the closing quote.",
+      "ends_early": "The file ends too early.",
+      "syntax": "The syntax is not valid.",
+      "wrong_type": "A value of another type is expected here.",
+      "too_many_aliases": "The file repeats itself through too many aliases.",
+      "no_services": "The file has no services.",
+      "unreadable": "The file could not be read.",
+      "fix": "{reason} Fix the file and Pirap reads it again when you come back. Nothing was imported."
     },
     "guard": {
       "title": "Save a credential in a workspace file?",
@@ -278,6 +318,7 @@
       "not_secret": "Not a credential",
       "not_secret_name": "{name} is not a credential",
       "kept": "Saved as it is. Pirap won't warn about this value again.",
+      "by_hand": "Pirap cannot label this text. Take the credential out of it, or say it is not one.",
       "moves_to": "Goes to {file}",
       "stay_here": "Values labelled secret stay on this computer. Your teammates enter their own.",
       "as_is": "Save as it is",
@@ -318,6 +359,12 @@
       "blank": "Empty",
       "real": "Real value",
       "likely": "Likely credential",
+      "left_out": {
+        "one": "{count} variable is not in this file",
+        "other": "{count} variables are not in this file"
+      },
+      "switched_off": "`{name}` is off in this environment.",
+      "bad_name": "`{name}` is not a name this format can hold. JSON can.",
       "choose": "Choose where to save…",
       "with_secrets": "Save with secrets…",
       "again": "Choose another place…",
@@ -369,6 +416,7 @@
       "you": "You",
       "mcp": "MCP: {client}",
       "unknown_actor": "Unknown",
+      "pirap": "Pirap",
       "details": "Details",
       "at_commit": "{branch} at `{commit}`",
       "no_git": "No git",
@@ -409,7 +457,14 @@
       "empty": "No history yet",
       "empty_about": "Every send, edit and value change is recorded here. It stays in this workspace and out of git.",
       "disk_full": "Can't write history",
-      "disk_full_about": "The disk is full. Your work can still be saved, but events since {time} stay in memory until there is space.",
+      "disk_full_about": {
+        "one": "The disk is full. Your work can still be saved, but {count} event since {time} stays in memory until there is space.",
+        "other": "The disk is full. Your work can still be saved, but {count} events since {time} stay in memory until there is space."
+      },
+      "dropped": {
+        "one": "{count} later event was not kept, because the waiting list is full.",
+        "other": "{count} later events were not kept, because the waiting list is full."
+      },
       "unreadable": "Can't read history",
       "unreadable_about": "macOS did not let Pirap read `pirap/history/`. Your work is not affected.",
       "again": "Try again",
@@ -447,12 +502,14 @@
       "version": "Version `{version}`",
       "licence": "Licence",
       "licence_about": "MIT or Apache-2.0, at your choice. Includes the licences of the crates in the app.",
+      "licence_dev": "MIT or Apache-2.0, at your choice. This is a development build. The licence texts come with the packaged app.",
       "view_licences": "View licences",
       "file": "Settings file",
       "broken": "Can't read the settings file. Defaults are in use.",
-      "broken_line": "`settings.yaml` line {line} is not valid. Fix the file and Pirap reads it again.",
-      "broken_quote": "`settings.yaml` line {line} opens a quote and never closes it. Fix the file and Pirap reads it again.",
-      "broken_file": "`settings.yaml` is not valid. Fix the file and Pirap reads it again.",
+      "broken_line": "`settings.yaml` line {line} is not valid. Fix the file and Pirap reads it again when you come back.",
+      "broken_file": "`settings.yaml` is not valid. Fix the file and Pirap reads it again when you come back.",
+      "broken_newer": "A newer Pirap saved `settings.yaml`. It needs a version that reads format {format}.",
+      "broken_access": "macOS does not let Pirap read `settings.yaml`.",
       "broken_until": "Until then Pirap deletes no old history, because it cannot tell what limits you set. If you change a setting here, Pirap backs up the old file next to it and then writes a new one.",
       "read_again": "Read again",
       "space": "History space in {name}",
@@ -517,6 +574,20 @@
     },
     "toast": {
       "branch_switched": "Now on {branch}",
+      "kept_drafts": {
+        "one": "Now on {branch}. {count} draft of the last branch is kept there.",
+        "other": "Now on {branch}. {count} drafts of the last branch are kept there."
+      },
+      "restored_drafts": {
+        "one": "Now on {branch}. {count} draft is back.",
+        "other": "Now on {branch}. {count} drafts are back."
+      },
+      "branch_moved": "The branch changed before this was done. Look at the files of the new branch, then try again.",
+      "name_taken": "This name is in use",
+      "name_secret": "The name looks like a credential, and names are saved in git. Choose another name.",
+      "no_value": "There is no value for `{name}` on this Mac",
+      "not_done": "Pirap could not finish that. Nothing was lost.",
+      "not_watched": "Pirap cannot follow changes in this folder. Switch to another window and back to read the files again.",
       "disk_full": "The disk is full. Nothing was saved.",
       "no_permission": "macOS does not let Pirap write `{path}` Nothing was saved.",
       "not_saved": "`{file}` could not be saved. Your draft is kept.",

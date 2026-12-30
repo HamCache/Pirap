@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
-use pirap_domain::{HistoryLimits, LanguageCode, SidebarWidth, Theme};
+use pirap_domain::{FormatVersion, HistoryLimits, LanguageCode, SidebarWidth, Theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsPage {
@@ -16,11 +16,11 @@ pub struct Stored {
     pub bytes: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BrokenSettings {
-    pub line: Option<usize>,
-    pub is_open_quote: bool,
-    pub excerpt: Option<SharedString>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrokenSettings {
+    Invalid { line: Option<usize> },
+    NewerFormat(FormatVersion),
+    NoPermission,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -111,6 +111,7 @@ impl Shell {
                 settings.show(page, cx);
             });
         }
+        self.outbox.send(Command::OpenedMenu(menu), cx);
         cx.notify();
     }
 

@@ -1,16 +1,18 @@
 use std::path::PathBuf;
 
 use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
+use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
-    BranchKey, DocPath, FileStem, HistoryLimits, HistoryMenu, ImportKind, LanguageCode,
-    SidebarWidth, Theme, VarName, WorkspaceRoot,
+    BranchKey, DocPath, HistoryLimits, HistoryMenu, ImportKind, LanguageCode, SidebarWidth, Theme,
+    VarName, WorkspaceRoot,
 };
 
-use super::{Clearing, Kept, NewVariable, Period, VariableEdit, WhoFilter};
+use super::{Clearing, Kept, Menu, NewVariable, Period, VariableEdit, WhoFilter};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    OpenedMenu(Menu),
     SwitchLanguage(LanguageCode),
     SwitchTheme(Theme),
     ResizeSidebar(SidebarWidth),
@@ -24,7 +26,7 @@ pub enum Command {
     OpenEditor,
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
-    CreateEnvironment(FileStem),
+    CreateEnvironment(NewName),
     EditVariable {
         document: DocPath,
         name: VarName,
@@ -60,6 +62,7 @@ pub enum Command {
         document: Option<DocPath>,
         kind: ImportKind,
         file: Option<PathBuf>,
+        service: Option<String>,
     },
     ChooseImported {
         name: VarName,
@@ -71,7 +74,11 @@ pub enum Command {
     },
     Import,
     LeaveImport,
-    PrepareExport(DocPath),
+    PrepareExport {
+        document: DocPath,
+        format: ExportFormat,
+        with_secrets: bool,
+    },
     Export {
         document: DocPath,
         format: ExportFormat,

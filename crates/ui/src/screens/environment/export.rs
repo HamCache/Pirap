@@ -3,20 +3,22 @@ use std::ops::Range;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, Role, SharedString, div, px, uniform_list};
 use pirap_domain::DocPath;
-use pirap_domain::history::ExportFormat;
+use pirap_domain::env_file::{ExportFormat, LeftOut, LeftOutReason};
 
 use super::EnvironmentScreen;
 use super::table::{code_text, marked, secret_label, this_mac_label};
 use crate::icons::Icon;
 use crate::model::{Command, ExportModel, ExportRow, ExportedAs, WriteFailure, document_name};
 use crate::parts::{
-    Button, ButtonKind, Choice, Columns, Dropdown, Modal, ModalKind, Track, problem, rich, words,
+    Button, ButtonKind, Choice, Columns, Dropdown, Modal, ModalKind, Note, Track, notes, problem,
+    rich, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
 const ROW: f32 = 32.;
 const TALLEST: f32 = 262.;
+const TALLEST_BESIDE_NOTES: f32 = 160.;
 const COLUMNS: Columns<3> = Columns {
     tracks: [Track::Share(167.), Track::Share(233.), Track::Share(158.)],
     padding: 14.,
@@ -24,12 +26,7 @@ const COLUMNS: Columns<3> = Columns {
 };
 
 fn file_name(document: &DocPath, format: ExportFormat) -> String {
-    let ending = match format {
-        ExportFormat::Dotenv => ".env",
-        ExportFormat::Json => ".json",
-        ExportFormat::Postman => ".postman_environment.json",
-    };
-    format!("{}{ending}", document_name(document))
+    format!("{}{}", document_name(document), format.file_ending())
 }
 
 fn formats(cx: &App) -> Vec<Choice<ExportFormat>> {
@@ -52,11 +49,17 @@ fn formats(cx: &App) -> Vec<Choice<ExportFormat>> {
 }
 
 impl EnvironmentScreen {
-    fn change_export(&mut self, change: impl FnOnce(&mut ExportModel), cx: &mut Context<Self>) {
-        if let Some(export) = &mut self.model.export {
-            change(export);
-            export.problem = None;
-            cx.notify();
+    fn change_export(&self, change: impl FnOnce(&mut ExportModel), cx: &mut Context<Self>) {
+        if let (Some(mut export), Some(document)) =
+            (self.model.export.clone(), self.model.shown.clone())
+        {
+            change(&mut export);
+            let command = Command::PrepareExport {
+                document,
+                format: export.format,
+                with_secrets: export.with_secrets,
+            };
+            self.outbox.send(command, cx);
         }
     }
 
@@ -69,7 +72,7 @@ impl EnvironmentScreen {
             .problem
             .as_ref()
             .map(|problem| problem.folder.clone())
-            .or_else(std::env::home_dir)
+            .or_else(|| std::env::home_dir().map(|home| home.join("Downloads")))
             .unwrap_or_default();
         let answer = cx.prompt_for_new_path(&folder, Some(&file_name(&document, format)));
         let outbox = self.outbox.clone();
@@ -97,12 +100,17 @@ impl EnvironmentScreen {
             .iter()
             .filter(|row| row.value.is_sensitive())
             .count();
-        let is_risky = export.with_secrets && sensitive > 0;
+        let real = export
+            .rows
+            .iter()
+            .filter(|row| row.value.holds_a_secret())
+            .count();
+        let is_risky = export.with_secrets && real > 0;
         let shown_file = file_name(&document, export.format);
         let modal = Modal::new(
             "export-modal",
             Msg::ExportTitle {
-                name: document_name(&document).to_string(),
+                name: self.model.title(&document).to_string(),
             }
             .text(cx),
             ModalKind::Form,
@@ -116,7 +124,7 @@ impl EnvironmentScreen {
             (None, false) => (Msg::ExportChoose, ButtonKind::Primary),
         };
         let choices = self.export_choices(&export, sensitive, cx);
-        let status = export_status(sensitive, is_risky, cx);
+        let status = export_status(sensitive, real, is_risky, cx);
         let trouble = export.problem.as_ref().map(|found| {
             let path = found.folder.display().to_string();
             let about = match found.failure {
@@ -155,6 +163,7 @@ impl EnvironmentScreen {
                 .child(status)
                 .child(summary)
                 .child(export_table(&export, cx))
+                .children(left_out(&export.left_out, cx))
                 .children(trouble)
                 .space()
                 .action(
@@ -255,7 +264,7 @@ impl EnvironmentScreen {
     }
 }
 
-fn export_status(sensitive: usize, is_risky: bool, cx: &App) -> AnyElement {
+fn export_status(sensitive: usize, real: usize, is_risky: bool, cx: &App) -> AnyElement {
     let tokens = tokens(cx);
     let count = digits(sensitive as u64);
     let (icon, ink, title, about) = match (sensitive, is_risky) {
@@ -274,7 +283,9 @@ fn export_status(sensitive: usize, is_risky: bool, cx: &App) -> AnyElement {
         (_, true) => (
             Icon::Warning,
             tokens.red,
-            Msg::ExportRisky { count },
+            Msg::ExportRisky {
+                count: digits(real as u64),
+            },
             Msg::ExportRiskyAbout,
         ),
     };
@@ -309,6 +320,30 @@ fn export_status(sensitive: usize, is_risky: bool, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+fn left_out(names: &[LeftOut], cx: &App) -> Option<AnyElement> {
+    if names.is_empty() {
+        return None;
+    }
+    let title = Msg::ExportLeftOut {
+        count: digits(names.len() as u64),
+    };
+    let lines = names.iter().map(|left_out| {
+        let name = left_out.name.to_string();
+        Note {
+            line: None,
+            about: match left_out.reason {
+                LeftOutReason::SwitchedOff => Msg::ExportSwitchedOff { name },
+                LeftOutReason::NameNotPossibleInFormat => Msg::ExportBadName { name },
+            },
+        }
+    });
+    Some(
+        notes("left-out", &title, lines.collect(), cx)
+            .mb(px(16.))
+            .into_any_element(),
+    )
+}
+
 fn export_table(export: &ExportModel, cx: &App) -> AnyElement {
     let tokens = tokens(cx);
     let header = COLUMNS.header(
@@ -323,6 +358,11 @@ fn export_table(export: &ExportModel, cx: &App) -> AnyElement {
     let total = export.rows.len();
     let rows = export.rows.clone();
     let with_secrets = export.with_secrets;
+    let tallest = if export.left_out.is_empty() {
+        TALLEST
+    } else {
+        TALLEST_BESIDE_NOTES
+    };
     let list = uniform_list("export-rows", total, move |range: Range<usize>, _, cx| {
         range
             .map(|index| {
@@ -331,7 +371,7 @@ fn export_table(export: &ExportModel, cx: &App) -> AnyElement {
             })
             .collect::<Vec<_>>()
     })
-    .h(px((total as f32 * ROW).min(TALLEST)));
+    .h(px((total as f32 * ROW).min(tallest)));
     div()
         .flex()
         .flex_col()
@@ -357,20 +397,22 @@ fn export_row(
         ExportedAs::Normal(value) | ExportedAs::ThisMacOnly(value) => {
             code_text(value.clone()).into_any_element()
         }
-        ExportedAs::Secret | ExportedAs::LikelyCredential if with_secrets => {
+        ExportedAs::Secret { has_value: true } | ExportedAs::LikelyCredential if with_secrets => {
             words(Msg::ExportReal.text(cx))
                 .text_color(tokens.red)
                 .font_weight(FontWeight::SEMIBOLD)
                 .into_any_element()
         }
-        ExportedAs::Secret | ExportedAs::LikelyCredential => words(Msg::ExportBlank.text(cx))
-            .text_color(tokens.muted)
-            .into_any_element(),
+        ExportedAs::Secret { .. } | ExportedAs::LikelyCredential => {
+            words(Msg::ExportBlank.text(cx))
+                .text_color(tokens.muted)
+                .into_any_element()
+        }
     };
     let kind = match &row.value {
         ExportedAs::Normal(_) => words(Msg::EnvironmentNormal.text(cx)).into_any_element(),
         ExportedAs::ThisMacOnly(_) => this_mac_label(cx),
-        ExportedAs::Secret => secret_label(cx),
+        ExportedAs::Secret { .. } => secret_label(cx),
         ExportedAs::LikelyCredential => marked(Icon::Warning, Msg::ExportLikely, tokens.amber, cx),
     };
     COLUMNS

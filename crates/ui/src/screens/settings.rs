@@ -20,10 +20,13 @@ use crate::parts::{
 use crate::text::{LANGUAGES, Msg, digits, megabytes};
 use crate::theme::{Tokens, tokens};
 
-const DAYS: Range = Range { min: 1, max: 3650 };
+const DAYS: Range = Range {
+    min: HistoryLimits::DAYS.start().get(),
+    max: HistoryLimits::DAYS.end().get(),
+};
 const MEGABYTES: Range = Range {
-    min: 10,
-    max: 10_000,
+    min: HistoryLimits::MEGABYTES.start().get(),
+    max: HistoryLimits::MEGABYTES.end().get(),
 };
 const BYTES_IN_A_MEGABYTE: u64 = 1_000_000;
 
@@ -230,11 +233,7 @@ impl SettingsScreen {
 
     fn general(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let tokens = tokens(cx);
-        let broken = self
-            .model
-            .broken
-            .clone()
-            .map(|broken| self.broken(&broken, cx));
+        let broken = self.model.broken.map(|broken| self.broken(broken, cx));
         let outbox = self.outbox.clone();
         let languages = LANGUAGES
             .iter()
@@ -334,7 +333,14 @@ impl SettingsScreen {
             )
             .child(line(
                 Msg::SettingsLicence,
-                words(Msg::SettingsLicenceAbout.text(cx)),
+                words(
+                    if licences.is_some() {
+                        Msg::SettingsLicenceAbout
+                    } else {
+                        Msg::SettingsLicenceDev
+                    }
+                    .text(cx),
+                ),
                 Button::new("licences", Msg::SettingsViewLicences.text(cx))
                     .disabled(licences.is_none())
                     .on_click(move |_, _, cx| {
@@ -364,26 +370,17 @@ impl SettingsScreen {
             .collect()
     }
 
-    fn broken(&self, broken: &BrokenSettings, cx: &mut Context<Self>) -> AnyElement {
-        let about = match (broken.line, broken.is_open_quote) {
-            (Some(line), true) => Msg::SettingsBrokenQuote {
+    fn broken(&self, broken: BrokenSettings, cx: &mut Context<Self>) -> AnyElement {
+        let about = match broken {
+            BrokenSettings::Invalid { line: Some(line) } => Msg::SettingsBrokenLine {
                 line: line.to_string(),
             },
-            (Some(line), false) => Msg::SettingsBrokenLine {
-                line: line.to_string(),
+            BrokenSettings::Invalid { line: None } => Msg::SettingsBrokenFile,
+            BrokenSettings::NewerFormat(format) => Msg::SettingsBrokenNewer {
+                format: format.get().to_string(),
             },
-            (None, _) => Msg::SettingsBrokenFile,
+            BrokenSettings::NoPermission => Msg::SettingsBrokenAccess,
         };
-        let excerpt = broken.excerpt.clone().map(|excerpt| {
-            div()
-                .mt(px(8.))
-                .children(excerpt.lines().map(|line| {
-                    code(line.to_owned())
-                        .line_height(relative(1.7))
-                        .whitespace_nowrap()
-                }))
-                .into_any_element()
-        });
         let until = words(Msg::SettingsBrokenUntil.text(cx))
             .mt(px(10.))
             .mb(px(12.))
@@ -408,7 +405,7 @@ impl SettingsScreen {
             "settings-problem",
             Msg::SettingsBroken.text(cx),
             rich(&about, cx),
-            excerpt.into_iter().chain([until, actions]).collect(),
+            vec![until, actions],
             cx,
         )
         .mb(px(20.))

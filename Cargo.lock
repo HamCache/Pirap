@@ -6244,6 +6244,7 @@ dependencies = [
 name = "pirap-ui"
 version = "0.1.0"
 dependencies = [
+ "futures-channel",
  "gpui-kit",
  "image",
  "jiff 1.1.1",

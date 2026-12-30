@@ -18,6 +18,7 @@ pirap-domain = { path = "crates/domain" }
 pirap-store = { path = "crates/store" }
 pirap-ui = { path = "crates/ui" }
 
+futures-channel = "0.3.34"
 gix = { version = "0.90.0", default-features = false, features = ["sha1", "sha256"] }
 gpui-kit = "=1.2.0"
 granit-parser = { version = "3.1.1", default-features = false, features = ["std"] }

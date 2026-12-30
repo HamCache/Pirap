@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui_kit::SharedString;
 use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, Timestamp};
@@ -18,8 +20,8 @@ pub enum GitView {
     Unreadable(SharedString),
     Ready {
         branches: Vec<BranchRow>,
-        commits: Vec<CommitInfo>,
-        graph: Vec<GraphRow>,
+        commits: Vec<Arc<CommitInfo>>,
+        graph: Vec<Arc<GraphRow>>,
         has_more: bool,
     },
 }

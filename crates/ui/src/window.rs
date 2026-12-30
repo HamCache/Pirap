@@ -56,11 +56,11 @@ fn place(bounds: Bounds<Pixels>) -> WindowPlace {
 
 pub fn open(
     backend: Backend,
-    settings: Settings,
     launch: &Launch,
     cx: &mut App,
 ) -> Task<Result<(AnyWindowHandle, Entity<Desk>)>> {
     let folder = launch.workspace.clone();
+    let settings = backend.app.settings().current();
     let (width, height) = if folder.is_some() { FULL } else { CHOOSER };
     let room = Bounds::centered(None, size(px(FULL.0), px(FULL.1)), cx);
     let bounds = saved_bounds(&settings, cx)
@@ -80,7 +80,7 @@ pub fn open(
     };
     gpui_kit::open_window(options, cx, move |window, cx| {
         let desk = cx.new(|cx| {
-            let mut desk = Desk::new(backend, settings, window, cx);
+            let mut desk = Desk::new(backend, window, cx);
             cx.observe_window_bounds(window, |desk: &mut Desk, window, cx| {
                 if let WindowBounds::Windowed(bounds) = window.window_bounds() {
                     desk.remember_window(place(bounds), window, cx);
@@ -94,7 +94,7 @@ pub fn open(
         });
         let saved = desk.clone();
         cx.on_app_quit(move |cx| {
-            saved.update(cx, |desk, _| desk.finish_saving());
+            saved.update(cx, |desk, _| desk.finish());
             async {}
         })
         .detach();
@@ -113,8 +113,7 @@ pub fn run(backend: Backend, launch: Launch) {
                 }
             })
             .detach();
-            let settings = backend.app.load_settings().unwrap_or_default();
-            let opening = open(backend, settings, &launch, cx);
+            let opening = open(backend, &launch, cx);
             cx.spawn(async move |cx| {
                 if let Err(error) = opening.await {
                     eprintln!("Pirap could not open its window: {error}");

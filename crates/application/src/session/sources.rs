@@ -9,7 +9,7 @@ use pirap_domain::env_file::{
 use pirap_domain::lookup::LevelValues;
 use pirap_domain::{
     Actor, ContentHash, DocPath, Document, Environment, Event, Extra, ImportKind, ImportSource,
-    VarName,
+    SecretMap, VarName,
 };
 
 use super::{Notice, SessionError, SourceView, State, WorkspaceSession};
@@ -99,6 +99,25 @@ impl WorkspaceSession {
         file: &Path,
         group: Option<&str>,
     ) -> Result<ImportPreview, SessionError> {
+        self.preview(Some(into), kind, file, group)
+    }
+
+    pub fn preview_first_import(
+        &self,
+        kind: &ImportKind,
+        file: &Path,
+        group: Option<&str>,
+    ) -> Result<ImportPreview, SessionError> {
+        self.preview(None, kind, file, group)
+    }
+
+    fn preview(
+        &self,
+        into: Option<&DocPath>,
+        kind: &ImportKind,
+        file: &Path,
+        group: Option<&str>,
+    ) -> Result<ImportPreview, SessionError> {
         let read = self
             .read_source(kind, file)
             .map_err(|problem| match problem {
@@ -113,9 +132,15 @@ impl WorkspaceSession {
             extra: Extra::new(),
         };
         let state = self.state();
-        let (sheet, environment) = state.environment(into)?;
+        let nothing_yet = Environment::default();
+        let (secrets, environment) = match into {
+            Some(into) => {
+                let (sheet, environment) = state.environment(into)?;
+                (sheet.secrets_in_use(), environment)
+            }
+            None => (SecretMap::new(), &nothing_yet),
+        };
         let incoming = read.variables(source.group.as_deref());
-        let secrets = sheet.secrets_in_use();
         let is_not_secret = is_not_secret(&state.finder);
         let gone = source_changes(&source, incoming, environment, &secrets, &is_not_secret).gone;
         Ok(ImportPreview {
