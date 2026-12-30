@@ -15,6 +15,10 @@ pub fn code(text: impl Into<SharedString>) -> ObservedTextElement<Div> {
 }
 
 pub fn rich(message: &Msg, cx: &App) -> ObservedTextElement<Div> {
+    rich_in(message, HighlightStyle::default(), cx)
+}
+
+pub fn rich_in(message: &Msg, code_style: HighlightStyle, cx: &App) -> ObservedTextElement<Div> {
     let mut whole = String::new();
     let mut styled = Vec::new();
     let mut code = Vec::new();
@@ -26,7 +30,7 @@ pub fn rich(message: &Msg, cx: &App) -> ObservedTextElement<Div> {
             Emphasis::Plain => {}
             Emphasis::Strong => styled.push((range, FontWeight::SEMIBOLD.into())),
             Emphasis::Code => {
-                styled.push((range.clone(), HighlightStyle::default()));
+                styled.push((range.clone(), code_style));
                 code.push((range, SharedString::new_static(CODE_FAMILY)));
             }
         }

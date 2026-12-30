@@ -363,8 +363,8 @@
         "one": "{count} variable is not in this file",
         "other": "{count} variables are not in this file"
       },
-      "switched_off": "`{name}` is off in this environment.",
-      "bad_name": "`{name}` is not a name this format can hold. JSON can.",
+      "switched_off": "`{name}` is off in {environment}.",
+      "bad_name": "`{name}` is not a name {format} can hold. JSON can.",
       "choose": "Choose where to save…",
       "with_secrets": "Save with secrets…",
       "again": "Choose another place…",

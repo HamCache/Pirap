@@ -3,7 +3,7 @@ use std::ops::Range;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, Role, SharedString, div, px, uniform_list};
 use pirap_domain::DocPath;
-use pirap_domain::env_file::{ExportFormat, LeftOut, LeftOutReason};
+use pirap_domain::env_file::{ExportFormat, LeftOutReason};
 
 use super::EnvironmentScreen;
 use super::table::{code_text, marked, secret_label, this_mac_label};
@@ -163,7 +163,7 @@ impl EnvironmentScreen {
                 .child(status)
                 .child(summary)
                 .child(export_table(&export, cx))
-                .children(left_out(&export.left_out, cx))
+                .children(left_out(&export, &self.model.title(&document), cx))
                 .children(trouble)
                 .space()
                 .action(
@@ -320,7 +320,17 @@ fn export_status(sensitive: usize, real: usize, is_risky: bool, cx: &App) -> Any
         .into_any_element()
 }
 
-fn left_out(names: &[LeftOut], cx: &App) -> Option<AnyElement> {
+fn format_name(format: ExportFormat, cx: &App) -> SharedString {
+    match format {
+        ExportFormat::Dotenv => Msg::ExportDotenv,
+        ExportFormat::Json => Msg::ExportJson,
+        ExportFormat::Postman => Msg::ExportPostman,
+    }
+    .text(cx)
+}
+
+fn left_out(export: &ExportModel, environment: &str, cx: &App) -> Option<AnyElement> {
+    let names = &export.left_out;
     if names.is_empty() {
         return None;
     }
@@ -332,8 +342,14 @@ fn left_out(names: &[LeftOut], cx: &App) -> Option<AnyElement> {
         Note {
             line: None,
             about: match left_out.reason {
-                LeftOutReason::SwitchedOff => Msg::ExportSwitchedOff { name },
-                LeftOutReason::NameNotPossibleInFormat => Msg::ExportBadName { name },
+                LeftOutReason::SwitchedOff => Msg::ExportSwitchedOff {
+                    name,
+                    environment: environment.to_owned(),
+                },
+                LeftOutReason::NameNotPossibleInFormat => Msg::ExportBadName {
+                    name,
+                    format: format_name(export.format, cx).to_string(),
+                },
             },
         }
     });

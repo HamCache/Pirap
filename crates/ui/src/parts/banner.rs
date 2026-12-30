@@ -2,8 +2,11 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, FontWeight, Role, SharedString, Stateful, div, px, uniform_list};
+use gpui_kit::{
+    App, Div, FontWeight, HighlightStyle, Role, SharedString, Stateful, div, px, uniform_list,
+};
 
+use super::words::rich_in;
 use super::{rich, words};
 use crate::icons::Icon;
 use crate::text::Msg;
@@ -90,7 +93,9 @@ pub fn notes(id: &'static str, title: &Msg, notes: Vec<Note>, cx: &App) -> State
     let has_lines = notes.iter().any(|note| note.line.is_some());
     let notes = Rc::new(notes);
     let list = uniform_list((id, 0_usize), total, move |range: Range<usize>, _, cx| {
-        let muted = crate::theme::tokens(cx).muted;
+        let tokens = crate::theme::tokens(cx);
+        let muted = tokens.muted;
+        let names = HighlightStyle::color(tokens.ink.into());
         range
             .map(|index| {
                 let note = &notes[index];
@@ -110,7 +115,12 @@ pub fn notes(id: &'static str, title: &Msg, notes: Vec<Note>, cx: &App) -> State
                             .w(px(74.))
                             .truncate()
                     }))
-                    .child(rich(&note.about, cx).flex_1().min_w_0().truncate())
+                    .child(
+                        rich_in(&note.about, names, cx)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate(),
+                    )
             })
             .collect::<Vec<_>>()
     })
