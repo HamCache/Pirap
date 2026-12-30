@@ -5,8 +5,9 @@ pub(super) enum NameHint {
     Unknown,
 }
 
-const SECRET_ANYWHERE: [&str; 11] = [
+const SECRET_ANYWHERE: [&str; 12] = [
     "password",
+    "passwords",
     "passwd",
     "passphrase",
     "passcode",
@@ -135,16 +136,46 @@ const ABOUT_A_SECRET: [&str; 73] = [
     "validity",
     "version",
 ];
-const TOKENS_THAT_ARE_NOT_SECRET: [&str; 6] = [
-    "continuation",
-    "cursor",
-    "next",
-    "page",
-    "pagination",
-    "sync",
+const WORDS_OF_PROTECTED_VALUES: [&str; 19] = [
+    "access",
+    "admin",
+    "api",
+    "auth",
+    "bearer",
+    "client",
+    "encryption",
+    "facebook",
+    "fb",
+    "instagram",
+    "internal",
+    "master",
+    "meta",
+    "private",
+    "refresh",
+    "root",
+    "secret",
+    "service",
+    "signing",
 ];
-const PUBLIC_KEYS: [&str; 3] = ["public", "publishable", "site"];
-const KEYS_THAT_ARE_NOT_SECRET: [&str; 18] = [
+const PUBLIC_PHRASES: [[&str; 2]; 10] = [
+    ["account", "sid"],
+    ["continuation", "token"],
+    ["cursor", "token"],
+    ["next", "token"],
+    ["page", "token"],
+    ["pagination", "token"],
+    ["public", "key"],
+    ["publishable", "key"],
+    ["site", "key"],
+    ["sync", "token"],
+];
+const SECRET_PHRASES: [[&str; 2]; 4] = [
+    ["basic", "auth"],
+    ["http", "auth"],
+    ["proxy", "auth"],
+    ["redis", "auth"],
+];
+const WORDS_BEFORE_A_KEY_THAT_IS_NOT_SECRET: [&str; 18] = [
     "cache",
     "composite",
     "dedup",
@@ -164,7 +195,7 @@ const KEYS_THAT_ARE_NOT_SECRET: [&str; 18] = [
     "sort",
     "translation",
 ];
-const RANDOM_BUT_PUBLIC: [&str; 21] = [
+const RANDOM_BUT_PUBLIC: [&str; 22] = [
     "checksum",
     "commit",
     "cursor",
@@ -184,6 +215,7 @@ const RANDOM_BUT_PUBLIC: [&str; 21] = [
     "rev",
     "revision",
     "sha",
+    "sitekey",
     "uid",
     "uuid",
 ];
@@ -191,22 +223,35 @@ const RANDOM_BUT_PUBLIC: [&str; 21] = [
 pub(super) fn hint(name: &str) -> NameHint {
     let words = words(name);
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     if WHOLE_NAMES.contains(&words.as_slice()) {
         return NameHint::Secret;
     }
-    let Some(last) = last_word_with_meaning(&words) else {
+    let words = without_copy_marks(&words);
+    let Some((last, others)) = words.split_last() else {
         return NameHint::Unknown;
     };
-    let is_a_key = matches!(last, "key" | "keys") && words.len() > 1;
-    if (last == "token" && has(&TOKENS_THAT_ARE_NOT_SECRET)) || (is_a_key && has(&PUBLIC_KEYS)) {
+    let last = *last;
+    let before = others.last().copied().unwrap_or_default();
+    let ends_with = |phrases: &[[&str; 2]]| phrases.contains(&[before, last]);
+    let is_about_a_protected_value = others
+        .iter()
+        .any(|word| WORDS_OF_PROTECTED_VALUES.contains(word) || names_a_secret(word));
+    if ends_with(&PUBLIC_PHRASES) && !is_about_a_protected_value {
         return NameHint::NotRandom;
     }
-    let names_a_secret = has(&SECRET_ANYWHERE)
-        || words.iter().any(|word| ends_like_a_secret(word))
+    let is_a_secret_key = matches!(last, "key" | "keys")
+        && !before.is_empty()
+        && !WORDS_BEFORE_A_KEY_THAT_IS_NOT_SECRET.contains(&before);
+    let are_secret_tokens = last == "tokens" && WORDS_OF_PROTECTED_VALUES.contains(&before);
+    let has_a_secret_word = words.iter().any(|word| names_a_secret(word));
+    if ABOUT_A_SECRET.contains(&last) && has_a_secret_word {
+        NameHint::Unknown
+    } else if has_a_secret_word
         || SECRET_AT_THE_END.contains(&last)
-        || (is_a_key && !has(&KEYS_THAT_ARE_NOT_SECRET));
-    if names_a_secret && !ABOUT_A_SECRET.contains(&last) {
+        || ends_with(&SECRET_PHRASES)
+        || is_a_secret_key
+        || are_secret_tokens
+    {
         NameHint::Secret
     } else if RANDOM_BUT_PUBLIC.contains(&last) {
         NameHint::NotRandom
@@ -215,13 +260,18 @@ pub(super) fn hint(name: &str) -> NameHint {
     }
 }
 
-fn last_word_with_meaning<'a>(words: &[&'a str]) -> Option<&'a str> {
-    words
+fn without_copy_marks<'a, 'b>(words: &'a [&'b str]) -> &'a [&'b str] {
+    match words
         .iter()
-        .rev()
-        .find(|word| !COPIES_OF_A_NAME.contains(word))
-        .or(words.last())
-        .copied()
+        .rposition(|word| !COPIES_OF_A_NAME.contains(word))
+    {
+        Some(last) => &words[..=last],
+        None => words,
+    }
+}
+
+fn names_a_secret(word: &str) -> bool {
+    SECRET_ANYWHERE.contains(&word) || ends_like_a_secret(word)
 }
 
 fn ends_like_a_secret(word: &str) -> bool {
