@@ -92,7 +92,10 @@ impl Desk {
         self.in_background(
             window,
             cx,
-            move |session| Ok((session.branch_panel()?, session.commits(0, wanted)?)),
+            move |session| {
+                let panel = session.branch_panel()?;
+                Ok((panel, session.commits(0, wanted)?))
+            },
             move |desk, loaded, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;
@@ -152,13 +155,10 @@ impl Desk {
         let Some(open) = &self.open else {
             return;
         };
-        let overview = open.session.overview();
-        let current = overview.head.branch;
-        let drafts = overview.drafts_by_branch.get(&current).copied();
+        let current = open.branch.clone();
         let panel = open.branches.panel.as_ref();
         let model = BranchModel {
             view: open.branches.view(&current),
-            drafts_here: drafts.unwrap_or(0),
             must_commit_ignore_line: panel.is_some_and(|panel| panel.must_commit_ignore_line),
             current,
         };

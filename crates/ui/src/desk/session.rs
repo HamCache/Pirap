@@ -6,9 +6,12 @@ use gpui_kit::{AppContext as _, Context, Task, Window};
 use pirap_application::ports::FoundFile;
 use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 
+use pirap_domain::BranchKey;
+
 use super::branches::BranchDesk;
 use super::environment::EnvironmentDesk;
 use super::history::HistoryDesk;
+use super::sight::Sight;
 use super::{Desk, trouble};
 use crate::model::Menu;
 use crate::parts::Toast;
@@ -19,6 +22,7 @@ const REGULAR_WORK: Duration = Duration::from_secs(60 * 60);
 
 pub(super) struct Open {
     pub session: Arc<WorkspaceSession>,
+    pub branch: BranchKey,
     pub environment: EnvironmentDesk,
     pub branches: BranchDesk,
     pub history: HistoryDesk,
@@ -42,6 +46,7 @@ impl Desk {
     pub(super) fn start(
         &mut self,
         session: Arc<WorkspaceSession>,
+        sight: Sight,
         found: Vec<FoundFile>,
         mut inbox: Inbox,
         window: &mut Window,
@@ -75,7 +80,8 @@ impl Desk {
         self.settings_model.cleared = None;
         self.settings_model.lower = None;
         let before = self.open.replace(Open {
-            environment: EnvironmentDesk::new(&session.overview(), found, &root),
+            branch: sight.overview.head.branch.clone(),
+            environment: EnvironmentDesk::new(sight, found, &root),
             branches: BranchDesk::default(),
             history: HistoryDesk::default(),
             session,
@@ -92,7 +98,7 @@ impl Desk {
         }
         self.shell.update(cx, |shell, cx| shell.enter(root, cx));
         self.show_settings(window, cx);
-        self.refresh_environment(window, cx);
+        self.show_environments(window, cx);
         self.load_branches(window, cx);
         let menu = self.shell.read(cx).menu();
         self.opened_menu(menu, window, cx);
@@ -203,7 +209,7 @@ impl Desk {
                         },
                     };
                     self.toast(Toast::Done(message), cx);
-                    self.follow_branch(window, cx);
+                    self.follow_branch(to, window, cx);
                     (documents, branches) = (true, true);
                 }
                 Notice::BranchesChanged => branches = true,

@@ -1,0 +1,94 @@
+use std::collections::BTreeSet;
+
+use pirap_application::session::{DocumentView, ExportPreview, Overview, WorkspaceSession};
+use pirap_domain::env_file::{ExportFormat, SecretsInExport};
+use pirap_domain::{DocPath, TabMenu};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Exported {
+    pub document: DocPath,
+    pub format: ExportFormat,
+    pub with_secrets: bool,
+}
+
+impl Exported {
+    pub fn secrets(&self) -> SecretsInExport {
+        if self.with_secrets {
+            SecretsInExport::Write
+        } else {
+            SecretsInExport::LeaveEmpty
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct Question {
+    pub shown: Option<DocPath>,
+    pub export: Option<Exported>,
+}
+
+#[derive(Debug)]
+pub(super) struct Sight {
+    pub overview: Overview,
+    pub shown: Option<DocPath>,
+    pub view: Option<DocumentView>,
+    pub edited: BTreeSet<String>,
+    pub export: Option<(Exported, ExportPreview)>,
+}
+
+impl Sight {
+    pub fn first(session: &WorkspaceSession) -> Self {
+        let overview = session.overview();
+        let tabs = overview.tabs.get(&TabMenu::Environment);
+        let shown = tabs.and_then(|tabs| tabs.active.clone());
+        Self::with(
+            overview,
+            session,
+            Question {
+                shown,
+                export: None,
+            },
+        )
+    }
+
+    pub fn of(session: &WorkspaceSession, question: Question) -> Self {
+        Self::with(session.overview(), session, question)
+    }
+
+    fn with(overview: Overview, session: &WorkspaceSession, question: Question) -> Self {
+        let is_there = |path: &DocPath| {
+            let mut known = overview.environments.iter();
+            known.any(|summary| summary.path == *path)
+        };
+        let first = || {
+            overview
+                .environments
+                .first()
+                .map(|first| first.path.clone())
+        };
+        let shown = (question.shown.filter(is_there))
+            .or_else(|| overview.active_environment.clone())
+            .or_else(first);
+        let view = shown.as_ref().and_then(|path| session.document(path));
+        let has_draft = |view: &DocumentView| view.summary.draft.is_some();
+        let edited = view
+            .as_ref()
+            .filter(|view| has_draft(view))
+            .map(|view| {
+                let differences = session.draft_differences(&view.summary.path).into_iter();
+                differences.map(|change| change.field.to_string()).collect()
+            })
+            .unwrap_or_default();
+        let export = question.export.and_then(|export| {
+            let preview = session.preview_export(&export.document, export.format, export.secrets());
+            Some((export, preview.ok()?))
+        });
+        Self {
+            overview,
+            shown,
+            view,
+            edited,
+            export,
+        }
+    }
+}

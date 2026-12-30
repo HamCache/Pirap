@@ -133,7 +133,6 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return;
         };
-        open.history.waiting = open.session.overview().history_waiting;
         open.history.asked += 1;
         open.history.is_loading = true;
         let asked = open.history.asked;
@@ -255,7 +254,15 @@ impl Desk {
         );
     }
 
-    pub(super) fn follow_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn follow_branch(
+        &mut self,
+        branch: BranchKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(open) = &mut self.open {
+            open.branch = branch;
+        }
         self.show_history_model(window, cx);
     }
 
@@ -275,7 +282,7 @@ impl Desk {
             period: history.period,
             who: history.who.clone(),
             branch: history.branch.clone(),
-            current_branch: open.session.overview().head.branch,
+            current_branch: open.branch.clone(),
             branches: open.branches.names(),
             counts: history.counts,
             entries: history.entries.clone(),

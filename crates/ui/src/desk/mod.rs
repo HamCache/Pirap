@@ -1,8 +1,10 @@
 mod branches;
 mod environment;
 mod history;
+mod import;
 mod session;
 mod settings;
+mod sight;
 mod trouble;
 
 use std::path::PathBuf;
@@ -25,6 +27,7 @@ use crate::shell::Shell;
 use crate::text::{Language, Msg, speak};
 use crate::theme::{Scheme, wear};
 use session::Open;
+use sight::Sight;
 
 #[derive(Clone)]
 pub struct Backend {
@@ -242,16 +245,17 @@ impl Desk {
         let opening = cx.background_spawn(async move {
             let session = app.open(&wanted, sink)?;
             let found = app.inspect(&wanted).map(|inspection| inspection.found);
-            Ok((session, found.unwrap_or_default()))
+            let sight = Sight::first(&session);
+            Ok((session, sight, found.unwrap_or_default()))
         });
         self.looking = Some(cx.spawn_in(window, async move |desk, cx| {
             let opened = opening.await;
             let _ = desk.update_in(cx, |desk, window, cx| {
                 desk.chooser.is_busy = false;
                 match opened {
-                    Ok((session, found)) => {
+                    Ok((session, sight, found)) => {
                         desk.chooser.chosen = None;
-                        desk.start(session, found, inbox, window, cx);
+                        desk.start(session, sight, found, inbox, window, cx);
                         desk.chooser.recent = desk.recent();
                         desk.refresh_chooser(cx);
                         if desk.settings().window.is_none() {

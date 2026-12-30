@@ -29,7 +29,6 @@ pub enum GitView {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BranchModel {
     pub current: BranchKey,
-    pub drafts_here: usize,
     pub view: GitView,
     pub must_commit_ignore_line: bool,
 }
@@ -38,7 +37,6 @@ impl Default for BranchModel {
     fn default() -> Self {
         Self {
             current: BranchKey::NoGit,
-            drafts_here: 0,
             view: GitView::Loading,
             must_commit_ignore_line: false,
         }

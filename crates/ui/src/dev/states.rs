@@ -723,7 +723,6 @@ pub fn git() -> BranchModel {
     };
     BranchModel {
         current: named("feat/checkout"),
-        drafts_here: 2,
         view: GitView::Ready {
             branches: vec![
                 branch("feat/checkout", "a41c9e2", 2 * HOUR, 2),
