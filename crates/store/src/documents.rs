@@ -54,6 +54,13 @@ impl FileDocuments {
         }
     }
 
+    fn put_back(&self, file: &str, before: Option<&[u8]>) -> Result<(), StoreError> {
+        match before {
+            Some(bytes) => self.folder.replace(file, bytes, FileReaders::OnlyTheOwner),
+            None => self.folder.remove(file),
+        }
+    }
+
     fn check_exists(&self, path: &DocPath) -> Result<(), StoreError> {
         let bytes = self
             .folder
@@ -193,11 +200,22 @@ impl DocumentStore for FileDocuments {
         if !secrets.remove.is_empty() {
             self.folder.check_private(&secret_file)?;
         }
+        let secrets_before = self.folder.read_private(&secret_file)?;
         sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)?;
         let hash = ContentHash::of(text.as_bytes());
         if base != Some(hash) {
-            self.folder
-                .replace(path.as_str(), text.as_bytes(), FileReaders::AsTheUserSet)?;
+            let written = self.folder.replace_if(
+                path.as_str(),
+                text.as_bytes(),
+                FileReaders::AsTheUserSet,
+                || self.check_base(&path, base.as_ref()),
+            );
+            if let Err(error) = written {
+                if !secrets.set.is_empty() {
+                    let _ = self.put_back(&secret_file, secrets_before.as_deref());
+                }
+                return Err(error);
+            }
         }
         sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
         Ok(hash)

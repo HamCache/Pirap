@@ -10,7 +10,7 @@ use pirap_domain::env_file::MAX_IMPORT_BYTES;
 use crate::disk::{Disk, RealDisk, if_present, is_full, is_refused};
 use crate::export_folder::{self, ExportFolder};
 use crate::regular_file::{self, Links};
-use crate::replace::replace_from;
+use crate::replace::Prepared;
 
 #[derive(Debug, Clone)]
 pub struct UserFiles {
@@ -97,7 +97,7 @@ impl ExternalFiles for UserFiles {
         let bytes = text.expose().as_bytes();
         ExportFolder::beside(&target, &*self.disk)
             .and_then(|folder| {
-                replace_from(&*self.disk, &folder.contents(), &target, bytes, readers)
+                Prepared::write(&*self.disk, folder.contents(), &target, bytes, readers)?.finish()
             })
             .map_err(&failed)
     }

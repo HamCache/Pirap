@@ -3,11 +3,13 @@
 mod files;
 
 use std::collections::BTreeSet;
-use std::fs::{self, Permissions};
+use std::fs::{self, File, Permissions};
+use std::io;
 use std::num::NonZeroU32;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -26,7 +28,7 @@ use pirap_domain::{
     Settings, TabMenu, TabSet, Theme, Timestamp, VarName, VariableValue, WorkspaceRoot,
     WorkspaceState,
 };
-use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, WorkspaceFiles};
+use pirap_store::{AppFolder, Disk, FileOptions, FolderWorkspaces, RealDisk, WorkspaceFiles};
 
 const LARGE: usize = 300_000;
 const COUNTS_OF_ONE_PROCESS: usize = 40;
@@ -1101,4 +1103,85 @@ fn a_linked_file_at_the_top_is_named_and_the_rest_opens() {
         documents.list(),
         Err(StoreError::Symlink(real.join("pirap")))
     );
+}
+
+#[test]
+fn a_write_that_is_still_running_is_not_cleaned_away() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    let mut writer = Running::start("stall in yaml", folder.path());
+    writer.wait_until_ready();
+    let temporary_files = folder.path().join("pirap/.state/tmp");
+    assert_eq!(files_in(&temporary_files), 1);
+    drop(open(folder.path()));
+    assert_eq!(files_in(&temporary_files), 1);
+    writer.kill();
+    drop(open(folder.path()));
+    assert_eq!(files_in(&temporary_files), 0);
+}
+
+#[derive(Debug)]
+struct EditsDuringAWrite {
+    file: PathBuf,
+    text: Option<&'static str>,
+    left: AtomicUsize,
+}
+
+impl Disk for EditsDuringAWrite {
+    fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        if self.left.fetch_sub(1, Ordering::SeqCst) == 1 {
+            match self.text {
+                Some(text) => fs::write(&self.file, text)?,
+                None => fs::remove_file(&self.file)?,
+            }
+        }
+        RealDisk.write_all(file, bytes)
+    }
+}
+
+#[test]
+fn an_edit_from_outside_during_a_save_is_a_conflict_and_nothing_is_lost() {
+    let theirs = "pirap: 1\nvariables: []\n";
+    for (exists, text) in [(true, Some(theirs)), (true, None), (false, Some(theirs))] {
+        for old_secret in [None, Some("old-secret")] {
+            let folder = temporary();
+            let documents = open(folder.path()).documents;
+            let mut base = documents.save(save("a", None)).ok();
+            if let Some(value) = old_secret {
+                let changes = SecretChanges {
+                    set: secret(value),
+                    ..SecretChanges::default()
+                };
+                documents.change_secrets(&dev(), changes).unwrap();
+            }
+            let file = folder.path().join("pirap/environments/dev.yaml");
+            if !exists {
+                fs::remove_file(&file).unwrap();
+                base = None;
+            }
+            let before = snapshot(&folder.path().join("pirap/environments"));
+            let disk = EditsDuringAWrite {
+                file: file.clone(),
+                text,
+                left: AtomicUsize::new(2),
+            };
+            let saved = open_on(folder.path(), Arc::new(disk))
+                .documents
+                .save(save_with_secret("b", "new-secret", base));
+            let on_disk = text.map(|text| ContentHash::of(text.as_bytes()));
+            let conflict = StoreError::Conflict {
+                path: dev(),
+                on_disk,
+            };
+            assert_eq!(saved, Err(conflict), "{exists} {text:?} {old_secret:?}");
+            let mut expected = before;
+            expected.remove(&file);
+            expected.extend(text.map(|text| (file, text.as_bytes().to_vec())));
+            assert_eq!(
+                snapshot(&folder.path().join("pirap/environments")),
+                expected
+            );
+        }
+    }
 }

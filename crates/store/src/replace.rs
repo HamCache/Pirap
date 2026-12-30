@@ -39,10 +39,21 @@ impl Replacer {
         bytes: &[u8],
         readers: FileReaders,
     ) -> io::Result<()> {
+        self.prepare(target, bytes, readers)?.finish()
+    }
+
+    pub(crate) fn prepare<'a>(
+        &self,
+        target: &'a Path,
+        bytes: &[u8],
+        readers: FileReaders,
+    ) -> io::Result<Prepared<'a>> {
         create_private_directory(&self.temporary)?;
-        let _in_use = FileLock::shared(&self.in_use, self.links)?;
+        let in_use = FileLock::shared(&self.in_use, self.links)?;
         let temporary = self.temporary.join(temporary_name(target));
-        replace_from(&*self.disk, &temporary, target, bytes, readers)
+        let mut prepared = Prepared::write(&*self.disk, temporary, target, bytes, readers)?;
+        prepared._in_use = Some(in_use);
+        Ok(prepared)
     }
 
     pub(crate) fn remove_leftovers(&self) -> io::Result<()> {
@@ -62,20 +73,40 @@ impl Replacer {
     }
 }
 
-pub(crate) fn replace_from(
-    disk: &dyn Disk,
-    temporary: &Path,
-    target: &Path,
-    bytes: &[u8],
-    readers: FileReaders,
-) -> io::Result<()> {
-    let written = write_temporary(disk, temporary, target, bytes, readers)
-        .and_then(|()| fs::rename(temporary, target))
-        .and_then(|()| sync_parent(target));
-    if written.is_err() {
-        let _ = fs::remove_file(temporary);
+#[must_use]
+pub(crate) struct Prepared<'a> {
+    temporary: PathBuf,
+    target: &'a Path,
+    _in_use: Option<FileLock>,
+}
+
+impl<'a> Prepared<'a> {
+    pub(crate) fn write(
+        disk: &dyn Disk,
+        temporary: PathBuf,
+        target: &'a Path,
+        bytes: &[u8],
+        readers: FileReaders,
+    ) -> io::Result<Self> {
+        let prepared = Self {
+            temporary,
+            target,
+            _in_use: None,
+        };
+        write_temporary(disk, &prepared.temporary, target, bytes, readers)?;
+        Ok(prepared)
     }
-    written
+
+    pub(crate) fn finish(self) -> io::Result<()> {
+        fs::rename(&self.temporary, self.target)?;
+        sync_parent(self.target)
+    }
+}
+
+impl Drop for Prepared<'_> {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
 }
 
 fn write_temporary(

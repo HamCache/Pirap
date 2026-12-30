@@ -174,6 +174,16 @@ impl WorkspaceFolder {
         bytes: &[u8],
         readers: FileReaders,
     ) -> Result<(), StoreError> {
+        self.replace_if(relative, bytes, readers, || Ok(()))
+    }
+
+    pub(crate) fn replace_if(
+        &self,
+        relative: &str,
+        bytes: &[u8],
+        readers: FileReaders,
+        check_at_the_last_moment: impl FnOnce() -> Result<(), StoreError>,
+    ) -> Result<(), StoreError> {
         self.private_directory(STATE)?;
         self.locate(&format!("{STATE}/tmp"))?;
         if relative.starts_with(&format!("{DRAFTS}/")) {
@@ -187,7 +197,9 @@ impl WorkspaceFolder {
             fs::create_dir_all(folder).at(folder)?;
         }
         self.own_writes.record(relative, Some(bytes), || {
-            self.replacer.replace(&target, bytes, readers).at(&target)
+            let prepared = self.replacer.prepare(&target, bytes, readers).at(&target)?;
+            check_at_the_last_moment()?;
+            prepared.finish().at(&target)
         })
     }
 
