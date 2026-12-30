@@ -51,7 +51,7 @@ impl WorkspaceFiles {
             protected => {
                 protected?;
                 let _ = folder.protect_repository();
-                folder.remove_leftovers()?;
+                let _ = folder.remove_leftovers();
                 export_folder::remove_leftovers(folder.root());
             }
         }

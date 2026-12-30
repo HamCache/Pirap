@@ -3,9 +3,9 @@
 mod files;
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, Permissions};
 use std::num::NonZeroU32;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -1047,4 +1047,30 @@ fn a_deleted_document_can_leave_its_private_files() {
     assert_eq!(documents.list().unwrap().documents, []);
     documents.save(save("b", None)).unwrap();
     assert_eq!(documents.load(&dev()).unwrap().secrets, secret("hidden"));
+}
+
+fn set_modes(path: &Path, folders: u32, files: u32) {
+    if path.is_dir() {
+        fs::set_permissions(path, Permissions::from_mode(0o700)).unwrap();
+        for entry in fs::read_dir(path).unwrap() {
+            set_modes(&entry.unwrap().path(), folders, files);
+        }
+        fs::set_permissions(path, Permissions::from_mode(folders)).unwrap();
+    } else {
+        fs::set_permissions(path, Permissions::from_mode(files)).unwrap();
+    }
+}
+
+#[test]
+fn a_read_only_workspace_that_was_saved_in_opens_for_reading() {
+    let folder = temporary();
+    let saved = save_with_secret("a", "hunter2", None);
+    open(folder.path()).documents.save(saved).unwrap();
+    set_modes(folder.path(), 0o500, 0o400);
+    let opened = WorkspaceFiles::open(&root(folder.path()), FileOptions::default());
+    let loaded = opened.map(|files| (files.documents.list(), files.documents.load(&dev())));
+    set_modes(folder.path(), 0o700, 0o600);
+    let (listing, loaded) = loaded.unwrap();
+    assert_eq!(listing.unwrap().documents, [dev()]);
+    assert_eq!(loaded.unwrap().secrets[&token()].expose(), "hunter2");
 }
