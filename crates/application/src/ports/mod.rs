@@ -1,5 +1,6 @@
 mod app;
 mod documents;
+mod environment_files;
 mod git;
 mod history;
 mod system;
@@ -11,6 +12,7 @@ pub use documents::{
     DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, SaveRequest,
     SecretChanges, SkippedFile, StoreError,
 };
+pub use environment_files::EnvironmentFiles;
 pub use git::{CommitPage, GitError, GitReader};
 pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,

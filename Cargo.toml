@@ -19,6 +19,7 @@ pirap-store = { path = "crates/store" }
 pirap-ui = { path = "crates/ui" }
 
 gix = { version = "0.90.0", default-features = false, features = ["sha1", "sha256"] }
+granit-parser = { version = "3.1.1", default-features = false, features = ["std"] }
 indexmap = { version = "2.15.0", features = ["serde"] }
 notify = "9.0.1"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
@@ -30,6 +31,7 @@ sha2 = "0.11.3"
 syn = { version = "3.0.12", features = ["full"] }
 tempfile = "3.27.0"
 thiserror = "2.0.27"
+toml = { version = "1.2.3", default-features = false, features = ["parse", "std"] }
 unicode-normalization = "0.1.26"
 
 [workspace.lints.rust]
