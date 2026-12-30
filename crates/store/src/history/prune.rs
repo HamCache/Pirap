@@ -33,11 +33,12 @@ pub(super) struct Plan {
 impl Plan {
     pub(super) fn new(inner: &Inner, rule: PruneRule, now: Timestamp) -> io::Result<Self> {
         let mut rows = Vec::new();
-        let mut size: u64 = inner
+        let cannot_go: u64 = inner
             .segments
             .iter()
             .map(Segment::bytes_no_entry_uses)
             .sum();
+        let mut size = cannot_go;
         for segment in &inner.segments {
             for row in &segment.rows {
                 let index = index_line(row, &inner.origins)?;
@@ -55,12 +56,13 @@ impl Plan {
         } else {
             rule.max_bytes()
         };
+        let can_fit = cannot_go <= most;
         let mut plan = Self {
             removed: BTreeMap::new(),
             report: PruneReport::default(),
         };
         for (number, row, cost) in rows {
-            if is_young(row.cursor.at) && size <= most {
+            if is_young(row.cursor.at) && (size <= most || !can_fit) {
                 plan.report.remaining += 1;
                 continue;
             }

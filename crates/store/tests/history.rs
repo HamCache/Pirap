@@ -1046,3 +1046,19 @@ fn a_history_folder_that_is_a_link_is_refused() {
     );
     assert_eq!(snapshot(outside.path()), before);
 }
+
+#[test]
+fn entries_stay_when_removing_them_cannot_reach_the_limit() {
+    let folder = temporary();
+    let history = open(folder.path()).history;
+    append(&history, entry(1, NOW - 100 * DAY));
+    for number in 2..=5 {
+        append(&history, entry(number, NOW));
+    }
+    let file = files_ending(folder.path(), "jsonl").pop().unwrap();
+    let mut data = OpenOptions::new().append(true).open(file).unwrap();
+    writeln!(data, "{}", "x".repeat(2_000_000)).unwrap();
+    let report = history.prune(limits(90, 1), stamp(6, NOW)).unwrap();
+    assert_eq!((report.removed, report.remaining), (1, 4));
+    assert_eq!(ids(&all(&history)), numbers([6, 5, 4, 3, 2]));
+}
