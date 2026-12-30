@@ -12,8 +12,16 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+gpui-kit.workspace = true
+image.workspace = true
+jiff.workspace = true
 pirap-application.workspace = true
 pirap-domain.workspace = true
 
+[build-dependencies]
+serde_json.workspace = true
+
 [dev-dependencies]
+image = { workspace = true, features = ["png"] }
+gpui-kit = { workspace = true, features = ["test-support"] }
 pirap-application = { workspace = true, features = ["testing"] }

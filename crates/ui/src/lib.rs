@@ -1,1 +1,12 @@
+#![forbid(unsafe_code)]
 
+pub mod actions;
+pub mod desk;
+pub mod icons;
+pub mod model;
+pub mod parts;
+pub mod screens;
+pub mod shell;
+pub mod text;
+pub mod theme;
+pub mod window;

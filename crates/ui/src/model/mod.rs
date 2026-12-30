@@ -1,0 +1,111 @@
+mod choose;
+mod command;
+mod environment;
+mod git;
+mod history;
+mod settings;
+
+use gpui_kit::SharedString;
+use pirap_application::ports::FoundFile;
+use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
+
+pub use choose::{Chooser, Recent, Trouble, TroubleReason};
+pub use command::{Command, Outbox, Requests};
+pub use environment::{
+    Compared, EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem,
+    ExportRow, ExportedAs, GuardModel, GuardedValue, ImportModel, ImportProblem, ImportReason,
+    ImportRow, Imported, Kept, NewVariable, Saved, Shown, Source, VariableEdit, VariableKind,
+    VariableRow, WriteFailure,
+};
+pub use git::{BranchModel, BranchRow, GitView};
+pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
+pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
+
+use crate::icons::Icon;
+use crate::text::Msg;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Menu {
+    Request,
+    Flows,
+    Nfts,
+    LoadTest,
+    History,
+    Environment,
+    Mcp,
+    Settings,
+}
+
+impl Menu {
+    pub const ALL: [Self; 8] = [
+        Self::Request,
+        Self::Flows,
+        Self::Nfts,
+        Self::LoadTest,
+        Self::History,
+        Self::Environment,
+        Self::Mcp,
+        Self::Settings,
+    ];
+
+    pub fn name(self) -> Msg {
+        match self {
+            Self::Request => Msg::RailRequest,
+            Self::Flows => Msg::RailFlows,
+            Self::Nfts => Msg::RailNfts,
+            Self::LoadTest => Msg::RailLoadTest,
+            Self::History => Msg::RailHistory,
+            Self::Environment => Msg::RailEnvironment,
+            Self::Mcp => Msg::RailMcp,
+            Self::Settings => Msg::RailSettings,
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Request => Icon::Send,
+            Self::Flows => Icon::Flow,
+            Self::Nfts => Icon::Shield,
+            Self::LoadTest => Icon::Chart,
+            Self::History => Icon::History,
+            Self::Environment => Icon::Sliders,
+            Self::Mcp => Icon::Plug,
+            Self::Settings => Icon::Settings,
+        }
+    }
+
+    pub fn of_history(menu: HistoryMenu) -> Option<Self> {
+        match menu {
+            HistoryMenu::Request => Some(Self::Request),
+            HistoryMenu::Flows => Some(Self::Flows),
+            HistoryMenu::Nfts => Some(Self::Nfts),
+            HistoryMenu::LoadTest => Some(Self::LoadTest),
+            HistoryMenu::Workspace => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkspaceModel {
+    pub root: Option<WorkspaceRoot>,
+    pub waiting_for_you: usize,
+}
+
+pub fn document_name(document: &DocPath) -> SharedString {
+    document.file_stem().to_owned().into()
+}
+
+pub fn found_name(found: &FoundFile, root: &WorkspaceRoot) -> String {
+    let (FoundFile::OpenApi(path) | FoundFile::Variables { path, .. }) = found;
+    path.strip_prefix(root.as_path())
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
+pub fn home_path(path: &std::path::Path) -> SharedString {
+    let short = std::env::home_dir()
+        .and_then(|home| path.strip_prefix(home).ok().map(|rest| rest.to_owned()))
+        .map(|rest| format!("~/{}", rest.display()));
+    short.unwrap_or_else(|| path.display().to_string()).into()
+}

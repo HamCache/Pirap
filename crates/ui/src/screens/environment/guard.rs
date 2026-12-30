@@ -1,0 +1,226 @@
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, Context, FontWeight, div, px};
+
+use super::EnvironmentScreen;
+use super::table::HIDDEN_VALUE;
+use crate::icons::Icon;
+use crate::model::{Command, GuardedValue, Kept, document_name};
+use crate::parts::{Button, ButtonKind, Check, IconButton, Modal, ModalKind, code, rich, words};
+use crate::text::Msg;
+use crate::theme::tokens;
+
+impl EnvironmentScreen {
+    fn guarded(
+        &self,
+        index: usize,
+        guarded: &GuardedValue,
+        secret_file: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let asking = self.guard.as_ref()?;
+        let tokens = tokens(cx);
+        let name = guarded.name.to_string();
+        let is_kept = asking.not_secret.contains(&guarded.name);
+        let is_open = asking.revealed.contains(&guarded.name);
+        let (icon, label) = if is_open {
+            (Icon::EyeOff, Msg::EnvironmentHide { name: name.clone() })
+        } else {
+            (Icon::Eye, Msg::EnvironmentShow { name: name.clone() })
+        };
+        let value = if is_open {
+            guarded.value.expose().to_owned()
+        } else {
+            HIDDEN_VALUE.to_owned()
+        };
+        let (shown, kept) = (guarded.name.clone(), guarded.name.clone());
+        let screen = cx.entity();
+        let fate = if is_kept {
+            words(Msg::GuardKept.text(cx))
+                .text_color(tokens.muted)
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(6.))
+                .child(Icon::Arrow.sized(15.).text_color(tokens.muted))
+                .child(
+                    code(secret_file.to_owned())
+                        .text_color(tokens.accent)
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+                .into_any_element()
+        };
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .px(px(14.))
+                .py(px(11.))
+                .when(index > 0, |row| row.border_t_1().border_color(tokens.line))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .flex()
+                                .items_baseline()
+                                .gap(px(7.))
+                                .child(
+                                    words(Msg::GuardVariable.text(cx))
+                                        .text_size(px(11.))
+                                        .text_color(tokens.muted),
+                                )
+                                .child(words(name.clone()).font_weight(FontWeight::SEMIBOLD)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .min_h(px(26.))
+                                .child(code(value).min_w_0().truncate())
+                                .child(
+                                    IconButton::new(
+                                        ("reveal-guarded", index),
+                                        icon,
+                                        label.text(cx),
+                                    )
+                                    .on(is_open)
+                                    .on_click(cx.listener(
+                                        move |screen, _, _, cx| {
+                                            if let Some(asking) = &mut screen.guard
+                                                && !asking.revealed.remove(&shown)
+                                            {
+                                                asking.revealed.insert(shown.clone());
+                                            }
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
+                                .child(fate),
+                        ),
+                )
+                .child(
+                    Check::new(
+                        ("not-secret", index),
+                        Msg::GuardNotSecretName { name }.text(cx),
+                        is_kept,
+                        move |is_on, _, cx| {
+                            screen.update(cx, |screen, cx| {
+                                if let Some(asking) = &mut screen.guard {
+                                    if is_on {
+                                        asking.not_secret.insert(kept.clone());
+                                    } else {
+                                        asking.not_secret.remove(&kept);
+                                    }
+                                }
+                                cx.notify();
+                            });
+                        },
+                    )
+                    .text(Msg::GuardNotSecret.text(cx)),
+                )
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn guard_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let model = self.model.guard.clone()?;
+        let document = self.model.shown.clone()?;
+        let asking = self.guard.as_ref()?;
+        let tokens = tokens(cx);
+        let stem = document_name(&document);
+        let about = Msg::GuardAbout {
+            file: format!("{stem}.yaml"),
+        };
+        let all_kept = model
+            .values
+            .iter()
+            .all(|value| asking.not_secret.contains(&value.name));
+        let decide = |kept: Kept| Command::AnswerGuard {
+            document: document.clone(),
+            kept,
+        };
+        let as_typed = decide(Kept::AsTyped);
+        let decided = decide(Kept::Decided {
+            not_secret: model
+                .values
+                .iter()
+                .map(|value| value.name.clone())
+                .filter(|name| asking.not_secret.contains(name))
+                .collect(),
+        });
+        let go = if all_kept {
+            Msg::CommonSave
+        } else {
+            Msg::GuardLabelAndSave
+        };
+        let modal = Modal::new(
+            "guard",
+            Msg::GuardTitle.text(cx),
+            ModalKind::Question,
+            &asking.focus,
+        )
+        .wide()
+        .about(rich(&about, cx));
+        let secret_file = format!("{stem}.secret");
+        let rows: Vec<AnyElement> = model
+            .values
+            .iter()
+            .enumerate()
+            .filter_map(|(index, value)| self.guarded(index, value, &secret_file, cx))
+            .collect();
+        let modal = modal
+            .child(
+                div()
+                    .id("guarded")
+                    .flex_shrink(1.)
+                    .min_h(px(70.))
+                    .max_h(px(280.))
+                    .overflow_y_scroll()
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(tokens.line)
+                    .bg(tokens.sunk)
+                    .children(rows),
+            )
+            .child(
+                words(Msg::GuardStayHere.text(cx))
+                    .my(px(12.))
+                    .text_color(tokens.muted),
+            );
+        let modal = if all_kept {
+            modal
+        } else {
+            modal.action(
+                Button::new("save-as-it-is", Msg::GuardAsIs.text(cx))
+                    .kind(ButtonKind::Danger)
+                    .on_click(cx.listener(move |screen, _, _, cx| {
+                        screen.outbox.send(as_typed.clone(), cx);
+                    })),
+            )
+        };
+        Some(
+            modal
+                .space()
+                .action(
+                    Button::new("leave-guard", Msg::CommonCancel.text(cx)).on_click(
+                        cx.listener(|screen, _, _, cx| screen.outbox.send(Command::LeaveGuard, cx)),
+                    ),
+                )
+                .action(
+                    Button::new("label-and-save", go.text(cx))
+                        .primary()
+                        .safe(&asking.focus)
+                        .on_click(cx.listener(move |screen, _, _, cx| {
+                            screen.outbox.send(decided.clone(), cx);
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+}

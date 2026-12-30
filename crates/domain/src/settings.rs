@@ -154,6 +154,14 @@ pub struct RecentWorkspace {
     pub opened_at: Timestamp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowPlace {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -164,6 +172,8 @@ pub struct Settings {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history_limits_need_an_answer: bool,
     pub recent_workspaces: Vec<RecentWorkspace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<WindowPlace>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -258,6 +268,21 @@ mod tests {
         settings.language = LanguageCode::parse("th").unwrap();
         let text = serde_json::to_string(&settings).unwrap();
         assert!(text.contains(r#""mcp_port":7472"#));
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_place_of_the_window_is_kept_once_it_is_known() {
+        let mut settings = Settings::default();
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(!text.contains("window"));
+        settings.window = Some(WindowPlace {
+            x: -1200,
+            y: 40,
+            width: 1280,
+            height: 800,
+        });
+        let text = serde_json::to_string(&settings).unwrap();
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     }
 

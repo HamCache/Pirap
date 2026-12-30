@@ -1,0 +1,256 @@
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Div, IntoElement, MouseButton, SharedString, Window, WindowControlArea, div,
+    px,
+};
+use pirap_domain::{DocPath, WorkspaceRoot};
+
+use super::{Choice, Dropdown, PopupSide, Press, words};
+use crate::icons::Icon;
+use crate::model::{Command, EnvironmentItem, Outbox, Recent, document_name, home_path};
+use crate::text::{LANGUAGES, Msg, digits, language};
+use crate::theme::{look, tokens};
+
+pub const TOP_BAR_HEIGHT: f32 = 52.;
+const ROOM_FOR_TRAFFIC_LIGHTS: f32 = 90.;
+
+pub fn language_dropdown(outbox: &Outbox, cx: &App) -> impl IntoElement {
+    let choices = LANGUAGES
+        .iter()
+        .map(|language| {
+            Choice::new(language.to_code(), language.name, language.described)
+                .shown_closed_as(language.short)
+        })
+        .collect();
+    let outbox = outbox.clone();
+    Dropdown::new(
+        "language",
+        Msg::TopLanguage.text(cx),
+        choices,
+        Some(&language(cx).to_code()),
+        move |code, _, cx| outbox.send(Command::SwitchLanguage(code.clone()), cx),
+    )
+    .pill(Icon::Globe)
+    .side(PopupSide::Right)
+}
+
+pub fn theme_button(outbox: &Outbox, cx: &App) -> impl IntoElement {
+    let (icon, label) = match look(cx).scheme {
+        crate::theme::Scheme::Light => (Icon::Moon, Msg::TopToDark),
+        crate::theme::Scheme::Dark => (Icon::Sun, Msg::TopToLight),
+    };
+    let tokens = tokens(cx);
+    let outbox = outbox.clone();
+    let other = look(cx).scheme.other();
+    Press::new("theme", label.text(cx))
+        .radius(9.)
+        .flex_none()
+        .w(px(34.))
+        .h(px(30.))
+        .border_1()
+        .border_color(tokens.line)
+        .bg(tokens.pill)
+        .hover(|style| style.border_color(tokens.accent))
+        .on_click(move |_, _, cx| outbox.send(Command::SwitchTheme(other), cx))
+        .child(icon.sized(16.).text_color(tokens.ink))
+}
+
+pub fn brand_controls(outbox: &Outbox, cx: &App) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.))
+        .child(language_dropdown(outbox, cx))
+        .child(theme_button(outbox, cx))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Destination {
+    Workspace(WorkspaceRoot),
+    Another,
+}
+
+type OnOpenAnother = Box<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(IntoElement)]
+pub struct TopBar {
+    outbox: Outbox,
+    root: WorkspaceRoot,
+    recent: Vec<Recent>,
+    environments: Vec<EnvironmentItem>,
+    active: Option<DocPath>,
+    branch: AnyElement,
+    on_open_another: OnOpenAnother,
+}
+
+impl TopBar {
+    pub fn new(
+        outbox: Outbox,
+        root: WorkspaceRoot,
+        branch: impl IntoElement,
+        on_open_another: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            outbox,
+            root,
+            recent: Vec::new(),
+            environments: Vec::new(),
+            active: None,
+            branch: branch.into_any_element(),
+            on_open_another: Box::new(on_open_another),
+        }
+    }
+
+    pub fn recent(mut self, recent: Vec<Recent>) -> Self {
+        self.recent = recent;
+        self
+    }
+
+    pub fn environments(mut self, items: Vec<EnvironmentItem>, active: Option<DocPath>) -> Self {
+        self.environments = items;
+        self.active = active;
+        self
+    }
+}
+
+impl TopBar {
+    fn workspaces(&self, cx: &App) -> Vec<Choice<Destination>> {
+        let choice = |root: &WorkspaceRoot| {
+            Choice::new(
+                Destination::Workspace(root.clone()),
+                root.folder_name(),
+                home_path(root.as_path()),
+            )
+        };
+        let mut choices = vec![choice(&self.root)];
+        choices.extend(
+            self.recent
+                .iter()
+                .map(|recent| &recent.root)
+                .filter(|root| **root != self.root)
+                .map(choice),
+        );
+        choices.push(Choice::new(
+            Destination::Another,
+            Msg::TopOpenOther.text(cx),
+            Msg::TopOpenOtherAbout.text(cx),
+        ));
+        choices
+    }
+
+    fn environment_choices(&self, cx: &App) -> Vec<Choice<Option<DocPath>>> {
+        self.environments
+            .iter()
+            .map(|item| {
+                Choice::new(
+                    Some(item.path.clone()),
+                    document_name(&item.path),
+                    Msg::CommonVariables {
+                        count: digits(item.variables as u64),
+                    }
+                    .text(cx),
+                )
+            })
+            .chain([Choice::new(
+                None,
+                Msg::TopNoEnvironment.text(cx),
+                Msg::TopNoEnvironmentAbout.text(cx),
+            )])
+            .collect()
+    }
+
+    fn search(cx: &App) -> impl IntoElement {
+        let tokens = tokens(cx);
+        let label = SharedString::from(format!(
+            "{}. {}",
+            Msg::TopSearch.text(cx),
+            Msg::TopSearchLater.text(cx)
+        ));
+        Press::new("search", label)
+            .radius(9.)
+            .disabled(true)
+            .flex_shrink(1.)
+            .w(px(240.))
+            .min_w(px(118.))
+            .h(px(30.))
+            .px(px(11.))
+            .gap(px(7.))
+            .border_1()
+            .border_color(tokens.line)
+            .bg(tokens.pill)
+            .child(Icon::Search.sized(16.).text_color(tokens.ink))
+            .child(words(Msg::TopSearch.text(cx)))
+            .child(div().flex_1())
+            .child(words("⌘K").text_color(tokens.muted))
+    }
+}
+
+impl RenderOnce for TopBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = tokens(cx);
+        let workspaces = self.workspaces(cx);
+        let environments = self.environment_choices(cx);
+        let here = Destination::Workspace(self.root.clone());
+        let (to_workspace, to_environment) = (self.outbox.clone(), self.outbox.clone());
+        let on_open_another = self.on_open_another;
+        let is_full_screen = window.is_fullscreen();
+        let grip = |grip: Div| {
+            grip.window_control_area(WindowControlArea::Drag)
+                .on_mouse_down(MouseButton::Left, |event, window, _| {
+                    if event.click_count == 2 {
+                        window.titlebar_double_click();
+                    } else {
+                        window.start_window_move();
+                    }
+                })
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(TOP_BAR_HEIGHT))
+            .gap(px(10.))
+            .pr(px(14.))
+            .border_b_1()
+            .border_color(tokens.line)
+            .child(grip(div()).h_full().flex_none().w(px(if is_full_screen {
+                4.
+            } else {
+                ROOM_FOR_TRAFFIC_LIGHTS - 10.
+            })))
+            .child(
+                Dropdown::new(
+                    "workspace",
+                    Msg::TopWorkspace.text(cx),
+                    workspaces,
+                    Some(&here),
+                    move |destination, window, cx| match destination {
+                        Destination::Workspace(root) => {
+                            to_workspace.send(Command::OpenWorkspace(root.clone()), cx);
+                        }
+                        Destination::Another => on_open_another(window, cx),
+                    },
+                )
+                .pill(Icon::Folder),
+            )
+            .child(self.branch)
+            .child(grip(div()).h_full().flex_1())
+            .child(Self::search(cx))
+            .child(
+                Dropdown::new(
+                    "environment",
+                    Msg::TopEnvironment.text(cx),
+                    environments,
+                    Some(&self.active),
+                    move |environment, _, cx| {
+                        to_environment.send(Command::UseEnvironment(environment.clone()), cx);
+                    },
+                )
+                .pill(Icon::Sliders)
+                .side(PopupSide::Right),
+            )
+            .child(language_dropdown(&self.outbox, cx))
+            .child(theme_button(&self.outbox, cx))
+    }
+}

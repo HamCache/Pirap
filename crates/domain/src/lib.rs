@@ -40,6 +40,7 @@ pub use redact::{RawText, RedactedText, Redactor};
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
 pub use settings::{
     HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth, Theme,
+    WindowPlace,
 };
 pub use state::{SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;

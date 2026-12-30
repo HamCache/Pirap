@@ -18,9 +18,11 @@ fn version_is_the_workspace_version() {
 }
 
 #[test]
-fn every_other_call_says_the_app_is_not_built() {
-    let output = pirap(&[]);
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("no window yet"));
+fn a_wrong_call_is_refused_before_a_window_opens() {
+    for arguments in [&["--nonsense"][..], &["--workspace"]] {
+        let output = pirap(arguments);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("usage: pirap"));
+    }
 }
