@@ -51,7 +51,7 @@ A script, the Docs tab and descriptions cannot hold a `{{variable}}`. Pirap name
 
 Before you save, a value that looks like a credential is kept in the draft's `*.secret` file.
 
-A value you save as it is still counts as a secret everywhere else: History, MCP answers and load test reports show `***`, an export asks first, and Pirap asks before an AI sends it to a new host.
+A value you save as it is still counts as a secret everywhere else: History, MCP answers and the reports of load tests and NFTs show `***`. An export asks first, and Pirap asks before an AI sends it to a new host.
 
 A moved value stays on your computer. Teammates who use the same workspace enter their own.
 

@@ -31,9 +31,21 @@ An NFT is a non-functional test: a set of pass or fail limits for one or more fl
 1. Open the NFTs menu and create a test.
 2. Choose one or more [flows](./flows).
 3. Set the limits and the number of rounds.
-4. Run it and read the report.
+4. Run it and read the results.
 
 An NFT uses the flow itself, not a copy, so it always runs the latest version, including edits you have not saved. Flows run without an NFT too.
+
+## Export the results
+
+When a run has ended or stopped, select **Export results as HTML**. You can export an older run from [History](./history) too.
+
+Choose where to save it. The report is one HTML file that opens in any browser without a network, like the [load test report](./load-tests#export-the-results). You can print it or save it as a PDF.
+
+- **In the report:** the result of each check, each flow and each step, with the number of rounds. It also names the environment, the git branch and commit, and the versions of Pirap and macOS with the number of CPU cores.
+- **Left out:** URLs, headers, bodies, the values a flow passes between steps, the name of your computer and your user name.
+- **Hidden:** a secret, or a value that looks like a credential, shows as `***` anywhere in the report.
+
+A check that could not run is marked **Not checked**, never as passed. If you stop a run yourself, its report says so and does not count it as passed or failed.
 
 ## Common questions
 
