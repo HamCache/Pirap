@@ -34,7 +34,7 @@
 
 `Workspaces` opens a folder and gives an `OpenWorkspace` with a `DocumentStore`, `HistoryStore`, `GitReader` and `Watcher`. `AppStore`, `EditorOpener`, `Clock` and `IdSource` belong to the app. `EnvironmentFiles` reads and writes `.env` and the other Environment formats: it takes text, and never runs or opens anything.
 
-- `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose.
+- `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose. The file is compared again right before the rename, so only an edit between that look and the rename is lost.
 - `save` takes changes to secrets, not the whole map. Write `set` before the YAML and `remove` after it, so a crash loses nothing.
 - `save` takes a `Cleared<Document>`, which only `SaveGuard::pass` makes. `save_guard::clear` is for tests and exists only with the `testing` feature.
 - `NotPrivate`, in `StoreError` and `HistoryError`, refuses a write of private values to `file` before anything changes. `file` starts at the workspace, so the user can pass it to `git rm --cached` when git tracks it.
@@ -63,6 +63,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - Every write with `FileReaders::OnlyTheOwner`, and every history entry, first asks `PrivacyCheck`: git must not track the file, in any spelling macOS takes for the same name, and the effective ignore rules must cover it. The answer is kept until the index, the config or an ignore file on the way changes. A call that writes the YAML before the private file must call `check_private` first.
 - A symbolic link under `pirap/` is refused, for reads and writes. `locate` checks each folder, and `regular_file::open` with `Links::Refuse` opens the file: use it for every file under `pirap/`. It also refuses folders and pipes. History passes over such a name and takes the next number.
 - An export is written in a new folder beside its target, `.pirap-export-…`, which holds a `.gitignore` with `*`. A kill can leave that folder and the secrets in it, and git still adds nothing. The next export to the same place removes it, and so does opening the workspace when the target was in its top folder.
+- The watcher passes over links, folders and pipes, and hashes at most 5 MB of a file.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
