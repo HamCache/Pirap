@@ -103,12 +103,12 @@ fn write_temporary(
     file.sync_all()
 }
 
-pub(crate) fn temporary_name(target: &Path) -> String {
+fn temporary_name(target: &Path) -> String {
     let ending = target.extension().and_then(OsStr::to_str);
     ending.map_or_else(unique_name, |ending| format!("{}.{ending}", unique_name()))
 }
 
-fn unique_name() -> String {
+pub(crate) fn unique_name() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)

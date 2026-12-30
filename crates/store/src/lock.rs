@@ -26,7 +26,10 @@ impl FileLock {
     }
 
     pub(crate) fn exclusive_now(path: &Path, links: Links) -> io::Result<Option<Self>> {
-        let file = open(path, links)?;
+        Self::now(open(path, links)?)
+    }
+
+    pub(crate) fn now(file: File) -> io::Result<Option<Self>> {
         match file.try_lock() {
             Ok(()) => Ok(Some(Self {
                 _held_until_dropped: file,

@@ -4,6 +4,7 @@ mod app;
 mod disk;
 mod documents;
 mod drafts;
+mod export_folder;
 mod folder;
 mod format;
 mod found;

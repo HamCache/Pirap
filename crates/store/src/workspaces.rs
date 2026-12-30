@@ -9,6 +9,7 @@ use pirap_domain::WorkspaceRoot;
 
 use crate::disk::{Disk, RealDisk};
 use crate::documents::FileDocuments;
+use crate::export_folder;
 use crate::folder::WorkspaceFolder;
 use crate::format::Formats;
 use crate::found::found_in;
@@ -51,6 +52,7 @@ impl WorkspaceFiles {
                 protected?;
                 let _ = folder.protect_repository();
                 folder.remove_leftovers()?;
+                export_folder::remove_leftovers(folder.root());
             }
         }
         Ok(Self {

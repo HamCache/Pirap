@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -8,7 +8,9 @@ use pirap_domain::SecretValue;
 use pirap_domain::env_file::MAX_IMPORT_BYTES;
 
 use crate::disk::{Disk, RealDisk, if_present, is_full, is_refused};
-use crate::replace::{replace_from, temporary_name};
+use crate::export_folder::{self, ExportFolder};
+use crate::regular_file::{self, Links};
+use crate::replace::replace_from;
 
 #[derive(Debug, Clone)]
 pub struct UserFiles {
@@ -58,8 +60,7 @@ fn check_is_a_file(path: &Path, metadata: &fs::Metadata) -> Result<(), ExternalF
 impl ExternalFiles for UserFiles {
     fn read_text(&self, path: &Path) -> Result<SecretValue, ExternalFileError> {
         let failed = error_at(path);
-        check_is_a_file(path, &fs::metadata(path).map_err(&failed)?)?;
-        let file = File::open(path).map_err(&failed)?;
+        let file = regular_file::open_to_read(path, Links::Follow).map_err(&failed)?;
         let mut bytes = Vec::new();
         file.take(Self::LIMIT + 1)
             .read_to_end(&mut bytes)
@@ -90,8 +91,14 @@ impl ExternalFiles for UserFiles {
             }
             None => path.to_owned(),
         };
-        let temporary = target.with_file_name(format!(".pirap-{}", temporary_name(&target)));
+        if let Some(folder) = target.parent() {
+            export_folder::remove_leftovers(folder);
+        }
         let bytes = text.expose().as_bytes();
-        replace_from(&*self.disk, &temporary, &target, bytes, readers).map_err(&failed)
+        ExportFolder::beside(&target, &*self.disk)
+            .and_then(|folder| {
+                replace_from(&*self.disk, &folder.contents(), &target, bytes, readers)
+            })
+            .map_err(&failed)
     }
 }

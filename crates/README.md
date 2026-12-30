@@ -58,6 +58,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - `RepositoryReader::new` gets the exact lines that `RepositoryRules` appends to the repository's `.gitignore`.
 - `WorkspaceFolder::protect` runs before every private write. It keeps `pirap/.gitignore` complete, also after a branch switch or `git clean`.
 - A symbolic link under `pirap/` is refused, for reads and writes. `locate` checks each folder, and `regular_file::open` with `Links::Refuse` opens the file: use it for every file under `pirap/`. It also refuses folders and pipes. History passes over such a name and takes the next number.
+- An export is written in a new folder beside its target, `.pirap-export-…`, which holds a `.gitignore` with `*`. A kill can leave that folder and the secrets in it, and git still adds nothing. The next export to the same place removes it, and so does opening the workspace when the target was in its top folder.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
