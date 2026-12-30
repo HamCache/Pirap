@@ -10,7 +10,7 @@ use crate::git::GitFolders;
 
 const PIRAP: &str = "pirap";
 const DOT_GIT: &str = ".git";
-const LONGEST_GIT_COMMAND: Duration = Duration::from_secs(10);
+const LONGEST_GIT_COMMAND: Duration = Duration::from_secs(30);
 const LOCKS: [&str; 2] = ["index.lock", "HEAD.lock"];
 const SEVERAL_STEPS: [&str; 3] = ["rebase-merge", "rebase-apply", "sequencer"];
 

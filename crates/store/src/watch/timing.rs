@@ -8,7 +8,7 @@ pub(super) const HEARTBEAT: Duration = Duration::from_secs(30);
 const QUIET: Duration = Duration::from_millis(100);
 const QUIET_BETWEEN_STEPS: Duration = Duration::from_millis(500);
 const LONGEST_WAIT: Duration = Duration::from_millis(600);
-const LONGEST_WAIT_FOR_GIT: Duration = Duration::from_secs(10);
+const LONGEST_WAIT_FOR_GIT: Duration = Duration::from_secs(30);
 const CLOCK_NOISE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy)]
@@ -103,8 +103,8 @@ mod tests {
         let pending = Pending::starting(start);
         assert!(!pending.is_due(at(499), GitActivity::BetweenSteps));
         assert!(pending.is_due(at(500), GitActivity::BetweenSteps));
-        assert!(!pending.is_due(at(9_999), GitActivity::Writing));
-        assert!(pending.is_due(at(10_000), GitActivity::Writing));
+        assert!(!pending.is_due(at(29_999), GitActivity::Writing));
+        assert!(pending.is_due(at(30_000), GitActivity::Writing));
     }
 
     #[test]

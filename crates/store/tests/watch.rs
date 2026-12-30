@@ -343,6 +343,9 @@ fn a_checkout_that_is_still_running_is_not_reported() {
     let watch = Watch::start(&repo);
     let lock = repo.join(".git/index.lock");
     write(&lock, "");
+    let a_while_ago = std::time::SystemTime::now() - Duration::from_secs(20);
+    let file = fs::File::options().write(true).open(&lock).unwrap();
+    file.set_modified(a_while_ago).unwrap();
     watch.write("environments/dev.yaml", "feat/x");
     let early = watch.events.recv_timeout(LONGER_THAN_ANY_DEBOUNCE);
     assert!(early.is_err(), "{early:?}");
