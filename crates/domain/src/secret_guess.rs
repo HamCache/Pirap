@@ -61,11 +61,10 @@ pub fn guess_in_text(text: &str) -> Vec<SecretPart> {
 }
 
 fn by_name(value: &str, parts: Vec<SecretPart>) -> Vec<SecretPart> {
+    let is_an_address = value.contains("://");
     let has_a_known_shape = parts.iter().any(|part| match part.reason {
-        SecretReason::Name
-        | SecretReason::Bearer
-        | SecretReason::BasicAuth
-        | SecretReason::UrlPassword => true,
+        SecretReason::Name => is_an_address,
+        SecretReason::Bearer | SecretReason::BasicAuth | SecretReason::UrlPassword => true,
         SecretReason::PrivateKey
         | SecretReason::JsonWebToken
         | SecretReason::KnownToken(_)

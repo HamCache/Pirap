@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use pirap_domain::secret_guess::{Provider, SecretPart, SecretReason, guess, guess_in_text};
 
 use SecretReason::{
@@ -449,8 +451,12 @@ fn random_text_is_found_whatever_its_letters() {
 }
 
 #[test]
-fn a_huge_text_is_read_in_one_pass() {
-    let limit = std::time::Duration::from_secs(10);
+fn four_times_the_text_takes_about_four_times_as_long() {
+    const SHORT: usize = 20_000;
+    const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
+    const MOST_GROWTH: u32 = 8;
+
+    let mut slow = Vec::new();
     for piece in [
         "://",
         "token=",
@@ -462,24 +468,63 @@ fn a_huge_text_is_read_in_one_pass() {
         "{{",
         "x://a:",
         "sk-",
-        "-----BEGIN ",
-        "-----BEGIN PUBLIC KEY-----",
         "=",
         "/",
         "${",
         "://${",
         "-",
         "aB1",
+        "-----BEGIN ",
+        "-----BEGIN PUBLIC KEY-----",
+        "-----END ",
+        "-----BEGIN PRIVATE KEY-----",
+        ":",
+        "\"",
+        "\\\"",
+        "\"token\":",
+        "token:\"",
+        " ",
+        " :",
+        "'token' : ",
+        "\"a\":\"b\",",
+        "@",
+        "x://a@",
+        "}}",
+        "a.",
+        "\\",
+        "\n",
+        "token='",
+        "ก",
     ] {
-        let text = piece.repeat(2_000_000 / piece.len());
-        let started = std::time::Instant::now();
-        let _ = guess("name", &text);
-        assert!(
-            started.elapsed() < limit,
-            "{piece} took {:?}",
-            started.elapsed()
-        );
+        for start in [
+            "",
+            "aaaa",
+            "    ",
+            "////",
+            "\"token\":\"",
+            "token=",
+            "x://",
+            "${{{",
+        ] {
+            for name in ["", "token"] {
+                let run = |length: usize| {
+                    let is_repeated = start.len() == 4;
+                    let start = start.repeat(if is_repeated { length / 8 } else { 1 });
+                    let text = format!("{start}{}", piece.repeat(length / 2 / piece.len()));
+                    let started = Instant::now();
+                    let _ = guess(name, &text);
+                    started.elapsed()
+                };
+                let quickest = |length: usize| (0..3).map(|_| run(length)).min();
+                if run(4 * SHORT) > TOO_QUICK_TO_COMPARE
+                    && quickest(4 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time)
+                {
+                    slow.push((name, start, piece));
+                }
+            }
+        }
     }
+    assert_eq!(slow, []);
 }
 
 const NAMES_OF_SECRETS: &str = "
@@ -637,4 +682,54 @@ fn a_block_without_an_end_stops_at_the_next_block() {
     let random = fake(40);
     let text = format!("{cut_certificate}token {random}");
     assert_eq!(found("text", &text), [(random.as_str(), LooksRandom)]);
+}
+
+#[test]
+fn a_member_with_a_secret_name_is_found_in_json_and_in_code() {
+    for (text, expected) in [
+        (r#"{"password": "hunter2"}"#, vec!["hunter2"]),
+        (r#"{"user":"a","apiKey":"x\"y\\","n":1}"#, vec![r#"x\"y\\"#]),
+        (
+            "{\n  \"client_secret\" :\n    \"abc\",\n  \"access_token\": \"def\"\n}",
+            vec!["abc", "def"],
+        ),
+        (r#"{"password": 123456, "pin": 1}"#, vec!["123456"]),
+        (
+            r#"{"body": "{\"password\":\"hunter2\",\"a\":1}"}"#,
+            vec!["hunter2"],
+        ),
+        (r#"{"b": "{\"password\":\"a\\\"b\"}"}"#, vec![r#"a\\\"b"#]),
+        ("{ password: 'hunter2', user: 'a' }", vec!["hunter2"]),
+        ("password: \"hunter2\"\n", vec!["hunter2"]),
+        (r#"{"password": "{{password}}"}"#, vec![]),
+        (r#"{"password": ""}"#, vec![]),
+        (
+            r#"{"password": null, "secret": true, "token": {"a": "b"}}"#,
+            vec![],
+        ),
+        (r#"{"token_type": "Bearer", "expires_in": 3600}"#, vec![]),
+        (r#"{"nextPageToken": "abc", "username": "anna"}"#, vec![]),
+        ("const label = token ? token : \"none given\"", vec![]),
+        ("time 12:30, token: string", vec![]),
+    ] {
+        assert_eq!(whole_parts("body", text), expected, "{text}");
+        assert_eq!(whole_parts("", text), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_secret_name_covers_the_whole_value_when_only_a_part_has_a_name() {
+    for (name, value) in [
+        ("PASSWORDS", "a:hunter2"),
+        ("Cookie", "token=abc; sid=hunter2"),
+        ("DB_CREDENTIALS", "password=abc;other=hunter2"),
+        (
+            "SERVICE_CREDENTIALS",
+            r#"{"token": "abc", "other": "hunter2"}"#,
+        ),
+    ] {
+        assert_eq!(whole_parts(name, value), [value], "{name}");
+    }
+    let address = "https://o1.example.com/2?token=abc";
+    assert_eq!(whole_parts("SENTRY_DSN", address), ["abc"]);
 }

@@ -71,6 +71,8 @@ const WORDS_AFTER_BEARER: [&str; 6] = [
     "scheme",
 ];
 
+const QUOTES: [&str; 4] = ["\\\"", "\\'", "\"", "'"];
+
 const VALUES_WITH_NOTHING_TO_HIDE: [&str; 14] = [
     "true",
     "false",
@@ -116,6 +118,7 @@ pub(super) fn find(text: &str) -> Vec<SecretPart> {
     authorization(text, &mut parts);
     url_passwords(text, &mut parts);
     named_pairs(text, &mut parts);
+    named_members(text, &mut parts);
     let mut ignored = public_blocks;
     ignored.extend(templates(text));
     ignored.sort_unstable_by_key(|range| range.start);
@@ -377,6 +380,8 @@ fn secret_addresses(text: &str, parts: &mut Vec<SecretPart>) {
 }
 
 fn authorization(text: &str, parts: &mut Vec<SecretPart>) {
+    let first_letter = text.len() - text.trim_start().len();
+    let after_the_last_letter = text.trim_end().len();
     for (scheme, reason) in [
         ("Bearer ", SecretReason::Bearer),
         ("bearer ", SecretReason::Bearer),
@@ -395,7 +400,7 @@ fn authorization(text: &str, parts: &mut Vec<SecretPart>) {
                 is_word_character(c) || matches!(c, '.' | '~' | '+' | '/' | '=')
             });
             let end = start + length;
-            let is_the_whole_text = is_blank(&text[..at]) && is_blank(&text[end..]);
+            let is_the_whole_text = at <= first_letter && end >= after_the_last_letter;
             let credentials = &text[start..end];
             let is_secret = if reason == SecretReason::BasicAuth {
                 is_user_and_password(credentials)
@@ -410,10 +415,6 @@ fn authorization(text: &str, parts: &mut Vec<SecretPart>) {
             }
         }
     }
-}
-
-fn is_blank(text: &str) -> bool {
-    text.chars().all(char::is_whitespace)
 }
 
 fn is_a_bearer_token(token: &str, is_the_whole_text: bool) -> bool {
@@ -536,26 +537,103 @@ fn url_passwords(text: &str, parts: &mut Vec<SecretPart>) {
     }
 }
 
-fn named_pairs(text: &str, parts: &mut Vec<SecretPart>) {
+fn name_before(text: &str) -> &str {
     const LONGEST_NAME: usize = 64;
 
+    let length = text
+        .bytes()
+        .rev()
+        .take(LONGEST_NAME)
+        .take_while(|byte| is_word_character(char::from(*byte)) || *byte == b'.')
+        .count();
+    &text[text.len() - length..]
+}
+
+fn named_members(text: &str, parts: &mut Vec<SecretPart>) {
+    let mut from = 0;
+    while let Some(colon) = text[from..].find(':').map(|at| from + at) {
+        from = colon + 1;
+        let (name, name_is_quoted) = member_name(&text[..colon]);
+        if name.is_empty() || name::hint(name) != NameHint::Secret {
+            continue;
+        }
+        let after = &text[from..];
+        let start = from + (after.len() - after.trim_start().len());
+        let range = match opening_quote(&text[start..]) {
+            Some(quote) => {
+                let start = start + quote.len();
+                start..start + length_to_the_closing_quote(&text[start..], quote)
+            }
+            None if name_is_quoted => {
+                start..start + length_while(&text[start..], |c| c.is_ascii_digit() || c == '.')
+            }
+            None => continue,
+        };
+        from = range.end;
+        if !is_harmless(&text[range.clone()])
+            && let Some(range) = literal_part(text, range)
+        {
+            parts.push(SecretPart {
+                range,
+                reason: SecretReason::Name,
+            });
+        }
+    }
+}
+
+fn member_name(before_the_colon: &str) -> (&str, bool) {
+    let trimmed = before_the_colon.trim_end();
+    for quote in QUOTES {
+        let Some(inside) = trimmed.strip_suffix(quote) else {
+            continue;
+        };
+        let name = name_before(inside);
+        let is_opened = inside[..inside.len() - name.len()].ends_with(quote);
+        return (if is_opened { name } else { "" }, true);
+    }
+    let name = name_before(before_the_colon);
+    let is_a_whole_word = starts_a_word(before_the_colon, before_the_colon.len() - name.len());
+    (if is_a_whole_word { name } else { "" }, false)
+}
+
+fn opening_quote(text: &str) -> Option<&'static str> {
+    QUOTES.into_iter().find(|quote| text.starts_with(quote))
+}
+
+fn length_to_the_closing_quote(text: &str, quote: &str) -> usize {
+    let escape = if quote.len() > 1 { "\\\\" } else { "\\" };
+    let mut at = 0;
+    while let Some(character) = text[at..].chars().next() {
+        let rest = &text[at..];
+        if let Some(escaped) = rest.strip_prefix(escape) {
+            let length = [quote, escape]
+                .into_iter()
+                .find(|unit| escaped.starts_with(unit))
+                .map(str::len)
+                .or_else(|| escaped.chars().next().map(char::len_utf8));
+            at += escape.len() + length.unwrap_or_default();
+        } else if rest.starts_with(quote) || character == '\n' {
+            return at;
+        } else {
+            at += character.len_utf8();
+        }
+    }
+    text.len()
+}
+
+fn named_pairs(text: &str, parts: &mut Vec<SecretPart>) {
     let mut from = 0;
     while let Some(equals) = text[from..].find('=').map(|at| from + at) {
         let start = equals + 1;
         from = start;
-        let name_length = text.as_bytes()[..equals]
-            .iter()
-            .rev()
-            .take(LONGEST_NAME)
-            .take_while(|byte| is_word_character(char::from(**byte)) || **byte == b'.')
-            .count();
-        let name_start = equals - name_length;
-        let is_a_pair = name_length > 0
+        let name = name_before(&text[..equals]);
+        let name_start = equals - name.len();
+        let is_a_pair = !name.is_empty()
             && text[..name_start]
                 .chars()
                 .next_back()
                 .is_none_or(|c| c.is_whitespace() || matches!(c, '?' | '&' | ';' | ','));
-        if !is_a_pair || name::hint(&text[name_start..equals]) != NameHint::Secret {
+        if !is_a_pair || name::hint(name) != NameHint::Secret {
             continue;
         }
         let rest = &text[start..];
