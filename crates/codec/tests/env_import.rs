@@ -305,6 +305,17 @@ fn an_assignment_that_may_not_happen_is_not_taken_from_an_envrc() {
 }
 
 #[test]
+fn a_command_in_the_background_of_an_envrc_ends_there() {
+    let file = envrc("sleep 1 &\nA=1\nB=2 & C=3\nmake &> log\nD=4\nmake 2>&1\nE=5\ntrue |&\nF=6\n");
+    assert_eq!(
+        values(&file),
+        [("A", "1", 2), ("C", "3", 3), ("D", "4", 5), ("E", "5", 7)]
+    );
+    let lines: Vec<usize> = file.warnings.iter().map(|warning| warning.line).collect();
+    assert_eq!(lines, [1, 3, 4, 6, 8]);
+}
+
+#[test]
 fn a_command_in_an_envrc_never_runs() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("envrc_never_runs");
     let _ = std::fs::remove_dir_all(&folder);

@@ -19,6 +19,7 @@ pub(super) struct Assigned<'a> {
 pub(super) enum Token<'a> {
     Word(Word<'a>),
     Operator,
+    Background,
     Redirect,
     OpenParenthesis,
     CloseParenthesis,
@@ -85,8 +86,19 @@ impl<'a> Tokens<'a> {
                 self.at += 1;
                 Ok(Token::Semicolon)
             }
-            '&' | '|' => {
+            '&' if self.rest().starts_with("&>") => {
                 self.at += 1;
+                self.redirect()
+            }
+            '&' if !self.rest().starts_with("&&") => {
+                self.at += 1;
+                Ok(Token::Background)
+            }
+            '&' | '|' => {
+                self.at += self
+                    .rest()
+                    .find(|c| !matches!(c, '&' | '|'))
+                    .unwrap_or(self.rest().len());
                 Ok(Token::Operator)
             }
             '(' => {

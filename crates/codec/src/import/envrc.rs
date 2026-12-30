@@ -73,6 +73,11 @@ pub(super) fn read(text: &str) -> Result<Collector, ImportError> {
                 a_command_starts = true;
                 continues = true;
             }
+            Token::Background => {
+                statement.is_more_than_words = true;
+                reader.finish(std::mem::take(&mut statement));
+                a_command_starts = true;
+            }
             Token::Redirect => statement.is_more_than_words = true,
             Token::OpenParenthesis => {
                 statement.is_more_than_words = true;
