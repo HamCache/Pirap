@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use pirap_application::VariableEdit;
+use pirap_application::ports::{NotPrivate, StoreError};
 use pirap_application::save_guard::{Answer, Answers, SecretHolder};
 use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::MemoryApp;
@@ -768,4 +769,31 @@ fn a_renamed_secret_without_a_value_does_not_take_the_value_of_a_removed_one() {
     assert!(is_saved(&save(&session)));
     assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
     assert!(lab.on_disk(&dev()).unwrap().1.is_empty());
+}
+
+#[test]
+fn a_save_that_would_not_be_private_changes_nothing() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let session = typed_key(&lab, "typed-key");
+    session.flush().unwrap();
+    let before = session.document(&dev());
+    let asked = save(&session);
+    let SaveOutcome::NeedsAnswer(findings) = asked else {
+        panic!("the guard asks first");
+    };
+    let answers = Answers::the_same_for(&findings, Answer::KeepSecret);
+    let error = StoreError::NotPrivate {
+        file: "pirap/environments/dev.secret".to_owned(),
+        reason: NotPrivate::TrackedByGit,
+    };
+    lab.workspace.documents.fail_next(error.clone());
+    let refused = session.save(&dev(), &answers, &Actor::User);
+    assert_eq!(refused, Err(SessionError::Store(error)));
+    assert_eq!(session.document(&dev()), before);
+    assert!(lab.draft_on_disk("main", &dev()).is_some());
+    assert_eq!(lab.on_disk(&dev()).unwrap().0, environment(&[]));
+    assert!(lab.events().is_empty());
+    assert!(is_saved(
+        &session.save(&dev(), &answers, &Actor::User).unwrap()
+    ));
 }

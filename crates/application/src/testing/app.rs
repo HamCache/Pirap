@@ -12,6 +12,7 @@ pub struct MemoryApp {
     settings: Mutex<Settings>,
     is_broken: Mutex<bool>,
     refuses_writes: Mutex<bool>,
+    refuses_answers: Mutex<Option<AppStoreError>>,
     not_secret: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     sources: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
 }
@@ -26,6 +27,14 @@ impl MemoryApp {
 
     pub fn refuse_writes(&self, refuses: bool) {
         *lock(&self.refuses_writes) = refuses;
+    }
+
+    pub fn refuse_answers(&self, error: Option<AppStoreError>) {
+        *lock(&self.refuses_answers) = error;
+    }
+
+    fn check_answers(&self) -> Result<(), AppStoreError> {
+        lock(&self.refuses_answers).clone().map_or(Ok(()), Err)
     }
 
     pub fn break_the_settings(&self) {
@@ -68,6 +77,7 @@ impl AppStore for MemoryApp {
         workspace: &WorkspaceRoot,
         value: ContentHash,
     ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
         lock(&self.not_secret)
             .entry(workspace.clone())
             .or_default()
@@ -90,6 +100,7 @@ impl AppStore for MemoryApp {
         workspace: &WorkspaceRoot,
         source: ContentHash,
     ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
         lock(&self.sources)
             .entry(workspace.clone())
             .or_default()

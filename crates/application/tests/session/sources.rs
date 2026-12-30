@@ -1,14 +1,18 @@
 use std::path::Path;
+use std::sync::Arc;
 
-use pirap_application::ports::{ExternalFileError, FileReaders, WatchEvent};
+use pirap_application::ports::{
+    AppStoreError, ExternalFileError, FileReaders, SettingsProblem, WatchEvent,
+};
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{
-    ChosenRow, ImportPreview, SaveOutcome, SessionError, SourceState, WorkspaceSession,
+    ChosenRow, ImportPreview, Notice, SaveOutcome, SessionError, SourceState, WorkspaceSession,
 };
+use pirap_application::testing::MemoryApp;
 use pirap_domain::env_file::{
     Change, ExportFormat, LeftOut, LeftOutReason, SecretsInExport, Sensitivity, WarningReason,
 };
-use pirap_domain::{Actor, Event, ImportKind};
+use pirap_domain::{Actor, Document, Event, FormatVersion, ImportKind, ImportSource};
 
 use crate::lab::{Lab, dev, env_file, environment, name, pairs, set, shown, slot, staging};
 
@@ -210,6 +214,7 @@ fn a_teammate_sees_no_badge_for_a_file_that_is_new_to_them() {
     let teammate = Lab::new([(dev(), shared)]);
     teammate.files.put(env_file(), "A=another");
     let session = teammate.open();
+    session.confirm_source(&dev(), ".env").unwrap();
     assert_eq!(source_state(&session), [SourceState::UpToDate]);
     change_env_file(&teammate, "A=changed");
     assert_eq!(
@@ -404,4 +409,89 @@ fn the_overview_counts_the_sources_that_changed() {
     assert_eq!(changed(), 1);
     change_env_file(&lab, "PORT=3000");
     assert_eq!(changed(), 0);
+}
+
+fn environment_with_source(path: &str) -> Document {
+    let mut document = environment(&[("A", "1")]);
+    let Document::Environment(environment) = &mut document else {
+        panic!("an environment");
+    };
+    environment.sources.push(ImportSource {
+        kind: DOTENV,
+        path: path.to_owned(),
+        group: None,
+        extra: Default::default(),
+    });
+    document
+}
+
+#[test]
+fn a_source_named_by_a_repository_is_not_read_before_the_user_confirms_it() {
+    let path = "../private/.env";
+    let private = env_file().parent().unwrap().join(path);
+    let lab = Lab::new([
+        (dev(), environment_with_source(path)),
+        (staging(), environment_with_source(".env")),
+    ]);
+    let session = lab.open();
+    let reads = || lab.files.reads_of(&private);
+    session.refresh();
+    change_env_file(&lab, "A=1");
+    assert_eq!(source_state(&session), [SourceState::Unconfirmed]);
+    assert_eq!((reads(), lab.workspace.watcher.source_files()), (0, vec![]));
+
+    let sources = session.document(&dev()).unwrap().sources;
+    lab.take_notices();
+    session.confirm_source(&dev(), &sources[0].key).unwrap();
+    assert_eq!(source_state(&session), [SourceState::Missing]);
+    assert_eq!(reads(), 1);
+    assert_eq!(lab.workspace.watcher.source_files(), vec![private]);
+    assert!(lab.take_notices().contains(&Notice::SourcesChanged));
+    let other = session.document(&staging()).unwrap().sources;
+    assert_eq!(other[0].state, SourceState::Unconfirmed);
+
+    let unknown = session.confirm_source(&dev(), ".env");
+    assert_eq!(unknown, Err(SessionError::NoSuchSource(dev())));
+    drop(session);
+    let session = lab.open();
+    assert_eq!(source_state(&session), [SourceState::Missing]);
+}
+
+#[test]
+fn only_an_import_by_the_user_confirms_its_source() {
+    let client = pirap_domain::history::ClientName::parse("Claude Code").unwrap();
+    let mcp = Actor::Mcp { client };
+    for (actor, state) in [
+        (Actor::User, SourceState::UpToDate),
+        (mcp, SourceState::Unconfirmed),
+    ] {
+        let lab = Lab::new([(dev(), environment(&[]))]);
+        lab.files.put(env_file(), "A=1");
+        let session = lab.open();
+        let found = preview(&session);
+        let chosen = choose(&[("A", false)]);
+        session.import(&dev(), &found, &chosen, &actor).unwrap();
+        assert_eq!(source_state(&session), [state]);
+    }
+}
+
+#[test]
+fn an_import_is_refused_when_the_answer_cannot_be_kept() {
+    let store = Arc::new(MemoryApp::default());
+    let lab = Lab::with_store(store.clone(), [(dev(), environment(&[]))]);
+    lab.files.put(env_file(), "A=1\nAPI_KEY=pk");
+    let session = lab.open();
+    let found = preview(&session);
+    let error = AppStoreError::BrokenSettings {
+        path: "confirmed-sources.yaml".into(),
+        problem: SettingsProblem::NewerFormat {
+            needed: FormatVersion::CURRENT,
+        },
+    };
+    store.refuse_answers(Some(error.clone()));
+    for row in [("A", false), ("API_KEY", false)] {
+        let refused = session.import(&dev(), &found, &choose(&[row]), &Actor::User);
+        assert_eq!(refused, Err(SessionError::App(error.clone())));
+        assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+    }
 }

@@ -16,6 +16,7 @@ pub struct MemoryFiles {
     files: Mutex<BTreeMap<PathBuf, String>>,
     last_readers: Mutex<Option<FileReaders>>,
     fail_next: Mutex<Option<ExternalFileError>>,
+    read: Mutex<Vec<PathBuf>>,
 }
 
 impl MemoryFiles {
@@ -29,6 +30,11 @@ impl MemoryFiles {
 
     pub fn text(&self, path: &Path) -> Option<String> {
         lock(&self.files).get(path).cloned()
+    }
+
+    pub fn reads_of(&self, path: &Path) -> usize {
+        let read = lock(&self.read);
+        read.iter().filter(|read| *read == path).count()
     }
 
     pub fn last_readers(&self) -> Option<FileReaders> {
@@ -46,6 +52,7 @@ impl MemoryFiles {
 
 impl ExternalFiles for MemoryFiles {
     fn read_text(&self, path: &Path) -> Result<SecretValue, ExternalFileError> {
+        lock(&self.read).push(path.to_owned());
         self.take_failure()?;
         self.text(path)
             .map(SecretValue::new)

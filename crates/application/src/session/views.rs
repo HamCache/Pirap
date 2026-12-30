@@ -27,6 +27,7 @@ pub struct DraftView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceView {
+    pub key: String,
     pub kind: ImportKind,
     pub path: String,
     pub group: Option<String>,

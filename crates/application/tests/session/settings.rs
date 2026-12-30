@@ -7,8 +7,8 @@ use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, Event, HistoryLimits, Settings, SidebarWidth, Theme, Timestamp, WindowPlace,
-    WorkspaceRoot,
+    Actor, ContentHash, Event, HistoryLimits, Settings, SidebarWidth, Theme, Timestamp,
+    WindowPlace, WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};

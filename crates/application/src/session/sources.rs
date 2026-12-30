@@ -25,6 +25,7 @@ pub enum SourceProblem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceState {
+    Unconfirmed,
     UpToDate,
     Changed { variables: usize },
     Missing,
@@ -192,6 +193,7 @@ impl WorkspaceSession {
                 .collect();
             if *actor == Actor::User {
                 self.remember_not_secret(&not_secret)?;
+                self.remember_confirmed(&preview.source.key())?;
             }
             let incoming: Vec<IncomingVariable> = rows
                 .iter()
@@ -247,6 +249,35 @@ impl WorkspaceSession {
             let written = self.write_what_waits(notices);
             self.check_sources(notices);
             written.map(|()| summary)
+        })
+    }
+
+    fn remember_confirmed(&self, source: &str) -> Result<(), SessionError> {
+        let source = ContentHash::of(source.as_bytes());
+        Ok(self.app.store.confirm_source(&self.root, source)?)
+    }
+
+    pub fn confirm_source(&self, document: &DocPath, key: &str) -> Result<(), SessionError> {
+        self.work(|notices| {
+            let is_named = {
+                let state = self.state();
+                let (_, environment) = state.environment(document)?;
+                environment.sources.iter().any(|source| source.key() == key)
+            };
+            if !is_named {
+                return Err(SessionError::NoSuchSource(document.clone()));
+            }
+            self.remember_confirmed(key)?;
+            self.check_sources(notices);
+            Ok(())
+        })
+    }
+
+    fn confirmed_sources(&self, notices: &mut Vec<Notice>) -> BTreeSet<ContentHash> {
+        let confirmed = self.app.store.confirmed_sources(&self.root);
+        confirmed.unwrap_or_else(|error| {
+            notices.push(Notice::Trouble(error.into()));
+            BTreeSet::new()
         })
     }
 
@@ -335,9 +366,19 @@ impl WorkspaceSession {
                 })
                 .collect()
         };
+        let confirmed = if documents.is_empty() {
+            BTreeSet::new()
+        } else {
+            self.confirmed_sources(notices)
+        };
+        let is_confirmed = |source: &ImportSource| {
+            let key = source.key();
+            confirmed.contains(&ContentHash::of(key.as_bytes()))
+        };
         let files: BTreeSet<PathBuf> = documents
             .iter()
             .flat_map(|(_, sources)| sources)
+            .filter(|source| is_confirmed(source))
             .map(|source| self.root.as_path().join(&source.path))
             .collect();
         if let Some(handle) = crate::lock(&self.watch).as_ref() {
@@ -352,7 +393,12 @@ impl WorkspaceSession {
                 let views = sources
                     .into_iter()
                     .map(|source| SourceView {
-                        state: self.state_of(&path, &source),
+                        key: source.key(),
+                        state: if is_confirmed(&source) {
+                            self.state_of(&path, &source)
+                        } else {
+                            SourceState::Unconfirmed
+                        },
                         group: source.group,
                         kind: source.kind,
                         path: source.path,

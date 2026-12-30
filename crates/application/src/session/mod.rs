@@ -72,6 +72,8 @@ pub enum SessionError {
     NoValue(VarName),
     #[error("two variables are named {0}")]
     TwoVariablesShareAName(VarName),
+    #[error("{0} does not name this source")]
+    NoSuchSource(DocPath),
     #[error("the branch changed before this was done")]
     BranchMoved,
 }
