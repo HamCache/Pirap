@@ -13,11 +13,7 @@ pub struct Privacy {
 
 impl Privacy {
     pub fn hide(&self, name: Option<&str>, text: &str) -> RedactedText {
-        let mut hidden = text.to_owned();
-        for part in self.finder.parts(name, text).into_iter().rev() {
-            hidden.replace_range(part, RedactedText::hidden().as_str());
-        }
-        self.known.redact(&hidden)
+        self.known.redact_with(text, self.finder.parts(name, text))
     }
 
     pub fn hide_value(&self, name: &str, value: SeenValue<'_>) -> RedactedText {
@@ -25,5 +21,25 @@ impl Privacy {
             SeenValue::Plain(text) => self.hide(Some(name), text),
             SeenValue::Secret(_) => RedactedText::hidden(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pirap_domain::SecretValue;
+
+    use super::*;
+
+    #[test]
+    fn a_guess_that_covers_a_piece_of_a_known_secret_leaves_no_tail() {
+        let known = [SecretValue::new("abc def"), SecretValue::new("zz;yy")];
+        let privacy = Privacy {
+            finder: Arc::default(),
+            known: Arc::new(Redactor::new(&known)),
+        };
+        let hide = |text| privacy.hide(None, text).to_string();
+        assert_eq!(hide("password=abc def end"), "password=*** end");
+        assert_eq!(hide("password=xx-zz;yy end"), "password=*** end");
+        assert_eq!(hide("password=other abc def"), "password=*** ***");
     }
 }
