@@ -443,12 +443,14 @@ document.addEventListener('DOMContentLoaded', () => {
 <section id="verify">
   <h2>หลักฐาน</h2>
   <p>ด่าน T1 ถึง T5 ผ่านบนเอกสารฉบับสุดท้ายเมื่อ 2026-12-30 ผลของแต่ละด่านอยู่ในแผนทดสอบด้านล่าง</p>
-  <p>ยังไม่ได้ตรวจ: workflow ยังไม่เคยรันบน GitHub และเว็บยังไม่ได้เปิดที่ pirap.hamcache.work</p>
+  <p>หลังขึ้น GitHub เมื่อ 2026-12-30: workflow Docs build และเผยแพร่ผ่าน หน้าแรก, requests, flows, llms.txt, sitemap.xml และ robots.txt ที่ pirap.hamcache.work ตอบ 200 และหน้าที่ไม่มีจริงตอบ 404</p>
 </section>
 
 <section id="next">
   <h2>ส่งมอบและขั้นต่อไป</h2>
-  <p>ยังไม่มี commit ใดถูกสร้างหรือ push ทั้งสอง repo ขั้นต่อไปรอเจ้าของสั่ง: ขึ้นงานเข้า GitHub, เปิด Pages, ตั้ง CNAME ของ <code>pirap</code> ไปที่ <code>hamcache.github.io</code> และเปิด PR ของ branch <code>docs-pirap</code> ใน axum-autodoc</p>
+  <p>เว็บเผยแพร่ที่ <code>pirap.hamcache.work</code> ผ่าน GitHub Pages ซึ่งรับเฉพาะ branch <code>main</code> ส่วน DNS เป็น CNAME ใน Cloudflare ชี้ไปที่ <code>hamcache.github.io</code></p>
+  <p>หน้าพิราบใน docs ของ axum-autodoc ขึ้นแล้วด้วย HamCache/axum-autodoc#19</p>
+  <p>ขั้นต่อไป: เมื่อสร้างแต่ละช่วงเสร็จ ให้เปลี่ยนภาพแบบร่างเป็นภาพจากแอปจริง</p>
 </section>
 
 <section id="context">
