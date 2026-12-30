@@ -568,3 +568,26 @@ fn a_script_value_of_a_labelled_variable_stays_secret() {
     let revealed = session.reveal_secret(&dev(), &name("pin")).unwrap();
     assert_eq!(revealed.expose(), "in-the-file");
 }
+
+#[test]
+fn a_label_in_a_file_or_a_draft_hides_the_script_value_everywhere() {
+    let mut labelled = environment(&[("door", "")]);
+    labelled.variables_mut().unwrap()[0].value = VariableValue::Secret;
+    let lab = Lab::new([
+        (dev(), environment(&[("pin", "1"), ("note", "x")])),
+        (staging(), labelled),
+    ]);
+    lab.put_local(&staging(), "door", "green-owl-9");
+    lab.put_local(&dev(), "pin", "blue-horse-7");
+    let session = lab.open();
+    let label = VariableEdit::LabelSecret(name("pin"));
+    session.edit_variable(&dev(), label).unwrap();
+    session
+        .edit_variable(&dev(), set("note", "my blue-horse-7, green-owl-9"))
+        .unwrap();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let history = lab.history_text();
+    assert!(history.contains("my ***, ***"), "{history}");
+}
