@@ -542,9 +542,10 @@ fn source_files_outside_pirap_are_followed_one_by_one() {
     assert_eq!(
         watch
             .handle
-            .watch_source_files(std::slice::from_ref(&nowhere)),
-        Err(WatchError::Unwatchable(nowhere))
+            .watch_source_files(&[nowhere.clone(), env.clone()]),
+        Err(WatchError::Unwatchable(nowhere.clone()))
     );
+    write(&far, "PORT=9");
     write(&env, "PORT=4");
     assert_eq!(watch.next(), changed(&env));
 

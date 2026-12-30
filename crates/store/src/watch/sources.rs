@@ -26,11 +26,15 @@ impl SourceFiles {
         signals: &Sender<Signal>,
     ) -> Result<(), WatchError> {
         let mut places = BTreeSet::new();
+        let mut missing = None;
         for file in files {
-            places.extend(places_of(file).ok_or_else(|| WatchError::Unwatchable(file.clone()))?);
+            match places_of(file) {
+                Some(found) => places.extend(found),
+                None => missing = missing.or_else(|| Some(file.clone())),
+            }
         }
         let mut current = lock(&self.watcher);
-        let watcher = watch(&places, signals)?;
+        let (watcher, unwatched) = watch(places, signals)?;
         let mut known = lock(&self.known);
         let next = files
             .iter()
@@ -45,7 +49,10 @@ impl SourceFiles {
         *known = next;
         *current = watcher;
         let _ = signals.send(Signal::Changed);
-        Ok(())
+        match missing.or(unwatched) {
+            Some(file) => Err(WatchError::Unwatchable(file)),
+            None => Ok(()),
+        }
     }
 
     pub(super) fn clear(&self) {
@@ -82,24 +89,27 @@ fn places_of(file: &Path) -> Option<Vec<PathBuf>> {
 }
 
 fn watch(
-    places: &BTreeSet<PathBuf>,
+    places: BTreeSet<PathBuf>,
     signals: &Sender<Signal>,
-) -> Result<Option<RecommendedWatcher>, WatchError> {
+) -> Result<(Option<RecommendedWatcher>, Option<PathBuf>), WatchError> {
     if places.is_empty() {
-        return Ok(None);
+        return Ok((None, None));
     }
-    let wanted = places.clone();
+    let folders: BTreeSet<PathBuf> = places
+        .iter()
+        .filter_map(|place| place.parent())
+        .map(Path::to_owned)
+        .collect();
     let handler = forward(signals.clone(), move |path| {
-        wanted.contains(path).then_some(Signal::Changed)
+        places.contains(path).then_some(Signal::Changed)
     });
-    let unwatchable = |place: &Path| WatchError::Unwatchable(place.to_owned());
     let mut watcher = RecommendedWatcher::new(handler, Config::default())
         .map_err(|_| WatchError::Unwatchable(PathBuf::new()))?;
-    let folders: BTreeSet<&Path> = places.iter().filter_map(|place| place.parent()).collect();
+    let mut unwatched = None;
     for folder in folders {
-        watcher
-            .watch(folder, RecursiveMode::NonRecursive)
-            .map_err(|_| unwatchable(folder))?;
+        if watcher.watch(&folder, RecursiveMode::NonRecursive).is_err() {
+            unwatched = unwatched.or(Some(folder));
+        }
     }
-    Ok(Some(watcher))
+    Ok((Some(watcher), unwatched))
 }
