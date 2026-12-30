@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
@@ -38,6 +39,7 @@ pub struct BranchPanel {
     trigger: gpui_kit::FocusHandle,
     place: Bounds<Pixels>,
     scroll: UniformListScrollHandle,
+    drawn: Option<Drawn>,
     has_copied: bool,
     placeholder_in: Option<&'static Language>,
     _typing: Subscription,
@@ -61,6 +63,7 @@ impl BranchPanel {
             trigger: cx.focus_handle(),
             place: Bounds::default(),
             scroll: UniformListScrollHandle::new(),
+            drawn: None,
             has_copied: false,
             placeholder_in: None,
             _typing: typing,
@@ -78,6 +81,7 @@ impl BranchPanel {
             self.has_copied = false;
         }
         self.model = model;
+        self.drawn = None;
         cx.notify();
     }
 
@@ -295,39 +299,14 @@ impl BranchPanel {
             )
     }
 
-    fn history(
+    fn draw(
         &self,
+        start: Option<CommitId>,
         commits: &[Arc<CommitInfo>],
         graph: &[Arc<GraphRow>],
         branches: &[BranchRow],
-        has_more: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let start = self.shown().map_or_else(
-            || match &self.model.current {
-                BranchKey::Detached(commit) => Some(commit.clone()),
-                BranchKey::Named(_) | BranchKey::NoGit => None,
-            },
-            |name| {
-                branches
-                    .iter()
-                    .find(|row| row.name == name)
-                    .map(|row| row.tip.clone())
-            },
-        );
+    ) -> Drawn {
         let lit = Lit::from(start.as_ref(), commits, graph);
-        let count = digits(lit.commits.iter().filter(|lit| **lit).count() as u64);
-        let is_current = self.shown().is_none_or(|name| self.is_current(&name));
-        let summary = match (has_more, is_current) {
-            (false, false) => Msg::BranchCommits { count },
-            (false, true) => Msg::BranchCommitsCurrent { count },
-            (true, false) => Msg::BranchCommitsMore { count },
-            (true, true) => Msg::BranchCommitsMoreCurrent { count },
-        };
-        let title = self
-            .shown()
-            .map_or_else(|| self.title(cx), |name| name.to_string().into());
-        let tokens = tokens(cx);
         let head = match &self.model.current {
             BranchKey::Named(name) => branches
                 .iter()
@@ -350,6 +329,54 @@ impl BranchPanel {
             lanes,
             now: self.now,
         };
+        Drawn {
+            start,
+            lit: rows.lit.commits.iter().filter(|lit| **lit).count(),
+            rows: Rc::new(rows),
+        }
+    }
+
+    fn history(
+        &mut self,
+        commits: &[Arc<CommitInfo>],
+        graph: &[Arc<GraphRow>],
+        branches: &[BranchRow],
+        has_more: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let start = self.shown().map_or_else(
+            || match &self.model.current {
+                BranchKey::Detached(commit) => Some(commit.clone()),
+                BranchKey::Named(_) | BranchKey::NoGit => None,
+            },
+            |name| {
+                branches
+                    .iter()
+                    .find(|row| row.name == name)
+                    .map(|row| row.tip.clone())
+            },
+        );
+        let (rows, count) = match &self.drawn {
+            Some(drawn) if drawn.start == start => (drawn.rows.clone(), drawn.lit),
+            Some(_) | None => {
+                let drawn = self.draw(start, commits, graph, branches);
+                let kept = (drawn.rows.clone(), drawn.lit);
+                self.drawn = Some(drawn);
+                kept
+            }
+        };
+        let count = digits(count as u64);
+        let is_current = self.shown().is_none_or(|name| self.is_current(&name));
+        let summary = match (has_more, is_current) {
+            (false, false) => Msg::BranchCommits { count },
+            (false, true) => Msg::BranchCommitsCurrent { count },
+            (true, false) => Msg::BranchCommitsMore { count },
+            (true, true) => Msg::BranchCommitsMoreCurrent { count },
+        };
+        let title = self
+            .shown()
+            .map_or_else(|| self.title(cx), |name| name.to_string().into());
+        let tokens = tokens(cx);
         let outbox = self.outbox.clone();
         let total = commits.len();
         let list = uniform_list("commits", total, move |range: Range<usize>, _, cx| {
@@ -391,10 +418,21 @@ impl BranchPanel {
             .into_any_element()
     }
 
-    fn panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let view = std::mem::take(&mut self.model.view);
+        let panel = self.panel_of(&view, window, cx);
+        self.model.view = view;
+        panel
+    }
+
+    fn panel_of(
+        &mut self,
+        view: &GitView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tokens = tokens(cx);
-        let view = self.model.view.clone();
-        let branches = match &view {
+        let branches = match view {
             GitView::Ready { branches, .. } => branches.as_slice(),
             GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => &[],
         };
@@ -588,9 +626,15 @@ impl Lit {
     }
 }
 
+struct Drawn {
+    start: Option<CommitId>,
+    lit: usize,
+    rows: Rc<Rows>,
+}
+
 struct Rows {
-    commits: std::rc::Rc<[Arc<CommitInfo>]>,
-    graph: std::rc::Rc<[Arc<GraphRow>]>,
+    commits: Rc<[Arc<CommitInfo>]>,
+    graph: Rc<[Arc<GraphRow>]>,
     lit: Lit,
     head: Option<CommitId>,
     lanes: usize,

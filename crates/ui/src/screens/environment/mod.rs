@@ -4,13 +4,14 @@ mod import;
 mod table;
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::time::Duration;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FontWeight, KeyDownEvent, SharedString, Subscription, Task,
-    UniformListScrollHandle, Window, div, px,
+    AnyElement, App, Context, Entity, FontWeight, KeyDownEvent, ScrollStrategy, SharedString,
+    Subscription, Task, UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
@@ -67,6 +68,7 @@ pub struct EnvironmentScreen {
     copied: Option<(VarName, bool)>,
     copied_until: Option<Task<()>>,
     scroll: UniformListScrollHandle,
+    side_scroll: UniformListScrollHandle,
 }
 
 impl EnvironmentScreen {
@@ -81,6 +83,7 @@ impl EnvironmentScreen {
             copied: None,
             copied_until: None,
             scroll: UniformListScrollHandle::new(),
+            side_scroll: UniformListScrollHandle::new(),
         }
     }
 
@@ -117,6 +120,12 @@ impl EnvironmentScreen {
         if self.model.shown != model.shown {
             self.editing = None;
             self.scroll = UniformListScrollHandle::new();
+            let mut items = model.items.iter();
+            let shown = items.position(|item| model.shown.as_ref() == Some(&item.path));
+            if let Some(shown) = shown {
+                self.side_scroll
+                    .scroll_to_item(shown, ScrollStrategy::Nearest);
+            }
         }
         self.model = model;
         cx.notify();
@@ -254,62 +263,78 @@ impl EnvironmentScreen {
             .icon(Icon::Plus)
             .w_full()
             .on_click(cx.listener(|screen, _, window, cx| screen.start_naming(window, cx)));
-        let items = self.model.items.clone();
-        let rows = items.into_iter().enumerate().map(|(index, item)| {
-            let is_active = self.model.active.as_ref() == Some(&item.path);
-            let is_shown = self.model.shown.as_ref() == Some(&item.path);
-            let path = item.path.clone();
-            let name = item.title.clone();
-            let spoken = if item.needs_a_look {
-                Msg::EnvironmentNeedsLook {
-                    name: name.to_string(),
-                }
-                .text(cx)
-            } else {
-                name.clone()
-            };
-            SideRow::new(
-                ("environment", index),
-                name,
-                is_shown,
-                cx.listener(move |screen, _, _, cx| {
-                    screen
-                        .outbox
-                        .send(Command::ShowEnvironment(path.clone()), cx);
-                }),
-            )
-            .spoken(spoken)
-            .leading(
-                div()
-                    .w(px(16.))
-                    .flex_none()
-                    .children(is_active.then(|| Icon::Check.sized(16.).text_color(tokens.ink))),
-            )
-            .trailing(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(7.))
-                    .children(item.needs_a_look.then(|| dot(cx)))
-                    .child(
-                        words(digits(item.variables as u64))
-                            .text_color(tokens.muted)
-                            .font_weight(FontWeight::NORMAL),
-                    ),
-            )
-        });
-        let rows: Vec<_> = rows.collect();
+        let screen = cx.entity();
+        let list = uniform_list(
+            "environments",
+            self.model.items.len(),
+            move |range: Range<usize>, _, cx| {
+                screen.update(cx, |screen, cx| {
+                    range.map(|index| screen.side_row(index, cx)).collect()
+                })
+            },
+        )
+        .track_scroll(&self.side_scroll)
+        .flex_1()
+        .min_h_0();
         div()
             .flex()
             .flex_col()
+            .h_full()
             .child(match naming {
                 Some(naming) => naming.into_any_element(),
                 None => start.into_any_element(),
             })
             .child(heading(Msg::EnvironmentInWorkspace.text(cx), false, cx))
-            .children(rows)
+            .child(list)
             .into_any_element()
+    }
+
+    fn side_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = tokens(cx);
+        let item = self.model.items[index].clone();
+        let is_active = self.model.active.as_ref() == Some(&item.path);
+        let is_shown = self.model.shown.as_ref() == Some(&item.path);
+        let path = item.path.clone();
+        let name = item.title.clone();
+        let spoken = if item.needs_a_look {
+            Msg::EnvironmentNeedsLook {
+                name: name.to_string(),
+            }
+            .text(cx)
+        } else {
+            name.clone()
+        };
+        SideRow::new(
+            ("environment", index),
+            name,
+            is_shown,
+            cx.listener(move |screen, _, _, cx| {
+                screen
+                    .outbox
+                    .send(Command::ShowEnvironment(path.clone()), cx);
+            }),
+        )
+        .spoken(spoken)
+        .leading(
+            div()
+                .w(px(16.))
+                .flex_none()
+                .children(is_active.then(|| Icon::Check.sized(16.).text_color(tokens.ink))),
+        )
+        .trailing(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(7.))
+                .children(item.needs_a_look.then(|| dot(cx)))
+                .child(
+                    words(digits(item.variables as u64))
+                        .text_color(tokens.muted)
+                        .font_weight(FontWeight::NORMAL),
+                ),
+        )
+        .into_any_element()
     }
 
     fn notice(&self, notice: &EnvironmentNotice, cx: &mut Context<Self>) -> Option<AnyElement> {
