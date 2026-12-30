@@ -63,7 +63,8 @@ fn random_pieces(text: &str, run: Range<usize>) -> Vec<Range<usize>> {
     let has_a_plain_word = whole
         .split('/')
         .any(|piece| piece.len() > 3 && piece.bytes().all(|byte| byte.is_ascii_lowercase()));
-    if !whole.starts_with('/') && !has_a_plain_word && !whole.contains("//") && is_random(whole) {
+    let may_be_a_path = whole.starts_with('/') && run.len() < text.len();
+    if !may_be_a_path && !has_a_plain_word && !whole.contains("//") && is_random(whole) {
         return vec![run];
     }
     let mut start = run.start;

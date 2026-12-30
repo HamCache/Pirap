@@ -88,6 +88,26 @@ const VALUES_WITH_NOTHING_TO_HIDE: [&str; 14] = [
     "optional",
 ];
 
+const FOLDERS_AT_THE_ROOT: [&str; 17] = [
+    "Applications",
+    "Library",
+    "Users",
+    "Volumes",
+    "app",
+    "etc",
+    "home",
+    "mnt",
+    "opt",
+    "private",
+    "root",
+    "run",
+    "secrets",
+    "srv",
+    "tmp",
+    "usr",
+    "var",
+];
+
 pub(super) fn find(text: &str) -> Vec<SecretPart> {
     let (mut parts, public_blocks) = pem_blocks(text);
     json_web_tokens(text, &mut parts);
@@ -139,16 +159,36 @@ pub(super) fn literal_part(text: &str, range: Range<usize>) -> Option<Range<usiz
 }
 
 pub(super) fn is_harmless(value: &str) -> bool {
-    let is_a_path = ["/", "./", "../", "~/"]
-        .into_iter()
-        .any(|start| value.starts_with(start))
-        && value.matches('/').count() > 1;
-    let is_an_address = value.contains("://") && !value.contains(char::is_whitespace);
     VALUES_WITH_NOTHING_TO_HIDE
         .iter()
         .any(|word| value.eq_ignore_ascii_case(word))
-        || is_a_path
-        || is_an_address
+        || is_a_path(value)
+        || is_an_address(value)
+}
+
+fn is_a_path(value: &str) -> bool {
+    let from_the_root = value
+        .strip_prefix('/')
+        .and_then(|rest| rest.split_once('/'));
+    let names_a_file = value.rsplit_once('.').is_some_and(|(_, ending)| {
+        (1..=5).contains(&ending.len()) && ending.chars().all(|c| c.is_ascii_alphanumeric())
+    });
+    ["./", "../", "~/"]
+        .iter()
+        .any(|start| value.starts_with(start))
+        || from_the_root
+            .is_some_and(|(folder, _)| FOLDERS_AT_THE_ROOT.contains(&folder) || names_a_file)
+}
+
+fn is_an_address(value: &str) -> bool {
+    value.split_once("://").is_some_and(|(scheme, rest)| {
+        scheme.len() > 1
+            && scheme.starts_with(|c: char| c.is_ascii_lowercase())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '+')
+            && !rest.contains(char::is_whitespace)
+    })
 }
 
 fn is_a_reference(part: &str) -> bool {

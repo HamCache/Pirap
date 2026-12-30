@@ -582,3 +582,37 @@ fn a_random_value_is_seen_under_a_name_that_only_describes_a_secret() {
 fn whole_parts<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
     found(name, value).into_iter().map(|part| part.0).collect()
 }
+
+#[test]
+fn a_secret_that_starts_like_a_path_is_still_a_secret() {
+    let slashes = format!("/{}/{}", fake(18), hex(20));
+    for value in [
+        slashes.as_str(),
+        "/pa/ss",
+        "/a/b/c",
+        "/a/b.c+",
+        "Pa1://b",
+        "/",
+        "//",
+    ] {
+        for name in ["AWS_SECRET_ACCESS_KEY", "password"] {
+            assert_eq!(whole_parts(name, value), [value], "{name}");
+        }
+    }
+    assert_eq!(whole_parts("setting", &slashes), [slashes.as_str()]);
+    let pair = format!("aws?secret_access_key={slashes}");
+    assert_eq!(whole_parts("setting", &pair), [slashes.as_str()]);
+    for path in [
+        "/run/secrets/db",
+        "/home/me/key.json",
+        "/Users/me/Projects/shop/token",
+        "/work/shop/service-account.json",
+        "./keys/dev.pem",
+        "../keys/dev",
+        "~/.ssh/id_ed25519",
+        "https://auth.example.com/token",
+        "s3://bucket/key",
+    ] {
+        assert_eq!(whole_parts("credentials", path), [] as [&str; 0], "{path}");
+    }
+}
