@@ -105,7 +105,12 @@ impl LevelValues<'_> {
             return None;
         }
         if let Some(local) = self.locals.get(name) {
-            return Some((ResolvedValue::Plain(local.clone()), ValueSource::LocalFile));
+            let value = if enabled.is_some_and(Variable::is_secret) {
+                ResolvedValue::Secret(SecretValue::new(local))
+            } else {
+                ResolvedValue::Plain(local.clone())
+            };
+            return Some((value, ValueSource::LocalFile));
         }
         enabled.map(|variable| match &variable.value {
             VariableValue::Plain(text) => {
@@ -269,6 +274,25 @@ mod tests {
         );
         values.variables.clear();
         assert_eq!(resolve_in(&values), None, "it belongs to another branch");
+    }
+
+    #[test]
+    fn a_local_value_of_a_labelled_variable_stays_secret() {
+        let mut values = Values {
+            variables: vec![Variable::secret(token())],
+            ..Values::default()
+        };
+        values.locals.insert(token(), "local".to_owned());
+        let expected = Resolved {
+            value: ResolvedValue::Secret(SecretValue::new("local")),
+            level: Level::Environment,
+            source: ValueSource::LocalFile,
+        };
+        assert_eq!(resolve_in(&values), Some(expected.clone()));
+        values
+            .secrets
+            .insert(SecretSlot::variable(&token()), SecretValue::new("s"));
+        assert_eq!(resolve_in(&values), Some(expected));
     }
 
     #[test]
