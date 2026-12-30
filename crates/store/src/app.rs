@@ -18,6 +18,7 @@ use crate::regular_file::Links;
 use crate::replace::{Replacer, create_private_directory};
 use crate::yaml::{self, NotReadable};
 
+const SETTINGS: &str = "settings.yaml";
 const WORKSPACES: &str = "workspaces";
 const NOT_SECRET: &str = "not-secret.yaml";
 const CONFIRMED_SOURCES: &str = "confirmed-sources.yaml";
@@ -53,7 +54,6 @@ struct AnswersFile {
 
 impl AppFolder {
     pub const VARIABLE: &str = "PIRAP_DATA_DIR";
-    pub const SETTINGS: &str = "settings.yaml";
 
     pub fn at(path: impl Into<PathBuf>) -> Self {
         Self::on_disk(path, Arc::new(RealDisk))
@@ -72,7 +72,7 @@ impl AppFolder {
     }
 
     fn settings_file(&self) -> PathBuf {
-        self.path.join(Self::SETTINGS)
+        self.path.join(SETTINGS)
     }
 
     fn answers_file(&self, workspace: &WorkspaceRoot, name: &str) -> PathBuf {

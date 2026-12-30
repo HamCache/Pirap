@@ -2,6 +2,8 @@
 
 pub mod actions;
 pub mod desk;
+#[cfg(feature = "dev")]
+pub mod dev;
 pub mod icons;
 pub mod model;
 pub mod parts;

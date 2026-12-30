@@ -147,7 +147,7 @@ fn quitting_in_the_middle_of_a_save_keeps_the_last_width(cx: &mut gpui_kit::Test
             outbox.send(Command::ResizeSidebar(SidebarWidth::clamped(width)), cx);
         }
     });
-    desk.update(app.cx, |desk, _| desk.finish_saving());
+    desk.update(app.cx, |desk, _| desk.finish());
     assert_eq!(saved(&fakes), 311);
     app.settle();
     assert_eq!(saved(&fakes), 311);

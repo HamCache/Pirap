@@ -41,7 +41,7 @@ fn a_changed_source_file_marks_its_environment(cx: &mut gpui_kit::TestAppContext
     let sent = app.sent();
     app.click("review");
     app.click("later");
-    let dev = common::states::environment("dev");
+    let dev = pirap_ui::dev::states::environment("dev");
     assert_eq!(
         sent.take(),
         [Command::ReviewSource(dev), Command::LeaveNotice]
@@ -64,7 +64,7 @@ fn a_conflict_keeps_the_draft_and_asks(cx: &mut gpui_kit::TestAppContext) {
     let sent = app.sent();
     app.click("keep-draft");
     app.click("take-file");
-    let dev = common::states::environment("dev");
+    let dev = pirap_ui::dev::states::environment("dev");
     assert_eq!(
         sent.take(),
         [Command::KeepDraft(dev.clone()), Command::TakeFile(dev)]

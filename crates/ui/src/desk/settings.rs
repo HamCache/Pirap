@@ -36,6 +36,7 @@ impl Desk {
         self.settings_model.theme = settings.theme;
         self.settings_model.sidebar_width = settings.sidebar_width;
         self.settings_model.limits = settings.history;
+        self.settings_model.limits_need_an_answer = settings.history_limits_need_an_answer;
         let model = self.settings_model.clone();
         let screen = self.shell.read(cx).settings.clone();
         screen.update(cx, |screen, cx| screen.set(model, window, cx));

@@ -11,8 +11,8 @@ use pirap_domain::{LanguageCode, Settings, Theme};
 use pirap_ui::desk::Desk;
 use pirap_ui::icons::Assets;
 
-use common::states::{STATES, is_chooser, show};
 use common::{Fakes, start};
+use pirap_ui::dev::states::{STATES, is_chooser, show};
 
 fn picture(state: &str, theme: Theme, language: &str) -> Result<image::RgbaImage, String> {
     let platform = gpui_kit::platform::current_platform(true);
@@ -32,11 +32,11 @@ fn picture(state: &str, theme: Theme, language: &str) -> Result<image::RgbaImage
     } else {
         size(px(1280.), px(800.))
     };
-    let backend = Fakes::default().backend();
+    let backend = Fakes::with(settings).backend();
     let mut desk = None;
     let window = cx
         .open_window(bounds, |window, cx| {
-            let view = cx.new(|cx| Desk::new(backend, settings, window, cx));
+            let view = cx.new(|cx| Desk::new(backend, window, cx));
             desk = Some(view.clone());
             cx.new(|cx| Root::new(view, window, cx))
         })

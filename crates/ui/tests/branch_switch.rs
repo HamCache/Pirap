@@ -1,9 +1,9 @@
 mod common;
 
-use common::states::{branch_name, commit, git};
 use common::{Fakes, Opened, open};
 use gpui_kit::ClipboardItem;
 use pirap_domain::{BranchKey, Settings};
+use pirap_ui::dev::states::{branch_name, commit, git};
 use pirap_ui::model::{BranchModel, BranchRow, Command, GitView};
 
 fn set(app: &mut Opened<'_>, model: BranchModel) {

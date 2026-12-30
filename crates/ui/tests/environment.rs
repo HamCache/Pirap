@@ -2,11 +2,12 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::states::{dev, environment, exporting, importing, variable};
 use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
+use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
-use pirap_domain::{FileStem, ImportKind, SecretValue, Settings};
+use pirap_domain::{ImportKind, SecretValue, Settings};
+use pirap_ui::dev::states::{dev, environment, exporting, importing, variable};
 use pirap_ui::model::{
     Command, EnvironmentModel, ImportProblem, ImportReason, Imported, Kept, Menu, NewVariable,
     Shown, VariableEdit, VariableKind,
@@ -214,7 +215,7 @@ fn the_warning_hides_the_value_and_sends_the_answer(cx: &mut TestAppContext) {
     assert_eq!(
         sent.take(),
         [answer(Kept::Decided {
-            not_secret: vec![variable("stripe_key")],
+            not_secret: vec![0],
         })]
     );
 }
@@ -284,6 +285,7 @@ fn a_file_is_read_only_after_it_is_chosen(cx: &mut TestAppContext) {
             document: Some(environment("dev")),
             kind: ImportKind::Dotenv,
             file: Some(PathBuf::from("/other/.env.local")),
+            service: None,
         }]
     );
 }
@@ -293,9 +295,16 @@ fn every_import_problem_has_its_own_words(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-error");
     assert!(app.says("Can't read line 7 of .env"));
-    assert!(app.says("7  APP_NAME=\"axum shop"));
     let reasons = [
         ImportReason::UnclosedQuote,
+        ImportReason::UnclosedCommand,
+        ImportReason::TextAfterQuote,
+        ImportReason::EndsEarly,
+        ImportReason::Syntax,
+        ImportReason::WrongType,
+        ImportReason::TooManyAliases,
+        ImportReason::NoServices,
+        ImportReason::Unreadable,
         ImportReason::NotThisFormat,
         ImportReason::NotAPair,
         ImportReason::TooLarge,
@@ -308,11 +317,7 @@ fn every_import_problem_has_its_own_words(cx: &mut TestAppContext) {
     for reason in reasons {
         set(
             &mut app,
-            importing(Imported::Problem(ImportProblem {
-                line: None,
-                reason,
-                excerpt: None,
-            })),
+            importing(Imported::Problem(ImportProblem { line: None, reason })),
         );
         assert!(app.says("Can't read .env"), "{reason:?}");
         seen.insert(app.texts());
@@ -331,7 +336,15 @@ fn an_export_says_what_the_file_will_hold(cx: &mut TestAppContext) {
     assert!(app.says("This file will hold no credentials"));
     assert!(!app.says("Real value"));
     assert!(app.says("Likely credential"));
+    let sent = app.sent();
     app.pick("export-secrets", 1);
+    let prepare = |format, with_secrets| Command::PrepareExport {
+        document: environment("dev"),
+        format,
+        with_secrets,
+    };
+    assert_eq!(sent.take(), [prepare(ExportFormat::Dotenv, true)]);
+    set(&mut app, exporting(true, None));
     assert!(app.says("This file will hold 5 real credentials, unencrypted"));
     assert_eq!(
         app.texts()
@@ -343,8 +356,13 @@ fn an_export_says_what_the_file_will_hold(cx: &mut TestAppContext) {
     assert!(app.says("Save with secrets…"));
 
     app.pick("export-format", 2);
+    assert_eq!(sent.take(), [prepare(ExportFormat::Postman, true)]);
+    let mut model = exporting(true, None);
+    if let Some(export) = &mut model.export {
+        export.format = ExportFormat::Postman;
+    }
+    set(&mut app, model);
     assert!(app.says("Will be written to dev.postman_environment.json"));
-    let sent = app.sent();
     app.click("choose-destination");
     assert!(app.cx.did_prompt_for_new_path());
     app.cx
@@ -357,7 +375,7 @@ fn an_export_says_what_the_file_will_hold(cx: &mut TestAppContext) {
             document: environment("dev"),
             format: ExportFormat::Postman,
             with_secrets: true,
-            file: home.join("copy.json"),
+            file: home.join("Downloads/copy.json"),
         }]
     );
 }
@@ -395,6 +413,7 @@ fn an_empty_workspace_offers_the_files_it_found(cx: &mut TestAppContext) {
             document: None,
             kind: ImportKind::Dotenv,
             file: Some(PathBuf::from("/work/axum-shop/.env")),
+            service: None,
         }]
     );
 }
@@ -407,9 +426,9 @@ fn a_new_environment_needs_a_good_and_free_name(cx: &mut TestAppContext) {
     app.click("new-environment");
     app.press("enter");
     assert!(app.says("Enter a name"));
-    app.write("a/b");
+    app.write("...");
     app.press("enter");
-    assert!(app.says("This name has a character that a file name cannot hold"));
+    assert!(app.says("This cannot be a file name. Use a letter or a number."));
     app.replace("DEV");
     app.press("enter");
     assert!(app.says("This name is in use"));
@@ -418,8 +437,8 @@ fn a_new_environment_needs_a_good_and_free_name(cx: &mut TestAppContext) {
     app.click("new-environment");
     app.write("ทดสอบ");
     app.press("enter");
-    let stem = FileStem::parse("ทดสอบ").expect("the name is valid");
-    assert_eq!(sent.take(), [Command::CreateEnvironment(stem)]);
+    let name = NewName::parse("ทดสอบ").expect("the name is valid");
+    assert_eq!(sent.take(), [Command::CreateEnvironment(name)]);
 }
 
 #[gpui_kit::test]

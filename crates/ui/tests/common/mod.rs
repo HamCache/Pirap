@@ -1,7 +1,5 @@
 #![allow(dead_code)]
 
-pub mod states;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,11 +10,12 @@ use gpui_kit::{
     App, Bounds, ElementId, Entity, Global, Point, TestAppContext, VisualTestContext, WindowBounds,
     WindowOptions, px, size,
 };
-use pirap_application::ports::{EditorError, EditorOpener};
+use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
-    ManualClock, MemoryApp, MemoryDocuments, MemoryGit, MemoryWorkspace, MemoryWorkspaces,
-    RecordingEditor,
+    CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
+    MemoryWorkspace, MemoryWorkspaces, RecordingEditor,
 };
+use pirap_application::{App as Pirap, AppPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::{Backend, Desk};
 use pirap_ui::model::{Command, Menu, Outbox};
@@ -24,19 +23,15 @@ use pirap_ui::shell::Shell;
 use pirap_ui::text::{TimeZone, set_time_zone};
 use pirap_ui::window::prepare;
 
-use states::show;
-
-pub const NOW: i64 = 1_798_641_200_000;
-
-pub fn root(path: &str) -> WorkspaceRoot {
-    WorkspaceRoot::new(path).expect("test paths are absolute")
-}
+use pirap_ui::dev::states::show;
+pub use pirap_ui::dev::states::{NOW, root};
 
 pub struct Fakes {
     pub app: Arc<MemoryApp>,
     pub workspaces: Arc<MemoryWorkspaces>,
     pub editor: Arc<RecordingEditor>,
     pub clock: Arc<ManualClock>,
+    pub files: Arc<MemoryFiles>,
 }
 
 impl Default for Fakes {
@@ -46,6 +41,7 @@ impl Default for Fakes {
             workspaces: Arc::new(MemoryWorkspaces::default()),
             editor: Arc::new(RecordingEditor::default()),
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
+            files: Arc::new(MemoryFiles::default()),
         }
     }
 }
@@ -73,12 +69,30 @@ impl Fakes {
         root
     }
 
+    pub fn save(&self, settings: &Settings) {
+        self.app
+            .save_settings(settings)
+            .expect("the memory store always saves");
+    }
+
+    pub fn saved(&self) -> Settings {
+        self.app
+            .load_settings()
+            .expect("the memory store loads what was saved")
+    }
+
     pub fn backend(&self) -> Backend {
-        let editor: Arc<dyn EditorOpener> = self.editor.clone();
-        Backend {
-            app: self.app.clone(),
+        let app = Pirap::start(AppPorts {
             workspaces: self.workspaces.clone(),
-            editor,
+            store: self.app.clone(),
+            clock: self.clock.clone(),
+            ids: Arc::new(CountingIds::default()),
+            editor: self.editor.clone(),
+            codec: Arc::new(LineCodec),
+            files: self.files.clone(),
+        });
+        Backend {
+            app: Arc::new(app),
             clock: self.clock.clone(),
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
@@ -106,6 +120,11 @@ pub struct Opened<'a> {
 }
 
 pub fn open<'a>(fakes: &Fakes, settings: Settings, cx: &'a mut TestAppContext) -> Opened<'a> {
+    fakes.save(&settings);
+    open_as_saved(fakes, cx)
+}
+
+pub fn open_as_saved<'a>(fakes: &Fakes, cx: &'a mut TestAppContext) -> Opened<'a> {
     cx.update(start);
     let backend = fakes.backend();
     let options = WindowOptions {
@@ -117,7 +136,7 @@ pub fn open<'a>(fakes: &Fakes, settings: Settings, cx: &'a mut TestAppContext) -
     };
     let opening = cx.update(|cx| {
         gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Desk::new(backend, settings, window, cx))
+            cx.new(|cx| Desk::new(backend, window, cx))
         })
     });
     cx.run_until_parked();
@@ -257,4 +276,9 @@ impl Sent {
     pub fn take(&self) -> Vec<Command> {
         std::mem::take(&mut self.0.borrow_mut())
     }
+}
+
+pub fn thai(text: &str) -> bool {
+    text.chars()
+        .any(|letter| ('\u{0e00}'..='\u{0e7f}').contains(&letter))
 }

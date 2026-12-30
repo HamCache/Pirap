@@ -1,10 +1,10 @@
 mod common;
 
-use common::states::{branch_name, history};
 use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
 use pirap_domain::history::ActorFilter;
 use pirap_domain::{BranchKey, EntryId, HistoryMenu, Settings};
+use pirap_ui::dev::states::{branch_name, history};
 use pirap_ui::model::{Command, HistoryModel, HistoryTrouble, Menu, Period};
 
 fn set(app: &mut Opened<'_>, model: HistoryModel) {
@@ -163,9 +163,9 @@ fn a_long_history_draws_a_window_and_asks_at_the_end(cx: &mut TestAppContext) {
     let sample = model.entries[1].clone();
     model.entries = (0..20_000)
         .map(|index| {
-            let mut entry = sample.clone();
+            let mut entry = sample.as_ref().clone();
             entry.stamp.id = EntryId::new(100_000 - index);
-            entry
+            entry.into()
         })
         .collect();
     model.has_more = true;

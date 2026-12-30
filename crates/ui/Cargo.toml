@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+dev = []
+perf = ["gpui-kit/profiler"]
+
 [dependencies]
 futures-channel.workspace = true
 gpui-kit.workspace = true
@@ -26,3 +30,4 @@ serde_json.workspace = true
 image = { workspace = true, features = ["png"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 pirap-application = { workspace = true, features = ["testing"] }
+pirap-ui = { path = ".", features = ["dev"] }

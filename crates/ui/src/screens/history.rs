@@ -719,6 +719,12 @@ impl HistoryScreen {
             .child(fact(Msg::HistoryBy, words(who.text(cx)).into_any_element()))
             .child(fact(Msg::HistoryBranch, branch.into_any_element()))
             .children(differences)
+            .children(entry.cut_from.map(|bytes| {
+                let about = Msg::HistoryCut {
+                    size: megabytes(bytes),
+                };
+                words(about.text(cx)).mt(px(12.)).text_color(tokens.muted)
+            }))
             .into_any_element()
     }
 

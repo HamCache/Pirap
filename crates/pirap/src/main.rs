@@ -13,6 +13,7 @@ use pirap_ui::desk::Backend;
 use launch::{Call, USAGE};
 use system::{RandomIds, SystemClock, VsCode, licences_beside};
 
+const SETTINGS_FILE: &str = "settings.yaml";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn backend(folder: PathBuf) -> Backend {
@@ -29,7 +30,7 @@ fn backend(folder: PathBuf) -> Backend {
     Backend {
         app: Arc::new(app),
         clock,
-        settings_file: folder.join(AppFolder::SETTINGS),
+        settings_file: folder.join(SETTINGS_FILE),
         licences: std::env::current_exe()
             .ok()
             .and_then(|program| licences_beside(&program)),

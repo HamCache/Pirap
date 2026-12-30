@@ -171,7 +171,7 @@
       "new_name": "Name of the new environment",
       "name_empty": "Enter a name",
       "name_taken": "This name is in use",
-      "name_invalid": "This name has a character that a file name cannot hold",
+      "name_invalid": "This cannot be a file name. Use a letter or a number.",
       "in_workspace": "In this workspace",
       "active": "Active",
       "use": "Use this environment",
@@ -456,6 +456,7 @@
       "clear": "Clear filters",
       "empty": "No history yet",
       "empty_about": "Every send, edit and value change is recorded here. It stays in this workspace and out of git.",
+      "cut": "This entry was {size}. Pirap keeps the first 1 MB.",
       "disk_full": "Can't write history",
       "disk_full_about": {
         "one": "The disk is full. Your work can still be saved, but {count} event since {time} stays in memory until there is space.",
@@ -530,6 +531,16 @@
         "one": "With {limit}, Pirap deletes the {count} oldest entry. The old limit is still in use.",
         "other": "With {limit}, Pirap deletes the {count} oldest entries. The old limit is still in use."
       },
+      "stopped": "Pirap has stopped deleting old history",
+      "stopped_about": "The old settings file could not be read, so these limits are the defaults. Keep them or change them.",
+      "keep": "Keep {limit}",
+      "both": "{days} and {size}",
+      "over_now": "More is stored than these limits allow",
+      "over_now_about": {
+        "one": "If you keep {limit}, Pirap deletes the {count} oldest entry. Nothing is deleted yet.",
+        "other": "If you keep {limit}, Pirap deletes the {count} oldest entries. Nothing is deleted yet."
+      },
+      "ask_keep": "Keep {limit}?",
       "go_back": "Go back to {limit}",
       "use_new": "Use {limit}…",
       "delete_now": "Delete old entries now",

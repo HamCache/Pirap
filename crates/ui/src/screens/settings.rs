@@ -551,53 +551,46 @@ impl SettingsScreen {
     }
 
     fn lower_line(&self, lower: LimitChange, cx: &mut Context<Self>) -> AnyElement {
-        let tokens = tokens(cx);
         let (before, after) = limit_names(self.model.limits, lower.limits, cx);
-        let about = Msg::SettingsBelowAbout {
-            count: digits(lower.removes.entries),
-            limit: after.clone(),
+        let is_new = lower.limits != self.model.limits;
+        let (count, limit) = (digits(lower.removes.entries), after.clone());
+        let (title, about) = if is_new {
+            (Msg::SettingsBelow, Msg::SettingsBelowAbout { count, limit })
+        } else {
+            (
+                Msg::SettingsOverNow,
+                Msg::SettingsOverNowAbout { count, limit },
+            )
         };
-        div()
-            .id("lower-limit")
-            .role(Role::Status)
+        let go_back = is_new.then(|| {
+            Button::new("keep-limit", Msg::SettingsGoBack { limit: before }.text(cx)).on_click(
+                cx.listener(|screen, _, _, cx| screen.outbox.send(Command::KeepLimits, cx)),
+            )
+        });
+        let use_new = Button::new("use-limit", Msg::SettingsUseNew { limit: after }.text(cx))
+            .kind(ButtonKind::Danger)
+            .on_click(cx.listener(move |screen, _, window, cx| {
+                screen.ask(Question::Lower(lower), window, cx);
+            }));
+        let actions = div()
             .flex()
-            .items_center()
+            .flex_none()
             .gap(px(12.))
-            .pl(px(16.))
-            .pr(px(14.))
-            .py(px(12.))
-            .border_t_1()
-            .border_color(tokens.line)
-            .rounded_b(px(11.))
-            .bg(tokens.amber_bg)
-            .child(
-                div()
-                    .self_start()
-                    .mt(px(2.))
-                    .child(Icon::Warning.sized(16.).text_color(tokens.amber)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(words(Msg::SettingsBelow.text(cx)).font_weight(FontWeight::SEMIBOLD))
-                    .child(words(about.text(cx))),
-            )
-            .child(
-                Button::new("keep-limit", Msg::SettingsGoBack { limit: before }.text(cx)).on_click(
-                    cx.listener(|screen, _, _, cx| {
-                        screen.outbox.send(Command::KeepLimits, cx);
-                    }),
-                ),
-            )
-            .child(
-                Button::new("use-limit", Msg::SettingsUseNew { limit: after }.text(cx))
-                    .kind(ButtonKind::Danger)
-                    .on_click(cx.listener(move |screen, _, window, cx| {
-                        screen.ask(Question::Lower(lower), window, cx);
-                    })),
-            )
-            .into_any_element()
+            .children(go_back)
+            .child(use_new);
+        limit_notice("lower-limit", &title, &about, actions, cx)
+    }
+
+    fn answer_line(&self, cx: &mut Context<Self>) -> AnyElement {
+        let limits = self.model.limits;
+        let (_, limit) = limit_names(limits, limits, cx);
+        let keep = Button::new("keep-limits", Msg::SettingsKeep { limit }.text(cx)).on_click(
+            cx.listener(move |screen, _, _, cx| {
+                screen.outbox.send(Command::ChangeLimits(limits), cx);
+            }),
+        );
+        let (title, about) = (Msg::SettingsStopped, Msg::SettingsStoppedAbout);
+        limit_notice("answer-limits", &title, &about, keep, cx)
     }
 
     fn history(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -617,7 +610,11 @@ impl SettingsScreen {
                     .into_any_element(),
             ),
         }
-        let lower = self.model.lower.map(|lower| self.lower_line(lower, cx));
+        let notice = match self.model.lower {
+            Some(lower) => Some(self.lower_line(lower, cx)),
+            None if self.model.limits_need_an_answer => Some(self.answer_line(cx)),
+            None => None,
+        };
         parts.push(section(Msg::SettingsLimits.text(cx), false).into_any_element());
         parts.push(
             words(Msg::SettingsLimitsAbout.text(cx))
@@ -646,7 +643,7 @@ impl SettingsScreen {
                     false,
                     cx,
                 ))
-                .children(lower)
+                .children(notice)
                 .into_any_element(),
         );
         if self.model.workspace.is_some() {
@@ -732,7 +729,12 @@ impl SettingsScreen {
             Question::Clear(Clearing::Everything, removes) => (Msg::SettingsAskAll, removes),
             Question::Lower(lower) => {
                 let (_, limit) = limit_names(self.model.limits, lower.limits, cx);
-                (Msg::SettingsAskLower { limit }, lower.removes)
+                let title = if lower.limits == self.model.limits {
+                    Msg::SettingsAskKeep { limit }
+                } else {
+                    Msg::SettingsAskLower { limit }
+                };
+                (title, lower.removes)
             }
         };
         let amount = |stored: Stored| Msg::SettingsAskAmount {
@@ -874,7 +876,14 @@ fn limit_names(before: HistoryLimits, after: HistoryLimits, cx: &App) -> (String
         .text(cx)
         .to_string()
     };
-    if before.megabytes == after.megabytes {
+    if before == after {
+        let both = Msg::SettingsBoth {
+            days: days(before),
+            size: size(before),
+        };
+        let both = both.text(cx).to_string();
+        (both.clone(), both)
+    } else if before.megabytes == after.megabytes {
         (days(before), days(after))
     } else {
         (size(before), size(after))
@@ -934,4 +943,42 @@ fn line(
                 ),
         )
         .child(control)
+}
+
+fn limit_notice(
+    id: &'static str,
+    title: &Msg,
+    about: &Msg,
+    actions: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    let tokens = tokens(cx);
+    div()
+        .id(id)
+        .role(Role::Status)
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .pl(px(16.))
+        .pr(px(14.))
+        .py(px(12.))
+        .border_t_1()
+        .border_color(tokens.line)
+        .rounded_b(px(11.))
+        .bg(tokens.amber_bg)
+        .child(
+            div()
+                .self_start()
+                .mt(px(2.))
+                .child(Icon::Warning.sized(16.).text_color(tokens.amber)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(words(title.text(cx)).font_weight(FontWeight::SEMIBOLD))
+                .child(words(about.text(cx))),
+        )
+        .child(actions)
+        .into_any_element()
 }

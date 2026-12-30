@@ -1,25 +1,28 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use gpui_kit::{Context, SharedString, Window};
+use crate::model::{
+    BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, EnvironmentItem,
+    EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow, ExportedAs,
+    GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel, ImportProblem,
+    ImportReason, ImportRow, Imported, LimitChange, Menu, Period, Recent, Saved, SettingsModel,
+    SettingsPage, Shown, Source, Stored, Trouble, TroubleReason, Usage, VariableKind, VariableRow,
+    WriteFailure,
+};
+use crate::shell::Shell;
+use gpui_kit::{Context, Window};
 use pirap_application::ports::{FoundFile, Inspection, MenuCounts};
+use pirap_application::session::{HistoryWaiting, ImportGroup};
+use pirap_domain::env_file::{ImportWarning, LeftOut, LeftOutReason, WarningReason};
 use pirap_domain::graph::Lanes;
 use pirap_domain::history::{Change, ExportFormat};
 use pirap_domain::{
     Actor, BranchKey, BranchName, ClientName, CommitId, CommitInfo, DocPath, EntryId, Event,
     EventStamp, FileStem, HistoryLimits, ImportKind, LoggedEntry, LoggedEvent, RedactedText,
-    Redactor, RefLabel, SecretSlot, SecretValue, Timestamp, VarName,
+    Redactor, RefLabel, SecretSlot, SecretValue, Timestamp, VarName, WorkspaceRoot,
 };
-use pirap_ui::model::{
-    BranchModel, BranchRow, BrokenSettings, Chooser, Compared, EnvironmentItem, EnvironmentModel,
-    EnvironmentNotice, ExportModel, ExportProblem, ExportRow, ExportedAs, GitView, GuardModel,
-    GuardedValue, HistoryModel, HistoryTrouble, ImportModel, ImportProblem, ImportReason,
-    ImportRow, Imported, LimitChange, Menu, Period, Recent, Saved, SettingsModel, SettingsPage,
-    Shown, Source, Stored, Trouble, TroubleReason, Usage, VariableKind, VariableRow, WriteFailure,
-};
-use pirap_ui::shell::Shell;
 
-use super::{NOW, root};
-
+pub const NOW: i64 = 1_798_641_200_000;
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
@@ -32,7 +35,10 @@ pub const STATES: &[&str] = &[
     "env-list",
     "env-changed",
     "env-import",
+    "env-compose",
+    "env-warn",
     "env-error",
+    "env-broken",
     "env-edit",
     "env-leak",
     "env-moved",
@@ -42,6 +48,7 @@ pub const STATES: &[&str] = &[
     "env-export",
     "env-export-secret",
     "env-export-all",
+    "env-export-left",
     "env-export-error",
     "env-export-done",
     "hist-list",
@@ -50,6 +57,7 @@ pub const STATES: &[&str] = &[
     "hist-error",
     "set-general",
     "set-history",
+    "set-ask",
     "set-over",
     "set-confirm",
     "set-cleared",
@@ -59,6 +67,10 @@ pub const STATES: &[&str] = &[
     "branch-none",
     "soon",
 ];
+
+pub fn root(path: &str) -> WorkspaceRoot {
+    WorkspaceRoot::new(path).expect("test paths are absolute")
+}
 
 pub fn environment(name: &str) -> DocPath {
     DocPath::environment(&FileStem::parse(name).expect("test names are valid"))
@@ -87,6 +99,7 @@ fn row(name: &str, value: Option<&str>, kind: VariableKind, source: Source) -> V
         kind,
         source,
         is_edited: false,
+        is_off: false,
     }
 }
 
@@ -95,6 +108,7 @@ pub fn dev() -> EnvironmentModel {
     let from = |kind: ImportKind, shown: &'static str| Source::File(kind, shown.into());
     let item = |name: &str, variables: usize| EnvironmentItem {
         path: environment(name),
+        title: name.to_owned().into(),
         variables,
         needs_a_look: false,
     };
@@ -151,8 +165,9 @@ pub fn guarded() -> EnvironmentModel {
     EnvironmentModel {
         guard: Some(GuardModel {
             values: vec![GuardedValue {
-                name: variable("stripe_key"),
+                place: "stripe_key".into(),
                 value: SecretValue::new("demo-stripe-not-real"),
+                can_be_labelled: true,
             }],
         }),
         ..edited()
@@ -165,35 +180,144 @@ pub fn importing(result: Imported) -> EnvironmentModel {
             kind: ImportKind::Dotenv,
             file: PathBuf::from("/work/axum-shop/.env"),
             shown_as: "axum-shop/.env".into(),
+            services: Vec::new(),
+            service: None,
             result,
         }),
         ..dev()
     }
 }
 
-pub fn import_rows() -> Imported {
-    let row = |name: &str, value: &str, compared, is_chosen, is_secret| ImportRow {
+fn import_row(name: &str, value: &str, compared: Compared, is_secret: bool) -> ImportRow {
+    ImportRow {
         name: variable(name),
-        value: Shown::Plain(value.to_owned().into()),
+        value: SecretValue::new(value),
         compared,
-        is_chosen,
+        is_chosen: compared != Compared::Same,
         is_secret,
-    };
-    Imported::Rows {
-        rows: vec![
-            row("PORT", "3000", Compared::New, true, false),
-            row("JWT_SECRET", "demo-jwt-not-real", Compared::New, true, true),
-            row(
-                "DATABASE_URL",
-                "postgres://demo",
-                Compared::Changed,
-                true,
-                true,
-            ),
-            row("RUST_LOG", "shop=debug", Compared::Same, false, false),
-        ],
-        skipped: 0,
     }
+}
+
+fn found(rows: Vec<ImportRow>, warnings: Vec<ImportWarning>) -> Imported {
+    Imported::Rows {
+        rows,
+        warnings,
+        gone: Vec::new(),
+    }
+}
+
+pub fn import_rows() -> Imported {
+    let rows = vec![
+        import_row("PORT", "3000", Compared::New, false),
+        import_row("JWT_SECRET", "demo-jwt-not-real", Compared::New, true),
+        import_row("DATABASE_URL", "postgres://demo", Compared::Changed, true),
+        import_row("RUST_LOG", "shop=debug", Compared::Same, false),
+    ];
+    found(rows, Vec::new())
+}
+
+fn warning(line: usize, name: Option<&str>, reason: WarningReason) -> ImportWarning {
+    ImportWarning {
+        line,
+        name: name.map(variable),
+        reason,
+    }
+}
+
+fn importing_from(kind: ImportKind, file: &str, result: Imported) -> EnvironmentModel {
+    let mut model = importing(result);
+    if let Some(import) = &mut model.import {
+        import.kind = kind;
+        import.file = PathBuf::from("/work/axum-shop").join(file);
+        import.shown_as = format!("axum-shop/{file}").into();
+    }
+    model
+}
+
+pub fn compose() -> EnvironmentModel {
+    let rows = vec![
+        import_row("DATABASE_URL", "postgres://demo", Compared::Changed, true),
+        import_row("PORT", "3000", Compared::New, false),
+        import_row("API_URL", "http://${HOST}:3000", Compared::New, false),
+        import_row("RUST_LOG", "shop=debug", Compared::Same, false),
+    ];
+    let warnings = vec![
+        warning(5, None, WarningReason::OtherFileNotRead),
+        warning(9, Some("API_URL"), WarningReason::ReferenceKeptAsText),
+        warning(10, Some("REGION"), WarningReason::NoValueInFile),
+    ];
+    let result = found(rows, warnings);
+    let mut model = importing_from(ImportKind::Compose, "compose.yaml", result);
+    if let Some(import) = &mut model.import {
+        import.services = [("api", 4), ("worker", 2), ("db", 1)]
+            .map(|(title, variables)| ImportGroup {
+                title: Some(title.to_owned()),
+                variables,
+            })
+            .into();
+        import.service = Some("api".to_owned());
+    }
+    model
+}
+
+fn warned() -> EnvironmentModel {
+    let rows = vec![
+        import_row("DATABASE_URL", "postgres://demo", Compared::Changed, true),
+        import_row("LOG_DIR", "$HOME/logs", Compared::New, false),
+        import_row("RUST_LOG", "shop=trace", Compared::Changed, false),
+    ];
+    let repeated = WarningReason::RepeatedName { first_line: 2 };
+    let warnings = vec![
+        warning(1, None, WarningReason::CommandSkipped),
+        warning(4, Some("API_TOKEN"), WarningReason::CommandSkipped),
+        warning(6, Some("LOG_DIR"), WarningReason::ReferenceKeptAsText),
+        warning(9, Some("RUST_LOG"), repeated),
+    ];
+    importing_from(ImportKind::Envrc, ".envrc", found(rows, warnings))
+}
+
+pub fn broken(file: BrokenFile) -> EnvironmentModel {
+    let mut model = dev();
+    model.items[0].variables = 0;
+    model.items[0].needs_a_look = true;
+    EnvironmentModel {
+        rows: Vec::new(),
+        broken: Some(file),
+        ..model
+    }
+}
+
+pub fn leaving_names_out() -> EnvironmentModel {
+    let mut model = exporting(false, None);
+    let mut off = row(
+        "old_host",
+        Some("http://localhost:2999"),
+        VariableKind::Normal,
+        Source::Typed,
+    );
+    off.is_off = true;
+    model.rows.push(off);
+    let plain = row(
+        "x-request-id",
+        Some("demo-1"),
+        VariableKind::Normal,
+        Source::Typed,
+    );
+    model.rows.push(plain);
+    model.items[0].variables = 10;
+    if let Some(export) = &mut model.export {
+        export.left_out = vec![
+            LeftOut {
+                name: variable("old_host"),
+                reason: LeftOutReason::SwitchedOff,
+            },
+            LeftOut {
+                name: variable("x-request-id"),
+                reason: LeftOutReason::NameNotPossibleInFormat,
+            },
+        ];
+    }
+    model
 }
 
 pub fn exporting(with_secrets: bool, problem: Option<ExportProblem>) -> EnvironmentModel {
@@ -201,11 +325,11 @@ pub fn exporting(with_secrets: bool, problem: Option<ExportProblem>) -> Environm
     let rows = [
         ("base_url", plain("http://localhost:3000")),
         ("order_id", ExportedAs::ThisMacOnly("1042".into())),
-        ("access_token", ExportedAs::Secret),
-        ("api_token", ExportedAs::Secret),
-        ("DATABASE_URL", ExportedAs::Secret),
+        ("access_token", ExportedAs::Secret { has_value: true }),
+        ("api_token", ExportedAs::Secret { has_value: true }),
+        ("DATABASE_URL", ExportedAs::Secret { has_value: true }),
         ("RUST_LOG", plain("shop=debug")),
-        ("webhook_secret", ExportedAs::Secret),
+        ("webhook_secret", ExportedAs::Secret { has_value: true }),
         ("stripe_key", ExportedAs::LikelyCredential),
     ];
     let mut model = with_stripe(dev(), VariableKind::Normal);
@@ -220,6 +344,7 @@ pub fn exporting(with_secrets: bool, problem: Option<ExportProblem>) -> Environm
                 value,
             })
             .collect(),
+        left_out: Vec::new(),
         problem,
     });
     model
@@ -259,8 +384,10 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "error" => importing(Imported::Problem(ImportProblem {
             line: Some(7),
             reason: ImportReason::UnclosedQuote,
-            excerpt: Some("6  PORT=3000\n7  APP_NAME=\"axum shop".into()),
         })),
+        "compose" => compose(),
+        "warn" => warned(),
+        "broken" => broken(BrokenFile::Invalid { line: Some(4) }),
         "edit" => edited(),
         "leak" => guarded(),
         "moved" => with_notice(
@@ -290,6 +417,7 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "export" => clean_export(),
         "export-secret" => exporting(false, None),
         "export-all" => exporting(true, None),
+        "export-left" => leaving_names_out(),
         "export-error" => exporting(
             false,
             Some(ExportProblem {
@@ -331,6 +459,7 @@ pub fn entry(
     event: Event,
 ) -> LoggedEntry<RedactedText> {
     LoggedEntry {
+        cut_from: None,
         stamp: EventStamp {
             id: EntryId::new(number),
             at: at(time),
@@ -444,7 +573,7 @@ pub fn history() -> HistoryModel {
             workspace: entries.len(),
             ..MenuCounts::default()
         },
-        entries,
+        entries: entries.into_iter().map(Arc::new).collect(),
         is_loading: false,
         usage: Some(Usage {
             bytes: 38_000_000,
@@ -470,9 +599,11 @@ fn history_state(state: &str) -> Option<HistoryModel> {
             ..bare()
         },
         "error" => HistoryModel {
-            trouble: Some(HistoryTrouble::DiskFull {
+            trouble: Some(HistoryTrouble::DiskFull(HistoryWaiting {
+                entries: 12,
                 since: at("14:32:00"),
-            }),
+                dropped: 0,
+            })),
             ..bare()
         },
         _ => return None,
@@ -599,8 +730,8 @@ pub fn git() -> BranchModel {
                 branch("main", "7be10d4", 5 * HOUR, 0),
                 branch("fix/refund", "5d2e8aa", DAY, 1),
             ],
-            commits,
-            graph,
+            commits: commits.into_iter().map(Arc::new).collect(),
+            graph: graph.into_iter().map(Arc::new).collect(),
             has_more: false,
         },
         must_commit_ignore_line: false,
@@ -736,6 +867,13 @@ fn show_settings(
     let (page, model) = match name {
         "general" => (SettingsPage::General, settings()),
         "history" | "confirm" => (SettingsPage::History, settings()),
+        "ask" => (
+            SettingsPage::History,
+            SettingsModel {
+                limits_need_an_answer: true,
+                ..settings()
+            },
+        ),
         "over" => (SettingsPage::History, over()),
         "cleared" => (
             SettingsPage::History,
@@ -755,11 +893,7 @@ fn show_settings(
         "error" => (
             SettingsPage::General,
             SettingsModel {
-                broken: Some(BrokenSettings {
-                    line: Some(4),
-                    is_open_quote: true,
-                    excerpt: Some(SharedString::from("3  language: en\n4  theme: \"system")),
-                }),
+                broken: Some(BrokenSettings::Invalid { line: Some(4) }),
                 ..settings()
             },
         ),
@@ -773,9 +907,4 @@ fn show_settings(
         }
     });
     true
-}
-
-pub fn thai(text: &str) -> bool {
-    text.chars()
-        .any(|letter| ('\u{0e00}'..='\u{0e7f}').contains(&letter))
 }
