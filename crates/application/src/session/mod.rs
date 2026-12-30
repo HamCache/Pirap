@@ -6,7 +6,10 @@ mod sources;
 mod views;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroUsize;
+use std::panic::resume_unwind;
 use std::sync::{Arc, Mutex, Weak};
+use std::thread;
 
 use pirap_domain::env_file::ImportError;
 use pirap_domain::{
@@ -316,6 +319,8 @@ impl State {
     }
 }
 
+const FEWEST_FOR_A_THREAD: usize = 16;
+
 struct LoadedBranch {
     is_complete: bool,
     documents: BTreeMap<DocPath, Entry>,
@@ -591,10 +596,10 @@ impl WorkspaceSession {
             trouble(error);
             Default::default()
         });
-        let documents = listing
-            .documents
+        let documents = self
+            .load_entries(&listing.documents, &finder)
             .into_iter()
-            .filter_map(|path| Some((path.clone(), self.load_entry(&path, &finder)?)))
+            .filter_map(|(path, entry)| Some((path.clone(), entry?)))
             .collect();
         let summaries = self.documents.list_drafts().unwrap_or_else(|error| {
             trouble(error);
@@ -632,6 +637,32 @@ impl WorkspaceSession {
                 .map(|draft| ((draft.branch, draft.path), draft.changed_at))
                 .collect(),
         }
+    }
+
+    fn load_entries<'a>(
+        &self,
+        paths: &'a [DocPath],
+        finder: &SecretFinder,
+    ) -> Vec<(&'a DocPath, Option<Entry>)> {
+        let load_all = |paths: &'a [DocPath]| -> Vec<_> {
+            let load = |path| (path, self.load_entry(path, finder));
+            paths.iter().map(load).collect()
+        };
+        let threads = thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        let share = paths.len().div_ceil(threads).max(FEWEST_FOR_A_THREAD);
+        if paths.len() <= share {
+            return load_all(paths);
+        }
+        thread::scope(|scope| {
+            let started: Vec<_> = paths
+                .chunks(share)
+                .map(|paths| scope.spawn(move || load_all(paths)))
+                .collect();
+            started
+                .into_iter()
+                .flat_map(|thread| thread.join().unwrap_or_else(|panic| resume_unwind(panic)))
+                .collect()
+        })
     }
 
     fn load_entry(&self, path: &DocPath, finder: &SecretFinder) -> Option<Entry> {

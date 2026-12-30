@@ -1,7 +1,7 @@
 use pirap_application::ports::StoreError;
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{Notice, SessionError};
-use pirap_domain::{Actor, Event, TabMenu};
+use pirap_domain::{Actor, DocPath, Event, TabMenu};
 
 use crate::lab::{Lab, branch, dev, environment, head, pairs, set, shown, staging};
 
@@ -174,4 +174,24 @@ fn a_folder_that_cannot_be_listed_closes_no_tab() {
     session.refresh();
     assert!(session.document(&dev()).is_some());
     assert_eq!(session.overview().tabs[&TabMenu::Environment].tabs, [dev()]);
+}
+
+#[test]
+fn every_one_of_many_documents_is_loaded_with_its_own_text() {
+    let path = |number: usize| -> DocPath {
+        let path = format!("environments/env-{number:03}.yaml");
+        path.parse().unwrap()
+    };
+    let many = || (0..203).map(|number| (path(number), number.to_string()));
+    let lab = Lab::new(many().map(|(path, value)| (path, environment(&[("A", &value)]))));
+    let session = lab.open();
+    let assert_all_shown = || {
+        assert_eq!(session.overview().environments.len(), 203);
+        for (path, value) in many() {
+            assert_eq!(shown(&session, &path), pairs(&[("A", &value)]));
+        }
+    };
+    assert_all_shown();
+    session.refresh();
+    assert_all_shown();
 }

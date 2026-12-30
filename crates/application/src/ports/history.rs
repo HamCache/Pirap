@@ -52,16 +52,21 @@ pub struct TextSearch {
 impl TextSearch {
     pub fn new(text: &str, redactor: Redactor) -> Self {
         Self {
-            lowercase: text.to_lowercase(),
+            lowercase: lowercase(text),
             redactor,
         }
     }
 
     pub fn matches(&self, entry: &StoredEntry) -> bool {
-        if self.lowercase.is_empty() {
-            return true;
-        }
-        match entry.clone().redact(&self.redactor).event {
+        self.lowercase.is_empty() || self.may_show_in(entry) && self.is_shown(entry, &self.redactor)
+    }
+
+    fn may_show_in(&self, entry: &StoredEntry) -> bool {
+        self.lowercase.contains('*') || self.is_shown(entry, &Redactor::default())
+    }
+
+    fn is_shown(&self, entry: &StoredEntry, redactor: &Redactor) -> bool {
+        match entry.clone().redact(redactor).event {
             LoggedEvent::Known(event) => {
                 serde_json::to_value(event).is_ok_and(|fields| self.is_in_fields(&fields))
             }
@@ -81,8 +86,15 @@ impl TextSearch {
     }
 
     fn is_in(&self, text: &str) -> bool {
-        text.to_lowercase().contains(&self.lowercase)
+        lowercase(text).contains(&self.lowercase)
     }
+}
+
+fn lowercase(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|letter| if letter == 'ς' { 'σ' } else { letter })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,6 +218,13 @@ mod tests {
         }
         for text in ["hunter2", "hunt", "variable_changed", "staging"] {
             assert!(!finds(text), "{text}");
+        }
+        let greek = entry(
+            r#"{"type":"variable_changed","document":"environments/dev.yaml","name":"a","from":"ΟΔΟΣhunter2","to":null}"#,
+        );
+        for text in ["οδός", "οδοσ", "οδος***"] {
+            let search = TextSearch::new(&text.replace('ό', "ο"), Redactor::new([&secret]));
+            assert!(search.matches(&greek), "{text}");
         }
         let unknown = entry(r#"{"type":"rocket_launched","payload":"moon"}"#);
         let search = |text: &str| TextSearch::new(text, Redactor::default()).matches(&unknown);

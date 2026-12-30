@@ -168,8 +168,7 @@ impl WorkspaceSession {
     pub(super) fn reload(&self, paths: &[DocPath], notices: &mut Vec<Notice>) {
         let finder = self.state().finder.clone();
         let mut changed = Vec::new();
-        for path in paths {
-            let entry = self.load_entry(path, &finder);
+        for (path, entry) in self.load_entries(paths, &finder) {
             if self.put_entry(path, entry) {
                 changed.push(path.clone());
             }

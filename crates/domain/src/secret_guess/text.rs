@@ -287,6 +287,9 @@ fn json_web_tokens(text: &str, parts: &mut Vec<SecretPart>) {
 
 fn known_tokens(text: &str, parts: &mut Vec<SecretPart>) {
     for (provider, prefix, shortest, body) in KNOWN_TOKENS {
+        if text.len() < prefix.len() + shortest {
+            continue;
+        }
         let mut from = 0;
         while let Some(start) = text[from..].find(prefix).map(|at| from + at) {
             let body_start = start + prefix.len();

@@ -72,8 +72,21 @@ impl Formats {
 }
 
 fn version_of(text: &str) -> Result<FormatVersion, NotReadable> {
+    if let Some(version) = version_on_the_first_line(text) {
+        return Ok(version);
+    }
     let line: FormatLine = yaml::read(text)?;
     Ok(line.pirap.unwrap_or(FormatVersion::new(NonZeroU32::MIN)))
+}
+
+fn version_on_the_first_line(text: &str) -> Option<FormatVersion> {
+    let (digits, rest) = text.strip_prefix("pirap: ")?.split_once('\n')?;
+    let is_plain = digits.bytes().all(|byte| byte.is_ascii_digit()) && !digits.starts_with('0');
+    let goes_on = rest.starts_with(char::is_whitespace);
+    if !is_plain || goes_on {
+        return None;
+    }
+    digits.parse().ok().map(FormatVersion::new)
 }
 
 fn newer(file: &str, needed: FormatVersion) -> StoreError {
@@ -97,5 +110,36 @@ pub(crate) fn current_text<'a>(file: &str, bytes: &'a [u8]) -> Result<&'a str, S
         Ok(text)
     } else {
         Err(newer(file, written))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_line_gives_the_version_only_when_yaml_would_read_the_same() {
+        let first = |text| version_on_the_first_line(text).map(FormatVersion::get);
+        assert_eq!(first("pirap: 1\nvariables:\n- name: a\n"), Some(1));
+        assert_eq!(first("pirap: 12\n"), Some(12));
+        for unusual in [
+            "pirap: 1\n  2\n",
+            "pirap: 1\n\n  2\n",
+            "pirap: 01\n",
+            "pirap: 0\n",
+            "pirap: +1\n",
+            "pirap: \n",
+            "pirap: 1 # new\n",
+            "pirap: 1",
+            " pirap: 1\n",
+            "name: a\npirap: 1\n",
+            "pirap: 99999999999\n",
+        ] {
+            assert_eq!(first(unusual), None, "{unusual}");
+        }
+        assert_eq!(
+            version_of("name: a\npirap: 2\n").map(FormatVersion::get),
+            Ok(2)
+        );
     }
 }
