@@ -57,7 +57,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - Every write or delete of a `.yaml`, `.secret` or `.local` file goes through `WorkspaceFolder::replace` or `remove`. They call `OwnWrites::record` with the `Arc<OwnWrites>` that the `WorkspaceWatcher` has, so Pirap's own saves are not reported as outside changes.
 - `RepositoryReader::new` gets the exact lines that `RepositoryRules` appends to the repository's `.gitignore`.
 - `WorkspaceFolder::protect` runs before every private write. It keeps `pirap/.gitignore` complete, also after a branch switch or `git clean`.
-- A symbolic link under `pirap/` is refused, for reads and writes.
+- A symbolic link under `pirap/` is refused, for reads and writes. `locate` checks each folder, and `regular_file::open` with `Links::Refuse` opens the file: use it for every file under `pirap/`. It also refuses folders and pipes. History passes over such a name and takes the next number.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 

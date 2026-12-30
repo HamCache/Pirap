@@ -6,16 +6,19 @@ use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::num::{NonZeroU32, NonZeroUsize};
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use files::{
     FullDisk, READY, Running, StallAtWrite, branch, dev, mode, new_repository, open, open_on, path,
-    private_files_in_index, role, root, say, temporary, write,
+    private_files_in_index, role, root, say, snapshot, temporary, write,
 };
 use pirap_application::ports::{
-    Appended, HistoryQuery, HistoryStore, MenuCounts, PruneReport, PruneRule, TextSearch,
+    Appended, HistoryError, HistoryQuery, HistoryStore, MenuCounts, PruneReport, PruneRule,
+    TextSearch,
 };
 use pirap_domain::history::{ActorFilter, Change};
 use pirap_domain::{
@@ -902,4 +905,137 @@ fn large_events_that_wait_are_capped_by_size() {
     };
     assert_eq!((entries, dropped), (50, 10));
     disk.set_full(false);
+}
+
+fn files_outside_seen_through_links(leave_links: impl Fn(&Path, &Path)) {
+    let folder = temporary();
+    let outside = temporary();
+    let whole = serde_json::to_string(&entry(900, NOW)).unwrap();
+    for name in ["notes", "notes.index"] {
+        write(
+            &outside.path().join(name),
+            &format!("{whole}\ntheir last line"),
+        );
+    }
+    let before = snapshot(outside.path());
+    fs::create_dir_all(history_folder(folder.path())).unwrap();
+    leave_links(&history_folder(folder.path()), outside.path());
+    let history = small_segments(folder.path());
+    assert_eq!(all(&history), []);
+    for number in 1..=60 {
+        append(&history, entry(number, NOW));
+    }
+    assert_eq!(ids(&all(&history)), numbers((1..=60).rev()));
+    let removed = history
+        .prune(PruneRule::Everything, stamp(61, NOW))
+        .unwrap();
+    assert_eq!(removed.removed, 60);
+    append(&history, entry(62, NOW));
+    drop(history);
+    let again = small_segments(folder.path());
+    assert_eq!(ids(&all(&again)), numbers([62, 61]));
+    assert_eq!(snapshot(outside.path()), before);
+}
+
+#[test]
+fn history_never_leaves_the_workspace_through_a_link() {
+    files_outside_seen_through_links(|history, outside| {
+        symlink(outside.join("notes"), history.join("00000001.jsonl")).unwrap();
+        symlink(outside.join("notes.index"), history.join("00000001.index")).unwrap();
+    });
+    files_outside_seen_through_links(|history, outside| {
+        symlink(outside.join("new"), history.join("00000001.jsonl")).unwrap();
+        symlink(outside.join("new.index"), history.join("00000002.index")).unwrap();
+    });
+}
+
+#[test]
+fn an_index_that_is_a_link_is_not_used_beside_real_entries() {
+    let folder = temporary();
+    let outside = temporary();
+    append(&open(folder.path()).history, entry(1, NOW));
+    let index = history_folder(folder.path()).join("00000001.index");
+    let theirs = outside.path().join("theirs");
+    let other_menu = fs::read_to_string(&index)
+        .unwrap()
+        .replace("\"menu\":\"workspace\"", "\"menu\":\"request\"");
+    fs::write(&theirs, other_menu).unwrap();
+    fs::remove_file(&index).unwrap();
+    symlink(&theirs, &index).unwrap();
+    let before = snapshot(outside.path());
+    let history = open(folder.path()).history;
+    append(&history, entry(2, NOW));
+    assert_eq!(ids(&all(&history)), numbers([2, 1]));
+    assert_eq!(snapshot(outside.path()), before);
+}
+
+#[test]
+fn a_file_of_history_that_turns_into_a_link_is_left_alone() {
+    let folder = temporary();
+    let outside = temporary();
+    let theirs = outside.path().join("theirs");
+    let history = open(folder.path()).history;
+    append(&history, entry(1, NOW));
+    let data = history_folder(folder.path()).join("00000001.jsonl");
+    fs::rename(&data, &theirs).unwrap();
+    symlink(&theirs, &data).unwrap();
+    let before = snapshot(outside.path());
+    assert_eq!(all(&history), []);
+    append(&history, entry(2, NOW));
+    assert_eq!(ids(&all(&history)), numbers([2]));
+    assert_eq!(snapshot(outside.path()), before);
+}
+
+#[test]
+fn something_that_is_not_a_file_does_not_stop_history() {
+    let folder = temporary();
+    let history_folder = history_folder(folder.path());
+    fs::create_dir_all(history_folder.join("00000001.jsonl")).unwrap();
+    let fifo = Command::new("mkfifo")
+        .arg(history_folder.join("00000002.jsonl"))
+        .status()
+        .unwrap();
+    assert!(fifo.success());
+    let history = open(folder.path()).history;
+    append(&history, entry(1, NOW));
+    assert_eq!(ids(&all(&history)), numbers([1]));
+}
+
+#[test]
+fn the_highest_number_taken_by_a_link_is_an_error_and_not_a_crash() {
+    let folder = temporary();
+    let last = history_folder(folder.path()).join(format!("{}.jsonl", u64::MAX));
+    fs::create_dir_all(last.parent().unwrap()).unwrap();
+    symlink("nowhere", &last).unwrap();
+    let history = open(folder.path()).history;
+    let appended = history.append(entry(1, NOW));
+    assert!(
+        matches!(appended, Err(HistoryError::Io { .. })),
+        "{appended:?}"
+    );
+}
+
+#[test]
+fn a_history_folder_that_is_a_link_is_refused() {
+    let folder = temporary();
+    let outside = temporary();
+    write(&outside.path().join("00000001.jsonl"), "their last line");
+    let before = snapshot(outside.path());
+    let history = open(folder.path()).history;
+    symlink(outside.path(), history_folder(folder.path())).unwrap();
+    let refused = Err(HistoryError::Permission(history_folder(
+        &folder.path().canonicalize().unwrap(),
+    )));
+    assert_eq!(history.append(entry(1, NOW)), refused);
+    assert_eq!(
+        history.query(&query(10)).map(|_| Appended::Written),
+        refused
+    );
+    assert_eq!(
+        history
+            .prune(PruneRule::Everything, stamp(2, NOW))
+            .map(|_| Appended::Written),
+        refused
+    );
+    assert_eq!(snapshot(outside.path()), before);
 }

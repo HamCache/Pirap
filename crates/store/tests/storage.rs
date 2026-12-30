@@ -402,12 +402,18 @@ fn a_link_never_leads_a_write_out_of_the_workspace() {
         "pirap/environments",
         "pirap/environments/dev.secret",
         "pirap/environments/dev.yaml",
+        "pirap/.gitignore",
+        "pirap/.state/tmp",
+        "pirap/.state/tmp.lock",
+        "pirap/.state/documents.lock",
     ] {
         let folder = temporary();
         let outside = temporary();
         write(&outside.path().join("file"), "theirs");
-        let is_file = link.contains("/dev.");
-        let target = if is_file {
+        let is_file = link.contains("/dev.") || link.contains(".git");
+        let target = if link.ends_with(".lock") {
+            outside.path().join("made")
+        } else if is_file {
             outside.path().join("file")
         } else {
             outside.path().to_owned()
@@ -415,12 +421,26 @@ fn a_link_never_leads_a_write_out_of_the_workspace() {
         let link = folder.path().join(link);
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         symlink(&target, &link).unwrap();
+        if link.ends_with("tmp.lock") {
+            fs::create_dir(link.with_extension("")).unwrap();
+        }
         let before = snapshot(outside.path());
         let saved = WorkspaceFiles::open(&root(folder.path()), FileOptions::default())
             .and_then(|files| files.documents.save(save_with_secret("a", "hunter2", None)));
         assert!(matches!(saved, Err(StoreError::Symlink(_))), "{saved:?}");
         assert_eq!(snapshot(outside.path()), before, "{}", link.display());
     }
+}
+
+#[test]
+fn a_folder_among_the_temporary_files_does_not_stop_the_workspace() {
+    let folder = temporary();
+    let temporary_files = folder.path().join("pirap/.state/tmp");
+    write(&temporary_files.join("folder/theirs"), "x");
+    write(&temporary_files.join("left"), "x");
+    open(folder.path());
+    assert!(temporary_files.join("folder/theirs").exists());
+    assert!(!temporary_files.join("left").exists());
 }
 
 #[test]

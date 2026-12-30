@@ -5,6 +5,8 @@ use std::path::Path;
 
 use pirap_application::ports::{AppStoreError, HistoryError, StoreError};
 
+use crate::regular_file::is_a_link;
+
 pub trait Disk: fmt::Debug + Send + Sync {
     fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()>;
 }
@@ -36,6 +38,7 @@ pub(crate) trait At<T> {
 impl<T> At<T> for io::Result<T> {
     fn at(self, path: &Path) -> Result<T, StoreError> {
         self.map_err(|error| match error.kind() {
+            _ if is_a_link(&error) => StoreError::Symlink(path.to_owned()),
             kind if is_full(kind) => StoreError::DiskFull,
             kind if is_refused(kind) => StoreError::Permission(path.to_owned()),
             ErrorKind::NotFound => StoreError::NotFound(path.to_owned()),

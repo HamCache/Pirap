@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::disk::{Disk, if_present};
 use crate::lock::FileLock;
+use crate::regular_file::{self, Links};
 
 pub(crate) const FILE: &str = ".gitignore";
 
@@ -79,7 +80,7 @@ fn is_repository(folder: &Path) -> bool {
         return git.join("HEAD").exists();
     }
     let mut start = [0; 7];
-    File::open(git)
+    regular_file::open_to_read(&git, Links::Follow)
         .and_then(|mut file| file.read_exact(&mut start))
         .is_ok_and(|()| start == *b"gitdir:")
 }
@@ -104,16 +105,16 @@ fn append_missing(
     wanted: &[Vec<u8>],
     user_rules: UserRules,
 ) -> io::Result<()> {
-    if let Some(existing) = if_present(fs::read(path))?
+    if let Some(existing) = if_present(regular_file::read(path, Links::Refuse))?
         && missing(&existing, wanted, user_rules).is_empty()
     {
         return Ok(());
     }
-    let mut file = OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .open(path)?;
+    let mut file = regular_file::open(
+        path,
+        OpenOptions::new().read(true).append(true).create(true),
+        Links::Refuse,
+    )?;
     let _lock = FileLock::wait_for(file.try_clone()?, File::try_lock)?;
     let mut existing = Vec::new();
     file.read_to_end(&mut existing)?;

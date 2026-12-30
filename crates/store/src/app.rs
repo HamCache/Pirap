@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::disk::{Disk, RealDisk, app_error, if_present};
 use crate::lock::FileLock;
+use crate::regular_file::Links;
 use crate::replace::{Replacer, create_private_directory};
 use crate::yaml::{self, NotReadable};
 
@@ -59,7 +60,7 @@ impl AppFolder {
     pub fn on_disk(path: impl Into<PathBuf>, disk: Arc<dyn Disk>) -> Self {
         let path = path.into();
         Self {
-            replacer: Replacer::new(disk, path.join("tmp")),
+            replacer: Replacer::new(disk, path.join("tmp"), Links::Follow),
             path,
         }
     }
@@ -83,7 +84,7 @@ impl AppFolder {
     fn lock(&self) -> Result<FileLock, AppStoreError> {
         let path = self.path.join("app.lock");
         create_private_directory(&self.path)
-            .and_then(|()| FileLock::exclusive(&path))
+            .and_then(|()| FileLock::exclusive(&path, Links::Follow))
             .in_app(&path)
     }
 

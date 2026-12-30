@@ -19,8 +19,9 @@ use pirap_domain::{EventStamp, HistoryEntry, HistoryFilter, HistoryMenu, StoredE
 
 use crate::disk::{history_error, if_present, is_full};
 use crate::folder::{HISTORY, LockName, WorkspaceFolder};
+use crate::regular_file::{self, Links, is_a_link};
 use segment::{
-    Origins, Row, RowFilter, Segment, SegmentNumber, day_of, index_line, length_of, numbers_in,
+    Listing, Origins, Row, RowFilter, Segment, SegmentNumber, day_of, index_line, length_of,
     read_row,
 };
 
@@ -34,6 +35,7 @@ pub struct FileHistory {
 #[derive(Debug, Default)]
 struct Inner {
     segments: Vec<Segment>,
+    last_taken: Option<SegmentNumber>,
     origins: Origins,
     waiting: VecDeque<WaitingLine>,
     dropped: u64,
@@ -83,7 +85,13 @@ trait InHistory<T> {
 
 impl<T> InHistory<T> for io::Result<T> {
     fn within(self, folder: &Path) -> Result<T, HistoryError> {
-        self.map_err(|error| history_error(folder, error.kind()))
+        self.map_err(|error| {
+            if is_a_link(&error) {
+                HistoryError::Permission(folder.to_owned())
+            } else {
+                history_error(folder, error.kind())
+            }
+        })
     }
 }
 
@@ -165,13 +173,9 @@ impl FileHistory {
         line: &WaitingLine,
     ) -> io::Result<()> {
         inner.repair_torn_end(directory)?;
-        let number = inner.segment_for(line, self.segment_bytes);
+        let number = inner.segment_for(line, self.segment_bytes)?;
         let path = number.data_file(directory);
-        let mut data = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(&path)?;
+        let mut data = open_to_append(&path)?;
         let before = data.metadata()?.len();
         if let Err(error) = self
             .folder
@@ -204,11 +208,7 @@ impl FileHistory {
     }
 
     fn append_to_index(&self, path: &Path, text: &[u8]) -> io::Result<()> {
-        let mut index = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(path)?;
+        let mut index = open_to_append(path)?;
         self.folder.disk().write_all(&mut index, text)
     }
 
@@ -264,6 +264,12 @@ impl FileHistory {
     }
 }
 
+fn open_to_append(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.append(true).create(true).mode(0o600);
+    regular_file::open(path, &mut options, Links::Refuse)
+}
+
 fn cursor_of(stamp: &EventStamp) -> HistoryCursor {
     HistoryCursor {
         at: stamp.at,
@@ -287,7 +293,10 @@ impl<'a> OpenData<'a> {
     fn entry(&mut self, number: SegmentNumber, row: &Row) -> io::Result<StoredEntry> {
         let file = match self.files.entry(number) {
             Entry::Occupied(open) => open.into_mut(),
-            Entry::Vacant(free) => free.insert(File::open(number.data_file(self.directory))?),
+            Entry::Vacant(free) => free.insert(regular_file::open_to_read(
+                &number.data_file(self.directory),
+                Links::Refuse,
+            )?),
         };
         read_row(file, row)?.ok_or(ErrorKind::InvalidData.into())
     }
@@ -319,7 +328,12 @@ impl Inner {
             .into_iter()
             .map(|segment| (segment.number, segment))
             .collect();
-        for number in numbers_in(directory)? {
+        let Listing {
+            numbers,
+            last_taken,
+        } = Listing::of(directory)?;
+        self.last_taken = last_taken;
+        for number in numbers {
             let known = match before.remove(&number) {
                 Some(segment) if segment.is_current(directory)? => Some(segment),
                 Some(mut segment) => segment
@@ -355,7 +369,7 @@ impl Inner {
             .collect()
     }
 
-    fn segment_for(&self, line: &WaitingLine, segment_bytes: u64) -> SegmentNumber {
+    fn segment_for(&self, line: &WaitingLine, segment_bytes: u64) -> io::Result<SegmentNumber> {
         let last = self.segments.last();
         let day = day_of(line.stamp.at);
         match last {
@@ -363,9 +377,11 @@ impl Inner {
                 if active.covered + line.length() <= segment_bytes
                     && active.rows.first().is_none_or(|row| row.day() == day) =>
             {
-                active.number
+                Ok(active.number)
             }
-            Some(_) | None => SegmentNumber::after(last.map(|segment| segment.number)),
+            Some(_) | None => {
+                SegmentNumber::after(last.map(|segment| segment.number).max(self.last_taken))
+            }
         }
     }
 
@@ -449,5 +465,22 @@ impl HistoryStore for FileHistory {
 
     fn prune(&self, rule: PruneRule, record_as: EventStamp) -> Result<PruneReport, HistoryError> {
         self.prune_now(rule, record_as)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    #[test]
+    fn a_link_is_not_followed_when_history_is_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        symlink(folder.join("made"), folder.join("00000001.index")).unwrap();
+        let error = open_to_append(&folder.join("00000001.index")).unwrap_err();
+        assert!(is_a_link(&error), "{error:?}");
+        assert!(!folder.join("made").exists());
     }
 }

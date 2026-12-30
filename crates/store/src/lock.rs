@@ -5,6 +5,8 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::regular_file::{self, Links};
+
 const PATIENCE: Duration = Duration::from_secs(10);
 const RETRY_AFTER: Duration = Duration::from_millis(1);
 
@@ -15,16 +17,16 @@ pub(crate) struct FileLock {
 }
 
 impl FileLock {
-    pub(crate) fn exclusive(path: &Path) -> io::Result<Self> {
-        Self::wait_for(open(path)?, File::try_lock)
+    pub(crate) fn exclusive(path: &Path, links: Links) -> io::Result<Self> {
+        Self::wait_for(open(path, links)?, File::try_lock)
     }
 
-    pub(crate) fn shared(path: &Path) -> io::Result<Self> {
-        Self::wait_for(open(path)?, File::try_lock_shared)
+    pub(crate) fn shared(path: &Path, links: Links) -> io::Result<Self> {
+        Self::wait_for(open(path, links)?, File::try_lock_shared)
     }
 
-    pub(crate) fn exclusive_now(path: &Path) -> io::Result<Option<Self>> {
-        let file = open(path)?;
+    pub(crate) fn exclusive_now(path: &Path, links: Links) -> io::Result<Option<Self>> {
+        let file = open(path, links)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Self {
                 _held_until_dropped: file,
@@ -56,11 +58,8 @@ impl FileLock {
     }
 }
 
-fn open(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(path)
+fn open(path: &Path, links: Links) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(false).mode(0o600);
+    regular_file::open(path, &mut options, links)
 }

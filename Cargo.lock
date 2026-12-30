@@ -1364,6 +1364,7 @@ name = "pirap-store"
 version = "0.1.0"
 dependencies = [
  "gix",
+ "libc",
  "notify",
  "pirap-application",
  "pirap-domain",

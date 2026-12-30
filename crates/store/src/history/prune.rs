@@ -10,6 +10,7 @@ use super::segment::{Row, Segment, SegmentNumber, index_line, length_of, without
 use super::{FileHistory, InHistory, Inner, WaitingLine, from_store};
 use crate::disk::{if_present, is_full};
 use crate::folder::{HISTORY, LockName};
+use crate::regular_file::{self, Links};
 
 const ROOM_FOR_THE_RECORD: u64 = 1_000;
 
@@ -143,7 +144,7 @@ impl FileHistory {
         }
         for (number, removed) in partial {
             let path = number.data_file(directory);
-            let bytes = fs::read(&path).within(directory)?;
+            let bytes = regular_file::read(&path, Links::Refuse).within(directory)?;
             let kept = without_rows(&bytes, &removed);
             remove_file(&number.index_file(directory)).within(directory)?;
             let name = path

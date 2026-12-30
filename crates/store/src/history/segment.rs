@@ -11,6 +11,7 @@ use pirap_domain::{
 use serde::{Deserialize, Serialize};
 
 use crate::disk::if_present;
+use crate::regular_file::{self, Links};
 
 const DATA: &str = "jsonl";
 const INDEX: &str = "index";
@@ -20,8 +21,10 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 pub(super) struct SegmentNumber(u64);
 
 impl SegmentNumber {
-    pub(super) fn after(last: Option<Self>) -> Self {
-        Self(last.map_or(1, |number| number.0 + 1))
+    pub(super) fn after(last: Option<Self>) -> io::Result<Self> {
+        last.map_or(Some(1), |number| number.0.checked_add(1))
+            .map(Self)
+            .ok_or(io::ErrorKind::InvalidFilename.into())
     }
 
     pub(super) fn data_file(self, folder: &Path) -> PathBuf {
@@ -32,25 +35,43 @@ impl SegmentNumber {
         folder.join(format!("{:08}.{INDEX}", self.0))
     }
 
-    fn of_data_file(path: &Path) -> Option<Self> {
-        if path.extension()? != DATA {
-            return None;
-        }
+    fn of_file(path: &Path) -> Option<Self> {
         let number = path.file_stem()?.to_str()?.parse().ok().map(Self)?;
-        (number.data_file(path.parent()?) == path).then_some(number)
+        let folder = path.parent()?;
+        [number.data_file(folder), number.index_file(folder)]
+            .iter()
+            .any(|file| file == path)
+            .then_some(number)
     }
 }
 
-pub(super) fn numbers_in(folder: &Path) -> io::Result<Vec<SegmentNumber>> {
-    let Some(entries) = if_present(fs::read_dir(folder))? else {
-        return Ok(Vec::new());
-    };
-    let mut numbers = Vec::new();
-    for entry in entries {
-        numbers.extend(SegmentNumber::of_data_file(&entry?.path()));
+#[derive(Debug, Default)]
+pub(super) struct Listing {
+    pub(super) numbers: Vec<SegmentNumber>,
+    pub(super) last_taken: Option<SegmentNumber>,
+}
+
+impl Listing {
+    pub(super) fn of(folder: &Path) -> io::Result<Self> {
+        let mut listing = Self::default();
+        let Some(entries) = if_present(fs::read_dir(folder))? else {
+            return Ok(listing);
+        };
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            let Some(number) = SegmentNumber::of_file(&path) else {
+                continue;
+            };
+            if !entry.file_type()?.is_file() {
+                listing.last_taken = listing.last_taken.max(Some(number));
+            } else if path.extension().is_some_and(|extension| extension == DATA) {
+                listing.numbers.push(number);
+            }
+        }
+        listing.numbers.sort_unstable();
+        Ok(listing)
     }
-    numbers.sort_unstable();
-    Ok(numbers)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -184,11 +205,12 @@ impl Segment {
         number: SegmentNumber,
         origins: &mut Origins,
     ) -> io::Result<Option<Self>> {
-        let Some(mut data) = if_present(File::open(number.data_file(folder)))? else {
+        let Some(mut data) = open_data(folder, number)? else {
             return Ok(None);
         };
         let metadata = data.metadata()?;
-        let index = if_present(fs::read(number.index_file(folder)))?.unwrap_or_default();
+        let index =
+            regular_file::read(&number.index_file(folder), Links::Refuse).unwrap_or_default();
         let mut segment = Self {
             number,
             rows: Vec::new(),
@@ -203,14 +225,14 @@ impl Segment {
     }
 
     pub(super) fn is_current(&self, folder: &Path) -> io::Result<bool> {
-        let metadata = if_present(fs::metadata(self.number.data_file(folder)))?;
+        let metadata = if_present(fs::symlink_metadata(self.number.data_file(folder)))?;
         Ok(metadata.is_some_and(|metadata| {
             metadata.ino() == self.inode && metadata.len() == self.seen_length
         }))
     }
 
     pub(super) fn catch_up(&mut self, folder: &Path, origins: &mut Origins) -> io::Result<bool> {
-        let Some(mut data) = if_present(File::open(self.number.data_file(folder)))? else {
+        let Some(mut data) = open_data(folder, self.number)? else {
             return Ok(false);
         };
         let metadata = data.metadata()?;
@@ -296,7 +318,7 @@ impl Segment {
     }
 
     pub(super) fn is_index_complete(&self, folder: &Path) -> io::Result<bool> {
-        let metadata = if_present(fs::metadata(self.number.index_file(folder)))?;
+        let metadata = if_present(fs::symlink_metadata(self.number.index_file(folder)))?;
         Ok(metadata.map_or(0, |metadata| metadata.len()) == self.index_length)
     }
 
@@ -316,10 +338,11 @@ impl Segment {
         folder: &Path,
         origins: &mut Origins,
     ) -> io::Result<()> {
-        let mut data = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .open(self.number.data_file(folder))?;
+        let mut data = regular_file::open(
+            &self.number.data_file(folder),
+            OpenOptions::new().read(true).append(true),
+            Links::Refuse,
+        )?;
         data.seek(SeekFrom::Start(self.covered))?;
         let mut end = Vec::new();
         data.read_to_end(&mut end)?;
@@ -335,6 +358,13 @@ impl Segment {
     pub(super) fn has_unread_end(&self) -> bool {
         self.seen_length > self.covered
     }
+}
+
+fn open_data(folder: &Path, number: SegmentNumber) -> io::Result<Option<File>> {
+    if_present(regular_file::open_to_read(
+        &number.data_file(folder),
+        Links::Refuse,
+    ))
 }
 
 pub(super) fn length_of(bytes: &[u8]) -> u64 {

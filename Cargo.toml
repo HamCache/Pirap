@@ -21,6 +21,7 @@ pirap-ui = { path = "crates/ui" }
 gix = { version = "0.90.0", default-features = false, features = ["sha1", "sha256"] }
 granit-parser = { version = "3.1.1", default-features = false, features = ["std"] }
 indexmap = { version = "2.15.0", features = ["serde"] }
+libc = "0.2.192"
 notify = "9.0.1"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"

@@ -1,5 +1,5 @@
 use std::fmt;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{ErrorKind, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -11,6 +11,7 @@ use pirap_domain::WorkspaceRoot;
 use crate::disk::{At, Disk, if_present};
 use crate::ignore_rules::{self, RepositoryRules};
 use crate::lock::FileLock;
+use crate::regular_file::{self, Links, is_a_link};
 use crate::replace::{
     Replacer, create_private_directory, remove_empty_directories, remove_if_present,
 };
@@ -63,7 +64,7 @@ impl WorkspaceFolder {
         }
         let temporary = root.join(PIRAP).join(STATE).join("tmp");
         Ok(Self {
-            replacer: Replacer::new(disk.clone(), temporary),
+            replacer: Replacer::new(disk.clone(), temporary, Links::Refuse),
             root,
             disk,
             own_writes,
@@ -113,28 +114,30 @@ impl WorkspaceFolder {
 
     pub(crate) fn lock(&self, name: LockName) -> Result<FileLock, StoreError> {
         let path = self.private_directory(STATE)?.join(name.file());
-        refuse_link(&path)?;
-        FileLock::exclusive(&path).at(&path)
+        FileLock::exclusive(&path, Links::Refuse).at(&path)
     }
 
     pub(crate) fn lock_to_read(&self, name: LockName) -> Result<Option<FileLock>, StoreError> {
         let path = self.locate(STATE)?.join(name.file());
-        refuse_link(&path)?;
-        match FileLock::shared(&path) {
+        match FileLock::shared(&path, Links::Refuse) {
             Ok(lock) => Ok(Some(lock)),
-            Err(error) if error.kind() == ErrorKind::TimedOut => Err(error).at(&path),
+            Err(error) if error.kind() == ErrorKind::TimedOut || is_a_link(&error) => {
+                Err(error).at(&path)
+            }
             Err(_) => Ok(None),
         }
     }
 
     pub(crate) fn read(&self, relative: &str) -> Result<Option<Vec<u8>>, StoreError> {
         let path = self.locate(relative)?;
-        if_present(fs::read(&path)).at(&path)
+        if_present(regular_file::read(&path, Links::Refuse)).at(&path)
     }
 
     pub(crate) fn read_private(&self, relative: &str) -> Result<Option<Vec<u8>>, StoreError> {
         let path = self.locate(relative)?;
-        let Some(mut file) = if_present(File::open(&path)).at(&path)? else {
+        let Some(mut file) =
+            if_present(regular_file::open_to_read(&path, Links::Refuse)).at(&path)?
+        else {
             return Ok(None);
         };
         let mode = file.metadata().at(&path)?.permissions().mode();

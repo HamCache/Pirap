@@ -10,6 +10,7 @@ mod found;
 mod history;
 mod ignore_rules;
 mod lock;
+mod regular_file;
 mod replace;
 mod sidecar;
 mod state;

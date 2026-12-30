@@ -12,21 +12,24 @@ use pirap_application::ports::FileReaders;
 
 use crate::disk::{Disk, if_present};
 use crate::lock::FileLock;
+use crate::regular_file::Links;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Replacer {
     disk: Arc<dyn Disk>,
     temporary: PathBuf,
     in_use: PathBuf,
+    links: Links,
 }
 
 impl Replacer {
-    pub(crate) fn new(disk: Arc<dyn Disk>, temporary: PathBuf) -> Self {
+    pub(crate) fn new(disk: Arc<dyn Disk>, temporary: PathBuf, links: Links) -> Self {
         let in_use = temporary.with_extension("lock");
         Self {
             disk,
             temporary,
             in_use,
+            links,
         }
     }
 
@@ -37,7 +40,7 @@ impl Replacer {
         readers: FileReaders,
     ) -> io::Result<()> {
         create_private_directory(&self.temporary)?;
-        let _in_use = FileLock::shared(&self.in_use)?;
+        let _in_use = FileLock::shared(&self.in_use, self.links)?;
         let temporary = self.temporary.join(temporary_name(target));
         replace_from(&*self.disk, &temporary, target, bytes, readers)
     }
@@ -46,11 +49,14 @@ impl Replacer {
         let Some(entries) = if_present(fs::read_dir(&self.temporary))? else {
             return Ok(());
         };
-        let Some(_nobody_writes) = FileLock::exclusive_now(&self.in_use)? else {
+        let Some(_nobody_writes) = FileLock::exclusive_now(&self.in_use, self.links)? else {
             return Ok(());
         };
         for entry in entries {
-            if_present(fs::remove_file(entry?.path()))?;
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                if_present(fs::remove_file(entry.path()))?;
+            }
         }
         Ok(())
     }
