@@ -1,0 +1,19 @@
+[package]
+name = "pirap-store"
+description = "Files, history, git and settings on disk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pirap-application.workspace = true
+pirap-domain.workspace = true
+
+[dev-dependencies]
+pirap-application = { workspace = true, features = ["testing"] }

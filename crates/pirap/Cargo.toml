@@ -1,0 +1,19 @@
+[package]
+name = "pirap"
+description = "The Pirap app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pirap-application.workspace = true
+pirap-codec.workspace = true
+pirap-domain.workspace = true
+pirap-store.workspace = true
+pirap-ui.workspace = true

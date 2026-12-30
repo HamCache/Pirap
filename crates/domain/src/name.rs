@@ -1,0 +1,207 @@
+use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
+
+use crate::text::text_value;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NameError {
+    #[error("the name is empty")]
+    Empty,
+    #[error("the name is longer than {limit} bytes")]
+    TooLong { limit: usize },
+    #[error("the name has the character {0:?}")]
+    Character(char),
+    #[error("the name starts with a dot")]
+    LeadingDot,
+    #[error("the name starts or ends with a space")]
+    OuterSpace,
+    #[error("the name ends with {0}, which Pirap keeps for its own files")]
+    ReservedEnding(&'static str),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct VarName(String);
+
+text_value!(VarName, NameError);
+
+impl VarName {
+    pub const MAX_BYTES: usize = 255;
+
+    pub fn parse(raw: &str) -> Result<Self, NameError> {
+        if raw.is_empty() {
+            return Err(NameError::Empty);
+        }
+        if raw.len() > Self::MAX_BYTES {
+            return Err(NameError::TooLong {
+                limit: Self::MAX_BYTES,
+            });
+        }
+        if raw.trim() != raw {
+            return Err(NameError::OuterSpace);
+        }
+        match raw
+            .chars()
+            .find(|c| c.is_control() || matches!(c, '{' | '}'))
+        {
+            Some(character) => Err(NameError::Character(character)),
+            None => Ok(Self(raw.to_owned())),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct FileStem(String);
+
+text_value!(FileStem, NameError);
+
+impl FileStem {
+    pub const MAX_BYTES: usize = 200;
+
+    const RESERVED_ENDINGS: [&'static str; 3] = [".secret", ".local", ".yaml"];
+
+    pub fn parse(raw: &str) -> Result<Self, NameError> {
+        let stem: String = raw.nfc().collect();
+        if stem.is_empty() {
+            return Err(NameError::Empty);
+        }
+        if stem.len() > Self::MAX_BYTES {
+            return Err(NameError::TooLong {
+                limit: Self::MAX_BYTES,
+            });
+        }
+        if let Some(character) = stem.chars().find(|c| is_unsafe_in_a_file_name(*c)) {
+            return Err(NameError::Character(character));
+        }
+        if stem.starts_with('.') {
+            return Err(NameError::LeadingDot);
+        }
+        if stem.trim() != stem {
+            return Err(NameError::OuterSpace);
+        }
+        match reserved_ending(&stem) {
+            Some(ending) => Err(NameError::ReservedEnding(ending)),
+            None => Ok(Self(stem)),
+        }
+    }
+
+    pub fn from_name(name: &str) -> Result<Self, NameError> {
+        let safe: String = name
+            .nfc()
+            .map(|c| if is_unsafe_in_a_file_name(c) { '-' } else { c })
+            .collect();
+        let start = safe.trim_start_matches(|c: char| c == '.' || c.is_whitespace());
+        let mut stem = cut_to_bytes(start, Self::MAX_BYTES).trim_end().to_owned();
+        while let Some(ending) = reserved_ending(&stem) {
+            let dot = stem.len() - ending.len();
+            stem.replace_range(dot..=dot, "-");
+        }
+        Self::parse(&stem)
+    }
+
+    pub fn clash_key(&self) -> String {
+        self.0.to_lowercase().nfc().collect()
+    }
+}
+
+fn is_unsafe_in_a_file_name(c: char) -> bool {
+    c.is_control() || matches!(c, '/' | ':')
+}
+
+fn reserved_ending(stem: &str) -> Option<&'static str> {
+    let lower = stem.to_ascii_lowercase();
+    FileStem::RESERVED_ENDINGS
+        .into_iter()
+        .find(|ending| lower.ends_with(ending))
+}
+
+pub(crate) fn cut_to_bytes(text: &str, limit: usize) -> &str {
+    if text.len() <= limit {
+        return text;
+    }
+    let end = (0..=limit)
+        .rev()
+        .find(|index| text.is_char_boundary(*index))
+        .unwrap_or(0);
+    &text[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_variable_name_takes_what_env_files_and_postman_use() {
+        for name in ["base_url", "api-token", "auth.token", "รหัส", "a/b"] {
+            assert_eq!(VarName::parse(name).unwrap().as_str(), name);
+        }
+    }
+
+    #[test]
+    fn a_variable_name_cannot_break_its_own_braces() {
+        assert_eq!(VarName::parse(""), Err(NameError::Empty));
+        assert_eq!(VarName::parse("a}}"), Err(NameError::Character('}')));
+        assert_eq!(VarName::parse("a{b"), Err(NameError::Character('{')));
+        assert_eq!(VarName::parse("a\nb"), Err(NameError::Character('\n')));
+        assert_eq!(VarName::parse(" a"), Err(NameError::OuterSpace));
+        assert_eq!(
+            VarName::parse(&"a".repeat(256)),
+            Err(NameError::TooLong { limit: 255 })
+        );
+    }
+
+    #[test]
+    fn a_readable_name_stays_readable_as_a_file() {
+        for (name, stem) in [
+            ("Create order", "Create order"),
+            ("สร้างคำสั่งซื้อ", "สร้างคำสั่งซื้อ"),
+            ("GET /orders/:id", "GET -orders--id"),
+            ("..hidden", "hidden"),
+            (" padded ", "padded"),
+            ("a\0b", "a-b"),
+            (".env.local", "env-local"),
+            ("x.SECRET", "x-SECRET"),
+            ("x.yaml", "x-yaml"),
+        ] {
+            assert_eq!(FileStem::from_name(name).unwrap().as_str(), stem, "{name}");
+        }
+        assert_eq!(FileStem::from_name(" .. "), Err(NameError::Empty));
+    }
+
+    #[test]
+    fn a_long_name_is_cut_between_characters() {
+        let stem = FileStem::from_name(&"ก".repeat(100)).unwrap();
+        assert_eq!(stem.as_str(), "ก".repeat(66));
+    }
+
+    #[test]
+    fn both_spellings_of_an_accent_are_one_file() {
+        let composed = FileStem::parse("caf\u{e9}").unwrap();
+        let decomposed = FileStem::parse("cafe\u{301}").unwrap();
+        assert_eq!(composed, decomposed);
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_clash() {
+        let upper = FileStem::parse("Dev").unwrap();
+        let lower = FileStem::parse("dev").unwrap();
+        assert_ne!(upper, lower);
+        assert_eq!(upper.clash_key(), lower.clash_key());
+    }
+
+    #[test]
+    fn a_stem_that_git_would_ignore_is_refused() {
+        assert_eq!(
+            FileStem::parse("orders.secret"),
+            Err(NameError::ReservedEnding(".secret"))
+        );
+        assert_eq!(
+            FileStem::parse("orders.Local"),
+            Err(NameError::ReservedEnding(".local"))
+        );
+        assert_eq!(FileStem::parse(".git"), Err(NameError::LeadingDot));
+        assert_eq!(FileStem::parse("a/b"), Err(NameError::Character('/')));
+        assert_eq!(FileStem::parse("a:b"), Err(NameError::Character(':')));
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "pirap-application"
+description = "The use cases of Pirap and the ports they need"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+testing = []
+
+[dependencies]
+pirap-domain.workspace = true
+thiserror.workspace = true

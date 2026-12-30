@@ -2,7 +2,7 @@
 
 A Postman-like desktop app for calling and testing APIs, written in Rust with gpui-kit on macOS. The user picks a workspace folder, and everything is stored as files in that folder.
 
-Status: the plan, UI drafts and documentation site exist, but there is no app code yet. Write app code only after the owner says to start.
+Status: Phase 0 (a throwaway prototype) is merged, and Phase 1 is next. There is no app code yet. Write app code only after the owner says to start.
 
 ## Where things are
 

@@ -1,0 +1,118 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use pirap_domain::{
+    BranchKey, ContentHash, DocKind, DocPath, Document, Draft, FormatVersion, LocalMap, PathError,
+    SecretMap, SecretSlot, Timestamp, VarName, WorkspaceState,
+};
+
+use crate::save_guard::Cleared;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StoreError {
+    #[error("{path} is not the file it was when it was read")]
+    Conflict {
+        path: DocPath,
+        on_disk: Option<ContentHash>,
+    },
+    #[error("{file} has format {}, and this version reads up to {}", needed.get(), FormatVersion::CURRENT.get())]
+    NewerFormat { file: String, needed: FormatVersion },
+    #[error("{file} cannot be read at line {line:?}")]
+    Parse { file: String, line: Option<usize> },
+    #[error("this version cannot open a {0:?}")]
+    UnsupportedKind(DocKind),
+    #[error("{0} does not exist")]
+    NotFound(PathBuf),
+    #[error("no permission for {0}")]
+    Permission(PathBuf),
+    #[error("the disk is full")]
+    DiskFull,
+    #[error("{path}: {kind}")]
+    Io {
+        path: PathBuf,
+        kind: std::io::ErrorKind,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedFile {
+    pub file: String,
+    pub reason: PathError,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Listing {
+    pub documents: Vec<DocPath>,
+    pub skipped: Vec<SkippedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedDocument {
+    pub document: Document,
+    pub hash: ContentHash,
+    pub secrets: SecretMap,
+    pub locals: LocalMap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SecretChanges {
+    pub set: SecretMap,
+    pub remove: BTreeSet<SecretSlot>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LocalChanges {
+    pub set: LocalMap,
+    pub remove: BTreeSet<VarName>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveRequest {
+    pub path: DocPath,
+    pub document: Cleared<Document>,
+    pub secrets: SecretChanges,
+    pub base: Option<ContentHash>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedDraft {
+    pub draft: Draft,
+    pub secrets: SecretMap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftSummary {
+    pub path: DocPath,
+    pub branch: BranchKey,
+    pub changed_at: Timestamp,
+}
+
+pub trait DocumentStore: Send + Sync {
+    fn list(&self) -> Result<Listing, StoreError>;
+
+    fn load(&self, path: &DocPath) -> Result<LoadedDocument, StoreError>;
+
+    fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError>;
+
+    fn delete(&self, path: &DocPath, base: &ContentHash) -> Result<(), StoreError>;
+
+    fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError>;
+
+    fn change_locals(&self, path: &DocPath, changes: LocalChanges) -> Result<(), StoreError>;
+
+    fn list_drafts(&self) -> Result<Vec<DraftSummary>, StoreError>;
+
+    fn load_draft(
+        &self,
+        branch: &BranchKey,
+        path: &DocPath,
+    ) -> Result<Option<LoadedDraft>, StoreError>;
+
+    fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError>;
+
+    fn discard_draft(&self, branch: &BranchKey, path: &DocPath) -> Result<(), StoreError>;
+
+    fn load_state(&self) -> Result<WorkspaceState, StoreError>;
+
+    fn save_state(&self, state: &WorkspaceState) -> Result<(), StoreError>;
+}

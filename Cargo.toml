@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["prototype/glass-lab"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/HamCache/Pirap"
+publish = false
+
+[workspace.dependencies]
+pirap-application = { path = "crates/application" }
+pirap-codec = { path = "crates/codec" }
+pirap-domain = { path = "crates/domain" }
+pirap-store = { path = "crates/store" }
+pirap-ui = { path = "crates/ui" }
+
+indexmap = { version = "2.15.0", features = ["serde"] }
+proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
+quote = "1.0.41"
+serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = "3.2.0"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+syn = { version = "3.0.12", features = ["full"] }
+thiserror = "2.0.27"
+unicode-normalization = "0.1.26"
+
+[workspace.lints.rust]
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[profile.dev]
+debug = "line-tables-only"

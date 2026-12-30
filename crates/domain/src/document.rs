@@ -1,0 +1,364 @@
+use indexmap::IndexMap;
+use serde::de::Error as _;
+use serde::ser::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::doc_path::{DocKind, DocPath};
+use crate::format::FormatVersion;
+use crate::hash::ContentHash;
+use crate::variable::{ImportKind, Variable};
+
+pub type Extra = IndexMap<String, serde_json::Value>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Document {
+    Workspace(Workspace),
+    Globals(Globals),
+    Collection(Group),
+    Folder(Group),
+    Environment(Environment),
+}
+
+impl Document {
+    pub fn is_supported(kind: DocKind) -> bool {
+        match kind {
+            DocKind::Workspace
+            | DocKind::Globals
+            | DocKind::Collection
+            | DocKind::Folder
+            | DocKind::Environment => true,
+            DocKind::Request
+            | DocKind::Flow
+            | DocKind::Layout
+            | DocKind::Nft
+            | DocKind::LoadTest => false,
+        }
+    }
+
+    pub fn kind(&self) -> DocKind {
+        match self {
+            Self::Workspace(_) => DocKind::Workspace,
+            Self::Globals(_) => DocKind::Globals,
+            Self::Collection(_) => DocKind::Collection,
+            Self::Folder(_) => DocKind::Folder,
+            Self::Environment(_) => DocKind::Environment,
+        }
+    }
+
+    pub fn title<'a>(&'a self, path: &'a DocPath) -> &'a str {
+        let name = match self {
+            Self::Workspace(workspace) => &workspace.name,
+            Self::Globals(_) => "",
+            Self::Collection(group) | Self::Folder(group) => &group.name,
+            Self::Environment(environment) => &environment.name,
+        };
+        if name.is_empty() {
+            path.file_stem()
+        } else {
+            name
+        }
+    }
+
+    pub fn variables(&self) -> &[Variable] {
+        match self {
+            Self::Workspace(_) => &[],
+            Self::Globals(globals) => &globals.variables,
+            Self::Collection(group) | Self::Folder(group) => &group.variables,
+            Self::Environment(environment) => &environment.variables,
+        }
+    }
+
+    pub fn read_file<'de, D: Deserializer<'de>>(
+        kind: DocKind,
+        deserializer: D,
+    ) -> Result<Self, D::Error> {
+        let mut document = match kind {
+            DocKind::Workspace => Self::Workspace(Workspace::deserialize(deserializer)?),
+            DocKind::Globals => Self::Globals(Globals::deserialize(deserializer)?),
+            DocKind::Collection => Self::Collection(Group::deserialize(deserializer)?),
+            DocKind::Folder => Self::Folder(Group::deserialize(deserializer)?),
+            DocKind::Environment => Self::Environment(Environment::deserialize(deserializer)?),
+            DocKind::Request
+            | DocKind::Flow
+            | DocKind::Layout
+            | DocKind::Nft
+            | DocKind::LoadTest => {
+                return Err(D::Error::custom("this version cannot read this kind"));
+            }
+        };
+        document.extra_mut().shift_remove(FormatVersion::KEY);
+        Ok(document)
+    }
+
+    pub fn write_file<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.extra().contains_key(FormatVersion::KEY) {
+            return Err(S::Error::custom("the format number is written once"));
+        }
+        match self {
+            Self::Workspace(body) => FileBody::new(body).serialize(serializer),
+            Self::Globals(body) => FileBody::new(body).serialize(serializer),
+            Self::Collection(body) | Self::Folder(body) => {
+                FileBody::new(body).serialize(serializer)
+            }
+            Self::Environment(body) => FileBody::new(body).serialize(serializer),
+        }
+    }
+
+    fn extra(&self) -> &Extra {
+        match self {
+            Self::Workspace(body) => &body.extra,
+            Self::Globals(body) => &body.extra,
+            Self::Collection(body) | Self::Folder(body) => &body.extra,
+            Self::Environment(body) => &body.extra,
+        }
+    }
+
+    fn extra_mut(&mut self) -> &mut Extra {
+        match self {
+            Self::Workspace(body) => &mut body.extra,
+            Self::Globals(body) => &mut body.extra,
+            Self::Collection(body) | Self::Folder(body) => &mut body.extra,
+            Self::Environment(body) => &mut body.extra,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct FileBody<'a, T: Serialize> {
+    pirap: FormatVersion,
+    #[serde(flatten)]
+    body: &'a T,
+}
+
+impl<'a, T: Serialize> FileBody<'a, T> {
+    fn new(body: &'a T) -> Self {
+        Self {
+            pirap: FormatVersion::CURRENT,
+            body,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Workspace {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub header_sets: Vec<HeaderSet>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeaderSet {
+    pub name: String,
+    #[serde(default)]
+    pub headers: Vec<HeaderEntry>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeaderEntry {
+    pub name: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default = "enabled", skip_serializing_if = "Clone::clone")]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Globals {
+    #[serde(default)]
+    pub variables: Vec<Variable>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Group {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<AuthData>,
+    #[serde(default, skip_serializing_if = "Scripts::is_empty")]
+    pub scripts: Scripts,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<Variable>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AuthData(pub Extra);
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Scripts {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub before_request: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub after_response: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Scripts {
+    pub fn is_empty(&self) -> bool {
+        self.before_request.is_empty() && self.after_response.is_empty() && self.extra.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Environment {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default)]
+    pub variables: Vec<Variable>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ImportSource>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImportSource {
+    pub kind: ImportKind,
+    pub path: String,
+    pub hash: ContentHash,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::variable::VariableValue;
+
+    fn reread(kind: DocKind, text: &str) -> String {
+        let document =
+            Document::read_file(kind, &mut serde_json::Deserializer::from_str(text)).unwrap();
+        assert_eq!(document.kind(), kind);
+        written(&document)
+    }
+
+    fn written(document: &Document) -> String {
+        let mut bytes = Vec::new();
+        document
+            .write_file(&mut serde_json::Serializer::new(&mut bytes))
+            .unwrap();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn fields_of_a_newer_app_survive_a_load_and_a_save() {
+        let hash = ContentHash::of(b"x");
+        let source = format!(
+            r#"{{"pirap":1,"name":"dev","variables":[{{"name":"a","value":"1","new":[1,{{"z":1,"a":2}}]}}],"sources":[{{"kind":"dotenv","path":".env","hash":"{hash}","new":true}}],"new":{{"z":1.5,"a":null}}}}"#
+        );
+        for (kind, text) in [
+            (
+                DocKind::Workspace,
+                r#"{"pirap":1,"name":"shop","header_sets":[{"name":"json","headers":[{"name":"Accept","value":"text/html","new":1}],"new":2}],"order":["collections/orders"],"new":3}"#,
+            ),
+            (
+                DocKind::Globals,
+                r#"{"pirap":1,"variables":[{"name":"a","secret":true,"new":1}],"new":2}"#,
+            ),
+            (
+                DocKind::Collection,
+                r#"{"pirap":1,"name":"Orders","auth":{"type":"future","n":{"deep":1}},"scripts":{"before_request":"x","new":1},"variables":[{"name":"a","value":""}],"order":["a.yaml","b"],"new":2}"#,
+            ),
+            (DocKind::Folder, r#"{"pirap":1,"scripts":{"new":1}}"#),
+            (DocKind::Environment, source.as_str()),
+        ] {
+            assert_eq!(reread(kind, text), text);
+        }
+    }
+
+    struct EnvironmentFile(Document);
+
+    impl Serialize for EnvironmentFile {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            self.0.write_file(serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for EnvironmentFile {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            Document::read_file(DocKind::Environment, deserializer).map(Self)
+        }
+    }
+
+    #[test]
+    fn a_value_typed_by_hand_in_yaml_keeps_its_characters() {
+        let text = "pirap: 1\nname: dev\nvariables:\n- name: version\n  value: 1.10\n- name: port\n  value: 3000\n- name: country\n  value: no\n";
+        let file: EnvironmentFile = serde_saphyr::from_str(text).unwrap();
+        let written = serde_saphyr::to_string(&file).unwrap();
+        assert!(written.starts_with("pirap: 1\nname: dev\n"));
+        let again: EnvironmentFile = serde_saphyr::from_str(&written).unwrap();
+        for document in [&file.0, &again.0] {
+            let values: Vec<_> = document.variables().iter().map(|v| &v.value).collect();
+            let expected = ["1.10", "3000", "no"].map(|v| VariableValue::Plain(v.to_owned()));
+            assert_eq!(values, expected.iter().collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn an_empty_file_body_is_a_valid_document() {
+        assert_eq!(
+            reread(DocKind::Environment, "{}"),
+            r#"{"pirap":1,"variables":[]}"#
+        );
+        assert_eq!(reread(DocKind::Collection, "{}"), r#"{"pirap":1}"#);
+    }
+
+    #[test]
+    fn a_kind_of_a_later_phase_is_refused() {
+        for kind in [DocKind::Request, DocKind::Flow, DocKind::Nft] {
+            assert!(!Document::is_supported(kind));
+            let read = Document::read_file(kind, &mut serde_json::Deserializer::from_str("{}"));
+            assert!(read.is_err());
+        }
+    }
+
+    #[test]
+    fn the_format_number_is_never_written_twice() {
+        let globals = Globals {
+            extra: Extra::from([("pirap".to_owned(), 7.into())]),
+            ..Globals::default()
+        };
+        let mut bytes = Vec::new();
+        let write =
+            Document::Globals(globals).write_file(&mut serde_json::Serializer::new(&mut bytes));
+        assert!(write.is_err());
+    }
+
+    #[test]
+    fn a_document_without_a_name_is_called_by_its_file() {
+        let path: DocPath = "environments/dev.yaml".parse().unwrap();
+        let mut environment = Environment::default();
+        assert_eq!(
+            Document::Environment(environment.clone()).title(&path),
+            "dev"
+        );
+        environment.name = "Dev / local".to_owned();
+        assert_eq!(
+            Document::Environment(environment).title(&path),
+            "Dev / local"
+        );
+    }
+}
