@@ -316,6 +316,18 @@ fn a_command_in_the_background_of_an_envrc_ends_there() {
 }
 
 #[test]
+fn a_shift_in_an_envrc_does_not_start_a_here_document() {
+    let file = envrc(
+        "((x = 1 << 4))\nA=1\nfor ((i=1; i<<2; i++)); do B=2; done\nC=3\n((x = (1 << 2) + 1))\nD=4\n\
+         (cat <<X\nE=5\nX\n)\nF=6\n",
+    );
+    assert_eq!(
+        values(&file),
+        [("A", "1", 2), ("C", "3", 4), ("D", "4", 6), ("F", "6", 11)]
+    );
+}
+
+#[test]
 fn a_command_in_an_envrc_never_runs() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("envrc_never_runs");
     let _ = std::fs::remove_dir_all(&folder);

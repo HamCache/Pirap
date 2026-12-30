@@ -33,6 +33,7 @@ pub(super) struct Tokens<'a> {
     lines: &'a Lines<'a>,
     at: usize,
     here_documents: Vec<HereDocument>,
+    open_in_arithmetic: usize,
 }
 
 struct HereDocument {
@@ -68,6 +69,7 @@ impl<'a> Tokens<'a> {
             lines,
             at: 0,
             here_documents: Vec::new(),
+            open_in_arithmetic: 0,
         }
     }
 
@@ -102,10 +104,14 @@ impl<'a> Tokens<'a> {
                 Ok(Token::Operator)
             }
             '(' => {
+                if self.open_in_arithmetic > 0 || self.rest().starts_with("((") {
+                    self.open_in_arithmetic += 1;
+                }
                 self.at += 1;
                 Ok(Token::OpenParenthesis)
             }
             ')' => {
+                self.open_in_arithmetic = self.open_in_arithmetic.saturating_sub(1);
                 self.at += 1;
                 Ok(Token::CloseParenthesis)
             }
@@ -144,7 +150,9 @@ impl<'a> Tokens<'a> {
     }
 
     fn redirect(&mut self) -> Result<Token<'a>, ImportError> {
-        let is_here_document = self.rest().starts_with("<<") && !self.rest().starts_with("<<<");
+        let is_here_document = self.open_in_arithmetic == 0
+            && self.rest().starts_with("<<")
+            && !self.rest().starts_with("<<<");
         if !is_here_document {
             self.at += self
                 .rest()
