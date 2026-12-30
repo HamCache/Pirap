@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -48,8 +49,8 @@ impl fmt::Debug for RawText {
 
 #[derive(Clone, Default)]
 pub struct Redactor {
-    written_forms: Needles,
     secrets: Needles,
+    secrets_to_find_encoded: Needles,
 }
 
 impl fmt::Debug for Redactor {
@@ -59,32 +60,43 @@ impl fmt::Debug for Redactor {
 }
 
 impl Redactor {
-    const SHORTEST_FOUND_IN_BASE64: usize = 2;
+    const SHORTEST_FOUND_ENCODED: usize = 2;
 
     pub fn new<'a>(secrets: impl IntoIterator<Item = &'a SecretValue>) -> Self {
         let secrets: BTreeSet<&str> = secrets
             .into_iter()
             .map(SecretValue::expose)
+            .flat_map(|secret| std::iter::once(secret).chain(lines_that_are_secret_alone(secret)))
             .filter(|secret| !secret.is_empty())
             .collect();
-        let written_forms = secrets
-            .iter()
-            .flat_map(|secret| written_forms(secret))
-            .collect::<BTreeSet<_>>();
-        Self {
-            written_forms: written_forms.into_iter().map(String::into_bytes).collect(),
-            secrets: secrets
-                .into_iter()
-                .filter(|secret| secret.len() >= Self::SHORTEST_FOUND_IN_BASE64)
+        let needles = |shortest: usize| {
+            secrets
+                .iter()
+                .filter(|secret| secret.len() >= shortest)
                 .map(|secret| secret.as_bytes().to_vec())
-                .collect(),
+                .collect()
+        };
+        Self {
+            secrets: needles(1),
+            secrets_to_find_encoded: needles(Self::SHORTEST_FOUND_ENCODED),
         }
     }
 
     pub fn redact(&self, text: &str) -> RedactedText {
+        self.redact_with(text, [])
+    }
+
+    pub fn redact_with(
+        &self,
+        text: &str,
+        other_parts: impl IntoIterator<Item = Range<usize>>,
+    ) -> RedactedText {
         let mut redacted = String::with_capacity(text.len());
         let mut done = 0;
-        let mut spans = self.secret_spans(text).into_iter().peekable();
+        let mut spans = self.secret_spans(text);
+        spans.extend(other_parts.into_iter().map(|part| (part.start, part.end)));
+        spans.sort_unstable();
+        let mut spans = spans.into_iter().peekable();
         while let Some((start, mut end)) = spans.next() {
             while let Some((_, next_end)) = spans.next_if(|(next_start, _)| *next_start <= end) {
                 end = end.max(next_end);
@@ -106,11 +118,173 @@ impl Redactor {
     }
 
     fn secret_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut spans = self.written_forms.spans_in(text.as_bytes());
-        spans.extend(base64_spans(text.as_bytes(), &self.secrets));
-        spans.sort_unstable();
+        if self.secrets.count == 0 {
+            return Vec::new();
+        }
+        let mut spans = self.spans_in(text.as_bytes());
+        for once in Reading::every_way(text.as_bytes(), None) {
+            spans.extend(once.in_the_source(self.spans_in(&once.bytes)));
+            for twice in Reading::every_way(&once.bytes, Some(&once)) {
+                spans.extend(twice.in_the_source(self.spans_in(&twice.bytes)));
+            }
+        }
         spans
     }
+
+    fn spans_in(&self, bytes: &[u8]) -> Vec<(usize, usize)> {
+        let mut spans = self.secrets.spans_in(bytes);
+        spans.extend(base64_spans(bytes, &self.secrets_to_find_encoded));
+        spans.extend(hex_spans(bytes, &self.secrets_to_find_encoded));
+        spans
+    }
+}
+
+fn lines_that_are_secret_alone(secret: &str) -> impl Iterator<Item = &str> {
+    const SHORTEST_LINE: usize = 8;
+
+    let is_long = secret.contains('\n');
+    secret
+        .lines()
+        .map(str::trim)
+        .filter(move |line| is_long && line.len() >= SHORTEST_LINE && !line.starts_with("-----"))
+}
+
+struct Unit {
+    bytes: Vec<u8>,
+    length: usize,
+}
+
+impl Unit {
+    fn one(byte: u8, length: usize) -> Self {
+        Self {
+            bytes: vec![byte],
+            length,
+        }
+    }
+}
+
+struct Reading {
+    bytes: Vec<u8>,
+    places: Vec<(usize, usize)>,
+}
+
+impl Reading {
+    fn every_way(source: &[u8], before: Option<&Self>) -> Vec<Self> {
+        let is_a_form = source.contains(&b'+');
+        [
+            Self::of(source, before, percent_unit),
+            is_a_form
+                .then(|| Self::of(source, before, form_unit))
+                .flatten(),
+            Self::of(source, before, json_unit),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    fn of(
+        source: &[u8],
+        before: Option<&Self>,
+        unit: impl Fn(&[u8]) -> Option<Unit>,
+    ) -> Option<Self> {
+        let is_encoded = |byte: &u8| matches!(byte, b'%' | b'+' | b'\\');
+        let first = source
+            .iter()
+            .enumerate()
+            .filter(|(_, byte)| is_encoded(byte))
+            .find(|(at, _)| unit(&source[*at..]).is_some())?
+            .0;
+        let place = |start: usize, end: usize| match before {
+            Some(before) => (before.places[start].0, before.places[end - 1].1),
+            None => (start, end),
+        };
+        let mut reading = Self {
+            bytes: source[..first].to_vec(),
+            places: (0..first).map(|at| place(at, at + 1)).collect(),
+        };
+        let mut at = first;
+        while at < source.len() {
+            let decoded = is_encoded(&source[at])
+                .then(|| unit(&source[at..]))
+                .flatten()
+                .unwrap_or_else(|| Unit::one(source[at], 1));
+            let end = at + decoded.length;
+            for byte in decoded.bytes {
+                reading.bytes.push(byte);
+                reading.places.push(place(at, end));
+            }
+            at = end;
+        }
+        Some(reading)
+    }
+
+    fn in_the_source(&self, spans: Vec<(usize, usize)>) -> impl Iterator<Item = (usize, usize)> {
+        spans
+            .into_iter()
+            .map(|(start, end)| (self.places[start].0, self.places[end - 1].1))
+    }
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    char::from(byte)
+        .to_digit(16)
+        .and_then(|digit| u8::try_from(digit).ok())
+}
+
+fn percent_unit(text: &[u8]) -> Option<Unit> {
+    match text {
+        [b'%', high, low, ..] => Some(Unit::one(hex_digit(*high)? << 4 | hex_digit(*low)?, 3)),
+        _ => None,
+    }
+}
+
+fn form_unit(text: &[u8]) -> Option<Unit> {
+    match text {
+        [b'+', ..] => Some(Unit::one(b' ', 1)),
+        _ => percent_unit(text),
+    }
+}
+
+fn json_unit(text: &[u8]) -> Option<Unit> {
+    let [b'\\', escaped, ..] = text else {
+        return None;
+    };
+    let byte = match escaped {
+        b'"' | b'\\' | b'/' => *escaped,
+        b'b' => 0x08,
+        b'f' => 0x0c,
+        b'n' => b'\n',
+        b'r' => b'\r',
+        b't' => b'\t',
+        b'u' => return json_character(text),
+        _ => return None,
+    };
+    Some(Unit::one(byte, 2))
+}
+
+fn json_character(text: &[u8]) -> Option<Unit> {
+    let first = json_code(text)?;
+    let second = text.get(6..).and_then(json_code);
+    let (character, length) = match (char::from_u32(first), second) {
+        (Some(character), _) => (character, 6),
+        (None, Some(second)) => {
+            let pair = [u16::try_from(first).ok()?, u16::try_from(second).ok()?];
+            (char::decode_utf16(pair).next()?.ok()?, 12)
+        }
+        (None, None) => return None,
+    };
+    Some(Unit {
+        bytes: character.to_string().into_bytes(),
+        length,
+    })
+}
+
+fn json_code(text: &[u8]) -> Option<u32> {
+    let digits = text.strip_prefix(b"\\u")?.get(..4)?;
+    digits.iter().try_fold(0, |code, digit| {
+        Some(code << 4 | u32::from(hex_digit(*digit)?))
+    })
 }
 
 #[derive(Clone, Default)]
@@ -161,21 +335,25 @@ impl Needles {
     }
 }
 
-fn written_forms(secret: &str) -> Vec<String> {
-    let percent_uppercase = percent_encoded(secret, true);
-    let percent_lowercase = percent_encoded(secret, false);
-    let hex: String = secret.bytes().map(|byte| format!("{byte:02x}")).collect();
-    let json = serde_json::Value::from(secret).to_string();
-    vec![
-        secret.to_owned(),
-        percent_uppercase.replace("%20", "+"),
-        percent_lowercase.replace("%20", "+"),
-        percent_uppercase,
-        percent_lowercase,
-        hex.to_uppercase(),
-        hex,
-        json[1..json.len() - 1].to_owned(),
-    ]
+fn hex_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut from = 0;
+    while from < text.len() {
+        let digits: Vec<u8> = text[from..].iter().map_while(|b| hex_digit(*b)).collect();
+        for offset in 0..digits.len().min(2) {
+            let decoded: Vec<u8> = digits[offset..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[high, low]| high << 4 | low)
+                .collect();
+            let first = from + offset;
+            let found = secrets.spans_in(&decoded).into_iter();
+            spans.extend(found.map(|(start, end)| (first + start * 2, first + end * 2)));
+        }
+        from += digits.len() + 1;
+    }
+    spans
 }
 
 fn base64_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
@@ -224,19 +402,6 @@ fn decode_base64(digits: &[u8]) -> Vec<u8> {
         decoded.extend_from_slice(&bits.to_be_bytes()[1..=whole_bytes]);
     }
     decoded
-}
-
-fn percent_encoded(text: &str, uppercase: bool) -> String {
-    text.bytes().fold(String::new(), |mut encoded, byte| {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else if uppercase {
-            encoded.push_str(&format!("%{byte:02X}"));
-        } else {
-            encoded.push_str(&format!("%{byte:02x}"));
-        }
-        encoded
-    })
 }
 
 #[cfg(test)]
@@ -311,6 +476,69 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_is_hidden_however_a_url_or_a_form_encodes_it() {
+        let secret = "p@s!'(*) +/é%z";
+        for text in [
+            "p@s!'(*) +/é%z",
+            "p%40s!'(*)%20%2B%2F%C3%A9%25z",
+            "p%40s%21%27%28*%29+%2B%2F%C3%A9%25z",
+            "p%40s%21%27%28%2a%29%20%2b%2f%c3%a9%25z",
+            "p%40s%21%27%28%2A%29%20%2b%2F%C3%a9%25z",
+            "%70@s!'(*)%20+/%C3%A9%25z",
+            "p%2540s!'(*)%2520%252B%252F%25C3%25A9%2525z",
+        ] {
+            let hidden = redact(&[secret], &format!("ก?a={text}&b=1"));
+            assert_eq!(hidden, "ก?a=***&b=1", "{text}");
+        }
+        assert_eq!(redact(&["a+b c"], "x=a+b%20c"), "x=***");
+        assert_eq!(redact(&["100%"], "100% 100%25 100%2"), "*** *** ***2");
+    }
+
+    #[test]
+    fn a_secret_is_hidden_however_json_or_hex_writes_it() {
+        let secret = "a/\"\u{e9}\u{1f600}b";
+        for text in [
+            r#"a/\"éb"#.replace('é', "é\u{1f600}"),
+            r#"a\/\u0022\u00E9\ud83d\uDE00b"#.to_owned(),
+            r#"\u0061/\\\"é"#.replace('é', "é\u{1f600}b"),
+            "612f22C3a9F09F988062".to_owned(),
+        ] {
+            assert_eq!(redact(&[secret], &format!("[{text}]")), "[***]", "{text}");
+        }
+        assert_eq!(
+            redact(&["hunter2"], r"\ud83d hunter2 \u12"),
+            r"\ud83d *** \u12"
+        );
+        assert_eq!(redact(&["hunter2"], "q=aHVudGVyMg%3D%3D&b"), "q=***&b");
+        assert_eq!(redact(&["hunter2"], "f68756e74657232f"), "f***f");
+    }
+
+    #[test]
+    fn one_line_of_a_long_secret_is_hidden_too() {
+        let secret =
+            "-----BEGIN KEY-----\nabcdefgh1234\r\n  ijklmnop5678\nshort\n-----END KEY-----";
+        assert_eq!(
+            redact(&[secret], "at ijklmnop5678: abcdefgh1234 short"),
+            "at ***: *** short"
+        );
+        assert_eq!(
+            redact(&[secret], &secret.replace("\r\n", "\n")),
+            "-----BEGIN KEY-----\n***\n  ***\nshort\n-----END KEY-----"
+        );
+        assert_eq!(redact(&[secret], secret), "***");
+    }
+
+    #[test]
+    fn a_part_and_a_secret_that_overlap_are_hidden_as_one() {
+        let secret = SecretValue::new("abcdef");
+        let redactor = Redactor::new([&secret]);
+        let redact = |part| redactor.redact_with("x abcdef y", [part]).to_string();
+        assert_eq!(redact(0..4), "*** y");
+        assert_eq!(redact(6..10), "x ***");
+        assert_eq!(redact(0..1), "*** *** y");
+    }
+
+    #[test]
     fn a_long_text_with_many_secrets_is_read_once() {
         let secrets: Vec<String> = (0..200).map(|n| format!("secret-number-{n:04}")).collect();
         let borrowed: Vec<&str> = secrets.iter().map(String::as_str).collect();
@@ -318,6 +546,36 @@ mod tests {
         let hidden = redact(&borrowed, &text);
         assert!(hidden.ends_with("ipsum ***"));
         assert_eq!(hidden.len(), 12_003);
+    }
+
+    #[test]
+    fn four_times_the_text_takes_about_four_times_as_long() {
+        use std::time::{Duration, Instant};
+
+        const SHORT: usize = 50_000;
+        const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
+
+        let secret = SecretValue::new("hunter2 %41\\n");
+        let redactor = Redactor::new([&secret]);
+        for piece in [
+            "a", "%41", "%2541", "+", "\\", "\\\\", "\\n", "\\u0041", "%", "=", "4a", "hunter2 ",
+            "h", "%25", "+%41\\n", "\\u",
+        ] {
+            let quickest = |length: usize| {
+                let text = piece.repeat(length / piece.len());
+                let time = |_| {
+                    let started = Instant::now();
+                    let _ = redactor.redact(&text);
+                    started.elapsed()
+                };
+                (0..3).map(time).min().unwrap()
+            };
+            let long = quickest(4 * SHORT);
+            assert!(
+                long < TOO_QUICK_TO_COMPARE || long < 8 * quickest(SHORT),
+                "{piece}"
+            );
+        }
     }
 
     #[test]
