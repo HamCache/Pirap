@@ -1,0 +1,442 @@
+mod line;
+mod prune;
+mod segment;
+
+use std::cmp::Reverse;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, VecDeque};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use pirap_application::ports::{
+    Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
+    PruneReport, StoreError, TextSearch,
+};
+use pirap_domain::{
+    EventStamp, HistoryEntry, HistoryFilter, HistoryLimits, HistoryMenu, StoredEntry, Timestamp,
+};
+
+use crate::disk::{history_error, if_present, is_full};
+use crate::folder::{HISTORY, LockName, WorkspaceFolder};
+use segment::{
+    Origins, Row, RowFilter, Segment, SegmentNumber, day_of, index_line, length_of, numbers_in,
+    read_row,
+};
+
+#[derive(Debug)]
+pub struct FileHistory {
+    folder: WorkspaceFolder,
+    segment_bytes: u64,
+    inner: Mutex<Inner>,
+}
+
+#[derive(Debug, Default)]
+struct Inner {
+    segments: Vec<Segment>,
+    origins: Origins,
+    waiting: VecDeque<WaitingLine>,
+}
+
+#[derive(Debug)]
+struct WaitingLine {
+    stamp: EventStamp,
+    menu: HistoryMenu,
+    text: String,
+}
+
+impl WaitingLine {
+    fn of(entry: HistoryEntry, path: &Path) -> Result<Self, HistoryError> {
+        let text =
+            line::line_of(&entry).map_err(|_| history_error(path, ErrorKind::InvalidData))?;
+        Ok(Self {
+            menu: entry.event.menu(),
+            stamp: entry.stamp,
+            text,
+        })
+    }
+
+    fn length(&self) -> u64 {
+        length_of(self.text.as_bytes())
+    }
+}
+
+fn from_store(error: StoreError) -> HistoryError {
+    match error {
+        StoreError::Permission(path) | StoreError::Symlink(path) => HistoryError::Permission(path),
+        StoreError::NotFound(path) => history_error(&path, ErrorKind::NotFound),
+        StoreError::Io { path, kind } => history_error(&path, kind),
+        StoreError::DiskFull => history_error(Path::new(HISTORY), ErrorKind::StorageFull),
+        StoreError::Conflict { .. }
+        | StoreError::NewerFormat { .. }
+        | StoreError::Parse { .. }
+        | StoreError::UnsupportedKind(_) => {
+            history_error(Path::new(HISTORY), ErrorKind::InvalidData)
+        }
+    }
+}
+
+trait InHistory<T> {
+    fn within(self, folder: &Path) -> Result<T, HistoryError>;
+}
+
+impl<T> InHistory<T> for io::Result<T> {
+    fn within(self, folder: &Path) -> Result<T, HistoryError> {
+        self.map_err(|error| history_error(folder, error.kind()))
+    }
+}
+
+impl FileHistory {
+    pub(crate) const SEGMENT_BYTES: u64 = 4_000_000;
+
+    pub(crate) fn new(folder: WorkspaceFolder, segment_bytes: u64) -> Self {
+        Self {
+            folder,
+            segment_bytes,
+            inner: Mutex::default(),
+        }
+    }
+
+    fn inner(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn directory(&self) -> Result<PathBuf, HistoryError> {
+        self.folder.locate(HISTORY).map_err(from_store)
+    }
+
+    fn read<T>(
+        &self,
+        reading: impl Fn(&mut Inner, &Path) -> io::Result<T>,
+    ) -> Result<T, HistoryError> {
+        let mut inner = self.inner();
+        let directory = self.directory()?;
+        let _unchanged_while_read = self
+            .folder
+            .lock_to_read(LockName::History)
+            .map_err(from_store)?;
+        inner.refresh(&directory).within(&directory)?;
+        match reading(&mut inner, &directory) {
+            Err(error) if error.kind() == ErrorKind::InvalidData => inner
+                .rebuild(&directory)
+                .and_then(|()| reading(&mut inner, &directory)),
+            read => read,
+        }
+        .within(&directory)
+    }
+
+    fn flush(&self, inner: &mut Inner) -> Result<Appended, HistoryError> {
+        if !inner.waiting.is_empty() {
+            match self.write_all_waiting(inner) {
+                Ok(()) => {}
+                Err(HistoryError::Io { kind, .. }) if is_full(kind) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(inner
+            .waiting
+            .front()
+            .map_or(Appended::Written, |first| Appended::WaitingForSpace {
+                entries: inner.waiting.len(),
+                since: first.stamp.at,
+            }))
+    }
+
+    fn write_all_waiting(&self, inner: &mut Inner) -> Result<(), HistoryError> {
+        let _alone = self.folder.lock(LockName::History).map_err(from_store)?;
+        let directory = self.folder.private_directory(HISTORY).map_err(from_store)?;
+        inner
+            .refresh(&directory)
+            .and_then(|()| self.write_lines(inner, &directory))
+            .within(&directory)
+    }
+
+    fn write_lines(&self, inner: &mut Inner, directory: &Path) -> io::Result<()> {
+        while let Some(line) = inner.waiting.pop_front() {
+            if let Err(error) = self.write_line(inner, directory, &line) {
+                inner.waiting.push_front(line);
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    fn write_line(
+        &self,
+        inner: &mut Inner,
+        directory: &Path,
+        line: &WaitingLine,
+    ) -> io::Result<()> {
+        inner.repair_torn_end(directory)?;
+        let number = inner.segment_for(line, self.segment_bytes);
+        let path = number.data_file(directory);
+        let mut data = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(&path)?;
+        let before = data.metadata()?.len();
+        if let Err(error) = self
+            .folder
+            .disk()
+            .write_all(&mut data, line.text.as_bytes())
+        {
+            data.set_len(before)?;
+            return Err(error);
+        }
+        let Inner {
+            segments, origins, ..
+        } = inner;
+        if segments.last().map(|segment| segment.number) != Some(number) {
+            segments.extend(Segment::load(directory, number, origins)?);
+            return self.write_whole_index(inner, directory, number);
+        }
+        let Some(active) = segments.last_mut() else {
+            return Ok(());
+        };
+        let is_index_complete = active.is_index_complete(directory)?;
+        active.push(&line.stamp, line.menu, line.length(), origins)?;
+        if !is_index_complete {
+            return self.write_whole_index(inner, directory, number);
+        }
+        if let Some(row) = active.rows.last() {
+            let text = index_line(row, origins)?;
+            let _ = self.append_to_index(&number.index_file(directory), text.as_bytes());
+        }
+        Ok(())
+    }
+
+    fn append_to_index(&self, path: &Path, text: &[u8]) -> io::Result<()> {
+        let mut index = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(path)?;
+        self.folder.disk().write_all(&mut index, text)
+    }
+
+    fn write_whole_index(
+        &self,
+        inner: &Inner,
+        directory: &Path,
+        number: SegmentNumber,
+    ) -> io::Result<()> {
+        if let Some(segment) = inner.segments.iter().find(|s| s.number == number) {
+            let path = number.index_file(directory);
+            let text = segment.index_text(&inner.origins)?;
+            if_present(fs::remove_file(&path))?;
+            let _ = self.append_to_index(&path, text.as_bytes());
+        }
+        Ok(())
+    }
+
+    fn page(
+        &self,
+        query: &HistoryQuery,
+        is_wanted: impl Fn(&StoredEntry) -> bool,
+    ) -> Result<HistoryPage, HistoryError> {
+        self.read(|inner, directory| {
+            let filter = inner.origins.matching(&query.filter);
+            let mut rows = inner.rows_of(&filter, |row| {
+                row.menu == query.menu
+                    && query
+                        .older_than
+                        .is_none_or(|older_than| row.cursor < older_than)
+            });
+            rows.sort_unstable_by_key(|(_, row)| Reverse(row.cursor));
+            let mut data = OpenData::new(directory);
+            let mut newest_first: Vec<StoredEntry> = Vec::new();
+            for (number, row) in rows {
+                let entry = data.entry(number, &row)?;
+                if !is_wanted(&entry) {
+                    continue;
+                }
+                if newest_first.len() == query.limit.get() {
+                    return Ok(HistoryPage {
+                        next: newest_first.last().map(|last| cursor_of(&last.stamp)),
+                        newest_first,
+                    });
+                }
+                newest_first.push(entry);
+            }
+            Ok(HistoryPage {
+                newest_first,
+                next: None,
+            })
+        })
+    }
+}
+
+fn cursor_of(stamp: &EventStamp) -> HistoryCursor {
+    HistoryCursor {
+        at: stamp.at,
+        id: stamp.id,
+    }
+}
+
+struct OpenData<'a> {
+    directory: &'a Path,
+    files: HashMap<SegmentNumber, File>,
+}
+
+impl<'a> OpenData<'a> {
+    fn new(directory: &'a Path) -> Self {
+        Self {
+            directory,
+            files: HashMap::new(),
+        }
+    }
+
+    fn entry(&mut self, number: SegmentNumber, row: &Row) -> io::Result<StoredEntry> {
+        let file = match self.files.entry(number) {
+            Entry::Occupied(open) => open.into_mut(),
+            Entry::Vacant(free) => free.insert(File::open(number.data_file(self.directory))?),
+        };
+        read_row(file, row)?.ok_or(ErrorKind::InvalidData.into())
+    }
+}
+
+impl Inner {
+    fn refresh(&mut self, directory: &Path) -> io::Result<()> {
+        let mut before: HashMap<_, _> = std::mem::take(&mut self.segments)
+            .into_iter()
+            .map(|segment| (segment.number, segment))
+            .collect();
+        for number in numbers_in(directory)? {
+            let known = match before.remove(&number) {
+                Some(segment) if segment.is_current(directory)? => Some(segment),
+                Some(mut segment) => segment
+                    .catch_up(directory, &mut self.origins)?
+                    .then_some(segment),
+                None => None,
+            };
+            let segment = match known {
+                Some(segment) => Some(segment),
+                None => Segment::load(directory, number, &mut self.origins)?,
+            };
+            self.segments.extend(segment);
+        }
+        Ok(())
+    }
+
+    fn rebuild(&mut self, directory: &Path) -> io::Result<()> {
+        for segment in self.segments.drain(..) {
+            if_present(fs::remove_file(segment.number.index_file(directory)))?;
+        }
+        self.refresh(directory)
+    }
+
+    fn rows_of(
+        &self,
+        filter: &RowFilter,
+        is_wanted: impl Fn(&Row) -> bool,
+    ) -> Vec<(SegmentNumber, Row)> {
+        self.segments
+            .iter()
+            .flat_map(|segment| segment.rows.iter().map(|row| (segment.number, *row)))
+            .filter(|(_, row)| filter.matches(row) && is_wanted(row))
+            .collect()
+    }
+
+    fn segment_for(&self, line: &WaitingLine, segment_bytes: u64) -> SegmentNumber {
+        let last = self.segments.last();
+        let day = day_of(line.stamp.at);
+        match last {
+            Some(active)
+                if active.covered + line.length() <= segment_bytes
+                    && active.rows.first().is_none_or(|row| row.day() == day) =>
+            {
+                active.number
+            }
+            Some(_) | None => SegmentNumber::after(last.map(|segment| segment.number)),
+        }
+    }
+
+    fn repair_torn_end(&mut self, directory: &Path) -> io::Result<()> {
+        match self.segments.last_mut() {
+            Some(active) if active.has_unread_end() => {
+                active.repair_torn_end(directory, &mut self.origins)
+            }
+            Some(_) | None => Ok(()),
+        }
+    }
+}
+
+impl HistoryStore for FileHistory {
+    fn append(&self, entry: HistoryEntry) -> Result<Appended, HistoryError> {
+        let line = WaitingLine::of(entry, &self.directory()?)?;
+        let mut inner = self.inner();
+        inner.waiting.push_back(line);
+        let appended = self.flush(&mut inner);
+        if appended.is_err() {
+            inner.waiting.pop_back();
+        }
+        appended
+    }
+
+    fn write_waiting(&self) -> Result<Appended, HistoryError> {
+        self.flush(&mut self.inner())
+    }
+
+    fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, HistoryError> {
+        self.page(query, |_| true)
+    }
+
+    fn counts(&self, filter: &HistoryFilter) -> Result<MenuCounts, HistoryError> {
+        self.read(|inner, _| {
+            let mut counts = MenuCounts::default();
+            for (_, row) in inner.rows_of(&inner.origins.matching(filter), |_| true) {
+                counts.add_one(row.menu);
+            }
+            Ok(counts)
+        })
+    }
+
+    fn search(
+        &self,
+        query: &HistoryQuery,
+        search: &TextSearch,
+    ) -> Result<HistoryPage, HistoryError> {
+        self.page(query, |entry| search.matches(entry))
+    }
+
+    fn search_counts(
+        &self,
+        filter: &HistoryFilter,
+        search: &TextSearch,
+    ) -> Result<MenuCounts, HistoryError> {
+        self.read(|inner, directory| {
+            let mut counts = MenuCounts::default();
+            let mut data = OpenData::new(directory);
+            for (number, row) in inner.rows_of(&inner.origins.matching(filter), |_| true) {
+                if search.matches(&data.entry(number, &row)?) {
+                    counts.add_one(row.menu);
+                }
+            }
+            Ok(counts)
+        })
+    }
+
+    fn size_in_bytes(&self) -> Result<u64, HistoryError> {
+        let directory = self.directory()?;
+        prune::size_of(&directory).within(&directory)
+    }
+
+    fn preview_prune(
+        &self,
+        limits: HistoryLimits,
+        now: Timestamp,
+    ) -> Result<PruneReport, HistoryError> {
+        self.read(|inner, _| Ok(prune::Plan::new(inner, limits, now)?.report()))
+    }
+
+    fn prune(
+        &self,
+        limits: HistoryLimits,
+        record_as: EventStamp,
+    ) -> Result<PruneReport, HistoryError> {
+        self.prune_now(limits, record_as)
+    }
+}

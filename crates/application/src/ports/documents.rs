@@ -23,6 +23,8 @@ pub enum StoreError {
     UnsupportedKind(DocKind),
     #[error("{0} does not exist")]
     NotFound(PathBuf),
+    #[error("{0} is a symbolic link, and a workspace is used only through real files")]
+    Symlink(PathBuf),
     #[error("no permission for {0}")]
     Permission(PathBuf),
     #[error("the disk is full")]

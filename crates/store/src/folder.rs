@@ -1,0 +1,197 @@
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use pirap_application::ports::StoreError;
+use pirap_domain::WorkspaceRoot;
+
+use crate::disk::{At, Disk, if_present};
+use crate::ignore_rules::{self, RepositoryRules};
+use crate::lock::FileLock;
+use crate::replace::{
+    Readers, Replacer, create_private_directory, remove_empty_directories, remove_if_present,
+};
+use crate::watch::OwnWrites;
+
+pub(crate) const PIRAP: &str = "pirap";
+pub(crate) const HISTORY: &str = "history";
+pub(crate) const DRAFTS: &str = "drafts";
+pub(crate) const STATE: &str = ".state";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LockName {
+    Documents,
+    History,
+}
+
+impl LockName {
+    fn file(self) -> &'static str {
+        match self {
+            Self::Documents => "documents.lock",
+            Self::History => "history.lock",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct WorkspaceFolder {
+    root: PathBuf,
+    disk: Arc<dyn Disk>,
+    replacer: Replacer,
+    own_writes: Arc<OwnWrites>,
+}
+
+impl fmt::Debug for WorkspaceFolder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("WorkspaceFolder").field(&self.root).finish()
+    }
+}
+
+impl WorkspaceFolder {
+    pub(crate) fn at(
+        root: &WorkspaceRoot,
+        disk: Arc<dyn Disk>,
+        own_writes: Arc<OwnWrites>,
+    ) -> Result<Self, StoreError> {
+        let given = root.as_path();
+        let root = fs::canonicalize(given).at(given)?;
+        if !root.is_dir() {
+            return Err(StoreError::NotFound(given.to_owned()));
+        }
+        let temporary = root.join(PIRAP).join(STATE).join("tmp");
+        Ok(Self {
+            replacer: Replacer::new(disk.clone(), temporary),
+            root,
+            disk,
+            own_writes,
+        })
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn disk(&self) -> &dyn Disk {
+        &*self.disk
+    }
+
+    pub(crate) fn locate(&self, relative: &str) -> Result<PathBuf, StoreError> {
+        let mut path = self.root.join(PIRAP);
+        refuse_link(&path)?;
+        for part in relative.split('/').filter(|part| !part.is_empty()) {
+            path.push(part);
+            refuse_link(&path)?;
+        }
+        Ok(path)
+    }
+
+    pub(crate) fn protect(&self) -> Result<(), StoreError> {
+        if !self.root.is_dir() {
+            return Err(StoreError::NotFound(self.root.clone()));
+        }
+        let pirap = self.locate("")?;
+        fs::create_dir_all(&pirap).at(&pirap)?;
+        let inner = self.locate(ignore_rules::FILE)?;
+        ignore_rules::protect_folder(self.disk(), &inner).at(&inner)
+    }
+
+    pub(crate) fn protect_repository(&self) -> Result<(), StoreError> {
+        RepositoryRules::for_workspace(&self.root).map_or(Ok(()), |rules| {
+            rules.write_missing(self.disk()).at(&rules.file)
+        })
+    }
+
+    pub(crate) fn private_directory(&self, name: &str) -> Result<PathBuf, StoreError> {
+        self.protect()?;
+        let path = self.locate(name)?;
+        create_private_directory(&path).at(&path)?;
+        Ok(path)
+    }
+
+    pub(crate) fn lock(&self, name: LockName) -> Result<FileLock, StoreError> {
+        let path = self.private_directory(STATE)?.join(name.file());
+        refuse_link(&path)?;
+        FileLock::exclusive(&path).at(&path)
+    }
+
+    pub(crate) fn lock_to_read(&self, name: LockName) -> Result<Option<FileLock>, StoreError> {
+        let path = self.locate(STATE)?.join(name.file());
+        refuse_link(&path)?;
+        match FileLock::shared(&path) {
+            Ok(lock) => Ok(Some(lock)),
+            Err(error) if error.kind() == ErrorKind::TimedOut => Err(error).at(&path),
+            Err(_) => Ok(None),
+        }
+    }
+
+    pub(crate) fn read(&self, relative: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let path = self.locate(relative)?;
+        if_present(fs::read(&path)).at(&path)
+    }
+
+    pub(crate) fn read_private(&self, relative: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let path = self.locate(relative)?;
+        let Some(mut file) = if_present(File::open(&path)).at(&path)? else {
+            return Ok(None);
+        };
+        let mode = file.metadata().at(&path)?.permissions().mode();
+        if mode & 0o077 != 0 {
+            let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+        }
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).at(&path)?;
+        Ok(Some(bytes))
+    }
+
+    pub(crate) fn replace(
+        &self,
+        relative: &str,
+        bytes: &[u8],
+        readers: Readers,
+    ) -> Result<(), StoreError> {
+        self.private_directory(STATE)?;
+        self.locate(&format!("{STATE}/tmp"))?;
+        if relative.starts_with(&format!("{DRAFTS}/")) {
+            self.private_directory(DRAFTS)?;
+        }
+        let target = self.locate(relative)?;
+        if let Some(folder) = target.parent() {
+            fs::create_dir_all(folder).at(folder)?;
+        }
+        self.own_writes.record(relative, Some(bytes), || {
+            self.replacer.replace(&target, bytes, readers).at(&target)
+        })
+    }
+
+    pub(crate) fn remove(&self, relative: &str) -> Result<(), StoreError> {
+        let path = self.locate(relative)?;
+        self.own_writes
+            .record(relative, None, || remove_if_present(&path).at(&path))
+    }
+
+    pub(crate) fn remove_empty_directories(
+        &self,
+        around: &str,
+        up_to: &str,
+    ) -> Result<(), StoreError> {
+        let up_to = self.locate(up_to)?;
+        self.locate(around)?.parent().map_or(Ok(()), |folder| {
+            remove_empty_directories(folder, &up_to).at(folder)
+        })
+    }
+
+    pub(crate) fn remove_leftovers(&self) -> Result<(), StoreError> {
+        let state = self.locate(&format!("{STATE}/tmp"))?;
+        self.replacer.remove_leftovers().at(&state)
+    }
+}
+
+fn refuse_link(path: &Path) -> Result<(), StoreError> {
+    match if_present(fs::symlink_metadata(path)).at(path)? {
+        Some(metadata) if metadata.is_symlink() => Err(StoreError::Symlink(path.to_owned())),
+        Some(_) | None => Ok(()),
+    }
+}

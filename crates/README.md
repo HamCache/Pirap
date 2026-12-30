@@ -38,8 +38,23 @@
 - `append` answers `WaitingForSpace` when the disk is full and keeps the entry. `write_waiting` tries again.
 - `prune` writes its own `HistoryPruned` entry with the stamp it is given. Keep lines it cannot read as they are.
 - Dropping the `WatchHandle` stops the watch.
+- `commits(0, n)` takes a new picture of the repository. Later pages continue that picture, so start again from 0 after `RefsChanged`.
+- `settings_problem` says that `load_settings` gave defaults because the file cannot be read. Prune no history while it answers `Some`.
+- `preview_prune` answers what `prune` would remove. `search` looks only at text the `Redactor` leaves visible.
+- `StoredEntry::cut_from` is the size in bytes before an entry over 1 MB was cut.
 
 Tests use the fakes: `pirap-application = { workspace = true, features = ["testing"] }`.
+
+## Files in `store`
+
+`FolderWorkspaces` opens a workspace and wires the parts below. `AppFolder` holds the settings.
+
+- Every write or delete of a `.yaml`, `.secret` or `.local` file goes through `WorkspaceFolder::replace` or `remove`. They call `OwnWrites::record` with the `Arc<OwnWrites>` that the `WorkspaceWatcher` has, so Pirap's own saves are not reported as outside changes.
+- `RepositoryReader::new` gets the exact lines that `RepositoryRules` appends to the repository's `.gitignore`.
+- `WorkspaceFolder::protect` runs before every private write. It keeps `pirap/.gitignore` complete, also after a branch switch or `git clean`.
+- A symbolic link under `pirap/` is refused, for reads and writes.
+- `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
+- Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
 ## Check
 

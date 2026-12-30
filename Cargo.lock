@@ -1315,6 +1315,7 @@ name = "pirap-application"
 version = "0.1.0"
 dependencies = [
  "pirap-domain",
+ "serde_json",
  "thiserror",
 ]
 
@@ -1357,6 +1358,9 @@ dependencies = [
  "notify",
  "pirap-application",
  "pirap-domain",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
  "tempfile",
 ]
 

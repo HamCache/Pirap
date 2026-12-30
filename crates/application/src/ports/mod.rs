@@ -6,7 +6,7 @@ mod system;
 mod watch;
 mod workspaces;
 
-pub use app::{AppStore, AppStoreError};
+pub use app::{AppStore, AppStoreError, SettingsProblem};
 pub use documents::{
     DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, SaveRequest,
     SecretChanges, SkippedFile, StoreError,
@@ -14,7 +14,7 @@ pub use documents::{
 pub use git::{CommitPage, GitError, GitReader};
 pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
-    PruneReport,
+    PruneReport, TextSearch,
 };
 pub use system::{Clock, EditorError, EditorOpener, IdSource};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};

@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
@@ -97,6 +98,20 @@ impl HistoryLimits {
     const DEFAULT_MEGABYTES: NonZeroU32 = NonZeroU32::new(500).expect("500 is not zero");
     const BYTES_IN_A_MEGABYTE: u64 = 1_000_000;
 
+    pub const DAYS: RangeInclusive<NonZeroU32> =
+        NonZeroU32::MIN..=NonZeroU32::new(3650).expect("3650 is not zero");
+    pub const MEGABYTES: RangeInclusive<NonZeroU32> = NonZeroU32::new(10).expect("10 is not zero")
+        ..=NonZeroU32::new(10_000).expect("10000 is not zero");
+
+    pub fn clamped(self) -> Self {
+        Self {
+            days: self.days.clamp(*Self::DAYS.start(), *Self::DAYS.end()),
+            megabytes: self
+                .megabytes
+                .clamp(*Self::MEGABYTES.start(), *Self::MEGABYTES.end()),
+        }
+    }
+
     pub fn oldest_kept(self, now: Timestamp) -> Timestamp {
         now.days_before(self.days.get())
     }
@@ -171,6 +186,23 @@ mod tests {
                 .oldest_kept(Timestamp::from_millis(100 * day)),
             Timestamp::from_millis(10 * day)
         );
+    }
+
+    #[test]
+    fn a_limit_outside_the_range_is_brought_back() {
+        for (days, megabytes, kept) in [
+            (1, 10, (1, 10)),
+            (3650, 10_000, (3650, 10_000)),
+            (3651, 10_001, (3650, 10_000)),
+            (90, 1, (90, 10)),
+        ] {
+            let limits = HistoryLimits {
+                days: NonZeroU32::new(days).unwrap(),
+                megabytes: NonZeroU32::new(megabytes).unwrap(),
+            }
+            .clamped();
+            assert_eq!((limits.days.get(), limits.megabytes.get()), kept);
+        }
     }
 
     #[test]

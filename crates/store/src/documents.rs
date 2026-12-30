@@ -1,0 +1,254 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use pirap_application::ports::{
+    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, SaveRequest,
+    SecretChanges, SkippedFile, StoreError,
+};
+use pirap_application::save_guard::Cleared;
+use pirap_domain::{
+    BranchKey, ContentHash, DocPath, Document, Draft, PathError, SecretMap, WorkspaceState,
+};
+use serde::{Serialize, Serializer};
+
+use crate::disk::{At, if_present};
+use crate::folder::{LockName, WorkspaceFolder};
+use crate::format::{Formats, unreadable};
+use crate::replace::Readers;
+use crate::{drafts, sidecar, state, yaml};
+
+const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
+const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
+
+#[derive(Debug)]
+pub struct FileDocuments {
+    folder: WorkspaceFolder,
+    formats: Formats,
+}
+
+struct ClearedFile<'a>(&'a Cleared<Document>);
+
+impl Serialize for ClearedFile<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.get().write_file(serializer)
+    }
+}
+
+impl FileDocuments {
+    pub(crate) fn new(folder: WorkspaceFolder, formats: Formats) -> Self {
+        Self { folder, formats }
+    }
+
+    fn check_base(&self, path: &DocPath, base: Option<&ContentHash>) -> Result<(), StoreError> {
+        let bytes = self.folder.read(path.as_str())?;
+        if let Some(bytes) = &bytes {
+            self.formats.refuse_newer(path.as_str(), bytes)?;
+        }
+        let on_disk = bytes.map(|bytes| ContentHash::of(&bytes));
+        if on_disk.as_ref() == base {
+            Ok(())
+        } else {
+            Err(StoreError::Conflict {
+                path: path.clone(),
+                on_disk,
+            })
+        }
+    }
+
+    fn check_exists(&self, path: &DocPath) -> Result<(), StoreError> {
+        let bytes = self
+            .folder
+            .read(path.as_str())?
+            .ok_or_else(|| not_found(path))?;
+        self.formats.refuse_newer(path.as_str(), &bytes)
+    }
+
+    fn walk(&self, folder: &str, listing: &mut Listing) -> Result<(), StoreError> {
+        let path = self.folder.locate(folder)?;
+        for (name, is_folder) in entries(&path)? {
+            if name.starts_with('.') {
+                continue;
+            }
+            let file = format!("{folder}/{name}");
+            match is_folder {
+                Entry::Folder => self.walk(&file, listing)?,
+                Entry::File if name.ends_with(".yaml") => match file.parse() {
+                    Ok(document) => listing.documents.push(document),
+                    Err(reason) => listing.skipped.push(SkippedFile { file, reason }),
+                },
+                Entry::File => {}
+                Entry::Link => listing.skipped.push(SkippedFile {
+                    file,
+                    reason: PathError::UnknownPlace,
+                }),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    File,
+    Folder,
+    Link,
+}
+
+pub(crate) fn entries(folder: &Path) -> Result<Vec<(String, Entry)>, StoreError> {
+    let Some(entries) = if_present(fs::read_dir(folder)).at(folder)? else {
+        return Ok(Vec::new());
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.at(folder)?;
+        let kind = entry.file_type().at(&entry.path())?;
+        let kind = if kind.is_symlink() {
+            Entry::Link
+        } else if kind.is_dir() {
+            Entry::Folder
+        } else {
+            Entry::File
+        };
+        found.push((entry.file_name().to_string_lossy().into_owned(), kind));
+    }
+    found.sort_by(|(a, _), (b, _)| a.cmp(b));
+    Ok(found)
+}
+
+fn not_found(path: &DocPath) -> StoreError {
+    StoreError::NotFound(PathBuf::from(path.as_str()))
+}
+
+fn refuse_unsupported(path: &DocPath) -> Result<(), StoreError> {
+    if Document::is_supported(path.kind()) {
+        Ok(())
+    } else {
+        Err(StoreError::UnsupportedKind(path.kind()))
+    }
+}
+
+impl DocumentStore for FileDocuments {
+    fn list(&self) -> Result<Listing, StoreError> {
+        let mut listing = Listing::default();
+        for file in TOP_FILES {
+            if self.folder.locate(file)?.is_file() {
+                listing.documents.extend(file.parse::<DocPath>());
+            }
+        }
+        for folder in TOP_FOLDERS {
+            match self.walk(folder, &mut listing) {
+                Err(StoreError::Symlink(_)) => listing.skipped.push(SkippedFile {
+                    file: folder.to_owned(),
+                    reason: PathError::UnknownPlace,
+                }),
+                walked => walked?,
+            }
+        }
+        listing.documents.sort();
+        Ok(listing)
+    }
+
+    fn load(&self, path: &DocPath) -> Result<LoadedDocument, StoreError> {
+        refuse_unsupported(path)?;
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        let bytes = self
+            .folder
+            .read(path.as_str())?
+            .ok_or_else(|| not_found(path))?;
+        let text = yaml::text(&bytes).map_err(|error| unreadable(path.as_str(), error))?;
+        let text = self.formats.upgraded(path.as_str(), path.kind(), text)?;
+        let document = yaml::read_document(path.kind(), &text)
+            .map_err(|error| unreadable(path.as_str(), error))?;
+        Ok(LoadedDocument {
+            document,
+            hash: ContentHash::of(&bytes),
+            secrets: sidecar::load_secrets(&self.folder, &path.secret_file())?,
+            locals: sidecar::load_locals(&self.folder, &path.local_file())?,
+        })
+    }
+
+    fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
+        let SaveRequest {
+            path,
+            document,
+            secrets,
+            base,
+        } = request;
+        if document.get().kind() != path.kind() {
+            return Err(StoreError::UnsupportedKind(path.kind()));
+        }
+        let text = yaml::write(&ClearedFile(&document))
+            .map_err(|error| unreadable(path.as_str(), error))?;
+        let _alone = self.folder.lock(LockName::Documents)?;
+        self.check_base(&path, base.as_ref())?;
+        let _ = self.folder.protect_repository();
+        let secret_file = path.secret_file();
+        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)?;
+        let hash = ContentHash::of(text.as_bytes());
+        if base != Some(hash) {
+            self.folder
+                .replace(path.as_str(), text.as_bytes(), Readers::AsTheUserSet)?;
+        }
+        sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
+        Ok(hash)
+    }
+
+    fn delete(&self, path: &DocPath, base: &ContentHash) -> Result<(), StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        self.check_base(path, Some(base))?;
+        self.folder.remove(path.as_str())?;
+        self.folder.remove(&path.secret_file())?;
+        self.folder.remove(&path.local_file())?;
+        self.folder.remove_empty_directories(path.as_str(), "")
+    }
+
+    fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        self.check_exists(path)?;
+        let file = path.secret_file();
+        sidecar::add_secrets(&self.folder, &file, &changes.set)?;
+        sidecar::remove_secrets(&self.folder, &file, &changes.remove)
+    }
+
+    fn change_locals(&self, path: &DocPath, changes: LocalChanges) -> Result<(), StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        self.check_exists(path)?;
+        sidecar::change_locals(
+            &self.folder,
+            &path.local_file(),
+            changes.set,
+            &changes.remove,
+        )
+    }
+
+    fn list_drafts(&self) -> Result<Vec<DraftSummary>, StoreError> {
+        drafts::list(&self.folder, &self.formats)
+    }
+
+    fn load_draft(
+        &self,
+        branch: &BranchKey,
+        path: &DocPath,
+    ) -> Result<Option<LoadedDraft>, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        drafts::load(&self.folder, &self.formats, branch, path)
+    }
+
+    fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        drafts::save(&self.folder, draft, secrets)
+    }
+
+    fn discard_draft(&self, branch: &BranchKey, path: &DocPath) -> Result<(), StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        drafts::discard(&self.folder, branch, path)
+    }
+
+    fn load_state(&self) -> Result<WorkspaceState, StoreError> {
+        state::load(&self.folder)
+    }
+
+    fn save_state(&self, state: &WorkspaceState) -> Result<(), StoreError> {
+        state::save(&self.folder, state)
+    }
+}

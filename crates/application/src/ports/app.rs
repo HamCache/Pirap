@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pirap_domain::{ContentHash, Settings, WorkspaceRoot};
+use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AppStoreError {
@@ -16,8 +16,18 @@ pub enum AppStoreError {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsProblem {
+    Unreadable { line: Option<usize> },
+    NewerFormat { needed: FormatVersion },
+}
+
 pub trait AppStore: Send + Sync {
     fn load_settings(&self) -> Result<Settings, AppStoreError>;
+
+    fn settings_problem(&self) -> Result<Option<SettingsProblem>, AppStoreError> {
+        Ok(None)
+    }
 
     fn save_settings(&self, settings: &Settings) -> Result<(), AppStoreError>;
 

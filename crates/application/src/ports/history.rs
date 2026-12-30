@@ -2,9 +2,10 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 use pirap_domain::{
-    EntryId, EventStamp, HistoryEntry, HistoryFilter, HistoryLimits, HistoryMenu, StoredEntry,
-    Timestamp,
+    EntryId, EventStamp, HistoryEntry, HistoryFilter, HistoryLimits, HistoryMenu, LoggedEvent,
+    Redactor, StoredEntry, Timestamp,
 };
+use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HistoryError {
@@ -36,6 +37,48 @@ pub struct HistoryQuery {
     pub filter: HistoryFilter,
     pub older_than: Option<HistoryCursor>,
     pub limit: NonZeroUsize,
+}
+
+#[derive(Debug, Clone)]
+pub struct TextSearch {
+    lowercase: String,
+    redactor: Redactor,
+}
+
+impl TextSearch {
+    pub fn new(text: &str, redactor: Redactor) -> Self {
+        Self {
+            lowercase: text.to_lowercase(),
+            redactor,
+        }
+    }
+
+    pub fn matches(&self, entry: &StoredEntry) -> bool {
+        if self.lowercase.is_empty() {
+            return true;
+        }
+        match entry.clone().redact(&self.redactor).event {
+            LoggedEvent::Known(event) => {
+                serde_json::to_value(event).is_ok_and(|fields| self.is_in_fields(&fields))
+            }
+            LoggedEvent::Unknown { name } => self.is_in(name.as_str()),
+        }
+    }
+
+    fn is_in_fields(&self, fields: &Value) -> bool {
+        match fields {
+            Value::String(text) => self.is_in(text),
+            Value::Array(items) => items.iter().any(|item| self.is_in_fields(item)),
+            Value::Object(fields) => fields
+                .iter()
+                .any(|(key, value)| key != "type" && self.is_in_fields(value)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+
+    fn is_in(&self, text: &str) -> bool {
+        text.to_lowercase().contains(&self.lowercase)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,11 +134,62 @@ pub trait HistoryStore: Send + Sync {
 
     fn counts(&self, filter: &HistoryFilter) -> Result<MenuCounts, HistoryError>;
 
+    fn search(
+        &self,
+        query: &HistoryQuery,
+        search: &TextSearch,
+    ) -> Result<HistoryPage, HistoryError>;
+
+    fn search_counts(
+        &self,
+        filter: &HistoryFilter,
+        search: &TextSearch,
+    ) -> Result<MenuCounts, HistoryError>;
+
     fn size_in_bytes(&self) -> Result<u64, HistoryError>;
+
+    fn preview_prune(
+        &self,
+        limits: HistoryLimits,
+        now: Timestamp,
+    ) -> Result<PruneReport, HistoryError>;
 
     fn prune(
         &self,
         limits: HistoryLimits,
         record_as: EventStamp,
     ) -> Result<PruneReport, HistoryError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pirap_domain::SecretValue;
+
+    fn entry(event: &str) -> StoredEntry {
+        let id = EntryId::new(1);
+        let line = format!(
+            r#"{{"id":"{id}","at":5,"actor":{{"kind":"user"}},"branch":"none","menu":"workspace","event":{event}}}"#
+        );
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[test]
+    fn a_search_sees_what_the_reader_sees() {
+        let changed = entry(
+            r#"{"type":"variable_changed","document":"environments/dev.yaml","name":"api_token","from":"Old hunter2","to":null}"#,
+        );
+        let secret = SecretValue::new("hunter2");
+        let finds = |text: &str| TextSearch::new(text, Redactor::new([&secret])).matches(&changed);
+        for text in ["", "old", "API_TOKEN", "dev.yaml", "***"] {
+            assert!(finds(text), "{text}");
+        }
+        for text in ["hunter2", "hunt", "variable_changed", "staging"] {
+            assert!(!finds(text), "{text}");
+        }
+        let unknown = entry(r#"{"type":"rocket_launched","payload":"moon"}"#);
+        let search = |text: &str| TextSearch::new(text, Redactor::default()).matches(&unknown);
+        assert!(search("rocket"));
+        assert!(!search("moon"));
+    }
 }

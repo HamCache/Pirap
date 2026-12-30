@@ -16,6 +16,9 @@ gix.workspace = true
 notify.workspace = true
 pirap-application.workspace = true
 pirap-domain.workspace = true
+serde.workspace = true
+serde-saphyr.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 pirap-application = { workspace = true, features = ["testing"] }

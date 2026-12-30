@@ -401,6 +401,8 @@ pub struct LoggedEntry<T> {
     pub stamp: EventStamp,
     pub menu: HistoryMenu,
     pub event: LoggedEvent<T>,
+    #[serde(default = "none")]
+    pub cut_from: Option<u64>,
 }
 
 pub type StoredEntry = LoggedEntry<RawText>;
@@ -411,6 +413,7 @@ impl StoredEntry {
         LoggedEntry {
             stamp: self.stamp,
             menu: self.menu,
+            cut_from: self.cut_from,
             event: match self.event {
                 LoggedEvent::Known(event) => LoggedEvent::Known(event.map_text(hide)),
                 LoggedEvent::Unknown { name } => LoggedEvent::Unknown { name: hide(name) },
