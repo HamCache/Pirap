@@ -3,13 +3,14 @@
 mod files;
 
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions, Permissions};
+use std::io::{self, ErrorKind, Write};
 use std::num::{NonZeroU32, NonZeroUsize};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use files::{
@@ -26,7 +27,7 @@ use pirap_domain::{
     HistoryLimits, HistoryMenu, LoggedEvent, Redactor, SecretValue, StoredEntry, Timestamp,
     VarName,
 };
-use pirap_store::{FileHistory, FileOptions, WorkspaceFiles};
+use pirap_store::{Disk, FileHistory, FileOptions, RealDisk, WorkspaceFiles};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 const NOW: i64 = 20_000 * DAY + 1_000;
@@ -1061,4 +1062,47 @@ fn entries_stay_when_removing_them_cannot_reach_the_limit() {
     let report = history.prune(limits(90, 1), stamp(6, NOW)).unwrap();
     assert_eq!((report.removed, report.remaining), (1, 4));
     assert_eq!(ids(&all(&history)), numbers([6, 5, 4, 3, 2]));
+}
+
+#[derive(Debug)]
+struct ClosesAfterWrite {
+    file: PathBuf,
+    is_full: AtomicBool,
+}
+
+impl Disk for ClosesAfterWrite {
+    fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        if self.is_full.load(Ordering::SeqCst) {
+            return Err(ErrorKind::StorageFull.into());
+        }
+        RealDisk.write_all(file, bytes)?;
+        if self.file.exists() {
+            fs::set_permissions(&self.file, Permissions::from_mode(0o000))?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn an_entry_is_written_once_when_a_later_step_fails() {
+    let folder = temporary();
+    let file = history_folder(folder.path()).join("00000001.jsonl");
+    let disk = Arc::new(ClosesAfterWrite {
+        file: file.clone(),
+        is_full: AtomicBool::new(true),
+    });
+    let history = open_on(folder.path(), disk.clone()).history;
+    assert!(matches!(
+        history.append(entry(1, NOW)),
+        Ok(Appended::WaitingForSpace { entries: 1, .. })
+    ));
+    disk.is_full.store(false, Ordering::SeqCst);
+    assert_eq!(history.write_waiting(), Ok(Appended::Written));
+    for number in [2, 3] {
+        fs::set_permissions(&file, Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(history.append(entry(number, NOW)), Ok(Appended::Written));
+    }
+    fs::set_permissions(&file, Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(ids(&all(&history)), numbers([3, 2, 1]));
+    assert_eq!(lines(folder.path()).len(), 3);
 }

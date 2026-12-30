@@ -171,6 +171,9 @@ impl FileHistory {
         directory: &Path,
         line: &WaitingLine,
     ) -> Result<(), HistoryError> {
+        if inner.segments.is_empty() {
+            inner.refresh(directory).within(directory)?;
+        }
         if let Some(active) = inner.segments.last() {
             self.check_private(directory, active.number)?;
         }
@@ -213,6 +216,22 @@ impl FileHistory {
             data.set_len(before)?;
             return Err(error);
         }
+        if self
+            .take_in_what_was_written(number, inner, directory, line)
+            .is_err()
+        {
+            inner.segments.clear();
+        }
+        Ok(())
+    }
+
+    fn take_in_what_was_written(
+        &self,
+        number: SegmentNumber,
+        inner: &mut Inner,
+        directory: &Path,
+        line: &WaitingLine,
+    ) -> io::Result<()> {
         let Inner {
             segments, origins, ..
         } = inner;
