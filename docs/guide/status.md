@@ -6,8 +6,8 @@ faq:
     a: No. A phase starts when every test of the phase before it passes, so the phases have an order but no dates.
   - q: Are the screenshots real?
     a: Not yet. They are design drafts of the agreed screens, and the numbers in them are examples. Screenshots of the app replace them as each phase is built.
-  - q: Under which licence will Pirap be released?
-    a: That is not decided yet.
+  - q: Under which licence is Pirap released?
+    a: MIT or Apache-2.0, at your option. The source on GitHub, these docs and the future app all use it.
   - q: How will I get the app?
     a: As a DMG file on GitHub Releases, starting with version 0.1.0.
 ---

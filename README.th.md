@@ -45,4 +45,4 @@ terminal จะแสดงที่อยู่ให้เปิดในเ�
 
 ## สัญญาอนุญาต
 
-ยังไม่ได้ตัดสินใจ
+ใช้ได้ภายใต้ [Apache License, Version 2.0](LICENSE-APACHE) หรือ [MIT license](LICENSE-MIT) โดยเลือกอย่างใดอย่างหนึ่ง
