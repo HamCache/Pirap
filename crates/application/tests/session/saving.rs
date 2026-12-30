@@ -557,7 +557,10 @@ fn a_moved_secret_does_not_replace_a_value_typed_in_the_same_draft() {
     assert_eq!(secrets[&slot("token")].expose(), "new-value-2");
     assert_eq!(secrets[&slot("token_2")].expose(), "old-value-1");
 
-    type_token(&session, "new-value-2");
+    session
+        .edit_variable(&orders(), set("token", "new-value-3"))
+        .unwrap();
+    type_token(&session, "new-value-3");
     assert!(is_saved(&save_with(
         &session,
         &orders(),
@@ -693,6 +696,19 @@ fn a_copy_moves_to_the_variable_that_holds_the_value() {
         assert_eq!(group.variables.len(), 1);
         assert_eq!(secrets.len(), 1);
     }
+}
+
+#[test]
+fn an_encoded_copy_of_a_labelled_secret_is_asked_about() {
+    let mut document = environment(&[("pin", ""), ("note", "x")]);
+    document.variables_mut().unwrap()[0].value = VariableValue::Secret;
+    let lab = Lab::new([(dev(), document)]);
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    let session = lab.open();
+    let typed = "see eDpibHVlLWhvcnNlLTc=";
+    session.edit_variable(&dev(), set("note", typed)).unwrap();
+    let asked = save(&session);
+    assert!(matches!(asked, SaveOutcome::NeedsAnswer(_)), "{asked:?}");
 }
 
 #[test]

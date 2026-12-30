@@ -282,6 +282,11 @@ mod tests {
             ("typed/value/0/a", "another value"),
             ("typed/value/0/b", "value of a secret"),
             ("typed/value/1/a", "second a"),
+            (
+                "typed/field/variables/1/value",
+                "value of a secret by index",
+            ),
+            ("typed/field/variables/0/source/deep", "wrong shape"),
             ("typed/name/hidden_name_1", "name"),
             ("typed/5f3a", "an older key"),
         ];
@@ -289,6 +294,7 @@ mod tests {
         secrets.extend(parked(&[
             ("variables/b", "labelled"),
             ("typed/field/variables/0/description", "placed"),
+            ("typed/field/variables/0/origin", "typed"),
             ("without_a_place/1/value/0/a", "kept before"),
         ]));
         let restored = put_secrets_back(&document, secrets);
@@ -309,6 +315,7 @@ mod tests {
             assert!(texts.contains(text) || is_in_the_document(text), "{slot}");
         }
         assert!(texts.contains("kept before"));
+        assert!(texts.contains("typed"), "the document does not write it");
         assert_eq!(restored.document.variables(), wanted.variables());
 
         let again = put_secrets_back(&restored.document, restored.without_a_place.clone());
