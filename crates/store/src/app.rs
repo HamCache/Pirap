@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use pirap_application::ports::{AppStore, AppStoreError, FileReaders, SettingsProblem};
 use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::disk::{Disk, RealDisk, app_error, if_present};
@@ -20,6 +21,7 @@ use crate::yaml::{self, NotReadable};
 const SETTINGS: &str = "settings.yaml";
 const WORKSPACES: &str = "workspaces";
 const NOT_SECRET: &str = "not-secret.yaml";
+const CONFIRMED_SOURCES: &str = "confirmed-sources.yaml";
 
 #[derive(Debug)]
 pub struct AppFolder {
@@ -41,7 +43,7 @@ struct FormatLine {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct NotSecretFile {
+struct AnswersFile {
     #[serde(default)]
     pirap: Option<FormatVersion>,
     #[serde(default)]
@@ -73,12 +75,61 @@ impl AppFolder {
         self.path.join(SETTINGS)
     }
 
-    fn not_secret_file(&self, workspace: &WorkspaceRoot) -> PathBuf {
+    fn answers_file(&self, workspace: &WorkspaceRoot, name: &str) -> PathBuf {
         let id = ContentHash::of(workspace.as_path().as_os_str().as_bytes());
-        self.path
-            .join(WORKSPACES)
-            .join(id.to_string())
-            .join(NOT_SECRET)
+        self.path.join(WORKSPACES).join(id.to_string()).join(name)
+    }
+
+    fn answers(
+        &self,
+        workspace: &WorkspaceRoot,
+        name: &str,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        let file = self.answers_file(workspace, name);
+        let bytes = if_present(fs::read(&file)).in_app(&file)?;
+        let read = |bytes: Vec<u8>| {
+            let read = yaml::text(&bytes).and_then(yaml::read::<AnswersFile>);
+            read.map(|file| file.values).ok()
+        };
+        Ok(bytes.and_then(read).unwrap_or_default())
+    }
+
+    fn remember_answer(
+        &self,
+        workspace: &WorkspaceRoot,
+        name: &str,
+        value: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        let _alone = self.lock()?;
+        let file = self.answers_file(workspace, name);
+        let before = if_present(fs::read(&file)).in_app(&file)?;
+        let mut values = match before.as_deref().map(readable::<AnswersFile>) {
+            Some(Ok(file)) => file.values,
+            Some(Err(problem @ SettingsProblem::NewerFormat { .. })) => {
+                return Err(AppStoreError::BrokenSettings {
+                    path: file,
+                    problem,
+                });
+            }
+            Some(Err(SettingsProblem::Unreadable { .. })) => {
+                self.keep_aside(&file, before.as_deref().unwrap_or_default())?;
+                BTreeSet::new()
+            }
+            None => BTreeSet::new(),
+        };
+        if !values.insert(value) {
+            return Ok(());
+        }
+        if let Some(folder) = file.parent() {
+            create_private_directory(folder).in_app(folder)?;
+        }
+        let text = yaml::write(&AnswersFile {
+            pirap: Some(FormatVersion::CURRENT),
+            workspace: workspace.as_path().to_owned(),
+            values,
+        })
+        .map_err(|_| app_error(&file, io::ErrorKind::InvalidInput))?;
+        self.replace(&file, text.as_bytes())
     }
 
     fn lock(&self) -> Result<FileLock, AppStoreError> {
@@ -129,13 +180,17 @@ impl From<NotReadable> for SettingsProblem {
     }
 }
 
-fn parsed(bytes: &[u8]) -> Result<Settings, SettingsProblem> {
+fn readable<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, SettingsProblem> {
     let text = yaml::text(bytes)?;
     let line: FormatLine = yaml::read(text)?;
-    if let Some(needed) = line.pirap.filter(|format| !format.is_readable()) {
-        return Err(SettingsProblem::NewerFormat { needed });
+    match line.pirap.filter(|format| !format.is_readable()) {
+        Some(needed) => Err(SettingsProblem::NewerFormat { needed }),
+        None => Ok(yaml::read(text)?),
     }
-    let mut settings: Settings = yaml::read(text)?;
+}
+
+fn parsed(bytes: &[u8]) -> Result<Settings, SettingsProblem> {
+    let mut settings: Settings = readable(bytes)?;
     settings.extra.shift_remove(FormatVersion::KEY);
     settings.history = settings.history.clamped();
     Ok(settings)
@@ -173,12 +228,7 @@ impl AppStore for AppFolder {
         &self,
         workspace: &WorkspaceRoot,
     ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
-        let file = self.not_secret_file(workspace);
-        let bytes = if_present(fs::read(&file))
-            .in_app(&file)?
-            .unwrap_or_default();
-        let read = yaml::text(&bytes).and_then(yaml::read::<NotSecretFile>);
-        Ok(read.map(|read| read.values).unwrap_or_default())
+        self.answers(workspace, NOT_SECRET)
     }
 
     fn remember_not_secret(
@@ -186,22 +236,22 @@ impl AppStore for AppFolder {
         workspace: &WorkspaceRoot,
         value: ContentHash,
     ) -> Result<(), AppStoreError> {
-        let _alone = self.lock()?;
-        let mut values = self.values_that_are_not_secret(workspace)?;
-        if !values.insert(value) {
-            return Ok(());
-        }
-        let file = self.not_secret_file(workspace);
-        if let Some(folder) = file.parent() {
-            create_private_directory(folder).in_app(folder)?;
-        }
-        let text = yaml::write(&NotSecretFile {
-            pirap: Some(FormatVersion::CURRENT),
-            workspace: workspace.as_path().to_owned(),
-            values,
-        })
-        .map_err(|_| app_error(&file, io::ErrorKind::InvalidInput))?;
-        self.replace(&file, text.as_bytes())
+        self.remember_answer(workspace, NOT_SECRET, value)
+    }
+
+    fn confirmed_sources(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        self.answers(workspace, CONFIRMED_SOURCES)
+    }
+
+    fn confirm_source(
+        &self,
+        workspace: &WorkspaceRoot,
+        source: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.remember_answer(workspace, CONFIRMED_SOURCES, source)
     }
 }
 

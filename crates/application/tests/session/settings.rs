@@ -49,6 +49,14 @@ impl AppStore for BrokenThenGood {
     fn remember_not_secret(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
         Ok(())
     }
+
+    fn confirmed_sources(&self, _: &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn confirm_source(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        Ok(())
+    }
 }
 
 #[test]

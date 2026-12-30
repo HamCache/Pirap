@@ -67,6 +67,7 @@ impl WaitingLine {
 fn from_store(error: StoreError) -> HistoryError {
     match error {
         StoreError::Permission(path) | StoreError::Symlink(path) => HistoryError::Permission(path),
+        StoreError::NotPrivate { file, reason } => HistoryError::NotPrivate { file, reason },
         StoreError::NotFound(path) => history_error(&path, ErrorKind::NotFound),
         StoreError::Io { path, kind } => history_error(&path, kind),
         StoreError::DiskFull => history_error(Path::new(HISTORY), ErrorKind::StorageFull),

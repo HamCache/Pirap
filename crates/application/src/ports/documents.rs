@@ -25,6 +25,8 @@ pub enum StoreError {
     NotFound(PathBuf),
     #[error("{0} is a symbolic link, and a workspace is used only through real files")]
     Symlink(PathBuf),
+    #[error("{file} would hold private values, but {reason}")]
+    NotPrivate { file: String, reason: NotPrivate },
     #[error("no permission for {0}")]
     Permission(PathBuf),
     #[error("the disk is full")]
@@ -34,6 +36,14 @@ pub enum StoreError {
         path: PathBuf,
         kind: std::io::ErrorKind,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NotPrivate {
+    #[error("git tracks it")]
+    TrackedByGit,
+    #[error("the ignore rules of git do not cover it")]
+    NotIgnored,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

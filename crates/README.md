@@ -37,6 +37,8 @@
 - `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose.
 - `save` takes changes to secrets, not the whole map. Write `set` before the YAML and `remove` after it, so a crash loses nothing.
 - `save` takes a `Cleared<Document>`, which only `SaveGuard::pass` makes. `save_guard::clear` is for tests and exists only with the `testing` feature.
+- `NotPrivate`, in `StoreError` and `HistoryError`, refuses a write of private values to `file` before anything changes. `file` starts at the workspace, so the user can pass it to `git rm --cached` when git tracks it.
+- `confirmed_sources` holds the import sources this user agreed to read on this computer, as a hash of `ImportSource::key`. Read or watch no other source.
 - `StoreError::Parse` has a line and no text. Errors of `serde-saphyr` print the source, so never log or show them: the file may hold a secret.
 - `append` answers `WaitingForSpace` when the disk is full and keeps the entry. `write_waiting` tries again. At most 10,000 entries or 50 MB wait: the oldest stay, and `dropped` counts the rest.
 - `prune` takes a `PruneRule`: the limits, an age in days, or everything. It writes its own `HistoryPruned` entry with the stamp it is given. Keep lines it cannot read as they are. `preview_prune` answers what `prune` would remove.

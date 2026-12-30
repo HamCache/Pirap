@@ -44,4 +44,15 @@ pub trait AppStore: Send + Sync {
         workspace: &WorkspaceRoot,
         value: ContentHash,
     ) -> Result<(), AppStoreError>;
+
+    fn confirmed_sources(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError>;
+
+    fn confirm_source(
+        &self,
+        workspace: &WorkspaceRoot,
+        source: ContentHash,
+    ) -> Result<(), AppStoreError>;
 }

@@ -12,6 +12,7 @@ pub struct MemoryApp {
     settings: Mutex<Settings>,
     is_broken: Mutex<bool>,
     not_secret: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
+    sources: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
 }
 
 impl MemoryApp {
@@ -63,6 +64,28 @@ impl AppStore for MemoryApp {
             .entry(workspace.clone())
             .or_default()
             .insert(value);
+        Ok(())
+    }
+
+    fn confirmed_sources(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(lock(&self.sources)
+            .get(workspace)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn confirm_source(
+        &self,
+        workspace: &WorkspaceRoot,
+        source: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        lock(&self.sources)
+            .entry(workspace.clone())
+            .or_default()
+            .insert(source);
         Ok(())
     }
 }

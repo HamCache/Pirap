@@ -2,7 +2,9 @@
 
 mod files;
 
+use std::collections::BTreeSet;
 use std::fs;
+use std::num::NonZeroU32;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,8 +22,9 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard;
 use pirap_domain::{
-    ContentHash, Document, Draft, Globals, ImportKind, SecretMap, SecretValue, Settings, TabMenu,
-    TabSet, Theme, Timestamp, VarName, VariableValue, WorkspaceRoot, WorkspaceState,
+    ContentHash, Document, Draft, FormatVersion, Globals, ImportKind, SecretMap, SecretValue,
+    Settings, TabMenu, TabSet, Theme, Timestamp, VarName, VariableValue, WorkspaceRoot,
+    WorkspaceState,
 };
 use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, WorkspaceFiles};
 
@@ -826,6 +829,74 @@ fn a_value_that_is_not_a_secret_is_remembered_per_workspace_as_a_hash() {
     assert!(app.values_that_are_not_secret(&pay).unwrap().is_empty());
     for bytes in snapshot(folder.path()).values() {
         assert!(!String::from_utf8_lossy(bytes).contains("-key"));
+    }
+}
+
+type Remember = fn(&AppFolder, &WorkspaceRoot, ContentHash) -> Result<(), AppStoreError>;
+type Remembered = fn(&AppFolder, &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError>;
+
+const LISTS: [(&str, Remember, Remembered); 2] = [
+    (
+        "not-secret",
+        AppStore::remember_not_secret,
+        AppStore::values_that_are_not_secret,
+    ),
+    (
+        "confirmed-sources",
+        AppStore::confirm_source,
+        AppStore::confirmed_sources,
+    ),
+];
+
+#[test]
+fn what_the_user_confirmed_is_kept_per_workspace_and_per_question() {
+    let folder = temporary();
+    let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));
+    let source = ContentHash::of(b"dotenv ../.env.shared");
+    for (_, remember, _) in LISTS {
+        let other = ContentHash::of(b"other");
+        remember(&AppFolder::at(folder.path()), &pay, other).unwrap();
+    }
+    AppFolder::at(folder.path())
+        .confirm_source(&shop, source)
+        .unwrap();
+    let app = AppFolder::at(folder.path());
+    assert_eq!(app.confirmed_sources(&shop), Ok([source].into()));
+    assert!(!app.confirmed_sources(&pay).unwrap().contains(&source));
+    assert_eq!(app.values_that_are_not_secret(&shop), Ok([].into()));
+}
+
+#[test]
+fn a_newer_or_broken_list_of_answers_is_never_lost() {
+    for (name, remember, remembered) in LISTS {
+        let folder = temporary();
+        let app = AppFolder::at(folder.path());
+        let shop = root(Path::new("/work/shop"));
+        let (one, two) = (ContentHash::of(b"one"), ContentHash::of(b"two"));
+        remember(&app, &shop, one).unwrap();
+        let file = snapshot(folder.path())
+            .into_keys()
+            .find(|path| path.ends_with(format!("{name}.yaml")))
+            .unwrap();
+
+        let newer = format!("pirap: 2\nvalues:\n- {one}\nby: me\n");
+        fs::write(&file, &newer).unwrap();
+        let needed = FormatVersion::new(NonZeroU32::new(2).unwrap());
+        let refused = Err(AppStoreError::BrokenSettings {
+            path: file.clone(),
+            problem: SettingsProblem::NewerFormat { needed },
+        });
+        assert_eq!(remember(&app, &shop, two), refused);
+        assert_eq!(fs::read_to_string(&file).unwrap(), newer);
+        assert_eq!(remembered(&app, &shop), Ok([one].into()));
+
+        let broken = "values: [broken\n";
+        fs::write(&file, broken).unwrap();
+        assert_eq!(remembered(&app, &shop), Ok([].into()));
+        remember(&app, &shop, two).unwrap();
+        assert_eq!(remembered(&app, &shop), Ok([two].into()));
+        let aside = file.with_file_name(format!("{name}.unreadable-1.yaml"));
+        assert_eq!(fs::read_to_string(aside).unwrap(), broken);
     }
 }
 

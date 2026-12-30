@@ -7,8 +7,12 @@ use pirap_domain::{
 };
 use serde_json::Value;
 
+use super::documents::NotPrivate;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HistoryError {
+    #[error("{file} would hold private values, but {reason}")]
+    NotPrivate { file: String, reason: NotPrivate },
     #[error("no permission for {0}")]
     Permission(PathBuf),
     #[error("{path}: {kind}")]
