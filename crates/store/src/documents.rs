@@ -130,8 +130,16 @@ impl DocumentStore for FileDocuments {
     fn list(&self) -> Result<Listing, StoreError> {
         let mut listing = Listing::default();
         for file in TOP_FILES {
-            if self.folder.locate(file)?.is_file() {
-                listing.documents.extend(file.parse::<DocPath>());
+            match self.folder.locate(file) {
+                Ok(path) if path.is_file() => listing.documents.extend(file.parse::<DocPath>()),
+                Ok(_) => {}
+                Err(StoreError::Symlink(link)) if link.ends_with(file) => {
+                    listing.skipped.push(SkippedFile {
+                        file: file.to_owned(),
+                        reason: PathError::UnknownPlace,
+                    });
+                }
+                Err(error) => return Err(error),
             }
         }
         for folder in TOP_FOLDERS {

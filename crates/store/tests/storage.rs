@@ -1074,3 +1074,31 @@ fn a_read_only_workspace_that_was_saved_in_opens_for_reading() {
     assert_eq!(listing.unwrap().documents, [dev()]);
     assert_eq!(loaded.unwrap().secrets[&token()].expose(), "hunter2");
 }
+
+#[test]
+fn a_linked_file_at_the_top_is_named_and_the_rest_opens() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    for name in ["globals.yaml", "workspace.yaml"] {
+        symlink(
+            "environments/dev.yaml",
+            folder.path().join("pirap").join(name),
+        )
+        .unwrap();
+    }
+    let listing = documents.list().unwrap();
+    assert_eq!(listing.documents, [dev()]);
+    let skipped: Vec<_> = listing.skipped.iter().map(|file| &*file.file).collect();
+    assert_eq!(skipped, ["workspace.yaml", "globals.yaml"]);
+    let inspected = FolderWorkspaces::default().inspect(&root(folder.path()));
+    assert!(inspected.unwrap().is_pirap_workspace);
+    let pirap = folder.path().join("pirap");
+    fs::rename(&pirap, folder.path().join("elsewhere")).unwrap();
+    symlink("elsewhere", &pirap).unwrap();
+    let real = pirap.parent().unwrap().canonicalize().unwrap();
+    assert_eq!(
+        documents.list(),
+        Err(StoreError::Symlink(real.join("pirap")))
+    );
+}
