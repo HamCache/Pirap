@@ -43,7 +43,7 @@
 - Dropping the `WatchHandle` stops the watch. The last reference to a session can go away inside the watch sink, so the drop must not wait for the thread it runs on.
 - `ExternalFiles` reads and writes files outside `pirap/`: the source of an import and the target of an export.
 - `commits(0, n)` takes a new picture of the repository. Later pages continue that picture, so start again from 0 after `RefsChanged`.
-- `load_settings` fails with `BrokenSettings` when the file cannot be read. `SettingsBook` then gives defaults and no history limits, so nothing is pruned.
+- `load_settings` fails with `BrokenSettings` when the file cannot be read. `SettingsBook` then gives defaults and no history limits, so nothing is pruned. When a broken file is written again, `history_limits_need_an_answer` keeps automatic pruning off until the user sets or confirms the limits with `change_history_limits`. Ask when it is true.
 - `delete` with `PrivateFiles::Keep` leaves the `*.secret` and `*.local` beside the document. `is_on_another_branch` asks the tips of the other local branches.
 - `search` looks only at text the `Redactor` leaves visible.
 - `StoredEntry::cut_from` is the size in bytes before an entry over 1 MB was cut.
@@ -87,6 +87,14 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 - `*.secret` and `*.local` are shared by every branch. A value that is deleted or unlabelled on one branch stays in them while another local branch has the document. So a slot counts only when the document on this branch labels the variable as secret.
 - A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
 - A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.
+
+## Performance
+
+`./scripts/perf.sh` is gate T18. It measures release builds and fails when a row is over its budget or has no measurement. The result goes to `target/perf/report.json`.
+
+- The budgets are in `scripts/perf-budgets.json`. `judge` names the number that must fit: `median`, `p95` or `worst`.
+- To add a row, add its budget, then a function to `ROWS` in `e2e/examples/perf/rows.rs`. Run one row with `target/release/examples/perf make <folder>` and `measure <folder> <row>`.
+- The rows of the window come from the app: `pirap --perf <workspace>`, built with a feature named `perf`. It prints one JSON object to stdout, with a list of samples for `window_frame`, `window_first_content`, `window_memory` and `window_idle_cpu`, in the units of the budgets. `PIRAP_DATA_DIR` points at a throwaway folder.
 
 ## Check
 

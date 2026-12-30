@@ -1,0 +1,15 @@
+[
+  {"id": "open_workspace", "name": "Open a workspace with 500 documents", "unit": "ms", "budget": 500, "judge": "worst", "from": "T18"},
+  {"id": "branch_switch", "name": "The session follows a branch switch", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T18"},
+  {"id": "history_first_page", "name": "First page and counts of 10,000 entries", "unit": "ms", "budget": 50, "judge": "worst", "from": "phase 1"},
+  {"id": "history_page_in_session", "name": "The same page in an open workspace", "unit": "ms", "budget": 50, "judge": "worst", "from": "phase 1"},
+  {"id": "history_search", "name": "Text search with counts in 10,000 entries", "unit": "ms", "budget": 400, "judge": "worst", "from": "proposed"},
+  {"id": "git_graph", "name": "First page of a graph of 10,000 commits", "unit": "ms", "budget": 1000, "judge": "worst", "from": "phase 1"},
+  {"id": "save_with_secret", "name": "Save a document and its secret", "unit": "ms", "budget": 50, "judge": "worst", "from": "phase 1"},
+  {"id": "edit_and_read", "name": "One edit, then read the page again", "unit": "ms", "budget": 4, "judge": "worst", "from": "proposed"},
+  {"id": "session_memory", "name": "Memory of a session without a window", "unit": "MB", "budget": 60, "judge": "worst", "from": "proposed"},
+  {"id": "window_frame", "name": "Work for a frame while scrolling", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T18"},
+  {"id": "window_first_content", "name": "First content in the window", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T18"},
+  {"id": "window_memory", "name": "Memory of the app", "unit": "MB", "budget": 300, "judge": "worst", "from": "T18"},
+  {"id": "window_idle_cpu", "name": "CPU of the app when idle", "unit": "%", "budget": 1, "judge": "worst", "from": "T18"}
+]

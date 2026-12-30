@@ -1,0 +1,205 @@
+use std::path::Path;
+use std::process::Command;
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+use pirap_application::RowValue;
+use pirap_application::ports::HistoryQuery;
+use pirap_application::session::{Notice, WorkspaceSession};
+use pirap_domain::{Actor, HistoryFilter, HistoryMenu};
+
+use crate::fixture::{Fixture, LAST_DOCUMENT, RARE_TEXT, document};
+use crate::support::{git, save_now, set};
+
+type Measure = fn(&Fixture) -> Vec<f64>;
+
+pub const HOLD: &str = "hold";
+
+pub const ROWS: [(&str, Measure); 9] = [
+    ("open_workspace", open_workspace),
+    ("branch_switch", branch_switch),
+    ("history_first_page", history_first_page),
+    ("history_page_in_session", history_page_in_session),
+    ("history_search", history_search),
+    ("git_graph", git_graph),
+    ("save_with_secret", save_with_secret),
+    ("edit_and_read", edit_and_read),
+    ("session_memory", session_memory),
+];
+
+const SWITCH_ROUNDS: usize = 20;
+const LONGEST_SWITCH: Duration = Duration::from_secs(30);
+
+fn millis(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1000.0
+}
+
+fn timed<T>(task: impl FnOnce() -> T) -> (f64, T) {
+    let start = Instant::now();
+    let result = task();
+    (millis(start.elapsed()), result)
+}
+
+fn repeat(times: usize, mut sample: impl FnMut(usize) -> f64) -> Vec<f64> {
+    (0..times).map(&mut sample).collect()
+}
+
+fn silent(fixture: &Fixture) -> Arc<WorkspaceSession> {
+    fixture.open(Arc::new(|_| {}))
+}
+
+fn first_page() -> HistoryQuery {
+    HistoryQuery {
+        menu: HistoryMenu::Workspace,
+        filter: HistoryFilter::default(),
+        older_than: None,
+        limit: 100.try_into().unwrap(),
+    }
+}
+
+fn open_workspace(fixture: &Fixture) -> Vec<f64> {
+    repeat(20, |_| {
+        let app = fixture.app();
+        let (took, session) = timed(|| app.open(&fixture.root(), Arc::new(|_| {})).unwrap());
+        assert!(session.document(&document(LAST_DOCUMENT)).is_some());
+        took
+    })
+}
+
+fn branch_switch(fixture: &Fixture) -> Vec<f64> {
+    let (send, switched) = mpsc::channel();
+    let session = fixture.open(Arc::new(move |notice| {
+        if matches!(notice, Notice::BranchSwitched { .. }) {
+            let _ = send.send(());
+        }
+    }));
+    set(&session, &document(0), "variable_1", "typed on main");
+    session.flush().unwrap();
+    let root = fixture.root();
+    let took = repeat(2 * SWITCH_ROUNDS, |number| {
+        let branch = ["feature", "main"][number % 2];
+        git(root.as_path(), &["switch", "-q", branch]);
+        let (took, seen) = timed(|| switched.recv_timeout(LONGEST_SWITCH));
+        seen.unwrap();
+        let view = session.document(&document(LAST_DOCUMENT)).unwrap();
+        let expected = format!("{branch}-{LAST_DOCUMENT}-1");
+        assert_eq!(view.rows[1].value, RowValue::Plain(expected));
+        took
+    });
+    session.discard_draft(&document(0), &Actor::User).unwrap();
+    took
+}
+
+fn history_first_page(fixture: &Fixture) -> Vec<f64> {
+    repeat(30, |_| {
+        let history = fixture.open_store().history;
+        let (took, (page, counts)) = timed(|| {
+            let page = history.query(&first_page()).unwrap();
+            (page, history.counts(&HistoryFilter::default()).unwrap())
+        });
+        assert_eq!(page.newest_first.len(), 100);
+        assert!(counts.workspace >= 10_000);
+        took
+    })
+}
+
+fn history_page_in_session(fixture: &Fixture) -> Vec<f64> {
+    let session = silent(fixture);
+    repeat(30, |_| {
+        let (took, page) = timed(|| {
+            let counts = session.history_counts(&HistoryFilter::default(), "");
+            assert!(counts.unwrap().workspace >= 10_000);
+            session.history(&first_page(), "").unwrap()
+        });
+        assert_eq!(page.newest_first.len(), 100);
+        took
+    })
+}
+
+fn history_search(fixture: &Fixture) -> Vec<f64> {
+    let session = silent(fixture);
+    repeat(10, |_| {
+        let (took, (page, counts)) = timed(|| {
+            let page = session.history(&first_page(), RARE_TEXT).unwrap();
+            let counts = session.history_counts(&HistoryFilter::default(), RARE_TEXT);
+            (page, counts.unwrap())
+        });
+        assert_eq!((page.newest_first.len(), counts.workspace), (1, 1));
+        took
+    })
+}
+
+fn git_graph(fixture: &Fixture) -> Vec<f64> {
+    repeat(10, |_| {
+        let git = fixture.open_store().git;
+        let (took, page) = timed(|| git.commits(0, 200.try_into().unwrap()).unwrap());
+        assert_eq!(page.commits.len(), 200);
+        took
+    })
+}
+
+fn save_with_secret(fixture: &Fixture) -> Vec<f64> {
+    let session = silent(fixture);
+    let path = document(1);
+    let took = repeat(50, |number| {
+        set(&session, &path, "variable_1", &format!("saved {number}"));
+        set(
+            &session,
+            &path,
+            "api_key",
+            &format!("typed-secret-{number}"),
+        );
+        timed(|| save_now(&session, &path)).0
+    });
+    git(fixture.root().as_path(), &["checkout", "-q", "--", "pirap"]);
+    took
+}
+
+fn edit_and_read(fixture: &Fixture) -> Vec<f64> {
+    let session = silent(fixture);
+    let path = document(2);
+    let took = repeat(200, |number| {
+        let value = format!("typed {number}");
+        let (took, shown) = timed(|| {
+            set(&session, &path, "variable_1", &value);
+            (session.document(&path).unwrap(), session.overview())
+        });
+        assert_eq!(shown.0.rows[1].value, RowValue::Plain(value));
+        took
+    });
+    session.discard_draft(&path, &Actor::User).unwrap();
+    took
+}
+
+fn session_memory(fixture: &Fixture) -> Vec<f64> {
+    repeat(3, |_| {
+        let program = std::env::current_exe().unwrap();
+        let root = fixture.root();
+        let folder = root.as_path().parent().unwrap();
+        let output = Command::new(program).arg(HOLD).arg(folder).output();
+        let output = output.unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    })
+}
+
+pub fn memory_of_a_session(folder: &str) -> f64 {
+    let session = silent(&Fixture::at(Path::new(folder)));
+    session.history(&first_page(), RARE_TEXT).unwrap();
+    session.commits(0, 200.try_into().unwrap()).unwrap();
+    let process = std::process::id().to_string();
+    let resident = Command::new("ps")
+        .args(["-o", "rss=", "-p", &process])
+        .output()
+        .unwrap();
+    let kibibytes: f64 = String::from_utf8(resident.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    kibibytes * 1024.0 / 1_000_000.0
+}
