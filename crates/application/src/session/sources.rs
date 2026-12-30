@@ -297,19 +297,24 @@ impl WorkspaceSession {
         format: ExportFormat,
         secrets: SecretsInExport,
     ) -> Result<(ExportPreview, ExportedFile), SessionError> {
-        let (title, rows) = {
+        let (page, holders, finder) = {
             let state = self.state();
-            let sheet = state
-                .sheet(path)
-                .ok_or_else(|| SessionError::NotOpen(path.clone()))?;
-            let values = LevelValues {
-                variables: sheet.document.variables(),
-                locals: &sheet.locals_in_use(),
-                secrets: &sheet.secrets_in_use(),
-            };
-            let rows = export_rows(values, &state.secrets(), is_not_secret(&state.finder));
-            (sheet.document.title(path).to_owned(), rows)
+            (
+                state.page(path),
+                state.secret_holders(),
+                state.finder.clone(),
+            )
         };
+        let sheet = page
+            .sheet()
+            .ok_or_else(|| SessionError::NotOpen(path.clone()))?;
+        let values = LevelValues {
+            variables: sheet.document.variables(),
+            locals: &sheet.locals_in_use(),
+            secrets: &sheet.secrets_in_use(),
+        };
+        let rows = export_rows(values, &holders.secrets(&finder), is_not_secret(&finder));
+        let title = sheet.document.title(path).to_owned();
         let file = self.app.codec.export(format, &title, &rows, secrets);
         let left_out = file.left_out.clone();
         let preview = ExportPreview {

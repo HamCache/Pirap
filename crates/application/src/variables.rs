@@ -49,21 +49,31 @@ pub struct VariableRow {
     pub description: String,
     pub origin: Origin,
     pub is_in_the_file: bool,
+    pub is_from_script: bool,
     pub is_overridden_below: bool,
     pub looks_secret: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SeenValue<'a> {
     Plain(&'a str),
-    Secret(Option<&'a SecretValue>),
+    Secret(Option<&'a str>),
+}
+
+impl fmt::Debug for SeenValue<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Plain(_) => "Plain",
+            Self::Secret(_) => "Secret",
+        })
+    }
 }
 
 impl<'a> SeenValue<'a> {
     pub fn text(self) -> Option<&'a str> {
         match self {
             Self::Plain(text) => Some(text),
-            Self::Secret(secret) => secret.map(SecretValue::expose),
+            Self::Secret(secret) => secret,
         }
     }
 }
@@ -138,8 +148,35 @@ impl<'a> Sheet<'a> {
     fn seen(self, variable: &'a Variable) -> SeenValue<'a> {
         match &variable.value {
             VariableValue::Plain(text) => SeenValue::Plain(text),
-            VariableValue::Secret => SeenValue::Secret(self.secret(&variable.name)),
+            VariableValue::Secret => {
+                SeenValue::Secret(self.secret(&variable.name).map(SecretValue::expose))
+            }
         }
+    }
+
+    fn script_value_in_effect(self, name: &VarName) -> Option<SeenValue<'a>> {
+        let text = self.script_value(name)?;
+        let is_labelled = self.effective(name).is_some_and(Variable::is_secret);
+        Some(if is_labelled {
+            SeenValue::Secret(Some(text))
+        } else {
+            SeenValue::Plain(text)
+        })
+    }
+
+    pub fn secret_in_effect(self, name: &VarName) -> Option<SecretValue> {
+        let from_script = || match self.script_value_in_effect(name)? {
+            SeenValue::Secret(text) => text.map(SecretValue::new),
+            SeenValue::Plain(_) => None,
+        };
+        let is_on = self.effective(name).is_some_and(|v| v.enabled);
+        let from_script = is_on.then(from_script).flatten();
+        from_script.or_else(|| self.secret(name).cloned())
+    }
+
+    pub fn labelled_script_values(self) -> impl Iterator<Item = (&'a VarName, SecretValue)> {
+        let labelled = self.variables().iter().filter(|v| v.is_secret());
+        labelled.filter_map(move |v| Some((&v.name, SecretValue::new(self.locals().get(&v.name)?))))
     }
 
     fn effective(self, name: &VarName) -> Option<&'a Variable> {
@@ -168,10 +205,13 @@ impl<'a> Sheet<'a> {
             .map(|(index, variable)| {
                 let is_effective = effective_index(variables, &variable.name) == Some(index);
                 let script_value = self
-                    .script_value(&variable.name)
+                    .script_value_in_effect(&variable.name)
                     .filter(|_| is_effective && variable.enabled);
                 let value = match (script_value, self.seen(variable)) {
-                    (Some(local), _) => RowValue::FromScript(local.to_owned()),
+                    (Some(SeenValue::Plain(text)), _) => RowValue::FromScript(text.to_owned()),
+                    (Some(secret @ SeenValue::Secret(_)), _) => RowValue::Secret {
+                        is_on_this_computer: secret.text().is_some(),
+                    },
                     (None, SeenValue::Plain(text)) => RowValue::Plain(text.to_owned()),
                     (None, SeenValue::Secret(secret)) => RowValue::Secret {
                         is_on_this_computer: secret.is_some(),
@@ -185,6 +225,7 @@ impl<'a> Sheet<'a> {
                     description: variable.description.clone(),
                     origin: variable.origin.clone(),
                     is_in_the_file: true,
+                    is_from_script: script_value.is_some(),
                     is_overridden_below: !is_effective,
                 }
             })
@@ -210,6 +251,7 @@ impl<'a> Sheet<'a> {
                 description: String::new(),
                 origin: Origin::Script,
                 is_in_the_file: false,
+                is_from_script: true,
                 is_overridden_below: false,
             })
             .collect()
@@ -220,7 +262,7 @@ impl<'a> Sheet<'a> {
         let script_values = self
             .locals()
             .keys()
-            .filter_map(|name| Some((name, SeenValue::Plain(self.script_value(name)?))));
+            .filter_map(|name| Some((name, self.script_value_in_effect(name)?)));
         self.values_in_the_file()
             .into_iter()
             .chain(script_values)
@@ -264,7 +306,7 @@ impl<'a> Sheet<'a> {
                     .iter()
                     .all(|difference| match (difference.from, difference.to) {
                         (Some(SeenValue::Secret(Some(secret))), Some(SeenValue::Plain(text))) => {
-                            secret.expose() == text
+                            secret == text
                         }
                         _ => false,
                     })

@@ -96,6 +96,8 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 - A text or a variable name that looks secret is empty, or `hidden_name_<n>`, in the draft file. `draft_secrets.rs` puts it back from the draft's `*.secret`.
 - A draft belongs to the name of its branch. After `git branch -m` it stays under the old name: `drafts_by_branch` still counts it there, and a branch with the old name brings it back.
 - Renaming an Environment changes its name and not its file, so every branch still finds its `*.secret`.
+- A value that a script set for a labelled variable is a secret too: the row is `RowValue::Secret` with `is_from_script`, and `reveal_secret` gives that value.
+- Redaction of a long text can take a tenth of a second. Take what it needs under the session lock (`page`, `privacy_source`), let go, and redact after that, or an edit in the UI waits.
 - `*.secret` and `*.local` are shared by every branch. A value that is deleted or unlabelled on one branch stays in them while another local branch has the document. So a slot counts only when the document on this branch labels the variable as secret.
 - A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
 - A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.

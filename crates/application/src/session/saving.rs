@@ -7,7 +7,7 @@ use pirap_domain::{
     SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
-use super::{Entry, Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
+use super::{Entry, Notice, OpenDraft, Page, ReadyDocument, SessionError, State, WorkspaceSession};
 use crate::document_fields::{TextField, text_leaves_outside_variables};
 use crate::ports::{LocalChanges, SaveRequest, StoreError};
 use crate::privacy::Privacy;
@@ -215,30 +215,36 @@ impl WorkspaceSession {
     }
 
     pub(super) fn labelled_secrets(&self, path: &DocPath, saving: Sheet<'_>) -> LabelledSecrets {
-        let mut state = self.state();
-        let privacy = state.privacy();
+        let privacy = self.privacy();
         let home = variable_home(path);
-        let first = [(path, Some(saving)), (&home, state.sheet(&home))];
-        let files = state.documents.keys().filter_map(|other| {
-            let sheet = state.ready(other)?.sheet();
-            Some((other, Some(sheet)))
-        });
-        let drafts = state.drafts.keys().map(|other| (other, state.sheet(other)));
-        let others = files.chain(drafts).filter(|(other, _)| *other != path);
-        let secrets = first
-            .into_iter()
-            .filter(|(_, sheet)| sheet.is_some())
-            .chain(others)
-            .filter_map(|(document, sheet)| Some((document, sheet?.secrets_in_use())))
-            .flat_map(|(document, secrets)| {
-                secrets.into_iter().filter_map(|(slot, value)| {
-                    let holder = SecretHolder {
-                        document: document.clone(),
-                        variable: slot.as_variable()?,
-                    };
-                    Some((value, holder))
+        let secrets: Vec<(SecretValue, SecretHolder)> = {
+            let state = self.state();
+            let first = [(path, Some(saving)), (&home, state.sheet(&home))];
+            let files = state.documents.keys();
+            let files = files.map(|other| (other, state.ready(other).map(|ready| ready.sheet())));
+            let drafts = state.drafts.keys().map(|other| (other, state.sheet(other)));
+            let others = files.chain(drafts).filter(|(other, _)| *other != path);
+            first
+                .into_iter()
+                .chain(others)
+                .filter_map(|(document, sheet)| Some((document, sheet?)))
+                .flat_map(|(document, sheet)| {
+                    let from_scripts = sheet.labelled_script_values();
+                    let from_scripts = from_scripts.map(|(name, value)| (name.clone(), value));
+                    let secrets = sheet.secrets_in_use().into_iter();
+                    secrets
+                        .filter_map(|(slot, value)| Some((slot.as_variable()?, value)))
+                        .chain(from_scripts)
+                        .map(|(variable, value)| {
+                            let holder = SecretHolder {
+                                document: document.clone(),
+                                variable,
+                            };
+                            (value, holder)
+                        })
                 })
-            });
+                .collect()
+        };
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)
     }
 
@@ -359,7 +365,7 @@ impl WorkspaceSession {
         let Some(after) = self.state().ready(path).cloned() else {
             return;
         };
-        let events = events_of_a_save(path, before, &after, &self.state().privacy());
+        let events = events_of_a_save(path, before, &after, &self.privacy());
         for event in events {
             self.record_now(actor, |_| event, notices);
         }
@@ -397,13 +403,19 @@ impl WorkspaceSession {
     }
 
     pub fn draft_differences(&self, path: &DocPath) -> Vec<Change<RedactedText>> {
-        let mut state = self.state();
-        let privacy = state.privacy();
-        let ready = state.ready(path).cloned();
-        let empty = SecretMap::new();
-        let Some(open) = state.drafts.get(path) else {
+        let (page, source) = {
+            let state = self.state();
+            (state.page(path), state.privacy_source())
+        };
+        let Page {
+            open: Some(open),
+            ready,
+        } = page
+        else {
             return Vec::new();
         };
+        let privacy = self.privacy_from(source);
+        let empty = SecretMap::new();
         let nothing = blank(&open.draft.document);
         let before = ready.as_deref().map_or(
             Sheet {
@@ -532,11 +544,13 @@ pub(super) fn variable_changes(
         .collect()
 }
 
-pub(super) fn other_changes(
-    before: &Document,
-    after: &Document,
-    privacy: &Privacy,
-) -> Vec<Change<RedactedText>> {
+struct ChangedText {
+    pointer: String,
+    from: Option<TextField>,
+    to: Option<TextField>,
+}
+
+fn changed_texts(before: &Document, after: &Document) -> Vec<ChangedText> {
     let texts = |document: &Document| -> BTreeMap<String, TextField> {
         let outside_variables = text_leaves_outside_variables(document).into_iter();
         outside_variables
@@ -544,21 +558,38 @@ pub(super) fn other_changes(
             .map(|field| (field.pointer.trim_start_matches('/').to_owned(), field))
             .collect()
     };
-    let (before, after) = (texts(before), texts(after));
-    let pointers: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
-    let hide = |field: &TextField| privacy.hide(field.hint.as_deref(), &field.text);
+    let (mut before, mut after) = (texts(before), texts(after));
+    let pointers: BTreeSet<String> = before.keys().chain(after.keys()).cloned().collect();
     pointers
         .into_iter()
-        .filter(|pointer| {
-            let text = |fields: &BTreeMap<String, TextField>| {
-                fields.get(*pointer).map(|field| field.text.clone())
-            };
-            text(&before) != text(&after)
+        .map(|pointer| ChangedText {
+            from: before.remove(&pointer),
+            to: after.remove(&pointer),
+            pointer,
         })
-        .map(|pointer| Change {
-            field: privacy.hide(None, pointer),
-            from: before.get(pointer).map(hide),
-            to: after.get(pointer).map(hide),
+        .filter(|changed| {
+            let text = |field: &Option<TextField>| field.as_ref().map(|field| field.text.clone());
+            text(&changed.from) != text(&changed.to)
+        })
+        .collect()
+}
+
+pub(super) fn count_other_changes(before: &Document, after: &Document) -> usize {
+    changed_texts(before, after).len()
+}
+
+fn other_changes(
+    before: &Document,
+    after: &Document,
+    privacy: &Privacy,
+) -> Vec<Change<RedactedText>> {
+    let hide = |field: &TextField| privacy.hide(field.hint.as_deref(), &field.text);
+    changed_texts(before, after)
+        .iter()
+        .map(|changed| Change {
+            field: privacy.hide(None, &changed.pointer),
+            from: changed.from.as_ref().map(hide),
+            to: changed.to.as_ref().map(hide),
         })
         .collect()
 }

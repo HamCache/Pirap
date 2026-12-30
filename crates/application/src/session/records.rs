@@ -35,7 +35,7 @@ impl WorkspaceSession {
         event: impl FnOnce(&Privacy) -> Event,
         notices: &mut Vec<Notice>,
     ) {
-        let privacy = self.state().privacy();
+        let privacy = self.privacy();
         let entry = HistoryEntry {
             event: event(&privacy),
             stamp: self.stamp(actor.clone()),
@@ -82,7 +82,7 @@ impl WorkspaceSession {
     }
 
     pub fn history(&self, query: &HistoryQuery, text: &str) -> Result<HistoryView, SessionError> {
-        let known = self.state().privacy().known;
+        let known = self.privacy().known;
         let page = if text.is_empty() {
             self.history.query(query)
         } else {
@@ -104,7 +104,7 @@ impl WorkspaceSession {
         if text.is_empty() {
             return Ok(self.history.counts(filter)?);
         }
-        let known = self.state().privacy().known;
+        let known = self.privacy().known;
         let search = TextSearch::new(text, Redactor::clone(&known));
         Ok(self.history.search_counts(filter, &search)?)
     }

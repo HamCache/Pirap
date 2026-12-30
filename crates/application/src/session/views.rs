@@ -6,10 +6,9 @@ use pirap_domain::{
     Timestamp,
 };
 
-use super::saving::other_changes;
+use super::saving::count_other_changes;
 use super::{Entry, HistoryWaiting, SessionError, SourceState, State, WorkspaceSession};
 use crate::ports::{SkippedFile, StoreError};
-use crate::privacy::Privacy;
 use crate::variables::{Sheet, VariableRow, differences_in_the_file};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -158,12 +157,8 @@ impl State {
         let after = open.sheet(ready);
         let changes = ready.map_or(after.document.variables().len(), |ready| {
             let before = Sheet::of_the_file(&ready.loaded);
-            let nothing_hidden = Privacy {
-                finder: self.finder.clone(),
-                known: Arc::default(),
-            };
             differences_in_the_file(before, after).len()
-                + other_changes(before.document, after.document, &nothing_hidden).len()
+                + count_other_changes(before.document, after.document)
         });
         let conflict = self.is_in_conflict(path).then_some(match ready {
             Some(_) => Conflict::ChangedElsewhere,

@@ -5,7 +5,7 @@ use pirap_application::{EditError, VariableEdit};
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
 use pirap_domain::{
     Actor, AuthData, DocPath, Document, Environment, Event, Group, Scripts, SecretValue, TabMenu,
-    Variable,
+    Variable, VariableValue,
 };
 
 use crate::lab::{Lab, branch, dev, environment, name, pairs, set, shown, slot, staging};
@@ -529,4 +529,42 @@ fn a_text_that_lost_its_place_waits_until_the_draft_is_discarded() {
     session.discard_draft(&dev(), &Actor::User).unwrap();
     assert_eq!(texts(&session), [""; 0]);
     assert!(lab.draft_on_disk("main", &dev()).is_none());
+}
+
+#[test]
+fn a_script_value_of_a_labelled_variable_stays_secret() {
+    let mut document = environment(&[("pin", ""), ("note", "x")]);
+    document.variables_mut().unwrap()[0].value = VariableValue::Secret;
+    let lab = Lab::new([(dev(), document)]);
+    lab.put_secret(&dev(), "pin", "in-the-file");
+    lab.put_local(&dev(), "pin", "blue-horse-7");
+    let session = lab.open();
+    let rows = session.document(&dev()).unwrap().rows;
+    assert!(rows[0].is_from_script && !rows[1].is_from_script);
+    assert_eq!(shown(&session, &dev())[0], ("pin".into(), "***".into()));
+    let revealed = session.reveal_secret(&dev(), &name("pin")).unwrap();
+    assert_eq!(revealed.expose(), "blue-horse-7");
+
+    session
+        .edit_variable(&dev(), set("note", "my blue-horse-7"))
+        .unwrap();
+    let asked = session
+        .save(&dev(), &Answers::default(), &Actor::User)
+        .unwrap();
+    assert!(matches!(asked, SaveOutcome::NeedsAnswer(_)), "{asked:?}");
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    session.flush().unwrap();
+    let (text, _) = lab.draft_on_disk("main", &dev()).unwrap();
+    session
+        .forget_script_value(&dev(), &name("pin"), &Actor::User)
+        .unwrap();
+    for written in [text, lab.history_text()] {
+        assert!(!written.contains("blue-horse-7"), "{written}");
+    }
+    let rows = session.document(&dev()).unwrap().rows;
+    assert!(!rows[0].is_from_script);
+    let revealed = session.reveal_secret(&dev(), &name("pin")).unwrap();
+    assert_eq!(revealed.expose(), "in-the-file");
 }

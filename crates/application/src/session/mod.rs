@@ -126,6 +126,7 @@ struct State {
     workspace_is_changed: bool,
     finder: Arc<SecretFinder>,
     known_secrets: Option<Arc<Redactor>>,
+    secrets_version: u64,
     sources: BTreeMap<DocPath, Vec<SourceView>>,
     history_waiting: Option<HistoryWaiting>,
     last_prune: Option<Timestamp>,
@@ -140,19 +141,22 @@ enum Entry {
 
 struct ReadyDocument {
     loaded: LoadedDocument,
-    unlabelled_secrets: Vec<SecretValue>,
+    secrets_in_plain_text: Vec<SecretValue>,
 }
 
 impl ReadyDocument {
     fn new(loaded: LoadedDocument, finder: &SecretFinder) -> Self {
-        let mut unlabelled_secrets = secret_texts(&loaded.document, finder);
+        let mut secrets_in_plain_text = secret_texts(&loaded.document, finder);
         for (name, text) in &loaded.locals {
             let parts = finder.parts(Some(name.as_str()), text);
-            unlabelled_secrets.extend(parts.into_iter().map(|part| SecretValue::new(&text[part])));
+            secrets_in_plain_text
+                .extend(parts.into_iter().map(|part| SecretValue::new(&text[part])));
         }
+        let labelled = Sheet::of_the_file(&loaded).labelled_script_values();
+        secrets_in_plain_text.extend(labelled.map(|(_, value)| value));
         Self {
             loaded,
-            unlabelled_secrets,
+            secrets_in_plain_text,
         }
     }
 
@@ -194,6 +198,53 @@ impl OpenDraft {
             stored: ready.map(|ready| &ready.loaded),
         }
     }
+}
+
+struct Page {
+    open: Option<OpenDraft>,
+    ready: Option<Arc<ReadyDocument>>,
+}
+
+impl Page {
+    fn sheet(&self) -> Option<Sheet<'_>> {
+        let ready = self.ready.as_deref();
+        match &self.open {
+            Some(open) => Some(open.sheet(ready)),
+            None => ready.map(ReadyDocument::sheet),
+        }
+    }
+}
+
+struct SecretHolders {
+    ready: Vec<Arc<ReadyDocument>>,
+    drafts: Vec<Page>,
+}
+
+impl SecretHolders {
+    fn secrets(&self, finder: &SecretFinder) -> Vec<SecretValue> {
+        let in_files = self.ready.iter().flat_map(|ready| {
+            let labelled = ready.loaded.secrets.values();
+            labelled.chain(&ready.secrets_in_plain_text).cloned()
+        });
+        let in_drafts = self.drafts.iter().flat_map(|page| {
+            let open = page.open.iter();
+            let kept =
+                open.flat_map(|open| open.edited.values().chain(open.without_a_place.values()));
+            let sheet = page.sheet().into_iter();
+            let read = sheet.flat_map(|sheet| {
+                let from_scripts = sheet.labelled_script_values().map(|(_, value)| value);
+                from_scripts.chain(secret_texts(sheet.document, finder))
+            });
+            kept.cloned().chain(read)
+        });
+        in_files.chain(in_drafts).collect()
+    }
+}
+
+struct PrivacySource {
+    finder: Arc<SecretFinder>,
+    known: Result<Arc<Redactor>, SecretHolders>,
+    version: u64,
 }
 
 impl State {
@@ -252,6 +303,7 @@ impl State {
 
     fn secrets_changed(&mut self) {
         self.known_secrets = None;
+        self.secrets_version += 1;
     }
 
     fn change_workspace(&mut self, change: impl FnOnce(&mut WorkspaceState)) -> bool {
@@ -262,44 +314,38 @@ impl State {
         is_changed
     }
 
-    fn privacy(&mut self) -> Privacy {
-        let known = self
-            .known_secrets
-            .take()
-            .unwrap_or_else(|| Arc::new(self.redactor()));
-        self.known_secrets = Some(known.clone());
-        Privacy {
-            finder: self.finder.clone(),
-            known,
+    fn page(&self, path: &DocPath) -> Page {
+        Page {
+            open: self.drafts.get(path).cloned(),
+            ready: self.ready(path).cloned(),
         }
     }
 
-    fn redactor(&self) -> Redactor {
-        Redactor::new(&self.secrets())
+    fn privacy_source(&self) -> PrivacySource {
+        PrivacySource {
+            finder: self.finder.clone(),
+            known: self
+                .known_secrets
+                .clone()
+                .ok_or_else(|| self.secret_holders()),
+            version: self.secrets_version,
+        }
     }
 
-    fn secrets(&self) -> Vec<SecretValue> {
+    fn secret_holders(&self) -> SecretHolders {
         let ready = self.documents.values().filter_map(|entry| match entry {
-            Entry::Ready(ready) => Some(ready),
+            Entry::Ready(ready) => Some(ready.clone()),
             Entry::Broken(_) => None,
         });
-        let in_files = ready.flat_map(|ready| {
-            let labelled = ready.loaded.secrets.values();
-            labelled.chain(&ready.unlabelled_secrets)
+        let here = self.drafts.keys().map(|path| self.page(path));
+        let elsewhere = self.unsaved_elsewhere.values().map(|open| Page {
+            open: Some(open.clone()),
+            ready: None,
         });
-        let drafts: Vec<&OpenDraft> = self
-            .drafts
-            .values()
-            .chain(self.unsaved_elsewhere.values())
-            .collect();
-        let typed: Vec<SecretValue> = drafts
-            .iter()
-            .flat_map(|open| secret_texts(&open.draft.document, &self.finder))
-            .collect();
-        let in_drafts = drafts
-            .iter()
-            .flat_map(|open| open.edited.values().chain(open.without_a_place.values()));
-        in_files.chain(in_drafts).chain(&typed).cloned().collect()
+        SecretHolders {
+            ready: ready.collect(),
+            drafts: here.chain(elsewhere).collect(),
+        }
     }
 
     fn use_finder(&mut self, finder: SecretFinder) {
@@ -397,6 +443,7 @@ impl WorkspaceSession {
                 workspace_is_changed: false,
                 finder,
                 known_secrets: None,
+                secrets_version: 0,
                 sources: BTreeMap::new(),
                 history_waiting: None,
                 last_prune: None,
@@ -439,6 +486,24 @@ impl WorkspaceSession {
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
         lock(&self.state)
+    }
+
+    fn privacy(&self) -> Privacy {
+        let source = self.state().privacy_source();
+        self.privacy_from(source)
+    }
+
+    fn privacy_from(&self, source: PrivacySource) -> Privacy {
+        let finder = source.finder;
+        let known = source.known.unwrap_or_else(|holders| {
+            let known = Arc::new(Redactor::new(&holders.secrets(&finder)));
+            let mut state = self.state();
+            if state.secrets_version == source.version {
+                state.known_secrets = Some(known.clone());
+            }
+            known
+        });
+        Privacy { finder, known }
     }
 
     fn tell(&self, notice: Notice) {
@@ -529,7 +594,7 @@ impl WorkspaceSession {
                 }
             }
         };
-        let (discards, waiting, privacy) = {
+        let (discards, waiting, source) = {
             let mut state = self.state();
             let discards = std::mem::take(&mut state.drafts_to_discard);
             let waiting: Vec<OpenDraft> = state
@@ -539,8 +604,8 @@ impl WorkspaceSession {
                 .chain(state.unsaved_elsewhere.values())
                 .cloned()
                 .collect();
-            let privacy = (!waiting.is_empty()).then(|| state.privacy());
-            (discards, waiting, privacy)
+            let source = (!waiting.is_empty()).then(|| state.privacy_source());
+            (discards, waiting, source)
         };
         for (branch, path) in discards {
             let discarded = self.documents.discard_draft(&branch, &path);
@@ -557,7 +622,8 @@ impl WorkspaceSession {
             drop(state);
             check(discarded);
         }
-        if let Some(privacy) = privacy {
+        if let Some(source) = source {
+            let privacy = self.privacy_from(source);
             for open in waiting {
                 check(self.write_draft(&open, &privacy));
             }

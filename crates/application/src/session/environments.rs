@@ -8,7 +8,7 @@ use pirap_domain::{
 };
 
 use super::saving::{Job, Stopped};
-use super::{Notice, ReadyDocument, SaveOutcome, SessionError, WorkspaceSession};
+use super::{Notice, Page, ReadyDocument, SaveOutcome, SessionError, WorkspaceSession};
 use crate::ports::{LocalChanges, PrivateFiles};
 use crate::privacy::Privacy;
 use crate::save_guard::{Answers, SaveGuard};
@@ -279,9 +279,15 @@ impl WorkspaceSession {
             if from.as_ref() == to {
                 return Ok(());
             }
-            let privacy = state.privacy();
-            let sheet = |path: Option<&DocPath>| path.and_then(|path| state.sheet(path));
-            let differences = differences_in_effect(sheet(from.as_ref()), sheet(to))
+            let page = |path: Option<&DocPath>| path.map(|path| state.page(path));
+            let (before, after) = (page(from.as_ref()), page(to));
+            let source = state.privacy_source();
+            state.change_workspace(|workspace| workspace.active_environment = to.cloned());
+            drop(state);
+            let privacy = self.privacy_from(source);
+            let before = before.as_ref().and_then(Page::sheet);
+            let after = after.as_ref().and_then(Page::sheet);
+            let differences = differences_in_effect(before, after)
                 .into_iter()
                 .map(|difference| {
                     let hide = |value| privacy.hide_value(difference.name.as_str(), value);
@@ -292,8 +298,6 @@ impl WorkspaceSession {
                     }
                 })
                 .collect();
-            state.change_workspace(|workspace| workspace.active_environment = to.cloned());
-            drop(state);
             notices.push(Notice::EnvironmentSwitched(to.cloned()));
             let event = Event::EnvironmentSwitched {
                 from,
@@ -334,8 +338,7 @@ impl WorkspaceSession {
                 .state()
                 .sheet(path)
                 .ok_or_else(|| SessionError::NotOpen(path.clone()))?
-                .secret(name)
-                .cloned()
+                .secret_in_effect(name)
                 .ok_or_else(|| SessionError::NoValue(name.clone()))?;
             let slot = |privacy: &Privacy| SecretSlot::variable(&privacy.hide_name(name));
             let event = |privacy: &Privacy| event(path.clone(), slot(privacy));
@@ -361,7 +364,7 @@ impl WorkspaceSession {
             };
             self.documents.change_locals(path, changes)?;
             let event = {
-                let privacy = self.state().privacy();
+                let privacy = self.privacy();
                 Event::VariableChanged {
                     document: path.clone(),
                     name: privacy.hide_name(name),
