@@ -7,12 +7,13 @@ use pirap_domain::{
     SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
-use super::{Entry, Notice, OpenDraft, ReadyDocument, SessionError, WorkspaceSession};
+use super::{Entry, Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
 use crate::document_fields::{TextField, text_leaves_outside_variables};
 use crate::ports::{LocalChanges, SaveRequest, StoreError};
 use crate::privacy::Privacy;
 use crate::save_guard::{
-    Answers, Finding, Passed, Refusal, SaveGuard, VariableHome, variable_home,
+    Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, SecretHolder, VariableHome,
+    variable_home,
 };
 use crate::variables::{Sheet, differences_in_the_file};
 
@@ -75,8 +76,11 @@ impl WorkspaceSession {
             let answers = match actor {
                 Actor::Mcp { .. } => {
                     let finder = self.state().finder.clone();
+                    let labelled = self.labelled_secrets(path, open.sheet(before.as_deref()));
                     let saved = before.as_ref().map(|ready| &ready.loaded.document);
-                    SaveGuard::new(&finder).answer_without_asking(&open.draft.document, saved)
+                    SaveGuard::new(&finder)
+                        .with_labelled(&labelled)
+                        .answer_without_asking(&open.draft.document, saved)
                 }
                 Actor::User | Actor::Git | Actor::Pirap | Actor::Unknown => answers.clone(),
             };
@@ -112,15 +116,24 @@ impl WorkspaceSession {
             let state = self.state();
             (state.ready(&job.path).cloned(), state.finder.clone())
         };
-        let guard = SaveGuard::new(&finder);
-        let home_path = variable_home(&job.path);
-        let home_secrets = self.secrets_in_the_file(&home_path);
-        let home = VariableHome {
-            is_this_document: home_path == job.path,
-            names_in_use: self.names_in_use(&home_path),
-            secrets: &home_secrets,
-        };
         let sheet_document = job.document.clone();
+        let sheet = Sheet {
+            document: &sheet_document,
+            edited: &job.edited,
+            stored: ready.as_ref().map(|ready| &ready.loaded),
+        };
+        let labelled = self.labelled_secrets(&job.path, sheet);
+        let guard = SaveGuard::new(&finder).with_labelled(&labelled);
+        let home_path = variable_home(&job.path);
+        let is_this_document = home_path == job.path;
+        let (names_in_use, secrets) = self
+            .state()
+            .names_and_secrets_of(&home_path, is_this_document.then_some(sheet));
+        let home = VariableHome {
+            is_this_document,
+            names_in_use,
+            secrets: &secrets,
+        };
         let passed =
             guard
                 .pass(job.document, &job.answers, &home)
@@ -139,11 +152,6 @@ impl WorkspaceSession {
         if !passed.for_the_home.is_empty() {
             self.add_secrets_to(&home_path, &passed.for_the_home, notices)?;
         }
-        let sheet = Sheet {
-            document: &sheet_document,
-            edited: &job.edited,
-            stored: ready.as_ref().map(|ready| &ready.loaded),
-        };
         let mut secrets = sheet.secret_changes(passed.document.get(), passed.secrets.clone());
         let mut locals = sheet.local_changes();
         let removes_a_value = !(secrets.remove.is_empty() && locals.remove.is_empty());
@@ -206,54 +214,32 @@ impl WorkspaceSession {
         notices.push(Notice::DocumentsChanged(vec![path.clone()]));
     }
 
-    fn secrets_in_the_file(&self, path: &DocPath) -> SecretMap {
-        let state = self.state();
-        state
-            .ready(path)
-            .map(|ready| ready.loaded.secrets.clone())
-            .unwrap_or_default()
-    }
-
-    fn names_in_use(&self, home: &DocPath) -> BTreeSet<VarName> {
-        let state = self.state();
-        let mut names = BTreeSet::new();
-        for (path, entry) in &state.documents {
-            let Entry::Ready(ready) = entry else {
-                continue;
-            };
-            let loaded = &ready.loaded;
-            names.extend(loaded.locals.keys().cloned());
-            let secret_names = loaded.secrets.keys().filter_map(SecretSlot::as_variable);
-            if path == home {
-                let has_no_secret = |variable: &&Variable| {
-                    let slot = SecretSlot::variable(&variable.name);
-                    !(variable.is_secret() && loaded.secrets.contains_key(&slot))
-                };
-                let declared = loaded.document.variables().iter().filter(has_no_secret);
-                names.extend(declared.map(|variable| variable.name.clone()));
-            } else {
-                names.extend(secret_names);
-                let declared = loaded.document.variables().iter();
-                names.extend(declared.map(|variable| variable.name.clone()));
-            }
-        }
-        for (path, open) in &state.drafts {
-            let ready = state.ready(path);
-            let in_the_file = |name: &VarName| {
-                path == home
-                    && ready.is_some_and(|ready| {
-                        let mut declared = ready.loaded.document.variables().iter();
-                        declared.any(|variable| variable.name == *name)
-                    })
-            };
-            let declared = open.draft.document.variables().iter();
-            names.extend(
-                declared
-                    .map(|variable| variable.name.clone())
-                    .filter(|name| !in_the_file(name)),
-            );
-        }
-        names
+    pub(super) fn labelled_secrets(&self, path: &DocPath, saving: Sheet<'_>) -> LabelledSecrets {
+        let mut state = self.state();
+        let privacy = state.privacy();
+        let home = variable_home(path);
+        let first = [(path, Some(saving)), (&home, state.sheet(&home))];
+        let files = state.documents.keys().filter_map(|other| {
+            let sheet = state.ready(other)?.sheet();
+            Some((other, Some(sheet)))
+        });
+        let drafts = state.drafts.keys().map(|other| (other, state.sheet(other)));
+        let others = files.chain(drafts).filter(|(other, _)| *other != path);
+        let secrets = first
+            .into_iter()
+            .filter(|(_, sheet)| sheet.is_some())
+            .chain(others)
+            .filter_map(|(document, sheet)| Some((document, sheet?.secrets_in_use())))
+            .flat_map(|(document, secrets)| {
+                secrets.into_iter().filter_map(|(slot, value)| {
+                    let holder = SecretHolder {
+                        document: document.clone(),
+                        variable: slot.as_variable()?,
+                    };
+                    Some((value, holder))
+                })
+            });
+        LabelledSecrets::new(&privacy.finder, privacy.known, secrets)
     }
 
     fn add_secrets_to(
@@ -598,4 +584,79 @@ fn variable_settings(document: &Document) -> Vec<TextField> {
             enabled.into_iter().chain(description)
         })
         .collect()
+}
+
+impl State {
+    fn names_and_secrets_of(
+        &self,
+        home: &DocPath,
+        saving: Option<Sheet<'_>>,
+    ) -> (BTreeSet<VarName>, SecretMap) {
+        let mut names = BTreeSet::new();
+        for (path, entry) in &self.documents {
+            let Entry::Ready(ready) = entry else {
+                continue;
+            };
+            names.extend(ready.loaded.locals.keys().cloned());
+            if path != home {
+                let secret_names = ready.loaded.secrets.keys();
+                names.extend(secret_names.filter_map(SecretSlot::as_variable));
+                names.extend(names_of(&ready.loaded.document));
+            }
+        }
+        for (path, open) in &self.drafts {
+            if path != home {
+                names.extend(names_of(&open.draft.document));
+            }
+        }
+
+        let file = self.ready(home).map(|ready| ready.sheet());
+        let mut secrets = file
+            .and_then(|file| file.stored)
+            .map(|stored| stored.secrets.clone())
+            .unwrap_or_default();
+        let Some(after) = saving.or(file) else {
+            names.extend(
+                self.sheet(home)
+                    .into_iter()
+                    .flat_map(|s| names_of(s.document)),
+            );
+            return (names, secrets);
+        };
+        let declared: BTreeSet<VarName> = names_of(after.document).collect();
+        for name in &declared {
+            let slot = SecretSlot::variable(name);
+            match after.secret(name) {
+                Some(value) => secrets.insert(slot, value.clone()),
+                None => secrets.remove(&slot),
+            };
+        }
+        for sheet in [Some(after), self.sheet(home)].into_iter().flatten() {
+            for variable in sheet.document.variables() {
+                let value = secrets.get(&SecretSlot::variable(&variable.name));
+                let can_be_used = variable.is_secret()
+                    && variable.enabled
+                    && value.is_some()
+                    && sheet.secret(&variable.name) == value
+                    && declared.contains(&variable.name);
+                if !can_be_used {
+                    names.insert(variable.name.clone());
+                }
+            }
+        }
+        for variable in file
+            .map(|file| file.document.variables())
+            .unwrap_or_default()
+        {
+            if !variable.is_secret() {
+                names.insert(variable.name.clone());
+            }
+        }
+        (names, secrets)
+    }
+}
+
+fn names_of(document: &Document) -> impl Iterator<Item = VarName> + '_ {
+    let variables = document.variables().iter();
+    variables.map(|variable| variable.name.clone())
 }

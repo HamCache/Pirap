@@ -13,7 +13,7 @@ use crate::ports::{LocalChanges, PrivateFiles};
 use crate::privacy::Privacy;
 use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
-use crate::variables::differences_in_effect;
+use crate::variables::{Sheet, differences_in_effect};
 
 const ROOM_FOR_A_NUMBER: usize = 12;
 
@@ -149,8 +149,18 @@ impl WorkspaceSession {
         notices: &mut Vec<Notice>,
     ) -> Result<(), SessionError> {
         let finder = self.state().finder.clone();
+        let labelled = {
+            let ready = self.state().ready(&job.path).cloned();
+            let sheet = Sheet {
+                document: &job.document,
+                edited: &job.edited,
+                stored: ready.as_ref().map(|ready| &ready.loaded),
+            };
+            self.labelled_secrets(&job.path, sheet)
+        };
+        let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         let answers = saved_before.map_or_else(Answers::default, |saved| {
-            Answers::default().keeping_what_is_saved(SaveGuard::new(&finder), saved)
+            Answers::default().keeping_what_is_saved(guard, saved)
         });
         let path = job.path.clone();
         let job = Job { answers, ..job };

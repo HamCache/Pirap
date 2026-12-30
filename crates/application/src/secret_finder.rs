@@ -36,7 +36,7 @@ impl SecretFinder {
             .collect()
     }
 
-    fn is_not_secret(&self, part: &str) -> bool {
+    pub fn is_not_secret(&self, part: &str) -> bool {
         self.not_secret.contains(&ContentHash::of(part.as_bytes()))
     }
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use pirap_application::VariableEdit;
-use pirap_application::save_guard::{Answer, Answers};
+use pirap_application::save_guard::{Answer, Answers, SecretHolder};
 use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::MemoryApp;
 use pirap_domain::history::ClientName;
@@ -531,6 +531,182 @@ fn a_secret_stays_while_another_variable_of_its_name_uses_it() {
         let (_, secrets) = lab.on_disk(&dev()).unwrap();
         assert_eq!(secrets[&slot("token_x")].expose(), "real-secret");
     }
+}
+
+#[test]
+fn a_moved_secret_does_not_replace_a_value_typed_in_the_same_draft() {
+    let token = || vec![Variable::secret(name("token"))];
+    let lab = Lab::new([(orders(), collection_with(token(), ""))]);
+    lab.put_secret(&orders(), "token", "old-value-1");
+    let session = lab.open();
+    session
+        .edit_variable(&orders(), set("token", "new-value-2"))
+        .unwrap();
+    type_token(&session, "old-value-1");
+    assert!(is_saved(&save_with(
+        &session,
+        &orders(),
+        Answer::KeepSecret
+    )));
+    let (saved, secrets) = lab.on_disk(&orders()).unwrap();
+    let both = [
+        Variable::secret(name("token")),
+        Variable::secret(name("token_2")),
+    ];
+    assert_eq!(saved, collection_with(both.into(), "{{token_2}}"));
+    assert_eq!(secrets[&slot("token")].expose(), "new-value-2");
+    assert_eq!(secrets[&slot("token_2")].expose(), "old-value-1");
+
+    type_token(&session, "new-value-2");
+    assert!(is_saved(&save_with(
+        &session,
+        &orders(),
+        Answer::KeepSecret
+    )));
+    let Document::Collection(group) = lab.on_disk(&orders()).unwrap().0 else {
+        panic!("a collection");
+    };
+    assert_eq!(group.auth.unwrap().0["token"], "{{token}}");
+}
+
+#[test]
+fn a_moved_secret_leaves_the_draft_of_its_home_alone() {
+    let (globals, workspace) = (DocPath::globals(), DocPath::workspace());
+    let mut home = pirap_domain::Globals::default();
+    home.variables.push(Variable::secret(name("authorization")));
+    let lab = Lab::new([
+        (workspace.clone(), workspace_with_header("")),
+        (globals.clone(), Document::Globals(home)),
+    ]);
+    lab.put_secret(&globals, "authorization", "demo-old");
+    let session = lab.open();
+    session
+        .edit_variable(&globals, set("authorization", "demo-new"))
+        .unwrap();
+    session
+        .edit_document(&workspace, |document| {
+            *document = workspace_with_header("Bearer demo-old");
+        })
+        .unwrap();
+    assert!(is_saved(&save_with(
+        &session,
+        &workspace,
+        Answer::KeepSecret
+    )));
+    let moved = workspace_with_header("Bearer {{authorization_2}}");
+    assert_eq!(lab.on_disk(&workspace).unwrap().0, moved);
+}
+
+#[test]
+fn a_moved_secret_does_not_use_a_variable_that_is_switched_off() {
+    let mut token = Variable::secret(name("token"));
+    token.enabled = false;
+    let lab = Lab::new([(orders(), collection_with(vec![token], ""))]);
+    lab.put_secret(&orders(), "token", "same-value-1");
+    let session = lab.open();
+    type_token(&session, "same-value-1");
+    assert!(is_saved(&save_with(
+        &session,
+        &orders(),
+        Answer::KeepSecret
+    )));
+    let Document::Collection(group) = lab.on_disk(&orders()).unwrap().0 else {
+        panic!("a collection");
+    };
+    assert_eq!(group.auth.unwrap().0["token"], "{{token_2}}");
+}
+
+#[test]
+fn a_copy_of_a_labelled_secret_is_asked_about() {
+    let mut document = environment(&[("pin", ""), ("door", ""), ("note", "x")]);
+    for variable in &mut document.variables_mut().unwrap()[..2] {
+        variable.value = VariableValue::Secret;
+    }
+    let lab = Lab::new([(dev(), document), (orders(), collection_with(vec![], ""))]);
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    lab.put_secret(&dev(), "door", "1234");
+    let session = lab.open();
+    session
+        .edit_variable(&dev(), set("note", "use blue-horse-7 here, room 1234"))
+        .unwrap();
+    let asked = save(&session);
+    let SaveOutcome::NeedsAnswer(findings) = &asked else {
+        panic!("a labelled secret is only in the secret file: {asked:?}");
+    };
+    let holder = SecretHolder {
+        document: dev(),
+        variable: name("pin"),
+    };
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].copy_of, Some(holder));
+    assert!(is_saved(&answer(&session, Answer::SaveAsItIs)));
+    let (saved, _) = lab.on_disk(&dev()).unwrap();
+    let text = serde_json::to_string(&saved).unwrap();
+    assert!(text.contains("use blue-horse-7 here"));
+    assert!(!lab.history_text().contains("blue-horse-7"));
+
+    session
+        .edit_variable(&dev(), set("note", "room 1234"))
+        .unwrap();
+    assert!(is_saved(&save(&session)), "a short value is no copy");
+
+    session
+        .edit_variable(&dev(), set("note", "blue-horse-7"))
+        .unwrap();
+    assert!(is_saved(&answer(&session, Answer::NotASecret)));
+    session
+        .edit_variable(&dev(), set("note", "blue-horse-7!"))
+        .unwrap();
+    assert!(is_saved(&save(&session)), "the user said it is no secret");
+}
+
+#[test]
+fn a_copy_moves_to_the_variable_that_holds_the_value() {
+    let lab = Lab::new([(
+        orders(),
+        collection_with(vec![Variable::secret(name("pin"))], ""),
+    )]);
+    lab.put_secret(&orders(), "pin", "blue-horse-7");
+    let session = lab.open();
+    for (typed, sent) in [
+        ("blue-horse-7", "{{pin}}"),
+        ("a blue-horse-7 b", "a {{pin}} b"),
+    ] {
+        session
+            .edit_document(&orders(), |document| {
+                let Document::Collection(group) = document else {
+                    panic!("a collection");
+                };
+                group.auth = Some(AuthData([("user".to_owned(), typed.into())].into()));
+            })
+            .unwrap();
+        assert!(is_saved(&save_with(
+            &session,
+            &orders(),
+            Answer::KeepSecret
+        )));
+        let (saved, secrets) = lab.on_disk(&orders()).unwrap();
+        let Document::Collection(group) = saved else {
+            panic!("a collection");
+        };
+        assert_eq!(group.auth.unwrap().0["user"], sent);
+        assert_eq!(group.variables.len(), 1);
+        assert_eq!(secrets.len(), 1);
+    }
+}
+
+#[test]
+fn an_unlabelled_secret_is_not_a_copy_of_itself() {
+    let lab = Lab::new([(dev(), labelled("pin"))]);
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    lab.workspace.git.put_on_another_branch(dev());
+    let session = lab.open();
+    session
+        .edit_variable(&dev(), VariableEdit::RemoveSecretLabel(name("pin")))
+        .unwrap();
+    assert!(is_saved(&save(&session)));
+    session.edit_variable(&dev(), set("url", "b")).unwrap();
+    assert!(is_saved(&save(&session)));
 }
 
 #[test]

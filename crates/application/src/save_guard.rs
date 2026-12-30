@@ -1,10 +1,12 @@
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
+use std::sync::Arc;
 
 use pirap_domain::{
-    ContentHash, DocKind, DocPath, Document, SecretMap, SecretSlot, SecretValue, VarName, Variable,
-    VariableValue,
+    ContentHash, DocKind, DocPath, Document, Redactor, SecretMap, SecretSlot, SecretValue, VarName,
+    Variable, VariableValue,
 };
 
 use crate::document_fields::{
@@ -54,12 +56,94 @@ impl fmt::Debug for FindingId {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretHolder {
+    pub document: DocPath,
+    pub variable: VarName,
+}
+
+pub struct LabelledSecrets {
+    holders: BTreeMap<String, SecretHolder>,
+    known: Arc<Redactor>,
+    long_enough: OnceCell<Redactor>,
+}
+
+impl LabelledSecrets {
+    const SHORTEST_COPY: usize = 6;
+
+    pub fn new(
+        finder: &SecretFinder,
+        known: Arc<Redactor>,
+        secrets: impl IntoIterator<Item = (SecretValue, SecretHolder)>,
+    ) -> Self {
+        let mut holders = BTreeMap::new();
+        for (value, holder) in secrets {
+            let text = value.expose();
+            if text.len() >= Self::SHORTEST_COPY && !finder.is_not_secret(text) {
+                holders.entry(text.to_owned()).or_insert(holder);
+            }
+        }
+        Self {
+            holders,
+            known,
+            long_enough: OnceCell::new(),
+        }
+    }
+
+    fn finds_a_copy_in(&self, text: &str) -> bool {
+        let long_enough = || {
+            let values: Vec<SecretValue> = self.holders.keys().map(SecretValue::new).collect();
+            Redactor::new(&values)
+        };
+        self.known.finds_a_secret_in(text)
+            && (self.long_enough.get_or_init(long_enough)).finds_a_secret_in(text)
+    }
+
+    fn copies_in(&self, text: &str) -> (Vec<Range<usize>>, Option<&SecretHolder>) {
+        if !self.finds_a_copy_in(text) {
+            return (Vec::new(), None);
+        }
+        let copies: Vec<(Range<usize>, &SecretHolder)> = self
+            .holders
+            .iter()
+            .flat_map(|(value, holder)| {
+                let found = text.match_indices(value.as_str());
+                found.map(move |(start, _)| (start..start + value.len(), holder))
+            })
+            .collect();
+        let holder = copies.first().map(|(_, holder)| *holder);
+        let parts = merged(copies.into_iter().map(|(part, _)| part).collect());
+        let mut rest = text.to_owned();
+        for part in parts.iter().rev() {
+            rest.replace_range(part.clone(), " ");
+        }
+        if self.finds_a_copy_in(&rest) {
+            let whole = 0..text.len();
+            return (vec![whole], holder);
+        }
+        (parts, holder)
+    }
+}
+
+fn merged(mut parts: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    parts.sort_unstable_by_key(|part| (part.start, part.end));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(parts.len());
+    for part in parts {
+        match merged.last_mut() {
+            Some(last) if part.start < last.end => last.end = last.end.max(part.end),
+            Some(_) | None => merged.push(part),
+        }
+    }
+    merged
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Finding {
     pub id: FindingId,
     pub place: FieldPlace,
     pub remedy: Remedy,
     pub line: usize,
+    pub copy_of: Option<SecretHolder>,
     field: TextField,
     parts: Vec<Range<usize>>,
 }
@@ -181,18 +265,37 @@ pub enum Refusal {
 #[derive(Clone, Copy)]
 pub struct SaveGuard<'a> {
     finder: &'a SecretFinder,
+    labelled: Option<&'a LabelledSecrets>,
 }
 
 impl<'a> SaveGuard<'a> {
     pub fn new(finder: &'a SecretFinder) -> Self {
-        Self { finder }
+        Self {
+            finder,
+            labelled: None,
+        }
+    }
+
+    pub fn with_labelled(self, labelled: &'a LabelledSecrets) -> Self {
+        Self {
+            labelled: Some(labelled),
+            ..self
+        }
     }
 
     pub fn inspect(self, document: &Document) -> Vec<Finding> {
         text_fields(document)
             .into_iter()
             .filter_map(|field| {
-                let parts = self.finder.parts(field.hint.as_deref(), &field.text);
+                let (copies, holder) = self
+                    .labelled
+                    .map(|labelled| labelled.copies_in(&field.text))
+                    .unwrap_or_default();
+                let mut parts = self.finder.parts(field.hint.as_deref(), &field.text);
+                if !copies.is_empty() {
+                    parts.extend(copies);
+                    parts = merged(parts);
+                }
                 let first = parts.first()?;
                 Some(Finding {
                     id: FindingId {
@@ -206,6 +309,7 @@ impl<'a> SaveGuard<'a> {
                         FieldKind::VariableName | FieldKind::Prose => Remedy::EditByHand,
                     },
                     line: field.text[..first.start].matches('\n').count() + 1,
+                    copy_of: holder.cloned(),
                     field,
                     parts,
                 })
@@ -354,9 +458,16 @@ impl<'a> Moves<'a> {
 
     fn name_for(&mut self, wanted: &VarName, value: &SecretValue) -> VarName {
         let numbered = (2_u32..).filter_map(|n| VarName::parse(&format!("{wanted}_{n}")).ok());
+        let stored = self.home.secrets.keys().filter_map(SecretSlot::as_variable);
         let name = std::iter::once(wanted.clone())
-            .chain(numbered)
-            .find(|name| self.is_free(name) || self.holds(name, value))
+            .chain(self.values.keys().cloned())
+            .chain(stored)
+            .find(|name| self.holds(name, value))
+            .or_else(|| {
+                std::iter::once(wanted.clone())
+                    .chain(numbered)
+                    .find(|name| self.is_free(name))
+            })
             .expect("numbers never run out before names do");
         self.values.insert(name.clone(), value.clone());
         self.names_used.insert(name.clone());
