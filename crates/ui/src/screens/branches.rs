@@ -67,6 +67,11 @@ impl BranchPanel {
         }
     }
 
+    #[cfg(feature = "perf")]
+    pub fn list(&self) -> UniformListScrollHandle {
+        self.scroll.clone()
+    }
+
     pub fn set(&mut self, model: BranchModel, cx: &mut Context<Self>) {
         if self.model.current != model.current {
             self.picked = None;

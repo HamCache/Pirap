@@ -84,6 +84,11 @@ impl EnvironmentScreen {
         }
     }
 
+    #[cfg(feature = "perf")]
+    pub fn list(&self) -> UniformListScrollHandle {
+        self.scroll.clone()
+    }
+
     pub fn set(&mut self, model: EnvironmentModel, window: &mut Window, cx: &mut Context<Self>) {
         match (&model.guard, self.guard.is_some()) {
             (Some(_), false) => {

@@ -7,6 +7,8 @@ pub mod dev;
 pub mod icons;
 pub mod model;
 pub mod parts;
+#[cfg(feature = "perf")]
+pub mod perf;
 pub mod screens;
 pub mod shell;
 pub mod text;

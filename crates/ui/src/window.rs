@@ -18,6 +18,7 @@ const SMALLEST: (f32, f32) = (900., 560.);
 pub struct Launch {
     pub workspace: Option<PathBuf>,
     pub is_background: bool,
+    pub is_hidden: bool,
 }
 
 pub fn prepare(cx: &mut App) {
@@ -76,6 +77,7 @@ pub fn open(
         window_background: WindowBackgroundAppearance::Blurred,
         app_owns_titlebar_drag: true,
         focus: !launch.is_background,
+        show: !launch.is_hidden,
         ..WindowOptions::default()
     };
     gpui_kit::open_window(options, cx, move |window, cx| {

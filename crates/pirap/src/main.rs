@@ -1,4 +1,6 @@
 mod launch;
+#[cfg(feature = "perf")]
+mod perf;
 mod system;
 
 use std::path::PathBuf;
@@ -56,6 +58,8 @@ fn main() -> ExitCode {
             pirap_ui::window::run(backend(folder), launch);
             ExitCode::SUCCESS
         }
+        #[cfg(feature = "perf")]
+        Ok(Call::Perf(call)) => perf::run(call),
         Err(error) => {
             eprintln!("pirap: {error}\n{USAGE}");
             ExitCode::from(2)

@@ -9,6 +9,8 @@ pub const USAGE: &str = "usage: pirap [--workspace PATH] [--version]";
 pub enum Call {
     Version,
     Open(Launch),
+    #[cfg(feature = "perf")]
+    Perf(crate::perf::Call),
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -27,6 +29,7 @@ pub fn read(
     let mut launch = Launch {
         workspace: None,
         is_background: background.is_some_and(|value| value == "1"),
+        is_hidden: false,
     };
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -38,6 +41,12 @@ pub fn read(
                     .ok_or(CallError::NoFolder)?;
                 let folder = PathBuf::from(folder);
                 launch.workspace = Some(std::path::absolute(&folder).unwrap_or(folder));
+            }
+            #[cfg(feature = "perf")]
+            Some(crate::perf::OPTION | crate::perf::ONE_RUN) => {
+                let is_one_run = argument == crate::perf::ONE_RUN;
+                let call = crate::perf::read(is_one_run, arguments).ok_or(CallError::NoFolder)?;
+                return Ok(Call::Perf(call));
             }
             Some(_) | None => return Err(CallError::Unknown(argument)),
         }
@@ -70,6 +79,7 @@ mod tests {
             Ok(Call::Open(Launch {
                 workspace: Some(folder.into()),
                 is_background: true,
+                is_hidden: false,
             }))
         );
     }

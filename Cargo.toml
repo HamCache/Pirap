@@ -31,6 +31,7 @@ proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.2.0"
+rustix = { version = "1.1.7", default-features = false, features = ["std", "time"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 syn = { version = "3.0.12", features = ["full"] }

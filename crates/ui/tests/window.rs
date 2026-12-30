@@ -83,6 +83,7 @@ fn the_place_is_saved_only_with_a_workspace(cx: &mut TestAppContext) {
     let launch = Launch {
         workspace: Some("/work/shop".into()),
         is_background: true,
+        is_hidden: false,
     };
     let window = open_with(&fakes, None, &launch, cx);
     cx.simulate_window_resize(window, size(px(1205.), px(705.)));

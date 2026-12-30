@@ -13,7 +13,7 @@ workspace = true
 
 [features]
 dev = []
-perf = ["gpui-kit/profiler"]
+perf = ["gpui-kit/profiler", "dep:thiserror"]
 
 [dependencies]
 futures-channel.workspace = true
@@ -22,6 +22,7 @@ image.workspace = true
 jiff.workspace = true
 pirap-application.workspace = true
 pirap-domain.workspace = true
+thiserror = { workspace = true, optional = true }
 
 [build-dependencies]
 serde_json.workspace = true
