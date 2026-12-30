@@ -694,18 +694,104 @@ fn a_file_at_the_limit_is_read_and_one_over_it_is_not() {
 }
 
 #[test]
-fn a_big_file_of_awkward_text_is_read_in_one_pass() {
-    let limit = Duration::from_secs(20);
+fn four_times_the_text_takes_about_four_times_as_long() {
+    const SHORT: usize = 10_000;
+    const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
+    const MOST_GROWTH: u32 = 8;
+
+    let shells = [ImportKind::Dotenv, ImportKind::Envrc];
+    let yamls = [ImportKind::Yaml, ImportKind::Compose];
+    let starts: [(&[ImportKind], &[&str]); 4] = [
+        (
+            &shells,
+            &["", "A=", "A=\"", "aaaa", "    ", "'' ", "((((", "A=${"],
+        ),
+        (&yamls, &["", "aaaa", "services:\n", "a: \"", "[[[["]),
+        (&[ImportKind::Cargo], &["[env]\n", "[env]\nA = \"", "aaaa"]),
+        (&[ImportKind::Json], &["{", "{\"a\": \"", "{\"a\": ["]),
+    ];
+    let mut slow = Vec::new();
     for piece in [
-        "$(", "${", "A=$\"", "`", "\"", "'", "A=1 ", "if ", "(", "<<A\n", "\\", "#", "${'",
+        "$(",
+        "${",
+        "A=$\"",
+        "`",
+        "\"",
+        "'",
+        "A=1 ",
+        "if ",
+        "(",
+        "((",
+        "<<A\n",
+        "\\",
+        "#",
+        "${'",
+        "=",
+        "a=",
+        "==a",
+        "export ",
+        "export A ",
+        "A\n",
+        "A=1\n",
+        "A=1;",
+        "&",
+        "&\n",
+        "a&",
+        "|\n",
+        ";;",
+        "~",
+        "$'",
+        "$\"",
+        "\\\n",
+        " ",
+        "\n",
+        " #",
+        "a: ",
+        "a: 1\n",
+        "- ",
+        "- a\n",
+        "{",
+        "[",
+        "{a: ",
+        "\"a\":1,",
+        "? ",
+        ": ",
+        "&a ",
+        "*a ",
+        "<<: ",
+        "!a ",
+        "|",
+        "---\n",
+        "[a]\n",
+        "a.",
+        "a.b=1\n",
+        "\u{feff}",
+        "ก",
     ] {
-        let text = piece.repeat(1_000_000 / piece.len());
-        for kind in [ImportKind::Dotenv, ImportKind::Envrc] {
-            let started = Instant::now();
-            let _ = read(kind.clone(), "x", &text);
-            assert!(started.elapsed() < limit, "{kind:?} {piece:?}");
+        for (kinds, starts) in starts {
+            for (kind, start) in kinds
+                .iter()
+                .flat_map(|kind| starts.iter().map(move |s| (kind, *s)))
+            {
+                let is_repeated =
+                    start.len() == 4 && start.bytes().all(|b| b == start.as_bytes()[0]);
+                let run = |length: usize| {
+                    let start = start.repeat(if is_repeated { length / 8 } else { 1 });
+                    let text = format!("{start}+{}", piece.repeat(length / 2 / piece.len()));
+                    let started = Instant::now();
+                    let _ = read(kind.clone(), "/a/.cargo/config.toml", &text);
+                    started.elapsed()
+                };
+                let quickest = |length: usize| (0..3).map(|_| run(length)).min();
+                if run(4 * SHORT) > TOO_QUICK_TO_COMPARE
+                    && quickest(4 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time)
+                {
+                    slow.push((kind.clone(), start, piece));
+                }
+            }
         }
     }
+    assert_eq!(slow, []);
 }
 
 #[test]

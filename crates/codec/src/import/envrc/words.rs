@@ -172,16 +172,23 @@ impl<'a> Tokens<'a> {
     fn word(&mut self) -> Result<Word<'a>, ImportError> {
         let start = self.at;
         let mut name = None;
+        let mut is_before_the_first_equals = true;
         let mut content = Content::default();
         while let Some(character) = self.peek() {
             let here = self.at;
             match character {
                 _ if character.is_whitespace() => break,
                 ';' | '&' | '|' | '(' | ')' | '<' | '>' => break,
-                '=' if name.is_none() && is_a_name(&self.text[start..here]) => {
+                '=' if is_before_the_first_equals => {
                     self.at += 1;
-                    name = Some(&self.text[start..here]);
-                    content.value.clear();
+                    is_before_the_first_equals = false;
+                    let before = &self.text[start..here];
+                    if is_a_name(before) {
+                        name = Some(before);
+                        content.value.clear();
+                    } else {
+                        content.value.push('=');
+                    }
                 }
                 '\\' => {
                     self.at += 1;
