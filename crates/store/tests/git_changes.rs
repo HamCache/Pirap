@@ -492,9 +492,8 @@ fn the_ignore_file_and_the_line_ends_of_the_user_count() {
     write(&repo.join("pirap/x.default"), "x");
     write(&repo.join(DEV), "a: 1\r\nb: 2\r\n");
     let config = home.join(".gitconfig");
-    let as_git = |sandbox: &Sandbox| {
-        let args = ["status", "--porcelain", "--untracked-files=all"];
-        let mut command = sandbox.command(&repo, &args);
+    let as_git = |args: &[&str]| {
+        let mut command = sandbox.command(&repo, args);
         command.env("HOME", &home).env("GIT_CONFIG_GLOBAL", &config);
         String::from_utf8(command.output().unwrap().stdout).unwrap()
     };
@@ -502,7 +501,9 @@ fn the_ignore_file_and_the_line_ends_of_the_user_count() {
         let reader = reader_with(&repo, UserConfig::at_home(&home));
         as_listed(&reader.read().unwrap().unwrap()).1
     };
-    assert_eq!(as_git(&sandbox), "?? pirap/x.default\n");
+    assert_eq!(as_git(&["diff", "--name-only"]), "");
+    let untracked = as_git(&["ls-files", "--others", "--exclude-standard"]);
+    assert_eq!(untracked, "pirap/x.default\n");
     assert_eq!(read(), ["A pirap/x.default"]);
 
     fs::remove_file(home.join("included")).unwrap();
