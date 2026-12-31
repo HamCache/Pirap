@@ -61,6 +61,11 @@ impl FileDocuments {
         }
     }
 
+    fn is_on_disk(&self, path: &DocPath, hash: &ContentHash) -> bool {
+        let bytes = self.folder.read(path.as_str());
+        bytes.is_ok_and(|bytes| bytes.is_some_and(|bytes| ContentHash::of(&bytes) == *hash))
+    }
+
     fn check_exists(&self, path: &DocPath) -> Result<(), StoreError> {
         let bytes = self
             .folder
@@ -201,7 +206,14 @@ impl DocumentStore for FileDocuments {
             self.folder.check_private(&secret_file)?;
         }
         let secrets_before = self.folder.read_private(&secret_file)?;
-        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)?;
+        let put_back_secrets = || {
+            let now = self.folder.read_private(&secret_file);
+            if !secrets.set.is_empty() && now.as_ref() != Ok(&secrets_before) {
+                let _ = self.put_back(&secret_file, secrets_before.as_deref());
+            }
+        };
+        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)
+            .inspect_err(|_| put_back_secrets())?;
         let hash = ContentHash::of(text.as_bytes());
         if base != Some(hash) {
             let written = self.folder.replace_if(
@@ -211,8 +223,8 @@ impl DocumentStore for FileDocuments {
                 || self.check_base(&path, base.as_ref()),
             );
             if let Err(error) = written {
-                if !secrets.set.is_empty() {
-                    let _ = self.put_back(&secret_file, secrets_before.as_deref());
+                if !self.is_on_disk(&path, &hash) {
+                    put_back_secrets();
                 }
                 return Err(error);
             }

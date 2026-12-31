@@ -43,7 +43,7 @@ impl Replacer {
     }
 
     pub(crate) fn prepare<'a>(
-        &self,
+        &'a self,
         target: &'a Path,
         bytes: &[u8],
         readers: FileReaders,
@@ -75,6 +75,7 @@ impl Replacer {
 
 #[must_use]
 pub(crate) struct Prepared<'a> {
+    disk: &'a dyn Disk,
     temporary: PathBuf,
     target: &'a Path,
     _in_use: Option<FileLock>,
@@ -82,13 +83,14 @@ pub(crate) struct Prepared<'a> {
 
 impl<'a> Prepared<'a> {
     pub(crate) fn write(
-        disk: &dyn Disk,
+        disk: &'a dyn Disk,
         temporary: PathBuf,
         target: &'a Path,
         bytes: &[u8],
         readers: FileReaders,
     ) -> io::Result<Self> {
         let prepared = Self {
+            disk,
             temporary,
             target,
             _in_use: None,
@@ -99,7 +101,9 @@ impl<'a> Prepared<'a> {
 
     pub(crate) fn finish(self) -> io::Result<()> {
         fs::rename(&self.temporary, self.target)?;
-        sync_parent(self.target)
+        self.target
+            .parent()
+            .map_or(Ok(()), |folder| self.disk.sync_folder(folder))
     }
 }
 

@@ -203,6 +203,32 @@ impl Disk for FullDisk {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct FailingFolderSync {
+    left: AtomicUsize,
+}
+
+impl FailingFolderSync {
+    pub fn fail_at(&self, number: usize) {
+        self.left.store(number, Ordering::SeqCst);
+    }
+}
+
+impl Disk for FailingFolderSync {
+    fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        RealDisk.write_all(file, bytes)
+    }
+
+    fn sync_folder(&self, folder: &Path) -> io::Result<()> {
+        let left = self.left.load(Ordering::SeqCst);
+        self.left.store(left.saturating_sub(1), Ordering::SeqCst);
+        if left == 1 {
+            return Err(ErrorKind::Other.into());
+        }
+        RealDisk.sync_folder(folder)
+    }
+}
+
 #[derive(Debug)]
 pub struct StallAtWrite {
     left: AtomicUsize,

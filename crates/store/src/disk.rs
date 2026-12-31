@@ -9,6 +9,10 @@ use crate::regular_file::is_a_link;
 
 pub trait Disk: fmt::Debug + Send + Sync {
     fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()>;
+
+    fn sync_folder(&self, folder: &Path) -> io::Result<()> {
+        File::open(folder)?.sync_all()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default)]

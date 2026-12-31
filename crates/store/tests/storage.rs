@@ -15,9 +15,9 @@ use std::thread;
 use std::time::Duration;
 
 use files::{
-    FullDisk, READY, Running, StallAtWrite, branch, dev, environment, git, is_in_index, mode,
-    new_repository, open, open_on, path, private_files_in_index, role, root, save,
-    save_with_secret, say, secret, snapshot, temporary, token, write,
+    FailingFolderSync, FullDisk, READY, Running, StallAtWrite, branch, dev, environment, git,
+    is_in_index, mode, new_repository, open, open_on, path, private_files_in_index, role, root,
+    save, save_with_secret, say, secret, snapshot, temporary, token, write,
 };
 use pirap_application::ports::{
     AppStore, AppStoreError, DocumentStore, FoundFile, LocalChanges, PrivateFiles, SaveRequest,
@@ -753,6 +753,27 @@ fn the_open_tabs_come_back_and_a_broken_list_is_kept_aside() {
     assert_eq!(documents.load_state(), Ok(state));
     let aside = folder.path().join("pirap/.state/state.unreadable.yaml");
     assert_eq!(fs::read_to_string(aside).unwrap(), "state: [");
+}
+
+#[test]
+fn a_secret_stays_with_the_yaml_when_the_folder_cannot_be_synced() {
+    let failed = |saved| matches!(saved, Err(StoreError::Io { .. }));
+    for first in [save("a", None), save_with_secret("a", "old", None)] {
+        for (sync, value) in [(2, "b"), (1, "a")] {
+            let folder = temporary();
+            let disk = Arc::new(FailingFolderSync::default());
+            let documents = open_on(folder.path(), disk.clone()).documents;
+            let before = first.secrets.set.clone();
+            let base = documents.save(first.clone()).unwrap();
+            disk.fail_at(sync);
+            let saved = documents.save(save_with_secret("b", "new", Some(base)));
+            assert!(failed(saved), "sync {sync}");
+            let loaded = documents.load(&dev()).unwrap();
+            assert_eq!(loaded.document, environment(value));
+            let expected = if value == "b" { secret("new") } else { before };
+            assert_eq!(loaded.secrets, expected, "sync {sync}");
+        }
+    }
 }
 
 #[test]

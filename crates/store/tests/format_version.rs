@@ -4,6 +4,7 @@ mod files;
 
 use std::fs;
 use std::num::NonZeroU32;
+use std::os::unix::fs::MetadataExt;
 
 use files::{branch, dev, environment, open, root, save, secret, snapshot, temporary, write};
 use pirap_application::ports::{
@@ -163,8 +164,11 @@ fn a_newer_file_beside_the_document_is_refused_too() {
     assert_eq!(documents.load(&dev()), Err(newer(file)));
     let mut request = save("b", Some(hash));
     request.secrets = secrets;
+    let inode = || fs::metadata(beside.join("dev.secret")).unwrap().ino();
+    let inode_before = inode();
     assert_eq!(documents.save(request), Err(newer(file)));
     assert_eq!(snapshot(folder.path()), before);
+    assert_eq!(inode(), inode_before, "the file is not written again");
 }
 
 #[test]
