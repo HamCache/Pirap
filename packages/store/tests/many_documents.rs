@@ -100,6 +100,10 @@ fn a_moved_document_takes_its_private_files_and_comes_back_byte_for_byte() {
         .change_many(a_move(&documents, PrivateFiles::Remove))
         .unwrap();
     let pirap = folder.path().join("pirap");
+    for private in [moved().secret_file(), moved().local_file()] {
+        let mode = files::mode(&pirap.join(&private));
+        assert_eq!(mode, 0o600, "{private} was never read by others");
+    }
     assert_eq!(
         fs::read_to_string(pirap.join(moved().as_str())).unwrap(),
         REQUEST
@@ -107,11 +111,6 @@ fn a_moved_document_takes_its_private_files_and_comes_back_byte_for_byte() {
     let loaded = documents.load(&moved()).unwrap();
     assert_eq!(loaded.secrets[&token()].expose(), "hunter2");
     assert_eq!(loaded.locals[&VarName::parse("order_id").unwrap()], "7");
-    assert_eq!(
-        files::mode(&pirap.join(moved().secret_file())),
-        0o600,
-        "only the owner reads it"
-    );
     assert_eq!(
         fs::read_to_string(pirap.join(users().as_str())).unwrap(),
         "pirap: 1\nname: Users # ours\norder:\n- deep\n- list.yaml\n"

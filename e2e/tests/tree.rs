@@ -124,10 +124,6 @@ fn a_move_keeps_the_values_private_and_an_undo_brings_every_byte_back() {
     assert!(shop.text(&users()).contains("of-orders"));
     let secret = shop.root().join("pirap").join(users().secret_file());
     assert!(fs::read_to_string(&secret).unwrap().contains(SECRET));
-    assert_eq!(
-        fs::metadata(&secret).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
     shop.session.flush().unwrap();
     assert_only_in_secret_files(&shop.root(), SECRET);
     let with_the_script_value = support::files_that_hold(&shop.root(), FROM_A_SCRIPT);
