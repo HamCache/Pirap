@@ -277,6 +277,7 @@ impl Desk {
         if let Some(Leave::ForAnotherWorkspace(arrival)) = leave {
             Self::close_in_background(arrival.session, cx);
             self.leave_chooser(cx);
+            self.list_recent(cx);
         }
         self.refresh_environment(window, cx);
     }
