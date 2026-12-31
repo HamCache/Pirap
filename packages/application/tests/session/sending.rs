@@ -9,7 +9,8 @@ use pirap_application::ports::{
     Certificate, Credentials, ExternalFileError, Part, PartContent, Payload, Proxy, SendError,
     SendOrder, StopSwitch, StoreError,
 };
-use pirap_application::session::{SessionError, WorkspaceSession};
+use pirap_application::save_guard::Answers;
+use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
 };
@@ -777,4 +778,25 @@ fn an_entry_names_the_commit_that_was_out_when_the_request_left() {
     send_with(&session, &sender).unwrap();
     let last = lab.workspace.history.written().pop().unwrap();
     assert_eq!(last.stamp.commit, Some(commit("a")));
+}
+
+#[test]
+fn a_token_that_was_emptied_is_not_sent_when_another_branch_has_the_request() {
+    let bearer = r#"{"url":"http://a.test","auth":{"type":"bearer"}}"#;
+    let lab = Lab::new([(create(), request(bearer))]);
+    let session = lab.open();
+    let token = SecretSlot::parse("auth/token").unwrap();
+    let save_with = |text: &str| {
+        let text = SecretValue::new(text);
+        session.set_secret_field(&create(), &token, text).unwrap();
+        let answers = Answers::default();
+        let saved = session.save(&create(), &answers, &Actor::User).unwrap();
+        assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+    };
+    save_with("blue-horse-7");
+    lab.workspace.git.put_on_another_branch(create());
+    save_with("");
+    let problem = SendProblem::Missing(vec![Missing::SecretField(token.clone())]);
+    assert_eq!(problem_of(&session), problem);
+    assert_eq!(problem_of(&lab.open()), problem);
 }

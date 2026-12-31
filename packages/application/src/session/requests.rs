@@ -74,7 +74,7 @@ impl WorkspaceSession {
             if is_only_a_placeholder(value.expose()) {
                 let text = value.expose().trim().to_owned();
                 document.set_secret_field(slot, Some(text));
-                open.edited.remove(slot);
+                secret_fields::forget_edit(slot, &mut open.edited);
             } else {
                 document.set_secret_field(slot, None);
                 secret_fields::put(slot, value, &mut open.edited, stored);
