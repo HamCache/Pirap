@@ -74,6 +74,8 @@ struct Bench {
     stop: StopSwitch,
 }
 
+type Values = Vec<(String, String)>;
+
 type Work = dyn Fn(&ScriptOrder, &dyn ScriptHost, &mut ScriptOutcome) + Send + Sync;
 
 impl Bench {
@@ -135,7 +137,7 @@ impl Bench {
         (serde_json::from_str(&text).unwrap(), tests)
     }
 
-    fn private(&self, document: &DocPath) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    fn private(&self, document: &DocPath) -> (Values, Values) {
         let documents = &self.lab.workspace.documents;
         let loaded = documents.load(document).unwrap();
         let locals = loaded.locals.iter();

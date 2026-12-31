@@ -1002,7 +1002,8 @@ mod redirects {
             let bodies: Vec<String> = other.seen().iter().map(|seen| seen.text()).collect();
             (result, bodies, other.address.to_string())
         };
-        let changes: [(&str, fn(&mut SendOrder)); 3] = [
+        type Change = fn(&mut SendOrder);
+        let changes: [(&str, Change); 3] = [
             ("307 Temporary Redirect", |_| {}),
             ("308 Permanent Redirect", |_| {}),
             ("302 Found", |order| order.settings.keep_method = true),
