@@ -49,6 +49,15 @@ fn a_chosen_folder_is_shown_before_it_is_opened(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn only_a_file_this_version_can_import_is_offered(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("ws-found");
+    assert!(app.says("Found .env to import after opening"));
+    let texts = app.texts();
+    assert!(!texts.iter().any(|text| text.contains("openapi")));
+}
+
+#[gpui_kit::test]
 fn a_missing_folder_can_leave_the_list(cx: &mut TestAppContext) {
     let mut settings = Settings::default();
     settings.remember_workspace(root("/work/gone"), Timestamp::from_millis(common::NOW));

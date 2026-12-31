@@ -307,3 +307,12 @@ fn history_that_git_could_take_is_said_until_an_entry_is_written(cx: &mut TestAp
     assert!(!app.has("git-could-take-it"));
     assert_eq!(entries(&mut app), 2);
 }
+
+#[gpui_kit::test]
+fn the_sample_of_this_version_has_no_entry_from_mcp(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("hist-mcp");
+    assert!(app.says("MCP: Claude Code"));
+    app.show("hist-list");
+    assert!(!app.says("MCP: Claude Code"));
+}

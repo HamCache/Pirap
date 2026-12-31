@@ -7,7 +7,8 @@ use gpui_kit::{
     SharedString, Window, black, div, px, relative,
 };
 
-use super::{PopupSide, popup, words};
+use super::{POPUP_CONTEXT, PopupSide, popup, words};
+use crate::actions::LeavePopup;
 use crate::theme::tokens;
 
 const MIN_WIDTH: f32 = 216.;
@@ -148,7 +149,7 @@ impl RenderOnce for ContextMenu {
                     "home" => MenuEvent::Highlight(0),
                     "end" => MenuEvent::Highlight(last),
                     "enter" | "space" if is_open.get(now) == Some(&true) => MenuEvent::Pick(now),
-                    "escape" | "tab" => MenuEvent::Close,
+                    "escape" => MenuEvent::Close,
                     _ => return,
                 };
                 cx.stop_propagation();
@@ -156,12 +157,15 @@ impl RenderOnce for ContextMenu {
                 tell(told, window, cx);
             }
         };
+        let leave = self.on_event.clone();
         let content = div()
             .id("menu")
             .test_support()
             .role(Role::Menu)
             .aria_label(self.label)
             .track_focus(&self.focus)
+            .key_context(POPUP_CONTEXT)
+            .on_action(move |_: &LeavePopup, window, cx| leave(MenuEvent::Close, window, cx))
             .on_key_down(on_key)
             .min_w(px(MIN_WIDTH))
             .max_w(px(MAX_WIDTH))

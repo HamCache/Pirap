@@ -2,11 +2,13 @@ use gpui_kit::base::input;
 use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, actions};
 
 use crate::model::Menu;
+use crate::parts::POPUP_CONTEXT;
 use crate::text::{Msg, without_word_ends};
 
 actions!(
     pirap,
     [
+        LeavePopup,
         About,
         OpenSettings,
         OpenFolder,
@@ -33,6 +35,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("tab", LeavePopup, Some(POPUP_CONTEXT)),
+        KeyBinding::new("shift-tab", LeavePopup, Some(POPUP_CONTEXT)),
     ]);
     let keys = [
         "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7",

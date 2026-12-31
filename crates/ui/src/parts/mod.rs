@@ -27,7 +27,7 @@ pub use focus::focus_ring;
 pub use leak::{LeakOf, leak_box};
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
 pub use modal::{Modal, ModalFocus, ModalKind};
-pub use popup::{PopupSide, popup};
+pub use popup::{POPUP_CONTEXT, PopupSide, popup};
 pub use rail::{RAIL_WIDTH, rail};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
 pub use table::{Columns, Track};

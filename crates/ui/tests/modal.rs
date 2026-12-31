@@ -161,6 +161,13 @@ fn escape_still_closes_menus_and_cards(cx: &mut gpui_kit::TestAppContext) {
         app.press("escape");
         assert!(!app.has("choices"), "{dropdown}");
         assert!(app.is_focused(dropdown), "{dropdown}");
+        for key in ["tab", "shift-tab"] {
+            app.press("enter");
+            assert!(app.has("choices"));
+            app.press(key);
+            assert!(!app.has("choices"), "{dropdown}");
+            assert!(app.is_focused(dropdown), "{dropdown}");
+        }
         app.click(dropdown);
         press_at(&mut app, 900., 700.);
         assert!(!app.has("choices"), "{dropdown}");

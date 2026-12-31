@@ -7,7 +7,8 @@ use gpui_kit::{
     Pixels, Role, SharedString, Window, black, div, px, relative,
 };
 
-use super::{PopupSide, Press, code, focus_ring, popup, words};
+use super::{POPUP_CONTEXT, PopupSide, Press, code, focus_ring, popup, words};
+use crate::actions::LeavePopup;
 use crate::icons::Icon;
 use crate::theme::tokens;
 
@@ -375,7 +376,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
                         cx.stop_propagation();
                         return;
                     }
-                    "escape" | "tab" => {
+                    "escape" => {
                         state.update(cx, |state, cx| state.close(window, cx));
                         cx.stop_propagation();
                         return;
@@ -390,12 +391,17 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
             }
         };
         let ring = focus_ring(&list, 12., -2., window, cx).filter(|_| self.choices.is_empty());
+        let left = state.clone();
         let content = div()
             .id("choices")
             .test_support()
             .role(Role::ListBox)
             .aria_label(self.label.clone())
             .track_focus(&list)
+            .key_context(POPUP_CONTEXT)
+            .on_action(move |_: &LeavePopup, window, cx| {
+                left.update(cx, |state, cx| state.close(window, cx));
+            })
             .on_key_down(on_key)
             .w(place.size.width.max(px(MIN_WIDTH)))
             .max_h(px(MAX_HEIGHT).min(window.viewport_size().height * 0.7))

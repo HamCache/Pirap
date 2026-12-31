@@ -75,6 +75,7 @@ pub const STATES: &[&str] = &[
     "env-export-error",
     "env-export-done",
     "hist-list",
+    "hist-mcp",
     "hist-none",
     "hist-empty",
     "hist-error",
@@ -611,9 +612,10 @@ pub fn entry(
 }
 
 pub fn history() -> HistoryModel {
-    let mcp = Actor::Mcp {
-        client: ClientName::parse("Claude Code").expect("the name is valid"),
-    };
+    history_with_an_edit_by(Actor::User)
+}
+
+fn history_with_an_edit_by(editor: Actor) -> HistoryModel {
     let text = |text: &str| Some(redacted(text));
     let change = |field: &str, from: &str, to: &str| Change {
         field: redacted(field),
@@ -639,7 +641,7 @@ pub fn history() -> HistoryModel {
         entry(
             6,
             "14:30:51",
-            mcp,
+            editor,
             checkout,
             Event::VariableChanged {
                 document: environment("dev"),
@@ -730,6 +732,9 @@ fn history_state(state: &str) -> Option<HistoryModel> {
     };
     let model = match state {
         "list" => history(),
+        "mcp" => history_with_an_edit_by(Actor::Mcp {
+            client: ClientName::parse("Claude Code").expect("the name is valid"),
+        }),
         "none" => bare(),
         "tracked" => history_leaking(NotPrivate::TrackedByGit),
         "unignored" => history_leaking(NotPrivate::NotIgnored),
@@ -949,7 +954,6 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
     let shop = chooser.recent[0].root.clone();
     shell.choose(chooser, cx);
     shell.enter(shop, cx);
-    shell.workspace.waiting_for_you = 2;
     shell.branches.update(cx, |branches, cx| {
         branches.now = Timestamp::from_millis(NOW);
         branches.set(git(), cx);

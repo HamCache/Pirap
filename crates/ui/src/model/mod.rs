@@ -97,12 +97,13 @@ pub fn document_name(document: &DocPath) -> SharedString {
     document.file_stem().to_owned().into()
 }
 
-pub fn found_name(found: &FoundFile, root: &WorkspaceRoot) -> String {
-    let (FoundFile::OpenApi(path) | FoundFile::Variables { path, .. }) = found;
-    path.strip_prefix(root.as_path())
-        .unwrap_or(path)
-        .display()
-        .to_string()
+pub fn importable_name(found: &FoundFile, root: &WorkspaceRoot) -> Option<String> {
+    let path = match found {
+        FoundFile::OpenApi(_) => return None,
+        FoundFile::Variables { path, .. } => path,
+    };
+    let name = path.strip_prefix(root.as_path()).unwrap_or(path);
+    Some(name.display().to_string())
 }
 
 pub fn home_path(path: &std::path::Path) -> SharedString {

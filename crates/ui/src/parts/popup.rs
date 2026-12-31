@@ -4,6 +4,7 @@ use gpui_kit::{
     point, px,
 };
 
+pub const POPUP_CONTEXT: &str = "PirapPopup";
 const POPUP_LAYER: usize = 2;
 const GAP: f32 = 6.;
 const MARGIN: f32 = 8.;

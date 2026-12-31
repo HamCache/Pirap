@@ -8,7 +8,7 @@ use pirap_domain::BranchKey;
 
 use crate::icons::{Icon, app_picture};
 use crate::model::{
-    Chooser, Command, Outbox, Recent, Trouble, TroubleReason, found_name, home_path,
+    Chooser, Command, Outbox, Recent, Trouble, TroubleReason, home_path, importable_name,
 };
 use crate::parts::{Button, Press, brand_controls, rich, words};
 use crate::text::Msg;
@@ -210,7 +210,7 @@ impl ChooseScreen {
         let found: Vec<String> = inspection
             .found
             .iter()
-            .map(|found| found_name(found, &inspection.root))
+            .filter_map(|found| importable_name(found, &inspection.root))
             .collect();
         let found = match found.as_slice() {
             [] => None,

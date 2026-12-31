@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::time::Duration;
 
-use gpui_kit::component::input::{InputEvent, InputState, SelectAll};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, FontWeight, KeyDownEvent,
@@ -228,14 +228,10 @@ impl EnvironmentScreen {
             NameFor::Copy(document) => self.free_title(&self.model.title(document)),
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(usual));
-        input.update(cx, |input, cx| input.focus(window, cx));
-        if what != NameFor::New {
-            cx.on_next_frame(window, |_, window, cx| {
-                cx.on_next_frame(window, |_, window, cx| {
-                    window.dispatch_action(Box::new(SelectAll), cx);
-                });
-            });
-        }
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
         let typing = cx.subscribe_in(
             &input,
             window,

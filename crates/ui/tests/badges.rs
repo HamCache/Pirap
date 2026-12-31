@@ -9,8 +9,7 @@ fn a_menu_badge_counts_what_waits_for_the_user(cx: &mut gpui_kit::TestAppContext
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-list");
     let mcp = ("menu", Menu::Mcp as usize);
-    assert_eq!(app.label(mcp), "MCP, 2 waiting for you");
-    assert!(app.says("2"));
+    assert_eq!(app.label(mcp), "MCP");
 
     let wait_for = |count: usize, app: &mut common::Opened<'_>| {
         app.shell.update(app.cx, |shell, cx| {
@@ -19,6 +18,9 @@ fn a_menu_badge_counts_what_waits_for_the_user(cx: &mut gpui_kit::TestAppContext
         });
         app.settle();
     };
+    wait_for(2, &mut app);
+    assert!(app.says("2"));
+    assert_eq!(app.label(mcp), "MCP, 2 waiting for you");
     wait_for(120, &mut app);
     assert!(app.says("99+"));
     assert_eq!(app.label(mcp), "MCP, 120 waiting for you");

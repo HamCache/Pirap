@@ -176,7 +176,9 @@ impl EnvironmentScreen {
         };
         let before = window.focused(cx);
         let focus = cx.focus_handle();
-        focus.focus(window, cx);
+        if matches!(place, Place::Pointer(_)) {
+            focus.focus(window, cx);
+        }
         self.menu = Some(OpenMenu {
             of,
             place,
@@ -247,6 +249,7 @@ impl EnvironmentScreen {
             .disabled(is_disabled)
             .opens_a_menu(is_open)
             .on_click(cx.listener(move |screen, _, window, cx| {
+                cx.stop_propagation();
                 if is_open {
                     screen.close_menu(window, cx);
                 } else {
@@ -257,15 +260,21 @@ impl EnvironmentScreen {
         div()
             .child(button)
             .when_some(known, |frame, known| {
-                frame.on_prepaint(move |bounds, _, cx| {
-                    if known != Some(bounds) {
-                        screen.update(cx, |screen, cx| {
-                            if let Some(menu) = &mut screen.menu {
-                                menu.place = Place::Button(Some(bounds));
-                                cx.notify();
-                            }
-                        });
+                frame.on_prepaint(move |bounds, window, cx| {
+                    if known == Some(bounds) {
+                        return;
                     }
+                    screen.update(cx, |screen, cx| {
+                        let Some(menu) = &mut screen.menu else {
+                            return;
+                        };
+                        menu.place = Place::Button(Some(bounds));
+                        cx.notify();
+                        if known.is_none() {
+                            let focus = menu.focus.clone();
+                            window.defer(cx, move |window, cx| focus.focus(window, cx));
+                        }
+                    });
                 })
             })
             .into_any_element()
