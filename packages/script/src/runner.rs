@@ -6,8 +6,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
-    ScriptFault, ScriptHost, ScriptLimits, ScriptOrder, ScriptOutcome, ScriptRunner,
-    StopSwitch,
+    ScriptFault, ScriptHost, ScriptLimits, ScriptOrder, ScriptOutcome, ScriptRunner, StopSwitch,
 };
 use pirap_domain::request::Request;
 

@@ -41,7 +41,12 @@ mod tests {
             Place::in_stack("    at script:7:3"),
             Some(Place { line: 7, column: 3 })
         );
-        for other in ["", "    at f (native)", "    at f (my-script:1:1)", "at (script:x:1)"] {
+        for other in [
+            "",
+            "    at f (native)",
+            "    at f (my-script:1:1)",
+            "at (script:x:1)",
+        ] {
             assert_eq!(Place::in_stack(other), None, "{other}");
         }
     }

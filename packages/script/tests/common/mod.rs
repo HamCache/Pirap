@@ -150,9 +150,7 @@ pub fn order(source: &str) -> ScriptOrder {
             request_id: "request-1".to_owned(),
             request_name: "Get order".to_owned(),
             environment_name: Some("dev".to_owned()),
-            location: ["Shop", "Orders", "Get order"]
-                .map(str::to_owned)
-                .to_vec(),
+            location: ["Shop", "Orders", "Get order"].map(str::to_owned).to_vec(),
             iteration: 0,
             iterations: 1,
         },

@@ -13,13 +13,16 @@ use pirap_application::ports::{
 };
 use pirap_domain::request::Request;
 use rquickjs::context::EvalOptions;
-use rquickjs::{Context, Ctx, Error, Exception, Function, Object, Persistent, Runtime, Undefined, Value};
+use rquickjs::{
+    Context, Ctx, Error, Exception, Function, Object, Persistent, Runtime, Undefined, Value,
+};
 
 use crate::memory::{Budget, Metered};
 use crate::place::{Place, SCRIPT};
 use crate::{library, native, request};
 
 const DEEPEST_STACK: usize = 4 * 1024 * 1024;
+const LEAST_MEMORY: usize = 256 * 1024;
 const GARBAGE_BEFORE_COLLECTION: usize = 8 * 1024 * 1024;
 const OPENING: &str = "(async function () {";
 const CLOSING: &str = "\n})";
@@ -248,7 +251,7 @@ pub(crate) fn run(order: ScriptOrder, link: Link) {
 }
 
 fn run_order(order: &ScriptOrder, link: Link) -> Ending {
-    let budget = Budget::new(order.limits.memory);
+    let budget = Budget::new(order.limits.memory.max(LEAST_MEMORY));
     let state = Rc::new(State {
         clock: Arc::clone(&link.clock),
         stop: link.stop.clone(),
@@ -353,13 +356,15 @@ fn run_script<'js>(
         run_timer: api.get("runTimer")?,
         until_timer: api.get("untilTimer")?,
     };
-    api.get::<_, Function<'js>>("start")?.call::<_, ()>((main,))?;
+    api.get::<_, Function<'js>>("start")?
+        .call::<_, ()>((main,))?;
     wait_for_everything(ctx, state, &desk)?;
     if state.is_over() {
         return Ok(None);
     }
     if let Some(reason) = rejections.first(ctx) {
-        api.get::<_, Function<'js>>("fail")?.call::<_, ()>((reason,))?;
+        api.get::<_, Function<'js>>("fail")?
+            .call::<_, ()>((reason,))?;
     }
     let parts: String = api.get::<_, Function<'js>>("finish")?.call(())?;
     Ok(Some(parts).filter(|_| !state.is_over()))
@@ -426,11 +431,10 @@ fn wait_for_everything<'js>(
         let left = state.limits.waiting - waited;
         let began = Instant::now();
         state.clock.pause();
-        let news = state
-            .link
-            .borrow()
-            .as_ref()
-            .map(|link| link.news.recv_timeout(until_timer.unwrap_or(left).min(left)));
+        let news = state.link.borrow().as_ref().map(|link| {
+            link.news
+                .recv_timeout(until_timer.unwrap_or(left).min(left))
+        });
         state.clock.resume();
         waited += began.elapsed();
         match news {

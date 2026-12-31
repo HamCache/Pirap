@@ -46,13 +46,16 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     let with = Rc::clone(state);
     give(
         "print",
-        Function::new(ctx.clone(), move |kind: usize, text: String, stack: String| {
-            with.call(Call::Print(ScriptLine {
-                kind: KINDS.get(kind).copied().unwrap_or(LineKind::Log),
-                text: cut(text),
-                line: line_in(&stack),
-            }));
-        }),
+        Function::new(
+            ctx.clone(),
+            move |kind: usize, text: String, stack: String| {
+                with.call(Call::Print(ScriptLine {
+                    kind: KINDS.get(kind).copied().unwrap_or(LineKind::Log),
+                    text: cut(text),
+                    line: line_in(&stack),
+                }));
+            },
+        ),
     )?;
 
     let with = Rc::clone(state);
@@ -164,7 +167,8 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
                     .ok_or_else(|| Exception::throw_message(&ctx, "there is no such answer"))?;
                 if answer.is_body_cut {
                     let kept = answer.body.len();
-                    let message = format!("the answer is longer than the {kept} bytes that were kept");
+                    let message =
+                        format!("the answer is longer than the {kept} bytes that were kept");
                     return Err(Exception::throw_range(&ctx, &message));
                 }
                 let encoding = Encoding::for_label(charset.as_bytes()).unwrap_or(UTF_8);
@@ -240,7 +244,12 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     give(
         "url",
         Function::new(ctx.clone(), |url: String, base: Opt<Option<String>>| {
-            let base = base.0.flatten().map(|base| Url::parse(&base)).transpose().ok()?;
+            let base = base
+                .0
+                .flatten()
+                .map(|base| Url::parse(&base))
+                .transpose()
+                .ok()?;
             let url = Url::options().base_url(base.as_ref()).parse(&url).ok()?;
             Some(UrlParts(url))
         }),
@@ -287,7 +296,12 @@ fn uuid(ctx: Ctx<'_>) -> Result<String> {
     Ok(text)
 }
 
-fn decode(bytes: TypedArray<'_, u8>, label: String, is_fatal: bool, keeps_mark: bool) -> Option<String> {
+fn decode(
+    bytes: TypedArray<'_, u8>,
+    label: String,
+    is_fatal: bool,
+    keeps_mark: bool,
+) -> Option<String> {
     let encoding = Encoding::for_label(label.as_bytes())?;
     let raw = bytes.as_raw()?;
     // SAFETY: `bytes` keeps the array alive, no script runs while this function reads it, and

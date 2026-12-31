@@ -275,7 +275,10 @@ fn new_body(original: &Body, body: NewBody) -> Result<Body, ScriptFault> {
                 return Err(new_file());
             }
             Body::FormData {
-                rows: rows.into_iter().map(|row| new_form_row(known, row)).collect(),
+                rows: rows
+                    .into_iter()
+                    .map(|row| new_form_row(known, row))
+                    .collect(),
             }
         }
         NewBody::Graphql {
@@ -298,7 +301,9 @@ fn new_form_row(known: &[FormRow], row: Row) -> FormRow {
     let original = row.at.and_then(|at| known.get(at));
     FormRow {
         name: row.key,
-        value: row.file.map_or(FormValue::Value(row.value), FormValue::Attached),
+        value: row
+            .file
+            .map_or(FormValue::Value(row.value), FormValue::Attached),
         content_type: row.content_type,
         enabled: !row.disabled,
         description: original.map_or_else(String::new, |row| row.description.clone()),

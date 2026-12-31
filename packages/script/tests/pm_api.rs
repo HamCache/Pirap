@@ -222,7 +222,9 @@ fn sent(outcome: &ScriptOutcome) -> Value {
     if let Some(at) = target.find('#') {
         target.truncate(at);
     }
-    let more = form(&request.params, |part| filled(part, &values).replace(' ', "%20"));
+    let more = form(&request.params, |part| {
+        filled(part, &values).replace(' ', "%20")
+    });
     if !more.is_empty() {
         target.push(if target.contains('?') { '&' } else { '?' });
         target.push_str(&more);
