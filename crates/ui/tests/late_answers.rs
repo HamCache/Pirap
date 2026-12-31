@@ -285,12 +285,10 @@ fn the_folder_that_was_chosen_last_is_the_one_shown(cx: &mut TestAppContext) {
 fn a_new_limit_is_asked_about_in_the_workspace_on_screen(cx: &mut TestAppContext) {
     let (shop, blog, mut app) = with_history(cx);
     shop.fakes.clock.advance_millis(3 * 86_400_000);
-    let limits = HistoryLimits {
-        days: NonZeroU32::MIN,
-        ..HistoryLimits::default()
-    };
+    app.click("history-days");
+    app.replace("1");
     send(&mut app, Command::OpenWorkspace(blog));
-    send(&mut app, Command::ChangeLimits(limits));
+    app.cx.simulate_keystrokes("enter");
     app.settle();
     let model = settings(&mut app);
     assert_eq!(model.workspace.as_deref(), Some("blog"));
@@ -353,4 +351,20 @@ fn a_save_of_another_branch_is_not_told_here(cx: &mut TestAppContext) {
     shop.switch_git_to("feature");
     app.settle();
     assert_eq!(notice(&mut app), None);
+}
+
+#[gpui_kit::test(iterations = 60)]
+fn what_was_deleted_is_told_in_its_own_workspace(cx: &mut TestAppContext) {
+    let (shop, blog, mut app) = with_history(cx);
+    shop.fakes.clock.advance_millis(3 * 86_400_000);
+    let limits = HistoryLimits {
+        days: NonZeroU32::MIN,
+        ..HistoryLimits::default()
+    };
+    send(&mut app, Command::OpenWorkspace(blog));
+    send(&mut app, Command::LowerLimits(limits));
+    app.settle();
+    let model = settings(&mut app);
+    assert_eq!(model.workspace.as_deref(), Some("blog"));
+    assert_eq!(model.cleared, None);
 }
