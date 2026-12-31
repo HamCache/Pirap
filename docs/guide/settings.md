@@ -17,7 +17,7 @@ Open **Settings** at the bottom of the menu on the left, or press <kbd>⌘</kbd>
 | Setting | Choices | At first |
 | --- | --- | --- |
 | Language | English or Thai. Names and data you typed are not translated | English |
-| Theme | System, Light or Dark | System |
+| Theme | System, Light or Dark | Light |
 | Sidebar width | 180 to 420 px. Drag the edge of the sidebar, or double-click it to reset | 238 px |
 | Changed files | Select the button beside **Changes** and **Graph** in the [**Git** menu](./commit) | List |
 | Sidebar shown | Select the button before the workspace name, or press <kbd>⌘B</kbd> | Shown |
