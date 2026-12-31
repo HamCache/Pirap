@@ -48,7 +48,7 @@
 - `load_settings` fails with `BrokenSettings` when the file cannot be read. `SettingsBook` then gives defaults and no history limits, so nothing is pruned. When a broken file is written again, `history_limits_need_an_answer` keeps automatic pruning off until the user sets or confirms the limits with `change_history_limits`. Ask when it is true.
 - Settings of a newer format are never written: `save_settings` and `update_settings` fail with `NewerFormat`. Changes then stay in memory until the app quits, and nothing is pruned. `App::open` tells it once.
 - `update_settings` reads the settings, applies a change and writes them, so a second process does not lose its own changes. The default body does this without a lock: a store on disk must do all three under its lock.
-- `delete` with `PrivateFiles::Keep` leaves the `*.secret` and `*.local` beside the document. `is_on_another_branch` asks the tips of the other local branches.
+- `delete` with `PrivateFiles::Keep` leaves the `*.secret` and `*.local` beside the document. With `Remove` it fails with `NewerFormat`, before anything is removed, when one of them is of a newer format. `is_on_another_branch` asks the tips of the other local branches.
 - `search` looks only at text the `Redactor` leaves visible.
 - `StoredEntry::cut_from` is the size in bytes before an entry over 1 MB was cut.
 

@@ -241,10 +241,16 @@ impl DocumentStore for FileDocuments {
     ) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         self.check_base(path, Some(base))?;
+        let beside = match private {
+            PrivateFiles::Remove => vec![path.secret_file(), path.local_file()],
+            PrivateFiles::Keep => Vec::new(),
+        };
+        for file in &beside {
+            sidecar::refuse_newer(&self.folder, file)?;
+        }
         self.folder.remove(path.as_str())?;
-        if private == PrivateFiles::Remove {
-            self.folder.remove(&path.secret_file())?;
-            self.folder.remove(&path.local_file())?;
+        for file in &beside {
+            self.folder.remove(file)?;
         }
         self.folder.remove_empty_directories(path.as_str(), "")
     }

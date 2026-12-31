@@ -32,6 +32,16 @@ struct ReadLocalFile {
     values: LocalMap,
 }
 
+pub(crate) fn refuse_newer(folder: &WorkspaceFolder, file: &str) -> Result<(), StoreError> {
+    let Some(bytes) = folder.read_private(file)? else {
+        return Ok(());
+    };
+    match current_text(file, &bytes) {
+        Err(error @ StoreError::NewerFormat { .. }) => Err(error),
+        Ok(_) | Err(_) => Ok(()),
+    }
+}
+
 pub(crate) fn load_secrets(folder: &WorkspaceFolder, file: &str) -> Result<SecretMap, StoreError> {
     let Some(bytes) = folder.read_private(file)? else {
         return Ok(SecretMap::new());

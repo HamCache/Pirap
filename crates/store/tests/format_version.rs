@@ -172,6 +172,31 @@ fn a_newer_file_beside_the_document_is_refused_too() {
 }
 
 #[test]
+fn a_document_is_not_deleted_while_a_newer_file_is_beside_it() {
+    for name in ["dev.secret", "dev.local"] {
+        let folder = temporary();
+        let documents = open(folder.path()).documents;
+        let hash = documents.save(save("a", None)).unwrap();
+        let beside = folder.path().join("pirap/environments").join(name);
+        write(&beside, "pirap: 2\nnew: shape\n");
+        let before = snapshot(folder.path());
+        let deleted = documents.delete(&dev(), &hash, PrivateFiles::Remove);
+        assert_eq!(snapshot(folder.path()), before, "{name}");
+        assert_eq!(deleted, Err(newer(&format!("environments/{name}"))));
+
+        documents.delete(&dev(), &hash, PrivateFiles::Keep).unwrap();
+        assert!(beside.exists());
+        write(&folder.path().join(FILE), "");
+        write(&beside, "values: [broken\n");
+        let hash = ContentHash::of(b"");
+        documents
+            .delete(&dev(), &hash, PrivateFiles::Remove)
+            .unwrap();
+        assert!(!beside.exists());
+    }
+}
+
+#[test]
 fn a_newer_draft_is_refused_and_still_listed() {
     let folder = temporary();
     let documents = open(folder.path()).documents;
