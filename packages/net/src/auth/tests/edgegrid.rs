@@ -173,3 +173,39 @@ fn a_base_url_stands_in_for_the_host_that_is_called() {
     let value = header(Credentials::EdgeGrid(through_a_proxy), get);
     assert!(value.ends_with("signature=tL+y4hxyHxgWVD30X3pWnGKHcPzmrIF+LThiAOhMxYU="));
 }
+
+#[test]
+fn a_base_url_without_a_scheme_is_an_https_host() {
+    let body = Memory::default();
+    for base_url in [HOST.to_owned(), format!(" {HOST}/ "), format!("{HOST}:443")] {
+        let login = EdgeGrid {
+            base_url: base_url.clone(),
+            ..login()
+        };
+        let get = request("GET", "http://localhost:8080/", &[], &body);
+        let value = header(Credentials::EdgeGrid(login), get);
+        let wanted = "signature=tL+y4hxyHxgWVD30X3pWnGKHcPzmrIF+LThiAOhMxYU=";
+        assert!(value.ends_with(wanted), "{base_url} {value}");
+    }
+}
+
+#[test]
+fn a_base_url_that_cannot_be_read_is_refused() {
+    for base_url in [
+        "https://",
+        "ftp://a.test",
+        "two words",
+        "a.test:port",
+        "/v1",
+    ] {
+        let login = EdgeGrid {
+            base_url: base_url.to_owned(),
+            ..login()
+        };
+        assert_eq!(
+            refusal(Credentials::EdgeGrid(login)),
+            "the base URL of EdgeGrid cannot be read",
+            "{base_url}"
+        );
+    }
+}
