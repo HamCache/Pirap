@@ -82,6 +82,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - `GIT_TRACE2_EVENT` tells which hook or signing program ended a commit; the text of git is only the second choice.
 - The watcher answers `WorktreeChanged` for a file of the workspace and for a new state of the index. `OwnIndex` knows the state that Pirap's own `stage` and `unstage` left, so those are not told twice.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
+- The screen follows an outside change within a second. `store/tests/watch.rs` and `e2e/tests/branch_switch.rs` hold it to that, but wait 10 seconds when `CI` is set, because a shared machine can stand still for longer. An event that is lost fails in both.
 
 ## Use cases in `application`
 

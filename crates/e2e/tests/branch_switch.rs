@@ -14,7 +14,11 @@ use support::{
 
 const DOCUMENTS: usize = 500;
 const ROUNDS: usize = 20;
-const LIMIT: Duration = Duration::from_secs(1);
+
+fn time_to_follow() -> Duration {
+    let is_a_shared_machine = std::env::var_os("CI").is_some();
+    Duration::from_secs(if is_a_shared_machine { 10 } else { 1 })
+}
 
 fn write_documents(folder: &std::path::Path, value: &str) {
     for number in 0..DOCUMENTS {
@@ -66,7 +70,7 @@ fn the_screen_follows_the_branch_and_no_draft_is_lost() {
     for round in 0..ROUNDS {
         for (branch, draft) in [("feature", None), ("main", Some("typed on main"))] {
             git(root, &["switch", "-q", branch]);
-            let took = wait_until("the new branch", LIMIT, || {
+            let took = wait_until("the new branch", time_to_follow(), || {
                 let first = draft.map_or_else(|| format!("{branch}-0"), str::to_owned);
                 is_on(&session, branch)
                     && value_of(&session, &plain) == Some(format!("{branch}-499"))

@@ -10,7 +10,7 @@ step() {
 
 step cargo fmt --all --check
 step cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-step cargo test --workspace --all-features --locked --quiet
+step cargo test --workspace --all-features --locked --quiet --no-fail-fast
 step python3 -B scripts/licences_test.py
 step python3 -B scripts/dev_app_test.py
 step python3 -B scripts/perf_test.py
