@@ -1,3 +1,5 @@
+mod debug;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,11 +12,12 @@ use pirap_domain::request::{
 
 use super::StopSwitch;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SendOrder {
     pub method: String,
     pub url: String,
     pub headers: Vec<(String, String)>,
+    pub private_headers: Vec<String>,
     pub added_headers_off: Vec<String>,
     pub credentials: Credentials,
     pub payload: Payload,
@@ -43,7 +46,7 @@ pub enum Credentials {
     EdgeGrid(EdgeGrid),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Payload {
     Empty,
     Bytes {
@@ -62,7 +65,7 @@ pub struct Part {
     pub content: PartContent,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum PartContent {
     Text(String),
     Attached(PathBuf),
@@ -87,7 +90,7 @@ pub struct SendSettings {
     pub ciphers: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Proxy {
     System,
     Off,
@@ -118,7 +121,7 @@ pub trait CookieJar: Send + Sync + std::fmt::Debug {
     fn take(&self, url: &str, set_cookie: &[String]);
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Answer {
     pub status: u16,
     pub reason: String,
@@ -127,6 +130,7 @@ pub struct Answer {
     pub body: Vec<u8>,
     pub body_size: u64,
     pub is_body_cut: bool,
+    pub is_maybe_incomplete: bool,
     pub timings: Timings,
     pub hops: Vec<Hop>,
     pub sent: Sent,
@@ -134,7 +138,7 @@ pub struct Answer {
     pub tls: Option<TlsFacts>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Sent {
     pub method: String,
     pub url: String,
@@ -142,7 +146,7 @@ pub struct Sent {
     pub body_size: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Hop {
     pub status: u16,
     pub sent: Sent,

@@ -10,6 +10,12 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `Document` | Use `read_file` and `write_file` for YAML: they handle the `pirap: 1` line. The serde derive is for drafts. Unknown fields stay in `extra`. |
 | `Variable` | `Plain` or `Secret`. A file that has a value beside `secret: true` does not load. |
 | `SecretMap`, `LocalMap` | The contents of `*.secret` and `*.local`. `SecretValue` prints `***`; only `expose()` gives the value. |
+| `Request` | What a `<request>.yaml` holds. `Auth::read` makes the typed form of an `AuthData`. |
+| `Document::secret_fields` | The fields of Auth, the proxy and the client certificate that must not stay in YAML, with the slot each has in `*.secret`. A text that is only `{{name}}` may stay. |
+| `template::placeholders` | The one place that reads `{{name}}`. |
+| `Address` | The scheme, host and port that a URL leads to. It refuses a URL that two clients could read in two ways, such as one with `\` or `%` in the host. |
+| `Cookies` | The jar of a workspace, after RFC 6265bis. `take` reads a `Set-Cookie`, `header_for` gives what goes to an `Address`. `psl` holds the domains that many sites share. |
+| `Delivery` | One secret or certificate that goes to one `Destination` with one Environment. `key()` is the hash that the app folder keeps. |
 | `LookupScope` | Finds a variable: run, Environment, Flow, folders, Collection, global. |
 | `BranchKey` | `directory_name()` is the folder under `drafts/`. A very long name becomes a hash, so read the branch from the `Draft` inside. |
 | `Actor` | Who did it. `Pirap` is the app itself, for the automatic pruning. |

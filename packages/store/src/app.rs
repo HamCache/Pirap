@@ -25,6 +25,8 @@ const SETTINGS: &str = "settings.yaml";
 const WORKSPACES: &str = "workspaces";
 const NOT_SECRET: &str = "not-secret.yaml";
 const CONFIRMED_SOURCES: &str = "confirmed-sources.yaml";
+const DELIVERIES: &str = "known-hosts.yaml";
+const CHOSEN_FILES: &str = "chosen-files.yaml";
 
 #[derive(Debug)]
 pub struct AppFolder {
@@ -275,6 +277,36 @@ impl AppStore for AppFolder {
         source: ContentHash,
     ) -> Result<(), AppStoreError> {
         self.remember_answer(workspace, CONFIRMED_SOURCES, source)
+    }
+
+    fn known_deliveries(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        self.answers(workspace, DELIVERIES)
+    }
+
+    fn remember_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.remember_answer(workspace, DELIVERIES, delivery)
+    }
+
+    fn chosen_files(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        self.answers(workspace, CHOSEN_FILES)
+    }
+
+    fn choose_file(
+        &self,
+        workspace: &WorkspaceRoot,
+        file: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.remember_answer(workspace, CHOSEN_FILES, file)
     }
 }
 

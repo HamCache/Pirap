@@ -408,6 +408,7 @@ fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError
         Document::Collection(group) | Document::Folder(group) => {
             name.0.clone_into(&mut group.name);
         }
+        Document::Request(request) => name.0.clone_into(&mut request.name),
         Document::Environment(environment) => name.0.clone_into(&mut environment.name),
         Document::Globals(_) => return Err(SessionError::NotOpen(DocPath::globals())),
     }

@@ -69,15 +69,19 @@ impl EditorOpener for RecordingEditor {
 #[derive(Default)]
 pub struct RecordingBrowser {
     opened: Mutex<Vec<String>>,
-    failure: Option<BrowserError>,
+    failure: Mutex<Option<BrowserError>>,
 }
 
 impl RecordingBrowser {
     pub fn that_fails(error: BrowserError) -> Self {
         Self {
             opened: Mutex::default(),
-            failure: Some(error),
+            failure: Mutex::new(Some(error)),
         }
+    }
+
+    pub fn refuse(&self, error: Option<BrowserError>) {
+        *lock(&self.failure) = error;
     }
 
     pub fn opened(&self) -> Vec<String> {
@@ -88,7 +92,7 @@ impl RecordingBrowser {
 impl BrowserOpener for RecordingBrowser {
     fn open_page(&self, address: &str) -> Result<(), BrowserError> {
         lock(&self.opened).push(address.to_owned());
-        self.failure.clone().map_or(Ok(()), Err)
+        lock(&self.failure).clone().map_or(Ok(()), Err)
     }
 }
 

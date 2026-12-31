@@ -370,6 +370,7 @@ impl<'a> SaveGuard<'a> {
     pub fn inspect(self, document: &Document) -> Vec<Finding> {
         text_fields(document)
             .into_iter()
+            .filter(|field| field.kind != FieldKind::Choice)
             .filter_map(|field| {
                 let (copies, holder) = self
                     .labelled
@@ -390,7 +391,9 @@ impl<'a> SaveGuard<'a> {
                     remedy: match field.kind {
                         FieldKind::VariableValue => Remedy::LabelAsSecret,
                         FieldKind::AcceptsVariables => Remedy::MoveToSecretVariable,
-                        FieldKind::VariableName | FieldKind::Prose => Remedy::EditByHand,
+                        FieldKind::VariableName | FieldKind::Choice | FieldKind::Prose => {
+                            Remedy::EditByHand
+                        }
                     },
                     line: field.text[..first.start].matches('\n').count() + 1,
                     copy_of: holder.cloned(),

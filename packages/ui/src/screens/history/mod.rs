@@ -16,7 +16,7 @@ use pirap_components::{
     Button, Choice, Columns, Dropdown, Named as _, Notice, Segment, Segments, Track, code,
     focus_ring, heading, rich, words,
 };
-use pirap_domain::history::{ActorFilter, Change, ExportFormat, SettingName};
+use pirap_domain::history::{ActorFilter, Change, ExportFormat, SendResult, SettingName};
 use pirap_domain::{
     Actor, BranchKey, DocPath, EntryId, Event, HistoryMenu, ImportKind, LoggedEntry, LoggedEvent,
     RedactedText, SecretSlot,
@@ -126,6 +126,26 @@ fn describe(event: &LoggedEvent<RedactedText>, cx: &App) -> Described {
     };
     let not_recorded = || Some(Msg::HistoryNotRecorded.text(cx));
     match event {
+        Event::RequestSent {
+            document,
+            method,
+            millis,
+            result,
+            ..
+        } => {
+            let outcome = match result {
+                SendResult::Answered { status, reason, .. } => Some(format!("{status} {reason}")),
+                SendResult::Failed { error } => Some(error.to_string()),
+                SendResult::Stopped => None,
+            };
+            Described::moved(
+                Msg::HistoryUnknownEvent {
+                    name: format!("{method} {}", name(document)),
+                },
+                outcome.map(SharedString::from),
+                Some(format!("{} ms", digits(*millis)).into()),
+            )
+        }
         Event::EnvironmentSwitched {
             from,
             to,

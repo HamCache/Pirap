@@ -952,7 +952,7 @@ fn a_value_that_is_not_a_secret_is_remembered_per_workspace_as_a_hash() {
 type Remember = fn(&AppFolder, &WorkspaceRoot, ContentHash) -> Result<(), AppStoreError>;
 type Remembered = fn(&AppFolder, &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError>;
 
-const LISTS: [(&str, Remember, Remembered); 2] = [
+const LISTS: [(&str, Remember, Remembered); 4] = [
     (
         "not-secret",
         AppStore::remember_not_secret,
@@ -962,6 +962,16 @@ const LISTS: [(&str, Remember, Remembered); 2] = [
         "confirmed-sources",
         AppStore::confirm_source,
         AppStore::confirmed_sources,
+    ),
+    (
+        "known-hosts",
+        AppStore::remember_delivery,
+        AppStore::known_deliveries,
+    ),
+    (
+        "chosen-files",
+        AppStore::choose_file,
+        AppStore::chosen_files,
     ),
 ];
 

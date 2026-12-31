@@ -45,6 +45,7 @@ objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
 openssl = { version = "0.10.83", features = ["vendored"] }
+psl = "2.1.284"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
 security-framework = "3.7.0"

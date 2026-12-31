@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use pirap_domain::{
-    BranchKey, ContentHash, DocKind, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, PathError, SecretMap, SecretSlot, Timestamp, VarName, WorkspaceState,
+    BranchKey, ContentHash, Cookies, DocKind, DocPath, Document, Draft, FormatVersion,
+    LabelsOfBranches, LocalMap, PathError, SecretMap, SecretSlot, Timestamp, VarName,
+    WorkspaceState,
 };
 
 use crate::save_guard::Cleared;
@@ -196,4 +197,8 @@ pub trait DocumentStore: Send + Sync {
         &self,
         change: &dyn Fn(&mut LabelsOfBranches),
     ) -> Result<LabelsOfBranches, StoreError>;
+
+    fn load_cookies(&self) -> Result<Cookies, StoreError>;
+
+    fn change_cookies(&self, change: &dyn Fn(&mut Cookies)) -> Result<Cookies, StoreError>;
 }

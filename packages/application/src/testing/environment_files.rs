@@ -14,6 +14,7 @@ use crate::ports::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReade
 #[derive(Default)]
 pub struct MemoryFiles {
     files: Mutex<BTreeMap<PathBuf, String>>,
+    links: Mutex<BTreeMap<PathBuf, PathBuf>>,
     last_readers: Mutex<Option<FileReaders>>,
     fail_next: Mutex<Option<ExternalFileError>>,
     read: Mutex<Vec<PathBuf>>,
@@ -22,6 +23,10 @@ pub struct MemoryFiles {
 impl MemoryFiles {
     pub fn put(&self, path: impl Into<PathBuf>, text: impl Into<String>) {
         lock(&self.files).insert(path.into(), text.into());
+    }
+
+    pub fn link(&self, from: impl Into<PathBuf>, to: impl Into<PathBuf>) {
+        lock(&self.links).insert(from.into(), to.into());
     }
 
     pub fn remove(&self, path: &Path) {
@@ -61,6 +66,17 @@ impl ExternalFiles for MemoryFiles {
         self.text(path)
             .map(SecretValue::new)
             .ok_or_else(|| ExternalFileError::NotFound(path.to_owned()))
+    }
+
+    fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError> {
+        self.take_failure()?;
+        let target = lock(&self.links).get(path).cloned();
+        let real = target.unwrap_or_else(|| path.to_owned());
+        if self.text(&real).is_some() {
+            Ok(real)
+        } else {
+            Err(ExternalFileError::NotFound(path.to_owned()))
+        }
     }
 
     fn write_whole_file(

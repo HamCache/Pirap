@@ -40,6 +40,10 @@ impl WorkspaceSession {
             event: event(&privacy),
             stamp: self.stamp(actor.clone()),
         };
+        self.append_now(entry, notices);
+    }
+
+    pub(super) fn append_now(&self, entry: HistoryEntry, notices: &mut Vec<Notice>) {
         match self.history.append(entry) {
             Ok(appended) => {
                 notices.push(Notice::HistoryAdded);
@@ -49,7 +53,7 @@ impl WorkspaceSession {
         }
     }
 
-    fn stamp(&self, actor: Actor) -> EventStamp {
+    pub(super) fn stamp(&self, actor: Actor) -> EventStamp {
         let at = self.app.clock.now();
         let head = self.state().head.clone();
         EventStamp {

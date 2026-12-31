@@ -1,0 +1,320 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use pirap_application::ports::{AppStoreError, SendError, StopSwitch};
+use pirap_application::session::WorkspaceSession;
+use pirap_application::testing::{
+    CountingBytes, CountingIds, FakeCallbacks, FakeSender, LineCodec, ManualClock, MemoryApp,
+    MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace, MemoryWorkspaces, RecordingBrowser,
+    RecordingEditor,
+};
+use pirap_application::{App, AppPorts, FileUse, SendPorts, VariableEdit};
+use pirap_domain::request::{ClientCertificate, ProxyChoice, ProxyServer, Request};
+use pirap_domain::{
+    Actor, BranchKey, Carried, ClientName, DocPath, Document, Environment, Group, Head, SecretSlot,
+    SecretValue, Timestamp, VarName, Variable, WorkspaceRoot,
+};
+
+const SHOP: &str = "/work/shop";
+const PAY: &str = "/work/pay";
+
+fn path(text: &str) -> DocPath {
+    text.parse().unwrap()
+}
+
+fn create() -> DocPath {
+    path("collections/orders/new/create.yaml")
+}
+
+fn folder() -> DocPath {
+    path("collections/orders/new/folder.yaml")
+}
+
+fn collection() -> DocPath {
+    path("collections/orders/collection.yaml")
+}
+
+fn group(variable: &Variable) -> Group {
+    Group {
+        variables: vec![variable.clone()],
+        ..Group::default()
+    }
+}
+
+fn environments() -> [DocPath; 2] {
+    ["environments/dev.yaml", "environments/staging.yaml"].map(path)
+}
+
+fn name(text: &str) -> VarName {
+    VarName::parse(text).unwrap()
+}
+
+struct Desk {
+    app: App,
+    store: Arc<MemoryApp>,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let workspaces = MemoryWorkspaces::default();
+        let variables = ["token", "other"].map(|text| Variable::secret(name(text)));
+        for root in [SHOP, PAY] {
+            let environment = || {
+                let variables = variables.to_vec();
+                Document::Environment(Environment {
+                    variables,
+                    ..Environment::default()
+                })
+            };
+            let request = Request {
+                url: "http://a.test/orders".to_owned(),
+                auth: serde_json::from_str(r#"{"type":"bearer","token":"{{token}}"}"#).unwrap(),
+                ..Request::default()
+            };
+            let [dev, staging] = environments();
+            let documents = MemoryDocuments::with([
+                (create(), Document::Request(Box::new(request))),
+                (folder(), Document::Folder(group(&variables[0]))),
+                (collection(), Document::Collection(group(&variables[1]))),
+                (dev, environment()),
+                (staging, environment()),
+            ]);
+            let head = Head {
+                branch: "branch:main".parse::<BranchKey>().unwrap(),
+                commit: None,
+            };
+            let workspace = MemoryWorkspace::new(documents, MemoryGit::at(head));
+            workspaces.add(WorkspaceRoot::new(root).unwrap(), workspace);
+        }
+        let files = MemoryFiles::default();
+        files.put("/keys/me.pfx", "x");
+        let store = Arc::new(MemoryApp::default());
+        Self {
+            store: store.clone(),
+            app: App::start(AppPorts {
+                workspaces: Arc::new(workspaces),
+                store,
+                clock: Arc::new(ManualClock::at(Timestamp::from_millis(1))),
+                ids: Arc::new(CountingIds::default()),
+                editor: Arc::new(RecordingEditor::default()),
+                codec: Arc::new(LineCodec),
+                files: Arc::new(files),
+            }),
+        }
+    }
+
+    fn open(&self, folder: &str) -> Arc<WorkspaceSession> {
+        let root = WorkspaceRoot::new(folder).unwrap();
+        let session = self.app.open(&root, Arc::new(|_| {})).unwrap();
+        for environment in environments() {
+            for variable in ["token", "other"] {
+                let value = SecretValue::new(format!("{variable}-of-{environment}"));
+                let name = name(variable);
+                let edit = VariableEdit::SetValue { name, value };
+                session.edit_variable(&environment, edit).unwrap();
+            }
+        }
+        use_environment(&session, 0);
+        session
+    }
+}
+
+fn use_environment(session: &WorkspaceSession, index: usize) {
+    let environment = &environments()[index];
+    session
+        .switch_environment(Some(environment), &Actor::User)
+        .unwrap();
+}
+
+fn change(session: &WorkspaceSession, change: impl FnOnce(&mut Request)) {
+    let edit = |document: &mut Document| {
+        let Document::Request(request) = document else {
+            panic!("a request is open");
+        };
+        change(request);
+    };
+    session.edit_document(&create(), edit).unwrap();
+}
+
+fn ports(sender: FakeSender) -> SendPorts {
+    SendPorts {
+        sender: Arc::new(sender),
+        browser: Arc::new(RecordingBrowser::default()),
+        callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
+        random: Arc::new(CountingBytes::default()),
+    }
+}
+
+fn send(session: &WorkspaceSession) {
+    let ports = ports(FakeSender::default());
+    session
+        .send(&ports, &create(), &Actor::User, &StopSwitch::default())
+        .unwrap();
+}
+
+fn new(session: &WorkspaceSession) -> BTreeSet<String> {
+    let deliveries = session.new_deliveries(&create()).unwrap().into_iter();
+    deliveries
+        .map(|delivery| {
+            let what = match delivery.what {
+                Carried::Secret { document, slot } => format!("{document} {slot}"),
+                Carried::Certificate { file, .. } => file,
+            };
+            format!("{what} > {}:{}", delivery.to.host, delivery.to.port)
+        })
+        .collect()
+}
+
+fn dev_token_to(place: &str) -> BTreeSet<String> {
+    [format!("environments/dev.yaml variables/token > {place}")].into()
+}
+
+#[test]
+fn a_host_is_known_after_the_user_sent_there_and_only_for_that_secret() {
+    let desk = Desk::new();
+    let session = desk.open(SHOP);
+    assert_eq!(new(&session), dev_token_to("a.test:80"));
+    send(&session);
+    assert_eq!(new(&session), [].into());
+    change(&session, |request| {
+        request.url = "http://A.test:80/another/path?q=1".to_owned();
+    });
+    assert_eq!(new(&session), [].into());
+
+    change(&session, |request| {
+        request.url = "http://a.test/orders?key={{other}}".to_owned();
+    });
+    let other = "environments/dev.yaml variables/other > a.test:80".to_owned();
+    assert_eq!(new(&session), [other].into());
+}
+
+#[test]
+fn another_host_port_or_scheme_is_new() {
+    let session = Desk::new().open(SHOP);
+    send(&session);
+    for (url, place) in [
+        ("http://b.test/orders", "b.test:80"),
+        ("http://a.test:8080/orders", "a.test:8080"),
+        ("https://a.test/orders", "a.test:443"),
+        ("https://a.test:80/orders", "a.test:80"),
+        ("http://a.test@b.test/orders", "b.test:80"),
+    ] {
+        change(&session, |request| request.url = url.to_owned());
+        assert_eq!(new(&session), dev_token_to(place), "{url}");
+    }
+}
+
+#[test]
+fn another_environment_or_workspace_starts_anew() {
+    let desk = Desk::new();
+    let session = desk.open(SHOP);
+    send(&session);
+    use_environment(&session, 1);
+    let staging = "environments/staging.yaml variables/token > a.test:80".to_owned();
+    assert_eq!(new(&session), [staging].into());
+    use_environment(&session, 0);
+    assert_eq!(new(&session), [].into());
+    assert_eq!(new(&desk.open(PAY)), dev_token_to("a.test:80"));
+    assert_eq!(new(&desk.open(SHOP)), [].into());
+}
+
+#[test]
+fn a_reader_in_the_middle_makes_a_known_host_new() {
+    let session = Desk::new().open(SHOP);
+    change(&session, |request| {
+        request.url = "https://a.test/".to_owned()
+    });
+    send(&session);
+    assert_eq!(new(&session), [].into());
+    change(&session, |request| request.settings.verify_tls = false);
+    assert_eq!(new(&session), dev_token_to("a.test:443"));
+    change(&session, |request| {
+        request.settings.verify_tls = true;
+        request.settings.proxy = ProxyChoice::Custom(ProxyServer {
+            url: "p.test:3128".to_owned(),
+            password: "{{other}}".to_owned(),
+            ..ProxyServer::default()
+        });
+    });
+    let mut both = dev_token_to("a.test:443");
+    both.insert("environments/dev.yaml variables/other > p.test:3128".to_owned());
+    assert_eq!(new(&session), both);
+    send(&session);
+    assert_eq!(new(&session), [].into());
+}
+
+#[test]
+fn a_secret_is_named_by_the_document_it_comes_from() {
+    let session = Desk::new().open(SHOP);
+    session.switch_environment(None, &Actor::User).unwrap();
+    change(&session, |request| {
+        request.url = "http://a.test/{{other}}".to_owned();
+    });
+    let homes = [(folder(), "token"), (collection(), "other")];
+    for (document, variable) in &homes {
+        let (name, value) = (name(variable), SecretValue::new("x"));
+        let edit = VariableEdit::SetValue { name, value };
+        session.edit_variable(document, edit).unwrap();
+    }
+    let expected =
+        homes.map(|(document, variable)| format!("{document} variables/{variable} > a.test:80"));
+    assert_eq!(new(&session), expected.into());
+}
+
+#[test]
+fn a_secret_of_the_auth_form_and_a_certificate_have_their_own_hosts() {
+    let session = Desk::new().open(SHOP);
+    let certificate = Path::new("/keys/me.pfx");
+    let file = session
+        .choose_file(FileUse::Certificate, certificate)
+        .unwrap();
+    let slot = SecretSlot::parse("auth/token").unwrap();
+    session
+        .set_secret_field(&create(), &slot, SecretValue::new("typed"))
+        .unwrap();
+    change(&session, |request| {
+        request.settings.client_certificate = Some(ClientCertificate::Pfx {
+            file,
+            passphrase: String::new(),
+            extra: Default::default(),
+        });
+    });
+    let both = [
+        "collections/orders/new/create.yaml auth/token > a.test:80".to_owned(),
+        "/keys/me.pfx > a.test:80".to_owned(),
+    ];
+    assert_eq!(new(&session), both.into());
+    send(&session);
+    assert_eq!(new(&session), [].into());
+}
+
+#[test]
+fn only_an_answered_send_of_the_user_makes_a_host_known() {
+    let session = Desk::new().open(SHOP);
+    let stop = StopSwitch::default();
+    let client = ClientName::parse("Codex").unwrap();
+    let by_ai = session.send(
+        &ports(FakeSender::default()),
+        &create(),
+        &Actor::Mcp { client },
+        &stop,
+    );
+    by_ai.unwrap();
+    assert_eq!(new(&session), dev_token_to("a.test:80"));
+    let failing = FakeSender::new(|_, _| Err(SendError::ConnectionLost));
+    let failed = session.send(&ports(failing), &create(), &Actor::User, &stop);
+    failed.unwrap_err();
+    assert_eq!(new(&session), dev_token_to("a.test:80"));
+}
+
+#[test]
+fn a_list_that_cannot_be_written_does_not_lose_the_answer() {
+    let desk = Desk::new();
+    let session = desk.open(SHOP);
+    desk.store.refuse_answers(Some(AppStoreError::DiskFull));
+    send(&session);
+    assert_eq!(new(&session), dev_token_to("a.test:80"));
+}

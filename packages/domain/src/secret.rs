@@ -46,6 +46,10 @@ text_value!(SecretSlot, SlotError);
 impl SecretSlot {
     const VARIABLES: &'static str = "variables";
     const AUTH: &'static str = "auth";
+    const PROXY: &'static str = "proxy";
+    const CERTIFICATE: &'static str = "certificate";
+    const OAUTH2: &'static str = "oauth2";
+    const FACTS_ABOUT_A_TOKEN: [&'static str; 2] = ["oauth2/expires_at", "oauth2/made_for"];
 
     pub fn parse(raw: &str) -> Result<Self, SlotError> {
         match raw.split_once('/') {
@@ -66,11 +70,72 @@ impl SecretSlot {
         Self(format!("{}/{field}", Self::AUTH))
     }
 
+    pub fn auth_field(field: &str) -> Self {
+        Self(format!("{}/{field}", Self::AUTH))
+    }
+
+    pub fn proxy_password() -> Self {
+        Self(format!("{}/password", Self::PROXY))
+    }
+
+    pub fn certificate_passphrase() -> Self {
+        Self(format!("{}/passphrase", Self::CERTIFICATE))
+    }
+
+    pub fn oauth2(name: TokenSlot) -> Self {
+        Self(format!("{}/{}", Self::OAUTH2, name.key()))
+    }
+
+    fn area(&self) -> &str {
+        self.0.split_once('/').map_or("", |(area, _)| area)
+    }
+
+    pub fn is_of_a_field(&self) -> bool {
+        [Self::AUTH, Self::PROXY, Self::CERTIFICATE].contains(&self.area())
+    }
+
+    pub fn is_of_a_token(&self) -> bool {
+        self.area() == Self::OAUTH2
+    }
+
+    pub fn holds_a_secret(&self) -> bool {
+        !Self::FACTS_ABOUT_A_TOKEN.contains(&self.as_str())
+    }
+
     pub fn as_variable(&self) -> Option<VarName> {
         let (area, name) = self.0.split_once('/')?;
         (area == Self::VARIABLES)
             .then(|| VarName::parse(name).ok())
             .flatten()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenSlot {
+    Access,
+    Refresh,
+    Id,
+    ExpiresAt,
+    MadeFor,
+}
+
+impl TokenSlot {
+    pub const ALL: [Self; 5] = [
+        Self::Access,
+        Self::Refresh,
+        Self::Id,
+        Self::ExpiresAt,
+        Self::MadeFor,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Access => "access_token",
+            Self::Refresh => "refresh_token",
+            Self::Id => "id_token",
+            Self::ExpiresAt => "expires_at",
+            Self::MadeFor => "made_for",
+        }
     }
 }
 
@@ -103,6 +168,16 @@ mod tests {
         let password = VarName::parse("password").unwrap();
         assert_eq!(SecretSlot::auth(&password).as_str(), "auth/password");
         assert_eq!(SecretSlot::auth(&password).as_variable(), None);
+    }
+
+    #[test]
+    fn the_time_a_token_ends_is_no_secret_and_every_other_value_is() {
+        let hidden = |slot: TokenSlot| SecretSlot::oauth2(slot).holds_a_secret();
+        assert_eq!(TokenSlot::ALL.map(hidden), [true, true, true, false, false]);
+        assert!(SecretSlot::proxy_password().holds_a_secret());
+        assert!(SecretSlot::proxy_password().is_of_a_field());
+        assert!(!SecretSlot::oauth2(TokenSlot::Access).is_of_a_field());
+        assert!(SecretSlot::oauth2(TokenSlot::Access).is_of_a_token());
     }
 
     #[test]

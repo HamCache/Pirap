@@ -14,8 +14,9 @@ const SCREENS: &str = "pirap-ui";
 const COMPONENTS: &str = "pirap-components";
 const DESIGN_BASE: [&str; 3] = ["pirap-icons", "pirap-themes", "pirap-text"];
 
-const DOMAIN_MAY_USE: [&str; 6] = [
+const DOMAIN_MAY_USE: [&str; 7] = [
     "indexmap",
+    "psl",
     "serde",
     "serde_json",
     "sha2",

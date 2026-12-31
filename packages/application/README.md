@@ -12,6 +12,9 @@ What Pirap can do, as use cases, and the ports that the adapters implement. It d
 - `NotPrivate`, in `StoreError` and `HistoryError`, refuses a write of private values to `file` before anything changes. `file` starts at the workspace, so the user can pass it to `git rm --cached` when git tracks it.
 - `confirmed_sources` holds the import sources this user agreed to read on this computer, as a hash of `ImportSource::key`. Read or watch no other source.
 - `StoreError::Parse` has a line and no text. Errors of `serde-saphyr` print the source, so never log or show them: the file may hold a secret.
+- `known_deliveries` holds where each secret has gone from this computer, and `chosen_files` which local files the user chose to send. Both are hashes, made by `Delivery::key` and `FileUse`.
+- `Sender` sends one `SendOrder`, in which nothing is left to fill in. It asks the `CookieJar` of the order for each hop.
+- `CallbackListener::listen` binds the port of the Callback URL before the browser opens. `wait` gives the parameters that came back, from the query or, for the implicit grant, from the fragment. `Randomness` must be fit for secrets.
 - `append` answers `WaitingForSpace` when the disk is full and keeps the entry. `write_waiting` tries again. At most 10,000 entries or 50 MB wait: the oldest stay, and `dropped` counts the rest.
 - `prune` takes a `PruneRule`: the limits, an age in days, or everything. It writes its own `HistoryPruned` entry with the stamp it is given. Keep lines it cannot read as they are. `preview_prune` answers what `prune` would remove.
 - Dropping the `WatchHandle` stops the watch. The last reference to a session can go away inside the watch sink, so the drop must not wait for the thread it runs on.
@@ -32,8 +35,8 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 These calls only touch memory, so the UI thread can make them. `is_at_rest` tells whether every draft is written and no other disk work runs, such as a switch of branch. When it says no, call `flush` from a background thread before you leave the workspace, and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
-- Read: `overview`, `document`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
-- Change: `edit_variable`, `edit_variable_at`, `edit_document`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Read: `overview`, `document`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
+- Change: `edit_variable`, `edit_variable_at`, `edit_document`, `set_secret_field`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
@@ -43,6 +46,10 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |
 | Read the file an Environment came from | A source in the YAML is read and watched only after this user confirmed it on this computer. An import by the user confirms its file. Any other source is `SourceState::Unconfirmed`: show the path, ask, then `confirm_source` with the `key` of its `SourceView`. A `#` or `%` in the path is escaped in the key, so two sources never share one. |
 | Export | `preview_export` gives the rows and the `left_out` names, `export` writes the file. |
+| Send | `send` with the `SendPorts`. It blocks until the answer is there, so give each tab its own thread and its own `StopSwitch`. See below. |
+| Get a token | `get_token` opens the browser when the grant needs it and blocks until the user is done. `token` tells what is kept, `forget_token` removes it. |
+| Choose a file to send | `choose_file` remembers it on this computer and gives the text for the request. |
+| Show or change cookies | `cookies` and `change_cookies`. |
 | Show the Git menu | `changes` gives both lists, `diff` one file. See below. |
 | Stage, unstage, commit | `stage` and `unstage` take many files, `commit` takes the message. See below. |
 | Search history | Pass the text to `history` and `history_counts`. |
@@ -72,6 +79,23 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - `change_labels` reads, changes and writes `labels.yaml` under the documents lock, so two windows keep each other's branches. It follows the rule of `state.yaml` for a newer format and for a file that does not parse. In both cases the labels in that file are not known until their branches are loaded again.
 - A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
 - A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.
+
+### Send
+
+`send` takes the request, its folders, its Collection, the Environment and the globals as they are on screen, under a short lock. After that it holds no lock until the answer is there, so sends run side by side and the user can go on, also to another branch. `SentAnswer::branch` and the history entry name the branch and the commit the request left from.
+
+- `sending/` builds the `SendOrder` and reads no disk. `SendProblem` says why nothing was sent; only `NotAnswered`, and a login that failed on the way, come after something was sent, and each of those has a history entry, as a stop has.
+- `SendProblem::Missing` lists every variable, path variable and secret field without a value at once. A step of the path such as `:id` needs an enabled row with a value. When its row is switched off, it is sent as it is typed.
+- A value of a variable may name other variables. A secret value is used as it is.
+- Without its own Auth a request takes the one of the nearest folder, then of the Collection. `type: none` stops that search. The secret of an inherited form is in the `*.secret` of the document that has the form.
+- A secret typed in a form never stays in the document: `keep_apart` (`secret_fields.rs`) moves it to the edited secrets at each edit and again at the save. The slot `cleared/<slot>` in a draft says that the user emptied a field whose old value is still in `*.secret`.
+- `SendOrder::private_headers` names the typed headers whose value holds a secret variable or looks secret. The `Sender` drops them when a redirect leaves the origin.
+- A file is sent only when this user chose it on this computer, for that use: a file chosen as a certificate is not sent as a body. Its real place counts, so a link that now leads elsewhere is refused. The `Sender` gets the real place.
+- `new_deliveries` tells which secrets would go to a host for the first time. The key has the workspace, the Environment, the document, the variable or field, the scheme, host and port, whether TLS is checked, and the proxy. Only an answered send or login of the user adds to the list. The secrets of a login go to the login server, and a proxy password to the proxy.
+- The values used by a send are hidden in its entry even when they were changed while the answer came. `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` are always `***`.
+- Cookies are read and written for each hop, not kept in the session, so two windows share them. A cookie value of 8 characters or more, or one that looks secret, counts as a known secret.
+- A token and its end are in the slots `oauth2/…` of the document with the Auth form. `oauth2/made_for` is a hash of the login and the Environment: a token made for another one is not used. When a token is over, `send` renews it first, once for all requests that wait for it, unless `refreshes_itself` is off.
+- The claims of an ID token are checked (issuer, client, end, nonce). Its signature is not.
 
 ### Git menu
 

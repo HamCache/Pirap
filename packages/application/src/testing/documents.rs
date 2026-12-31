@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use pirap_domain::{
-    BranchKey, ContentHash, DocPath, Document, Draft, FormatVersion, LabelsOfBranches, LocalMap,
-    SecretMap, WorkspaceState,
+    BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
+    LocalMap, SecretMap, WorkspaceState,
 };
 
 use super::lock;
@@ -26,6 +26,8 @@ struct Inner {
     state: WorkspaceState,
     labels: LabelsOfBranches,
     refuses_labels: Option<StoreError>,
+    cookies: Cookies,
+    refuses_cookies: Option<StoreError>,
     format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     broken: BTreeMap<DocPath, StoreError>,
@@ -86,6 +88,10 @@ impl MemoryDocuments {
 
     pub fn refuse_labels(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_labels = error;
+    }
+
+    pub fn refuse_cookies(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_cookies = error;
     }
 
     pub fn refuse_drafts(&self, error: Option<StoreError>) {
@@ -412,5 +418,19 @@ impl DocumentStore for MemoryDocuments {
         }
         change(&mut inner.labels);
         Ok(inner.labels.clone())
+    }
+
+    fn load_cookies(&self) -> Result<Cookies, StoreError> {
+        let inner = lock(&self.inner);
+        (inner.refuses_cookies.clone()).map_or_else(|| Ok(inner.cookies.clone()), Err)
+    }
+
+    fn change_cookies(&self, change: &dyn Fn(&mut Cookies)) -> Result<Cookies, StoreError> {
+        let mut inner = lock(&self.inner);
+        if let Some(error) = &inner.refuses_cookies {
+            return Err(error.clone());
+        }
+        change(&mut inner.cookies);
+        Ok(inner.cookies.clone())
     }
 }

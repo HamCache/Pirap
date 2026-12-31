@@ -1,0 +1,318 @@
+use pirap_application::ports::WatchEvent;
+use pirap_application::save_guard::{Answers, Remedy};
+use pirap_application::session::{FieldState, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_domain::request::{Body, FormRow, FormValue, RawLanguage, Request};
+use pirap_domain::{Actor, DocPath, Document, HeaderEntry, SecretSlot, SecretValue};
+
+use crate::lab::{Lab, branch, dev, environment, set};
+
+const TOKEN: &str = "blue-horse-7";
+
+fn create() -> DocPath {
+    "collections/orders/create.yaml".parse().unwrap()
+}
+
+fn field(text: &str) -> SecretSlot {
+    SecretSlot::parse(text).unwrap()
+}
+
+fn request(json: &str) -> Document {
+    Document::Request(Box::new(serde_json::from_str(json).unwrap()))
+}
+
+fn with_bearer(token: &str) -> Document {
+    request(&format!(
+        r#"{{"method":"POST","url":"http://a.test","auth":{{"type":"bearer","token":"{token}"}}}}"#
+    ))
+}
+
+fn without_token() -> Document {
+    request(r#"{"method":"POST","url":"http://a.test","auth":{"type":"bearer"}}"#)
+}
+
+fn change(session: &WorkspaceSession, change: impl FnOnce(&mut Request)) {
+    let edit = |document: &mut Document| {
+        let Document::Request(request) = document else {
+            panic!("a request is open");
+        };
+        change(request);
+    };
+    session.edit_document(&create(), edit).unwrap();
+}
+
+fn save(session: &WorkspaceSession) -> SaveOutcome {
+    let answers = Answers::default();
+    session.save(&create(), &answers, &Actor::User).unwrap()
+}
+
+fn is_saved(session: &WorkspaceSession) -> bool {
+    matches!(save(session), SaveOutcome::Saved { .. })
+}
+
+fn states(session: &WorkspaceSession) -> Vec<(String, FieldState)> {
+    let fields = session.secret_fields(&create()).into_iter();
+    fields
+        .map(|field| (field.slot.to_string(), field.state))
+        .collect()
+}
+
+fn token(session: &WorkspaceSession) -> Option<String> {
+    let value = session.reveal_field(&create(), &field("auth/token")).ok()?;
+    Some(value.expose().to_owned())
+}
+
+#[test]
+fn a_token_typed_in_the_auth_form_goes_to_the_secret_file_and_never_to_yaml() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    change(&session, |request| {
+        let auth = request.auth.as_mut().unwrap();
+        auth.0.insert("token".to_owned(), TOKEN.into());
+    });
+    assert!(!format!("{:?}", session.request(&create())).contains(TOKEN));
+    let on_this_computer = ("auth/token".to_owned(), FieldState::OnThisComputer);
+    assert_eq!(states(&session), std::slice::from_ref(&on_this_computer));
+    let changes = session.draft_differences(&create());
+    let changes: Vec<_> = changes.iter().map(|change| change.field.as_str()).collect();
+    assert_eq!(changes, ["auth/token"]);
+    session.flush().unwrap();
+    let (draft, secrets) = lab.draft_on_disk("main", &create()).unwrap();
+    assert!(!draft.contains(TOKEN));
+    assert_eq!(secrets[&field("auth/token")].expose(), TOKEN);
+
+    assert!(is_saved(&session));
+    let (document, secrets) = lab.on_disk(&create()).unwrap();
+    assert_eq!(document, without_token());
+    assert_eq!(secrets[&field("auth/token")].expose(), TOKEN);
+    assert_eq!(states(&session), [on_this_computer]);
+    assert!(session.document(&create()).unwrap().summary.draft.is_none());
+    assert_eq!(token(&session).as_deref(), Some(TOKEN));
+    assert!(lab.history_text().contains("auth/token"));
+    assert!(!lab.history_text().contains(TOKEN));
+}
+
+#[test]
+fn a_field_that_a_variable_fills_stays_in_yaml_and_drops_the_old_secret() {
+    let lab = Lab::new([(create(), with_bearer("{{token}}"))]);
+    let session = lab.open();
+    let by_a_variable = FieldState::FilledByAVariable("{{token}}".to_owned());
+    assert_eq!(states(&session)[0].1, by_a_variable);
+    let slot = field("auth/token");
+    let put = |text: &str| session.set_secret_field(&create(), &slot, SecretValue::new(text));
+    put(TOKEN).unwrap();
+    assert!(is_saved(&session));
+    assert_eq!(lab.on_disk(&create()).unwrap().0, without_token());
+    put(" {{token}} ").unwrap();
+    assert_eq!(states(&session)[0].1, by_a_variable);
+    assert!(is_saved(&session));
+    let (document, secrets) = lab.on_disk(&create()).unwrap();
+    assert_eq!(document, with_bearer("{{token}}"));
+    assert!(secrets.is_empty(), "{secrets:?}");
+}
+
+#[test]
+fn an_emptied_field_is_empty_before_and_after_the_save() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    let slot = field("auth/token");
+    let put = |text: &str| session.set_secret_field(&create(), &slot, SecretValue::new(text));
+    put(TOKEN).unwrap();
+    assert!(is_saved(&session));
+    put("").unwrap();
+    assert_eq!(states(&session)[0].1, FieldState::Empty);
+    assert_eq!(token(&session), None);
+    session.flush().unwrap();
+    let again = lab.open();
+    assert_eq!(states(&again)[0].1, FieldState::Empty);
+    assert!(is_saved(&again));
+    assert!(lab.on_disk(&create()).unwrap().1.is_empty());
+    let unknown = again.set_secret_field(&create(), &field("auth/other"), SecretValue::new("a"));
+    assert_eq!(unknown, Err(SessionError::NoSuchField(field("auth/other"))));
+}
+
+#[test]
+fn a_look_at_another_kind_of_auth_keeps_what_was_typed() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    let slot = field("auth/token");
+    session
+        .set_secret_field(&create(), &slot, SecretValue::new(TOKEN))
+        .unwrap();
+    let bearer = session.request(&create()).unwrap().auth;
+    change(&session, |request| {
+        request.auth = serde_json::from_str(r#"{"type":"basic","username":"ann"}"#).unwrap();
+    });
+    assert_eq!(states(&session)[0].1, FieldState::Empty);
+    change(&session, |request| request.auth = bearer);
+    assert_eq!(token(&session).as_deref(), Some(TOKEN));
+    change(&session, |request| request.auth = None);
+    assert!(is_saved(&session));
+    assert!(lab.on_disk(&create()).unwrap().1.is_empty());
+}
+
+#[test]
+fn a_token_written_in_yaml_by_hand_is_secret_everywhere_and_leaves_yaml_at_the_next_save() {
+    let written = with_bearer(TOKEN);
+    let lab = Lab::new([(create(), written), (dev(), environment(&[("note", "x")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("note", TOKEN)).unwrap();
+    let answers = Answers::default();
+    let outcome = session.save(&dev(), &answers, &Actor::User).unwrap();
+    assert!(
+        matches!(outcome, SaveOutcome::NeedsAnswer(_)),
+        "{outcome:?}"
+    );
+    change(&session, |request| request.method = "PUT".to_owned());
+    assert!(is_saved(&session));
+    let (document, secrets) = lab.on_disk(&create()).unwrap();
+    assert!(!serde_json::to_string(&document).unwrap().contains(TOKEN));
+    assert_eq!(secrets[&field("auth/token")].expose(), TOKEN);
+    assert!(!lab.history_text().contains(TOKEN));
+}
+
+#[test]
+fn the_passwords_of_a_proxy_and_a_certificate_leave_yaml_too() {
+    let lab = Lab::new([(
+        create(),
+        request(
+            r#"{"url":"http://a.test","settings":{"proxy":{"custom":{"url":"http://p","username":"ann","password":"red-fox-1"}},
+                "client_certificate":{"pem":{"certificate":"c.pem","key":"k.pem","passphrase":"old-owl-2"}}}}"#,
+        ),
+    )]);
+    let session = lab.open();
+    change(&session, |request| request.method = "PUT".to_owned());
+    assert!(is_saved(&session));
+    let (document, secrets) = lab.on_disk(&create()).unwrap();
+    let yaml = serde_json::to_string(&document).unwrap();
+    assert!(
+        !yaml.contains("red-fox-1") && !yaml.contains("old-owl-2"),
+        "{yaml}"
+    );
+    assert_eq!(secrets[&field("proxy/password")].expose(), "red-fox-1");
+    assert_eq!(
+        secrets[&field("certificate/passphrase")].expose(),
+        "old-owl-2"
+    );
+}
+
+#[test]
+fn a_secret_in_a_header_or_a_body_stops_the_save_and_offers_to_move() {
+    let lab = Lab::new([(create(), without_token()), (dev(), environment(&[]))]);
+    let session = lab.open();
+    let key = "sk_live_51demoNOTREAL00000000";
+    change(&session, |request| {
+        request.headers.push(HeaderEntry::new("X-Key", key));
+        request.body = Body::raw(RawLanguage::Json, format!("{{\"a\":\"{key}\"}}"));
+    });
+    let SaveOutcome::NeedsAnswer(findings) = save(&session) else {
+        panic!("the guard asks");
+    };
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    let can_move = |remedy: &Remedy| matches!(remedy, Remedy::MoveToSecretVariable);
+    assert!(
+        findings.iter().all(|finding| can_move(&finding.remedy)),
+        "{findings:?}"
+    );
+    session.flush().unwrap();
+    let (draft, _) = lab.draft_on_disk("main", &create()).unwrap();
+    assert!(!draft.contains(key));
+    let again = lab.open();
+    assert_eq!(again.request(&create()), session.request(&create()));
+}
+
+#[test]
+fn the_kind_of_a_body_and_its_language_come_back_when_a_secret_has_the_same_text() {
+    let lab = Lab::new([
+        (create(), without_token()),
+        (dev(), environment(&[("a", ""), ("b", "")])),
+    ]);
+    lab.put_secret(&dev(), "a", "form_data");
+    lab.put_secret(&dev(), "b", "system");
+    let session = lab.open();
+    let row = FormRow {
+        name: "qty".to_owned(),
+        value: FormValue::Value("1".to_owned()),
+        content_type: String::new(),
+        enabled: true,
+        description: String::new(),
+        extra: Default::default(),
+    };
+    change(&session, |request| {
+        request.settings.timeout_ms = 5;
+        request.body = Body::FormData {
+            rows: vec![row],
+            extra: Default::default(),
+        };
+    });
+    session.flush().unwrap();
+    assert_eq!(lab.open().request(&create()), session.request(&create()));
+    assert!(is_saved(&session));
+}
+
+#[test]
+fn an_edit_of_a_variable_keeps_the_secret_of_the_auth_form() {
+    let collection: DocPath = "collections/orders/collection.yaml".parse().unwrap();
+    let json = r#"{"auth":{"type":"bearer"},"variables":[{"name":"a","value":"1"}]}"#;
+    let group = Document::Collection(serde_json::from_str(json).unwrap());
+    let session = Lab::new([(collection.clone(), group)]).open();
+    let slot = field("auth/token");
+    session
+        .set_secret_field(&collection, &slot, SecretValue::new(TOKEN))
+        .unwrap();
+    session.edit_variable(&collection, set("a", "2")).unwrap();
+    let kept = session.reveal_field(&collection, &slot).unwrap();
+    assert_eq!(kept.expose(), TOKEN);
+}
+
+#[test]
+fn a_draft_of_a_request_waits_on_its_own_branch() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    let slot = field("auth/token");
+    session
+        .set_secret_field(&create(), &slot, SecretValue::new(TOKEN))
+        .unwrap();
+    lab.switch_git_to("other");
+    assert_eq!(states(&session)[0].1, FieldState::Empty);
+    assert_eq!(session.current_branch(), branch("other"));
+    lab.switch_git_to("main");
+    assert_eq!(token(&session).as_deref(), Some(TOKEN));
+}
+
+#[test]
+fn a_token_in_the_draft_of_another_branch_is_still_secret() {
+    let lab = Lab::new([
+        (create(), without_token()),
+        (dev(), environment(&[("note", "x")])),
+    ]);
+    let session = lab.open();
+    let slot = field("auth/token");
+    session
+        .set_secret_field(&create(), &slot, SecretValue::new(TOKEN))
+        .unwrap();
+    session.flush().unwrap();
+    lab.switch_git_to("other");
+    session.edit_variable(&dev(), set("note", TOKEN)).unwrap();
+    let answers = Answers::default();
+    let outcome = session.save(&dev(), &answers, &Actor::User).unwrap();
+    let SaveOutcome::NeedsAnswer(findings) = outcome else {
+        panic!("{outcome:?}");
+    };
+    let holder = findings[0].copy_of.clone().unwrap();
+    assert_eq!(holder.document, create());
+}
+
+#[test]
+fn a_request_changed_outside_is_read_again() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    lab.edit_outside(&create(), with_bearer("{{token}}"));
+    assert!(matches!(
+        states(&session)[0].1,
+        FieldState::FilledByAVariable(_)
+    ));
+    let gone = WatchEvent::DocumentsChanged(vec![create()]);
+    lab.workspace.documents.delete_outside(&create());
+    lab.workspace.watcher.send(&gone);
+    assert_eq!(session.request(&create()), None);
+}

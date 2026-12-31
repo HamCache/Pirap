@@ -87,6 +87,13 @@ impl ExternalFiles for UserFiles {
             .map_err(|_| ExternalFileError::NotText(path.to_owned()))
     }
 
+    fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError> {
+        let failed = error_at(path);
+        let real = fs::canonicalize(path).map_err(&failed)?;
+        check_is_a_file(path, &fs::metadata(&real).map_err(&failed)?)?;
+        Ok(real)
+    }
+
     fn write_whole_file(
         &self,
         path: &Path,

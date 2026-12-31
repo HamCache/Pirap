@@ -15,6 +15,8 @@ pub struct MemoryApp {
     refuses_answers: Mutex<Option<AppStoreError>>,
     not_secret: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     sources: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
+    deliveries: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
+    files: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
 }
 
 impl MemoryApp {
@@ -118,6 +120,52 @@ impl AppStore for MemoryApp {
             .entry(workspace.clone())
             .or_default()
             .insert(source);
+        Ok(())
+    }
+
+    fn known_deliveries(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(lock(&self.deliveries)
+            .get(workspace)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn remember_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        lock(&self.deliveries)
+            .entry(workspace.clone())
+            .or_default()
+            .insert(delivery);
+        Ok(())
+    }
+
+    fn chosen_files(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(lock(&self.files)
+            .get(workspace)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn choose_file(
+        &self,
+        workspace: &WorkspaceRoot,
+        file: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        lock(&self.files)
+            .entry(workspace.clone())
+            .or_default()
+            .insert(file);
         Ok(())
     }
 }

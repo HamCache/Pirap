@@ -1,0 +1,136 @@
+use std::fmt;
+use std::sync::{Arc, Mutex};
+
+use pirap_domain::{Address, Cookies, SecretValue};
+
+use super::{Notice, SessionError, State, WorkspaceSession};
+use crate::lock;
+use crate::ports::{Clock, CookieJar, DocumentStore, StoreError};
+use crate::secret_finder::SecretFinder;
+
+const SHORTEST_KNOWN_VALUE: usize = 8;
+
+pub(super) struct WorkspaceCookies {
+    documents: Arc<dyn DocumentStore>,
+    clock: Arc<dyn Clock>,
+    seen: Mutex<Seen>,
+}
+
+#[derive(Default)]
+struct Seen {
+    latest: Option<Cookies>,
+    trouble: Option<StoreError>,
+}
+
+impl fmt::Debug for WorkspaceCookies {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("WorkspaceCookies")
+    }
+}
+
+impl WorkspaceCookies {
+    fn see(&self, read: Result<Cookies, StoreError>) -> Option<Cookies> {
+        let mut seen = lock(&self.seen);
+        match read {
+            Ok(cookies) => {
+                seen.latest = Some(cookies.clone());
+                Some(cookies)
+            }
+            Err(error) => {
+                seen.trouble = Some(error);
+                None
+            }
+        }
+    }
+}
+
+impl CookieJar for WorkspaceCookies {
+    fn header_for(&self, url: &str) -> Option<SecretValue> {
+        let to = Address::of(url).ok()?;
+        let cookies = self.see(self.documents.load_cookies())?;
+        cookies.header_for(&to, self.clock.now())
+    }
+
+    fn take(&self, url: &str, set_cookie: &[String]) {
+        let Ok(from) = Address::of(url) else {
+            return;
+        };
+        if set_cookie.is_empty() {
+            return;
+        }
+        let now = self.clock.now();
+        self.see(self.documents.change_cookies(&|cookies| {
+            cookies.forget_expired(now);
+            for text in set_cookie {
+                let _ = cookies.take(text, &from, now);
+            }
+        }));
+    }
+}
+
+impl State {
+    pub(super) fn put_cookies(&mut self, read: Result<Cookies, StoreError>) {
+        if self.cookies != read {
+            self.cookies = read;
+            self.secrets_changed();
+        }
+    }
+
+    pub(super) fn unread_cookies(&self) -> Option<&StoreError> {
+        let error = self.cookies.as_ref().err()?;
+        (!matches!(error, StoreError::Parse { .. })).then_some(error)
+    }
+}
+
+pub(super) fn secrets_in(cookies: &Cookies, finder: &SecretFinder) -> Vec<SecretValue> {
+    let secret = cookies.iter().filter(|cookie| {
+        let value = cookie.value.expose();
+        value.len() >= SHORTEST_KNOWN_VALUE || finder.looks_secret(Some(&cookie.name), value)
+    });
+    secret.map(|cookie| cookie.value.clone()).collect()
+}
+
+impl WorkspaceSession {
+    pub(super) fn cookie_jar(&self) -> Arc<WorkspaceCookies> {
+        Arc::new(WorkspaceCookies {
+            documents: self.documents.clone(),
+            clock: self.app.clock.clone(),
+            seen: Mutex::default(),
+        })
+    }
+
+    pub(super) fn learn_from(&self, jar: &WorkspaceCookies, notices: &mut Vec<Notice>) {
+        let Seen { latest, trouble } = std::mem::take(&mut *lock(&jar.seen));
+        if let Some(cookies) = latest {
+            self.state().put_cookies(Ok(cookies));
+        }
+        notices.extend(trouble.map(|error| Notice::Trouble(error.into())));
+    }
+
+    pub(super) fn read_cookies(&self, notices: &mut Vec<Notice>) {
+        let read = self.documents.load_cookies();
+        let is_new_trouble = read.is_err() && self.state().cookies != read;
+        if let Err(error) = &read
+            && is_new_trouble
+        {
+            notices.push(Notice::Trouble(error.clone().into()));
+        }
+        self.state().put_cookies(read);
+    }
+
+    pub fn cookies(&self) -> Result<Cookies, SessionError> {
+        self.work_on_private_files(|notices| {
+            self.read_cookies(notices);
+            let cookies = self.state().cookies.clone();
+            Ok(cookies?)
+        })
+    }
+
+    pub fn change_cookies(&self, change: impl Fn(&mut Cookies)) -> Result<Cookies, SessionError> {
+        self.work_on_private_files(|_| {
+            let cookies = self.documents.change_cookies(&change)?;
+            self.state().put_cookies(Ok(cookies.clone()));
+            Ok(cookies)
+        })
+    }
+}

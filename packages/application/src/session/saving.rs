@@ -16,6 +16,7 @@ use crate::privacy::Privacy;
 use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, VariableHome, variable_home,
 };
+use crate::secret_fields::keep_apart;
 use crate::variables::{NOTHING_TYPED_OVER, Sheet, differences_in_the_file};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +120,7 @@ impl WorkspaceSession {
         })
     }
 
-    pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
+    pub(super) fn put(&self, mut job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
         self.reload_unread_secrets(notices);
         if let Some(error) = self.state().unread_secrets() {
             return Err(SessionError::SecretsUnread(error.clone()).into());
@@ -128,6 +129,15 @@ impl WorkspaceSession {
             let state = self.state();
             (state.ready(&job.path).cloned(), state.finder.clone())
         };
+        let nothing = SecretMap::new();
+        let stored = ready.as_ref().map(|ready| &ready.loaded.secrets);
+        let before = job.document.clone();
+        keep_apart(
+            &mut job.document,
+            &before,
+            &mut job.edited,
+            stored.unwrap_or(&nothing),
+        );
         let sheet_document = job.document.clone();
         let sheet = Sheet {
             document: &sheet_document,
@@ -442,6 +452,7 @@ impl WorkspaceSession {
         let after = open.sheet(ready.as_deref());
         let mut changes = variable_changes(before, after, &privacy);
         changes.extend(other_changes(before.document, after.document, &privacy));
+        changes.extend(secret_field_changes(before, after, &privacy));
         changes
     }
 }
@@ -468,7 +479,12 @@ impl OpenDraft {
                 typed_over_scripts: BTreeSet::new(),
                 ..self.draft.clone()
             },
-            edited: before.sheet().secrets_in_use(),
+            edited: before
+                .sheet()
+                .secrets_in_use()
+                .into_iter()
+                .chain(before.sheet().field_secrets_in_use())
+                .collect(),
             ..self.clone()
         }
     }
@@ -491,6 +507,7 @@ fn blank(like: &Document) -> Document {
         Document::Globals(_) => Document::Globals(Default::default()),
         Document::Collection(_) => Document::Collection(Default::default()),
         Document::Folder(_) => Document::Folder(Default::default()),
+        Document::Request(_) => Document::Request(Default::default()),
         Document::Environment(_) => Document::Environment(Default::default()),
     }
 }
@@ -514,7 +531,8 @@ fn events_of_a_save(
         }];
     };
     let differences = differences_in_the_file(before.sheet(), after.sheet());
-    let others = other_changes(&before.loaded.document, &after.loaded.document, privacy);
+    let mut others = other_changes(&before.loaded.document, &after.loaded.document, privacy);
+    others.extend(secret_field_changes(before.sheet(), after.sheet(), privacy));
     if differences.len() > MOST_SINGLE_CHANGES {
         let mut changes = variable_changes(before.sheet(), after.sheet(), privacy);
         changes.extend(others);
@@ -555,6 +573,25 @@ pub(super) fn variable_changes(
                 from: difference.from.map(hide),
                 to: difference.to.map(hide),
             }
+        })
+        .collect()
+}
+
+fn secret_field_changes(
+    before: Sheet<'_>,
+    after: Sheet<'_>,
+    privacy: &Privacy,
+) -> Vec<Change<RedactedText>> {
+    let (before, after) = (before.field_secrets_in_use(), after.field_secrets_in_use());
+    let slots: BTreeSet<&SecretSlot> = before.keys().chain(after.keys()).collect();
+    let changed = slots
+        .into_iter()
+        .filter(|slot| before.get(*slot) != after.get(*slot));
+    changed
+        .map(|slot| Change {
+            field: privacy.hide(None, slot.as_str()),
+            from: before.get(slot).map(|_| RedactedText::hidden()),
+            to: after.get(slot).map(|_| RedactedText::hidden()),
         })
         .collect()
 }

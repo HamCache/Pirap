@@ -68,6 +68,7 @@ pub fn order(method: &str, url: impl Into<String>) -> SendOrder {
         method: method.to_owned(),
         url: url.into(),
         headers: Vec::new(),
+        private_headers: Vec::new(),
         added_headers_off: Vec::new(),
         credentials: Credentials::None,
         payload: Payload::Empty,
