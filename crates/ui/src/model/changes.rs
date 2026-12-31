@@ -350,6 +350,7 @@ pub struct GitModel {
     pub last_commit: Option<LastCommit>,
     pub not_pushed: usize,
     pub work: Option<GitWork>,
+    pub is_late: bool,
 }
 
 #[cfg(test)]

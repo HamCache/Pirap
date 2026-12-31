@@ -120,6 +120,8 @@ pub const STATES: &[&str] = &[
     "git-unchecked",
     "git-private",
     "git-by-hook",
+    "git-late",
+    "git-late-first",
     "branch",
     "branch-other",
     "branch-none",

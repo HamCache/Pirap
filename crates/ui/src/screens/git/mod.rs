@@ -295,6 +295,14 @@ impl GitScreen {
             .into_any_element()
     }
 
+    fn read_again(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("read-changes-again", Msg::HistoryAgain.text(cx)).on_click(cx.listener(
+            |screen, _, _, cx| {
+                screen.outbox.send(Command::ReadChangesAgain, cx);
+            },
+        ))
+    }
+
     pub fn main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let spoken = language(cx);
         if self.hint_in != Some(spoken) {
@@ -309,17 +317,16 @@ impl GitScreen {
             return Self::frame(cx).child(graph).into_any_element();
         }
         let body = match self.model.view {
+            ChangesView::Loading if self.model.is_late => {
+                Notice::new(Msg::GitLate.text(cx), Msg::GitLateFirstAbout)
+                    .action(self.read_again(cx))
+                    .into_any_element()
+            }
             ChangesView::Loading => div().flex_1().into_any_element(),
             ChangesView::NoRepository => no_repository(cx),
             ChangesView::Unreadable => {
                 Notice::new(Msg::BranchUnreadable.text(cx), Msg::BranchFollows)
-                    .action(
-                        Button::new("read-changes-again", Msg::HistoryAgain.text(cx)).on_click(
-                            cx.listener(|screen, _, _, cx| {
-                                screen.outbox.send(Command::ReadChangesAgain, cx);
-                            }),
-                        ),
-                    )
+                    .action(self.read_again(cx))
                     .into_any_element()
             }
             ChangesView::Ready if self.model.files.is_empty() => self.clean(cx),

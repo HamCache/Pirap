@@ -23,6 +23,15 @@ use crate::screens::{GitTab, branch_name};
 use crate::text::{Msg, digits};
 
 const SLOW_AFTER: Duration = Duration::from_secs(1);
+const LATE_AFTER: Duration = Duration::from_secs(10);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Reading {
+    #[default]
+    Nothing,
+    Now(u64),
+    Late(u64),
+}
 
 struct Seen {
     branch: BranchKey,
@@ -66,7 +75,8 @@ struct Work {
 #[derive(Default)]
 pub(super) struct GitDesk {
     seen: Option<Read>,
-    is_reading: bool,
+    reading: Reading,
+    reads: u64,
     needs_reading: bool,
     opened: Option<FileChoice>,
     diff: Diff,
@@ -296,6 +306,7 @@ impl Open {
             }),
             not_pushed: seen.and_then(|seen| seen.ahead).unwrap_or(0),
             work: git.work.as_ref().map(|work| work.kind),
+            is_late: matches!(git.reading, Reading::Late(_)),
         }
     }
 }
@@ -306,6 +317,16 @@ impl Desk {
         shell.menu() == Menu::Git || shell.branches.read(cx).is_open()
     }
 
+    pub(super) fn read_changes_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.open
+            && let Reading::Late(_) = open.git.reading
+        {
+            open.git.reading = Reading::Nothing;
+        }
+        self.read_changes(window, cx);
+        self.show_git(window, cx);
+    }
+
     pub(super) fn read_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_wanted = self.is_showing_changes(cx);
         let Some(open) = &mut self.open else {
@@ -313,11 +334,13 @@ impl Desk {
         };
         let git = &mut open.git;
         git.needs_reading = true;
-        if git.is_reading || !is_wanted {
+        if git.reading != Reading::Nothing || !is_wanted {
             return;
         }
         git.needs_reading = false;
-        git.is_reading = true;
+        git.reads += 1;
+        let number = git.reads;
+        git.reading = Reading::Now(number);
         git.asked += 1;
         let (asked, opened) = (git.asked, git.opened.clone());
         self.in_background(
@@ -331,9 +354,12 @@ impl Desk {
                 let Some(open) = &mut desk.open else {
                     return;
                 };
+                if ![Reading::Now(number), Reading::Late(number)].contains(&open.git.reading) {
+                    return;
+                }
                 let (place, count) = (open.git_place(), open.git.not_committed());
                 let git = &mut open.git;
-                git.is_reading = false;
+                git.reading = Reading::Nothing;
                 if let Some(diff) = diff.filter(|_| git.asked == asked) {
                     git.diff = diff;
                 }
@@ -352,6 +378,38 @@ impl Desk {
                 }
             },
         );
+        self.watch_a_late_read(number, window, cx);
+    }
+
+    fn watch_a_late_read(&self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.after(LATE_AFTER, window, cx, move |desk, window, cx| {
+            let git = desk.open.as_mut().map(|open| &mut open.git);
+            if let Some(git) = git.filter(|git| git.reading == Reading::Now(number)) {
+                git.reading = Reading::Late(number);
+                desk.show_git(window, cx);
+            }
+        });
+    }
+
+    fn after(
+        &self,
+        time: Duration,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let session = self.open.as_ref().map(|open| open.session.clone());
+        cx.spawn_in(window, async move |desk, cx| {
+            cx.background_executor().timer(time).await;
+            let _ = desk.update_in(cx, |desk, window, cx| {
+                let now = desk.open.as_ref().map(|open| &open.session);
+                let is_same = now.zip(session.as_ref());
+                if is_same.is_some_and(|(now, before)| Arc::ptr_eq(now, before)) {
+                    then(desk, window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn show_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -503,22 +561,13 @@ impl Desk {
     }
 
     fn watch_a_slow_commit(&self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let session = self.open.as_ref().map(|open| open.session.clone());
-        cx.spawn_in(window, async move |desk, cx| {
-            cx.background_executor().timer(SLOW_AFTER).await;
-            let _ = desk.update_in(cx, |desk, window, cx| {
-                let Some(open) = &mut desk.open else {
-                    return;
-                };
-                let is_same = session.is_some_and(|session| Arc::ptr_eq(&open.session, &session));
-                let work = open.git.work.as_mut();
-                if let Some(work) = work.filter(|work| is_same && work.number == number) {
-                    work.kind = GitWork::Committing { is_slow: true };
-                    desk.show_git(window, cx);
-                }
-            });
-        })
-        .detach();
+        self.after(SLOW_AFTER, window, cx, move |desk, window, cx| {
+            let work = desk.open.as_mut().and_then(|open| open.git.work.as_mut());
+            if let Some(work) = work.filter(|work| work.number == number) {
+                work.kind = GitWork::Committing { is_slow: true };
+                desk.show_git(window, cx);
+            }
+        });
     }
 
     pub(super) fn is_committing(&self) -> bool {
@@ -701,6 +750,9 @@ mod tests {
         assert_eq!(rows(vec![vec![added(1)]]), ["+1"]);
         let two = vec![vec![removed(3), added(3)], vec![added(9)]];
         assert_eq!(rows(two), ["skip 2", "-3", "+3", "skip 5", "+9"]);
+        let one_side = vec![vec![added(3)], vec![removed(9)], vec![added(20)]];
+        let expected = ["skip 2", "+3", "skip 6", "-9", "skip 10", "+20"];
+        assert_eq!(rows(one_side), expected);
         let end = vec![vec![removed(1), DiffLine::NoNewlineAtEnd, added(1)]];
         assert_eq!(rows(end), ["-1", "no end", "+1"]);
     }

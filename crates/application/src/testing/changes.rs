@@ -35,6 +35,8 @@ struct Inner {
     waits_for_the_hook: bool,
     commits: Vec<String>,
     reads: usize,
+    next_read_hangs: bool,
+    is_hanging: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -145,6 +147,19 @@ impl MemoryChanges {
         lock(&self.inner).commits.clone()
     }
 
+    pub fn hang_the_next_read(&self) {
+        lock(&self.inner).next_read_hangs = true;
+    }
+
+    pub fn has_a_read_that_hangs(&self) -> bool {
+        lock(&self.inner).is_hanging
+    }
+
+    pub fn end_the_read_that_hangs(&self) {
+        lock(&self.inner).is_hanging = false;
+        self.hook.notify_all();
+    }
+
     pub fn reads(&self) -> usize {
         lock(&self.inner).reads
     }
@@ -240,6 +255,13 @@ impl GitChanges for MemoryChanges {
         let head = self.git.head()?;
         let mut inner = lock(&self.inner);
         inner.reads += 1;
+        if std::mem::take(&mut inner.next_read_hangs) {
+            inner.is_hanging = true;
+            while inner.is_hanging {
+                let waited = self.hook.wait(inner);
+                inner = waited.unwrap_or_else(PoisonError::into_inner);
+            }
+        }
         if let Some(error) = &inner.unreadable {
             return Err(error.clone());
         }

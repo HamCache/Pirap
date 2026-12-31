@@ -208,7 +208,12 @@ impl GitScreen {
             let about = about(&text, cx);
             band("unfinished", Tone::Look, &title, about, Vec::new(), cx)
         });
-        trouble.into_iter().chain(waiting).collect()
+        let late = self.model.is_late.then(|| {
+            let about = about(&Msg::GitLateAbout, cx);
+            let again = vec![self.read_again(cx)];
+            band("late-changes", Tone::Look, &Msg::GitLate, about, again, cx)
+        });
+        (trouble.into_iter()).chain(waiting).chain(late).collect()
     }
 
     fn secrets(

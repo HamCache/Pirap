@@ -406,7 +406,7 @@ impl Desk {
             Command::OpenChangedEnvironment(file) => {
                 self.open_changed_environment(&file, window, cx);
             }
-            Command::ReadChangesAgain => self.read_changes(window, cx),
+            Command::ReadChangesAgain => self.read_changes_again(window, cx),
             Command::ShowChange { place, choice } => self.show_change(&place, choice, window, cx),
             Command::MoveFiles { place, from, files } => {
                 self.move_files(place, from, &files, window, cx);

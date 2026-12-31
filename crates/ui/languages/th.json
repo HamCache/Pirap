@@ -284,7 +284,10 @@
       "index_behind": "hook แก้ commit นี้",
       "index_behind_about": "git อาจยังแสดงสิ่งที่แก้ว่า stage อยู่แบบกลับด้าน เอาออกจาก stage เพื่อให้หาย",
       "in_workspace": "{name}: {about}",
-      "needs_answer": "ยังไม่ได้ commit เพราะอาจมีค่าลับอยู่ในนั้น"
+      "needs_answer": "ยังไม่ได้ commit เพราะอาจมีค่าลับอยู่ในนั้น",
+      "late": "พิราบยังอ่านไฟล์ที่แก้ไม่เสร็จ",
+      "late_about": "ดิสก์ตอบช้า รายการนี้อาจไม่ใช่ของล่าสุด",
+      "late_first_about": "ดิสก์ตอบช้า รายการจะขึ้นเมื่ออ่านเสร็จ"
     },
     "environment": {
       "label": "Environment",

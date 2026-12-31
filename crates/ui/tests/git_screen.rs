@@ -1168,3 +1168,70 @@ fn a_repository_that_cannot_be_read_can_be_read_again(cx: &mut TestAppContext) {
     app.click("read-changes-again");
     assert_eq!(rows(&mut app).len(), 3);
 }
+
+const LATE: &str = "Pirap is still reading the changes";
+
+fn wait_until_it_is_late(app: &mut Opened<'_>, changes: &MemoryChanges) {
+    app.wait_until("the read hangs", |_| changes.has_a_read_that_hangs());
+    app.settle();
+    assert!(!app.has("read-changes-again"));
+    app.cx.executor().advance_clock(Duration::from_secs(11));
+    app.settle();
+    assert!(app.has("read-changes-again"));
+}
+
+#[gpui_kit::test]
+fn a_read_that_never_returns_can_be_made_again(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    let mut app = shop.open(Menu::Git, cx);
+    let work = WorkInBackground::start(app.cx);
+    changes.put_on_disk(STAGING, None);
+    changes.hang_the_next_read();
+    send_at_once(&mut app, [Command::ReadChangesAgain]);
+    wait_until_it_is_late(&mut app, &changes);
+    assert_eq!(app.label("late-changes"), LATE);
+    assert_eq!(rows(&mut app).len(), 3);
+
+    let reads = changes.reads();
+    for _ in 0..3 {
+        shop.files_changed();
+        app.settle();
+    }
+    assert_eq!(changes.reads(), reads);
+
+    app.click("read-changes-again");
+    assert_eq!(rows(&mut app).len(), 2);
+    assert!(!app.has("late-changes"));
+    changes.set_unreadable(Some(GitError::Unreadable("x".to_owned())));
+    changes.end_the_read_that_hangs();
+    drop(work);
+    app.settle();
+    assert_eq!(rows(&mut app).len(), 2);
+
+    changes.set_unreadable(None);
+    changes.put_on_disk(STAGING, Some("name: staging"));
+    shop.files_changed();
+    app.settle();
+    assert_eq!(rows(&mut app).len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_first_read_that_is_late_still_fills_the_list(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    let mut app = shop.open(Menu::Environment, cx);
+    let work = WorkInBackground::start(app.cx);
+    changes.hang_the_next_read();
+    app.cx
+        .update(|window, cx| window.click(("menu", Menu::Git as usize), cx));
+    wait_until_it_is_late(&mut app, &changes);
+    assert!(app.says(LATE));
+    changes.end_the_read_that_hangs();
+    app.wait_until("the list", |app| {
+        app.settle();
+        rows(app).len() == 3
+    });
+    drop(work);
+    assert!(!app.has("read-changes-again"));
+}

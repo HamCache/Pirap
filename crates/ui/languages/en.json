@@ -353,7 +353,10 @@
       "index_behind": "A hook changed this commit",
       "index_behind_about": "git may still show the change as staged, the wrong way round. Unstage it to clear that.",
       "in_workspace": "{name}: {about}",
-      "needs_answer": "Nothing was committed, because there may be a secret in it"
+      "needs_answer": "Nothing was committed, because there may be a secret in it",
+      "late": "Pirap is still reading the changes",
+      "late_about": "The disk is slow to answer, so this list may be out of date.",
+      "late_first_about": "The disk is slow to answer. The list appears when it does."
     },
     "environment": {
       "label": "Environment",

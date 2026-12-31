@@ -219,6 +219,18 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
             ],
             model,
         ),
+        "late" => GitModel {
+            is_late: true,
+            ..model
+        },
+        "late-first" => GitModel {
+            view: ChangesView::Loading,
+            files: ChangedFiles::default(),
+            drafts: 0,
+            opened: None,
+            is_late: true,
+            ..model
+        },
         "running" | "quitting" => GitModel {
             work: Some(GitWork::Committing { is_slow: true }),
             ..model
