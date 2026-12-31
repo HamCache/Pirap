@@ -1359,6 +1359,23 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="touches"><b>เกี่ยวกับ</b> <code>tasks/branch-check.sh</code> <code>.github/workflows/pr.yml</code> <code>CLAUDE.md</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q59">Q59</a></p>
     </div>
+    <div class="q" id="q144">
+      <p><b>Q144</b> · ใช้ library ของ TLS ตัวไหน จึงปิด TLS บางรุ่นและเลือก cipher ได้</p>
+      <p class="advice"><b>แนะนำ</b> OpenSSL ที่ฝังในแอป</p>
+      <p class="answer"><b>เลือก</b> OpenSSL 4 ที่ฝังในแอปผ่าน crate <code>openssl</code> แบบ <code>vendored</code> กับ hyper และ h2 ลองแล้วคุย TLS 1.0, 1.1, 1.2 และ 1.3 ได้ทั้งหมด และ build สำหรับทั้งสองชิปบน macOS 13 ได้ ส่วน rustls ไม่มี TLS 1.0 กับ 1.1 จึงทำแท็บ Settings ตามร่างไม่ครบ ใบอนุญาต Apache-2.0 ใช้ได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>Cargo.toml</code></p>
+    </div>
+    <div class="q" id="q145">
+      <p><b>Q145</b> · แบ่งหน้าที่ระหว่าง application กับ net อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> application แทนค่าตัวแปรให้เสร็จ แล้ว net เซ็นและส่ง</p>
+      <p class="answer"><b>เลือก</b> application แทนค่าตัวแปร ตรวจไฟล์ที่ผู้ใช้เลือก ขอ token ของ OAuth 2.0 และจำ host ส่วน <code>net</code> เซ็น request, ตอบโจทย์ 401, ตาม redirect และส่งจริง เพราะลายเซ็นต้องทำใหม่ทุกครั้งที่ปลายทางเปลี่ยน ทางที่ไม่เลือกคือเซ็นใน application ซึ่งทำให้ redirect กับ Digest และ NTLM ต้องวนข้ามชั้น คำสั่งส่งเป็นแบบรอจนเสร็จเหมือน port อื่น และหยุดด้วย <code>StopSwitch</code> ตัวเดิม <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>packages/application/src/ports/send.rs</code></p>
+    </div>
+    <div class="q" id="q146">
+      <p><b>Q146</b> · งานข้อ 1 ถึง 19 แบ่ง pull request อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> หนึ่ง pull request ตอนจบช่วง</p>
+      <p class="answer"><b>เลือก</b> รวมใน branch <code>feat/requests</code> และ pull request เดียวชื่อ <code>[v0.2.0]</code> เพราะช่วงนี้ออกรุ่นครั้งเดียว และ pull request ที่เปลี่ยนแอปต้องขึ้นเลขรุ่นทุกครั้ง แต่ละงานย่อยยังผ่าน test ของตัวเองก่อนเริ่มงานถัดไป <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+    </div>
   </div>
   <div class="round">
     <h3>รอบ 19 · ทำให้ CI เร็วขึ้นโดยไม่ตัดเทสต์</h3>
