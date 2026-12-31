@@ -47,7 +47,7 @@ pub(crate) fn facts(order: &ScriptOrder) -> String {
         "global": values(|level| *level == Level::Global),
         "layers": layers,
         "request": request_facts(&order.request),
-        "response": order.answer.as_deref().map(|answer| answer_facts(0, answer)),
+        "response": order.answer.as_deref().map(answer_facts),
     })
     .to_string()
 }
@@ -65,9 +65,8 @@ fn value_facts(values: &BTreeMap<String, ScriptValue>) -> Value {
         .collect()
 }
 
-pub(crate) fn answer_facts(id: usize, answer: &Answer) -> Value {
+pub(crate) fn answer_facts(answer: &Answer) -> Value {
     json!({
-        "id": id,
         "code": answer.status,
         "reason": answer.reason,
         "headers": answer.headers,

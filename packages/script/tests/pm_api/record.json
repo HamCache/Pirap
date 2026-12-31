@@ -156,6 +156,58 @@
       "error": null,
       "changes": {}
     },
+    "after-content-info": {
+      "tests": [
+        {
+          "name": "report",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"application/pdf\",\"mimeType\":\"embed\",\"mimeFormat\":\"pdf\",\"charset\":\"utf8\",\"fileExtension\":\"pdf\",\"fileName\":\"my \\\"report\\\".pdf\"}"
+        },
+        {
+          "name": "encoded",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"text/csv\",\"mimeType\":\"text\",\"mimeFormat\":\"plain\",\"charset\":\"utf8\",\"fileExtension\":\"csv\",\"fileName\":\"ก b.csv\"}"
+        },
+        {
+          "name": "image",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"image/png\",\"mimeType\":\"image\",\"mimeFormat\":\"image\",\"charset\":\"utf8\",\"fileExtension\":\"png\",\"fileName\":\"response.png\"}"
+        },
+        {
+          "name": "vendor",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"application/vnd.api+json\",\"mimeType\":\"text\",\"mimeFormat\":\"json\",\"charset\":\"utf8\",\"fileName\":\"response\"}"
+        },
+        {
+          "name": "odd",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"strange/thing\",\"mimeType\":\"unknown\",\"mimeFormat\":\"raw\",\"charset\":\"utf8\",\"fileName\":\"response\"}"
+        },
+        {
+          "name": "bare",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"text/plain\",\"mimeType\":\"text\",\"mimeFormat\":\"plain\",\"charset\":\"utf8\",\"fileExtension\":\"txt\",\"fileName\":\"response.txt\"}"
+        },
+        {
+          "name": "latin",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"text/csv\",\"mimeType\":\"text\",\"mimeFormat\":\"plain\",\"charset\":\"iso-8859-1\",\"fileExtension\":\"csv\",\"fileName\":\"aéb.csv\"}"
+        },
+        {
+          "name": "script",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"application/javascript\",\"mimeType\":\"text\",\"mimeFormat\":\"script\",\"charset\":\"utf8\",\"fileExtension\":\"js\",\"fileName\":\"response.js\"}"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "{\"contentType\":\"application/json\",\"mimeType\":\"text\",\"mimeFormat\":\"json\",\"charset\":\"utf8\",\"fileExtension\":\"json\",\"fileName\":\"response.json\"}"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
     "after-cookie-jar": {
       "tests": [],
       "console": [
@@ -178,6 +230,29 @@
         {
           "kind": "log",
           "text": "clear 0"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-cookies-encoded": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "a b ก %zz a+b"
+        },
+        {
+          "kind": "log",
+          "text": "{\"spaced\":\"a b\",\"thai\":\"ก\",\"broken\":\"%zz\",\"plus\":\"a+b\"}"
+        },
+        {
+          "kind": "log",
+          "text": "a%20b true false"
+        },
+        {
+          "kind": "log",
+          "text": "null a b"
         }
       ],
       "error": null,
@@ -233,6 +308,36 @@
       ],
       "error": null,
       "changes": {}
+    },
+    "after-details": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "Not Found 404 Not Found The requested resource could not be found but may be available again in the future. Subsequent requests by the client are permissible."
+        },
+        {
+          "kind": "log",
+          "text": "Not Found 404 The requested resource could not be found but may be available again in the future. Subsequent requests by the client are permissible."
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "The words for each code in Newman come from Wikipedia under a licence that Pirap may not bundle. Pirap has its own.",
+        "pirap": {
+          "console": [
+            {
+              "kind": "log",
+              "text": "Not Found 404 Not Found There is nothing at this address."
+            },
+            {
+              "kind": "log",
+              "text": "Not Found 404 There is nothing at this address."
+            }
+          ]
+        }
+      }
     },
     "after-empty": {
       "tests": [
@@ -501,6 +606,30 @@
       "changes": {},
       "next": "Next one"
     },
+    "after-legacy-copies": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "abc-1 undefined {{token}}-x g"
+        },
+        {
+          "kind": "log",
+          "text": "again again"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "token": "again",
+          "new": "1",
+          "nested": null
+        },
+        "global": {
+          "only_global": "changed"
+        }
+      }
+    },
     "after-legacy-postman": {
       "tests": [],
       "console": [
@@ -616,6 +745,40 @@
       "error": null,
       "changes": {}
     },
+    "after-long-reasons": {
+      "tests": [
+        {
+          "name": "long values",
+          "verdict": "failed",
+          "reason": "AssertionError: expected { …(2) } to equal 'something short'"
+        },
+        {
+          "name": "long text",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…' to equal 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…'"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "Newman cuts a value in a reason at about 40 letters. Pirap shows it whole, because the reason is read in a wide panel and secrets are hidden before anything is cut.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "long values",
+              "verdict": "failed",
+              "reason": "AssertionError: expected { list: [ 'item number 0', 'item number 1', 'item number 2', 'item number 3', 'item number 4', 'item number 5', 'item number 6', 'item number 7', 'item number 8', 'item number 9', 'item number 10', 'item number 11' ], text: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' } to equal 'something short'"
+            },
+            {
+              "name": "long text",
+              "verdict": "failed",
+              "reason": "AssertionError: expected 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' to equal 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'"
+            }
+          ]
+        }
+      }
+    },
     "after-moment": {
       "tests": [],
       "console": [
@@ -637,6 +800,22 @@
       "error": null,
       "changes": {},
       "next": null
+    },
+    "after-node-check": {
+      "tests": [
+        {
+          "name": "the library loads",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "false"
+        }
+      ],
+      "error": null,
+      "changes": {}
     },
     "after-replace-in": {
       "tests": [
@@ -778,6 +957,25 @@
           "error": null
         }
       }
+    },
+    "after-send-history": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "3 [\"cookies\"] 4"
+        },
+        {
+          "kind": "log",
+          "text": "a b true a%20b"
+        },
+        {
+          "kind": "log",
+          "text": "false"
+        }
+      ],
+      "error": null,
+      "changes": {}
     },
     "after-send-nothing": {
       "tests": [
@@ -1121,6 +1319,46 @@
         }
       }
     },
+    "after-test-null": {
+      "tests": [
+        {
+          "name": "throws null",
+          "verdict": "passed"
+        },
+        {
+          "name": "throws undefined",
+          "verdict": "passed"
+        },
+        {
+          "name": "goes on",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "The sandbox of Postman marks both tests as not passed. The report of Newman shows them as passed only because it counts tests with an error, and null is none.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "throws null",
+              "verdict": "failed",
+              "reason": "Error: null"
+            },
+            {
+              "name": "throws undefined",
+              "verdict": "failed",
+              "reason": "Error: undefined"
+            },
+            {
+              "name": "goes on",
+              "verdict": "passed"
+            }
+          ]
+        }
+      }
+    },
     "after-text": {
       "tests": [
         {
@@ -1213,6 +1451,22 @@
         }
       }
     },
+    "after-timer-and-send": {
+      "tests": [
+        {
+          "name": "the answer comes while a timer is always due",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "true"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
     "after-timers": {
       "tests": [
         {
@@ -1227,6 +1481,39 @@
       "console": [],
       "error": null,
       "changes": {}
+    },
+    "after-types-two-scripts": {
+      "tests": [
+        {
+          "name": "the number",
+          "verdict": "passed"
+        },
+        {
+          "name": "the flag",
+          "verdict": "passed"
+        },
+        {
+          "name": "nothing",
+          "verdict": "passed"
+        },
+        {
+          "name": "the list",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {
+        "environment": {
+          "id": "7"
+        },
+        "collection": {
+          "note": "null"
+        },
+        "global": {
+          "paid": "false"
+        }
+      }
     },
     "after-variable-lists": {
       "tests": [],
@@ -1581,6 +1868,68 @@
         "body": ""
       }
     },
+    "before-legacy-request": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "GET undefined undefined false"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=&late=1",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-New",
+            "2"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-query-insert": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "zero,first,status,middle,empty,before last,last"
+        },
+        {
+          "kind": "log",
+          "text": "zero=0&first=1&status=pending&middle=a b%26c&empty=&before last=8&last=9"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?zero=0&first=1&status=pending&middle=a%20b%26c&empty=&before%20last=8&last=9",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
     "before-read": {
       "tests": [],
       "console": [
@@ -1636,6 +1985,216 @@
       "changes": {},
       "is_skipped": true,
       "request": null
+    },
+    "before-types-two-scripts": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "true false string"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "number": "5",
+          "no": "false",
+          "nothing": "null",
+          "list": "[1,{\"a\":2}]",
+          "object": "{\"a\":null}",
+          "big": "1e+21",
+          "date": "1970-01-01T00:00:00.000Z",
+          "text": "5",
+          "empty": "",
+          "replaced": "text"
+        },
+        "collection": {
+          "collection_number": "5",
+          "collection_no": "false",
+          "collection_nothing": "null",
+          "collection_list": "[1,{\"a\":2}]",
+          "collection_object": "{\"a\":null}",
+          "collection_big": "1e+21",
+          "collection_date": "1970-01-01T00:00:00.000Z",
+          "collection_text": "5",
+          "collection_empty": ""
+        },
+        "global": {
+          "global_number": "5",
+          "global_no": "false",
+          "global_nothing": "null",
+          "global_list": "[1,{\"a\":2}]",
+          "global_object": "{\"a\":null}",
+          "global_big": "1e+21",
+          "global_date": "1970-01-01T00:00:00.000Z",
+          "global_text": "5",
+          "global_empty": ""
+        }
+      },
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ],
+          [
+            "X-Values",
+            "5 false 1e+21 5 5 5"
+          ]
+        ],
+        "body": ""
+      }
     },
     "before-url-path": {
       "tests": [],

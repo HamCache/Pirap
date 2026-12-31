@@ -7,15 +7,29 @@ use std::time::Duration;
 
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
-    ScriptOrder, ScriptOutcome, ScriptRunner, Sent, StopSwitch, Timings,
+    ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider, Sent, StopSwitch, Timings,
 };
 use pirap_domain::request::Request;
 use pirap_domain::{Level, SecretValue};
 use pirap_script::QuickJs;
 
+pub const TIME_ON_A_SLOW_COMPUTER: Duration = Duration::from_secs(120);
+
 pub type Respond = Box<dyn Fn(&Request, &StopSwitch) -> Result<Answer, String> + Send + Sync>;
 
+#[derive(Debug, Clone, Default)]
+pub struct Secrets(pub Vec<String>);
+
+impl SecretHider for Secrets {
+    fn hide(&self, text: String) -> String {
+        self.0
+            .iter()
+            .fold(text, |text, secret| text.replace(secret, "***"))
+    }
+}
+
 pub struct Host {
+    pub secrets: Secrets,
     pub respond: Respond,
     pub jar: Option<Arc<Jar>>,
     pub printed: Mutex<Vec<ScriptLine>>,
@@ -26,6 +40,7 @@ impl Host {
         respond: impl Fn(&Request, &StopSwitch) -> Result<Answer, String> + Send + Sync + 'static,
     ) -> Self {
         Self {
+            secrets: Secrets::default(),
             respond: Box::new(respond),
             jar: None,
             printed: Mutex::default(),
@@ -49,6 +64,10 @@ impl ScriptHost for Host {
 
     fn cookies(&self) -> Option<Arc<dyn CookieJar>> {
         self.jar.clone().map(|jar| jar as Arc<dyn CookieJar>)
+    }
+
+    fn secrets(&self) -> Arc<dyn SecretHider> {
+        Arc::new(self.secrets.clone())
     }
 
     fn print(&self, line: ScriptLine) {
@@ -155,7 +174,10 @@ pub fn order(source: &str) -> ScriptOrder {
             iteration: 0,
             iterations: 1,
         },
-        limits: ScriptLimits::default(),
+        limits: ScriptLimits {
+            running: TIME_ON_A_SLOW_COMPUTER,
+            ..ScriptLimits::default()
+        },
     }
 }
 

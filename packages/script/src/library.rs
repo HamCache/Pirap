@@ -14,13 +14,26 @@ pub(crate) struct Library {
 enum Source {
     Pirap(&'static [&'static str]),
     Bundled(&'static str),
+    Table(&'static str),
+}
+
+impl Source {
+    const fn of(file: &str, content: &'static str) -> Self {
+        match file.as_bytes() {
+            [.., b'j', b's', b'o', b'n'] => Self::Table(content),
+            _ => Self::Bundled(content),
+        }
+    }
 }
 
 macro_rules! bundled {
     ($($name:literal: $file:literal,)+) => {
         static BUNDLED: [Library; [$($name),+].len()] = [$(Library {
             name: $name,
-            source: Source::Bundled(include_str!(concat!("../libraries/", $name, "/", $file))),
+            source: Source::of(
+                $file,
+                include_str!(concat!("../libraries/", $name, "/", $file)),
+            ),
             compiled: OnceLock::new(),
         }),+];
     };
@@ -33,6 +46,8 @@ bundled! {
     "crypto-js": "crypto-js.js",
     "lodash": "lodash.min.js",
     "lodash3": "index.js",
+    "mime-db": "table.json",
+    "mime-format": "table.json",
     "moment": "moment.min.js",
 }
 
@@ -105,9 +120,10 @@ impl Library {
     fn code(&self) -> String {
         match &self.source {
             Source::Pirap(parts) => format!(
-                "export default function (native, facts) {{\n{}\n}}",
+                "export default function (native, facts, answer) {{\n{}\n}}",
                 parts.concat()
             ),
+            Source::Table(json) => format!("export default {json};"),
             Source::Bundled(code) => format!(
                 "const module = {{ exports: {{}} }};\n\
                  const refuse = (name) => {{ throw new Error(`Cannot find module '${{name}}'`); }};\n\

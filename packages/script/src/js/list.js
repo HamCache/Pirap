@@ -66,6 +66,7 @@ const outsideReferences = (value, change) => {
   return out + change(value.slice(from));
 };
 const escapeKey = (part) => part.replaceAll('&', '%26').replaceAll('#', '%23').replaceAll('=', '%3D');
+const escapeAdded = (part) => part.replaceAll('+', '%2B').replaceAll(' ', '%20');
 const escapeValue = (part) => part.replaceAll('&', '%26').replaceAll('#', '%23');
 
 class QueryParam extends Item {

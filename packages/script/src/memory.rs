@@ -19,6 +19,7 @@ struct Block {
 pub(crate) struct Budget {
     limit: usize,
     used: Cell<usize>,
+    held_outside: Cell<usize>,
     is_exceeded: Cell<bool>,
     newest: Cell<*mut Block>,
 }
@@ -28,6 +29,7 @@ impl Budget {
         Rc::new(Self {
             limit,
             used: Cell::new(0),
+            held_outside: Cell::new(0),
             is_exceeded: Cell::new(false),
             newest: Cell::new(ptr::null_mut()),
         })
@@ -37,8 +39,33 @@ impl Budget {
         self.is_exceeded.get()
     }
 
+    pub(crate) fn has_room_for(&self, more: usize) -> bool {
+        self.wanted(more) <= self.limit
+    }
+
+    pub(crate) fn held_outside(&self) -> usize {
+        self.held_outside.get()
+    }
+
+    pub(crate) fn hold(&self, bytes: usize) {
+        self.held_outside
+            .set(self.held_outside.get().saturating_add(bytes));
+    }
+
+    pub(crate) fn release(&self, bytes: usize) {
+        self.held_outside
+            .set(self.held_outside.get().saturating_sub(bytes));
+    }
+
+    fn wanted(&self, more: usize) -> usize {
+        self.used
+            .get()
+            .saturating_add(self.held_outside.get())
+            .saturating_add(more)
+    }
+
     fn allows(&self, more: usize) -> bool {
-        let wanted = self.used.get().saturating_add(more);
+        let wanted = self.wanted(more);
         if wanted > self.limit {
             self.is_exceeded.set(true);
         }
@@ -215,6 +242,21 @@ mod tests {
         assert_eq!(budget.used.get(), 0);
         assert!(budget.newest.get().is_null());
         assert!(!budget.is_exceeded());
+    }
+
+    #[test]
+    fn what_is_held_outside_leaves_less_room_until_it_is_released() {
+        let budget = Budget::new(1_000);
+        let mut memory = Metered(Rc::clone(&budget));
+        budget.hold(900);
+        assert!(budget.has_room_for(100));
+        assert!(!budget.has_room_for(101));
+        assert!(memory.alloc(300).is_null());
+        budget.release(900);
+        let block = memory.alloc(300);
+        assert!(!block.is_null());
+        // SAFETY: the block is held and nothing reads it afterwards.
+        unsafe { budget.release_everything() };
     }
 
     #[test]

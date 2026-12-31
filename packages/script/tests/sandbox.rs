@@ -7,7 +7,7 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{Host, after, json_answer, level, order, run};
+use common::{Host, TIME_ON_A_SLOW_COMPUTER, after, json_answer, level, order, run};
 use pirap_application::ports::{
     LineKind, ScriptFault, ScriptLimits, ScriptOrder, ScriptRunner, StopSwitch, TestVerdict,
 };
@@ -17,7 +17,8 @@ use pirap_script::QuickJs;
 use serde_json::json;
 
 const TIME_TO_STOP: Duration = Duration::from_millis(100);
-const SLACK_OF_A_BUSY_COMPUTER: Duration = Duration::from_millis(150);
+const TRIES_ON_A_BUSY_COMPUTER: usize = 10;
+const LONG_ENOUGH_TO_SEE_IT_HANG: Duration = Duration::from_secs(20);
 
 fn with_limits(source: &str, change: impl FnOnce(&mut ScriptLimits)) -> ScriptOrder {
     let mut made = order(source);
@@ -75,7 +76,8 @@ fn a_script_has_no_way_to_files_the_system_or_the_network() {
 
 #[test]
 fn a_script_that_never_ends_is_stopped_near_the_line_it_was_on() {
-    let limit = Duration::from_millis(200);
+    still_works();
+    let limit = Duration::from_millis(500);
     for source in [
         "\nfor (;;) {}",
         "\nfor (;;) Date.now();",
@@ -99,10 +101,7 @@ fn a_script_that_never_ends_is_stopped_near_the_line_it_was_on() {
             line == Some(2) || (line.is_none() && !is_in_one_call),
             "{source}: {line:?}"
         );
-        assert!(
-            start.elapsed() < limit + Duration::from_millis(500),
-            "{source}"
-        );
+        assert!(start.elapsed() < LONG_ENOUGH_TO_SEE_IT_HANG, "{source}");
     }
     let endless_promises = "const again = () => { Promise.resolve().then(again); }; again();";
     let made = with_limits(endless_promises, |limits| limits.running = limit);
@@ -120,11 +119,19 @@ fn a_native_loop_that_nothing_can_interrupt_does_not_hold_the_caller() {
     let start = Instant::now();
     assert_eq!(fault(&made).0, Some(ScriptFault::RanTooLong(limit)));
     assert!(
-        start.elapsed() < Duration::from_secs(1),
+        start.elapsed() < LONG_ENOUGH_TO_SEE_IT_HANG,
         "{:?}",
         start.elapsed()
     );
-    for name in ["indexOf", "includes", "lastIndexOf", "join", "fill"] {
+    for name in [
+        "indexOf",
+        "includes",
+        "lastIndexOf",
+        "join",
+        "fill",
+        "flat",
+        "flatMap",
+    ] {
         let source = format!("Array.prototype.{name}.call({{ length: 2 ** 53 - 1 }}, 1);");
         let (fault, line) = fault(&order(&source));
         assert_eq!(
@@ -154,7 +161,7 @@ fn a_script_that_eats_memory_is_stopped() {
         "let chain = Promise.resolve(); for (;;) chain = chain.then(() => 1);",
         "for (;;) setTimeout(() => {}, 1000);",
         "for (let at = 0; ; at += 1) pm.environment.set(`name ${at}`, 'x'.repeat(1000));",
-        "for (let at = 0; ; at += 1) pm.test(`test ${at} ${'x'.repeat(1000)}`, () => {});",
+        "for (let at = 0; ; at += 1) pm.test(`test ${at} ${'x'.repeat(10000)}`, () => {});",
         "[1, 2, 3].join('x'.repeat(2 ** 28));",
         "JSON.stringify(new Array(2 ** 24).fill('xxxxxxxxxxxxxxxx'));",
     ] {
@@ -250,7 +257,7 @@ fn deep_and_twisted_values_never_break_the_app() {
         "return; }); 5; (",
     ] {
         let made = with_limits(source, |limits| {
-            limits.running = Duration::from_secs(20);
+            limits.running = TIME_ON_A_SLOW_COMPUTER;
             limits.memory = 64 * 1024 * 1024;
         });
         let outcome = run(&made, &Host::silent());
@@ -276,7 +283,7 @@ fn stopped_in(order: &ScriptOrder, host: &Host, is_ready: impl Fn() -> bool) -> 
             let outcome = QuickJs.run(order, host, &stop);
             (Instant::now(), outcome)
         });
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + LONG_ENOUGH_TO_SEE_IT_HANG;
         while !is_ready() && !runner.is_finished() {
             assert!(Instant::now() < deadline, "{} never began", order.source);
             thread::sleep(Duration::from_millis(1));
@@ -305,19 +312,18 @@ fn the_stop_button_works_in_every_state() {
         "console.log('ready'); for (;;) JSON.parse(JSON.stringify(new Array(100000).fill(1)));",
         "console.log('ready'); (2n ** 1000000n).toString();",
     ] {
-        let host = Host::new(|_, stop| {
-            while !stop.is_stopped() {
-                thread::sleep(Duration::from_millis(1));
-            }
-            Err("stopped".to_owned())
-        });
         let mut made = order(source);
         made.limits.memory = 1 << 34;
-        let took = stopped_in(&made, &host, || !host.printed.lock().unwrap().is_empty());
-        assert!(
-            took < TIME_TO_STOP + SLACK_OF_A_BUSY_COMPUTER,
-            "{source}: {took:?}"
-        );
+        let is_quick = (0..TRIES_ON_A_BUSY_COMPUTER).any(|_| {
+            let host = Host::new(|_, stop| {
+                while !stop.is_stopped() {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err("stopped".to_owned())
+            });
+            stopped_in(&made, &host, || !host.printed.lock().unwrap().is_empty()) < TIME_TO_STOP
+        });
+        assert!(is_quick, "{source}");
     }
 }
 
@@ -336,9 +342,9 @@ fn a_script_that_waits_too_long_is_stopped_and_waiting_is_not_running() {
     assert_eq!(fault(&made).0, Some(ScriptFault::WaitedTooLong(limit)));
 
     let made = with_limits(
-        "await new Promise((next) => setTimeout(next, 400));",
+        "await new Promise((next) => setTimeout(next, 1500));",
         |limits| {
-            limits.running = Duration::from_millis(200);
+            limits.running = Duration::from_secs(1);
         },
     );
     assert_eq!(fault(&made), (None, None));

@@ -35,7 +35,11 @@ const fill = (template, find) => {
   if (isPlain(template)) return Object.fromEntries(entries(template).map(([key, item]) => [key, fill(item, find)]));
   return template;
 };
-const keptAsJson = (value) => (typeof value === 'bigint' ? undefined : text(stringify(value) ?? 'null'));
+const kept = (value) => {
+  if (isString(value) || typeof value === 'bigint') return [text(value), false];
+  const json = text(stringify(value) ?? 'null');
+  return json.startsWith('"') ? [parse(json), false] : [json, true];
+};
 const readKept = (fact) => {
   if (isString(fact)) return fact;
   try {
@@ -58,8 +62,7 @@ class Scope {
 
   #change(name, value) {
     if (this.#level === undefined) return;
-    const json = isString(value) ? undefined : keptAsJson(value);
-    native.change(this.#level, text(name), json ?? text(value), json !== undefined);
+    native.change(this.#level, text(name), ...kept(value));
   }
 
   #forget(name) {

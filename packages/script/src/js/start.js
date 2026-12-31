@@ -37,13 +37,13 @@ addLazy({
 });
 if (response) {
   add({
-    responseCode: response.details(),
     responseHeaders: Object.fromEntries(response.headers.map(({ key, value }) => [key, value])),
     responseTime: response.responseTime,
   });
+  addLazy({ responseCode: () => response.details() });
   addLazy({ responseBody: () => response.text(), responseCookies: () => pm.cookies });
 }
-forbid(globalThis, '', ['Backbone', 'Buffer', 'cheerio', 'tv4', 'xml2Json']);
+forbid(globalThis, '', ['Backbone', 'cheerio', 'tv4', 'xml2Json']);
 
 let isWaiting = true;
 return {
@@ -55,6 +55,7 @@ return {
       report(error);
     });
   },
+  isWhole,
   runTimer,
   untilTimer,
   settle,

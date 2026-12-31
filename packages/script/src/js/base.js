@@ -67,7 +67,11 @@ const describe = (error) => {
     return 'an error that cannot be read';
   }
 };
-const report = (error) => native.fail(describe(error), stackOf(error));
+const isMissingBuffer = (error) => describe(error) === 'ReferenceError: Buffer is not defined';
+const report = (error) => {
+  if (isMissingBuffer(error)) native.unsupported('Buffer', stackOf(error));
+  native.fail(describe(error), stackOf(error));
+};
 const toBytes = (value) => {
   if (value instanceof Uint8Array) return value;
   if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
@@ -75,12 +79,15 @@ const toBytes = (value) => {
   throw new TypeError('expected an ArrayBuffer or a view of one');
 };
 
+const { apply } = Reflect;
+const sourceOf = Function.prototype.toString;
+const isWhole = (main, source) => isFunction(main) && apply(sourceOf, main, []) === source;
+
 for (const name of [
-  'copyWithin', 'fill', 'includes', 'indexOf', 'join', 'lastIndexOf', 'reverse', 'shift', 'slice', 'sort', 'splice',
-  'toReversed', 'toSorted', 'toSpliced', 'unshift', 'with',
+  'copyWithin', 'fill', 'flat', 'flatMap', 'includes', 'indexOf', 'join', 'lastIndexOf', 'reverse', 'shift', 'slice',
+  'sort', 'splice', 'toReversed', 'toSorted', 'toSpliced', 'unshift', 'with',
 ]) {
   const original = Array.prototype[name];
-  const { apply } = Reflect;
   const checked = {
     [name](...inputs) {
       if (!isArray(this) && !isMissing(this) && this.length > 0xffffffff) throw new RangeError('Invalid array length');
@@ -90,3 +97,21 @@ for (const name of [
   defineProperty(checked, 'length', { value: original.length, configurable: true });
   defineProperty(Array.prototype, name, { value: checked, writable: true, configurable: true, enumerable: false });
 }
+
+const { normalize } = String.prototype;
+const { exec } = RegExp.prototype;
+defineProperty(String.prototype, 'normalize', {
+  value: {
+    normalize(form) {
+      if (isMissing(this)) return apply(normalize, this, []);
+      const typed = `${this}`;
+      if (typed.length > 256 && apply(exec, /\p{M}{256}/u, [typed])) {
+        throw new RangeError('too many marks on one letter');
+      }
+      return apply(normalize, typed, form === undefined ? [] : [form]);
+    },
+  }.normalize,
+  writable: true,
+  configurable: true,
+  enumerable: false,
+});

@@ -116,6 +116,7 @@ pub struct ScriptLimits {
     pub running: Duration,
     pub waiting: Duration,
     pub memory: usize,
+    pub answer: usize,
 }
 
 impl Default for ScriptLimits {
@@ -124,6 +125,7 @@ impl Default for ScriptLimits {
             running: Duration::from_secs(10),
             waiting: Duration::from_secs(300),
             memory: 256 * 1024 * 1024,
+            answer: 16 * 1024 * 1024,
         }
     }
 }
@@ -238,10 +240,16 @@ pub enum ScriptFault {
     Stopped,
 }
 
+pub trait SecretHider: Send + Sync {
+    fn hide(&self, text: String) -> String;
+}
+
 pub trait ScriptHost: Send + Sync {
     fn send(&self, request: &Request, stop: &StopSwitch) -> Result<Answer, String>;
 
     fn cookies(&self) -> Option<Arc<dyn CookieJar>>;
+
+    fn secrets(&self) -> Arc<dyn SecretHider>;
 
     fn print(&self, line: ScriptLine);
 }

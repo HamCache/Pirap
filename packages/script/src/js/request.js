@@ -224,11 +224,16 @@ const partsOf = (request) => {
   const { url } = request;
   const isTyped = (item) => origins.get(item) === TYPED;
   const items = url.query.all();
-  const rows = items.filter((item) => !isTyped(item)).map(toRow);
+  const lastTyped = items.findLastIndex((item) => isTyped(item) && !item.disabled);
+  const isInUrl = (item, at) => isTyped(item) || (at < lastTyped && !item.disabled);
+  const rows = items.filter((item, at) => !isInUrl(item, at)).map(toRow);
   const disabled = items.filter((item) => isTyped(item) && item.disabled).map((item) => ({ ...toRow(item), at: undefined }));
+  const written = items
+    .filter(isInUrl)
+    .map((item) => (isTyped(item) ? item : { disabled: false, toString: () => outsideReferences(String(item), escapeAdded) }));
   return {
     method: isMissing(request.method) ? 'GET' : text(request.method),
-    url: text(url.write(true, items.filter(isTyped), false)),
+    url: text(url.write(true, written, false)),
     params: [...rows, ...disabled],
     pathVariables: url.variables
       .filter((item) => url.variables.one(item.key) === item && (origins.has(item) || item.value))

@@ -1,7 +1,10 @@
 const VERDICTS = { passed: 0, skipped: 1, failed: 2 };
 const unfinished = new Map();
 let tests = 0;
-const failed = (at, name, error) => native.test(at, name, VERDICTS.failed, describe(error), stackOf(error));
+const failed = (at, name, error) => {
+  if (isMissingBuffer(error)) native.unsupported('Buffer', stackOf(error));
+  native.test(at, name, VERDICTS.failed, describe(error), stackOf(error));
+};
 const passed = (at, name) => native.test(at, name, VERDICTS.passed, '', '');
 
 const makeTest = (pm) => {

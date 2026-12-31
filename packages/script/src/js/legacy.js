@@ -24,8 +24,8 @@ const mirror = (scope, copy) => ({
   },
 });
 const copies = {};
-lazy(copies, 'environment', () => environment.toObject());
-lazy(copies, 'globals', () => globals.toObject());
+lazy(copies, 'environment', () => Object.fromEntries(readAll(facts.environment)));
+lazy(copies, 'globals', () => Object.fromEntries(readAll(facts.global)));
 const oldEnvironment = mirror(environment, () => copies.environment);
 const oldGlobals = mirror(globals, () => copies.globals);
 
@@ -47,6 +47,7 @@ const postman = {
       }),
 };
 const oldRequest = () => {
+  const request = requestFrom(facts.request);
   const { body } = request;
   const rows = body && ['urlencoded', 'formdata'].includes(body.mode) ? body[body.mode] : undefined;
   return {

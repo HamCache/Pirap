@@ -44,7 +44,7 @@ const SUPPORTED: &[ApiEntry] = &[
     always("pm.expect", "(value: any, message?: string) => Assertion"),
     always(
         "pm.sendRequest",
-        "(request: string | object, callback?: (error: Error | null, response: Response) => void) => Promise<Response>",
+        "(request: string | object, callback?: (error: Error | null, response: Response, history: { cookies: CookieList }) => void) => Promise<Response>",
     ),
     always("pm.setNextRequest", "(name: string | null) => void"),
     always("pm.info", "object"),

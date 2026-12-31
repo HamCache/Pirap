@@ -31,7 +31,7 @@ pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
     ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptValue,
-    TestResult, TestVerdict, ValueChange,
+    SecretHider, TestResult, TestVerdict, ValueChange,
 };
 pub use send::{
     Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,
