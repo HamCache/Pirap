@@ -433,6 +433,15 @@ fn a_label_on_another_branch_or_in_a_draft_counts_too() {
 }
 
 #[test]
+fn a_secret_that_no_known_document_labels_counts_too() {
+    let lab = shop();
+    lab.put_secret(&staging(), "of_an_unknown_branch", "kept-value");
+    let session = opened(&lab);
+    let _undo = saved(save(&session, "of_an_unknown_branch", PIN));
+    assert!(!text_of(&lab, &dev()).contains(PIN));
+}
+
+#[test]
 fn a_value_that_looks_secret_is_asked_about_before_anything_is_written() {
     let lab = shop();
     let session = opened(&lab);
@@ -622,6 +631,17 @@ fn a_draft_of_the_same_variable_is_shown_and_keeps_the_card_from_saving() {
         assert_eq!(outcome, VariableSaved::IsInADraft, "{edit:?}");
         assert_eq!(files(&lab), before);
     }
+}
+
+#[test]
+fn a_draft_that_only_covers_a_script_value_changes_the_variable_too() {
+    let lab = shop();
+    lab.put_local(&dev(), "base_url", "from-a-script");
+    let session = opened(&lab);
+    session.edit_variable(&dev(), set("base_url", "d")).unwrap();
+    let here = chosen(&session, "base_url");
+    assert_eq!(here.draft, DraftBeside::OfThisVariable);
+    assert_eq!(save(&session, "base_url", "new"), VariableSaved::IsInADraft);
 }
 
 #[test]
@@ -880,6 +900,19 @@ fn a_secret_typed_in_the_text_goes_to_the_secret_file() {
     let left: Vec<_> = after.locals.keys().map(ToString::to_string).collect();
     assert_eq!(left, ["base_url"], "only what was typed over is cleared");
     assert!(!lab.history_text().contains("typed-secret"));
+}
+
+#[test]
+fn the_same_secret_typed_in_the_text_wins_over_a_script() {
+    let lab = collection_with_a_secret();
+    lab.put_local(&orders(), "partner_key", "script-one");
+    let session = lab.open();
+    let text = session.variables_as_text(&orders()).unwrap();
+    let typed = text.as_str().replace("***", "hidden-one");
+    session.edit_variables_as_text(&text, &typed).unwrap();
+    let outcome = session.save(&orders(), &Default::default(), &Actor::User);
+    assert!(matches!(outcome, Ok(SaveOutcome::Saved { .. })));
+    assert!(loaded(&lab, &orders()).unwrap().locals.is_empty());
 }
 
 #[test]
