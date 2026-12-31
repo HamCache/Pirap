@@ -180,13 +180,7 @@ fn make_room(
         Err(StoreError::Parse { .. }) => {}
         Err(error) => return Err(error),
     }
-    let copy = numbered(&file, UNREADABLE)
-        .find_map(|copy| {
-            let is_usable = is_of_a_document(folder, &copy)
-                .and_then(|is_taken| Ok(!is_taken && is_free(folder, &copy)?));
-            is_usable.map(|usable| usable.then_some(copy)).transpose()
-        })
-        .expect("numbers never run out before files do")?;
+    let copy = free_copy(folder, &file, UNREADABLE)?;
     copy_aside(folder, &file, &secret_file, &copy)?;
     folder.remove(&secret_file)?;
     Ok(true)
@@ -255,28 +249,19 @@ fn keep_the_draft_of_another(
 
 pub(crate) fn keep_beside(
     folder: &WorkspaceFolder,
-    from: &BranchKey,
-    beside: &BranchKey,
-    path: &DocPath,
-) -> Result<Option<KeptDraft>, StoreError> {
-    let (file, secret_file) = (
-        file_in(from, path.as_str()),
-        file_in(from, &path.secret_file()),
-    );
-    if is_free(folder, &file)? {
-        return Ok(None);
+    draft: &Draft,
+    secrets: &SecretMap,
+) -> Result<KeptDraft, StoreError> {
+    let copy = free_copy(folder, &file_in(&draft.branch, draft.path.as_str()), KEPT)?;
+    let secret_file = secret_copy(&copy);
+    if !secrets.is_empty() {
+        folder.check_private(&secret_file)?;
     }
-    for copy in numbered(&file_in(beside, path.as_str()), KEPT) {
-        if !is_of_a_document(folder, &copy)? && is_free(folder, &copy)? {
-            folder.check_private(&secret_copy(&copy))?;
-            folder.check_private(&copy)?;
-            copy_aside(folder, &file, &secret_file, &copy)?;
-            return Ok(Some(KeptDraft {
-                file: format!("{PIRAP}/{copy}"),
-            }));
-        }
-    }
-    Ok(None)
+    folder.check_private(&copy)?;
+    write(folder, "", draft, secrets, (&copy, &secret_file))?;
+    Ok(KeptDraft {
+        file: format!("{PIRAP}/{copy}"),
+    })
 }
 
 fn secret_copy(copy: &str) -> String {
@@ -285,6 +270,16 @@ fn secret_copy(copy: &str) -> String {
 
 fn numbered(file: &str, why: &str) -> impl Iterator<Item = String> {
     (1_u32..).map(move |number| format!("{file}.{why}-{number}"))
+}
+
+fn free_copy(folder: &WorkspaceFolder, file: &str, why: &str) -> Result<String, StoreError> {
+    numbered(file, why)
+        .find_map(|copy| {
+            let is_usable = is_of_a_document(folder, &copy)
+                .and_then(|is_taken| Ok(!is_taken && is_free(folder, &copy)?));
+            is_usable.map(|usable| usable.then_some(copy)).transpose()
+        })
+        .expect("numbers never run out before files do")
 }
 
 fn copied_from(copy: &str) -> Option<&str> {
@@ -330,7 +325,7 @@ pub(crate) fn save(
         own.start_anew(&draft.branch, &draft.path);
     }
     let writer = own.writer_of(&file);
-    let written = write(folder, &writer, draft, secrets);
+    let written = write(folder, &writer, draft, secrets, (&file, &secret_file));
     let is_ours = || {
         let on_disk = read(folder, &Formats::default(), &draft.path, &file);
         on_disk.is_ok_and(|on_disk| on_disk.is_some_and(|on_disk| on_disk.writer == writer))
@@ -346,26 +341,25 @@ fn write(
     writer: &str,
     draft: &Draft,
     secrets: &SecretMap,
+    (file, secret_file): (&str, &str),
 ) -> Result<(), StoreError> {
-    let file = file_in(&draft.branch, draft.path.as_str());
-    let secret_file = file_in(&draft.branch, &draft.path.secret_file());
     let text = yaml::write(&DraftFile {
         pirap: FormatVersion::CURRENT,
         writer,
         draft,
     })
-    .map_err(|error| unreadable(&file, error))?;
+    .map_err(|error| unreadable(file, error))?;
     folder.replace_after(
-        || sidecar::add_secrets(folder, &secret_file, secrets),
-        &file,
+        || sidecar::add_secrets(folder, secret_file, secrets),
+        file,
         text.as_bytes(),
         FileReaders::OnlyTheOwner,
     )?;
-    let no_longer_used = sidecar::load_secrets(folder, &secret_file)?
+    let no_longer_used = sidecar::load_secrets(folder, secret_file)?
         .into_keys()
         .filter(|slot| !secrets.contains_key(slot))
         .collect();
-    sidecar::remove_secrets(folder, &secret_file, &no_longer_used)
+    sidecar::remove_secrets(folder, secret_file, &no_longer_used)
 }
 
 pub(crate) fn discard(

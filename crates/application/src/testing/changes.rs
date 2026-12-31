@@ -33,6 +33,7 @@ struct Inner {
     unreadable: Option<GitError>,
     is_in_a_long_hook: bool,
     waits_for_the_hook: bool,
+    after_next_commit: Option<Hook>,
     commits: Vec<String>,
     inits: usize,
     switches: Vec<BranchName>,
@@ -40,6 +41,8 @@ struct Inner {
     next_read_hangs: bool,
     is_hanging: bool,
 }
+
+type Hook = Box<dyn FnOnce() + Send>;
 
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Versions {
@@ -143,6 +146,10 @@ impl MemoryChanges {
     pub fn end_the_long_hook(&self) {
         lock(&self.inner).is_in_a_long_hook = false;
         self.hook.notify_all();
+    }
+
+    pub fn after_next_commit(&self, hook: impl FnOnce() + Send + 'static) {
+        lock(&self.inner).after_next_commit = Some(Box::new(hook));
     }
 
     pub fn commit_messages(&self) -> Vec<String> {
@@ -444,6 +451,11 @@ impl GitChanges for MemoryChanges {
             summary: message.lines().next().unwrap_or_default().to_owned(),
             refs: Vec::new(),
         });
+        let hook = inner.after_next_commit.take();
+        drop(inner);
+        if let Some(hook) = hook {
+            hook();
+        }
         if head != checked_head {
             return Err(ChangesError::HeadMoved { commit: id });
         }

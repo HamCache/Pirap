@@ -180,10 +180,9 @@ pub trait DocumentStore: Send + Sync {
 
     fn keep_draft_beside(
         &self,
-        from: &BranchKey,
-        beside: &BranchKey,
-        path: &DocPath,
-    ) -> Result<Option<KeptDraft>, StoreError>;
+        draft: &Draft,
+        secrets: &SecretMap,
+    ) -> Result<KeptDraft, StoreError>;
 
     fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError>;
 

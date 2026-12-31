@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::doc_path::DocPath;
-use crate::git::BranchKey;
+use crate::git::{BranchKey, CommitId};
 use crate::hash::ContentHash;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -69,12 +69,18 @@ pub struct TabSet {
     pub active: Option<DocPath>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunningCommit {
+    pub started_on: CommitId,
+    pub drafts_on: CommitId,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct WorkspaceState {
     #[serde(default)]
     pub branch: Option<BranchKey>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_committing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_commit: Option<RunningCommit>,
     #[serde(default)]
     pub active_environment: Option<DocPath>,
     #[serde(default)]
@@ -114,7 +120,10 @@ mod tests {
         let hashes = SourceHashes::from([(".env".to_owned(), ContentHash::of(b"a=1"))]);
         let state = WorkspaceState {
             branch: Some(main.clone()),
-            is_committing: true,
+            running_commit: Some(RunningCommit {
+                started_on: CommitId::parse(&"a".repeat(40)).unwrap(),
+                drafts_on: CommitId::parse(&"b".repeat(40)).unwrap(),
+            }),
             active_environment: Some(dev.clone()),
             open_tabs: BTreeMap::from([(
                 TabMenu::Environment,

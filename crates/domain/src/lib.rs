@@ -49,6 +49,6 @@ pub use settings::{
     FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,
     Theme, WindowPlace,
 };
-pub use state::{SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
+pub use state::{RunningCommit, SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;
 pub use variable::{ImportKind, Origin, Variable, VariableValue};

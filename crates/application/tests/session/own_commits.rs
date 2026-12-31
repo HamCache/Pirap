@@ -3,9 +3,12 @@ use std::sync::Arc;
 use std::thread;
 
 use pirap_application::VariableEdit;
-use pirap_application::ports::{ChangesError, DocumentStore, StopSwitch, StoreError};
+use pirap_application::ports::{ChangesError, DocumentStore, GitReader, StopSwitch, StoreError};
 use pirap_application::session::{CommitOutcome, Landed, Notice, WorkspaceSession};
-use pirap_domain::{BranchKey, CommitId, ContentHash, Head, SourceHashes, TabMenu, WorkspaceState};
+use pirap_domain::{
+    BranchKey, CommitId, CommitInfo, ContentHash, Head, RunningCommit, SourceHashes, TabMenu,
+    WorkspaceState,
+};
 
 use crate::lab::{Lab, branch, dev, environment, name, pairs, set, shown, staging};
 
@@ -144,7 +147,7 @@ fn drafts_follow_when_pirap_stopped_before_it_could_move_them() {
         let expected = if follows { head } else { on_no_branch('a') };
         assert_eq!(drafts_on_disk(&lab), [expected.branch]);
         let state = lab.workspace.documents.load_state().unwrap();
-        assert!(!state.is_committing);
+        assert_eq!(state.running_commit, None);
     }
 }
 
@@ -158,9 +161,9 @@ fn lab_after_a_stop(state: &WorkspaceState) -> Lab {
     lab
 }
 
-fn lab_commits(head: &Head, follows: bool) -> Vec<pirap_domain::CommitInfo> {
+fn lab_commits(head: &Head, follows: bool) -> Vec<CommitInfo> {
     let parent = on_no_branch(if follows { 'a' } else { 'c' });
-    vec![pirap_domain::CommitInfo {
+    vec![CommitInfo {
         id: head.commit.clone().unwrap(),
         parents: parent.commit.into_iter().collect(),
         author: String::new(),
@@ -301,6 +304,121 @@ fn drafts_follow_only_to_a_commit_that_is_built_on_theirs() {
         assert_eq!(draft.is_some(), follows);
         let expected = if follows { head } else { on_no_branch('a') };
         assert_eq!(drafts_on_disk(&lab), [expected.branch]);
-        assert!(!lab.workspace.documents.load_state().unwrap().is_committing);
+        assert_eq!(
+            lab.workspace.documents.load_state().unwrap().running_commit,
+            None
+        );
+    }
+}
+
+fn id(digit: char) -> CommitId {
+    CommitId::parse(&digit.to_string().repeat(40)).unwrap()
+}
+
+fn built_on(digit: char, parent: &CommitId) -> CommitInfo {
+    CommitInfo {
+        id: id(digit),
+        parents: vec![parent.clone()],
+        author: String::new(),
+        committed_at: Default::default(),
+        summary: String::new(),
+        refs: Vec::new(),
+    }
+}
+
+fn moves(lab: &Lab, session: &WorkspaceSession, commit: CommitInfo) {
+    let git = &lab.workspace.git;
+    git.add_commit(commit);
+    session.refresh();
+}
+
+type Hook = fn(&Lab, &WorkspaceSession, &CommitId);
+
+fn commit_with_a_hook(lab: &Arc<Lab>, session: &Arc<WorkspaceSession>, hook: Hook) {
+    let (its, here) = (lab.clone(), session.clone());
+    lab.workspace.changes.after_next_commit(move || {
+        let ours = its.workspace.git.head().unwrap().commit.unwrap();
+        here.refresh();
+        hook(&its, &here, &ours);
+    });
+    commit(session);
+}
+
+#[test]
+fn drafts_follow_to_where_the_hooks_of_our_commit_end() {
+    let hooks: [(&str, Hook); 3] = [
+        ("a second commit", |lab, _, ours| {
+            lab.workspace.git.add_commit(built_on('d', ours));
+        }),
+        ("an amend", |lab, _, _| {
+            lab.workspace.git.add_commit(built_on('d', &id('a')));
+        }),
+        ("two amends, one seen", |lab, session, _| {
+            moves(lab, session, built_on('e', &id('a')));
+            lab.workspace.git.add_commit(built_on('d', &id('a')));
+        }),
+    ];
+    for (what, hook) in hooks {
+        let lab = Arc::new(lab());
+        let session = lab.open();
+        session.edit_variable(&dev(), set("a", "typed")).unwrap();
+        session.flush().unwrap();
+        commit_with_a_hook(&lab, &session, hook);
+        assert_eq!(shown(&session, &dev()), typed(), "{what}");
+        let last = on_no_branch('d').branch;
+        assert_eq!(session.overview().head.branch, last, "{what}");
+        assert_eq!(drafts_on_disk(&lab), [last], "{what}");
+        let state = lab.workspace.documents.load_state().unwrap();
+        assert_eq!(state.running_commit, None, "{what}");
+    }
+}
+
+#[test]
+fn drafts_stay_when_the_user_goes_elsewhere_while_a_hook_runs() {
+    let lab = Arc::new(lab());
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    session.flush().unwrap();
+    commit_with_a_hook(&lab, &session, |lab, session, ours| {
+        moves(lab, session, built_on('e', &id('c')));
+        assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+        let there = set("a", "typed there");
+        session.edit_variable(&dev(), there).unwrap();
+        lab.workspace.git.add_commit(built_on('d', ours));
+    });
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+    let drafts = drafts_on_disk(&lab);
+    assert_eq!(drafts.len(), 2, "{drafts:?}");
+    assert!(drafts.contains(&on_no_branch('e').branch), "{drafts:?}");
+}
+
+#[test]
+fn an_amend_that_pirap_did_not_live_to_see_is_followed_at_the_next_start() {
+    for (parent, fetched, follows) in [('a', 0, true), ('a', 300, true), ('c', 0, false)] {
+        let lab = lab();
+        lab.workspace.git.switch_to(on_no_branch('b'));
+        let session = lab.open();
+        session.edit_variable(&dev(), set("a", "typed")).unwrap();
+        session.close().unwrap();
+        drop(session);
+        let documents = &lab.workspace.documents;
+        let mut state = documents.load_state().unwrap();
+        state.running_commit = Some(RunningCommit {
+            started_on: id('a'),
+            drafts_on: id('b'),
+        });
+        documents.save_state(&state).unwrap();
+        let fetched = (0..fetched).map(|number| CommitInfo {
+            id: CommitId::parse(&format!("{number:040x}")).unwrap(),
+            ..built_on('f', &id('c'))
+        });
+        let ours = built_on('d', &id(parent));
+        let git = &lab.workspace.git;
+        git.set_history(Vec::new(), fetched.chain([ours]).collect());
+        git.switch_to(on_no_branch('d'));
+        let session = lab.open();
+        let draft = session.document(&dev()).unwrap().summary.draft;
+        assert_eq!(draft.is_some(), follows);
+        assert_eq!(documents.load_state().unwrap().running_commit, None);
     }
 }

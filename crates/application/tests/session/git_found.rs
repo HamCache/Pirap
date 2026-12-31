@@ -92,7 +92,7 @@ fn the_same_draft_on_both_sides_is_one() {
 }
 
 #[test]
-fn a_draft_that_waits_for_the_branch_is_not_written_over() {
+fn a_draft_that_could_not_be_copied_stays_until_it_can_be_written() {
     let lab = lab();
     lab.workspace.git.switch_to(head("main"));
     let session = lab.open();
@@ -112,6 +112,42 @@ fn a_draft_that_waits_for_the_branch_is_not_written_over() {
     let mut found = drafts_on_disk(&lab);
     found.sort_by_key(|(branch, _)| *branch != BranchKey::NoGit);
     assert_eq!(found, both);
+}
+
+#[test]
+fn a_draft_whose_own_file_is_gone_is_copied_from_memory() {
+    let lab = lab();
+    let session = with_a_draft_on_main(&lab);
+    session
+        .edit_variable(&dev(), set("a", "of no git"))
+        .unwrap();
+    session.flush().unwrap();
+    let documents = &lab.workspace.documents;
+    documents.discard_draft(&BranchKey::NoGit, &dev()).unwrap();
+    git_comes(&lab, &session);
+    assert_eq!(kept(&lab), 1);
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "of main")]));
+    assert_eq!(drafts_on_disk(&lab), [(branch("main"), dev().to_string())]);
+}
+
+#[test]
+fn an_edit_during_the_last_write_is_in_the_copy() {
+    let lab = lab();
+    let session = with_a_draft_on_main(&lab);
+    session
+        .edit_variable(&dev(), set("a", "of no git"))
+        .unwrap();
+    let here = session.clone();
+    let documents = &lab.workspace.documents;
+    documents.before_next_write(move || here.edit_variable(&dev(), set("a", "later")).unwrap());
+    git_comes(&lab, &session);
+    assert_eq!(kept(&lab), 1);
+    let copies = documents.drafts_kept_beside();
+    let copies = copies.into_iter();
+    let copies: Vec<_> = copies.map(|draft| (draft.branch, draft.document)).collect();
+    let later = environment(&[("a", "later")]);
+    assert_eq!(copies, [(branch("main"), later)]);
+    assert_eq!(drafts_on_disk(&lab), [(branch("main"), dev().to_string())]);
 }
 
 #[test]

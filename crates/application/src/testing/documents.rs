@@ -100,6 +100,12 @@ impl MemoryDocuments {
         lock(&self.inner).another_draft = Some(KeptDraft { file });
     }
 
+    pub fn drafts_kept_beside(&self) -> Vec<Draft> {
+        let inner = lock(&self.inner);
+        let kept = inner.kept_beside.iter();
+        kept.map(|loaded| loaded.draft.clone()).collect()
+    }
+
     pub fn expose(&self, files: Result<Vec<ExposedFile>, StoreError>) {
         lock(&self.inner).exposed = Some(files);
     }
@@ -343,21 +349,20 @@ impl DocumentStore for MemoryDocuments {
 
     fn keep_draft_beside(
         &self,
-        from: &BranchKey,
-        beside: &BranchKey,
-        path: &DocPath,
-    ) -> Result<Option<KeptDraft>, StoreError> {
+        draft: &Draft,
+        secrets: &SecretMap,
+    ) -> Result<KeptDraft, StoreError> {
         let mut inner = lock(&self.inner);
         inner.check_drafts()?;
-        let draft = inner.drafts.get(&(from.clone(), path.clone())).cloned();
-        Ok(draft.map(|draft| {
-            inner.kept_beside.push(draft);
-            let number = inner.kept_beside.len();
-            let folder = beside.directory_name();
-            KeptDraft {
-                file: format!("pirap/drafts/{folder}/{path}.kept-{number}"),
-            }
-        }))
+        inner.kept_beside.push(LoadedDraft {
+            draft: draft.clone(),
+            secrets: secrets.clone(),
+        });
+        let (folder, path) = (draft.branch.directory_name(), &draft.path);
+        let number = inner.kept_beside.len();
+        Ok(KeptDraft {
+            file: format!("pirap/drafts/{folder}/{path}.kept-{number}"),
+        })
     }
 
     fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError> {

@@ -1752,3 +1752,37 @@ fn an_edit_of_a_document_arrives_while_a_hook_still_runs() {
         assert_eq!((rows, is_running), (2, true));
     });
 }
+
+#[test]
+fn a_draft_follows_over_a_hook_that_commits_again_after_pirap_saw_ours() {
+    for again in ["--allow-empty -m again", "--amend --allow-empty -m amended"] {
+        let work = Work::new();
+        work.git(&["switch", "-q", "--detach"]);
+        work.session.refresh();
+        let dev = environment("dev");
+        add(&work.session, &dev, "note", "typed long text");
+        work.session.flush().expect("the draft is written");
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        work.hook(
+            "post-commit",
+            &format!(
+                "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; unset GIT_INDEX_FILE\n\
+                 seen=\"pirap/drafts/@detached-$(git rev-parse HEAD)\"; turns=0\n\
+                 until [ -d \"$seen\" ] || [ $turns -ge 400 ]; do\n\
+                 sleep 0.05; turns=$((turns + 1)); done\n\
+                 [ -d \"$seen\" ] && touch .git/pirap-was-first\n\
+                 git commit -q {again}"
+            ),
+        );
+        assert!(is_made(&work.commit("feat: ours")));
+        assert!(work.repo.join(".git/pirap-was-first").exists());
+        let last = work.git(&["rev-parse", "HEAD"]);
+        let head = work.session.overview().head.branch;
+        assert_eq!(head.to_string(), format!("commit:{}", last.trim()));
+        let view = work.session.document(&dev).expect("it is there");
+        assert!(view.summary.draft.is_some(), "{again}");
+        let drafts = work.repo.join("pirap/drafts");
+        assert_eq!(names_in(&drafts), [head.directory_name()]);
+    }
+}

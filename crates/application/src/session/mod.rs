@@ -263,6 +263,19 @@ impl OpenDraft {
         })
     }
 
+    fn for_the_disk(&self, privacy: &Privacy) -> (Draft, SecretMap) {
+        let (document, mut secrets) = take_secrets_out(&self.draft.document, &self.edited, privacy);
+        secrets.extend(self.without_a_place.clone());
+        let typed_over_scripts =
+            take_names_out(&self.draft.typed_over_scripts, &mut secrets, privacy);
+        let draft = Draft {
+            document,
+            typed_over_scripts,
+            ..self.draft.clone()
+        };
+        (draft, secrets)
+    }
+
     fn says_the_same_as(&self, other: &Self) -> bool {
         self.draft.base == other.draft.base
             && self.draft.document == other.draft.document
@@ -773,15 +786,7 @@ impl WorkspaceSession {
         open: &OpenDraft,
         privacy: &Privacy,
     ) -> Result<Option<KeptDraft>, StoreError> {
-        let (document, mut secrets) = take_secrets_out(&open.draft.document, &open.edited, privacy);
-        secrets.extend(open.without_a_place.clone());
-        let typed_over_scripts =
-            take_names_out(&open.draft.typed_over_scripts, &mut secrets, privacy);
-        let draft = Draft {
-            document,
-            typed_over_scripts,
-            ..open.draft.clone()
-        };
+        let (draft, secrets) = open.for_the_disk(privacy);
         let kept = self.documents.save_draft(&draft, &secrets)?;
         let key = (draft.branch, draft.path);
         let mut state = self.state();

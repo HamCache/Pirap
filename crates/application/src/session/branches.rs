@@ -86,6 +86,8 @@ impl WorkspaceSession {
             };
             self.load(before, notices);
             self.follow_with_the_drafts(head, notices);
+            self.state().no_commit_runs();
+            let _ = self.write_what_waits(notices);
         } else {
             self.state().no_commit_runs();
             self.load(head, notices);

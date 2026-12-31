@@ -363,12 +363,11 @@ impl DocumentStore for FileDocuments {
 
     fn keep_draft_beside(
         &self,
-        from: &BranchKey,
-        beside: &BranchKey,
-        path: &DocPath,
-    ) -> Result<Option<KeptDraft>, StoreError> {
+        draft: &Draft,
+        secrets: &SecretMap,
+    ) -> Result<KeptDraft, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        drafts::keep_beside(&self.folder, from, beside, path)
+        drafts::keep_beside(&self.folder, draft, secrets)
     }
 
     fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError> {

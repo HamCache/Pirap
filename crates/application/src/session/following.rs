@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 
-use pirap_domain::{BranchKey, CommitId, DocPath, Head, LabelledNames};
+use pirap_domain::{BranchKey, CommitId, DocPath, Draft, Head, LabelledNames, RunningCommit};
 
-use super::{LoadedBranch, Notice, State, WorkspaceSession};
+use super::{LoadedBranch, Notice, OpenDraft, State, WorkspaceSession};
+use crate::ports::{CommitPage, KeptDraft};
 
-const NEWEST_COMMITS: NonZeroUsize = NonZeroUsize::new(64).unwrap();
+const COMMITS_IN_A_PAGE: NonZeroUsize = NonZeroUsize::new(256).unwrap();
+const MOST_PAGES: usize = 16;
 
 #[derive(Default)]
 pub(super) struct Followed {
@@ -32,10 +34,15 @@ impl WorkspaceSession {
         self.work(|notices| {
             {
                 let mut state = self.state();
-                if !matches!(state.head.branch, BranchKey::Detached(_)) {
+                let BranchKey::Detached(commit) = state.head.branch.clone() else {
                     return;
-                }
-                state.change_workspace(|workspace| workspace.is_committing = true);
+                };
+                state.change_workspace(|workspace| {
+                    workspace.running_commit = Some(RunningCommit {
+                        started_on: commit.clone(),
+                        drafts_on: commit,
+                    });
+                });
             }
             let _ = self.write_what_waits(notices);
         });
@@ -43,7 +50,7 @@ impl WorkspaceSession {
 
     pub(super) fn a_commit_ended(&self) {
         self.work(|notices| {
-            if !self.state().workspace.is_committing {
+            if self.state().workspace.running_commit.is_none() {
                 return;
             }
             self.follow_git(notices);
@@ -55,31 +62,35 @@ impl WorkspaceSession {
     pub(super) fn do_the_drafts_follow(&self, from: &BranchKey, head: &Head) -> bool {
         match (from, &head.branch) {
             (BranchKey::NoGit, to) => *to != BranchKey::NoGit,
-            (BranchKey::Detached(before), BranchKey::Detached(now)) => {
-                self.state().workspace.is_committing && self.is_built_on(before, now)
+            (BranchKey::Detached(from), BranchKey::Detached(now)) => {
+                let running = self.state().workspace.running_commit.clone();
+                running.is_some_and(|running| {
+                    running.drafts_on == *from && self.is_built_on(&running.started_on, now)
+                })
             }
             _ => false,
         }
     }
 
     fn is_built_on(&self, before: &CommitId, now: &CommitId) -> bool {
-        let page = self.git.commits(0, NEWEST_COMMITS).unwrap_or_default();
-        let parents: BTreeMap<_, _> = page
-            .commits
-            .into_iter()
-            .map(|commit| (commit.id, commit.parents))
-            .collect();
-        let mut seen = BTreeSet::new();
-        let mut next = vec![now];
-        while let Some(commit) = next.pop() {
-            if commit == before {
+        let mut newer = BTreeSet::from([now.clone()]);
+        for page in 0..MOST_PAGES {
+            if newer.contains(before) {
                 return true;
             }
-            if seen.insert(commit) {
-                next.extend(parents.get(commit).into_iter().flatten());
+            let skip = page * COMMITS_IN_A_PAGE.get();
+            let found = self.git.commits(skip, COMMITS_IN_A_PAGE);
+            let CommitPage { commits, has_more } = found.unwrap_or_default();
+            for commit in commits {
+                if newer.contains(&commit.id) {
+                    newer.extend(commit.parents);
+                }
+            }
+            if !has_more {
+                break;
             }
         }
-        false
+        newer.contains(before)
     }
 
     pub(super) fn follow_with_the_drafts(&self, head: Head, notices: &mut Vec<Notice>) {
@@ -88,14 +99,21 @@ impl WorkspaceSession {
         let loaded = self.load_branch(&to, notices);
         self.read_labels(notices);
         let beside = self.state().everything_follows(head, loaded);
-        for document in beside {
-            match self.documents.keep_draft_beside(&from, &to, &document) {
-                Ok(kept) => {
+        for open in beside {
+            let document = open.draft.path.clone();
+            let (draft, secrets) = open.for_the_disk(&self.privacy());
+            let draft = Draft {
+                branch: to.clone(),
+                ..draft
+            };
+            match self.documents.keep_draft_beside(&draft, &secrets) {
+                Ok(KeptDraft { file }) => {
                     let key = (from.clone(), document.clone());
-                    self.state().drafts_to_discard.insert(key);
-                    let file = kept.map(|kept| kept.file);
-                    let told = file.map(|file| Notice::DraftFromBeforeGitKept { document, file });
-                    notices.extend(told);
+                    let mut state = self.state();
+                    state.drafts_elsewhere.remove(&key);
+                    state.drafts_to_discard.insert(key);
+                    drop(state);
+                    notices.push(Notice::DraftFromBeforeGitKept { document, file });
                 }
                 Err(error) => notices.push(Notice::Trouble(error.into())),
             }
@@ -111,12 +129,12 @@ impl WorkspaceSession {
 
 impl State {
     pub(super) fn no_commit_runs(&mut self) {
-        self.change_workspace(|workspace| workspace.is_committing = false);
+        self.change_workspace(|workspace| workspace.running_commit = None);
     }
 
-    fn everything_follows(&mut self, head: Head, mut loaded: LoadedBranch) -> BTreeSet<DocPath> {
+    fn everything_follows(&mut self, head: Head, mut loaded: LoadedBranch) -> Vec<OpenDraft> {
         let (from, to) = (self.head.branch.clone(), head.branch.clone());
-        let mut beside = BTreeSet::new();
+        let mut beside = BTreeMap::new();
         for (path, mut open) in std::mem::take(&mut self.drafts) {
             let before = (from.clone(), path.clone());
             let after = (to.clone(), path.clone());
@@ -125,11 +143,8 @@ impl State {
                 .filter(|waiting| !waiting.is_written())
                 .or_else(|| loaded.drafts.get(&path));
             if there.is_some_and(|there| !there.says_the_same_as(&open)) {
-                if open.is_written() {
-                    beside.insert(path);
-                } else {
-                    self.drafts_elsewhere.insert(before, open);
-                }
+                self.drafts_elsewhere.insert(before, open.clone());
+                beside.insert(path, open);
                 continue;
             }
             open.draft.branch = to.clone();
@@ -141,9 +156,13 @@ impl State {
             loaded.drafts.insert(path, open);
         }
         self.change_workspace(|workspace| {
+            if let (Some(running), BranchKey::Detached(now)) = (&mut workspace.running_commit, &to)
+            {
+                running.drafts_on = now.clone();
+            }
             let read = &mut workspace.sources_read_in_drafts;
             let mut documents = read.remove(&from).unwrap_or_default();
-            documents.retain(|path, _| !beside.contains(path));
+            documents.retain(|path, _| !beside.contains_key(path));
             if !documents.is_empty() {
                 read.entry(to.clone()).or_default().extend(documents);
             }
@@ -151,8 +170,7 @@ impl State {
         self.labels_follow(&from, &to);
         self.arrive(head, loaded);
         self.followed.branches.insert(from, to);
-        self.no_commit_runs();
-        beside
+        beside.into_values().collect()
     }
 
     pub(super) fn discard_where_it_was(&mut self, branch: &BranchKey, path: &DocPath) {
