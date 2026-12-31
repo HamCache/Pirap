@@ -10,8 +10,6 @@ pub struct OwnWrites {
 }
 
 impl OwnWrites {
-    /// Runs `write`, which puts `content` in `file` or deletes it when `content` is `None`, so that
-    /// no watch reports it. `file` is relative to `pirap/`, as `DocPath::as_str` and `secret_file` are.
     pub fn record<T, E>(
         &self,
         file: &str,
