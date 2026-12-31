@@ -1381,6 +1381,27 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/ci.yml</code> <code>tasks/check.sh</code> <code>Cargo.toml</code></p>
     </div>
   </div>
+  <div class="round">
+    <h3>รอบ 20 · vault, package, Visualize และ Docs ตามแบบร่างใหม่ของหน้า Request</h3>
+    <div class="q" id="q147">
+      <p><b>Q147</b> · เมื่อผู้ใช้ไม่อนุญาต vault หรือไม่ให้ดาวน์โหลด package เกิดอะไรขึ้น และการอนุญาตครอบคลุมแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> script หยุดที่บรรทัดนั้น และอนุญาตทีละ Collection</p>
+      <p class="answer"><b>เลือก</b> script หยุดที่บรรทัดนั้น ถ้าเป็น Pre-request จะไม่ส่ง request และครั้งหน้าถามใหม่ การอนุญาต vault ครอบคลุมทุกค่าและทั้งอ่าน เขียน ลบ ของ Collection นั้น เพดาน 50 MB นับทุก package ของ workspace รวมกัน AI ตอบคำถามเรื่อง package แทนไม่ได้เหมือน vault และถ้า packages.lock.yaml มีรุ่นกับ checksum อยู่แล้ว เครื่องของเพื่อนในทีมยังถามก่อนดาวน์โหลดครั้งแรก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script</code> <code>packages/application</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q148">
+      <p><b>Q148</b> · host ที่อนุญาตให้หน้า Visualize จำไว้นานแค่ไหน และรูปจากอินเทอร์เน็ตใน Docs แสดงอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> จำจนกว่า template เปลี่ยน และไม่โหลดรูปเลย</p>
+      <p class="answer"><b>เลือก</b> จำ host จนกว่า template จะเปลี่ยน และถอนได้จากแถบเหนือหน้า Visualize ส่วน Docs ไม่โหลดรูปจากอินเทอร์เน็ต แสดงกรอบที่มีคำอธิบายรูป ชื่อ host และลิงก์เปิดในเบราว์เซอร์ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/components</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q149">
+      <p><b>Q149</b> · เมื่อมีรหัสที่พิราบย้ายให้ไม่ได้ ปุ่มหลักของหน้าต่างเตือนทำอะไร</p>
+      <p class="advice"><b>แนะนำ</b> ย้ายส่วนที่ย้ายได้แล้วพาไปแก้ส่วนที่เหลือ</p>
+      <p class="answer"><b>เลือก</b> ย้ายค่าที่ย้ายได้ ยังไม่บันทึก แล้วพาไปจุดแรกที่ต้องแก้เอง ปุ่ม บันทึกตามเดิม ยังบันทึกได้ทั้งหมด ถ้าผู้ใช้ทิ้งร่างหลังย้าย ค่าลับที่ย้ายแล้วยังอยู่ในเครื่อง เพราะลบแล้วกู้ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/save_guard.rs</code> <code>packages/ui</code> <code>drafts/request.html</code></p>
+    </div>
+  </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>axum-autodoc 0.4 สร้างเอกสาร OpenAPI 3.2.0 เป็นค่าเริ่มต้น และเลือกออก 3.1.0 หรือ 3.0.3 ได้ พิราบจึงต้องอ่านทั้งสามรุ่น (ที่มา: <code>axum-autodoc/src/domain/primitives.rs</code>, <code>README.md</code>)</li>
