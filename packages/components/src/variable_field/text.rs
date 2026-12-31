@@ -1,0 +1,306 @@
+use std::collections::BTreeSet;
+use std::ops::Range;
+use std::rc::Rc;
+
+use gpui_kit::component::input::{InputEvent, InputState, TextDecoration};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, Pixels,
+    Point, SharedString, StrikethroughStyle, Subscription, UnderlineStyle, Window, px,
+};
+use pirap_domain::VarName;
+use pirap_domain::template::{Placeholder, placeholders};
+use pirap_themes::{Scheme, Tokens, look};
+
+#[derive(Debug, Clone, Default)]
+pub struct KnownNames(Option<Rc<BTreeSet<VarName>>>);
+
+impl KnownNames {
+    pub(crate) fn is_missing(&self, name: &VarName) -> bool {
+        self.0.as_ref().is_some_and(|names| !names.contains(name))
+    }
+
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(one), Some(other)) => Rc::ptr_eq(one, other),
+            (None, None) => true,
+            (Some(_), None) | (None, Some(_)) => false,
+        }
+    }
+}
+
+impl FromIterator<VarName> for KnownNames {
+    fn from_iter<T: IntoIterator<Item = VarName>>(names: T) -> Self {
+        Self(Some(Rc::new(names.into_iter().collect())))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VariablePlace {
+    pub name: VarName,
+    pub range: Range<usize>,
+    pub bounds: Bounds<Pixels>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VariableEvent {
+    Changed,
+    Focused,
+    Blurred,
+    EnterPressed { with_command: bool },
+    Pointed(Option<VariablePlace>),
+    Reached(Option<VariablePlace>),
+    Entered(VariablePlace),
+}
+
+#[derive(Clone)]
+struct Paint {
+    names: KnownNames,
+    is_struck: bool,
+    scheme: Scheme,
+}
+
+impl Paint {
+    fn is_same(&self, other: &Self) -> bool {
+        self.names.is_same(&other.names)
+            && self.is_struck == other.is_struck
+            && self.scheme == other.scheme
+    }
+}
+
+pub struct VariableText {
+    input: Entity<InputState>,
+    has_variables: bool,
+    variables: Vec<Placeholder>,
+    painted: Option<Paint>,
+    mouse: Option<Point<Pixels>>,
+    pointed: Option<VariablePlace>,
+    reached: Option<VariablePlace>,
+    _typing: Subscription,
+}
+
+impl EventEmitter<VariableEvent> for VariableText {}
+
+impl Focusable for VariableText {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+pub(crate) fn variable_style(is_missing: bool, tokens: &Tokens) -> HighlightStyle {
+    let (ink, background) = if is_missing {
+        (tokens.red, tokens.red_bg)
+    } else {
+        (tokens.accent, tokens.tint)
+    };
+    HighlightStyle {
+        color: Some(ink.into()),
+        background_color: Some(background.into()),
+        underline: is_missing.then(|| UnderlineStyle {
+            thickness: px(1.),
+            color: Some(ink.into()),
+            wavy: false,
+        }),
+        ..HighlightStyle::default()
+    }
+}
+
+impl VariableText {
+    pub fn new(text: impl Into<SharedString>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::reading(true, text, window, cx)
+    }
+
+    pub fn without_variables(
+        text: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::reading(false, text, window, cx)
+    }
+
+    fn reading(
+        has_variables: bool,
+        text: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
+        let typing = cx.subscribe(&input, |text, _, event, cx| match event {
+            InputEvent::Change => {
+                text.read_variables(cx);
+                cx.emit(VariableEvent::Changed);
+            }
+            InputEvent::PressEnter { secondary, .. } => cx.emit(VariableEvent::EnterPressed {
+                with_command: *secondary,
+            }),
+            InputEvent::Focus => cx.emit(VariableEvent::Focused),
+            InputEvent::Blur => cx.emit(VariableEvent::Blurred),
+        });
+        let mut text = Self {
+            input,
+            has_variables,
+            variables: Vec::new(),
+            painted: None,
+            mouse: None,
+            pointed: None,
+            reached: None,
+            _typing: typing,
+        };
+        text.read_variables(cx);
+        text
+    }
+
+    pub(super) fn show_hint(&self, hint: &SharedString, window: &mut Window, cx: &mut App) {
+        if self.input.read(cx).presentation().placeholder() != hint {
+            self.input.update(cx, |input, cx| {
+                input.set_placeholder(hint.clone(), window, cx);
+            });
+        }
+    }
+
+    pub fn input(&self) -> &Entity<InputState> {
+        &self.input
+    }
+
+    pub fn text(&self, cx: &App) -> SharedString {
+        self.input.read(cx).value()
+    }
+
+    pub fn set_text(
+        &mut self,
+        text: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = text.into();
+        if self.text(cx) != text {
+            self.input
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+            self.read_variables(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    fn read_variables(&mut self, cx: &App) {
+        if self.has_variables {
+            self.variables = placeholders(&self.text(cx));
+        }
+        self.painted = None;
+    }
+
+    pub(super) fn missing_names(&self) -> Vec<SharedString> {
+        let Some(paint) = &self.painted else {
+            return Vec::new();
+        };
+        let missing: BTreeSet<&VarName> = self
+            .variables
+            .iter()
+            .map(|variable| &variable.name)
+            .filter(|name| paint.names.is_missing(name))
+            .collect();
+        missing
+            .into_iter()
+            .map(|name| SharedString::from(name.to_string()))
+            .collect()
+    }
+
+    pub(super) fn paint_variables(
+        &mut self,
+        names: &KnownNames,
+        is_struck: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let look = look(cx);
+        let paint = Paint {
+            names: names.clone(),
+            is_struck,
+            scheme: look.scheme,
+        };
+        if (self.painted.as_ref()).is_some_and(|painted| painted.is_same(&paint)) {
+            return;
+        }
+        let decorations = if is_struck {
+            let line = HighlightStyle {
+                color: Some(look.tokens.muted.into()),
+                strikethrough: Some(StrikethroughStyle {
+                    thickness: px(1.),
+                    color: None,
+                }),
+                ..HighlightStyle::default()
+            };
+            vec![TextDecoration::new(0..self.text(cx).len(), line)]
+        } else {
+            self.variables
+                .iter()
+                .map(|variable| {
+                    let style = variable_style(names.is_missing(&variable.name), look.tokens);
+                    TextDecoration::new(variable.range.clone(), style)
+                })
+                .collect()
+        };
+        self.input
+            .update(cx, |input, cx| input.set_decorations(decorations, cx));
+        self.painted = Some(paint);
+    }
+
+    fn place(&self, variable: &Placeholder, cx: &App) -> Option<VariablePlace> {
+        let input = self.input.read(cx);
+        let bounds = input.range_to_bounds(&variable.range)?;
+        Some(VariablePlace {
+            name: variable.name.clone(),
+            range: variable.range.clone(),
+            bounds: bounds.intersect(&input.input_bounds()),
+        })
+    }
+
+    fn under_the_mouse(&self, cx: &App) -> Option<VariablePlace> {
+        let mouse = self.mouse?;
+        self.variables
+            .iter()
+            .filter_map(|variable| self.place(variable, cx))
+            .find(|place| place.bounds.contains(&mouse))
+    }
+
+    fn at_the_caret(&self, window: &Window, cx: &App) -> Option<VariablePlace> {
+        let input = self.input.read(cx);
+        if !input.focus_handle(cx).is_focused(window) || !input.selected_range().is_empty() {
+            return None;
+        }
+        let caret = input.cursor();
+        let holds = |variable: &&Placeholder| variable.range.contains(&caret);
+        let ends = |variable: &&Placeholder| variable.range.end == caret;
+        let variable =
+            (self.variables.iter().find(holds)).or_else(|| self.variables.iter().find(ends))?;
+        self.place(variable, cx)
+    }
+
+    pub(super) fn point(&mut self, mouse: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        self.mouse = mouse;
+        let pointed = self.under_the_mouse(cx);
+        if self.pointed != pointed {
+            self.pointed.clone_from(&pointed);
+            cx.emit(VariableEvent::Pointed(pointed));
+        }
+    }
+
+    pub(super) fn look_again(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.point(self.mouse, cx);
+        let reached = self.at_the_caret(window, cx);
+        if self.reached != reached {
+            self.reached.clone_from(&reached);
+            cx.emit(VariableEvent::Reached(reached));
+        }
+    }
+
+    pub(super) fn enter(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(place) = self.reached.clone() else {
+            return false;
+        };
+        cx.emit(VariableEvent::Entered(place));
+        true
+    }
+}

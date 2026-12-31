@@ -12,11 +12,20 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-gpui-kit.workspace = true
+gpui-kit = { workspace = true, features = [
+    "tree-sitter-graphql",
+    "tree-sitter-html",
+    "tree-sitter-javascript",
+    "tree-sitter-markdown",
+] }
+lsp-types.workspace = true
+markdown.workspace = true
 pirap-domain.workspace = true
 pirap-icons.workspace = true
 pirap-text.workspace = true
 pirap-themes.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }

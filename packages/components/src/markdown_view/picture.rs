@@ -1,0 +1,238 @@
+use std::sync::Arc;
+
+use gpui_kit::base::text::{MarkdownNode, MarkdownParseContext, MarkdownPlugin};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, FontWeight, SharedString, Window, div, px};
+use markdown::mdast::{Node, Paragraph};
+use pirap_icons::Icon;
+use pirap_text::Msg;
+use pirap_themes::tokens;
+
+use crate::{Press, words};
+
+const WIDEST: f32 = 420.;
+const WIDEST_IN_A_LINE: f32 = 240.;
+
+pub(super) type OnLink = Arc<dyn Fn(&str, &mut Window, &mut App) + Send + Sync>;
+
+pub(super) fn is_a_web_address(address: &str) -> bool {
+    host(address).is_some()
+}
+
+fn host(address: &str) -> Option<&str> {
+    let (scheme, rest) = address.split_once("://")?;
+    let is_web = scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http");
+    let place = rest.split(['/', '?', '#', '\\']).next()?;
+    let place = place.rsplit_once('@').map_or(place, |(_, place)| place);
+    (is_web && !place.is_empty()).then_some(place)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Picture {
+    about: String,
+    address: String,
+}
+
+fn definition(source: &str, name: &str) -> Option<String> {
+    fn find(node: &Node, name: &str) -> Option<String> {
+        if let Node::Definition(one) = node
+            && one.identifier == name
+        {
+            return Some(one.url.clone());
+        }
+        let children = node.children()?;
+        children.iter().find_map(|child| find(child, name))
+    }
+    let tree = markdown::to_mdast(source, &markdown::ParseOptions::gfm()).ok()?;
+    find(&tree, name)
+}
+
+fn picture(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<Picture> {
+    match node {
+        Node::Image(image) => Some(Picture {
+            about: image.alt.clone(),
+            address: image.url.clone(),
+        }),
+        Node::ImageReference(image) => Some(Picture {
+            about: image.alt.clone(),
+            address: definition(cx.source(), &image.identifier).unwrap_or_default(),
+        }),
+        _ => None,
+    }
+}
+
+fn node_of(name: &str, picture: Picture) -> MarkdownNode {
+    let about = SharedString::from(picture.about.clone());
+    MarkdownNode::new(name.to_owned(), picture)
+        .text(about.clone())
+        .accessibility_label(about)
+}
+
+fn place_of(node: &MarkdownNode) -> usize {
+    node.source_range().map_or(0, |range| range.start)
+}
+
+pub(super) struct PictureBlock(pub(super) OnLink);
+
+impl MarkdownPlugin for PictureBlock {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &'static str {
+        "picture"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Paragraph(Paragraph { children, .. }) = node else {
+            return None;
+        };
+        let [only] = children.as_slice() else {
+            return None;
+        };
+        Some(node_of(self.name(), picture(only, cx)?))
+    }
+
+    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = tokens(cx);
+        let shown = node.data::<Picture>().cloned();
+        let id = SharedString::from(format!("picture-{}", place_of(node)));
+        let frame = div()
+            .id(id.clone())
+            .flex()
+            .gap(px(10.))
+            .items_start()
+            .w_full()
+            .max_w(px(WIDEST))
+            .px(px(12.))
+            .py(px(10.))
+            .rounded(px(9.))
+            .border_1()
+            .border_dashed()
+            .border_color(tokens.muted)
+            .bg(tokens.sunk)
+            .child(Icon::Picture.sized(22.).text_color(tokens.muted));
+        let Some(Picture { about, address }) = shown else {
+            return frame;
+        };
+        let note = |message: Msg| {
+            words(message.text(cx))
+                .text_size(px(12.))
+                .text_color(tokens.muted)
+        };
+        let lines = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(2.))
+            .flex_1()
+            .min_w_0()
+            .when(!about.is_empty(), |lines| {
+                lines.child(words(about.clone()).font_weight(FontWeight::BOLD))
+            });
+        let lines = match host(&address) {
+            Some(host) => lines
+                .child(note(Msg::PictureFrom {
+                    host: host.to_owned(),
+                }))
+                .child(note(Msg::PictureNotLoaded))
+                .child(self.open(&id, &about, &address, cx)),
+            None => lines.child(note(Msg::PictureHere { address })),
+        };
+        frame.child(lines)
+    }
+}
+
+impl PictureBlock {
+    fn open(&self, id: &SharedString, about: &str, address: &str, cx: &App) -> Press {
+        let label = Msg::PictureOpen.text(cx);
+        let spoken = Msg::PictureOpenOf {
+            about: about.to_owned(),
+        };
+        let (on_link, address) = (self.0.clone(), address.to_owned());
+        Press::new(SharedString::from(format!("{id}-open")), spoken.text(cx))
+            .role(gpui_kit::Role::Link)
+            .radius(4.)
+            .text_size(px(12.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tokens(cx).accent)
+            .on_click(move |_, window, cx| on_link(&address, window, cx))
+            .child(words(label))
+    }
+}
+
+pub(super) struct PictureInALine(pub(super) OnLink);
+
+impl MarkdownPlugin for PictureInALine {
+    fn name(&self) -> &'static str {
+        "picture-in-a-line"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        Some(node_of(self.name(), picture(node, cx)?))
+    }
+
+    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = tokens(cx);
+        let Some(Picture { about, address }) = node.data::<Picture>().cloned() else {
+            return div().into_any_element();
+        };
+        let host = host(&address).map(str::to_owned);
+        let place = host.clone().unwrap_or_else(|| address.clone());
+        let frame = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .max_w(px(WIDEST_IN_A_LINE))
+            .px(px(5.))
+            .rounded(px(5.))
+            .border_1()
+            .border_dashed()
+            .border_color(tokens.muted)
+            .bg(tokens.sunk)
+            .child(Icon::Picture.sized(13.).text_color(tokens.muted))
+            .when(!about.is_empty(), |frame| {
+                frame.child(words(about.clone()).truncate())
+            })
+            .child(
+                words(place)
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(tokens.muted),
+            );
+        if host.is_none() {
+            return frame.into_any_element();
+        }
+        let on_link = self.0.clone();
+        Press::new(
+            SharedString::from(format!("picture-{}-open", place_of(node))),
+            Msg::PictureOpenOf { about }.text(cx),
+        )
+        .role(gpui_kit::Role::Link)
+        .radius(5.)
+        .on_click(move |_, window, cx| on_link(&address, window, cx))
+        .child(frame)
+        .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_web_address_has_a_host() {
+        for (address, wanted) in [
+            ("https://a.test/b.png", Some("a.test")),
+            ("HTTP://a.test:81?x", Some("a.test:81")),
+            ("https://trusted.test@evil.test/x", Some("evil.test")),
+            ("https://", None),
+            ("file:///etc/passwd", None),
+            ("javascript:alert(1)", None),
+            ("images/a.png", None),
+            ("//a.test/b.png", None),
+        ] {
+            assert_eq!(host(address), wanted, "{address}");
+        }
+    }
+}

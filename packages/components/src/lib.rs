@@ -3,12 +3,16 @@
 mod badge;
 mod banner;
 mod button;
+mod code_editor;
 mod dropdown;
 mod empty;
 mod field;
+mod key_values;
+mod markdown_view;
 mod menu;
 mod modal;
 mod sidebar;
+mod split;
 mod switch;
 mod table;
 mod tabs;
@@ -16,16 +20,26 @@ mod text_area;
 mod tip;
 mod toast;
 mod utilities;
+mod variable_field;
 
 pub use badge::{chip, count_badge, dot, menu_badge};
 pub use banner::{Note, Tone, banner, notes, problem, problem_with};
 pub use button::{Button, ButtonKind, IconButton, Press};
+pub use code_editor::{
+    CodeEditor, CodeEvent, CodeLanguage, CodeProblem, CodeText, JsonBreak, Suggestion, Suggestions,
+    formatted_json,
+};
 pub use dropdown::{Choice, Dropdown, DropdownLook};
 pub use empty::Notice;
 pub use field::{Check, Field};
+pub use key_values::{
+    KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, RowId, RowValue, text_switch,
+};
+pub use markdown_view::MarkdownView;
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
 pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
+pub use split::{Split, SplitDirection, SplitEvent, SplitPanes, SplitShares};
 pub use switch::{Switch, SwitchChoice};
 pub use table::{Columns, Track};
 pub use tabs::{Segment, Segments};
@@ -36,3 +50,4 @@ pub use utilities::{
     KeyScroll, LeavePopup, Named, POPUP_CONTEXT, PopupSide, Reach, code, focus_ring, popup, rich,
     rich_on_muted, spoken, styled, words,
 };
+pub use variable_field::{KnownNames, VariableEvent, VariableField, VariablePlace, VariableText};

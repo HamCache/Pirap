@@ -42,6 +42,8 @@ image = { version = "0.25.6", default-features = false }
 indexmap = { version = "2.15.0", features = ["serde"] }
 jiff = "1.1.1"
 libc = "0.2.192"
+lsp-types = "0.97.0"
+markdown = "1.0.0"
 md4 = { version = "0.11.0", default-features = false }
 notify = "9.0.1"
 objc2 = "0.6.5"

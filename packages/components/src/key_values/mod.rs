@@ -1,0 +1,348 @@
+mod row;
+mod table;
+mod text_form;
+
+use gpui_kit::component::input::{InputEvent, TextareaState};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    Context, Entity, EventEmitter, SharedString, Subscription, UniformListScrollHandle, Window,
+};
+
+use crate::{KnownNames, Reach, VariableEvent, VariableText};
+use row::Row;
+
+pub use table::text_switch;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowValue {
+    Text(String),
+    Attached(Option<String>),
+}
+
+impl Default for RowValue {
+    fn default() -> Self {
+        Self::Text(String::new())
+    }
+}
+
+impl RowValue {
+    fn shown(&self) -> &str {
+        match self {
+            Self::Text(text) => text,
+            Self::Attached(path) => path.as_deref().unwrap_or_default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyValue {
+    pub is_on: bool,
+    pub key: String,
+    pub value: RowValue,
+    pub description: String,
+    pub content_type: String,
+    pub origin: Option<usize>,
+}
+
+impl Default for KeyValue {
+    fn default() -> Self {
+        Self {
+            is_on: true,
+            key: String::new(),
+            value: RowValue::default(),
+            description: String::new(),
+            content_type: String::new(),
+            origin: None,
+        }
+    }
+}
+
+impl KeyValue {
+    pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            value: RowValue::Text(value.into()),
+            ..Self::default()
+        }
+    }
+
+    fn is_blank(&self) -> bool {
+        let is_text_empty = matches!(&self.value, RowValue::Text(text) if text.is_empty());
+        is_text_empty
+            && self.key.is_empty()
+            && self.description.is_empty()
+            && self.content_type.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyValueColumns {
+    KeyAndValue,
+    WithDescription,
+    Form,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RowId(usize);
+
+#[derive(Clone)]
+pub enum KeyValuesEvent {
+    Changed,
+    EnterPressed {
+        with_command: bool,
+    },
+    Variable {
+        text: Entity<VariableText>,
+        event: VariableEvent,
+    },
+    AttachmentAsked(RowId),
+}
+
+struct TextMode {
+    state: Entity<TextareaState>,
+    rows: Vec<KeyValue>,
+    lines: usize,
+    _typing: Subscription,
+}
+
+pub struct KeyValues {
+    id: SharedString,
+    label: SharedString,
+    columns: KeyValueColumns,
+    names: KnownNames,
+    rows: Vec<Row>,
+    next_id: usize,
+    text: Option<TextMode>,
+    is_disabled: bool,
+    scroll: UniformListScrollHandle,
+    reach: Reach,
+}
+
+impl EventEmitter<KeyValuesEvent> for KeyValues {}
+
+fn count_lines(text: &str) -> usize {
+    text.matches('\n').count() + 1
+}
+
+fn with_origins(rows: Vec<KeyValue>) -> Vec<KeyValue> {
+    let rows = rows.into_iter().enumerate();
+    rows.map(|(index, row)| KeyValue {
+        origin: Some(index),
+        ..row
+    })
+    .collect()
+}
+
+fn have_the_same_content(one: &KeyValue, other: &KeyValue) -> bool {
+    one.is_on == other.is_on
+        && one.key == other.key
+        && one.value == other.value
+        && one.description == other.description
+        && one.content_type == other.content_type
+}
+
+impl KeyValues {
+    pub fn new(
+        id: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+        columns: KeyValueColumns,
+        rows: Vec<KeyValue>,
+    ) -> Self {
+        let mut table = Self {
+            id: id.into(),
+            label: label.into(),
+            columns,
+            names: KnownNames::default(),
+            rows: Vec::new(),
+            next_id: 0,
+            text: None,
+            is_disabled: false,
+            scroll: UniformListScrollHandle::new(),
+            reach: Reach::default(),
+        };
+        table.fill(with_origins(rows));
+        table
+    }
+
+    pub fn rows(&self) -> Vec<KeyValue> {
+        match &self.text {
+            Some(text) => text.rows.clone(),
+            None => self.table_rows(),
+        }
+    }
+
+    pub fn set_rows(&mut self, rows: Vec<KeyValue>, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = with_origins(rows);
+        let shown = self.rows();
+        let is_same = shown.len() == rows.len()
+            && (shown.iter().zip(&rows)).all(|(one, other)| have_the_same_content(one, other));
+        if is_same {
+            self.adopt_origins(&rows);
+            return;
+        }
+        self.fill(rows);
+        if self.text.take().is_some() {
+            self.start_text(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn append(&mut self, rows: Vec<KeyValue>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut all = self.rows();
+        all.extend(rows.into_iter().map(|row| KeyValue {
+            origin: None,
+            ..row
+        }));
+        if self.text.take().is_some() {
+            self.fill(all);
+            self.start_text(window, cx);
+        } else {
+            let added = all.split_off(self.table_rows().len());
+            let at = self.rows.len() - 1;
+            self.insert(at, added);
+        }
+        self.changed(cx);
+    }
+
+    pub fn set_names(&mut self, names: &KnownNames, cx: &mut Context<Self>) {
+        if !self.names.is_same(names) {
+            self.names = names.clone();
+            cx.notify();
+        }
+    }
+
+    pub fn set_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let label = label.into();
+        if self.label != label {
+            self.label = label;
+            cx.notify();
+        }
+    }
+
+    pub fn set_disabled(&mut self, is_disabled: bool, cx: &mut Context<Self>) {
+        if self.is_disabled != is_disabled {
+            self.is_disabled = is_disabled;
+            cx.notify();
+        }
+    }
+
+    pub fn set_attached(&mut self, row: RowId, path: impl Into<String>, cx: &mut Context<Self>) {
+        let Some(row) = self.row_mut(row) else { return };
+        row.data.value = RowValue::Attached(Some(path.into()));
+        self.grow();
+        self.changed(cx);
+    }
+
+    pub fn can_be_text(&self) -> bool {
+        self.columns != KeyValueColumns::Form
+    }
+
+    pub fn is_text(&self) -> bool {
+        self.text.is_some()
+    }
+
+    pub fn show_as_text(&mut self, is_text: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if is_text == self.is_text() || !self.can_be_text() {
+            return;
+        }
+        if let Some(text) = self.text.take() {
+            if text.rows != self.table_rows() {
+                self.fill(text.rows);
+            }
+        } else {
+            self.start_text(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.table_rows();
+        let written = text_form::as_text(&rows);
+        let lines = count_lines(&written);
+        let state = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .indent_with_tab(false)
+                .default_value(written)
+        });
+        let typing = cx.subscribe(&state, |table, state, event, cx| {
+            if matches!(event, InputEvent::Change) {
+                let typed = state.read(cx).value();
+                let rows = text_form::with_text(&table.table_rows(), &typed);
+                if let Some(text) = &mut table.text {
+                    text.rows = rows;
+                    text.lines = count_lines(&typed);
+                }
+                cx.emit(KeyValuesEvent::Changed);
+            }
+        });
+        self.text = Some(TextMode {
+            state,
+            rows,
+            lines,
+            _typing: typing,
+        });
+    }
+
+    fn table_rows(&self) -> Vec<KeyValue> {
+        let filled = self.rows.len().saturating_sub(1);
+        self.rows[..filled]
+            .iter()
+            .map(|row| row.data.clone())
+            .filter(|row| row.origin.is_some() || !row.is_blank())
+            .collect()
+    }
+
+    fn adopt_origins(&mut self, rows: &[KeyValue]) {
+        if let Some(text) = &mut self.text {
+            text.rows = rows.to_vec();
+            self.fill(rows.to_vec());
+            return;
+        }
+        let filled = self.rows.len() - 1;
+        let shown = self.rows[..filled]
+            .iter_mut()
+            .filter(|row| row.data.origin.is_some() || !row.data.is_blank());
+        for (row, new) in shown.zip(rows) {
+            row.data.origin = new.origin;
+        }
+    }
+
+    fn fill(&mut self, rows: Vec<KeyValue>) {
+        self.rows.clear();
+        self.insert(0, rows);
+        self.rows.push(Row::new(self.next_id, KeyValue::default()));
+        self.next_id += 1;
+        self.reach = Reach::default();
+    }
+
+    fn insert(&mut self, at: usize, rows: Vec<KeyValue>) {
+        let first = self.next_id;
+        self.next_id += rows.len();
+        let rows = rows.into_iter().enumerate();
+        let rows: Vec<Row> = rows
+            .map(|(index, data)| Row::new(first + index, data))
+            .collect();
+        self.rows.splice(at..at, rows);
+    }
+
+    fn grow(&mut self) {
+        let needs_a_row = self.rows.last().is_none_or(|row| !row.data.is_blank());
+        if needs_a_row {
+            self.rows.push(Row::new(self.next_id, KeyValue::default()));
+            self.next_id += 1;
+        }
+    }
+
+    fn index_of(&self, id: RowId) -> Option<usize> {
+        self.rows.iter().position(|row| row.id == id)
+    }
+
+    fn row_mut(&mut self, id: RowId) -> Option<&mut Row> {
+        self.rows.iter_mut().find(|row| row.id == id)
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        cx.emit(KeyValuesEvent::Changed);
+        cx.notify();
+    }
+}
