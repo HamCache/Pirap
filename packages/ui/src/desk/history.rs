@@ -5,10 +5,10 @@ use gpui_kit::{Context, Window};
 use pirap_application::ports::{HistoryCursor, HistoryQuery, MenuCounts};
 use pirap_application::session::{HistoryWaiting, SessionError, WorkspaceSession};
 use pirap_domain::{BranchKey, HistoryFilter, HistoryMenu, LoggedEntry, RedactedText, Timestamp};
+use pirap_text::Moment;
 
 use super::Desk;
 use crate::model::{HistoryModel, HistoryTrouble, Leak, Menu, Period, Usage, WhoFilter};
-use crate::text::Moment;
 
 const PAGE: NonZeroUsize = NonZeroUsize::new(200).expect("200 is not zero");
 const LAST_WEEK: u16 = 6;

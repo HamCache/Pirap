@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::SharedString;
 use pirap_domain::{BranchKey, BranchName, CommitId, WorkspacePath, WorkspaceRoot};
-
-use crate::text::Msg;
+use pirap_text::Msg;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FilePath {

@@ -6,11 +6,11 @@ use common::shop::{Shop, dev, env_file, values};
 use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
+use pirap_components::Toast;
 use pirap_domain::Settings;
+use pirap_text::Msg;
 use pirap_ui::dev::states::environment;
 use pirap_ui::model::Menu;
-use pirap_ui::parts::Toast;
-use pirap_ui::text::Msg;
 
 const ROWS: usize = 32;
 

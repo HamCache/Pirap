@@ -54,15 +54,15 @@ impl HistoryModel {
         self.period != Period::Everything || self.who.is_some() || self.branch.is_some()
     }
 
-    pub fn who_label(actor: &Actor) -> crate::text::Msg {
+    pub fn who_label(actor: &Actor) -> pirap_text::Msg {
         match actor {
-            Actor::User => crate::text::Msg::HistoryYou,
-            Actor::Mcp { client } => crate::text::Msg::HistoryMcp {
+            Actor::User => pirap_text::Msg::HistoryYou,
+            Actor::Mcp { client } => pirap_text::Msg::HistoryMcp {
                 client: client.to_string(),
             },
-            Actor::Git => crate::text::Msg::HistoryGit,
-            Actor::Pirap => crate::text::Msg::HistoryPirap,
-            Actor::Unknown => crate::text::Msg::HistoryUnknownActor,
+            Actor::Git => pirap_text::Msg::HistoryGit,
+            Actor::Pirap => pirap_text::Msg::HistoryPirap,
+            Actor::Unknown => pirap_text::Msg::HistoryUnknownActor,
         }
     }
 }

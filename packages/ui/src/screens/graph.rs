@@ -8,12 +8,11 @@ use gpui_kit::{
     AnyElement, App, Bounds, FontWeight, Hsla, PathBuilder, Pixels, Point, Rgba, Role,
     SharedString, Window, canvas, div, fill, point, px, relative, size,
 };
+use pirap_components::{Named as _, code, words};
 use pirap_domain::graph::{GraphRow, Lanes};
 use pirap_domain::{CommitId, CommitInfo, RefLabel, Timestamp};
-
-use crate::parts::{Named as _, code, words};
-use crate::text::Moment;
-use crate::theme::{Tokens, tokens};
+use pirap_text::Moment;
+use pirap_themes::{Tokens, tokens};
 
 pub(super) const ROW: f32 = 36.;
 const FIRST_LANE: f32 = 16.;

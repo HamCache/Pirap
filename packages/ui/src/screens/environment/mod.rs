@@ -20,19 +20,20 @@ use gpui_kit::{
     UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_application::session::NewName;
+use pirap_components::{
+    Button, ButtonKind, Field, IconButton, ModalFocus, Notice, Reach, SideRow, Tone, banner, chip,
+    dot, heading, problem, rich, words,
+};
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, ImportKind, SecretValue, VarName, WorkspaceRoot};
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
 
-use crate::icons::Icon;
 use crate::model::{
     BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Imported, Outbox, Saved, Shown,
 };
-use crate::parts::{
-    Button, ButtonKind, Field, IconButton, LeakOf, ModalFocus, Notice, Reach, SideRow, Tone,
-    banner, chip, dot, heading, leak_box, problem, rich, words,
-};
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
+use crate::shared::{LeakOf, leak_box};
 
 use editing::Editing;
 pub use export::export_failure;

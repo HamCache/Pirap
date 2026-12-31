@@ -7,19 +7,19 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Subscription, Window,
     div, img, px, relative,
 };
+use pirap_components::{
+    Button, ButtonKind, Choice, Dropdown, Field, Modal, ModalFocus, ModalKind, Named as _, SideRow,
+    Tone, banner, code, heading, problem, rich, words,
+};
 use pirap_domain::{HistoryLimits, SidebarWidth, Theme};
+use pirap_icons::{Icon, app_picture};
+use pirap_text::{LANGUAGES, Msg, digits, megabytes};
+use pirap_themes::{Tokens, tokens};
 
-use crate::icons::{Icon, app_picture};
 use crate::model::{
     BrokenSettings, Clearing, Command, LimitChange, Menu, Outbox, SettingsModel, SettingsPage,
     Stored, home_path,
 };
-use crate::parts::{
-    Button, ButtonKind, Choice, Dropdown, Field, Modal, ModalFocus, ModalKind, Named as _, SideRow,
-    Tone, banner, code, heading, problem, rich, words,
-};
-use crate::text::{LANGUAGES, Msg, digits, megabytes};
-use crate::theme::{Tokens, tokens};
 
 const LINE_BUTTON_WIDTH: f32 = 140.;
 const DAYS: Range = Range {

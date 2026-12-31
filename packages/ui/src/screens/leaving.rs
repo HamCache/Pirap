@@ -1,10 +1,10 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App};
+use pirap_components::{Button, ButtonKind, Modal, ModalFocus, ModalKind, words};
+use pirap_text::{Msg, digits};
 
 use crate::model::{Command, Leaving, Loss, Outbox};
-use crate::parts::{Button, ButtonKind, Modal, ModalFocus, ModalKind, words};
 use crate::screens::branch_name;
-use crate::text::{Msg, digits};
 
 pub fn leave_modal(leaving: &Leaving, focus: &ModalFocus, outbox: &Outbox, cx: &App) -> AnyElement {
     let (title, go) = match (&leaving.workspace, &leaving.loses) {

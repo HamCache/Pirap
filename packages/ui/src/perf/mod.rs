@@ -111,7 +111,7 @@ pub fn run(
         ..Launch::default()
     };
     gpui_kit::application()
-        .with_assets(crate::icons::Assets)
+        .with_assets(pirap_icons::Assets)
         .with_windowing(WindowingRequest::Headless)
         .run(move |cx: &mut App| {
             prepare(cx);

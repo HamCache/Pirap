@@ -6,7 +6,9 @@ use gpui_kit::{AppContext as _, Context, Task, Window};
 use pirap_application::ports::ExposedFile;
 use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 
+use pirap_components::Toast;
 use pirap_domain::{BranchKey, DocKind, DocPath};
+use pirap_text::{Msg, digits};
 
 use super::branches::BranchDesk;
 use super::environment::EnvironmentDesk;
@@ -15,9 +17,7 @@ use super::history::HistoryDesk;
 use super::leaving::Arrival;
 use super::{Desk, trouble};
 use crate::model::{Menu, SettingsPage, document_name};
-use crate::parts::Toast;
 use crate::screens::branch_name;
-use crate::text::{Msg, digits};
 
 const REGULAR_WORK: Duration = Duration::from_secs(60 * 60);
 

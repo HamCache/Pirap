@@ -6,10 +6,10 @@ use common::shop::Shop;
 use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::StoreError;
+use pirap_components::Toast;
 use pirap_domain::Settings;
+use pirap_text::Msg;
 use pirap_ui::model::Menu;
-use pirap_ui::parts::Toast;
-use pirap_ui::text::Msg;
 
 const FULL: &str = "The disk is full. Nothing was saved.";
 const TAKEN: Msg = Msg::ToastNameTaken;

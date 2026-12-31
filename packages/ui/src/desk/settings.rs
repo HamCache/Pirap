@@ -4,12 +4,12 @@ use gpui_kit::{Context, Window};
 use pirap_application::ports::{PruneReport, PruneRule};
 use pirap_application::session::WorkspaceSession;
 use pirap_application::{LimitChange as Changed, SettingChange};
+use pirap_components::Toast;
 use pirap_domain::{HistoryFilter, HistoryLimits};
+use pirap_text::Msg;
 
 use super::{Desk, trouble};
 use crate::model::{BrokenSettings, Clearing, LimitChange, Stored};
-use crate::parts::Toast;
-use crate::text::Msg;
 
 pub(super) fn stored(report: PruneReport) -> Stored {
     Stored {
@@ -111,7 +111,7 @@ impl Desk {
 
     fn use_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.settings();
-        crate::text::speak(crate::text::Language::of(&settings.language), cx);
+        pirap_text::speak(pirap_text::Language::of(&settings.language), cx);
         crate::actions::set_menu_bar(settings.sidebar_is_hidden, cx);
         self.wear(window.appearance(), cx);
         let sidebar = self.shell.read(cx).sidebar.clone();

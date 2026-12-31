@@ -18,15 +18,13 @@ perf = ["gpui-kit/profiler", "dep:thiserror"]
 [dependencies]
 futures-channel.workspace = true
 gpui-kit.workspace = true
-image.workspace = true
-jiff.workspace = true
 pirap-application.workspace = true
+pirap-components.workspace = true
 pirap-domain.workspace = true
+pirap-icons.workspace = true
+pirap-text.workspace = true
+pirap-themes.workspace = true
 thiserror = { workspace = true, optional = true }
-
-[build-dependencies]
-icu_segmenter.workspace = true
-serde_json.workspace = true
 
 [dev-dependencies]
 image = { workspace = true, features = ["png"] }

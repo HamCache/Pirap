@@ -5,11 +5,13 @@ use std::time::Duration;
 use gpui_kit::{AppContext as _, Context, Window};
 use pirap_application::ports::{ChangesError, GitError, StopSwitch};
 use pirap_application::session::{CommitOutcome, WorkspaceSession};
+use pirap_components::Toast;
 use pirap_domain::{
     BranchKey, BranchName, CannotConvert, ChangeKind as GitChangeKind, ChangeList, ChangeSide,
     Changes, CommitInfo, DiffLine, FileDiff, IndexId, LineDiff, Operation, WorkspacePath,
     WorkspaceRoot,
 };
+use pirap_text::{Msg, digits};
 
 use super::Desk;
 use super::git_trouble::{
@@ -23,9 +25,7 @@ use crate::model::{
     FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, Menu, OpenedFile, Side,
     SwitchTrouble,
 };
-use crate::parts::Toast;
 use crate::screens::{GitTab, branch_name};
-use crate::text::{Msg, digits};
 
 const SLOW_AFTER: Duration = Duration::from_secs(1);
 const LATE_AFTER: Duration = Duration::from_secs(10);

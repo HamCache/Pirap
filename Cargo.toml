@@ -15,8 +15,12 @@ publish = false
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data", "lstm"] }
 pirap-application = { path = "packages/application" }
 pirap-codec = { path = "packages/codec" }
+pirap-components = { path = "packages/components" }
 pirap-domain = { path = "packages/domain" }
+pirap-icons = { path = "packages/icons" }
 pirap-store = { path = "packages/store" }
+pirap-text = { path = "packages/text" }
+pirap-themes = { path = "packages/themes" }
 pirap-ui = { path = "packages/ui" }
 
 futures-channel = "0.3.34"

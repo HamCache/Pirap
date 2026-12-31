@@ -1,15 +1,14 @@
 use gpui_kit::base::input;
 use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, actions};
+use pirap_components::{LeavePopup, POPUP_CONTEXT};
+use pirap_text::{Msg, without_word_ends};
 
 use crate::model::Menu;
-use crate::parts::POPUP_CONTEXT;
 use crate::screens::GIT_CONTEXT;
-use crate::text::{Msg, without_word_ends};
 
 actions!(
     pirap,
     [
-        LeavePopup,
         About,
         OpenSettings,
         OpenFolder,

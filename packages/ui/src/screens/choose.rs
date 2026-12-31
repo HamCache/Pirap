@@ -4,15 +4,16 @@ use gpui_kit::{
     SharedString, Window, WindowControlArea, div, img, px, relative,
 };
 use pirap_application::ports::Inspection;
+use pirap_components::{Button, Named as _, Press, rich, words};
 use pirap_domain::BranchKey;
+use pirap_icons::{Icon, app_picture};
+use pirap_text::Msg;
+use pirap_themes::tokens;
 
-use crate::icons::{Icon, app_picture};
 use crate::model::{
     Chooser, Command, Outbox, Recent, Trouble, TroubleReason, home_path, importable_name,
 };
-use crate::parts::{Button, Named as _, Press, brand_controls, rich, words};
-use crate::text::Msg;
-use crate::theme::tokens;
+use crate::shell::brand_controls;
 
 pub struct ChooseScreen {
     pub model: Chooser,

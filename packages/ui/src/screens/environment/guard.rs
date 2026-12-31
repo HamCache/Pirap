@@ -1,13 +1,15 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, div, px};
+use pirap_components::{
+    Button, ButtonKind, Check, IconButton, Modal, ModalKind, code, rich, words,
+};
+use pirap_icons::Icon;
+use pirap_text::Msg;
+use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
 use super::table::HIDDEN_VALUE;
-use crate::icons::Icon;
 use crate::model::{Command, GuardedValue, Kept, document_name};
-use crate::parts::{Button, ButtonKind, Check, IconButton, Modal, ModalKind, code, rich, words};
-use crate::text::Msg;
-use crate::theme::tokens;
 
 impl EnvironmentScreen {
     fn guarded(

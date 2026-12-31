@@ -2,8 +2,7 @@ use std::path::PathBuf;
 
 use pirap_application::ports::Inspection;
 use pirap_domain::{BranchKey, FormatVersion, WorkspaceRoot};
-
-use crate::text::Msg;
+use pirap_text::Msg;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recent {

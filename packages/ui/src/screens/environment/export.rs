@@ -3,21 +3,21 @@ use std::ops::Range;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, Role, SharedString, div, px, uniform_list};
-use pirap_domain::DocPath;
-use pirap_domain::env_file::{ExportFormat, LeftOutReason};
-
-use super::EnvironmentScreen;
-use super::table::{code_text, marked, secret_label, this_mac_label};
-use crate::icons::Icon;
-use crate::model::{
-    Command, ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure, document_name,
-};
-use crate::parts::{
+use pirap_components::{
     Button, ButtonKind, Choice, Columns, Dropdown, Modal, ModalKind, Named as _, Note, Track,
     notes, problem, rich, words,
 };
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
+use pirap_domain::DocPath;
+use pirap_domain::env_file::{ExportFormat, LeftOutReason};
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
+
+use super::EnvironmentScreen;
+use super::table::{code_text, marked, secret_label, this_mac_label};
+use crate::model::{
+    Command, ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure, document_name,
+};
 
 const ROW: f32 = 32.;
 const TALLEST: f32 = 262.;

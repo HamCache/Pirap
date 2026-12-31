@@ -24,7 +24,7 @@ on_macos() {
   step cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 }
 
-needs_the_window=(pirap pirap-ui pirap-e2e)
+needs_the_window=(pirap pirap-components pirap-e2e pirap-icons pirap-text pirap-themes pirap-ui)
 part="${1:-all}"
 case "$part" in
   all)

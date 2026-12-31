@@ -9,16 +9,16 @@ use gpui_kit::{
     Rgba, Role, ScrollStrategy, SharedString, Size, Stateful, StrikethroughStyle, StyledText,
     Window, div, px, relative, size,
 };
+use pirap_components::{Named as _, Press, code, dot, focus_ring, styled, tip, words};
 use pirap_domain::FilesLayout;
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
 
-use crate::icons::Icon;
 use crate::model::{
     ChangeKind, ChangedFile, ChangedFiles, Command, FileChoice, FileRow, Folded, GitPlace, Outbox,
     RowKey, RowKind, Side, as_written, file_rows, nearest_row, parent_of,
 };
-use crate::parts::{Named as _, Press, code, dot, focus_ring, styled, tip, words};
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
 
 const ROW: f32 = 26.;
 const ABOVE_A_SIDE: f32 = 6.;

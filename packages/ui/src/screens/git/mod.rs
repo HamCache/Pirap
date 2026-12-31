@@ -11,19 +11,19 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, Subscription, UniformListScrollHandle,
     Window, div, px,
 };
+use pirap_components::{
+    Button, EnterKey, KeyScroll, Notice, Press, Reach, Switch, SwitchChoice, tip, words,
+};
 use pirap_domain::{BranchName, FilesLayout, Timestamp, WorkspaceRoot};
+use pirap_icons::Icon;
+use pirap_text::{Language, Msg, digits, language};
+use pirap_themes::tokens;
 
 use super::graph::Drawn;
 use crate::actions::CommitChanges;
-use crate::icons::Icon;
 use crate::model::{
     BranchModel, ChangesView, Command, Diff, GitModel, GitPlace, GitWork, Outbox, home_path,
 };
-use crate::parts::{
-    Button, EnterKey, KeyScroll, Notice, Press, Reach, Switch, SwitchChoice, tip, words,
-};
-use crate::text::{Language, Msg, digits, language};
-use crate::theme::tokens;
 pub(super) use commit::problem_band;
 pub(crate) use commit::{line_of_the_message, place_line};
 use files::FileList;

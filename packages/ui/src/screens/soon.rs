@@ -1,10 +1,10 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, div, px};
+use pirap_components::{Notice, words};
+use pirap_text::Msg;
+use pirap_themes::tokens;
 
 use crate::model::Menu;
-use crate::parts::{Notice, words};
-use crate::text::Msg;
-use crate::theme::tokens;
 
 pub fn soon(menu: Menu, cx: &App) -> AnyElement {
     let title = Msg::SoonTitle {

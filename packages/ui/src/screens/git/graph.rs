@@ -2,16 +2,16 @@ use std::ops::Range;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, Role, Window, div, px, uniform_list};
+use pirap_components::{Button, Named as _, Notice, Press, SideRow, heading, words};
 use pirap_domain::{BranchKey, BranchName, CommitId};
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
 
 use super::{GitScreen, GitTab};
 use crate::model::{BranchRow, Command, GitView, head_of, tip_of};
-use crate::parts::{Button, Named as _, Notice, Press, SideRow, heading, words};
 use crate::screens::branch_name;
 use crate::screens::branches::commits_line;
 use crate::screens::graph::{Drawn, Graph, GraphPlace, ROW, unfinished_dot};
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
 
 const BRANCH_ROW: f32 = 30.;
 
@@ -249,8 +249,8 @@ mod tests {
     use super::*;
     use crate::dev::states::{branch_name, git};
     use crate::model::{ChangeKind, ChangedFile, ChangedFiles, FilePath, Outbox};
-    use crate::theme::{Scheme, wear};
     use crate::window::prepare;
+    use pirap_themes::{Scheme, wear};
 
     #[gpui_kit::test]
     fn the_line_to_the_work_is_drawn_only_on_the_current_branch(cx: &mut TestAppContext) {

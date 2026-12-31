@@ -5,20 +5,20 @@ use gpui_kit::{
     AnyElement, App, Context, FontWeight, ListSizingBehavior, PathPromptOptions, Role,
     SharedString, div, px, uniform_list,
 };
+use pirap_components::{
+    Button, Check, Choice, Columns, Dropdown, Note, Press, Track, code, notes, problem, words,
+};
 use pirap_domain::env_file::{ImportWarning, WarningReason};
 use pirap_domain::{ImportKind, VarName};
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
 use super::table::{HIDDEN_VALUE, code_text};
-use crate::icons::Icon;
 use crate::model::{
     Command, Compared, ImportModel, ImportProblem, ImportReason, ImportRow, Imported,
 };
-use crate::parts::{
-    Button, Check, Choice, Columns, Dropdown, Note, Press, Track, code, notes, problem, words,
-};
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
 
 const ROW: f32 = 42.;
 const COLUMNS: Columns<5> = Columns {

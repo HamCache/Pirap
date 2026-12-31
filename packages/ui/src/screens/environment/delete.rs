@@ -1,11 +1,11 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, div, px};
+use pirap_components::{Button, ButtonKind, Modal, ModalKind, code, words};
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
 use crate::model::Command;
-use crate::parts::{Button, ButtonKind, Modal, ModalKind, code, words};
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
 
 const NAMES: f32 = 96.;
 

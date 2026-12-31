@@ -9,18 +9,18 @@ use gpui_kit::{
     ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, black, div, px,
     uniform_list,
 };
+use pirap_components::{
+    Button, Field, KeyScroll, Named as _, Notice, PopupSide, Press, Reach, popup, rich, words,
+};
 use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitInfo, Timestamp};
+use pirap_icons::Icon;
+use pirap_text::{Language, Moment, Msg, digits, language};
+use pirap_themes::tokens;
 
 use super::git::{no_repository, problem_band};
 use super::graph::{Drawn, Graph, GraphPlace, ROW};
-use crate::icons::Icon;
 use crate::model::{BranchModel, BranchRow, Command, GitView, GitWork, Outbox, head_of, tip_of};
-use crate::parts::{
-    Button, Field, KeyScroll, Named as _, Notice, PopupSide, Press, Reach, popup, rich, words,
-};
-use crate::text::{Language, Moment, Msg, digits, language};
-use crate::theme::tokens;
 
 const WIDTH: f32 = 820.;
 const HEIGHT: f32 = 452.;

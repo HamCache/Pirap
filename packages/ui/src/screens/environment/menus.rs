@@ -4,14 +4,14 @@ use gpui_kit::{
     AnyElement, Bounds, Context, ElementId, FocusHandle, Pixels, Point, SharedString, Size, Window,
     div,
 };
+use pirap_components::{ContextMenu, IconButton, MenuEvent, MenuItem, MenuTone, PopupSide};
 use pirap_domain::{DocPath, VarName};
+use pirap_icons::Icon;
+use pirap_text::Msg;
 
 use super::editing::Cell;
 use super::{EnvironmentScreen, NameFor};
-use crate::icons::Icon;
 use crate::model::{Access, Change, Command, Edit, VariableEdit, VariableKind};
-use crate::parts::{ContextMenu, IconButton, MenuEvent, MenuItem, MenuTone, PopupSide};
-use crate::text::Msg;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum MenuOf {

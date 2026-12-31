@@ -11,13 +11,12 @@ use crate::model::{
     Source, Stored, SwitchTrouble, Trouble, TroubleReason, Usage, VariableKind, VariableRow,
     WriteFailure,
 };
-use crate::parts::Toast;
 use crate::shell::Shell;
-use crate::text::Msg;
 use gpui_kit::{Context, Window};
 use pirap_application::ports::{FoundFile, Inspection, MenuCounts, NotPrivate};
 use pirap_application::session::Deletion;
 use pirap_application::session::{HistoryWaiting, ImportGroup};
+use pirap_components::Toast;
 use pirap_domain::env_file::{ImportWarning, LeftOut, LeftOutReason, WarningReason};
 use pirap_domain::graph::Lanes;
 use pirap_domain::history::{Change, ExportFormat};
@@ -26,6 +25,7 @@ use pirap_domain::{
     EventStamp, FileStem, FormatVersion, HistoryLimits, ImportKind, LoggedEntry, LoggedEvent,
     RedactedText, Redactor, RefLabel, SecretSlot, SecretValue, Timestamp, VarName, WorkspaceRoot,
 };
+use pirap_text::Msg;
 
 pub const NOW: i64 = 1_798_641_200_000;
 const MINUTE: i64 = 60_000;

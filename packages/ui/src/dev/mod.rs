@@ -4,10 +4,10 @@ pub mod states;
 use gpui_kit::{App, AppContext as _, px, size};
 use pirap_application::SettingChange;
 use pirap_domain::{LanguageCode, Theme};
+use pirap_icons::Assets;
+use pirap_text::{TimeZone, set_time_zone};
 
 use crate::desk::Backend;
-use crate::icons::Assets;
-use crate::text::{TimeZone, set_time_zone};
 use crate::window::{Launch, open, prepare};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -4,18 +4,18 @@ use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window,
     div, px,
 };
+use pirap_components::{Button, Named as _, TextArea, code, rich, rich_on_muted, words};
 use pirap_domain::BranchKey;
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits, without_word_ends};
+use pirap_themes::tokens;
 
 use super::{GitScreen, Missing};
-use crate::icons::Icon;
 use crate::model::{
     Command, CommitTrouble, FilePath, GitProblem, GitWork, LooksSecret, SecretPlace, Side,
     Unfinished, as_written,
 };
-use crate::parts::{Button, Named as _, TextArea, code, rich, rich_on_muted, words};
 use crate::screens::branch_name;
-use crate::text::{Msg, digits, without_word_ends};
-use crate::theme::tokens;
 
 const TALLEST: f32 = 110.;
 const TALLEST_BELOW_THE_ADVICE: f32 = 74.;

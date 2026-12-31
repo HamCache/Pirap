@@ -9,10 +9,12 @@ use pirap_application::session::{
     SessionError, SourceState, SourceView, WorkspaceSession,
 };
 use pirap_application::{self as application, FieldPlace, RowValue};
+use pirap_components::Toast;
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
 use pirap_domain::{
     Actor, BranchKey, DocPath, ImportKind, Origin, SecretValue, TabMenu, VarName, WorkspaceRoot,
 };
+use pirap_text::Msg;
 
 use super::import::Importing;
 use super::sight::{Exported, Question, Sight};
@@ -24,9 +26,7 @@ use crate::model::{
     Leak, Menu, NewVariable, Original, Saved, Shown, Source, VariableEdit, VariableKind,
     VariableRow, as_written, document_name,
 };
-use crate::parts::Toast;
 use crate::screens::{branch_name, export_failure};
-use crate::text::Msg;
 
 pub(super) struct EnvironmentDesk {
     shown: Option<DocPath>,

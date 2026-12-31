@@ -17,6 +17,7 @@ pirap-application = { workspace = true, features = ["testing"] }
 pirap-codec.workspace = true
 pirap-domain.workspace = true
 pirap-store.workspace = true
+pirap-text.workspace = true
 pirap-ui.workspace = true
 proc-macro2.workspace = true
 quote.workspace = true

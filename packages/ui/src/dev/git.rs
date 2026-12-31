@@ -1,5 +1,7 @@
 use gpui_kit::{Context, SharedString, Window};
+use pirap_components::Toast;
 use pirap_domain::{FilesLayout, Timestamp};
+use pirap_text::Msg;
 
 use super::states::{self, NOW, commit, named};
 use crate::model::{
@@ -7,10 +9,8 @@ use crate::model::{
     FileChoice, FilePath, GitModel, GitPlace, GitProblem, GitView, GitWork, LastCommit, Leaving,
     Lines, LooksSecret, Loss, Menu, OpenedFile, SecretPlace, Side, Unfinished,
 };
-use crate::parts::Toast;
 use crate::screens::GitTab;
 use crate::shell::Shell;
-use crate::text::Msg;
 
 const DEV: &str = "pirap/environments/dev.yaml";
 const STAGING: &str = "pirap/environments/staging.yaml";

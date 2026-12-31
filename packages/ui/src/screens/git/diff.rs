@@ -7,13 +7,13 @@ use gpui_kit::{
     AnyElement, App, Context, FontWeight, ListHorizontalSizingBehavior, Role, SharedString,
     TextRun, Window, black, div, px, uniform_list,
 };
+use pirap_components::{Button, Named as _, Notice, code, rich, words};
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::{code_font, tokens};
 
 use super::GitScreen;
-use crate::icons::Icon;
 use crate::model::{ChangedFile, Command, Diff, DiffRow, FileChoice, Lines, as_written};
-use crate::parts::{Button, Named as _, Notice, code, rich, words};
-use crate::text::{Msg, digits};
-use crate::theme::{code_font, tokens};
 
 pub(super) const LINE: f32 = 22.;
 const NUMBER_WIDTH: f32 = 44.;

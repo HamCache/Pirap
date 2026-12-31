@@ -20,16 +20,16 @@ use gpui_kit::{
 };
 use pirap_application::SettingChange;
 use pirap_application::ports::{Clock, EditorError, SecretClipboard};
+use pirap_components::Toast;
 use pirap_domain::{Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
+use pirap_text::{Language, Moment, Msg, speak};
+use pirap_themes::{Scheme, wear};
 
 use crate::actions::set_menu_bar;
 use crate::model::{
     Chooser, Command, Outbox, Recent, SettingsModel, Trouble, TroubleReason, home_path,
 };
-use crate::parts::Toast;
 use crate::shell::Shell;
-use crate::text::{Language, Moment, Msg, speak};
-use crate::theme::{Scheme, wear};
 use leaving::{Arrival, Departure, Leave, Quitting};
 use running::GitRuns;
 use session::Open;

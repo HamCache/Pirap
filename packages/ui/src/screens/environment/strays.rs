@@ -3,15 +3,15 @@ use std::collections::HashSet;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, Role, Task, div, px};
+use pirap_components::{Button, ButtonKind, IconButton, Named as _, code, words};
 use pirap_domain::SecretValue;
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
 
 use super::table::HIDDEN_VALUE;
 use super::{COPIED_FOR, EnvironmentScreen};
-use crate::icons::Icon;
 use crate::model::Command;
-use crate::parts::{Button, ButtonKind, IconButton, Named as _, code, words};
-use crate::text::{Msg, digits};
-use crate::theme::tokens;
 
 const TALLEST: f32 = 160.;
 

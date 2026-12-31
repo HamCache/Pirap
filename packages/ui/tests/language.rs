@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use common::{Fakes, open, thai};
 use gpui_kit::{IndentAdjustment, LineFragment, font, px};
 use pirap_domain::{LanguageCode, Settings};
+use pirap_text::{LANGUAGES, Language, Msg};
 use pirap_ui::dev::states::{STATES, git, is_chooser};
 use pirap_ui::model::GitView;
-use pirap_ui::text::{LANGUAGES, Language, Msg};
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
@@ -150,7 +150,7 @@ fn switching_changes_every_text_of_every_screen_at_once(cx: &mut gpui_kit::TestA
 
         app.cx.update(|_, cx| {
             let thai = Language::of(&LanguageCode::parse("th").expect("the code is valid"));
-            pirap_ui::text::speak(thai, cx);
+            pirap_text::speak(thai, cx);
         });
         app.settle();
         let switched = everything(&mut app);

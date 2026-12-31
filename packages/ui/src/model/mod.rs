@@ -12,6 +12,8 @@ mod settings;
 use gpui_kit::SharedString;
 use pirap_application::ports::FoundFile;
 use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
+use pirap_icons::Icon;
+use pirap_text::Msg;
 
 pub use changes::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
@@ -32,9 +34,6 @@ pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
 pub use leak::{Exposed, Leak};
 pub use leaving::{Leaving, Loss};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
-
-use crate::icons::Icon;
-use crate::text::Msg;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Menu {

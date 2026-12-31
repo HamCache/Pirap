@@ -5,12 +5,12 @@ use pirap_application::ports::{
 use pirap_application::session::SessionError;
 use pirap_domain::DocPath;
 use pirap_domain::env_file::{BrokenReason, ImportError};
+use pirap_text::{Msg, digits};
 
 use crate::model::{
     BrokenFile, BrokenSettings, Exposed, ImportProblem, ImportReason, Leak, TroubleReason,
     WriteFailure, home_path,
 };
-use crate::text::{Msg, digits};
 
 pub(super) fn leak_of_a_save(error: &SessionError) -> Option<Leak> {
     let SessionError::Store(StoreError::NotPrivate { file, reason }) = error else {

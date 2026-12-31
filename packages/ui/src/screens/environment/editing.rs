@@ -4,13 +4,13 @@ use gpui_kit::{
     Context, Entity, Focusable as _, KeyDownEvent, ScrollStrategy, Subscription, Window,
 };
 use pirap_application::session::EditPlace;
+use pirap_components::EnterKey;
 use pirap_domain::{DocPath, SecretValue, VarName};
 
 use super::EnvironmentScreen;
 use crate::model::{
     Change, Command, Edit, EnvironmentModel, NewVariable, Shown, VariableEdit, VariableKind,
 };
-use crate::parts::EnterKey;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Cell {

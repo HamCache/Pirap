@@ -5,10 +5,10 @@ use gpui_kit::{
     WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
 };
 use pirap_domain::{Settings, WindowPlace, WorkspaceRoot};
+use pirap_icons::Assets;
 
 use crate::actions::{Hide, HideOthers, Quit, ShowAll, bind_keys};
 use crate::desk::{Backend, Desk};
-use crate::icons::Assets;
 
 pub(crate) const FULL: (f32, f32) = (1280., 800.);
 const CHOOSER: (f32, f32) = (980., 620.);

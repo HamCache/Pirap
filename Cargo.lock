@@ -6374,6 +6374,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pirap-components"
+version = "0.1.1"
+dependencies = [
+ "gpui-kit",
+ "pirap-domain",
+ "pirap-icons",
+ "pirap-text",
+ "pirap-themes",
+]
+
+[[package]]
 name = "pirap-domain"
 version = "0.1.1"
 dependencies = [
@@ -6395,11 +6406,19 @@ dependencies = [
  "pirap-codec",
  "pirap-domain",
  "pirap-store",
+ "pirap-text",
  "pirap-ui",
  "proc-macro2",
  "quote",
  "serde_json",
  "syn 3.0.12",
+]
+
+[[package]]
+name = "pirap-icons"
+version = "0.1.1"
+dependencies = [
+ "gpui-kit",
 ]
 
 [[package]]
@@ -6420,17 +6439,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "pirap-text"
+version = "0.1.1"
+dependencies = [
+ "gpui-kit",
+ "icu_segmenter",
+ "jiff 1.1.1",
+ "pirap-domain",
+ "serde_json",
+]
+
+[[package]]
+name = "pirap-themes"
+version = "0.1.1"
+dependencies = [
+ "gpui-kit",
+ "image",
+ "pirap-domain",
+]
+
+[[package]]
 name = "pirap-ui"
 version = "0.1.1"
 dependencies = [
  "futures-channel",
  "gpui-kit",
- "icu_segmenter",
  "image",
- "jiff 1.1.1",
  "pirap-application",
+ "pirap-components",
  "pirap-domain",
- "serde_json",
+ "pirap-icons",
+ "pirap-text",
+ "pirap-themes",
  "thiserror 2.0.27",
 ]
 

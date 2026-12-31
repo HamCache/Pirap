@@ -2,6 +2,7 @@ use gpui_kit::{App, SharedString};
 use pirap_application::ports::{ChangesError, PrivateFile, SwitchRefusal};
 use pirap_application::session::{ChangedByHook, FindingPlace, SecretsInCommit};
 use pirap_domain::{BranchName, DocKind, DocPath, Operation, WorkspacePath};
+use pirap_text::{Msg, digits};
 
 use super::environment::place_name;
 use crate::model::{
@@ -9,7 +10,6 @@ use crate::model::{
     home_path,
 };
 use crate::screens::{line_of_the_message, place_line};
-use crate::text::{Msg, digits};
 
 const FILES_SHOWN: usize = 5;
 

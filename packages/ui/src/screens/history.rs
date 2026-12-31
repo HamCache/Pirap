@@ -7,24 +7,25 @@ use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, FocusHandle, FontWeight, KeyDownEvent, Role,
     ScrollStrategy, SharedString, UniformListScrollHandle, Window, div, px, uniform_list,
 };
+use pirap_components::{
+    Button, Choice, Columns, Dropdown, Named as _, Notice, Segment, Segments, Track, code,
+    focus_ring, heading, rich, words,
+};
 use pirap_domain::history::{ActorFilter, Change, ExportFormat, SettingName};
 use pirap_domain::{
     Actor, BranchKey, DocPath, EntryId, Event, HistoryMenu, ImportKind, LoggedEntry, LoggedEvent,
     RedactedText, SecretSlot,
 };
+use pirap_icons::Icon;
+use pirap_text::{Moment, Msg, digits, megabytes};
+use pirap_themes::tokens;
 
 use super::soon::soon;
-use crate::icons::Icon;
 use crate::model::{
     Command, HistoryModel, HistoryTrouble, Menu, Outbox, Period, SettingsPage, WhoFilter,
     document_name,
 };
-use crate::parts::{
-    Button, Choice, Columns, Dropdown, LeakOf, Named as _, Notice, Segment, Segments, Track, code,
-    focus_ring, heading, leak_box, rich, words,
-};
-use crate::text::{Moment, Msg, digits, megabytes};
-use crate::theme::tokens;
+use crate::shared::{LeakOf, leak_box};
 
 const ROW: f32 = 40.;
 const DETAIL_WIDTH: f32 = 312.;

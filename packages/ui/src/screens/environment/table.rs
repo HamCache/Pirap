@@ -5,19 +5,19 @@ use gpui_kit::{
     AnyElement, App, Context, FontWeight, ListSizingBehavior, MouseButton, MouseDownEvent, Rgba,
     Role, SharedString, div, px, uniform_list,
 };
+use pirap_components::{
+    Button, ButtonKind, Columns, Field, IconButton, Named as _, Press, TextArea, Track, code, dot,
+    rich, words,
+};
 use pirap_domain::DocPath;
+use pirap_icons::Icon;
+use pirap_text::Msg;
+use pirap_themes::{code_font, tokens};
 
 use super::EnvironmentScreen;
 use super::editing::{Cell, Editing};
 use super::menus::MenuOf;
-use crate::icons::Icon;
 use crate::model::{Command, Shown, Source, VariableKind, VariableRow};
-use crate::parts::{
-    Button, ButtonKind, Columns, Field, IconButton, Named as _, Press, TextArea, Track, code, dot,
-    rich, words,
-};
-use crate::text::Msg;
-use crate::theme::{code_font, tokens};
 
 pub(super) const HIDDEN_VALUE: &str = "••••••••••••";
 const LINE_BREAK: &str = "↵";

@@ -8,10 +8,10 @@ use gpui_kit::base::Root;
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, HeadlessAppContext, Window, div, px, size};
 use pirap_domain::{LanguageCode, Settings, Theme};
+use pirap_icons::Assets;
+use pirap_themes::{Scheme, painted, window_fill};
 use pirap_ui::desk::Desk;
-use pirap_ui::icons::Assets;
 use pirap_ui::model::SettingsModel;
-use pirap_ui::theme::{Scheme, painted, window_fill};
 
 use common::{Fakes, start};
 use pirap_ui::dev::states::{STATES, is_chooser, show};

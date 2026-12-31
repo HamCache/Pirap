@@ -10,9 +10,9 @@ use pirap_domain::{
     Actor, EntryId, Event, EventStamp, FormatVersion, HistoryEntry, HistoryLimits, LanguageCode,
     Settings, Theme, Timestamp,
 };
+use pirap_themes::{Scheme, look};
 use pirap_ui::dev::states::{over, settings};
 use pirap_ui::model::{Clearing, Command, Menu, SettingsModel, Stored};
-use pirap_ui::theme::{Scheme, look};
 
 fn limits(days: u32, megabytes: u32) -> HistoryLimits {
     HistoryLimits {

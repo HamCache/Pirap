@@ -10,6 +10,9 @@ const DOMAIN: &str = "pirap-domain";
 const APPLICATION: &str = "pirap-application";
 const COMPOSITION_ROOT: &str = "pirap";
 const CROSS_CRATE_TESTS: &str = "pirap-e2e";
+const SCREENS: &str = "pirap-ui";
+const COMPONENTS: &str = "pirap-components";
+const DESIGN_BASE: [&str; 3] = ["pirap-icons", "pirap-themes", "pirap-text"];
 
 const DOMAIN_MAY_USE: [&str; 6] = [
     "indexmap",
@@ -549,6 +552,13 @@ fn wrong_dependencies(package: &Package, workspace: &[String]) -> Vec<String> {
                 !is_ours(name) || matches!(name, DOMAIN | APPLICATION)
             }
             APPLICATION => APPLICATION_MAY_USE.contains(&name),
+            base if DESIGN_BASE.contains(&base) => !is_ours(name) || name == DOMAIN,
+            COMPONENTS => !is_ours(name) || name == DOMAIN || DESIGN_BASE.contains(&name),
+            SCREENS => {
+                !is_ours(name)
+                    || matches!(name, DOMAIN | APPLICATION | COMPONENTS)
+                    || DESIGN_BASE.contains(&name)
+            }
             _adapter => !is_ours(name) || matches!(name, DOMAIN | APPLICATION),
         }
     };
@@ -612,8 +622,12 @@ fn the_dependency_rule_sees_each_kind_of_mistake() {
         APPLICATION,
         COMPOSITION_ROOT,
         CROSS_CRATE_TESTS,
+        SCREENS,
+        COMPONENTS,
+        DESIGN_BASE[0],
+        DESIGN_BASE[1],
+        DESIGN_BASE[2],
         "pirap-store",
-        "pirap-ui",
     ]
     .map(str::to_owned)
     .into();
@@ -641,6 +655,15 @@ fn the_dependency_rule_sees_each_kind_of_mistake() {
         ("pirap-store", "pirap-ui", false),
         ("pirap-ui", "pirap-store", true),
         ("pirap-net", "pirap-store", false),
+        ("pirap-store", COMPONENTS, false),
+        ("pirap-store", "pirap-text", false),
+        (APPLICATION, "pirap-text", false),
+        (COMPONENTS, APPLICATION, false),
+        (COMPONENTS, APPLICATION, true),
+        (COMPONENTS, SCREENS, false),
+        ("pirap-icons", APPLICATION, false),
+        ("pirap-themes", "pirap-icons", false),
+        ("pirap-text", COMPONENTS, false),
         (COMPOSITION_ROOT, CROSS_CRATE_TESTS, false),
     ] {
         assert!(is_wrong(from, to, is_for_tests), "{from} -> {to}");
@@ -651,6 +674,13 @@ fn the_dependency_rule_sees_each_kind_of_mistake() {
         (APPLICATION, DOMAIN, false),
         ("pirap-store", APPLICATION, false),
         ("pirap-store", "gix", false),
+        ("pirap-text", DOMAIN, false),
+        ("pirap-text", "jiff", false),
+        (COMPONENTS, DOMAIN, false),
+        (COMPONENTS, "pirap-icons", false),
+        (SCREENS, COMPONENTS, false),
+        (SCREENS, "pirap-text", false),
+        (SCREENS, APPLICATION, false),
         (COMPOSITION_ROOT, "pirap-store", false),
         (CROSS_CRATE_TESTS, "pirap-store", true),
     ] {
