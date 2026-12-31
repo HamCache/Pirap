@@ -24,7 +24,7 @@ const SECRETS: &str =
 const LOCALS: &str = "# mine\npirap: 1\nvalues: {base_url: 'script', other: 'y'}\n";
 
 fn name(text: &str) -> VarName {
-    VarName::parse(text).unwrap()
+    VarName::parse(text).expect("a valid name")
 }
 
 fn environments(folder: &Path) -> PathBuf {
@@ -60,7 +60,7 @@ struct WatchedDisk {
 
 impl Disk for WatchedDisk {
     fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
-        let mut written = self.written.lock().unwrap();
+        let mut written = self.written.lock().expect("no test panics here");
         written.push(String::from_utf8_lossy(bytes).into_owned());
         if self.fail_at == Some(written.len()) {
             return Err(ErrorKind::StorageFull.into());
