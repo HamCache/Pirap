@@ -1,0 +1,193 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use pirap_domain::{BranchKey, DocPath, LabelsOfBranches, LocalMap, SecretValue, VarName};
+
+use super::secrets_in_drafts::known_in_a_draft;
+use super::{Entry, OpenDraft, ReadyDocument, State, secret_texts};
+use crate::document_fields::variable_name_from;
+use crate::draft_secrets::labelled_name;
+use crate::ports::{DraftSecrets, PrivateValues};
+use crate::save_guard::SecretHolder;
+use crate::secret_finder::SecretFinder;
+use crate::variables::Sheet;
+
+pub(super) struct SecretSources {
+    shown_branch: BranchKey,
+    ready: BTreeMap<DocPath, Arc<ReadyDocument>>,
+    without_a_document: BTreeMap<DocPath, Arc<PrivateValues>>,
+    drafts: BTreeMap<DocPath, OpenDraft>,
+    waiting_elsewhere: Vec<OpenDraft>,
+    in_closed_drafts: Vec<Arc<DraftSecrets>>,
+    labels_of_branches: Arc<LabelsOfBranches>,
+}
+
+struct Label<'a> {
+    document: &'a DocPath,
+    variable: VarName,
+    value: Option<SecretValue>,
+}
+
+impl State {
+    pub(super) fn secret_sources(&self) -> SecretSources {
+        let ready = self
+            .documents
+            .iter()
+            .filter_map(|(path, entry)| match entry {
+                Entry::Ready(ready) => Some((path.clone(), ready.clone())),
+                Entry::Broken(_) => None,
+            });
+        let private = self.values_without_a_document.iter();
+        let private = private.filter_map(|(path, read)| Some((path.clone(), read.clone().ok()?)));
+        let waiting = self.waiting_elsewhere().map(|(_, open)| open.clone());
+        SecretSources {
+            shown_branch: self.head.branch.clone(),
+            ready: ready.collect(),
+            without_a_document: private.collect(),
+            drafts: self.drafts.clone(),
+            waiting_elsewhere: waiting.collect(),
+            in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
+            labels_of_branches: self.labels.known(),
+        }
+    }
+}
+
+impl SecretSources {
+    pub(super) fn labelled(
+        &self,
+        saving: Option<(&DocPath, Sheet<'_>)>,
+    ) -> Vec<(SecretValue, SecretHolder)> {
+        let holder = |document: &DocPath, variable| SecretHolder {
+            document: document.clone(),
+            variable,
+        };
+        let mut found = Vec::new();
+        for label in self.labels(saving) {
+            let locals = self.locals_of(label.document);
+            let from_a_script = locals.and_then(|locals| locals.get(&label.variable));
+            let from_a_script = from_a_script.map(SecretValue::new);
+            let holder = holder(label.document, label.variable);
+            let values = label.value.into_iter().chain(from_a_script);
+            found.extend(values.map(|value| (value, holder.clone())));
+        }
+        let kept = self.kept_for_others(saving);
+        found.extend(kept.map(|(document, variable, value)| (value, holder(document, variable))));
+        found
+    }
+
+    pub(super) fn secrets(&self, finder: &SecretFinder) -> Vec<SecretValue> {
+        let labelled = self.labelled(None).into_iter().map(|(value, _)| value);
+        let in_files = self.ready.values().flat_map(|ready| {
+            let kept = ready.loaded.secrets.values();
+            kept.chain(&ready.secrets_in_plain_text).cloned()
+        });
+        let drafts = self.drafts.values().chain(&self.waiting_elsewhere);
+        let in_drafts = drafts.flat_map(|open| {
+            let kept = open.edited.values().chain(open.without_a_place.values());
+            let typed = secret_texts(&open.draft.document, finder);
+            kept.cloned().chain(typed)
+        });
+        let without_a_document = self.without_a_document.values().flat_map(|private| {
+            let guessed = secret_script_values(&private.locals, finder);
+            private.secrets.values().cloned().chain(guessed)
+        });
+        let in_closed_drafts = self.in_closed_drafts.iter();
+        labelled
+            .chain(in_files)
+            .chain(in_drafts)
+            .chain(without_a_document)
+            .chain(in_closed_drafts.flat_map(|file| known_in_a_draft(file, finder)))
+            .collect()
+    }
+
+    fn labels<'a>(&'a self, saving: Option<(&'a DocPath, Sheet<'a>)>) -> Vec<Label<'a>> {
+        let is_saved_now = |path: &DocPath| saving.is_some_and(|(saved, _)| saved == path);
+        let files = self.ready.iter().map(|(path, ready)| (path, ready.sheet()));
+        let files = files.filter(|(path, _)| !is_saved_now(path));
+        let drafts = self.drafts.values().chain(&self.waiting_elsewhere);
+        let drafts = drafts.map(|open| {
+            let path = &open.draft.path;
+            (path, open.sheet(self.ready.get(path).map(Arc::as_ref)))
+        });
+        let sheets = saving.into_iter().chain(files).chain(drafts);
+        let in_sheets = sheets.flat_map(|(document, sheet)| {
+            let labelled = sheet.document.variables().iter().filter(|v| v.is_secret());
+            labelled.map(move |variable| Label {
+                document,
+                variable: variable.name.clone(),
+                value: sheet.secret(&variable.name).cloned(),
+            })
+        });
+        let without_a_document = self.without_a_document.iter();
+        let without_a_document = without_a_document.flat_map(|(document, private)| {
+            private.secrets.iter().filter_map(move |(slot, value)| {
+                Some(Label {
+                    document,
+                    variable: slot.as_variable()?,
+                    value: Some(value.clone()),
+                })
+            })
+        });
+        let in_closed_drafts = self.in_closed_drafts.iter().flat_map(|file| {
+            let secrets = file.secrets.iter().flatten();
+            secrets.filter_map(|(slot, value)| {
+                Some(Label {
+                    document: file.document.as_ref()?,
+                    variable: labelled_name(slot)?,
+                    value: slot.as_variable().map(|_| value.clone()),
+                })
+            })
+        });
+        let of_branches = self.labels_of_branches.iter();
+        let of_branches = of_branches.filter(|(branch, document, _)| {
+            **branch != self.shown_branch || !self.ready.contains_key(*document)
+        });
+        let of_branches = of_branches.map(|(_, document, variable)| Label {
+            document,
+            variable: variable.clone(),
+            value: None,
+        });
+        in_sheets
+            .chain(without_a_document)
+            .chain(in_closed_drafts)
+            .chain(of_branches)
+            .collect()
+    }
+
+    fn kept_for_others<'a>(
+        &'a self,
+        saving: Option<(&'a DocPath, Sheet<'a>)>,
+    ) -> impl Iterator<Item = (&'a DocPath, VarName, SecretValue)> {
+        let of_another_branch = self.ready.iter().flat_map(move |(document, ready)| {
+            let sheet = saving.filter(|(saved, _)| *saved == document);
+            let sheet = sheet.map_or(ready.sheet(), |(_, sheet)| sheet);
+            let kept = sheet.secrets_labelled_elsewhere();
+            kept.map(move |(variable, value)| (document, variable, value))
+        });
+        let without_a_variable = self.without_a_document.iter();
+        let without_a_variable = without_a_variable.flat_map(|(document, private)| {
+            let slots = private.secrets.iter();
+            let slots = slots.filter(|(slot, _)| slot.as_variable().is_none());
+            slots.map(move |(slot, value)| {
+                let name = variable_name_from(slot.as_str());
+                (document, name, value.clone())
+            })
+        });
+        of_another_branch.chain(without_a_variable)
+    }
+
+    fn locals_of(&self, document: &DocPath) -> Option<&LocalMap> {
+        let ready = self.ready.get(document).map(|ready| &ready.loaded.locals);
+        ready.or_else(|| Some(&self.without_a_document.get(document)?.locals))
+    }
+}
+
+pub(super) fn secret_script_values(locals: &LocalMap, finder: &SecretFinder) -> Vec<SecretValue> {
+    let parts = |(name, text): (&VarName, &String)| {
+        let parts = finder.parts(Some(name.as_str()), text).into_iter();
+        parts
+            .map(|part| SecretValue::new(&text[part]))
+            .collect::<Vec<_>>()
+    };
+    locals.iter().flat_map(parts).collect()
+}

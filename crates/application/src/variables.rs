@@ -193,11 +193,6 @@ impl<'a> Sheet<'a> {
         from_script.or_else(|| self.secret(name).cloned())
     }
 
-    pub fn labelled_script_values(self) -> impl Iterator<Item = (&'a VarName, SecretValue)> {
-        let labelled = self.variables().iter().filter(|v| v.is_secret());
-        labelled.filter_map(move |v| Some((&v.name, SecretValue::new(self.locals().get(&v.name)?))))
-    }
-
     fn effective(self, name: &VarName) -> Option<&'a Variable> {
         effective_index(self.variables(), name).map(|index| &self.variables()[index])
     }

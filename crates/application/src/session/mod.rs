@@ -5,6 +5,7 @@ mod labels;
 mod place;
 mod records;
 mod saving;
+mod secret_sources;
 mod secrets_in_drafts;
 mod sources;
 mod views;
@@ -18,7 +19,7 @@ use std::thread;
 use pirap_domain::env_file::ImportError;
 use pirap_domain::{
     BranchKey, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor, SecretMap,
-    SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
+    SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
 pub use changes::{ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretsInCommit};
@@ -36,17 +37,17 @@ pub use views::{
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
 use labels::Labels;
-use secrets_in_drafts::{SecretsInDrafts, known_in_a_draft};
+use secret_sources::{SecretSources, secret_script_values};
+use secrets_in_drafts::SecretsInDrafts;
 
 use crate::draft_secrets::{
     Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
 };
 use crate::lock;
 use crate::ports::{
-    AppStoreError, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
-    ExternalFileError, GitChanges, GitError, GitReader, HistoryError, HistoryStore, KeptDraft,
-    LoadedDocument, OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent,
-    WatchHandle,
+    AppStoreError, DiscardedDraft, DocumentStore, DraftSummary, ExposedFile, ExternalFileError,
+    GitChanges, GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument,
+    OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
@@ -189,13 +190,7 @@ struct ReadyDocument {
 impl ReadyDocument {
     fn new(loaded: LoadedDocument, finder: &SecretFinder) -> Self {
         let mut secrets_in_plain_text = secret_texts(&loaded.document, finder);
-        for (name, text) in &loaded.locals {
-            let parts = finder.parts(Some(name.as_str()), text);
-            secrets_in_plain_text
-                .extend(parts.into_iter().map(|part| SecretValue::new(&text[part])));
-        }
-        let labelled = Sheet::of_the_file(&loaded).labelled_script_values();
-        secrets_in_plain_text.extend(labelled.map(|(_, value)| value));
+        secrets_in_plain_text.extend(secret_script_values(&loaded.locals, finder));
         Self {
             loaded,
             secrets_in_plain_text,
@@ -301,53 +296,9 @@ impl Page {
     }
 }
 
-struct SecretHolders {
-    ready: Vec<Arc<ReadyDocument>>,
-    without_a_document: Vec<Arc<PrivateValues>>,
-    in_closed_drafts: Vec<Arc<DraftSecrets>>,
-    labelled_elsewhere: Vec<SecretValue>,
-    drafts: Vec<Page>,
-}
-
-impl SecretHolders {
-    fn secrets(&self, finder: &SecretFinder) -> Vec<SecretValue> {
-        let in_files = self.ready.iter().flat_map(|ready| {
-            let labelled = ready.loaded.secrets.values();
-            labelled.chain(&ready.secrets_in_plain_text).cloned()
-        });
-        let in_drafts = self.drafts.iter().flat_map(|page| {
-            let open = page.open.iter();
-            let kept =
-                open.flat_map(|open| open.edited.values().chain(open.without_a_place.values()));
-            let sheet = page.sheet().into_iter();
-            let read = sheet.flat_map(|sheet| {
-                let from_scripts = sheet.labelled_script_values().map(|(_, value)| value);
-                from_scripts.chain(secret_texts(sheet.document, finder))
-            });
-            kept.cloned().chain(read)
-        });
-        let without_a_document = self.without_a_document.iter().flat_map(|private| {
-            let from_scripts = private.locals.iter().flat_map(|(name, text)| {
-                if private.secrets.contains_key(&SecretSlot::variable(name)) {
-                    return vec![SecretValue::new(text)];
-                }
-                let parts = finder.parts(Some(name.as_str()), text).into_iter();
-                parts.map(|part| SecretValue::new(&text[part])).collect()
-            });
-            private.secrets.values().cloned().chain(from_scripts)
-        });
-        in_files
-            .chain(in_drafts)
-            .chain(without_a_document)
-            .chain(self.labelled_elsewhere.iter().cloned())
-            .chain((self.in_closed_drafts.iter()).flat_map(|file| known_in_a_draft(file, finder)))
-            .collect()
-    }
-}
-
 struct PrivacySource {
     finder: Arc<SecretFinder>,
-    known: Result<Arc<Redactor>, SecretHolders>,
+    known: Result<Arc<Redactor>, SecretSources>,
     knows_every_secret: bool,
     version: u64,
 }
@@ -437,7 +388,7 @@ impl State {
             known: self
                 .known_secrets
                 .clone()
-                .ok_or_else(|| self.secret_holders()),
+                .ok_or_else(|| self.secret_sources()),
             knows_every_secret: self.unread_secrets().is_none(),
             version: self.secrets_version,
         }
@@ -459,30 +410,6 @@ impl State {
             None => self.values_without_a_document.remove(path),
         };
         self.secrets_changed();
-    }
-
-    fn secret_holders(&self) -> SecretHolders {
-        let ready = self.documents.values().filter_map(|entry| match entry {
-            Entry::Ready(ready) => Some(ready.clone()),
-            Entry::Broken(_) => None,
-        });
-        let here = self.drafts.keys().map(|path| self.page(path));
-        let elsewhere = self.waiting_elsewhere().map(|((_, path), open)| Page {
-            open: Some(open.clone()),
-            ready: self.ready(path).cloned(),
-        });
-        SecretHolders {
-            ready: ready.collect(),
-            without_a_document: (self.values_without_a_document.values())
-                .filter_map(|read| read.clone().ok())
-                .collect(),
-            in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
-            labelled_elsewhere: (self.script_values_labelled_in_closed_drafts())
-                .chain(self.script_values_labelled_on_other_branches())
-                .map(|(value, _)| value)
-                .collect(),
-            drafts: here.chain(elsewhere).collect(),
-        }
     }
 
     fn use_finder(&mut self, finder: Arc<SecretFinder>, read_again: Vec<ReadAgain>) {

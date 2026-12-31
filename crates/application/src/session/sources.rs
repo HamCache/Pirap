@@ -313,7 +313,7 @@ impl WorkspaceSession {
             }
             (
                 state.page(path),
-                state.secret_holders(),
+                state.secret_sources(),
                 state.finder.clone(),
             )
         };

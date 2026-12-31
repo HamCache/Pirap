@@ -1,24 +1,26 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
-use pirap_domain::{
-    BranchInfo, BranchKey, DocPath, LabelledNames, LabelsOfBranches, SecretValue, VarName,
-};
+use pirap_domain::{BranchInfo, BranchKey, DocPath, LabelledNames, LabelsOfBranches, VarName};
 
 use super::{Entry, Notice, ReadyDocument, State, WorkspaceSession};
 use crate::ports::StoreError;
-use crate::save_guard::SecretHolder;
 
 #[derive(Default)]
 pub(super) struct Labels {
-    known: LabelsOfBranches,
+    known: Arc<LabelsOfBranches>,
     to_write: BTreeSet<BranchKey>,
     stay_in_memory: bool,
 }
 
 impl Labels {
+    pub(super) fn known(&self) -> Arc<LabelsOfBranches> {
+        self.known.clone()
+    }
+
     fn put(&mut self, branch: &BranchKey, names: LabelledNames) {
         let before = self.known.clone();
-        self.known.put(branch.clone(), names);
+        Arc::make_mut(&mut self.known).put(branch.clone(), names);
         if self.known != before {
             self.to_write.insert(branch.clone());
         }
@@ -29,8 +31,8 @@ impl Labels {
             let names = self.known.of(branch).cloned().unwrap_or_default();
             on_disk.put(branch.clone(), names);
         }
-        let is_changed = self.known != on_disk;
-        self.known = on_disk;
+        let is_changed = *self.known != on_disk;
+        self.known = Arc::new(on_disk);
         is_changed
     }
 }
@@ -115,23 +117,6 @@ impl State {
             notices.push(Notice::Trouble(error.into()));
         }
         self.labels.stay_in_memory |= is_newer;
-    }
-
-    pub(super) fn script_values_labelled_on_other_branches(
-        &self,
-    ) -> impl Iterator<Item = (SecretValue, SecretHolder)> {
-        let labels = self.labels.known.iter();
-        labels.filter_map(|(branch, document, variable)| {
-            if *branch == self.head.branch && self.ready(document).is_some() {
-                return None;
-            }
-            let value = self.locals_of(document)?.get(variable)?;
-            let holder = SecretHolder {
-                document: document.clone(),
-                variable: variable.clone(),
-            };
-            Some((SecretValue::new(value), holder))
-        })
     }
 }
 

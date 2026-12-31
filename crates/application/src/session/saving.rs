@@ -7,16 +7,14 @@ use pirap_domain::{
     SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
-use super::secrets_in_drafts::labelled_in_a_draft;
 use super::{
     Entry, Notice, OpenDraft, Page, ReadAgain, ReadyDocument, SessionError, State, WorkspaceSession,
 };
-use crate::document_fields::{TextField, text_leaves_outside_variables, variable_name_from};
-use crate::ports::{LocalChanges, PrivateValues, SaveRequest, StoreError};
+use crate::document_fields::{TextField, text_leaves_outside_variables};
+use crate::ports::{LocalChanges, SaveRequest, StoreError};
 use crate::privacy::Privacy;
 use crate::save_guard::{
-    Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, SecretHolder, VariableHome,
-    variable_home,
+    Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, VariableHome, variable_home,
 };
 use crate::variables::{NOTHING_TYPED_OVER, Sheet, differences_in_the_file};
 
@@ -252,67 +250,8 @@ impl WorkspaceSession {
 
     pub(super) fn labelled_secrets(&self, path: &DocPath, saving: Sheet<'_>) -> LabelledSecrets {
         let privacy = self.privacy();
-        let home = variable_home(path);
-        let secrets: Vec<(SecretValue, SecretHolder)> = {
-            let state = self.state();
-            let first = [(path, Some(saving)), (&home, state.sheet(&home))];
-            let files = state.documents.keys();
-            let files = files.map(|other| (other, state.ready(other).map(|ready| ready.sheet())));
-            let drafts = state.drafts.keys().map(|other| (other, state.sheet(other)));
-            let others = files.chain(drafts).filter(|(other, _)| *other != path);
-            let elsewhere = state.waiting_elsewhere().map(|((_, other), open)| {
-                let ready = state.ready(other).map(Arc::as_ref);
-                (other, Some(open.sheet(ready)))
-            });
-            let without_a_document = state
-                .values_without_a_document
-                .iter()
-                .filter_map(|(other, read)| Some((other, read.as_ref().ok()?)))
-                .flat_map(|(other, private)| labelled_without_a_document(other, private));
-            let labelled_elsewhere = state.documents.keys().flat_map(|other| {
-                let ready = state.ready(other).map(|ready| ready.sheet());
-                let sheet = if *other == *path { Some(saving) } else { ready };
-                sheet.into_iter().flat_map(|sheet| {
-                    sheet.secrets_labelled_elsewhere().map(|(variable, value)| {
-                        (
-                            value,
-                            SecretHolder {
-                                document: other.clone(),
-                                variable,
-                            },
-                        )
-                    })
-                })
-            });
-            let in_closed_drafts = state.secrets_in_closed_drafts();
-            let in_closed_drafts = in_closed_drafts.flat_map(|file| labelled_in_a_draft(file));
-            first
-                .into_iter()
-                .chain(others)
-                .chain(elsewhere)
-                .filter_map(|(document, sheet)| Some((document, sheet?)))
-                .flat_map(|(document, sheet)| {
-                    let from_scripts = sheet.labelled_script_values();
-                    let from_scripts = from_scripts.map(|(name, value)| (name.clone(), value));
-                    let secrets = sheet.secrets_in_use().into_iter();
-                    secrets
-                        .filter_map(|(slot, value)| Some((slot.as_variable()?, value)))
-                        .chain(from_scripts)
-                        .map(|(variable, value)| {
-                            let holder = SecretHolder {
-                                document: document.clone(),
-                                variable,
-                            };
-                            (value, holder)
-                        })
-                })
-                .chain(labelled_elsewhere)
-                .chain(without_a_document)
-                .chain(in_closed_drafts)
-                .chain(state.script_values_labelled_in_closed_drafts())
-                .chain(state.script_values_labelled_on_other_branches())
-                .collect()
-        };
+        let sources = self.state().secret_sources();
+        let secrets = sources.labelled(Some((path, saving)));
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)
     }
 
@@ -505,25 +444,6 @@ impl WorkspaceSession {
         changes.extend(other_changes(before.document, after.document, &privacy));
         changes
     }
-}
-
-fn labelled_without_a_document<'a>(
-    document: &'a DocPath,
-    private: &'a PrivateValues,
-) -> impl Iterator<Item = (SecretValue, SecretHolder)> + 'a {
-    private.secrets.iter().flat_map(move |(slot, value)| {
-        let variable = slot.as_variable();
-        let from_script = variable.as_ref().and_then(|name| private.locals.get(name));
-        let holder = SecretHolder {
-            document: document.clone(),
-            variable: variable.unwrap_or_else(|| variable_name_from(slot.as_str())),
-        };
-        let values = [Some(value.clone()), from_script.map(SecretValue::new)];
-        values
-            .into_iter()
-            .flatten()
-            .map(move |value| (value, holder.clone()))
-    })
 }
 
 fn label_what_was_labelled(document: &mut Document, labelled: &SecretMap) {

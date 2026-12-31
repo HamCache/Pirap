@@ -9,6 +9,8 @@ mod drafts;
 #[cfg(test)]
 mod history;
 #[cfg(test)]
+mod known_secrets;
+#[cfg(test)]
 mod lab;
 #[cfg(test)]
 mod labels;
