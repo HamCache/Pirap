@@ -4,6 +4,7 @@ mod documents;
 mod environment_files;
 mod git;
 mod history;
+mod script;
 mod send;
 mod system;
 mod watch;
@@ -24,6 +25,11 @@ pub use git::{CommitPage, GitError, GitReader};
 pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
     PruneReport, PruneRule, TextSearch,
+};
+pub use script::{
+    LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
+    ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, TestResult,
+    TestVerdict, ValueChange,
 };
 pub use send::{
     Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,
