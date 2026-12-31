@@ -44,7 +44,7 @@ impl SettingChange {
             Self::SidebarWidth(width) => settings.sidebar_width = *width,
             Self::SidebarHidden(is_hidden) => settings.sidebar_is_hidden = *is_hidden,
             Self::ChangedFiles(layout) => settings.changed_files = *layout,
-            Self::MenuOrder(order) => settings.menu_order = *order,
+            Self::MenuOrder(order) => settings.menu_order.arrange(*order),
             Self::HistoryLimits(limits) => {
                 settings.history = *limits;
                 settings.history_limits_need_an_answer = false;

@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::document::Extra;
-use crate::menu_order::MenuOrder;
+use crate::menu_order::SavedMenuOrder;
 use crate::state::WorkspaceRoot;
 use crate::text::text_value;
 use crate::time::Timestamp;
@@ -187,8 +187,8 @@ pub struct Settings {
     pub sidebar_is_hidden: bool,
     #[serde(skip_serializing_if = "FilesLayout::is_list")]
     pub changed_files: FilesLayout,
-    #[serde(skip_serializing_if = "MenuOrder::is_first")]
-    pub menu_order: MenuOrder,
+    #[serde(skip_serializing_if = "SavedMenuOrder::is_first")]
+    pub menu_order: SavedMenuOrder,
     pub history: HistoryLimits,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history_limits_need_an_answer: bool,
@@ -325,9 +325,21 @@ mod tests {
         let mut settings = Settings::default();
         let text = serde_json::to_string(&settings).unwrap();
         assert!(!text.contains("menu_order"));
-        settings.menu_order = settings.menu_order.moved(RailMenu::Git, 0);
+        let moved = settings.menu_order.menus().moved(RailMenu::Git, 0);
+        settings.menu_order.arrange(moved);
         let text = serde_json::to_string(&settings).unwrap();
         assert!(text.contains(r#""menu_order":["git","request""#));
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_menu_of_a_newer_app_keeps_its_place() {
+        let written = r#""menu_order":["git","teams","mcp","request","flows","nfts","load_test","history","environment","later"]"#;
+        let text = format!(r#"{{"theme":"dark",{written}}}"#);
+        let mut settings: Settings = serde_json::from_str(&text).unwrap();
+        settings.theme = Theme::Light;
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(text.contains(written), "{text}");
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     }
 

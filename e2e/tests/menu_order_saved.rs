@@ -10,7 +10,7 @@ use std::sync::Arc;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{TestAppContext, point, px};
 use pirap_application::testing::{ManualClock, RecordingBrowser, RecordingClipboard};
-use pirap_domain::{RailMenu, Timestamp, WorkspaceRoot};
+use pirap_domain::{RailMenu, Theme, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
 use pirap_ui::shared::{Command, Menu};
 
@@ -211,4 +211,30 @@ fn every_settings_file_gives_eight_menus_once(cx: &mut TestAppContext) {
             "{name}"
         );
     }
+}
+
+#[gpui_kit::test]
+fn a_menu_of_a_newer_pirap_keeps_its_place(cx: &mut TestAppContext) {
+    let (app_folder, folder) = (TestFolder::new("app"), workspace("newer"));
+    let first = "menu_order:\n- request\n- teams\n- flows\n- nfts\n- load_test\n- history\n- environment\n- git\n- mcp\n- later\n";
+    write(app_folder.path(), SETTINGS, &format!("pirap: 1\n{first}"));
+    let mut app = open(&app_folder, &folder, cx);
+    assert_eq!(seen(&mut app), RailMenu::ALL);
+    app.send(Command::SwitchTheme(Theme::Dark));
+    app.run_the_window_until("the theme is on disk", |_| {
+        written(&app_folder).contains("theme: dark")
+    });
+    assert!(written(&app_folder).contains(first));
+
+    drag_to_the_top(&mut app, Git);
+    app.run_the_window_until("the order is on disk", |_| {
+        written(&app_folder).contains("menu_order:\n- git\n")
+    });
+    let moved = "menu_order:\n- git\n- teams\n- request\n- flows\n- nfts\n- load_test\n- history\n- environment\n- mcp\n- later\n";
+    assert!(
+        written(&app_folder).contains(moved),
+        "{}",
+        written(&app_folder)
+    );
+    quit(app);
 }
