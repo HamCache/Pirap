@@ -298,6 +298,7 @@ impl<'a> Trip<'a> {
             method: self.method.clone(),
             target: self.target.clone(),
             headers,
+            typed: self.typed.iter().map(|(name, _)| name.clone()).collect(),
             body: &*self.body,
         };
         let since_1970 = SystemTime::now()

@@ -13,7 +13,7 @@ use bytes::Bytes;
 use common::certificates::{HTTP_2, Rules, acceptor};
 use common::h2_server::{H2Server, read_all};
 use common::{Seen, Server, answer, http, ok, order, pairs, send};
-use pirap_application::ports::{Answer, Credentials, Payload, SendError, SendOrder};
+use pirap_application::ports::{Answer, CookieJar, Credentials, Payload, SendError, SendOrder};
 use pirap_domain::SecretValue;
 use pirap_domain::request::{
     AwsSignature, DigestLogin, EdgeGrid, Hawk, HawkAlgorithm, HttpChoice, JwtAlgorithm, JwtBearer,
@@ -130,6 +130,57 @@ fn an_api_key_arrives_in_a_header_the_query_or_a_cookie() {
     only_the_right_one_is_let_in(json(), key(Place::Cookie), |received| {
         text::check_cookie(received, "api_key", RIGHT)
     });
+}
+
+#[test]
+fn an_api_key_replaces_a_header_that_pirap_adds() {
+    for name in ["User-Agent", "Accept"] {
+        let key = |value: &str| Credentials::Text {
+            place: Place::Header,
+            name: name.to_owned(),
+            value: secret(value),
+        };
+        only_the_right_one_is_let_in(json(), key, move |received| {
+            text::check_header(received, name, RIGHT)
+        });
+    }
+    let server = Server::start(|_| ok(""));
+    let mut order = order("GET", server.url("/"));
+    order.headers = pairs(&[("user-agent", "typed")]);
+    order.credentials = Credentials::Text {
+        place: Place::Header,
+        name: "User-Agent".to_owned(),
+        value: secret(RIGHT),
+    };
+    send(&http(), &order).unwrap();
+    let arrived = received(&server.only(), false);
+    assert_eq!(text::check_header(&arrived, "User-Agent", "typed"), Ok(()));
+}
+
+#[derive(Debug)]
+struct Jar;
+
+impl CookieJar for Jar {
+    fn header_for(&self, _url: &str) -> Option<SecretValue> {
+        Some(secret("session=9"))
+    }
+
+    fn take(&self, _url: &str, _set_cookies: &[String]) {}
+}
+
+#[test]
+fn an_api_key_named_cookie_travels_with_the_cookies_of_the_jar() {
+    let server = Server::start(|_| ok(""));
+    let mut order = order("GET", server.url("/"));
+    order.cookies = Some(Arc::new(Jar));
+    order.credentials = Credentials::Text {
+        place: Place::Header,
+        name: "Cookie".to_owned(),
+        value: secret("key=made-up"),
+    };
+    send(&http(), &order).unwrap();
+    let arrived = received(&server.only(), false);
+    assert_eq!(arrived.all("cookie"), ["session=9; key=made-up"]);
 }
 
 fn basic_login(password: &str) -> Credentials {

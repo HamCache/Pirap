@@ -2,23 +2,38 @@ use pirap_application::ports::SendError;
 use pirap_domain::request::Place;
 
 use super::encoding::percent;
-use super::{header_of, refused};
+use super::refused;
 use crate::wire::Unsigned;
 
 pub const AUTHORIZATION: &str = "Authorization";
 const COOKIE: &str = "Cookie";
 
+type Header = (String, String);
+
+struct Placed {
+    header: Header,
+    replaced: Option<Header>,
+}
+
 #[derive(Default)]
 pub struct Added {
-    headers: Vec<(String, String)>,
+    headers: Vec<Placed>,
     query: Vec<String>,
     cookies: Vec<String>,
 }
 
 impl Added {
     pub fn take_back(&mut self, request: &mut Unsigned<'_>) {
-        for header in self.headers.drain(..) {
-            remove_last(&mut request.headers, &header);
+        for Placed { header, replaced } in self.headers.drain(..) {
+            let Some(at) = request.headers.iter().rposition(|known| *known == header) else {
+                continue;
+            };
+            match replaced {
+                Some(replaced) => request.headers[at] = replaced,
+                None => {
+                    request.headers.remove(at);
+                }
+            }
         }
         if !self.query.is_empty() {
             let query = request.target.query.take().unwrap_or_default();
@@ -74,11 +89,23 @@ impl Added {
         value: &str,
     ) -> Result<(), SendError> {
         fits_one_line(name, value)?;
-        if header_of(request, name).is_none() {
-            let header = (name.to_owned(), value.to_owned());
-            request.headers.push(header.clone());
-            self.headers.push(header);
+        let mut typed = request.typed.iter();
+        if typed.any(|typed| typed.eq_ignore_ascii_case(name)) {
+            return Ok(());
         }
+        if name.eq_ignore_ascii_case(COOKIE) {
+            self.cookies(request, value);
+            return Ok(());
+        }
+        let header = (name.to_owned(), value.to_owned());
+        let replaced = match position_of(request, name) {
+            Some(at) => Some(std::mem::replace(&mut request.headers[at], header.clone())),
+            None => {
+                request.headers.push(header.clone());
+                None
+            }
+        };
+        self.headers.push(Placed { header, replaced });
         Ok(())
     }
 
@@ -101,18 +128,21 @@ impl Added {
         value: &str,
     ) -> Result<(), SendError> {
         fits_one_line(name, value)?;
-        let pair = format!("{name}={value}");
+        self.cookies(request, &format!("{name}={value}"));
+        Ok(())
+    }
+
+    fn cookies(&mut self, request: &mut Unsigned<'_>, added: &str) {
         match position_of(request, COOKIE) {
             Some(at) if !request.headers[at].1.is_empty() => {
                 let cookies = &mut request.headers[at].1;
                 cookies.push_str("; ");
-                cookies.push_str(&pair);
+                cookies.push_str(added);
             }
-            Some(at) => request.headers[at].1.clone_from(&pair),
-            None => request.headers.push((COOKIE.to_owned(), pair.clone())),
+            Some(at) => added.clone_into(&mut request.headers[at].1),
+            None => request.headers.push((COOKIE.to_owned(), added.to_owned())),
         }
-        self.cookies.push(pair);
-        Ok(())
+        self.cookies.extend(added.split("; ").map(str::to_owned));
     }
 }
 

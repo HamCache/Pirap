@@ -118,3 +118,53 @@ fn a_value_of_two_lines_is_refused_without_showing_it() {
         "the key has no name"
     );
 }
+
+#[test]
+fn a_key_replaces_a_header_of_pirap_and_yields_to_one_that_the_user_typed() {
+    let body = Memory::default();
+    for name in ["user-agent", "Accept"] {
+        let of_pirap = [("User-Agent", "Pirap/1"), ("Accept", "*/*")];
+        let mut request = request("GET", "http://api.test/", &of_pirap, &body);
+        request.typed.clear();
+        let mut signer = Signer::new(token(Place::Header, name, "mykey"));
+        for _ in 0..2 {
+            signer.sign(&mut request, &NOON).unwrap();
+            let received = on_the_wire(&request, &body);
+            assert_eq!(text::check_header(&received, name, "mykey"), Ok(()));
+            assert_eq!(request.headers.len(), 2);
+        }
+        signer.added.take_back(&mut request);
+        assert_eq!(request.headers, owned(&of_pirap));
+
+        request.typed.push(name.to_uppercase());
+        signer.sign(&mut request, &NOON).unwrap();
+        assert_eq!(request.headers, owned(&of_pirap));
+    }
+}
+
+#[test]
+fn a_key_named_cookie_joins_the_cookies_of_the_jar() {
+    let body = Memory::default();
+    for (jar, wanted) in [
+        (
+            &[("Cookie", "session=9; b=1")][..],
+            "session=9; b=1; key=v; b=1",
+        ),
+        (&[], "key=v; b=1"),
+    ] {
+        let mut request = request("GET", "http://api.test/", jar, &body);
+        request.typed.clear();
+        let mut signer = Signer::new(token(Place::Header, "cookie", "key=v; b=1"));
+        for _ in 0..2 {
+            signer.sign(&mut request, &NOON).unwrap();
+            assert_eq!(request.headers, owned(&[("Cookie", wanted)]));
+        }
+        signer.added.take_back(&mut request);
+        assert_eq!(request.headers, owned(jar));
+    }
+    let typed = [("Cookie", "mine=1")];
+    let mut request = request("GET", "http://api.test/", &typed, &body);
+    let mut signer = Signer::new(token(Place::Header, "Cookie", "key=v"));
+    signer.sign(&mut request, &NOON).unwrap();
+    assert_eq!(request.headers, owned(&typed));
+}
