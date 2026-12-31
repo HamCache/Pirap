@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use pirap_application::ports::{Answer, Credentials, Hop, SendError, SendOrder, Sent, Timings};
 use pirap_domain::request::HttpChoice;
 
-use crate::auth::{Moment, Next, Signer};
+use crate::auth::{Moment, Next, Signer, writes_authorization};
 use crate::body::Outgoing;
 use crate::connect::{Facts, Link, Setup, needs_a_tunnel, open};
 use crate::decode::{MOST_KEPT, Reader};
@@ -93,7 +93,7 @@ impl<'a> Trip<'a> {
         let address = read(&order.url, Spelling::of(order.settings.encode_url))?;
         let mut typed = order.headers.clone();
         if let Some(login) = address.login
-            && order.credentials == Credentials::None
+            && !writes_authorization(&order.credentials)
             && find(&typed, "Authorization").is_none()
         {
             typed.push(("Authorization".to_owned(), basic(&login)));

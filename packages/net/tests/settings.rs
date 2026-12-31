@@ -354,6 +354,44 @@ mod headers {
         );
         assert_eq!(answer.sent.url, server.url("/"));
     }
+
+    #[test]
+    fn a_login_in_the_url_gives_way_only_to_an_auth_that_writes_the_same_header() {
+        const OF_THE_URL: &str = "Basic YW5uOnBAc3M=";
+        let key = |place, name: &str| Credentials::Text {
+            place,
+            name: name.to_owned(),
+            value: SecretValue::new("made-up-key"),
+        };
+        let basic = Credentials::Basic {
+            username: "bob".to_owned(),
+            password: SecretValue::new("made-up"),
+        };
+        for (credentials, expected) in [
+            (key(Place::Header, "X-Key"), OF_THE_URL),
+            (key(Place::Query, "Authorization"), OF_THE_URL),
+            (key(Place::Cookie, "key"), OF_THE_URL),
+            (key(Place::Header, "authorization"), "made-up-key"),
+            (basic, "Basic Ym9iOm1hZGUtdXA="),
+        ] {
+            let server = Server::start(|_| ok(""));
+            let mut order = order("GET", format!("http://ann:p%40ss@{}/", server.address));
+            order.credentials = credentials;
+            let answer = send(&http(), &order).unwrap();
+            let seen = server.only();
+            let written: Vec<&str> = seen
+                .headers
+                .iter()
+                .filter(|(name, _)| name.eq_ignore_ascii_case("Authorization"))
+                .map(|(_, value)| value.as_str())
+                .collect();
+            assert_eq!(written, [expected], "{:?}", order.credentials);
+            assert_eq!(
+                header_of(&answer.sent.headers, "Authorization"),
+                Some(expected)
+            );
+        }
+    }
 }
 
 mod url {
@@ -537,6 +575,26 @@ mod tls {
             ..Rules::default()
         };
         Server::tls(acceptor(rules), |_| ok("in"))
+    }
+
+    #[test]
+    fn a_host_with_a_final_dot_is_the_host_without_it() {
+        let server = with(&certificates::LOCALHOST);
+        let url = |host: &str| format!("https://{host}:{}/", server.address.port());
+        let answer = send(&http(), &order("GET", url("localhost."))).unwrap();
+        assert_eq!(answer.status, 200);
+        assert_eq!(answer.tls.map(|tls| tls.is_trusted), Some(true));
+        let refused = send(
+            &http(),
+            &order(
+                "GET",
+                format!("https://localhost.:{}/", with(&ELSEWHERE).address.port()),
+            ),
+        );
+        assert!(
+            matches!(refused, Err(SendError::NotTrusted(_))),
+            "{refused:?}"
+        );
     }
 
     #[test]
@@ -873,6 +931,21 @@ mod redirects {
     }
 
     #[test]
+    fn a_redirect_that_names_no_place_is_the_answer() {
+        for nowhere in ["", "  ", "#part"] {
+            for status in ["307 Temporary Redirect", "302 Found"] {
+                let server = redirecting(status, || nowhere.to_owned());
+                let (answer, ..) = posted(&server, |_| {});
+                let expected = status[..3].parse().unwrap();
+                assert_eq!((answer.status, text(&answer).as_str()), (expected, "moved"));
+                assert_eq!(server.seen().len(), 1, "{nowhere:?}");
+            }
+        }
+        let server = redirecting("307 Temporary Redirect", || "\r\nLocation: /to".to_owned());
+        assert_eq!(text(&posted(&server, |_| {}).0), "arrived");
+    }
+
+    #[test]
     fn the_number_of_redirects_has_an_end() {
         let server = redirecting("302 Found", || "/from".to_owned());
         let mut order = order("GET", server.url("/from"));
@@ -1181,6 +1254,24 @@ mod proxies {
     }
 
     #[test]
+    fn a_host_that_no_certificate_can_name_is_an_error_with_a_reason() {
+        let proxy = listen(|mut stream, index| {
+            read_request(&mut stream, &mut Vec::new(), index).unwrap();
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+            let _ = stream.read(&mut [0; 1]);
+        });
+        for host in ["a.test..", "a..test"] {
+            let mut order = order("GET", format!("https://{host}/"));
+            order.settings.proxy = custom(format!("http://{proxy}"));
+            assert_eq!(
+                send(&http(), &order),
+                Err(SendError::Tls("no certificate can name this host".to_owned())),
+                "{host}"
+            );
+        }
+    }
+
+    #[test]
     fn a_proxy_can_be_reached_over_https_when_its_name_is_right() {
         for (identity, is_right) in [(&*certificates::LOCALHOST, true), (&*ELSEWHERE, false)] {
             let rules = Rules {
@@ -1340,6 +1431,50 @@ mod reading {
         }
         let [folded, _] = read_both(b"HTTP/1.1 200 OK\r\nX: a\r\n b\r\nContent-Length: 0\r\n\r\n");
         assert_eq!(header_of(&folded.unwrap().headers, "X"), Some("a b"));
+    }
+
+    #[test]
+    fn an_encoding_that_changes_nothing_leaves_the_length_in_charge() {
+        for encoding in ["identity", "", "Identity, ,identity", " , "] {
+            let server =
+                Server::start(move |_| answer("200 OK", &[("Transfer-Encoding", encoding)], "hi"));
+            let http = http();
+            let mut order = order("GET", server.url("/"));
+            for _ in 0..2 {
+                assert_eq!(text(&send(&http, &order).unwrap()), "hi", "{encoding:?}");
+            }
+            let used: Vec<usize> = server.seen().iter().map(|seen| seen.connection).collect();
+            assert_eq!(
+                used,
+                [0, 1],
+                "a connection with two framings is not lent again"
+            );
+            order.settings.strict_http = true;
+            let strictly = send(&http, &order);
+            assert!(
+                matches!(strictly, Err(SendError::BadAnswer(_))),
+                "{strictly:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn chunks_decide_where_the_body_ends_whatever_stands_beside_them() {
+        for encoding in ["identity, chunked", "chunked, identity", "chunked,"] {
+            let server = Server::start(move |_| {
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: 40\r\nTransfer-Encoding: {encoding}\r\n\r\n\
+                     2\r\nhi\r\n0\r\n\r\n"
+                )
+                .into_bytes()
+            });
+            let http = http();
+            for _ in 0..2 {
+                let answer = send(&http, &order("GET", server.url("/"))).unwrap();
+                assert_eq!(text(&answer), "hi", "{encoding:?}");
+            }
+            assert_eq!(server.seen()[1].connection, 1);
+        }
     }
 
     #[test]
