@@ -13,11 +13,12 @@ use pirap_domain::{
     FilesLayout, Head, LanguageCode, Operation, RawText, Settings, Timestamp,
 };
 use pirap_ui::dev::states::{STATES, branch_name, commit, root};
-use pirap_ui::model::{
-    ChangeKind, ChangedFile, ChangedFiles, ChangesView, Command, FileChoice, FilePath, GitModel,
-    GitPlace, Menu, Side,
-};
 use pirap_ui::screens::GitTab;
+use pirap_ui::screens::git::model::{
+    ChangeKind, ChangedFile, ChangedFiles, ChangesView, FileChoice, FilePath, GitModel, GitPlace,
+    Side,
+};
+use pirap_ui::shared::{Command, Menu};
 
 const ROWS_AT_MOST: usize = 60;
 

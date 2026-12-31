@@ -1,3 +1,7 @@
+pub mod model;
+#[cfg(any(feature = "dev", debug_assertions))]
+pub mod states;
+
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, ExternalPaths, FontWeight, MouseButton, PathPromptOptions, Role,
@@ -10,9 +14,8 @@ use pirap_icons::{Icon, app_picture};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use crate::model::{
-    Chooser, Command, Outbox, Recent, Trouble, TroubleReason, home_path, importable_name,
-};
+use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
+use crate::shared::{Command, Outbox, home_path, importable_name};
 use crate::shell::brand_controls;
 
 pub struct ChooseScreen {

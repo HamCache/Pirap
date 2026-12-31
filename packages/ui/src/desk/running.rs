@@ -16,13 +16,13 @@ struct Inner {
 }
 
 #[derive(Clone)]
-pub(super) struct Running {
+pub(crate) struct Running {
     inner: Arc<Inner>,
     pub stop: StopSwitch,
     is_a_commit: bool,
 }
 
-pub(super) struct Turn(Arc<Inner>);
+pub(crate) struct Turn(Arc<Inner>);
 
 impl Inner {
     fn stage(&self) -> MutexGuard<'_, Stage> {
@@ -64,7 +64,7 @@ impl Running {
 }
 
 #[derive(Default)]
-pub(super) struct GitRuns(Vec<Running>);
+pub(crate) struct GitRuns(Vec<Running>);
 
 impl GitRuns {
     pub fn add(&mut self, is_a_commit: bool) -> Running {

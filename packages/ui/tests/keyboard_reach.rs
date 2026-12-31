@@ -10,7 +10,7 @@ use pirap_components::Toast;
 use pirap_domain::Settings;
 use pirap_text::Msg;
 use pirap_ui::dev::states::environment;
-use pirap_ui::model::Menu;
+use pirap_ui::shared::Menu;
 
 const ROWS: usize = 32;
 

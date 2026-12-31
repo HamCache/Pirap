@@ -6,8 +6,10 @@ use gpui_kit::TestAppContext;
 use pirap_application::session::HistoryWaiting;
 use pirap_domain::history::ActorFilter;
 use pirap_domain::{BranchKey, EntryId, HistoryMenu, Settings, Timestamp};
-use pirap_ui::dev::states::{branch_name, history};
-use pirap_ui::model::{Command, HistoryModel, HistoryTrouble, Menu, Period};
+use pirap_ui::dev::states::branch_name;
+use pirap_ui::screens::history::model::{HistoryModel, HistoryTrouble, Period};
+use pirap_ui::screens::history::states::history;
+use pirap_ui::shared::{Command, Menu};
 
 fn set(app: &mut Opened<'_>, model: HistoryModel) {
     let screen = app

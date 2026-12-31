@@ -7,12 +7,12 @@ use pirap_domain::DocPath;
 use pirap_domain::env_file::{BrokenReason, ImportError};
 use pirap_text::{Msg, digits};
 
-use crate::model::{
-    BrokenFile, BrokenSettings, Exposed, ImportProblem, ImportReason, Leak, TroubleReason,
-    WriteFailure, home_path,
-};
+use crate::screens::choose::model::TroubleReason;
+use crate::screens::environment::model::{BrokenFile, ImportProblem, ImportReason, WriteFailure};
+use crate::screens::settings::model::BrokenSettings;
+use crate::shared::{Exposed, Leak, home_path};
 
-pub(super) fn leak_of_a_save(error: &SessionError) -> Option<Leak> {
+pub(crate) fn leak_of_a_save(error: &SessionError) -> Option<Leak> {
     let SessionError::Store(StoreError::NotPrivate { file, reason }) = error else {
         return None;
     };
@@ -22,7 +22,7 @@ pub(super) fn leak_of_a_save(error: &SessionError) -> Option<Leak> {
     })
 }
 
-pub(super) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
+pub(crate) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
     let SessionError::History(HistoryError::NotPrivate { file, reason }) = error else {
         return None;
     };
@@ -35,12 +35,12 @@ pub(super) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
 const SETTINGS: &str = "settings.yaml";
 const DRAFTS: &str = "drafts/";
 
-pub(super) struct NewerDraft {
+pub(crate) struct NewerDraft {
     pub branch_folder: String,
     pub document: DocPath,
 }
 
-pub(super) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
+pub(crate) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
     let SessionError::Store(StoreError::NewerFormat { file, .. }) = error else {
         return None;
     };
@@ -55,7 +55,7 @@ pub(super) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
     })
 }
 
-pub(super) fn of_exposed_files(files: &[ExposedFile]) -> Option<Exposed> {
+pub(crate) fn of_exposed_files(files: &[ExposedFile]) -> Option<Exposed> {
     let first = files.first()?;
     let first = Leak {
         file: first.file.clone(),
@@ -67,7 +67,7 @@ pub(super) fn of_exposed_files(files: &[ExposedFile]) -> Option<Exposed> {
     })
 }
 
-pub(super) fn tell(exposed: &Exposed) -> Msg {
+pub(crate) fn tell(exposed: &Exposed) -> Msg {
     let count = digits(exposed.files);
     let file = exposed.first.file.clone();
     match exposed.first.command() {
@@ -84,7 +84,7 @@ pub(super) fn tell(exposed: &Exposed) -> Msg {
     }
 }
 
-pub(super) fn of_a_folder(error: &StoreError) -> TroubleReason {
+pub(crate) fn of_a_folder(error: &StoreError) -> TroubleReason {
     match error {
         StoreError::NotFound(_) => TroubleReason::NotFound,
         StoreError::Permission(_) => TroubleReason::NoPermission,
@@ -99,7 +99,7 @@ pub(super) fn of_a_folder(error: &StoreError) -> TroubleReason {
     }
 }
 
-pub(super) fn of_opening(error: &SessionError) -> TroubleReason {
+pub(crate) fn of_opening(error: &SessionError) -> TroubleReason {
     match error {
         SessionError::Store(error) => of_a_folder(error),
         SessionError::App(_)
@@ -121,7 +121,7 @@ pub(super) fn of_opening(error: &SessionError) -> TroubleReason {
     }
 }
 
-pub(super) fn of_a_file(error: &StoreError) -> BrokenFile {
+pub(crate) fn of_a_file(error: &StoreError) -> BrokenFile {
     match error {
         StoreError::Parse { line, .. } => BrokenFile::Invalid { line: *line },
         StoreError::NewerFormat { needed, .. } => BrokenFile::NewerFormat(*needed),
@@ -136,7 +136,7 @@ pub(super) fn of_a_file(error: &StoreError) -> BrokenFile {
     }
 }
 
-pub(super) fn of_the_settings(error: &AppStoreError) -> BrokenSettings {
+pub(crate) fn of_the_settings(error: &AppStoreError) -> BrokenSettings {
     match error {
         AppStoreError::BrokenSettings { problem, .. } => match problem {
             SettingsProblem::Unreadable { line } => BrokenSettings::Invalid { line: *line },
@@ -149,7 +149,7 @@ pub(super) fn of_the_settings(error: &AppStoreError) -> BrokenSettings {
     }
 }
 
-pub(super) fn of_an_import(error: &SessionError) -> ImportProblem {
+pub(crate) fn of_an_import(error: &SessionError) -> ImportProblem {
     let plain = |reason| ImportProblem { line: None, reason };
     match error {
         SessionError::Import(ImportError::Broken { line, reason, .. }) => ImportProblem {
@@ -201,7 +201,7 @@ pub(super) fn of_an_import(error: &SessionError) -> ImportProblem {
     }
 }
 
-pub(super) fn of_an_export(error: &SessionError) -> WriteFailure {
+pub(crate) fn of_an_export(error: &SessionError) -> WriteFailure {
     match error {
         SessionError::ExternalFile(ExternalFileError::Permission(_)) => WriteFailure::ReadOnly,
         SessionError::ExternalFile(ExternalFileError::Io { kind, .. })
@@ -230,7 +230,7 @@ pub(super) fn of_an_export(error: &SessionError) -> WriteFailure {
     }
 }
 
-pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
+pub(crate) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
     let other = || match saving {
         Some(document) => Msg::ToastNotSaved {
             file: document.as_str().to_owned(),

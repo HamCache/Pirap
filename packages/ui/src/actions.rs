@@ -3,8 +3,8 @@ use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, act
 use pirap_components::{LeavePopup, POPUP_CONTEXT};
 use pirap_text::{Msg, without_word_ends};
 
-use crate::model::Menu;
 use crate::screens::GIT_CONTEXT;
+use crate::shared::Menu;
 
 actions!(
     pirap,

@@ -14,7 +14,7 @@ use pirap_domain::{CommitId, CommitInfo, RefLabel, Timestamp};
 use pirap_text::Moment;
 use pirap_themes::{Tokens, tokens};
 
-pub(super) const ROW: f32 = 36.;
+pub(crate) const ROW: f32 = 36.;
 const FIRST_LANE: f32 = 16.;
 const LANE_GAP: f32 = 17.;
 const LANES_SHOWN: usize = 8;
@@ -24,7 +24,7 @@ const DASH: f32 = 3.;
 const DASH_STEP: f32 = 7.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum GraphPlace {
+pub(crate) enum GraphPlace {
     Panel,
     Screen,
 }
@@ -59,7 +59,7 @@ impl GraphPlace {
     }
 }
 
-pub(super) struct Lit {
+pub(crate) struct Lit {
     commits: Vec<bool>,
     above: Vec<HashSet<usize>>,
     below: Vec<HashSet<usize>>,
@@ -93,7 +93,7 @@ impl Lit {
     }
 }
 
-pub(super) struct Graph<'a> {
+pub(crate) struct Graph<'a> {
     pub place: GraphPlace,
     pub commits: &'a [Arc<CommitInfo>],
     pub rows: &'a [Arc<GraphRow>],
@@ -101,7 +101,7 @@ pub(super) struct Graph<'a> {
     pub now: Timestamp,
 }
 
-pub(super) struct Drawn {
+pub(crate) struct Drawn {
     pub start: Option<CommitId>,
     pub lit: usize,
     pub rows: Rc<Rows>,
@@ -162,7 +162,7 @@ impl Drawn {
     }
 }
 
-pub(super) struct Rows {
+pub(crate) struct Rows {
     place: GraphPlace,
     commits: Rc<[Arc<CommitInfo>]>,
     graph: Rc<[Arc<GraphRow>]>,
@@ -336,7 +336,7 @@ impl Rows {
     }
 }
 
-pub(super) fn unfinished_dot(tokens: &'static Tokens) -> impl IntoElement {
+pub(crate) fn unfinished_dot(tokens: &'static Tokens) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, (), window, _| {

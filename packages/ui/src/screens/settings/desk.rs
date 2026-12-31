@@ -8,10 +8,10 @@ use pirap_components::Toast;
 use pirap_domain::{HistoryFilter, HistoryLimits};
 use pirap_text::Msg;
 
-use super::{Desk, trouble};
-use crate::model::{BrokenSettings, Clearing, LimitChange, Stored};
+use crate::desk::{Desk, trouble};
+use crate::screens::settings::model::{BrokenSettings, Clearing, LimitChange, Stored};
 
-pub(super) fn stored(report: PruneReport) -> Stored {
+pub(crate) fn stored(report: PruneReport) -> Stored {
     Stored {
         entries: report.removed,
         bytes: report.freed_bytes,
@@ -29,7 +29,7 @@ fn rule(clearing: Clearing) -> Option<PruneRule> {
 }
 
 impl Desk {
-    pub(super) fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let book = self.backend.app.settings();
         let settings = book.current();
         self.settings_model.broken = book
@@ -45,7 +45,7 @@ impl Desk {
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
     }
 
-    pub(super) fn change_settings(
+    pub(crate) fn change_settings(
         &mut self,
         change: SettingChange,
         window: &mut Window,
@@ -99,7 +99,7 @@ impl Desk {
         self.show_settings(window, cx);
     }
 
-    pub(super) fn read_settings_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn read_settings_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let book = self.backend.app.settings().clone();
         let reading = gpui_kit::AppContext::background_spawn(cx, async move { book.read_again() });
         cx.spawn_in(window, async move |desk, cx| {
@@ -125,7 +125,7 @@ impl Desk {
         self.show_settings(window, cx);
     }
 
-    pub(super) fn measure_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn measure_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_model.is_unread = false;
         self.in_background(
             window,
@@ -145,7 +145,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn measure_clearing(
+    pub(crate) fn measure_clearing(
         &mut self,
         clearing: Clearing,
         window: &mut Window,
@@ -173,7 +173,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn clear_history(
+    pub(crate) fn clear_history(
         &mut self,
         clearing: Clearing,
         window: &mut Window,
@@ -203,12 +203,12 @@ impl Desk {
         asked.map(Weak::as_ptr) == open
     }
 
-    pub(super) fn keep_limits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn keep_limits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_model.lower = None;
         self.show_settings(window, cx);
     }
 
-    pub(super) fn change_limits(
+    pub(crate) fn change_limits(
         &mut self,
         limits: HistoryLimits,
         is_confirmed: bool,

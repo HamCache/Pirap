@@ -10,18 +10,19 @@ use pirap_components::Toast;
 use pirap_domain::{BranchKey, DocKind, DocPath};
 use pirap_text::{Msg, digits};
 
-use super::branches::BranchDesk;
-use super::environment::EnvironmentDesk;
-use super::git::GitDesk;
-use super::history::HistoryDesk;
-use super::leaving::Arrival;
 use super::{Desk, trouble};
-use crate::model::{Menu, SettingsPage, document_name};
 use crate::screens::branch_name;
+use crate::screens::branches::desk::BranchDesk;
+use crate::screens::environment::desk::EnvironmentDesk;
+use crate::screens::git::desk::GitDesk;
+use crate::screens::history::desk::HistoryDesk;
+use crate::screens::leaving::desk::Arrival;
+use crate::screens::settings::model::SettingsPage;
+use crate::shared::{Menu, document_name};
 
 const REGULAR_WORK: Duration = Duration::from_secs(60 * 60);
 
-pub(super) struct Open {
+pub(crate) struct Open {
     pub session: Arc<WorkspaceSession>,
     pub branch: BranchKey,
     pub environment: EnvironmentDesk,
@@ -34,9 +35,9 @@ pub(super) struct Open {
     _regular_work: Task<()>,
 }
 
-pub(super) type Inbox = UnboundedReceiver<Notice>;
+pub(crate) type Inbox = UnboundedReceiver<Notice>;
 
-pub(super) fn line() -> (NoticeSink, Inbox) {
+pub(crate) fn line() -> (NoticeSink, Inbox) {
     let (sender, inbox) = unbounded();
     let sink = move |notice| {
         let _ = sender.unbounded_send(notice);
@@ -45,7 +46,7 @@ pub(super) fn line() -> (NoticeSink, Inbox) {
 }
 
 impl Desk {
-    pub(super) fn start(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn start(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
         let Arrival {
             session,
             sight,
@@ -132,7 +133,7 @@ impl Desk {
         self.hear(notices, window, cx);
     }
 
-    pub(super) fn in_background<T: Send + 'static>(
+    pub(crate) fn in_background<T: Send + 'static>(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -160,7 +161,7 @@ impl Desk {
         .detach();
     }
 
-    pub(super) fn flush(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn flush(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &mut self.open else {
             return;
         };
@@ -185,11 +186,11 @@ impl Desk {
         );
     }
 
-    pub(super) fn complain(&self, error: &SessionError, cx: &mut Context<Self>) {
+    pub(crate) fn complain(&self, error: &SessionError, cx: &mut Context<Self>) {
         self.toast(Toast::Problem(trouble::words(error, None)), cx);
     }
 
-    pub(super) fn opened_menu(&mut self, menu: Menu, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn opened_menu(&mut self, menu: Menu, window: &mut Window, cx: &mut Context<Self>) {
         match menu {
             Menu::History => self.load_history(window, cx),
             Menu::Settings => self.measure_history(window, cx),
@@ -216,7 +217,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn stop_telling_exposed(&self, cx: &mut Context<Self>) {
+    pub(crate) fn stop_telling_exposed(&self, cx: &mut Context<Self>) {
         let is_about = |told: &Msg| {
             matches!(
                 told,

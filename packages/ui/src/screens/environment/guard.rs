@@ -9,7 +9,8 @@ use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
 use super::table::HIDDEN_VALUE;
-use crate::model::{Command, GuardedValue, Kept, document_name};
+use crate::screens::environment::model::{GuardedValue, Kept};
+use crate::shared::{Command, document_name};
 
 impl EnvironmentScreen {
     fn guarded(

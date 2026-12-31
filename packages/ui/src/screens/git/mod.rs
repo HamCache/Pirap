@@ -1,7 +1,11 @@
 mod commit;
+pub(crate) mod desk;
 mod diff;
 mod files;
 mod graph;
+pub mod model;
+#[cfg(any(feature = "dev", debug_assertions))]
+pub mod states;
 
 use std::collections::HashMap;
 
@@ -19,11 +23,11 @@ use pirap_icons::Icon;
 use pirap_text::{Language, Msg, digits, language};
 use pirap_themes::tokens;
 
-use super::graph::Drawn;
 use crate::actions::CommitChanges;
-use crate::model::{
-    BranchModel, ChangesView, Command, Diff, GitModel, GitPlace, GitWork, Outbox, home_path,
-};
+use crate::screens::branches::model::BranchModel;
+use crate::screens::git::model::{ChangesView, Diff, GitModel, GitPlace, GitWork};
+use crate::shared::graph::{Drawn, ROW};
+use crate::shared::{Command, Outbox, home_path};
 pub(super) use commit::problem_band;
 pub(crate) use commit::{line_of_the_message, place_line};
 use files::FileList;
@@ -91,7 +95,7 @@ impl GitScreen {
             diff_scroll: UniformListScrollHandle::new(),
             diff_keys: KeyScroll::new(diff::LINE, cx),
             graph_scroll: UniformListScrollHandle::new(),
-            graph_keys: KeyScroll::new(super::graph::ROW, cx),
+            graph_keys: KeyScroll::new(ROW, cx),
             branch_scroll: UniformListScrollHandle::new(),
             branch_reach: Reach::default(),
             hint_in: None,

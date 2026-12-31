@@ -11,11 +11,11 @@ use pirap_text::{Msg, digits, without_word_ends};
 use pirap_themes::tokens;
 
 use super::{GitScreen, Missing};
-use crate::model::{
-    Command, CommitTrouble, FilePath, GitProblem, GitWork, LooksSecret, SecretPlace, Side,
-    Unfinished, as_written,
-};
 use crate::screens::branch_name;
+use crate::screens::git::model::{
+    CommitTrouble, FilePath, GitProblem, GitWork, LooksSecret, SecretPlace, Side, Unfinished,
+};
+use crate::shared::{Command, as_written};
 
 const TALLEST: f32 = 110.;
 const TALLEST_BELOW_THE_ADVICE: f32 = 74.;

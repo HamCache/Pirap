@@ -7,7 +7,7 @@ use pirap_components::{Named as _, Press, menu_badge, words};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
-use crate::model::Menu;
+use crate::shared::Menu;
 
 pub const RAIL_WIDTH: f32 = 84.;
 

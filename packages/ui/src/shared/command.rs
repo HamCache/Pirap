@@ -8,7 +8,11 @@ use pirap_domain::{
     LanguageCode, SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
 };
 
-use super::{Clearing, Edit, FileChoice, FilePath, GitPlace, Kept, Menu, Period, Side, WhoFilter};
+use crate::screens::environment::model::{Edit, Kept};
+use crate::screens::git::model::{FileChoice, FilePath, GitPlace, Side};
+use crate::screens::history::model::{Period, WhoFilter};
+use crate::screens::settings::model::Clearing;
+use crate::shared::Menu;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {

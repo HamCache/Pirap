@@ -4,7 +4,6 @@ pub mod actions;
 pub mod desk;
 #[cfg(any(feature = "dev", debug_assertions))]
 pub mod dev;
-pub mod model;
 #[cfg(feature = "perf")]
 pub mod perf;
 pub mod screens;

@@ -11,7 +11,7 @@ use pirap_domain::{LanguageCode, Settings, Theme};
 use pirap_icons::Assets;
 use pirap_themes::{Scheme, painted, window_fill};
 use pirap_ui::desk::Desk;
-use pirap_ui::model::SettingsModel;
+use pirap_ui::screens::settings::model::SettingsModel;
 
 use common::{Fakes, start};
 use pirap_ui::dev::states::{STATES, is_chooser, show};

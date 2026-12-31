@@ -8,10 +8,11 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::{GitScreen, GitTab};
-use crate::model::{BranchRow, Command, GitView, head_of, tip_of};
 use crate::screens::branch_name;
 use crate::screens::branches::commits_line;
-use crate::screens::graph::{Drawn, Graph, GraphPlace, ROW, unfinished_dot};
+use crate::screens::branches::model::{BranchRow, GitView, head_of, tip_of};
+use crate::shared::Command;
+use crate::shared::graph::{Drawn, Graph, GraphPlace, ROW, unfinished_dot};
 
 const BRANCH_ROW: f32 = 30.;
 
@@ -247,8 +248,10 @@ mod tests {
     use pirap_domain::{FilesLayout, Theme};
 
     use super::*;
-    use crate::dev::states::{branch_name, git};
-    use crate::model::{ChangeKind, ChangedFile, ChangedFiles, FilePath, Outbox};
+    use crate::dev::states::branch_name;
+    use crate::screens::branches::states::git;
+    use crate::screens::git::model::{ChangeKind, ChangedFile, ChangedFiles, FilePath};
+    use crate::shared::Outbox;
     use crate::window::prepare;
     use pirap_themes::{Scheme, wear};
 

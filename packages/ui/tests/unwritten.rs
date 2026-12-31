@@ -8,7 +8,7 @@ use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
 use pirap_application::ports::{DocumentStore as _, StoreError, WatchEvent};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 const TYPED: &str = "typed-by-user";
 const BASE_URL: usize = 0;

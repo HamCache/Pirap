@@ -7,13 +7,14 @@ use pirap_application::session::{HistoryWaiting, SessionError, WorkspaceSession}
 use pirap_domain::{BranchKey, HistoryFilter, HistoryMenu, LoggedEntry, RedactedText, Timestamp};
 use pirap_text::Moment;
 
-use super::Desk;
-use crate::model::{HistoryModel, HistoryTrouble, Leak, Menu, Period, Usage, WhoFilter};
+use crate::desk::Desk;
+use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
+use crate::shared::{Leak, Menu};
 
 const PAGE: NonZeroUsize = NonZeroUsize::new(200).expect("200 is not zero");
 const LAST_WEEK: u16 = 6;
 
-pub(super) struct HistoryDesk {
+pub(crate) struct HistoryDesk {
     menu: HistoryMenu,
     period: Period,
     who: WhoFilter,
@@ -104,7 +105,7 @@ impl HistoryDesk {
 }
 
 impl Desk {
-    pub(super) fn show_history(
+    pub(crate) fn show_history(
         &mut self,
         menu: HistoryMenu,
         period: Period,
@@ -131,7 +132,7 @@ impl Desk {
         self.load_history(window, cx);
     }
 
-    pub(super) fn load_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn load_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.backend.clock.now();
         let Some(open) = &mut self.open else {
             return;
@@ -176,7 +177,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn load_more_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn load_more_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.backend.clock.now();
         let Some(open) = &mut self.open else {
             return;
@@ -218,7 +219,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn history_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn history_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.shell.read(cx).menu() {
             Menu::History => self.load_history(window, cx),
             Menu::Settings => self.measure_history(window, cx),
@@ -232,7 +233,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn history_waits(
+    pub(crate) fn history_waits(
         &mut self,
         waiting: Option<HistoryWaiting>,
         window: &mut Window,
@@ -244,7 +245,7 @@ impl Desk {
         self.show_history_model(window, cx);
     }
 
-    pub(super) fn history_leaks(
+    pub(crate) fn history_leaks(
         &mut self,
         leak: Option<Leak>,
         window: &mut Window,
@@ -258,7 +259,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn write_history_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn write_history_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.in_background(
             window,
             cx,
@@ -272,7 +273,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn follow_branch(
+    pub(crate) fn follow_branch(
         &mut self,
         branch: BranchKey,
         window: &mut Window,
@@ -285,7 +286,7 @@ impl Desk {
         self.show_history_model(window, cx);
     }
 
-    pub(super) fn show_history_model(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_history_model(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let now = self.backend.clock.now();
         let limits = self.settings().history;
         let Some(open) = &self.open else {

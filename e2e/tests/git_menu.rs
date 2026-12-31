@@ -13,7 +13,8 @@ use gpui_kit::test::TestEventExt as _;
 use pirap_application::testing::{ManualClock, RecordingClipboard};
 use pirap_domain::{BranchKey, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
-use pirap_ui::model::{Command, GitPlace, Menu};
+use pirap_ui::screens::git::model::GitPlace;
+use pirap_ui::shared::{Command, Menu};
 
 use support::{TestFolder, commit_all, git, start, write};
 use window::{NOW, Opened, WorkInBackground, open_backend};

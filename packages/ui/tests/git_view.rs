@@ -6,12 +6,14 @@ use common::{Fakes, Opened, open};
 use gpui_kit::base::test_support::texts;
 use gpui_kit::{Bounds, Pixels, TestAppContext, px, size};
 use pirap_domain::{BranchKey, CommitInfo, LanguageCode, Settings};
-use pirap_ui::dev::states::{STATES, branch_name, git, root};
-use pirap_ui::model::{
-    BranchModel, BranchRow, ChangeKind, ChangedFile, ChangedFiles, ChangesView, Diff, DiffRow,
-    FileChoice, FilePath, GitModel, GitPlace, GitView, Lines, OpenedFile, Side,
-};
+use pirap_ui::dev::states::{STATES, branch_name, root};
 use pirap_ui::screens::GitTab;
+use pirap_ui::screens::branches::model::{BranchModel, BranchRow, GitView};
+use pirap_ui::screens::branches::states::git;
+use pirap_ui::screens::git::model::{
+    ChangeKind, ChangedFile, ChangedFiles, ChangesView, Diff, DiffRow, FileChoice, FilePath,
+    GitModel, GitPlace, Lines, OpenedFile, Side,
+};
 
 const FILE: &str = "pirap/a.yaml";
 const ROWS: usize = 60;

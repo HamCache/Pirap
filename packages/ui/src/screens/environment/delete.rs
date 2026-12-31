@@ -5,7 +5,7 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
-use crate::model::Command;
+use crate::shared::Command;
 
 const NAMES: f32 = 96.;
 

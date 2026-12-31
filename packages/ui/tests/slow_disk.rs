@@ -13,7 +13,8 @@ use gpui_kit::test::TestWindowExt as _;
 use pirap_application::ports::{DocumentStore as _, GitReader as _, StoreError, WatchEvent};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::BranchName;
-use pirap_ui::model::{Command, GitPlace, Menu};
+use pirap_ui::screens::git::model::GitPlace;
+use pirap_ui::shared::{Command, Menu};
 
 const SLOW: Duration = Duration::from_secs(5);
 const AT_ONCE: Duration = Duration::from_secs(2);

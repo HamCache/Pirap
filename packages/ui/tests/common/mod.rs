@@ -24,7 +24,7 @@ use pirap_application::{App as Pirap, AppPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
 use pirap_text::{TimeZone, set_time_zone};
 use pirap_ui::desk::{Backend, Desk};
-use pirap_ui::model::{Command, Menu, Outbox};
+use pirap_ui::shared::{Command, Menu, Outbox};
 use pirap_ui::shell::Shell;
 use pirap_ui::window::prepare;
 

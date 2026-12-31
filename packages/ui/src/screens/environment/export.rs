@@ -15,9 +15,10 @@ use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
 use super::table::{code_text, marked, secret_label, this_mac_label};
-use crate::model::{
-    Command, ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure, document_name,
+use crate::screens::environment::model::{
+    ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure,
 };
+use crate::shared::{Command, document_name};
 
 const ROW: f32 = 32.;
 const TALLEST: f32 = 262.;

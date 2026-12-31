@@ -11,7 +11,10 @@ use gpui_kit::{
 use pirap_domain::{HistoryMenu, VarName};
 
 use crate::desk::{Backend, Desk};
-use crate::model::{Command, GitView, Menu, Period, Shown, Source, VariableKind, VariableRow};
+use crate::screens::branches::model::GitView;
+use crate::screens::environment::model::{Shown, Source, VariableKind, VariableRow};
+use crate::screens::history::model::Period;
+use crate::shared::{Command, Menu};
 use crate::shell::Shell;
 use crate::window::{Launch, open, prepare};
 

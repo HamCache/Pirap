@@ -3,13 +3,16 @@ use pirap_components::Toast;
 use pirap_domain::{FilesLayout, Timestamp};
 use pirap_text::Msg;
 
-use super::states::{self, NOW, commit, named};
-use crate::model::{
-    BranchModel, ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow,
-    FileChoice, FilePath, GitModel, GitPlace, GitProblem, GitView, GitWork, LastCommit, Leaving,
-    Lines, LooksSecret, Loss, Menu, OpenedFile, SecretPlace, Side, Unfinished,
+use crate::dev::states::{NOW, commit, named};
+use crate::screens::branches::model::{BranchModel, GitView};
+use crate::screens::git::model::{
+    ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
+    FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, LooksSecret, OpenedFile,
+    SecretPlace, Side, Unfinished,
 };
-use crate::screens::GitTab;
+use crate::screens::leaving::model::{Leaving, Loss};
+use crate::screens::{GitTab, branches};
+use crate::shared::Menu;
 use crate::shell::Shell;
 
 const DEV: &str = "pirap/environments/dev.yaml";
@@ -253,7 +256,7 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
     Some(model)
 }
 
-pub(super) fn show(
+pub(crate) fn show(
     shell: &mut Shell,
     name: &str,
     window: &mut Window,
@@ -283,7 +286,7 @@ pub(super) fn show(
     } else {
         BranchModel {
             not_committed: model.files.count(),
-            ..states::git()
+            ..branches::states::git()
         }
     };
     shell

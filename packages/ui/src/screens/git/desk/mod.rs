@@ -1,3 +1,5 @@
+mod trouble;
+
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,19 +15,20 @@ use pirap_domain::{
 };
 use pirap_text::{Msg, digits};
 
-use super::Desk;
-use super::git_trouble::{
-    after_a_hook, busy, environment_of, of_a_switch, of_an_init, of_git, question, title,
-    unfinished,
-};
-use super::running::Running;
-use super::session::Open;
-use crate::model::{
+use crate::desk::Desk;
+use crate::desk::running::Running;
+use crate::desk::session::Open;
+use crate::screens::git::model::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
-    FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, Menu, OpenedFile, Side,
+    FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, OpenedFile, Side,
     SwitchTrouble,
 };
 use crate::screens::{GitTab, branch_name};
+use crate::shared::Menu;
+use trouble::{
+    after_a_hook, busy, environment_of, of_a_switch, of_an_init, of_git, question, title,
+    unfinished,
+};
 
 const SLOW_AFTER: Duration = Duration::from_secs(1);
 const LATE_AFTER: Duration = Duration::from_secs(10);
@@ -89,7 +92,7 @@ enum Done {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CommitEnd {
+pub(crate) enum CommitEnd {
     Made,
     MadeWithTrouble,
     NotMade,
@@ -102,7 +105,7 @@ struct Work {
 }
 
 #[derive(Default)]
-pub(super) struct GitDesk {
+pub(crate) struct GitDesk {
     seen: Option<Read>,
     reading: Reading,
     reads: u64,
@@ -390,7 +393,7 @@ impl Desk {
         shell.menu() == Menu::Git || shell.branches.read(cx).is_open()
     }
 
-    pub(super) fn read_changes_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn read_changes_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = &mut self.open
             && let Reading::Late(_) = open.git.reading
         {
@@ -400,7 +403,7 @@ impl Desk {
         self.show_git(window, cx);
     }
 
-    pub(super) fn read_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn read_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_wanted = self.is_showing_changes(cx);
         let Some(open) = &mut self.open else {
             return;
@@ -485,7 +488,7 @@ impl Desk {
         .detach();
     }
 
-    pub(super) fn show_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &self.open else {
             return;
         };
@@ -499,7 +502,7 @@ impl Desk {
         (open.git_place() == *place).then_some(&mut open.git)
     }
 
-    pub(super) fn show_change(
+    pub(crate) fn show_change(
         &mut self,
         place: &GitPlace,
         choice: FileChoice,
@@ -530,7 +533,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn move_files(
+    pub(crate) fn move_files(
         &mut self,
         place: GitPlace,
         from: Side,
@@ -553,7 +556,7 @@ impl Desk {
         self.work_on_git(window, cx);
     }
 
-    pub(super) fn commit(
+    pub(crate) fn commit(
         &mut self,
         place: GitPlace,
         message: String,
@@ -579,7 +582,7 @@ impl Desk {
         self.show_git(window, cx);
     }
 
-    pub(super) fn init_git(
+    pub(crate) fn init_git(
         &mut self,
         root: &WorkspaceRoot,
         window: &mut Window,
@@ -597,7 +600,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn switch_git(
+    pub(crate) fn switch_git(
         &mut self,
         root: &WorkspaceRoot,
         branch: BranchName,
@@ -623,14 +626,14 @@ impl Desk {
         self.work_on_git(window, cx);
     }
 
-    pub(super) fn leave_switch_trouble(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn leave_switch_trouble(&mut self, cx: &mut Context<Self>) {
         let git = self.open.as_mut().map(|open| &mut open.git);
         if git.is_some_and(|git| git.switch_trouble.take().is_some()) {
             self.show_branches(cx);
         }
     }
 
-    pub(super) fn stop_git(&mut self) {
+    pub(crate) fn stop_git(&mut self) {
         let git = self.open.as_ref().map(|open| &open.git);
         if let Some(work) = git.and_then(|git| git.work.as_ref()) {
             work.run.stop.stop();
@@ -710,17 +713,17 @@ impl Desk {
         });
     }
 
-    pub(super) fn drop_the_waiting_commit(&mut self) -> Option<GitPlace> {
+    pub(crate) fn drop_the_waiting_commit(&mut self) -> Option<GitPlace> {
         let waiting = &mut self.open.as_mut()?.git.waiting;
         let commit = waiting.iter().position(Job::is_a_commit)?;
         waiting.remove(commit).map(|job| job.place)
     }
 
-    pub(super) fn tell_not_started(&self, place: &GitPlace, cx: &mut Context<Self>) {
+    pub(crate) fn tell_not_started(&self, place: &GitPlace, cx: &mut Context<Self>) {
         self.tell_of_git(Toast::Problem, Msg::GitNotStarted, place, cx);
     }
 
-    pub(super) fn is_committing(&self) -> bool {
+    pub(crate) fn is_committing(&self) -> bool {
         let open = self.open.as_ref();
         self.git_runs.has_a_commit() || open.is_some_and(|open| open.git.is_committing())
     }
@@ -922,14 +925,14 @@ impl Desk {
         self.toast(toast(message), cx);
     }
 
-    pub(super) fn open_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let open = self.open.as_ref();
         if let Some(document) = open.and_then(|open| open.environment.drafts().next()) {
             self.go_to_environment(document, window, cx);
         }
     }
 
-    pub(super) fn open_changed_environment(
+    pub(crate) fn open_changed_environment(
         &mut self,
         file: &FilePath,
         window: &mut Window,

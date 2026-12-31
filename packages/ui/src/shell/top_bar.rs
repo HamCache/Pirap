@@ -9,7 +9,9 @@ use pirap_icons::Icon;
 use pirap_text::{LANGUAGES, Msg, digits, language};
 use pirap_themes::{look, tokens};
 
-use crate::model::{Command, EnvironmentItem, Outbox, Recent, home_path};
+use crate::screens::choose::model::Recent;
+use crate::screens::environment::model::EnvironmentItem;
+use crate::shared::{Command, Outbox, home_path};
 
 pub const TOP_BAR_HEIGHT: f32 = 52.;
 const ROOM_FOR_TRAFFIC_LIGHTS: f32 = 90.;

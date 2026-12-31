@@ -7,12 +7,13 @@ use pirap_application::session::{ChosenRow, ImportPreview, NewName, SessionError
 use pirap_domain::env_file::Change;
 use pirap_domain::{Actor, DocPath, ImportKind, VarName, WorkspaceRoot};
 
-use super::{Desk, trouble};
-use crate::model::{Compared, ImportModel, ImportRow, Imported, home_path};
+use crate::desk::{Desk, trouble};
+use crate::screens::environment::model::{Compared, ImportModel, ImportRow, Imported};
+use crate::shared::home_path;
 
 const FIRST_ENVIRONMENT: &str = "dev";
 
-pub(super) struct Importing {
+pub(crate) struct Importing {
     into: Option<DocPath>,
     kind: ImportKind,
     file: PathBuf,
@@ -113,7 +114,7 @@ impl Importing {
 }
 
 impl Desk {
-    pub(super) fn read_import(
+    pub(crate) fn read_import(
         &mut self,
         document: Option<DocPath>,
         kind: ImportKind,
@@ -187,7 +188,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn read_import_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn read_import_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let failed = self
             .at_the_environments()
             .and_then(|desk| desk.import.as_ref())
@@ -201,7 +202,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn change_imported(
+    pub(crate) fn change_imported(
         &mut self,
         name: &VarName,
         change: impl FnOnce(&mut ImportRow),
@@ -222,7 +223,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let asked = self.open.as_ref().map(|open| open.environment.asked);
         let import = self
             .at_the_environments()
@@ -278,7 +279,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn leave_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(desk) = self.at_the_environments() {
             desk.import = None;
             desk.asked += 1;

@@ -1,3 +1,8 @@
+pub(crate) mod desk;
+pub mod model;
+#[cfg(any(feature = "dev", debug_assertions))]
+pub mod states;
+
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -20,12 +25,10 @@ use pirap_icons::Icon;
 use pirap_text::{Moment, Msg, digits, megabytes};
 use pirap_themes::tokens;
 
-use super::soon::soon;
-use crate::model::{
-    Command, HistoryModel, HistoryTrouble, Menu, Outbox, Period, SettingsPage, WhoFilter,
-    document_name,
-};
-use crate::shared::{LeakOf, leak_box};
+use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, WhoFilter};
+use crate::screens::settings::model::SettingsPage;
+use crate::screens::soon::soon;
+use crate::shared::{Command, LeakOf, Menu, Outbox, document_name, leak_box};
 
 const ROW: f32 = 40.;
 const DETAIL_WIDTH: f32 = 312.;

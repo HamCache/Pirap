@@ -5,7 +5,7 @@ use std::io::ErrorKind;
 use common::{Fakes, open};
 use pirap_application::ports::EditorError;
 use pirap_domain::Settings;
-use pirap_ui::model::Command;
+use pirap_ui::shared::Command;
 
 fn enter_and_open_editor(
     fakes: &Fakes,

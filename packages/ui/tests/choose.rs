@@ -17,7 +17,7 @@ use pirap_application::testing::{
 use pirap_application::{App as Pirap, AppPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 fn send(app: &mut Opened<'_>, command: Command) {
     let outbox = app.shell.read_with(app.cx, |shell, _| shell.outbox.clone());

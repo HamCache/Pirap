@@ -7,7 +7,7 @@ use pirap_domain::env_file::{ExportFormat, SecretsInExport};
 use pirap_domain::{DocPath, SecretValue, TabMenu};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Exported {
+pub(crate) struct Exported {
     pub document: DocPath,
     pub format: ExportFormat,
     pub with_secrets: bool,
@@ -24,13 +24,13 @@ impl Exported {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(super) struct Question {
+pub(crate) struct Question {
     pub shown: Option<DocPath>,
     pub export: Option<Exported>,
 }
 
 #[derive(Debug)]
-pub(super) struct Sight {
+pub(crate) struct Sight {
     pub overview: Overview,
     pub shown: Option<DocPath>,
     pub view: Option<DocumentView>,

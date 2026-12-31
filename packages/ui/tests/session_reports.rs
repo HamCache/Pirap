@@ -13,7 +13,7 @@ use pirap_application::ports::{
 use pirap_domain::{
     DocPath, Document, FormatVersion, ImportKind, ImportSource, SecretValue, Settings,
 };
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 const TYPED: &str = "sk_test_abcdefghij0123456789";
 const BASE_URL: usize = 0;

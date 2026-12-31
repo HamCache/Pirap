@@ -17,7 +17,7 @@ use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{ManualClock, RecordingClipboard};
 use pirap_domain::{Actor, BranchName, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 use support::{TestFolder, commit_all, environment, git, open, set, start, wait_until, write};
 use window::{NOW, Opened, WorkInBackground, open_backend};

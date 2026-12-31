@@ -1,15 +1,7 @@
-mod branches;
-mod environment;
-mod git;
-mod git_trouble;
-mod history;
-mod import;
-mod leaving;
-mod running;
-mod session;
-mod settings;
-mod sight;
-mod trouble;
+pub(crate) mod running;
+pub(crate) mod session;
+pub(crate) mod sight;
+pub(crate) mod trouble;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,11 +18,11 @@ use pirap_text::{Language, Moment, Msg, speak};
 use pirap_themes::{Scheme, wear};
 
 use crate::actions::set_menu_bar;
-use crate::model::{
-    Chooser, Command, Outbox, Recent, SettingsModel, Trouble, TroubleReason, home_path,
-};
+use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
+use crate::screens::leaving::desk::{Arrival, Departure, Leave, Quitting};
+use crate::screens::settings::model::SettingsModel;
+use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
-use leaving::{Arrival, Departure, Leave, Quitting};
 use running::GitRuns;
 use session::Open;
 use sight::Sight;
@@ -49,19 +41,19 @@ const TIME_TO_END_GIT: Duration = Duration::from_secs(60);
 
 pub struct Desk {
     pub shell: Entity<Shell>,
-    backend: Backend,
-    settings_model: SettingsModel,
-    chooser: Chooser,
-    open: Option<Open>,
-    is_dirty: bool,
-    saving: Option<Task<()>>,
-    looking: Option<Task<()>>,
-    looking_at_recent: Option<Task<()>>,
-    choice: u64,
-    leave: Option<Leave>,
-    departure: Departure,
-    quitting: Option<Quitting>,
-    git_runs: GitRuns,
+    pub(crate) backend: Backend,
+    pub(crate) settings_model: SettingsModel,
+    pub(crate) chooser: Chooser,
+    pub(crate) open: Option<Open>,
+    pub(crate) is_dirty: bool,
+    pub(crate) saving: Option<Task<()>>,
+    pub(crate) looking: Option<Task<()>>,
+    pub(crate) looking_at_recent: Option<Task<()>>,
+    pub(crate) choice: u64,
+    pub(crate) leave: Option<Leave>,
+    pub(crate) departure: Departure,
+    pub(crate) quitting: Option<Quitting>,
+    pub(crate) git_runs: GitRuns,
     _requests: Subscription,
     _appearance: Subscription,
     _activation: Subscription,
@@ -133,7 +125,7 @@ impl Desk {
         self.backend.app.settings().current()
     }
 
-    fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings_model.broken.is_some() {
             self.read_settings_again(window, cx);
         }
@@ -143,13 +135,13 @@ impl Desk {
         }
     }
 
-    fn list_recent(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn list_recent(&mut self, cx: &mut Context<Self>) {
         self.chooser.recent = self.recent(cx);
         self.refresh_chooser(cx);
         self.look_at_recent(cx);
     }
 
-    fn recent(&self, cx: &gpui_kit::App) -> Vec<Recent> {
+    pub(crate) fn recent(&self, cx: &gpui_kit::App) -> Vec<Recent> {
         let now = Moment::new(self.backend.clock.now(), cx);
         self.settings()
             .recent_workspaces
@@ -167,7 +159,7 @@ impl Desk {
             .collect()
     }
 
-    fn look_at_recent(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn look_at_recent(&mut self, cx: &mut Context<Self>) {
         let app = self.backend.app.clone();
         let roots: Vec<WorkspaceRoot> = self
             .chooser
@@ -194,18 +186,18 @@ impl Desk {
         }));
     }
 
-    fn show_chooser(&self, cx: &mut Context<Self>) {
+    pub(crate) fn show_chooser(&self, cx: &mut Context<Self>) {
         let model = self.chooser.clone();
         self.shell.update(cx, |shell, cx| shell.choose(model, cx));
     }
 
-    fn refresh_chooser(&self, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_chooser(&self, cx: &mut Context<Self>) {
         let model = self.chooser.clone();
         let chooser = self.shell.read(cx).chooser.clone();
         chooser.update(cx, |chooser, cx| chooser.set(model, cx));
     }
 
-    fn leave_chooser(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn leave_chooser(&mut self, cx: &mut Context<Self>) {
         self.choose_anew();
         self.chooser.is_busy = false;
         self.chooser.chosen = None;
@@ -215,17 +207,17 @@ impl Desk {
             .update(cx, |shell, cx| shell.leave_choosing(model, cx));
     }
 
-    fn wear(&self, system: WindowAppearance, cx: &mut Context<Self>) {
+    pub(crate) fn wear(&self, system: WindowAppearance, cx: &mut Context<Self>) {
         let theme = self.settings().theme;
         wear(Scheme::of(theme, system), theme, cx);
     }
 
-    fn toast(&self, toast: Toast, cx: &mut Context<Self>) {
+    pub(crate) fn toast(&self, toast: Toast, cx: &mut Context<Self>) {
         let toasts = self.shell.read(cx).toasts.clone();
         toasts.update(cx, |toasts, cx| toasts.show(toast, cx));
     }
 
-    fn withdraw(&self, is_about: impl Fn(&Msg) -> bool, cx: &mut Context<Self>) {
+    pub(crate) fn withdraw(&self, is_about: impl Fn(&Msg) -> bool, cx: &mut Context<Self>) {
         let toasts = self.shell.read(cx).toasts.clone();
         toasts.update(cx, |toasts, cx| toasts.withdraw(is_about, cx));
     }
@@ -243,7 +235,7 @@ impl Desk {
         }
     }
 
-    fn choose_anew(&mut self) -> u64 {
+    pub(crate) fn choose_anew(&mut self) -> u64 {
         self.looking = None;
         self.choice += 1;
         self.choice
@@ -345,7 +337,7 @@ impl Desk {
         }
     }
 
-    fn open_editor(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_editor(&mut self, cx: &mut Context<Self>) {
         let Some(root) = self.shell.read(cx).workspace.root.clone() else {
             return;
         };
@@ -368,7 +360,7 @@ impl Desk {
         .detach();
     }
 
-    fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::OpenedMenu(menu) => {
                 self.follow_the_page(window, cx);
@@ -535,7 +527,12 @@ impl Desk {
         }
     }
 
-    fn resize_sidebar(&mut self, width: SidebarWidth, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn resize_sidebar(
+        &mut self,
+        width: SidebarWidth,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let sidebar = self.shell.read(cx).sidebar.clone();
         sidebar.update(cx, |sidebar, cx| sidebar.set_width(width, cx));
         self.change_settings(SettingChange::SidebarWidth(width), window, cx);

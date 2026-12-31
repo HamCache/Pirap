@@ -11,7 +11,7 @@ use pirap_themes::tokens;
 
 use super::table::HIDDEN_VALUE;
 use super::{COPIED_FOR, EnvironmentScreen};
-use crate::model::Command;
+use crate::shared::Command;
 
 const TALLEST: f32 = 160.;
 

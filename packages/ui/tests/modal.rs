@@ -5,7 +5,8 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{MouseButton, point, px};
 use pirap_domain::Settings;
 use pirap_ui::dev::states::{STATES, environment};
-use pirap_ui::model::{Command, Kept, Menu};
+use pirap_ui::screens::environment::model::Kept;
+use pirap_ui::shared::{Command, Menu};
 
 const MODALS: [(&str, &str); 6] = [
     ("env-leak", "label-and-save"),
@@ -128,13 +129,13 @@ fn a_button_closes_the_modal_and_focus_goes_back(cx: &mut gpui_kit::TestAppConte
         });
         app.settle();
     };
-    set(pirap_ui::dev::states::guarded(), &mut app);
+    set(pirap_ui::screens::environment::states::guarded(), &mut app);
     assert!(is_open(&mut app));
     assert!(!app.is_focused("save"));
     let sent = app.sent();
     app.click("leave-guard");
     assert_eq!(sent.take(), [Command::LeaveGuard]);
-    let mut without = pirap_ui::dev::states::guarded();
+    let mut without = pirap_ui::screens::environment::states::guarded();
     without.guard = None;
     set(without, &mut app);
     assert!(!is_open(&mut app));

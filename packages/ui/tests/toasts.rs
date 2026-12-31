@@ -9,7 +9,7 @@ use pirap_application::ports::StoreError;
 use pirap_components::Toast;
 use pirap_domain::Settings;
 use pirap_text::Msg;
-use pirap_ui::model::Menu;
+use pirap_ui::shared::Menu;
 
 const FULL: &str = "The disk is full. Nothing was saved.";
 const TAKEN: Msg = Msg::ToastNameTaken;

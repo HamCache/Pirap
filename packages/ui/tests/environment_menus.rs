@@ -6,7 +6,7 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{Document, FormatVersion};
-use pirap_ui::model::Menu;
+use pirap_ui::shared::Menu;
 
 const BASE_URL: usize = 0;
 const LOG: usize = 1;

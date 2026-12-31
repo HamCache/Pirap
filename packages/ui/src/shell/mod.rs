@@ -11,11 +11,14 @@ use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, tex
 use crate::actions::{
     About, CloseWindow, Minimize, OpenFolder, OpenSettings, Quit, ShowMenu, ToggleSidebar, Zoom,
 };
-use crate::model::{Chooser, Command, Leaving, Menu, Outbox, SettingsPage, WorkspaceModel};
+use crate::screens::choose::model::Chooser;
+use crate::screens::leaving::model::Leaving;
+use crate::screens::settings::model::SettingsPage;
 use crate::screens::{
     BranchPanel, ChooseScreen, EnvironmentScreen, GitScreen, GitTab, HistoryScreen, SettingsScreen,
     leave_modal, soon, soon_sidebar,
 };
+use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
 pub use rail::{RAIL_WIDTH, rail};
 pub use top_bar::{TOP_BAR_HEIGHT, TopBar, brand_controls, language_dropdown, theme_button};

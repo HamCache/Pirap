@@ -1,3 +1,5 @@
+mod import;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -16,19 +18,19 @@ use pirap_domain::{
 };
 use pirap_text::Msg;
 
-use super::import::Importing;
-use super::sight::{Exported, Question, Sight};
-use super::trouble::NewerDraft;
-use super::{Desk, trouble};
-use crate::model::{
+use crate::desk::sight::{Exported, Question, Sight};
+use crate::desk::trouble::NewerDraft;
+use crate::desk::{Desk, trouble};
+use crate::screens::environment::model::{
     Access, Change, Deleting, Edit, EnvironmentItem, EnvironmentModel, EnvironmentNotice,
-    ExportModel, ExportProblem, ExportRow, ExportedAs, Exposed, GuardModel, GuardedValue, Kept,
-    Leak, Menu, NewVariable, Original, Saved, Shown, Source, VariableEdit, VariableKind,
-    VariableRow, as_written, document_name,
+    ExportModel, ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, NewVariable,
+    Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow,
 };
 use crate::screens::{branch_name, export_failure};
+use crate::shared::{Exposed, Leak, Menu, as_written, document_name};
+use import::Importing;
 
-pub(super) struct EnvironmentDesk {
+pub(crate) struct EnvironmentDesk {
     shown: Option<DocPath>,
     pub notice: Option<(DocPath, EnvironmentNotice)>,
     later: BTreeSet<(DocPath, String, Option<usize>)>,
@@ -66,7 +68,7 @@ enum Answered {
     Labelled,
 }
 
-pub(super) fn place_name(place: &FieldPlace) -> SharedString {
+pub(crate) fn place_name(place: &FieldPlace) -> SharedString {
     match place {
         FieldPlace::Variable(name) => name.clone(),
         FieldPlace::Header { header, .. } => header.clone(),
@@ -427,7 +429,7 @@ impl EnvironmentDesk {
 }
 
 impl Desk {
-    pub(super) fn refresh_environment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn refresh_environment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_environments(window, cx);
         let Some(open) = &mut self.open else {
             return;
@@ -455,7 +457,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn show_environments(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_environments(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &self.open else {
             return;
         };
@@ -472,7 +474,7 @@ impl Desk {
         self.show_git(window, cx);
     }
 
-    pub(super) fn follow_the_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn follow_the_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_left = !self.shell.read(cx).is_at(Menu::Environment);
         if is_left && let Some(environments) = self.at_the_environments() {
             environments.leave_the_page();
@@ -485,11 +487,11 @@ impl Desk {
         view.filter(|view| view.summary.path == *document)
     }
 
-    pub(super) fn at_the_environments(&mut self) -> Option<&mut EnvironmentDesk> {
+    pub(crate) fn at_the_environments(&mut self) -> Option<&mut EnvironmentDesk> {
         self.open.as_mut().map(|open| &mut open.environment)
     }
 
-    pub(super) fn rename_environment(
+    pub(crate) fn rename_environment(
         &mut self,
         document: DocPath,
         name: NewName,
@@ -521,7 +523,7 @@ impl Desk {
         });
     }
 
-    pub(super) fn duplicate_environment(
+    pub(crate) fn duplicate_environment(
         &mut self,
         document: DocPath,
         name: NewName,
@@ -542,7 +544,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn forget_script_value(
+    pub(crate) fn forget_script_value(
         &mut self,
         document: DocPath,
         name: VarName,
@@ -570,7 +572,7 @@ impl Desk {
         });
     }
 
-    pub(super) fn ask_to_delete(
+    pub(crate) fn ask_to_delete(
         &mut self,
         document: DocPath,
         window: &mut Window,
@@ -595,14 +597,14 @@ impl Desk {
         );
     }
 
-    pub(super) fn leave_deletion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_deletion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = &mut self.open {
             open.environment.deleting = None;
         }
         self.show_environments(window, cx);
     }
 
-    pub(super) fn delete_environment(
+    pub(crate) fn delete_environment(
         &mut self,
         document: DocPath,
         window: &mut Window,
@@ -628,7 +630,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn use_environment(
+    pub(crate) fn use_environment(
         &mut self,
         document: Option<DocPath>,
         window: &mut Window,
@@ -647,7 +649,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn show_environment(
+    pub(crate) fn show_environment(
         &mut self,
         document: DocPath,
         window: &mut Window,
@@ -662,7 +664,7 @@ impl Desk {
         self.flush(window, cx);
     }
 
-    pub(super) fn create_environment(
+    pub(crate) fn create_environment(
         &mut self,
         name: NewName,
         window: &mut Window,
@@ -719,7 +721,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn keep_the_last_edit(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn keep_the_last_edit(&mut self, cx: &mut Context<Self>) {
         let screen = self.shell.read(cx).environment.clone();
         if let Some(edit) = screen.update(cx, |screen, cx| screen.last_edit(cx)) {
             let is_kept = self.keep_the_edit(edit, cx);
@@ -733,7 +735,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn keep_the_edit(&mut self, edit: Edit, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn keep_the_edit(&mut self, edit: Edit, cx: &mut Context<Self>) -> bool {
         let Edit {
             document,
             place,
@@ -790,7 +792,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn save_local_value(
+    pub(crate) fn save_local_value(
         &mut self,
         document: DocPath,
         name: VarName,
@@ -809,7 +811,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn reveal_secret(
+    pub(crate) fn reveal_secret(
         &mut self,
         document: DocPath,
         name: VarName,
@@ -834,7 +836,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn copy_variable(
+    pub(crate) fn copy_variable(
         &mut self,
         document: DocPath,
         name: VarName,
@@ -866,7 +868,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn copy_stray(&mut self, index: usize, text: &SecretValue, cx: &mut Context<Self>) {
+    pub(crate) fn copy_stray(&mut self, index: usize, text: &SecretValue, cx: &mut Context<Self>) {
         if self.backend.clipboard.put(text) {
             let screen = self.shell.read(cx).environment.clone();
             screen.update(cx, |screen, cx| screen.copied_stray(index, cx));
@@ -878,7 +880,7 @@ impl Desk {
         screen.update(cx, |screen, cx| screen.copied(name, is_done, cx));
     }
 
-    pub(super) fn save_environment(
+    pub(crate) fn save_environment(
         &mut self,
         document: DocPath,
         window: &mut Window,
@@ -945,7 +947,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn answer_guard(
+    pub(crate) fn answer_guard(
         &mut self,
         document: DocPath,
         kept: Kept,
@@ -1015,7 +1017,7 @@ impl Desk {
         self.show_environment(document, window, cx);
     }
 
-    pub(super) fn leave_guard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_guard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(desk) = self.at_the_environments() {
             let shown = desk.shown.clone();
             desk.guards
@@ -1024,7 +1026,7 @@ impl Desk {
         self.show_environments(window, cx);
     }
 
-    pub(super) fn keep_draft(
+    pub(crate) fn keep_draft(
         &mut self,
         document: &DocPath,
         window: &mut Window,
@@ -1037,7 +1039,7 @@ impl Desk {
         self.flush(window, cx);
     }
 
-    pub(super) fn take_file(
+    pub(crate) fn take_file(
         &mut self,
         document: DocPath,
         window: &mut Window,
@@ -1056,14 +1058,14 @@ impl Desk {
         );
     }
 
-    pub(super) fn leave_exposed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_exposed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(desk) = self.at_the_environments() {
             desk.exposed = None;
         }
         self.show_environments(window, cx);
     }
 
-    pub(super) fn leave_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &mut self.open else {
             return;
         };
@@ -1080,7 +1082,7 @@ impl Desk {
         self.show_environments(window, cx);
     }
 
-    pub(super) fn confirm_source(
+    pub(crate) fn confirm_source(
         &mut self,
         document: DocPath,
         key: String,
@@ -1100,7 +1102,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn review_source(
+    pub(crate) fn review_source(
         &mut self,
         document: &DocPath,
         window: &mut Window,
@@ -1126,7 +1128,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn prepare_export(
+    pub(crate) fn prepare_export(
         &mut self,
         document: &DocPath,
         format: ExportFormat,
@@ -1150,7 +1152,7 @@ impl Desk {
         self.refresh_environment(window, cx);
     }
 
-    pub(super) fn export(
+    pub(crate) fn export(
         &mut self,
         document: DocPath,
         format: ExportFormat,
@@ -1210,7 +1212,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn leave_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(desk) = self.at_the_environments() {
             desk.export = None;
         }

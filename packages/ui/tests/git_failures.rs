@@ -7,7 +7,8 @@ use gpui_kit::test::TestWindowExt as _;
 use pirap_application::ports::{ChangesError, NotPrivate, StoreError};
 use pirap_domain::{BranchKey, Head};
 use pirap_ui::dev::states::{commit, root};
-use pirap_ui::model::{Command, FilePath, GitPlace, Menu, Side};
+use pirap_ui::screens::git::model::{FilePath, GitPlace, Side};
+use pirap_ui::shared::{Command, Menu};
 
 const DEV: &str = "pirap/environments/dev.yaml";
 const STAGING: &str = "pirap/environments/staging.yaml";

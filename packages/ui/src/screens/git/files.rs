@@ -15,10 +15,11 @@ use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
-use crate::model::{
-    ChangeKind, ChangedFile, ChangedFiles, Command, FileChoice, FileRow, Folded, GitPlace, Outbox,
-    RowKey, RowKind, Side, as_written, file_rows, nearest_row, parent_of,
+use crate::screens::git::model::{
+    ChangeKind, ChangedFile, ChangedFiles, FileChoice, FileRow, Folded, GitPlace, RowKey, RowKind,
+    Side, file_rows, nearest_row, parent_of,
 };
+use crate::shared::{Command, Outbox, as_written};
 
 const ROW: f32 = 26.;
 const ABOVE_A_SIDE: f32 = 6.;

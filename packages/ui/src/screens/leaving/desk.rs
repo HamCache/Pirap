@@ -4,13 +4,15 @@ use gpui_kit::{AppContext as _, Context, Window, px, size};
 use pirap_application::ports::{FoundFile, StoreError};
 use pirap_application::session::{SessionError, WorkspaceSession};
 
-use super::Desk;
-use super::git::CommitEnd;
-use super::session::Inbox;
-use super::sight::Sight;
-use crate::model::{GitPlace, Leaving, Loss, document_name};
+use crate::desk::Desk;
+use crate::desk::session::Inbox;
+use crate::desk::sight::Sight;
+use crate::screens::git::desk::CommitEnd;
+use crate::screens::git::model::GitPlace;
+use crate::screens::leaving::model::{Leaving, Loss};
+use crate::shared::document_name;
 
-pub(super) struct Arrival {
+pub(crate) struct Arrival {
     pub session: Arc<WorkspaceSession>,
     pub sight: Sight,
     pub found: Vec<FoundFile>,
@@ -18,19 +20,19 @@ pub(super) struct Arrival {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Quitting {
+pub(crate) enum Quitting {
     AfterTheCommit,
     WithoutTheCommit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Asked {
+pub(crate) enum Asked {
     Drafts,
     Commit,
     Messages,
 }
 
-pub(super) enum Leave {
+pub(crate) enum Leave {
     ForAnotherWorkspace(Box<Arrival>),
     TheApp(Asked),
 }
@@ -41,13 +43,13 @@ enum Goal {
 }
 
 #[derive(Default)]
-pub(super) struct Departure {
+pub(crate) struct Departure {
     goal: Option<Goal>,
     is_writing: bool,
 }
 
 impl Desk {
-    pub(super) fn arrive(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn arrive(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.departure.goal, Some(Goal::Quit)) {
             Self::close_in_background(arrival.session, cx);
             self.refresh_chooser(cx);
@@ -150,7 +152,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn close_what_was_not_entered(&mut self) {
+    pub(crate) fn close_what_was_not_entered(&mut self) {
         let waiting = match self.departure.goal.take() {
             Some(Goal::Workspace { arrival, .. }) => Some(arrival),
             Some(Goal::Quit) | None => None,
@@ -164,13 +166,13 @@ impl Desk {
         }
     }
 
-    pub(super) fn leave_the_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_the_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.may_leave_the_app(window, cx) {
             window.remove_window();
         }
     }
 
-    pub(super) fn may_leave_the_app(
+    pub(crate) fn may_leave_the_app(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -243,7 +245,7 @@ impl Desk {
         })
     }
 
-    pub(super) fn leave_after_the_commit(
+    pub(crate) fn leave_after_the_commit(
         &mut self,
         place: &GitPlace,
         end: CommitEnd,
@@ -268,7 +270,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn stay_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stay_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.quitting = None;
         if matches!(self.departure.goal, Some(Goal::Quit)) {
             self.departure.goal = None;
@@ -282,7 +284,7 @@ impl Desk {
         self.refresh_environment(window, cx);
     }
 
-    pub(super) fn leave_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn leave_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.end_the_question(window, cx) {
             Some(Leave::ForAnotherWorkspace(arrival)) => self.move_in(*arrival, window, cx),
             Some(Leave::TheApp(Asked::Commit)) => {
@@ -302,7 +304,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn close_in_background(session: Arc<WorkspaceSession>, cx: &mut Context<Self>) {
+    pub(crate) fn close_in_background(session: Arc<WorkspaceSession>, cx: &mut Context<Self>) {
         cx.background_executor()
             .spawn(async move {
                 let _ = session.close();

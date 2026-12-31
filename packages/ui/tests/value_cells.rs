@@ -5,7 +5,7 @@ use common::shop::{Shop, dev, pairs, values};
 use gpui_kit::base::test_support::texts;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ClipboardItem, ScrollDelta, ScrollEvent, TestAppContext, point, px};
-use pirap_ui::model::Menu;
+use pirap_ui::shared::Menu;
 
 const KEY: usize = 0;
 const LOG: usize = 1;

@@ -3,7 +3,7 @@ mod common;
 use common::{Fakes, open as open_desk, start};
 use gpui_kit::{AppContext as _, Pixels, Size, TestAppContext, px, size};
 use pirap_domain::{Settings, WindowPlace};
-use pirap_ui::model::Menu;
+use pirap_ui::shared::Menu;
 use pirap_ui::window::{Launch, SMALLEST, open};
 
 fn open_with(

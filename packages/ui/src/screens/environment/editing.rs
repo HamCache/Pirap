@@ -8,9 +8,10 @@ use pirap_components::EnterKey;
 use pirap_domain::{DocPath, SecretValue, VarName};
 
 use super::EnvironmentScreen;
-use crate::model::{
-    Change, Command, Edit, EnvironmentModel, NewVariable, Shown, VariableEdit, VariableKind,
+use crate::screens::environment::model::{
+    Change, Edit, EnvironmentModel, NewVariable, Shown, VariableEdit, VariableKind,
 };
+use crate::shared::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Cell {

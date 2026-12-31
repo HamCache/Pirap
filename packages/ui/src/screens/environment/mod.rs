@@ -1,9 +1,13 @@
 mod delete;
+pub(crate) mod desk;
 mod editing;
 mod export;
 mod guard;
 mod import;
 mod menus;
+pub mod model;
+#[cfg(any(feature = "dev", debug_assertions))]
+pub mod states;
 mod strays;
 mod table;
 
@@ -30,10 +34,10 @@ use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
-use crate::model::{
-    BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Imported, Outbox, Saved, Shown,
+use crate::screens::environment::model::{
+    BrokenFile, EnvironmentModel, EnvironmentNotice, Imported, Saved, Shown,
 };
-use crate::shared::{LeakOf, leak_box};
+use crate::shared::{Command, LeakOf, Outbox, leak_box};
 
 use editing::Editing;
 pub use export::export_failure;

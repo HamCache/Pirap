@@ -7,7 +7,7 @@ use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
 
-use super::{Exposed, Leak};
+use crate::shared::{Exposed, Leak, document_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -318,6 +318,6 @@ impl EnvironmentModel {
         self.items
             .iter()
             .find(|item| item.path == *document)
-            .map_or_else(|| super::document_name(document), |item| item.title.clone())
+            .map_or_else(|| document_name(document), |item| item.title.clone())
     }
 }

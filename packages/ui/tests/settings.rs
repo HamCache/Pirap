@@ -11,8 +11,9 @@ use pirap_domain::{
     Settings, Theme, Timestamp,
 };
 use pirap_themes::{Scheme, look};
-use pirap_ui::dev::states::{over, settings};
-use pirap_ui::model::{Clearing, Command, Menu, SettingsModel, Stored};
+use pirap_ui::screens::settings::model::{Clearing, SettingsModel, Stored};
+use pirap_ui::screens::settings::states::{over, settings};
+use pirap_ui::shared::{Command, Menu};
 
 fn limits(days: u32, megabytes: u32) -> HistoryLimits {
     HistoryLimits {

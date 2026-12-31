@@ -1,3 +1,8 @@
+pub(crate) mod desk;
+pub mod model;
+#[cfg(any(feature = "dev", debug_assertions))]
+pub mod states;
+
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -18,9 +23,11 @@ use pirap_icons::Icon;
 use pirap_text::{Language, Moment, Msg, digits, language};
 use pirap_themes::tokens;
 
-use super::git::{no_repository, problem_band};
-use super::graph::{Drawn, Graph, GraphPlace, ROW};
-use crate::model::{BranchModel, BranchRow, Command, GitView, GitWork, Outbox, head_of, tip_of};
+use crate::screens::branches::model::{BranchModel, BranchRow, GitView, head_of, tip_of};
+use crate::screens::git::model::GitWork;
+use crate::screens::git::{no_repository, problem_band};
+use crate::shared::graph::{Drawn, Graph, GraphPlace, ROW};
+use crate::shared::{Command, Outbox};
 
 const WIDTH: f32 = 820.;
 const HEIGHT: f32 = 452.;

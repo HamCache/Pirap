@@ -6,8 +6,9 @@ use common::{Fakes, open, thai};
 use gpui_kit::{IndentAdjustment, LineFragment, font, px};
 use pirap_domain::{LanguageCode, Settings};
 use pirap_text::{LANGUAGES, Language, Msg};
-use pirap_ui::dev::states::{STATES, git, is_chooser};
-use pirap_ui::model::GitView;
+use pirap_ui::dev::states::{STATES, is_chooser};
+use pirap_ui::screens::branches::model::GitView;
+use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 

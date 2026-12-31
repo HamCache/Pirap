@@ -1,11 +1,10 @@
-mod branches;
-mod choose;
-mod environment;
-mod git;
-mod graph;
-mod history;
-mod leaving;
-mod settings;
+pub mod branches;
+pub mod choose;
+pub mod environment;
+pub mod git;
+pub mod history;
+pub mod leaving;
+pub mod settings;
 mod soon;
 
 pub use branches::BranchPanel;

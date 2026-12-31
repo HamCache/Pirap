@@ -5,7 +5,7 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, Pixels, Point, point, px};
 use pirap_application::ports::AppStore as _;
 use pirap_domain::{Settings, SidebarWidth};
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 fn width(app: &mut Opened<'_>) -> u32 {
     let handle = app.find("sidebar-width").bounds();

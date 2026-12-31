@@ -9,7 +9,10 @@ use pirap_application::ports::StoreError;
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
-use pirap_ui::model::{Chooser, Command, EnvironmentModel, Menu, Shown};
+use pirap_ui::screens::choose::model::Chooser;
+use pirap_ui::screens::environment::model::{EnvironmentModel, Shown};
+use pirap_ui::screens::environment::states as drafts;
+use pirap_ui::shared::{Command, Menu};
 
 const TOKEN: &str = "demo-token-not-real";
 const BASE_URL: usize = 0;
@@ -84,10 +87,10 @@ fn another_environment_ends_the_visit(cx: &mut TestAppContext) {
     app.show("env-list");
     let screen = environment(&mut app);
     let ask = screen.read_with(app.cx, |screen, _| screen.visit());
-    let mut other = states::dev();
+    let mut other = drafts::dev();
     other.shown = Some(states::environment("staging"));
     set(&mut app, other);
-    set(&mut app, states::dev());
+    set(&mut app, drafts::dev());
     let answer = |visit, app: &mut Opened<'_>| {
         let (document, name) = (states::environment("dev"), variable("api_token"));
         app.cx.update(|_, cx| {
@@ -139,7 +142,7 @@ fn the_chooser_and_another_workspace_hide_a_shown_text(cx: &mut TestAppContext) 
     for go in [to_the_chooser, to_a_workspace] {
         app.show("env-stray");
         let stray = SecretValue::new("demo-stray-not-real");
-        let mut model = states::dev();
+        let mut model = drafts::dev();
         model.strays = vec![stray];
         model.rows[3].value = Shown::Revealed(SecretValue::new(TOKEN));
         set(&mut app, model);

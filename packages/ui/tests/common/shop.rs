@@ -10,7 +10,7 @@ use pirap_domain::{
     SecretValue, Settings, Variable, VariableValue, WorkspaceRoot,
 };
 use pirap_ui::dev::states::{branch_name, environment, root, variable};
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 use super::{Fakes, Opened, open, open_as_saved};
 

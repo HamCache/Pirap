@@ -4,8 +4,10 @@ use common::shop::{Shop, dev, dev_document, no_git, values};
 use common::{Fakes, Opened, open};
 use pirap_application::ports::{ChangesError, SwitchRefusal};
 use pirap_domain::{BranchInfo, BranchKey, CommitInfo, Operation, RawText, Settings, Timestamp};
-use pirap_ui::dev::states::{branch_name, commit, git, root};
-use pirap_ui::model::{BranchModel, BranchRow, Command, GitView, Menu};
+use pirap_ui::dev::states::{branch_name, commit, root};
+use pirap_ui::screens::branches::model::{BranchModel, BranchRow, GitView};
+use pirap_ui::screens::branches::states::git;
+use pirap_ui::shared::{Command, Menu};
 
 fn set(app: &mut Opened<'_>, model: BranchModel) {
     let branches = app

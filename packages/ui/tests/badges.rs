@@ -2,7 +2,7 @@ mod common;
 
 use common::{Fakes, open};
 use pirap_domain::Settings;
-use pirap_ui::model::{Command, Menu};
+use pirap_ui::shared::{Command, Menu};
 
 #[gpui_kit::test]
 fn a_menu_badge_counts_what_waits_for_the_user(cx: &mut gpui_kit::TestAppContext) {

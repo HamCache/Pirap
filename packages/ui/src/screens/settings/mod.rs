@@ -1,3 +1,8 @@
+pub(crate) mod desk;
+pub mod model;
+#[cfg(any(feature = "dev", debug_assertions))]
+pub mod states;
+
 use std::num::NonZeroU32;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -16,10 +21,10 @@ use pirap_icons::{Icon, app_picture};
 use pirap_text::{LANGUAGES, Msg, digits, megabytes};
 use pirap_themes::{Tokens, tokens};
 
-use crate::model::{
-    BrokenSettings, Clearing, Command, LimitChange, Menu, Outbox, SettingsModel, SettingsPage,
-    Stored, home_path,
+use crate::screens::settings::model::{
+    BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored,
 };
+use crate::shared::{Command, Menu, Outbox, home_path};
 
 const LINE_BUTTON_WIDTH: f32 = 140.;
 const DAYS: Range = Range {

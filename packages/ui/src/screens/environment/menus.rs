@@ -11,7 +11,8 @@ use pirap_text::Msg;
 
 use super::editing::Cell;
 use super::{EnvironmentScreen, NameFor};
-use crate::model::{Access, Change, Command, Edit, VariableEdit, VariableKind};
+use crate::screens::environment::model::{Access, Change, Edit, VariableEdit, VariableKind};
+use crate::shared::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum MenuOf {

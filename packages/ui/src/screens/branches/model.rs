@@ -4,7 +4,7 @@ use gpui_kit::SharedString;
 use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, Timestamp, WorkspaceRoot};
 
-use super::{GitProblem, GitWork, SwitchTrouble};
+use crate::screens::git::model::{GitProblem, GitWork, SwitchTrouble};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchRow {

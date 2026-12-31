@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::Leak;
+use crate::shared::Leak;
 use pirap_application::ports::MenuCounts;
 use pirap_application::session::HistoryWaiting;
 use pirap_domain::history::ActorFilter;

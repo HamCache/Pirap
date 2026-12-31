@@ -6,7 +6,7 @@ use pirap_components::{Button, IconButton, problem_with, rich};
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 
-use crate::model::Leak;
+use crate::shared::Leak;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeakOf {

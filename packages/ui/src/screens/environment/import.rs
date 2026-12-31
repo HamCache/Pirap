@@ -16,9 +16,10 @@ use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
 use super::table::{HIDDEN_VALUE, code_text};
-use crate::model::{
-    Command, Compared, ImportModel, ImportProblem, ImportReason, ImportRow, Imported,
+use crate::screens::environment::model::{
+    Compared, ImportModel, ImportProblem, ImportReason, ImportRow, Imported,
 };
+use crate::shared::Command;
 
 const ROW: f32 = 42.;
 const COLUMNS: Columns<5> = Columns {

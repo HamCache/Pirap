@@ -4,12 +4,12 @@ use pirap_application::session::{ChangedByHook, FindingPlace, SecretsInCommit};
 use pirap_domain::{BranchName, DocKind, DocPath, Operation, WorkspacePath};
 use pirap_text::{Msg, digits};
 
-use super::environment::place_name;
-use crate::model::{
-    CommitTrouble, FilePath, GitProblem, LooksSecret, SecretPlace, Unfinished, as_written,
-    home_path,
+use crate::screens::environment::desk::place_name;
+use crate::screens::git::model::{
+    CommitTrouble, FilePath, GitProblem, LooksSecret, SecretPlace, Unfinished,
 };
 use crate::screens::{line_of_the_message, place_line};
+use crate::shared::{as_written, home_path};
 
 const FILES_SHOWN: usize = 5;
 
@@ -30,7 +30,7 @@ fn name_of(path: &WorkspacePath) -> String {
     as_written(&path.name()).to_string()
 }
 
-pub(super) fn unfinished(operation: Operation) -> Unfinished {
+pub(crate) fn unfinished(operation: Operation) -> Unfinished {
     match operation {
         Operation::Merge => Unfinished::Merge,
         Operation::Rebase => Unfinished::Rebase,
@@ -50,7 +50,7 @@ fn unfinished_title(operation: Operation) -> Msg {
     }
 }
 
-pub(super) fn busy() -> CommitTrouble {
+pub(crate) fn busy() -> CommitTrouble {
     CommitTrouble::Problems(vec![problem(Msg::GitBusy, Msg::GitBusyAbout)])
 }
 
@@ -90,7 +90,7 @@ fn index_behind() -> GitProblem {
     problem(Msg::GitIndexBehind, Msg::GitIndexBehindAbout)
 }
 
-pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
+pub(crate) fn of_git(error: ChangesError) -> CommitTrouble {
     let told = |title, about, output: String| GitProblem {
         output: output.into(),
         ..problem(title, about)
@@ -178,7 +178,7 @@ fn single(error: ChangesError) -> GitProblem {
     }
 }
 
-pub(super) fn of_an_init(error: ChangesError) -> CommitTrouble {
+pub(crate) fn of_an_init(error: ChangesError) -> CommitTrouble {
     let output = match &error {
         ChangesError::Failed { output } => output.as_str().to_owned(),
         ChangesError::Stopped => String::new(),
@@ -237,7 +237,7 @@ fn of_a_refusal(branch: String, why: &SwitchRefusal, cx: &App) -> GitProblem {
     }
 }
 
-pub(super) fn of_a_switch(branch: &BranchName, error: ChangesError, cx: &App) -> GitProblem {
+pub(crate) fn of_a_switch(branch: &BranchName, error: ChangesError, cx: &App) -> GitProblem {
     let branch = branch.to_string();
     if let ChangesError::SwitchRefused { why, output } = &error {
         return GitProblem {
@@ -275,7 +275,7 @@ pub(super) fn of_a_switch(branch: &BranchName, error: ChangesError, cx: &App) ->
     }
 }
 
-pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {
+pub(crate) fn title(trouble: &CommitTrouble) -> Option<Msg> {
     match trouble {
         CommitTrouble::LooksSecret { .. } => Some(Msg::GitNeedsAnswer),
         CommitTrouble::Hook { name, .. } => Some(Msg::GitHook {
@@ -288,7 +288,7 @@ pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {
     }
 }
 
-pub(super) fn environment_of(path: &WorkspacePath) -> Option<DocPath> {
+pub(crate) fn environment_of(path: &WorkspacePath) -> Option<DocPath> {
     path.document()
         .filter(|document| document.kind() == DocKind::Environment)
 }
@@ -305,7 +305,7 @@ fn found(secrets: &SecretsInCommit) -> Vec<LooksSecret> {
     secrets.found.iter().map(secret).collect()
 }
 
-pub(super) fn question(secrets: &SecretsInCommit) -> CommitTrouble {
+pub(crate) fn question(secrets: &SecretsInCommit) -> CommitTrouble {
     CommitTrouble::LooksSecret {
         values: found(secrets),
         lines_of_the_message: secrets.in_message.iter().map(|found| found.line).collect(),
@@ -315,7 +315,7 @@ pub(super) fn question(secrets: &SecretsInCommit) -> CommitTrouble {
     }
 }
 
-pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
+pub(crate) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
     let mut problems = Vec::new();
     match &hook.secrets {
         Some(secrets) => {

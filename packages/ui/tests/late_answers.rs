@@ -11,7 +11,9 @@ use pirap_application::ports::{ExternalFileError, StoreError, WatchEvent};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::env_file::ExportFormat;
 use pirap_domain::{HistoryLimits, WorkspaceRoot};
-use pirap_ui::model::{Command, EnvironmentNotice, Menu, SettingsModel, Stored};
+use pirap_ui::screens::environment::model::EnvironmentNotice;
+use pirap_ui::screens::settings::model::{SettingsModel, Stored};
+use pirap_ui::shared::{Command, Menu};
 
 const STAGING: &str = "https://staging.test";
 const LOG: usize = 1;

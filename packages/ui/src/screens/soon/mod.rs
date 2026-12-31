@@ -4,7 +4,7 @@ use pirap_components::{Notice, words};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use crate::model::Menu;
+use crate::shared::Menu;
 
 pub fn soon(menu: Menu, cx: &App) -> AnyElement {
     let title = Msg::SoonTitle {

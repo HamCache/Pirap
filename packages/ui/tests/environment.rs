@@ -8,11 +8,13 @@ use gpui_kit::TestAppContext;
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
-use pirap_ui::dev::states::{dev, environment, exporting, guarded, importing, variable};
-use pirap_ui::model::{
-    Change, Command, Edit, EnvironmentModel, ImportProblem, ImportReason, Imported, Kept, Menu,
-    NewVariable, Shown, VariableEdit, VariableKind,
+use pirap_ui::dev::states::{environment, variable};
+use pirap_ui::screens::environment::model::{
+    Change, Edit, EnvironmentModel, ImportProblem, ImportReason, Imported, Kept, NewVariable,
+    Shown, VariableEdit, VariableKind,
 };
+use pirap_ui::screens::environment::states::{dev, exporting, guarded, importing};
+use pirap_ui::shared::{Command, Menu};
 
 const HIDDEN: &str = "••••••••••••";
 const API_TOKEN: usize = 3;

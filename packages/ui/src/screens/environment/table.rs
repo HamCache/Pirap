@@ -17,7 +17,8 @@ use pirap_themes::{code_font, tokens};
 use super::EnvironmentScreen;
 use super::editing::{Cell, Editing};
 use super::menus::MenuOf;
-use crate::model::{Command, Shown, Source, VariableKind, VariableRow};
+use crate::screens::environment::model::{Shown, Source, VariableKind, VariableRow};
+use crate::shared::Command;
 
 pub(super) const HIDDEN_VALUE: &str = "••••••••••••";
 const LINE_BREAK: &str = "↵";

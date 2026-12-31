@@ -237,7 +237,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::model::changes::ChangeKind;
+    use crate::screens::git::model::ChangeKind;
 
     fn changed(paths: &[&str]) -> Vec<ChangedFile> {
         paths

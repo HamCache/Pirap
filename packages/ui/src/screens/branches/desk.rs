@@ -8,13 +8,13 @@ use pirap_application::session::{BranchPanel, SessionError};
 use pirap_domain::graph::{GraphRow, Lanes};
 use pirap_domain::{BranchKey, CommitId, CommitInfo, Timestamp};
 
-use super::Desk;
-use crate::model::{BranchModel, BranchRow, GitView};
+use crate::desk::Desk;
+use crate::screens::branches::model::{BranchModel, BranchRow, GitView};
 
 const PAGE: NonZeroUsize = NonZeroUsize::new(200).expect("200 is not zero");
 
 #[derive(Default)]
-pub(super) struct BranchDesk {
+pub(crate) struct BranchDesk {
     panel: Option<BranchPanel>,
     trouble: Option<SessionError>,
     lanes: Lanes,
@@ -80,7 +80,7 @@ impl BranchDesk {
 }
 
 impl Desk {
-    pub(super) fn load_branches(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn load_branches(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &mut self.open else {
             return;
         };
@@ -121,7 +121,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn load_more_commits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn load_more_commits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &mut self.open else {
             return;
         };
@@ -151,7 +151,7 @@ impl Desk {
         );
     }
 
-    pub(super) fn show_branches(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn show_branches(&mut self, cx: &mut Context<Self>) {
         let Some(open) = &self.open else {
             return;
         };
