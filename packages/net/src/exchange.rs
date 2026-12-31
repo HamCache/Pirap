@@ -241,9 +241,9 @@ impl Exchange {
         alongside(&mut self.sending, async {
             match receiving {
                 Receiving::One(reading) => reading.next().await.map_err(SendError::from),
-                Receiving::Two(Stream::Answering(body), _) => {
-                    h2::next(body).await.map_err(|fault| fault.error)
-                }
+                Receiving::Two(Stream::Answering(body), lent) => h2::next(lent.connection(), body)
+                    .await
+                    .map_err(|fault| fault.error),
                 Receiving::Two(Stream::Asked(_), _) => Ok(None),
             }
         })

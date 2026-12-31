@@ -1,7 +1,9 @@
 use std::future::poll_fn;
+use std::io::{self, IoSlice};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
-use std::task::Poll;
+use std::sync::{Arc, OnceLock, Weak};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -10,6 +12,7 @@ use h2::{Ping, PingPong, Reason, RecvStream, SendStream};
 use http::header::{HeaderName, HeaderValue};
 use http::{Method, Request, Uri};
 use pirap_application::ports::SendError;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 
 use crate::body::{Feed, Tally};
@@ -44,6 +47,7 @@ struct Shared {
     life: watch::Sender<Life>,
     streams: AtomicUsize,
     has_answered: AtomicBool,
+    reasons: Reasons,
 }
 
 #[derive(Clone)]
@@ -63,6 +67,10 @@ impl Connection {
         } else {
             1
         }
+    }
+
+    fn explain(&self, error: h2::Error) -> Fault {
+        self.shared.reasons.explain(error)
     }
 
     pub fn take_a_seat(&self) -> Option<Seat> {
@@ -166,6 +174,81 @@ pub struct Fault {
     pub needs_http_1: bool,
 }
 
+#[derive(Clone, Default)]
+struct Reasons(Arc<OnceLock<SendError>>);
+
+impl Reasons {
+    fn note<T>(&self, done: Poll<io::Result<T>>) -> Poll<io::Result<T>> {
+        if let Poll::Ready(Err(error)) = &done
+            && let reason @ SendError::Tls(_) = lost(error)
+        {
+            let _ = self.0.set(reason);
+        }
+        done
+    }
+
+    fn explain(&self, error: h2::Error) -> Fault {
+        let fault = Fault::from(error);
+        match self.0.get() {
+            Some(reason) if fault.error == SendError::ConnectionLost => Fault {
+                error: reason.clone(),
+                ..fault
+            },
+            Some(_) | None => fault,
+        }
+    }
+}
+
+struct Overheard {
+    io: AnyIo,
+    reasons: Reasons,
+}
+
+impl AsyncRead for Overheard {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let done = Pin::new(&mut self.io).poll_read(cx, buffer);
+        self.reasons.note(done)
+    }
+}
+
+impl AsyncWrite for Overheard {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let done = Pin::new(&mut self.io).poll_write(cx, bytes);
+        self.reasons.note(done)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let done = Pin::new(&mut self.io).poll_flush(cx);
+        self.reasons.note(done)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let done = Pin::new(&mut self.io).poll_shutdown(cx);
+        self.reasons.note(done)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        blocks: &[IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let done = Pin::new(&mut self.io).poll_write_vectored(cx, blocks);
+        self.reasons.note(done)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.io.is_write_vectored()
+    }
+}
+
 impl From<h2::Error> for Fault {
     fn from(error: h2::Error) -> Self {
         let needs_http_1 = error.is_remote() && error.reason() == Some(Reason::HTTP_1_1_REQUIRED);
@@ -192,6 +275,11 @@ impl From<h2::Error> for Fault {
 }
 
 pub async fn open(io: AnyIo) -> Result<Seat, SendError> {
+    let reasons = Reasons::default();
+    let io = Overheard {
+        io,
+        reasons: reasons.clone(),
+    };
     let (sender, mut connection) = h2::client::Builder::new()
         .enable_push(false)
         .initial_window_size(STREAM_WINDOW)
@@ -200,11 +288,12 @@ pub async fn open(io: AnyIo) -> Result<Seat, SendError> {
         .max_send_buffer_size(MOST_WAITING_TO_GO_OUT)
         .handshake(io)
         .await
-        .map_err(|error| Fault::from(error).error)?;
+        .map_err(|error| reasons.explain(error).error)?;
     let shared = Arc::new(Shared {
         life: watch::Sender::new(Life::Sound),
         streams: AtomicUsize::new(1),
         has_answered: AtomicBool::new(false),
+        reasons,
     });
     if let Some(pings) = connection.ping_pong() {
         tokio::spawn(prove_when_in_doubt(
@@ -279,9 +368,11 @@ pub async fn ask(
         .await
         .map_err(|error| Fault {
             was_never_read: true,
-            ..Fault::from(error)
+            ..connection.explain(error)
         })?;
-    let (answer, upload) = ready.send_request(request, is_empty)?;
+    let (answer, upload) = ready
+        .send_request(request, is_empty)
+        .map_err(|error| connection.explain(error))?;
     Ok(Asked {
         headers: sent,
         answer,
@@ -325,7 +416,10 @@ pub async fn head(
     connection: &Connection,
     answer: &mut ResponseFuture,
 ) -> Result<(Head, RecvStream), Fault> {
-    let (parts, body) = answer.await?.into_parts();
+    let (parts, body) = answer
+        .await
+        .map_err(|error| connection.explain(error))?
+        .into_parts();
     connection
         .shared
         .has_answered
@@ -347,13 +441,15 @@ pub async fn head(
     Ok((head, body))
 }
 
-pub async fn next(body: &mut RecvStream) -> Result<Option<Bytes>, Fault> {
+pub async fn next(connection: &Connection, body: &mut RecvStream) -> Result<Option<Bytes>, Fault> {
     match body.data().await {
         None => Ok(None),
         Some(Ok(bytes)) => {
-            body.flow_control().release_capacity(bytes.len())?;
+            body.flow_control()
+                .release_capacity(bytes.len())
+                .map_err(|error| connection.explain(error))?;
             Ok(Some(bytes))
         }
-        Some(Err(error)) => Err(error.into()),
+        Some(Err(error)) => Err(connection.explain(error)),
     }
 }
