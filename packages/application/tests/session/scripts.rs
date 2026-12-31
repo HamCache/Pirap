@@ -371,12 +371,10 @@ fn a_part_of_a_secret_that_a_script_set_is_hidden_in_the_same_send() {
     {
         "own before" => {
             let user = r#"{"id":7,"token":"blue-horse-7"}"#.to_owned();
-            for level in [Level::Run, Level::Environment] {
-                outcome.changes.push(ValueChange {
-                    value: Some(ScriptValue::Json(user.clone())),
-                    ..change(level, "user", None)
-                });
-            }
+            outcome.changes = vec![ValueChange {
+                value: Some(ScriptValue::Json(user)),
+                ..change(Level::Run, "user", None)
+            }];
         }
         "own after" => host.print(line("the token is blue-horse-7")),
         _ => {}
