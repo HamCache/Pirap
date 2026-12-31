@@ -16,10 +16,10 @@ The first version. It manages environments, secrets and history in a folder you 
 - Workspaces: open any folder, with or without git. Pirap stores its work as files in a `pirap/` folder there, and lists the folders you opened before.
 - Git branches: the screen follows the branch you switch to in another tool. A panel shows the branches, their drafts and the git graph, copies the `git switch` command and opens the folder in VS Code. Pirap never changes git.
 - Drafts: unsaved edits are kept on disk for each branch. If the file changes somewhere else, you choose which version stays.
-- Environments: create them, edit their variables and choose the active one.
+- Environments: create, rename, duplicate and delete them, and choose the active one. Add, edit, rename, turn off and delete their variables.
 - Import of variables from `.env`, `.envrc`, `.cargo/config.toml`, Docker Compose, JSON and YAML, without running any command in the file. When the source file changes, you choose which values to take.
 - Export of an environment to `.env`, JSON or a Postman environment. Secrets are left out unless you include them.
-- Secrets: values labelled secret are stored in `*.secret` files that git ignores. Pirap asks before it saves a value that looks like a credential to a YAML file, and refuses to write a secret to a file that git tracks.
+- Secrets: values labelled secret are stored in `*.secret` files that git ignores. Pirap asks before it saves a value that looks like a credential to a YAML file, refuses to write a secret to a file that git tracks, and names the private files that git could take.
 - History: who changed what, when and on which branch, without secret values. It keeps 90 days or 500 MB, and you can change both.
 - Settings for the language, the theme, the sidebar width and the history limits.
 - English and Thai, in a light and a dark theme.

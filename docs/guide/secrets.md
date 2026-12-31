@@ -53,12 +53,14 @@ An ignored file can still be in git, for example when someone committed it by fo
 
 Your draft is kept in the meantime. Pirap never changes git by itself.
 
+Pirap also looks for such files when you open a workspace, switch branches or change an ignore file. A message names the first one it finds and what to do.
+
 ## Limits
 
 - A credential that was already committed stays in git's history after you move it. Replace it with a new one at the service that issued it.
 - A value you save as it is can be read by everyone who can open the workspace folder or its repository.
 - A program that runs under your account can read `*.secret` files.
-- Pirap guesses which values are credentials from their names and format. It can miss one, and then it saves the value to YAML without a warning. Label it yourself, in the import list or [in the YAML file](./environments#edit-the-yaml-file).
+- Pirap guesses which values are credentials from their names and format. It can miss one, and then it saves the value to YAML without a warning. Label it yourself, in the import list or from [the menu of the variable](./environments#change-a-variable-or-an-environment).
 - A credential Pirap misses can appear in History until you label it.
 
 ## Secrets in requests

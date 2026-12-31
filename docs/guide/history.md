@@ -14,7 +14,7 @@ faq:
 
 History records what happened in a workspace. Each entry says who did it, when, on which branch, and what changed from what to what.
 
-<Shot name="history" alt="The History screen: a list of events with the time, who did it, the old and new values and the branch, and the details of the selected one" caption="The Workspace tab, with sample data. Entries from MCP come in version 0.6.0." />
+<Shot name="history" alt="The History screen: a list of events with the time, who did it, the old and new values and the branch, and the details of the selected one" caption="The Workspace tab, with sample data." />
 
 ## What is recorded
 

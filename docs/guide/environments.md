@@ -29,6 +29,21 @@ Select a name or a value in the table to change it. Press <kbd>↩</kbd> to keep
 
 Select **Use this environment** to make the one on the screen active.
 
+## Change a variable or an environment
+
+Right-click a variable, or select **…** at the end of its row:
+
+- **Rename** changes the name.
+- **Turn off** keeps the variable but does not use it.
+- **Label as secret** moves the value to the `*.secret` file when you save. **Remove secret label** puts it in the YAML file, which git stores.
+- **Delete** removes the variable when you save.
+
+Right-click an environment in the list, or select **…** in its header:
+
+- **Rename** changes the name that Pirap shows. The file keeps its name.
+- **Duplicate** copies the saved file and its secrets.
+- **Delete** asks first, then deletes the files. If the YAML file is committed, git can bring it back. The secrets cannot come back.
+
 ## Save your changes
 
 An edited environment is a [draft](./git#drafts) until you select **Save**. The header shows how many edits it has. If you change every value back, the draft is gone.
@@ -61,7 +76,7 @@ The import goes into the draft, so select **Save** to keep it.
 
 Pirap remembers the file an environment came from and watches it. When the file changes, a message says how many variables differ. Select **Review and choose** to compare, or **Later** to hide the message. A variable that is no longer in the file keeps its value.
 
-The environment's YAML file names its source, so a file you get through git can name a path you never chose. Pirap does not read or watch that path until you agree to it on your computer. Your own imports count, and Pirap remembers them for each workspace.
+The environment's YAML file names its source, so a file you get through git can name a path you never chose. Pirap does not read or watch that path until you select **Read this file** on your computer. Your own imports count, and Pirap remembers them for each workspace. If a link inside the workspace leads to a file outside it, Pirap does not read that file. Choose the real file instead.
 
 ## Export variables
 
@@ -75,7 +90,7 @@ Select **Export** and choose `.env`, JSON or a Postman environment. You see ever
 
 ## Edit the YAML file
 
-Some changes have no button in version `0.1.0`: removing a variable, turning one off, labelling one as secret after it is saved, and renaming or deleting an environment. Make them in the file, and Pirap shows the result at once.
+You can also change the file in an editor or a script. Pirap shows the result at once.
 
 ```yaml
 pirap: 1
@@ -90,7 +105,7 @@ variables:
   secret: true
 ```
 
-To label a variable as secret, replace its `value` line with `secret: true`. Pirap then shows **No value on this Mac**. Type the value in the app, and it goes to the `*.secret` file.
+A variable with `secret: true` has no `value` line. Until you type its value in the app, Pirap shows **No value on this Mac**. The value then goes to the `*.secret` file.
 
 If Pirap cannot read the file, it names the line and leaves the file alone.
 
