@@ -122,6 +122,8 @@ pub fn start(cx: &mut App) {
     }
 }
 
+const FRAMES_AT_MOST: usize = 5;
+
 pub struct Opened<'a> {
     pub desk: Entity<Desk>,
     pub shell: Entity<Shell>,
@@ -156,7 +158,10 @@ pub fn open_as_saved<'a>(fakes: &Fakes, cx: &'a mut TestAppContext) -> Opened<'a
     let cx = VisualTestContext::from_window(window, cx).into_mut();
     cx.run_until_parked();
     let shell = desk.read_with(cx, |desk, _| desk.shell.clone());
-    Opened { desk, shell, cx }
+    let mut app = Opened { desk, shell, cx };
+    app.cx.update(|window, _| window.activate_window());
+    app.settle();
+    app
 }
 
 impl Opened<'_> {
@@ -204,6 +209,16 @@ impl Opened<'_> {
     }
 
     pub fn settle(&mut self) {
+        for _ in 0..FRAMES_AT_MOST {
+            self.cx.run_until_parked();
+            let waiting = self.cx.update(|window, cx| {
+                window.render_frame(cx);
+                window.simulate_next_frame(cx)
+            });
+            if waiting == 0 {
+                break;
+            }
+        }
         self.cx.run_until_parked();
         self.cx.update(|window, cx| window.render_frame(cx));
     }
