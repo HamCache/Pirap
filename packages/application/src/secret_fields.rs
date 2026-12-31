@@ -13,17 +13,26 @@ pub fn value_of<'a>(
     stored: &'a SecretMap,
 ) -> Option<&'a SecretValue> {
     let in_the_file = || {
-        let is_cleared = edited.contains_key(&cleared(slot));
-        (!is_cleared).then(|| stored.get(slot)).flatten()
+        let is_kept = !is_cleared(slot, edited);
+        is_kept.then(|| stored.get(slot)).flatten()
     };
-    edited.get(slot).or_else(in_the_file)
+    let value = edited.get(slot).or_else(in_the_file);
+    value.filter(|value| !value.expose().is_empty())
+}
+
+pub fn is_cleared(slot: &SecretSlot, edited: &SecretMap) -> bool {
+    edited.contains_key(&cleared(slot))
+}
+
+pub fn forget_edit(slot: &SecretSlot, edited: &mut SecretMap) {
+    edited.remove(slot);
+    edited.remove(&cleared(slot));
 }
 
 pub fn put(slot: &SecretSlot, value: SecretValue, edited: &mut SecretMap, stored: &SecretMap) {
-    edited.remove(slot);
-    edited.remove(&cleared(slot));
+    forget_edit(slot, edited);
     if value.expose().is_empty() {
-        if stored.contains_key(slot) {
+        if value_of(slot, edited, stored).is_some() {
             edited.insert(cleared(slot), SecretValue::new(""));
         }
     } else if stored.get(slot) != Some(&value) {
@@ -44,7 +53,7 @@ pub fn keep_apart(
         let is_changed = old.is_none_or(|old| old.text != field.text);
         let is_emptied = is_changed && (field.text.is_some() || had_a_text);
         if field.is_filled_by_a_variable() {
-            edited.remove(&field.slot);
+            forget_edit(&field.slot, edited);
         } else if field.is_typed() || is_emptied {
             let text = field.text.unwrap_or_default();
             put(&field.slot, SecretValue::new(text), edited, stored);

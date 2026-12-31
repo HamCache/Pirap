@@ -296,7 +296,7 @@ fn payload(
         bytes: text.into_bytes(),
     };
     Ok(match &request.body {
-        Body::None => Payload::Empty,
+        Body::None { .. } => Payload::Empty,
         Body::Raw { language, text, .. } => {
             let clean = match language {
                 RawLanguage::Json => without_comments(text),

@@ -3,11 +3,12 @@ use serde_json::Value;
 
 use crate::document::{Extra, HeaderEntry};
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "BodyFields", into = "BodyFields")]
 pub enum Body {
-    #[default]
-    None,
+    None {
+        extra: Extra,
+    },
     FormData {
         rows: Vec<FormRow>,
         extra: Extra,
@@ -28,9 +29,17 @@ pub enum Body {
     GraphQl(GraphQl),
 }
 
+impl Default for Body {
+    fn default() -> Self {
+        Self::None {
+            extra: Extra::new(),
+        }
+    }
+}
+
 impl Body {
-    pub fn is_none(&self) -> bool {
-        matches!(self, Self::None)
+    pub fn says_nothing(&self) -> bool {
+        matches!(self, Self::None { extra } if extra.is_empty())
     }
 
     pub fn raw(language: RawLanguage, text: impl Into<String>) -> Self {
@@ -145,7 +154,9 @@ impl TryFrom<BodyFields> for Body {
 
     fn try_from(mut fields: BodyFields) -> Result<Self, Self::Error> {
         let body = match fields.kind {
-            BodyKind::None => return Ok(Self::None),
+            BodyKind::None => Self::None {
+                extra: fields.kept_for_another_kind()?,
+            },
             BodyKind::FormData => {
                 let rows = fields.rows.take().unwrap_or_default().into_iter();
                 Self::FormData {
@@ -198,7 +209,7 @@ impl From<Body> for BodyFields {
             ..Self::default()
         };
         match body {
-            Body::None => Self::default(),
+            Body::None { extra } => of(BodyKind::None, extra),
             Body::FormData { rows, extra } => Self {
                 rows: Some(rows.into_iter().map(RowFields::from).collect()),
                 ..of(BodyKind::FormData, extra)
@@ -314,11 +325,19 @@ impl From<RowFields> for HeaderEntry {
 }
 
 impl From<HeaderEntry> for RowFields {
-    fn from(row: HeaderEntry) -> Self {
+    fn from(mut row: HeaderEntry) -> Self {
+        let file = match row.extra.get("file") {
+            Some(Value::String(file)) => Some(file.clone()),
+            _ => None,
+        };
+        if file.is_some() {
+            row.extra.shift_remove("file");
+        }
+        let has_only_a_file = file.is_some() && row.value.is_empty();
         Self {
             name: row.name,
-            value: Some(row.value),
-            file: None,
+            value: (!has_only_a_file).then_some(row.value),
+            file,
             content_type: String::new(),
             enabled: row.enabled,
             description: row.description,
@@ -341,5 +360,43 @@ mod tests {
         assert!(read(r#","file":"1""#).is_ok());
         assert!(read(r#","value":"1","file":"1""#).is_err());
         assert!(read("").is_err());
+    }
+
+    fn turned_into(kind: &str, body: &Body) -> Body {
+        let mut fields = serde_json::to_value(body).unwrap();
+        fields["kind"] = kind.into();
+        serde_json::from_value(fields).unwrap()
+    }
+
+    #[test]
+    fn a_look_at_another_kind_of_body_loses_nothing() {
+        let rows = r#"[{"name":"a","value":"1","new":1},{"name":"b","file":"r.pdf","content_type":"application/pdf"}]"#;
+        let form = format!(r#"{{"kind":"form_data","rows":{rows},"new":2}}"#);
+        for (text, others) in [
+            (
+                r#"{"kind":"raw","language":"xml","text":"<a/>","new":{"a":1}}"#,
+                vec!["none", "form_data", "urlencoded", "binary", "graphql"],
+            ),
+            (
+                r#"{"kind":"graphql","query":"{ a }","variables":"{}","operation":"A"}"#,
+                vec!["none", "form_data", "urlencoded", "raw", "binary"],
+            ),
+            (
+                r#"{"kind":"binary","file":"r.pdf"}"#,
+                vec!["none", "raw", "graphql"],
+            ),
+            (&form, vec!["none", "urlencoded", "raw", "binary"]),
+        ] {
+            let body: Body = serde_json::from_str(text).unwrap();
+            let fields = serde_json::to_value(&body).unwrap();
+            for other in others {
+                let there = turned_into(other, &body);
+                let back = turned_into(fields["kind"].as_str().unwrap(), &there);
+                let back = serde_json::to_value(back).unwrap();
+                for (name, value) in fields.as_object().unwrap() {
+                    assert_eq!(&back[name], value, "{name} of {text} as {other}");
+                }
+            }
+        }
     }
 }

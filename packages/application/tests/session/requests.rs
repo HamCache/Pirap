@@ -131,6 +131,81 @@ fn an_emptied_field_is_empty_before_and_after_the_save() {
 }
 
 #[test]
+fn an_emptied_field_stays_empty_when_another_branch_has_the_document() {
+    let settings = r#""settings":{"proxy":{"custom":{"url":"http://p"}},
+        "client_certificate":{"pfx":{"file":"c.pfx"}}}"#;
+    let json = format!(r#"{{"url":"http://a.test","auth":{{"type":"bearer"}},{settings}}}"#);
+    let empty = |slot: &str| (slot.to_owned(), FieldState::Empty);
+    let slots = ["auth/token", "proxy/password", "certificate/passphrase"];
+    let lab = Lab::new([(create(), request(&json))]);
+    let session = lab.open();
+    let put_everywhere = |text: &str| {
+        for slot in slots {
+            session
+                .set_secret_field(&create(), &field(slot), SecretValue::new(text))
+                .unwrap();
+        }
+    };
+    put_everywhere(TOKEN);
+    assert!(is_saved(&session));
+    lab.workspace.git.put_on_another_branch(create());
+    put_everywhere("");
+    assert!(is_saved(&session));
+    assert_eq!(states(&session), slots.map(empty));
+    assert_eq!(token(&session), None);
+    assert!(session.document(&create()).unwrap().summary.draft.is_none());
+    assert_eq!(states(&lab.open()), slots.map(empty));
+    let (_, secrets) = lab.on_disk(&create()).unwrap();
+    assert!(secrets.values().all(|value| value.expose().is_empty()));
+
+    put_everywhere("");
+    assert!(session.document(&create()).unwrap().summary.draft.is_none());
+    put_everywhere(TOKEN);
+    assert!(is_saved(&session));
+    assert_eq!(token(&session).as_deref(), Some(TOKEN));
+}
+
+#[test]
+fn a_field_that_is_not_used_here_keeps_its_value_for_another_branch() {
+    let slot = field("auth/token");
+    type Edit = fn(&WorkspaceSession, &SecretSlot);
+    let fills_it_with_a_variable: Edit = |session, slot| {
+        for text in ["", "{{token}}"] {
+            session
+                .set_secret_field(&create(), slot, SecretValue::new(text))
+                .unwrap();
+        }
+    };
+    let types_a_variable_in_the_document: Edit = |session, slot| {
+        session
+            .set_secret_field(&create(), slot, SecretValue::new(""))
+            .unwrap();
+        change(session, |request| {
+            let auth = request.auth.as_mut().unwrap();
+            auth.0.insert("token".to_owned(), "{{token}}".into());
+        });
+    };
+    let removes_the_auth: Edit = |session, _| change(session, |request| request.auth = None);
+    for edit in [
+        fills_it_with_a_variable,
+        types_a_variable_in_the_document,
+        removes_the_auth,
+    ] {
+        let lab = Lab::new([(create(), without_token())]);
+        let session = lab.open();
+        session
+            .set_secret_field(&create(), &slot, SecretValue::new(TOKEN))
+            .unwrap();
+        assert!(is_saved(&session));
+        lab.workspace.git.put_on_another_branch(create());
+        edit(&session, &slot);
+        assert!(is_saved(&session));
+        let (_, secrets) = lab.on_disk(&create()).unwrap();
+        assert_eq!(secrets[&slot].expose(), TOKEN);
+    }
+}
+
+#[test]
 fn a_look_at_another_kind_of_auth_keeps_what_was_typed() {
     let lab = Lab::new([(create(), without_token())]);
     let session = lab.open();

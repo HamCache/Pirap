@@ -22,7 +22,7 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `HistoryEntry`, `StoredEntry` | Write the first, read the second. `StoredEntry::redact` is the only way to its text. |
 | `secret_guess::guess` | Gives the exact parts of a value that look secret, and why. `guess_in_text` is for text that has no name. `guess_in_file` is for the text of a whole file: it also takes the names in it, such as `password: value`, and leaves a hash or an id alone when its name says so. |
 | `env_file` | What an import read, how it differs from an Environment (`import_rows`, `source_changes`), and what an export writes (`export_rows`). |
-| `Redactor` | The only maker of `RedactedText`. Give it every secret of the workspace. |
+| `Redactor` | The only maker of `RedactedText`. Give it every secret of the workspace. A secret with `%` in it is also found as `with_params` and `path_value` write it, and as a server reads it (`forms_of_an_encoded_text`). A new way to write a value in a URL belongs in that function. |
 | `Lanes` | Places commits in the git graph. Keep it between pages. |
 | `MenuOrder` | The user's order of the menus on the left. Reading never fails: it skips a repeated or unknown name and puts a missing menu in its first place. |
 | `FormatVersion` | Check `is_readable()` before you read the rest of a file. |
