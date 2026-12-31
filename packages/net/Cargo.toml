@@ -12,6 +12,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff.workspace = true
+md4.workspace = true
 openssl.workspace = true
 pirap-application.workspace = true
 pirap-domain.workspace = true
+serde_json.workspace = true

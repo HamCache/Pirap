@@ -17,6 +17,17 @@ pub trait Body {
 
     fn digest(&self, kind: MessageDigest) -> Result<Vec<u8>, SendError>;
 
+    fn digest_between(
+        &self,
+        before: &[u8],
+        after: &[u8],
+        kind: MessageDigest,
+    ) -> Result<Vec<u8>, SendError> {
+        let size = usize::try_from(self.size()).unwrap_or(usize::MAX);
+        let whole = [before, &self.first_bytes(size)?, after].concat();
+        crate::auth::crypto::hash(kind, &whole)
+    }
+
     fn first_bytes(&self, most: usize) -> Result<Vec<u8>, SendError>;
 
     fn form(&self) -> Option<&[(String, String)]>;
