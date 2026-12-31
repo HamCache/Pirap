@@ -49,7 +49,7 @@ impl WorkspaceSession {
             name: name.0.clone(),
             ..Environment::default()
         };
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             self.add_environment(name, environment, SecretMap::new(), None, actor, notices)
         })
     }
@@ -60,7 +60,7 @@ impl WorkspaceSession {
         name: &NewName,
         actor: &Actor,
     ) -> Result<DocPath, SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             let ready = self.state().expect_ready(from)?;
             let Document::Environment(environment) = &ready.loaded.document else {
                 return Err(SessionError::NotOpen(from.clone()));
@@ -117,7 +117,7 @@ impl WorkspaceSession {
         name: &NewName,
         actor: &Actor,
     ) -> Result<(), SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
@@ -246,7 +246,7 @@ impl WorkspaceSession {
     }
 
     pub fn delete_environment(&self, path: &DocPath, actor: &Actor) -> Result<(), SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
@@ -356,7 +356,7 @@ impl WorkspaceSession {
         name: &VarName,
         event: impl FnOnce(DocPath, SecretSlot) -> Event,
     ) -> Result<SecretValue, SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             let value = self
                 .state()
                 .sheet(path)
@@ -376,7 +376,7 @@ impl WorkspaceSession {
         name: &VarName,
         actor: &Actor,
     ) -> Result<(), SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             let ready: Arc<ReadyDocument> = self.state().expect_ready(path)?;
             let Some(before) = ready.loaded.locals.get(name) else {
                 return Err(SessionError::NoValue(name.clone()));

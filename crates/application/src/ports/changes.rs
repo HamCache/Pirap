@@ -177,6 +177,8 @@ pub trait GitChanges: Send + Sync {
         visit: &mut dyn FnMut(CommittedFile),
     ) -> Result<CommitContent, ChangesError<RawText>>;
 
+    fn worktree(&self) -> Option<PathBuf>;
+
     fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>>;
 
     fn switch(&self, branch: &BranchName, stop: &StopSwitch) -> Result<(), ChangesError<RawText>>;

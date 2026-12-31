@@ -89,7 +89,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 `App` holds the settings and opens a `WorkspaceSession`. The session owns the documents, drafts, tabs, branch and Environment of one workspace, and tells what changed with a `Notice`.
 
-These calls only touch memory, so the UI thread can make them. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
+These calls only touch memory, so the UI thread can make them. `flush_without_waiting` writes the drafts there too, and answers `None` when other disk work runs, such as a switch of branch: then call `flush` from a background thread and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
 - Read: `overview`, `document`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
 - Change: `edit_variable`, `edit_variable_at`, `edit_document`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
@@ -149,7 +149,9 @@ Every call here blocks: `changes` and `diff` read the disk, `stage` and `unstage
 - `changed_by_hook` is there when a hook changed what was committed. It says what a search of the commit found, because nobody was asked; `secrets` is `None` when the commit could not be searched. `index_is_behind` tells that git may show this change as staged the wrong way round, until the user unstages it. That happens when the index could not be written, or when a hook such as `git add -A` committed a file that also had other staged content: that content stays in the index.
 - `ChangesError::PrivateFiles` names the files. One with `is_in_last_commit` leaves git with `git rm --cached <path>`; any other is taken out with `unstage`.
 - The `output` of an error is what the hook or git printed: the end of it when it is long, with known secrets hidden.
-- `Busy` means that a stage, unstage or commit of this session is running.
+- `Busy` means that a stage, unstage, commit, `git init` or switch of this session is running.
+- `switch_to` holds the disk work of the session until git is done, hook and all, because git overwrites a file that is saved after it looked. A save, delete, rename, copy, import or export that is pressed meanwhile waits, and then answers `BranchMoved` with the draft kept. If git refused the switch, it is done. Edits only touch memory, and are written as drafts of the branch they were typed on. `Turns` in `turns.rs` does the same for other sessions of this app whose folder is in the same worktree. Start an action that depends on the branch with `work_on_this_branch`, not with `work`.
+- `git init`, `stage`, `unstage` and `commit` do not hold the disk work. git writes no file of the worktree in them, and Pirap replaces a file in one step, so git reads the old text or the new one. A hook of a commit can still overwrite a file that is saved while the hook works on it, as with any editor.
 - In the UI, `desk/git.rs` makes these calls. It does one write at a time, in the order of the presses, and checks the branch again before a commit. `GitRuns` in `desk/running.rs` knows every write of this run, also of a workspace that is no longer on screen, so that `Desk::finish` can stop them and wait up to 5 seconds for git and its hooks to end.
 - `desk/leaving.rs` asks in this order before the window closes: drafts, a running commit, typed commit messages. `leave_after_the_commit` closes the window only when the commit ended as the user expected.
 - A test that needs a hook to run while the window goes on uses `WorkInBackground` in `ui/tests/common/mod.rs`. `e2e/tests/git_menu.rs` drives the window against a real repository.

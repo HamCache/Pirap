@@ -1181,7 +1181,7 @@ impl Desk {
                         };
                         environments.notice = Some((about, notice));
                     }
-                    Err(error @ SessionError::SecretsUnread(_)) => {
+                    Err(error @ (SessionError::SecretsUnread(_) | SessionError::BranchMoved)) => {
                         asked.take_if(|open| Some(open.id) == export);
                         desk.complain(&error, cx);
                     }

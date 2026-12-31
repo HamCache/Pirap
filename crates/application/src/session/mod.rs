@@ -14,7 +14,7 @@ mod views;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::panic::resume_unwind;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, TryLockError, Weak};
 use std::thread;
 
 use pirap_domain::env_file::ImportError;
@@ -57,6 +57,7 @@ use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
 use crate::tabs;
+use crate::turns::Turns;
 use crate::variables::{self, EditError, Sheet, VariableEdit};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -139,6 +140,7 @@ pub struct WorkspaceSession {
     changes: Arc<dyn GitChanges>,
     app: AppPorts,
     settings: Arc<SettingsBook>,
+    turns: Arc<Turns>,
     notify: NoticeSink,
     disk_work: Mutex<()>,
     git_writes: Mutex<()>,
@@ -510,9 +512,14 @@ impl WorkspaceSession {
     pub(crate) fn open(
         app: &AppPorts,
         settings: Arc<SettingsBook>,
+        turns: Arc<Turns>,
         root: &WorkspaceRoot,
         notify: NoticeSink,
     ) -> Result<Arc<Self>, SessionError> {
+        let opened = {
+            let _turn = turns.work_in(root.as_path());
+            app.workspaces.open(root)?
+        };
         let OpenWorkspace {
             root,
             documents,
@@ -520,7 +527,7 @@ impl WorkspaceSession {
             git,
             changes,
             watcher,
-        } = app.workspaces.open(root)?;
+        } = opened;
         let not_secret = app.store.values_that_are_not_secret(&root)?;
         let finder = Arc::new(SecretFinder::new(not_secret));
         let head = git.head()?;
@@ -533,6 +540,7 @@ impl WorkspaceSession {
             changes,
             app: app.clone(),
             settings,
+            turns,
             notify,
             disk_work: Mutex::new(()),
             git_writes: Mutex::new(()),
@@ -595,12 +603,48 @@ impl WorkspaceSession {
         let mut notices = Vec::new();
         let result = {
             let _one_at_a_time = lock(&self.disk_work);
+            let _turn = self.turns.work_in(self.root.as_path());
             task(&mut notices)
         };
+        self.tell_all(notices);
+        result
+    }
+
+    fn work_on_this_branch<T>(
+        &self,
+        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, SessionError>,
+    ) -> Result<T, SessionError> {
+        let asked_on = self.state().head.branch.clone();
+        self.work(|notices| {
+            let is_still_here = {
+                let state = self.state();
+                state.head.branch == state.followed.now(&asked_on)
+            };
+            if is_still_here {
+                task(notices)
+            } else {
+                Err(SessionError::BranchMoved)
+            }
+        })
+    }
+
+    fn work_while_git_switches<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
+        let mut notices = Vec::new();
+        let result = {
+            let _one_at_a_time = lock(&self.disk_work);
+            let worktree = self.changes.worktree();
+            let worktree = worktree.as_deref().unwrap_or(self.root.as_path());
+            let _turn = self.turns.switch_files_of(worktree);
+            task(&mut notices)
+        };
+        self.tell_all(notices);
+        result
+    }
+
+    fn tell_all(&self, notices: Vec<Notice>) {
         for notice in notices {
             (self.notify)(notice);
         }
-        result
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -678,6 +722,21 @@ impl WorkspaceSession {
 
     pub fn flush(&self) -> Result<(), SessionError> {
         self.work(|notices| self.write_what_waits(notices))
+    }
+
+    pub fn flush_without_waiting(&self) -> Option<Result<(), SessionError>> {
+        let mut notices = Vec::new();
+        let written = {
+            let _one_at_a_time = match self.disk_work.try_lock() {
+                Ok(alone) => alone,
+                Err(TryLockError::Poisoned(alone)) => alone.into_inner(),
+                Err(TryLockError::WouldBlock) => return None,
+            };
+            let _turn = self.turns.try_to_work_in(self.root.as_path())?;
+            self.write_what_waits(&mut notices)
+        };
+        self.tell_all(notices);
+        Some(written)
     }
 
     pub fn has_unwritten_drafts(&self) -> bool {

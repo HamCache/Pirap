@@ -10,6 +10,7 @@ use crate::ports::{
 };
 use crate::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 use crate::settings::{SettingChange, SettingsBook};
+use crate::turns::Turns;
 
 #[derive(Clone)]
 pub struct AppPorts {
@@ -32,6 +33,7 @@ pub enum LimitChange {
 pub struct App {
     ports: AppPorts,
     settings: Arc<SettingsBook>,
+    turns: Arc<Turns>,
     newer_settings_are_told: AtomicBool,
 }
 
@@ -41,6 +43,7 @@ impl App {
         Self {
             ports,
             settings,
+            turns: Arc::default(),
             newer_settings_are_told: AtomicBool::new(false),
         }
     }
@@ -58,8 +61,13 @@ impl App {
         root: &WorkspaceRoot,
         notify: NoticeSink,
     ) -> Result<Arc<WorkspaceSession>, SessionError> {
-        let session =
-            WorkspaceSession::open(&self.ports, self.settings.clone(), root, notify.clone())?;
+        let session = WorkspaceSession::open(
+            &self.ports,
+            self.settings.clone(),
+            self.turns.clone(),
+            root,
+            notify.clone(),
+        )?;
         let trouble = self.settings.trouble();
         if trouble.is_none_or(|trouble| trouble.is_newer_format()) {
             self.settings.change(SettingChange::WorkspaceOpened {

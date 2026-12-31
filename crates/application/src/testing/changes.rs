@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -346,6 +347,10 @@ impl GitChanges for MemoryChanges {
             }
         }
         Ok(content)
+    }
+
+    fn worktree(&self) -> Option<PathBuf> {
+        None
     }
 
     fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {

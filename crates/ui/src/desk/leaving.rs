@@ -30,6 +30,8 @@ pub(super) enum Asked {
     Messages,
 }
 
+struct DiskIsBusy;
+
 pub(super) enum Leave {
     ForAnotherWorkspace(Box<Arrival>),
     TheApp(Asked),
@@ -38,12 +40,51 @@ pub(super) enum Leave {
 impl Desk {
     pub(super) fn arrive(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
         match self.unwritten_drafts(cx) {
-            Some(loses) => {
+            Err(DiskIsBusy) => self.arrive_later(arrival, window, cx),
+            Ok(Some(loses)) => {
                 let leave = Leave::ForAnotherWorkspace(Box::new(arrival));
                 self.ask_to_leave(leave, loses, window, cx);
             }
-            None => self.move_in(arrival, window, cx),
+            Ok(None) => self.move_in(arrival, window, cx),
         }
+    }
+
+    fn arrive_later(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
+        let choice = self.choice;
+        self.chooser.is_busy = true;
+        self.refresh_chooser(cx);
+        self.in_background(
+            window,
+            cx,
+            |session| session.flush(),
+            move |desk, _, window, cx| {
+                if desk.choice == choice {
+                    desk.chooser.is_busy = false;
+                    desk.arrive(arrival, window, cx);
+                } else {
+                    Self::close_in_background(arrival.session, cx);
+                }
+            },
+        );
+    }
+
+    fn leave_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.open.as_mut().filter(|open| !open.is_leaving_later) else {
+            return;
+        };
+        open.is_leaving_later = true;
+        open.git.stop_the_switch();
+        self.in_background(
+            window,
+            cx,
+            |session| session.flush(),
+            |desk, _, window, cx| {
+                if let Some(open) = &mut desk.open {
+                    open.is_leaving_later = false;
+                }
+                desk.leave_the_app(window, cx);
+            },
+        );
     }
 
     pub(super) fn leave_the_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -73,7 +114,11 @@ impl Desk {
         let is_open = |asked| answered.is_none_or(|answered| answered < asked);
         let mut question = None;
         if is_open(Asked::Drafts) {
-            question = self.lost_drafts(cx).map(|loses| (Asked::Drafts, loses));
+            let Ok(loses) = self.lost_drafts(cx) else {
+                self.leave_later(window, cx);
+                return false;
+            };
+            question = loses.map(|loses| (Asked::Drafts, loses));
         }
         if question.is_none() && is_open(Asked::Commit) && self.is_committing() {
             question = Some((Asked::Commit, Loss::RunningCommit));
@@ -92,14 +137,15 @@ impl Desk {
         false
     }
 
-    fn lost_drafts(&mut self, cx: &mut Context<Self>) -> Option<Loss> {
-        self.unwritten_drafts(cx).or_else(|| {
+    fn lost_drafts(&mut self, cx: &mut Context<Self>) -> Result<Option<Loss>, DiskIsBusy> {
+        let unwritten = self.unwritten_drafts(cx)?;
+        Ok(unwritten.or_else(|| {
             let screen = self.shell.read(cx).environment.read(cx);
             let without_a_name = screen.text_without_a_name().map(|document| Loss::NoName {
                 environment: document_name(document),
             });
             without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
-        })
+        }))
     }
 
     fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {
@@ -176,14 +222,19 @@ impl Desk {
             .detach();
     }
 
-    fn unwritten_drafts(&mut self, cx: &mut Context<Self>) -> Option<Loss> {
+    fn unwritten_drafts(&mut self, cx: &mut Context<Self>) -> Result<Option<Loss>, DiskIsBusy> {
         self.keep_the_last_edit(cx);
-        let session = &self.open.as_ref()?.session;
-        let error = session.flush().err()?;
-        session.has_unwritten_drafts().then_some(match error {
+        let Some(open) = &self.open else {
+            return Ok(None);
+        };
+        let written = open.session.flush_without_waiting().ok_or(DiskIsBusy)?;
+        let error = written
+            .err()
+            .filter(|_| open.session.has_unwritten_drafts());
+        Ok(error.map(|error| match error {
             SessionError::Store(StoreError::DiskFull) => Loss::DiskFull,
             _ => Loss::NotWritten,
-        })
+        }))
     }
 
     fn ask_to_leave(

@@ -10,6 +10,7 @@ mod secret_finder;
 pub mod session;
 mod settings;
 mod tabs;
+mod turns;
 mod variables;
 
 #[cfg(feature = "testing")]

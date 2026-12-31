@@ -65,7 +65,7 @@ impl WorkspaceSession {
         answers: &Answers,
         actor: &Actor,
     ) -> Result<SaveOutcome, SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
@@ -385,7 +385,7 @@ impl WorkspaceSession {
     }
 
     pub fn discard_draft(&self, path: &DocPath, actor: &Actor) -> Result<(), SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             if self.state().drop_draft(path).is_none() {
                 return Ok(());
             }

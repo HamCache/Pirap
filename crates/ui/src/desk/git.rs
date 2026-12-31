@@ -266,6 +266,13 @@ impl GitDesk {
         )
     }
 
+    pub fn stop_the_switch(&self) {
+        let is_switching = |work: &&Work| matches!(work.kind, GitWork::Switching { .. });
+        if let Some(work) = self.work.as_ref().filter(is_switching) {
+            work.run.stop.stop();
+        }
+    }
+
     fn is_committing(&self) -> bool {
         self.waiting.iter().any(Job::is_a_commit)
             || (self.work.as_ref())

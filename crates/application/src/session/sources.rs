@@ -172,7 +172,7 @@ impl WorkspaceSession {
         chosen: &[ChosenRow],
         actor: &Actor,
     ) -> Result<ImportSummary, SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
@@ -263,7 +263,7 @@ impl WorkspaceSession {
     }
 
     pub fn confirm_source(&self, document: &DocPath, key: &str) -> Result<(), SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             let is_named = {
                 let state = self.state();
                 let (_, environment) = state.environment(document)?;
@@ -345,7 +345,7 @@ impl WorkspaceSession {
         to: &Path,
         actor: &Actor,
     ) -> Result<ExportPreview, SessionError> {
-        self.work(|notices| {
+        self.work_on_this_branch(|notices| {
             self.reload_unread_secrets(notices);
             let (preview, file) = self.prepare_export(path, format, secrets)?;
             let with_secrets = secrets == SecretsInExport::Write;

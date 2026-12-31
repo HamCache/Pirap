@@ -539,6 +539,10 @@ impl GitChanges for RepositoryChanges {
         }
     }
 
+    fn worktree(&self) -> Option<PathBuf> {
+        repository::worktree_around(&self.root).map(Path::to_owned)
+    }
+
     fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {
         self.init_here(stop)
     }
