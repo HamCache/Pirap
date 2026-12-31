@@ -266,9 +266,7 @@ impl super::State {
         let with_drafts: BTreeSet<DocPath> = left.keys().cloned().collect();
         self.change_workspace(|workspace| tabs::leave_branch(workspace, branch, &with_drafts));
         for (path, open) in left {
-            if !open.is_written() {
-                self.unsaved_elsewhere.insert((branch.clone(), path), open);
-            }
+            self.drafts_elsewhere.insert((branch.clone(), path), open);
         }
         with_drafts.len()
     }
@@ -289,12 +287,14 @@ impl super::State {
             }
         }
         self.drafts_on_disk = loaded.drafts_on_disk;
-        let waiting = std::mem::take(&mut self.unsaved_elsewhere);
+        let waiting = std::mem::take(&mut self.drafts_elsewhere);
         for ((draft_branch, path), open) in waiting {
             if draft_branch == branch {
-                self.drafts.insert(path, open);
+                if !open.is_written() {
+                    self.drafts.insert(path, open);
+                }
             } else {
-                self.unsaved_elsewhere.insert((draft_branch, path), open);
+                self.drafts_elsewhere.insert((draft_branch, path), open);
             }
         }
         let existing: BTreeSet<DocPath> = self

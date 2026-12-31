@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use pirap_application::ports::{StoreError, WatchEvent};
+use pirap_application::ports::{DocumentStore, StoreError, WatchEvent};
 use pirap_application::save_guard::Answers;
-use pirap_application::session::{Notice, SessionError};
-use pirap_domain::{Actor, DocPath, Event, TabMenu};
+use pirap_application::session::{EditPlace, Landed, Notice, SessionError, WorkspaceSession};
+use pirap_domain::{Actor, DocPath, Document, Event, TabMenu, VariableValue};
 
 use crate::lab::{Lab, branch, dev, environment, head, pairs, set, shown, staging};
 
@@ -294,4 +294,160 @@ fn a_file_that_git_could_take_is_told_once_until_that_changes() {
             Notice::FilesExposed(vec![exposed("dev.secret")]),
         ]
     );
+}
+
+fn place(session: &WorkspaceSession) -> EditPlace {
+    session.document(&dev()).unwrap().place
+}
+
+fn on_feature(lab: &Lab, document: Document) {
+    lab.workspace.documents.edit_outside(dev(), document);
+    lab.switch_git_to("feature");
+}
+
+fn on_main(lab: &Lab, document: Document) {
+    lab.workspace.documents.edit_outside(dev(), document);
+    lab.switch_git_to("main");
+}
+
+#[test]
+fn an_edit_that_ends_after_a_switch_goes_to_the_branch_it_was_typed_on() {
+    let of_main = || environment(&[("a", "main"), ("b", "1")]);
+    let of_feature = || environment(&[("a", "feature")]);
+    for (typed_before, is_written) in [(false, true), (true, true), (true, false)] {
+        let lab = Lab::new([(dev(), of_main())]);
+        let session = lab.open();
+        let place = place(&session);
+        if typed_before {
+            session.edit_variable(&dev(), set("b", "2")).unwrap();
+        }
+        if is_written {
+            session.flush().unwrap();
+        } else {
+            lab.workspace.documents.fail_next(StoreError::DiskFull);
+        }
+        on_feature(&lab, of_feature());
+
+        let landed = session.edit_variable_at(&place, set("a", "typed"));
+        assert_eq!(landed, Ok(Landed::OnTheBranchItCameFrom));
+        assert_eq!(shown(&session, &dev()), pairs(&[("a", "feature")]));
+        assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+        assert_eq!(session.overview().drafts_by_branch[&branch("main")], 1);
+        session.flush().unwrap();
+        assert_eq!(lab.draft_on_disk("feature", &dev()), None);
+        let (draft, _) = lab.draft_on_disk("main", &dev()).unwrap();
+        assert!(draft.contains(r#""value":"typed""#), "{draft}");
+
+        on_main(&lab, of_main());
+        let b = if typed_before { "2" } else { "1" };
+        let expected = pairs(&[("a", "typed"), ("b", b)]);
+        assert_eq!(shown(&session, &dev()), expected);
+        let draft = session.document(&dev()).unwrap().summary.draft.unwrap();
+        assert_eq!(draft.conflict, None);
+        let landed = session.edit_variable_at(&place, set("b", "3"));
+        assert_eq!(landed, Ok(Landed::OnTheShownBranch));
+        let expected = pairs(&[("a", "typed"), ("b", "3")]);
+        assert_eq!(shown(&session, &dev()), expected);
+    }
+}
+
+#[test]
+fn an_undo_that_ends_after_a_switch_removes_the_draft_of_its_branch() {
+    let lab = Lab::new([(dev(), environment(&[("a", "main")]))]);
+    let session = lab.open();
+    let place = place(&session);
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    session.flush().unwrap();
+    on_feature(&lab, environment(&[("a", "feature")]));
+    session.edit_variable_at(&place, set("a", "main")).unwrap();
+    session.flush().unwrap();
+    assert_eq!(lab.draft_on_disk("main", &dev()), None);
+    assert!(session.overview().drafts_by_branch.is_empty());
+
+    session.edit_variable_at(&place, set("a", "again")).unwrap();
+    session.edit_variable_at(&place, set("a", "main")).unwrap();
+    session.edit_variable_at(&place, set("a", "last")).unwrap();
+    session.flush().unwrap();
+    session.edit_variable_at(&place, set("a", "main")).unwrap();
+    session.edit_variable_at(&place, set("a", "last")).unwrap();
+    lab.workspace.documents.fail_next(StoreError::DiskFull);
+    assert!(session.flush().is_err());
+    session.flush().unwrap();
+    let (draft, _) = lab.draft_on_disk("main", &dev()).unwrap();
+    assert!(draft.contains(r#""value":"last""#), "{draft}");
+}
+
+#[test]
+fn a_late_edit_during_a_write_is_kept() {
+    let lab = Lab::new([(dev(), environment(&[("a", "main")]))]);
+    let session = lab.open();
+    let place = place(&session);
+    on_feature(&lab, environment(&[("a", "feature")]));
+    for (during, expected) in [("main", None), ("second", Some("second"))] {
+        session.edit_variable_at(&place, set("a", "first")).unwrap();
+        let (typing, at) = (session.clone(), place.clone());
+        lab.workspace.documents.before_next_write(move || {
+            typing.edit_variable_at(&at, set("a", during)).unwrap();
+        });
+        session.flush().unwrap();
+        session.flush().unwrap();
+        let draft = lab.draft_on_disk("main", &dev());
+        let has_it = draft.map(|(text, _)| text.contains(during));
+        assert_eq!(has_it, expected.map(|_| true));
+    }
+}
+
+#[test]
+fn a_late_secret_is_hidden_on_every_branch() {
+    let mut labelled = environment(&[("pin", ""), ("a", "1")]);
+    labelled.variables_mut().unwrap()[0].value = VariableValue::Secret;
+    let lab = Lab::new([(dev(), labelled)]);
+    let session = lab.open();
+    let place = place(&session);
+    on_feature(&lab, environment(&[("a", "feature")]));
+    session
+        .edit_variable(&dev(), set("a", "my blue-horse-7"))
+        .unwrap();
+    let differences =
+        |session: &WorkspaceSession| format!("{:?}", session.draft_differences(&dev()));
+    assert!(differences(&session).contains("my blue-horse-7"));
+    let landed = session.edit_variable_at(&place, set("pin", "blue-horse-7"));
+    assert_eq!(landed, Ok(Landed::OnTheBranchItCameFrom));
+    assert!(!differences(&session).contains("blue-horse-7"));
+    session
+        .edit_variable(&dev(), set("a", "my  blue-horse-7"))
+        .unwrap();
+    session.flush().unwrap();
+    for on in ["main", "feature"] {
+        let (draft, secrets) = lab.draft_on_disk(on, &dev()).unwrap();
+        assert!(!draft.contains("blue-horse-7"), "{on}: {draft}");
+        assert_eq!(secrets.len(), 1, "{on}");
+    }
+    assert!(!format!("{place:?}").contains("feature"));
+}
+
+#[test]
+fn a_draft_that_was_written_belongs_to_the_disk_after_its_branch_is_left() {
+    let lab = Lab::new([(dev(), environment(&[("a", "main")]))]);
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    session.flush().unwrap();
+    lab.switch_git_to("feature");
+    let documents = &lab.workspace.documents;
+    let mut loaded = documents
+        .load_draft(&branch("main"), &dev())
+        .unwrap()
+        .unwrap();
+    loaded.draft.document = environment(&[("a", "typed in another window")]);
+    documents
+        .save_draft(&loaded.draft, &loaded.secrets)
+        .unwrap();
+    lab.switch_git_to("main");
+    let expected = pairs(&[("a", "typed in another window")]);
+    assert_eq!(shown(&session, &dev()), expected);
+
+    lab.switch_git_to("feature");
+    documents.discard_draft(&branch("main"), &dev()).unwrap();
+    lab.switch_git_to("third");
+    assert!(session.overview().drafts_by_branch.is_empty());
 }

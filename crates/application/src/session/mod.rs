@@ -1,5 +1,6 @@
 mod branches;
 mod environments;
+mod place;
 mod records;
 mod saving;
 mod secrets_in_drafts;
@@ -19,6 +20,7 @@ use pirap_domain::{
 };
 
 pub use environments::{Deletion, NewName};
+pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
 pub use saving::SaveOutcome;
 pub use sources::{
@@ -132,7 +134,7 @@ struct State {
     secrets_in_drafts: SecretsInDrafts,
     skipped: Vec<SkippedFile>,
     drafts: BTreeMap<DocPath, OpenDraft>,
-    unsaved_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
+    drafts_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
     kept_drafts_told: BTreeSet<String>,
@@ -216,8 +218,51 @@ struct OpenDraft {
 }
 
 impl OpenDraft {
+    fn new(
+        branch: &BranchKey,
+        path: &DocPath,
+        ready: Option<&ReadyDocument>,
+        now: Timestamp,
+    ) -> Result<Self, SessionError> {
+        let (document, base) = match ready {
+            Some(ready) => (ready.loaded.document.clone(), Some(ready.loaded.hash)),
+            None if path.kind() == DocKind::Globals => {
+                (Document::Globals(Globals::default()), None)
+            }
+            None => return Err(SessionError::NotOpen(path.clone())),
+        };
+        Ok(Self {
+            draft: Draft {
+                path: path.clone(),
+                branch: branch.clone(),
+                base,
+                changed_at: now,
+                typed_over_scripts: BTreeSet::new(),
+                document,
+            },
+            edited: SecretMap::new(),
+            without_a_place: SecretMap::new(),
+            revision: 0,
+            written: 0,
+        })
+    }
+
     fn is_written(&self) -> bool {
         self.revision == self.written
+    }
+
+    fn edit_variable(
+        &mut self,
+        ready: Option<&ReadyDocument>,
+        change: VariableEdit,
+    ) -> Result<(), EditError> {
+        variables::edit(
+            &mut self.draft.document,
+            &mut self.edited,
+            &mut self.draft.typed_over_scripts,
+            ready.map(|ready| &ready.loaded),
+            change,
+        )
     }
 
     fn sheet<'a>(&'a self, ready: Option<&'a ReadyDocument>) -> Sheet<'a> {
@@ -298,6 +343,11 @@ impl State {
     fn next_revision(&mut self) -> u64 {
         self.last_revision += 1;
         self.last_revision
+    }
+
+    fn waiting_elsewhere(&self) -> impl Iterator<Item = (&(BranchKey, DocPath), &OpenDraft)> {
+        let elsewhere = self.drafts_elsewhere.iter();
+        elsewhere.filter(|(_, open)| !open.is_written())
     }
 
     fn put_draft(&mut self, open: OpenDraft) {
@@ -404,7 +454,7 @@ impl State {
             Entry::Broken(_) => None,
         });
         let here = self.drafts.keys().map(|path| self.page(path));
-        let elsewhere = self.unsaved_elsewhere.values().map(|open| Page {
+        let elsewhere = self.waiting_elsewhere().map(|(_, open)| Page {
             open: Some(open.clone()),
             ready: None,
         });
@@ -435,16 +485,21 @@ impl State {
         self.secrets_changed();
     }
 
-    fn sources_read_in_draft(&self, path: &DocPath) -> bool {
+    fn sources_read_in_draft(&self, branch: &BranchKey, path: &DocPath) -> bool {
         self.workspace
             .sources_read_in_drafts
-            .get(&self.head.branch)
+            .get(branch)
             .is_some_and(|read| read.contains_key(path))
     }
 
     fn drop_draft(&mut self, path: &DocPath) -> Option<OpenDraft> {
         let branch = self.head.branch.clone();
         let dropped = self.drafts.remove(path)?;
+        self.forget_draft(branch, path);
+        Some(dropped)
+    }
+
+    fn forget_draft(&mut self, branch: BranchKey, path: &DocPath) {
         if self
             .drafts_on_disk
             .contains_key(&(branch.clone(), path.clone()))
@@ -460,7 +515,6 @@ impl State {
             read.retain(|_, documents| !documents.is_empty());
         });
         self.secrets_changed();
-        Some(dropped)
     }
 }
 
@@ -517,7 +571,7 @@ impl WorkspaceSession {
                 secrets_in_drafts: SecretsInDrafts::default(),
                 skipped: Vec::new(),
                 drafts: BTreeMap::new(),
-                unsaved_elsewhere: BTreeMap::new(),
+                drafts_elsewhere: BTreeMap::new(),
                 drafts_on_disk: BTreeMap::new(),
                 drafts_to_discard: BTreeSet::new(),
                 kept_drafts_told: BTreeSet::new(),
@@ -599,16 +653,7 @@ impl WorkspaceSession {
     }
 
     pub fn edit_variable(&self, path: &DocPath, change: VariableEdit) -> Result<(), SessionError> {
-        self.edit_draft(path, |open, ready| {
-            let stored = ready.map(|ready| &ready.loaded);
-            variables::edit(
-                &mut open.draft.document,
-                &mut open.edited,
-                &mut open.draft.typed_over_scripts,
-                stored,
-                change,
-            )
-        })?;
+        self.edit_draft(path, |open, ready| open.edit_variable(ready, change))?;
         self.tell(Notice::DraftChanged(path.clone()));
         Ok(())
     }
@@ -632,26 +677,7 @@ impl WorkspaceSession {
         change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
     ) -> Result<(), SessionError> {
         let now = self.app.clock.now();
-        let mut state = self.state();
-        let ready = state.ready(path).cloned();
-        let mut open = match state.drafts.get(path) {
-            Some(open) => open.clone(),
-            None => state.new_draft(path, now)?,
-        };
-        change(&mut open, ready.as_deref())?;
-        let is_the_file = open.without_a_place.is_empty()
-            && open.sheet(ready.as_deref()).is_the_same_as_the_file()
-            && !open
-                .draft
-                .conflicts_with(ready.as_ref().map(|ready| &ready.loaded.hash))
-            && !state.sources_read_in_draft(path);
-        if is_the_file {
-            state.drop_draft(path);
-        } else {
-            open.draft.changed_at = now;
-            state.put_draft(open);
-        }
-        Ok(())
+        self.state().edit_here(path, now, change)
     }
 
     pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
@@ -696,7 +722,7 @@ impl WorkspaceSession {
                 .drafts
                 .values()
                 .filter(|open| !open.is_written())
-                .chain(state.unsaved_elsewhere.values())
+                .chain(state.waiting_elsewhere().map(|(_, open)| open))
                 .cloned()
                 .collect();
             let source = (!waiting.is_empty()).then(|| state.privacy_source());
@@ -786,20 +812,15 @@ impl WorkspaceSession {
         let mut state = self.state();
         state.drafts_on_disk.insert(key.clone(), draft.changed_at);
         state.draft_was_written(&key.0, &key.1, secrets);
-        let is_this_revision = |waiting: &OpenDraft| waiting.revision == open.revision;
-        if state
-            .unsaved_elsewhere
-            .get(&key)
-            .is_some_and(is_this_revision)
-        {
-            state.unsaved_elsewhere.remove(&key);
-        }
-        if state.head.branch == key.0 {
-            match state.drafts.get_mut(&key.1) {
-                Some(current) => current.written = open.revision,
-                None => {
-                    state.drafts_to_discard.insert(key);
-                }
+        let current = if state.head.branch == key.0 {
+            state.drafts.get_mut(&key.1)
+        } else {
+            state.drafts_elsewhere.get_mut(&key)
+        };
+        match current {
+            Some(current) => current.written = open.revision,
+            None => {
+                state.drafts_to_discard.insert(key);
             }
         }
         Ok(kept)
@@ -833,7 +854,7 @@ impl WorkspaceSession {
         let mut not_placed = Vec::new();
         let is_newer_in_memory = {
             let state = self.state();
-            let waiting = state.unsaved_elsewhere.keys();
+            let waiting = state.waiting_elsewhere().map(|(key, _)| key);
             waiting
                 .chain(&state.drafts_to_discard)
                 .cloned()
@@ -948,27 +969,36 @@ impl WorkspaceSession {
 }
 
 impl State {
-    fn new_draft(&self, path: &DocPath, now: Timestamp) -> Result<OpenDraft, SessionError> {
-        let (document, base) = match self.expect_ready(path) {
-            Ok(ready) => (ready.loaded.document.clone(), Some(ready.loaded.hash)),
-            Err(SessionError::NotOpen(_)) if path.kind() == DocKind::Globals => {
-                (Document::Globals(Globals::default()), None)
+    fn edit_here(
+        &mut self,
+        path: &DocPath,
+        now: Timestamp,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
+    ) -> Result<(), SessionError> {
+        let ready = self.ready(path).cloned();
+        let mut open = match self.drafts.get(path) {
+            Some(open) => open.clone(),
+            None => {
+                if let Some(Entry::Broken(error)) = self.documents.get(path) {
+                    return Err(error.clone().into());
+                }
+                OpenDraft::new(&self.head.branch, path, ready.as_deref(), now)?
             }
-            Err(error) => return Err(error),
         };
-        Ok(OpenDraft {
-            draft: Draft {
-                path: path.clone(),
-                branch: self.head.branch.clone(),
-                base,
-                changed_at: now,
-                typed_over_scripts: BTreeSet::new(),
-                document,
-            },
-            edited: SecretMap::new(),
-            without_a_place: SecretMap::new(),
-            revision: 0,
-            written: 0,
-        })
+        change(&mut open, ready.as_deref())?;
+        if self.is_the_file(&open, ready.as_deref()) {
+            self.drop_draft(path);
+        } else {
+            open.draft.changed_at = now;
+            self.put_draft(open);
+        }
+        Ok(())
+    }
+
+    fn is_the_file(&self, open: &OpenDraft, ready: Option<&ReadyDocument>) -> bool {
+        open.without_a_place.is_empty()
+            && open.sheet(ready).is_the_same_as_the_file()
+            && !(open.draft).conflicts_with(ready.map(|ready| &ready.loaded.hash))
+            && !self.sources_read_in_draft(&open.draft.branch, &open.draft.path)
     }
 }

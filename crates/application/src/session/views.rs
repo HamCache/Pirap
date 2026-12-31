@@ -6,6 +6,7 @@ use pirap_domain::{
     Timestamp,
 };
 
+use super::place::EditPlace;
 use super::saving::count_other_changes;
 use super::{Entry, HistoryWaiting, SessionError, SourceState, State, WorkspaceSession};
 use crate::ports::{SkippedFile, StoreError};
@@ -46,6 +47,7 @@ pub struct DocumentSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentView {
+    pub place: EditPlace,
     pub summary: DocumentSummary,
     pub rows: Vec<VariableRow>,
     pub sources: Vec<SourceView>,
@@ -99,7 +101,9 @@ impl WorkspaceSession {
         if !state.knows(path) {
             return None;
         }
+        let ready = state.ready(path).cloned();
         Some(DocumentView {
+            place: EditPlace::new(state.head.branch.clone(), path.clone(), ready),
             summary: state.summary(path),
             rows: state
                 .sheet(path)
@@ -185,7 +189,7 @@ impl State {
             .keys()
             .map(|path| (self.head.branch.clone(), path.clone()));
         let keys: std::collections::BTreeSet<_> = on_disk
-            .chain(self.unsaved_elsewhere.keys())
+            .chain(self.waiting_elsewhere().map(|(key, _)| key))
             .cloned()
             .chain(here)
             .collect();

@@ -79,7 +79,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 These calls only touch memory, so the UI thread can make them. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
 - Read: `overview`, `document`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings.
-- Change: `edit_variable`, `edit_document`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Change: `edit_variable`, `edit_variable_at`, `edit_document`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
@@ -98,6 +98,7 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 - `DraftHasTextWithoutAPlace` tells that the draft file was changed by hand and a text from its secret file fits nowhere. `texts_without_a_place` gives the text. It stays with the draft, also after a save, until `discard_draft`.
 - `DraftOfAnotherWindowKept` tells once per copy that another window or process had its own draft of the document. `file` is the path of the copy in the workspace.
 - A text or a variable name that looks secret is empty, or `hidden_name_<n>`, in the draft file. `draft_secrets.rs` puts it back from the draft's `*.secret`.
+- `DocumentView::place` names the branch, the document and the file a view was read from. Keep it with an open field and end the edit with `edit_variable_at`: after a branch switch the edit goes to the draft of the branch it was typed on, and `Landed` tells which it was. The drafts of a branch that was left stay in memory for this. Once they are written, the file on disk counts.
 - A draft belongs to the name of its branch. After `git branch -m` it stays under the old name: `drafts_by_branch` still counts it there, and a branch with the old name brings it back.
 - Renaming an Environment changes its name and not its file, so every branch still finds its `*.secret`.
 - A value that a script set for a labelled variable is a secret too: the row is `RowValue::Secret` with `is_from_script`, and `reveal_secret` gives that value.

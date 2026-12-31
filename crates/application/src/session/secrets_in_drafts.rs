@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use pirap_domain::{BranchKey, DocPath, SecretMap, SecretValue};
 
-use super::{State, WorkspaceSession};
+use super::{OpenDraft, State, WorkspaceSession};
 use crate::ports::{DraftSecrets, StoreError};
 use crate::save_guard::SecretHolder;
 use crate::secret_finder::SecretFinder;
@@ -44,7 +44,8 @@ impl State {
             };
             let is_open_here = *branch == self.head.branch && self.drafts.contains_key(document);
             let key = (branch.clone(), document.clone());
-            !is_open_here && !self.unsaved_elsewhere.contains_key(&key)
+            let elsewhere = self.drafts_elsewhere.get(&key);
+            !is_open_here && elsewhere.is_none_or(OpenDraft::is_written)
         })
     }
 
