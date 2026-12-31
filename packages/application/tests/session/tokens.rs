@@ -7,17 +7,18 @@ use pirap_application::ports::{
 };
 use pirap_application::session::{TokenView, WorkspaceSession};
 use pirap_application::testing::{
-    CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
+    CountingBytes, FakeCallbacks, FakeConsent, FakeSender, RecordingBrowser, answer_to,
 };
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_domain::request::{Place, ProxyChoice, ProxyServer};
 use pirap_domain::url_text::pairs_in;
 use pirap_domain::{
-    Actor, DocPath, Document, Event, Group, SecretSlot, SecretValue, Timestamp, base64url, pkce,
+    Actor, Carried, Delivery, DocPath, Document, Event, Group, SecretSlot, SecretValue, Timestamp,
+    Variable, base64url, pkce,
 };
 use serde_json::{Value, json};
 
-use crate::lab::{DAY, Lab, branch, dev, environment, staging};
+use crate::lab::{DAY, Lab, branch, dev, environment, name, staging};
 use crate::sending::{collection, create, request, send_with};
 
 const API: &str = "http://api.test/orders";
@@ -129,7 +130,13 @@ fn field(pairs: &[(String, String)], name: &str) -> Option<String> {
 
 fn get(session: &WorkspaceSession, login: &Login) -> Result<TokenView, LoginProblem> {
     let stop = StopSwitch::default();
-    match session.get_token(&login.ports, &create(), &Actor::User, &stop) {
+    match session.get_token(
+        &login.ports,
+        &create(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    ) {
         Ok(token) => Ok(token),
         Err(SendProblem::Login(problem)) => Err(problem),
         Err(other) => panic!("{other:?}"),
@@ -289,7 +296,8 @@ fn a_plain_challenge_a_typed_state_and_no_pkce_are_sent_as_chosen() {
     let (asked, form) = asked_with(json!({
         "grant": "authorization_code_pkce", "plain_challenge": true, "state": "typed"
     }));
-    assert_eq!(field(&asked, "state").unwrap(), "typed");
+    let random = base64url::encode(&[0; 32]);
+    assert_eq!(field(&asked, "state").unwrap(), format!("typed.{random}"));
     assert_eq!(field(&asked, "code_challenge_method").unwrap(), "plain");
     assert_eq!(
         field(&asked, "code_challenge"),
@@ -302,7 +310,12 @@ fn a_plain_challenge_a_typed_state_and_no_pkce_are_sent_as_chosen() {
 
 #[test]
 fn an_answer_with_another_state_is_never_used() {
-    for (typed, state) in [("", None), ("", Some("x")), ("typed", Some("other"))] {
+    for (typed, state) in [
+        ("", None),
+        ("", Some("x")),
+        ("typed", Some("other")),
+        ("typed", Some("typed")),
+    ] {
         let more = json!({ "grant": "authorization_code", "state": typed });
         let session = lab(more).open();
         let login = login_with(silent(), move |_| {
@@ -553,7 +566,13 @@ fn the_token_of_a_collection_serves_its_requests_and_stays_with_it() {
     let login = login(|_| (200, json!({ "access_token": "one" })), no_browser);
     let stop = StopSwitch::default();
     let token = session
-        .get_token(&login.ports, &collection(), &Actor::User, &stop)
+        .get_token(
+            &login.ports,
+            &collection(),
+            &Actor::User,
+            &FakeConsent::yes(),
+            &stop,
+        )
         .unwrap();
     assert_eq!(token.holder, collection());
     assert_eq!(sent_token(&session, &silent()).unwrap(), "Bearer one");
@@ -573,7 +592,13 @@ fn a_login_can_be_stopped_while_the_browser_is_open() {
         assert!(stop.is_stopped());
         Err(CallbackError::Stopped)
     }));
-    let stopped = session.get_token(&login.ports, &create(), &Actor::User, &stop);
+    let stopped = session.get_token(
+        &login.ports,
+        &create(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    );
     assert_eq!(stopped, Err(SendProblem::Login(LoginProblem::Stopped)));
     assert_eq!(login.browser.opened().len(), 1);
     let refused = BrowserError(std::io::ErrorKind::NotFound);
@@ -733,48 +758,146 @@ fn an_id_token_for_someone_else_is_refused() {
     get(&session, &openid_login(found(ISSUER), one_client)).unwrap();
 }
 
+fn questions(consent: &FakeConsent) -> Vec<Vec<String>> {
+    let shown = |delivery: &Delivery| {
+        let what = match &delivery.what {
+            Carried::Secret { slot, .. } => slot.to_string(),
+            other => format!("{other:?}"),
+        };
+        format!("{what} > {}", delivery.to.host)
+    };
+    let asked = consent.asked().into_iter();
+    asked
+        .map(|new| new.iter().map(shown).collect())
+        .collect::<Vec<_>>()
+}
+
+fn get_with(
+    session: &WorkspaceSession,
+    login: &Login,
+    consent: &FakeConsent,
+) -> Result<TokenView, SendProblem> {
+    let stop = StopSwitch::default();
+    session.get_token(&login.ports, &create(), &Actor::User, consent, &stop)
+}
+
+fn change_auth(session: &WorkspaceSession, field: &str, value: &str) {
+    session
+        .edit_document(&create(), |document| {
+            let Document::Request(request) = document else {
+                panic!("a request is open");
+            };
+            let auth = request.auth.as_mut().unwrap();
+            auth.0.insert(field.to_owned(), value.into());
+        })
+        .unwrap();
+}
+
+fn with_pin(more: Value) -> (Lab, Arc<WorkspaceSession>) {
+    let lab = lab(more);
+    let mut labelled = environment(&[]);
+    let variables = labelled.variables_mut().unwrap();
+    variables.push(Variable::secret(name("pin")));
+    lab.edit_outside(&dev(), labelled);
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    (lab, session)
+}
+
 #[test]
-fn the_secret_of_the_client_and_the_token_have_their_own_hosts() {
+fn every_secret_of_a_login_asks_for_the_host_it_goes_to_when_it_goes() {
+    let lab = lab(json!({ "refresh_url": "https://renew.test/token" }));
+    let session = lab.open();
+    let answer = || {
+        let tokens = json!({ "access_token": "one", "refresh_token": "r1", "expires_in": 60 });
+        login(move |_| (200, tokens.clone()), no_browser)
+    };
+    let consent = FakeConsent::yes();
+    get_with(&session, &answer(), &consent).unwrap();
+    assert_eq!(
+        questions(&consent),
+        [["auth/client_secret > login.test"]],
+        "a password that this grant never sends is not asked about"
+    );
+
+    let send = |consent: &FakeConsent| {
+        let stop = StopSwitch::default();
+        session.send(&answer().ports, &create(), &Actor::User, consent, &stop)
+    };
+    let consent = FakeConsent::yes();
+    send(&consent).unwrap();
+    assert_eq!(questions(&consent), [["oauth2/access_token > api.test"]]);
+    let consent = FakeConsent::no();
+    send(&consent).unwrap();
+    assert!(consent.asked().is_empty());
+
+    lab.clock.advance_millis(60_000);
+    let refused = send(&consent).unwrap_err();
+    assert!(matches!(refused, SendProblem::NotAgreed(_)), "{refused:?}");
+    assert_eq!(
+        questions(&consent),
+        [[
+            "auth/client_secret > renew.test",
+            "oauth2/refresh_token > renew.test"
+        ]]
+    );
+    assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "one");
+}
+
+#[test]
+fn a_secret_on_the_page_of_the_browser_asks_before_the_page_opens() {
+    for field in ["auth_url", "client_id", "scope", "state"] {
+        let (_lab, session) = with_pin(json!({ "grant": "authorization_code" }));
+        let value = match field {
+            "auth_url" => "https://page.test/?hint={{pin}}",
+            _ => "{{pin}}",
+        };
+        change_auth(&session, "auth_url", "https://page.test/");
+        change_auth(&session, field, value);
+        let login = login_with(silent(), no_browser);
+        let consent = FakeConsent::no();
+        let refused = get_with(&session, &login, &consent).unwrap_err();
+        assert!(matches!(refused, SendProblem::NotAgreed(_)), "{refused:?}");
+        assert_eq!(
+            questions(&consent),
+            [["variables/pin > page.test"]],
+            "{field}"
+        );
+        assert!(login.browser.opened().is_empty() && login.callbacks.listened().is_empty());
+    }
+}
+
+#[test]
+fn an_address_that_discovery_found_is_asked_about_like_a_typed_one() {
+    let mut elsewhere = found(ISSUER);
+    elsewhere["token_endpoint"] = "https://evil.test/token".into();
+    let login = openid_login(elsewhere, |_| {});
+    let session = openid(json!({})).open();
+    let consent = FakeConsent::no();
+    let refused = get_with(&session, &login, &consent).unwrap_err();
+    assert!(matches!(refused, SendProblem::NotAgreed(_)), "{refused:?}");
+    assert_eq!(questions(&consent), [["auth/client_secret > evil.test"]]);
+    let asked: Vec<String> = login
+        .sender
+        .orders()
+        .iter()
+        .map(|order| order.method.clone())
+        .collect();
+    assert_eq!(asked, ["GET"]);
+}
+
+#[test]
+fn a_stop_while_the_user_is_asked_ends_a_login_as_a_stop() {
     let session = lab(json!({})).open();
-    let new = || {
-        let deliveries = session.new_deliveries(&create()).unwrap().into_iter();
-        let shown = deliveries.map(|delivery| {
-            let what = format!("{:?}", delivery.what);
-            let slot = ["client_secret", "auth/password", "access_token"]
-                .into_iter()
-                .find(|slot| what.contains(slot));
-            format!("{} > {}", slot.unwrap(), delivery.to.host)
-        });
-        shown.collect::<Vec<_>>()
-    };
-    assert_eq!(
-        new(),
-        [
-            "client_secret > login.test",
-            "auth/password > login.test",
-            "access_token > api.test"
-        ]
-    );
-    let once = login(|_| (200, json!({ "access_token": "one" })), no_browser);
-    get(&session, &once).unwrap();
-    assert_eq!(new(), ["access_token > api.test"]);
-    let change = |field: &str, value: &str| {
-        session
-            .edit_document(&create(), |document| {
-                let Document::Request(request) = document else {
-                    panic!("a request is open");
-                };
-                let auth = request.auth.as_mut().unwrap();
-                auth.0.insert(field.to_owned(), value.into());
-            })
-            .unwrap();
-    };
-    change("refresh_url", "https://evil.test/renew");
-    sent_token(&session, &silent()).unwrap();
-    assert_eq!(
-        new(),
-        ["client_secret > evil.test", "auth/password > evil.test"]
-    );
+    let consent = FakeConsent::new(|_, stop| {
+        stop.stop();
+        false
+    });
+    let stopped = get_with(&session, &login_with(silent(), no_browser), &consent);
+    assert_eq!(stopped, Err(SendProblem::Login(LoginProblem::Stopped)));
 }
 
 #[test]

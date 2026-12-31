@@ -1,5 +1,6 @@
 mod app;
 mod changes;
+mod consent;
 mod documents;
 mod environment_files;
 mod git;
@@ -13,6 +14,7 @@ use crate::lock;
 
 pub use app::MemoryApp;
 pub use changes::MemoryChanges;
+pub use consent::FakeConsent;
 pub use documents::MemoryDocuments;
 pub use environment_files::{LineCodec, MemoryFiles};
 pub use git::MemoryGit;

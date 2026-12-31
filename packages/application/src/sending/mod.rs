@@ -2,17 +2,21 @@ mod credentials;
 mod fill;
 mod order;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pirap_domain::request::AuthError;
 use pirap_domain::{
-    AddressError, AuthData, BranchKey, ContentHash, DocPath, Document, Head, LocalMap, SecretMap,
-    SecretSlot, VarName, Variable,
+    AddressError, AuthData, BranchKey, ContentHash, Delivery, DocPath, Document, Head, LocalMap,
+    SecretMap, SecretSlot, VarName, Variable,
 };
 
 pub(crate) use credentials::{Login, with_token};
-pub(crate) use order::{Prepared, prepare, prepare_login, usable};
+pub(crate) use order::{
+    Prepared, PreparedLogin, deliveries_to, deliveries_to_the_browser, prepare, prepare_login,
+    usable,
+};
 
 use crate::ports::{
     Answer, BrowserError, BrowserOpener, CallbackError, CallbackListener, ExternalFileError,
@@ -63,6 +67,8 @@ pub enum SendProblem {
     BadProxy,
     #[error(transparent)]
     BadAuth(#[from] AuthError),
+    #[error("the variables fill each other until the request is too large")]
+    ValuesGrowTooLarge,
     #[error("the variables of GraphQL are not a JSON object")]
     BadGraphQlVariables,
     #[error("nobody chose {0:?} on this computer")]
@@ -71,8 +77,18 @@ pub enum SendProblem {
     ExternalFile(#[from] ExternalFileError),
     #[error(transparent)]
     Login(#[from] LoginProblem),
+    #[error("nobody agreed to send private values to {}", hosts_of(.0))]
+    NotAgreed(Vec<Delivery>),
     #[error("{error}")]
     NotAnswered { branch: BranchKey, error: SendError },
+}
+
+fn hosts_of(deliveries: &[Delivery]) -> String {
+    let hosts = deliveries.iter();
+    let hosts: BTreeSet<String> = hosts
+        .map(|delivery| format!("{}:{}", delivery.to.host, delivery.to.port))
+        .collect();
+    hosts.into_iter().collect::<Vec<_>>().join(", ")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

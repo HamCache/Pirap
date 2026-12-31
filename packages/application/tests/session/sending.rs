@@ -12,7 +12,7 @@ use pirap_application::ports::{
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{
-    CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
+    CountingBytes, FakeCallbacks, FakeConsent, FakeSender, RecordingBrowser, answer_to,
 };
 use pirap_application::{
     FileUse, Missing, SendPorts, SendProblem, SentAnswer, VariableEdit, WhyMissing,
@@ -71,7 +71,13 @@ pub fn send_with(
     sender: &Arc<FakeSender>,
 ) -> Result<SentAnswer, SendProblem> {
     let stop = StopSwitch::default();
-    session.send(&ports(sender), &create(), &Actor::User, &stop)
+    session.send(
+        &ports(sender),
+        &create(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    )
 }
 
 fn order_of(session: &WorkspaceSession) -> SendOrder {
@@ -302,7 +308,13 @@ fn a_document_that_cannot_be_read_is_told_and_not_skipped() {
     assert_eq!(problem_of(&session), expected);
     let stop = StopSwitch::default();
     let sender = Arc::new(FakeSender::default());
-    let not_a_request = session.send(&ports(&sender), &staging(), &Actor::User, &stop);
+    let not_a_request = session.send(
+        &ports(&sender),
+        &staging(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    );
     assert_eq!(not_a_request, Err(SendProblem::NotARequest(staging())));
 }
 
@@ -480,6 +492,80 @@ fn headers_whose_value_is_a_secret_are_named_for_a_redirect() {
     assert_eq!(order.headers.len(), 5);
 }
 
+#[test]
+fn a_body_that_holds_a_secret_is_named_for_a_redirect() {
+    let is_private = |body: &str| {
+        let json = format!(
+            r#"{{"url":"a.test","headers":[{{"name":"X","value":"{{{{pin}}}}"}}],"body":{body}}}"#
+        );
+        let mut labelled = environment(&[("through", "{{pin}}"), ("plain", "a")]);
+        let variables = labelled.variables_mut().unwrap();
+        variables.push(Variable::secret(name("pin")));
+        let lab = Lab::new([(create(), request(&json)), (dev(), labelled)]);
+        lab.put_secret(&dev(), "pin", "12");
+        let session = lab.open();
+        use_dev(&session);
+        order_of(&session).is_payload_private
+    };
+    let raw = |text: &str| format!(r#"{{"kind":"raw","language":"text","text":"{text}"}}"#);
+    assert!(is_private(&raw("{{through}}")));
+    assert!(is_private(
+        r#"{"kind":"form_data","rows":[{"name":"a","value":"{{pin}}"}]}"#
+    ));
+    assert!(!is_private(&raw("{{plain}}")));
+    assert!(!is_private(r#"{"kind":"none"}"#));
+}
+
+#[test]
+fn values_that_double_each_other_end_in_a_problem_and_not_in_a_full_memory() {
+    let of = |values: Vec<(String, String)>| {
+        let values: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        let lab = Lab::new([
+            (create(), request(r#"{"url":"http://a.test/{{v0}}"}"#)),
+            (dev(), environment(&values)),
+        ]);
+        let session = lab.open();
+        use_dev(&session);
+        session
+    };
+    let doubled = (0..31).map(|n| {
+        let next = n + 1;
+        (format!("v{n}"), format!("{{{{v{next}}}}}{{{{v{next}}}}}"))
+    });
+    let doubled = doubled.chain([("v31".to_owned(), "x".to_owned())]);
+    let session = of(doubled.collect());
+    assert_eq!(problem_of(&session), SendProblem::ValuesGrowTooLarge);
+
+    let chain = |length: usize| {
+        let links = (0..length).map(|n| (format!("v{n}"), format!("{{{{v{}}}}}", n + 1)));
+        let end = (format!("v{length}"), "x".to_owned());
+        of(links.chain([end]).collect())
+    };
+    assert_eq!(order_of(&chain(30)).url, "http://a.test/x");
+    assert_eq!(problem_of(&chain(40)), SendProblem::ValuesGrowTooLarge);
+}
+
+#[test]
+fn a_stop_ends_the_filling_of_variables() {
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"http://a.test/{{v}}"}"#)),
+        (dev(), environment(&[("v", "1")])),
+    ]);
+    let session = lab.open();
+    use_dev(&session);
+    let stop = StopSwitch::default();
+    stop.stop();
+    let sender = Arc::new(FakeSender::default());
+    let consent = FakeConsent::yes();
+    let stopped = session.send(&ports(&sender), &create(), &Actor::User, &consent, &stop);
+    let error = SendError::Stopped;
+    let branch = branch("main");
+    assert_eq!(stopped, Err(SendProblem::NotAnswered { branch, error }));
+}
+
 const WITH_FILES: &str = r#"{
     "url": "a.test",
     "body": {"kind":"form_data","rows":[
@@ -512,6 +598,7 @@ fn a_file_is_sent_only_after_the_user_chose_it_for_that_use() {
     choose(FileUse::Certificate, keys[1]);
 
     let order = order_of(&lab.open());
+    assert!(order.is_payload_private);
     let part = |name: &str, content_type: Option<&str>, content| Part {
         name: name.to_owned(),
         content_type: content_type.map(str::to_owned),
@@ -720,7 +807,13 @@ fn a_stop_and_an_error_each_leave_an_entry() {
     let sender = Arc::new(FakeSender::default());
     let stop = StopSwitch::default();
     stop.stop();
-    let stopped = session.send(&ports(&sender), &create(), &Actor::User, &stop);
+    let stopped = session.send(
+        &ports(&sender),
+        &create(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    );
     assert!(matches!(
         stopped,
         Err(SendProblem::NotAnswered {
@@ -763,7 +856,7 @@ fn sends_run_side_by_side_and_leave_the_session_free() {
             let (path, session, ports) = (path.clone(), &session, ports(&sender));
             scope.spawn(move || {
                 let stop = StopSwitch::default();
-                session.send(&ports, &path, &Actor::User, &stop)
+                session.send(&ports, &path, &Actor::User, &FakeConsent::yes(), &stop)
             })
         });
         let wait = || both.recv_timeout(Duration::from_secs(10)).unwrap();

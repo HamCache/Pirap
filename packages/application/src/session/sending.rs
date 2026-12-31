@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,9 +7,11 @@ use pirap_domain::{
     Actor, Delivery, DocPath, Event, Head, HistoryEntry, RedactedText, Redactor, SecretValue,
 };
 
+use super::consent::Gate;
+use super::tokens::{Asking, for_a_login};
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
 use crate::ports::{
-    Answer, CookieJar, ExternalFileError, Payload, SendError, SendOrder, StopSwitch,
+    Answer, Consent, CookieJar, ExternalFileError, Payload, SendError, SendOrder, StopSwitch,
 };
 use crate::privacy::Privacy;
 use crate::sending::{
@@ -140,42 +141,63 @@ impl WorkspaceSession {
         ports: &SendPorts,
         path: &DocPath,
         actor: &Actor,
+        consent: &dyn Consent,
         stop: &StopSwitch,
     ) -> Result<SentAnswer, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
+        let branch = on_screen.head.branch.clone();
+        let gate = Gate::new(self, consent, actor, stop, branch);
         let Prepared {
             mut order,
             login,
-            mut deliveries,
-            mut of_the_login,
+            environment,
+            deliveries,
+            to_the_proxy,
             mut secrets,
             uses_cookies,
-        } = self.prepare_to_send(&on_screen)?;
+        } = self.prepare_to_send(&on_screen, stop)?;
+        let at_hand = login.as_ref().map(|login| self.token_at_hand(login));
+        let at_hand = at_hand.transpose()?.flatten();
         let jar = uses_cookies.then(|| self.cookie_jar());
         order.cookies = jar.clone().map(|jar| jar as Arc<dyn CookieJar>);
         let started = self.app.clock.now();
-        let signed = match &login {
-            Some(login) => self
-                .token_for(ports, path, login, &order.settings, stop)
-                .map(|(token, is_new)| {
-                    if is_new {
-                        deliveries.append(&mut of_the_login);
-                    }
-                    order.credentials = with_token(&login.oauth2, &token);
-                    secrets.push(token);
-                }),
-            None => Ok(()),
+        let sign = |order: &mut SendOrder, secrets: &mut Vec<SecretValue>| {
+            let Some(login) = &login else {
+                return Ok(());
+            };
+            let token = match at_hand {
+                Some(token) => token,
+                None => {
+                    let asking = Asking {
+                        session: self,
+                        ports,
+                        login,
+                        settings: for_a_login(&order.settings),
+                        environment: environment.as_ref(),
+                        to_the_proxy: &to_the_proxy,
+                        gate: &gate,
+                        stop,
+                    };
+                    self.renewed_token(path, &asking)?
+                }
+            };
+            order.credentials = with_token(&login.oauth2, &token);
+            secrets.push(token);
+            Ok(())
         };
         let not_answered = |error| SendProblem::NotAnswered {
             branch: on_screen.head.branch.clone(),
             error,
         };
-        let result = signed.and_then(|()| {
-            if stop.is_stopped() {
-                return Err(not_answered(SendError::Stopped));
-            }
-            ports.sender.send(&order, stop).map_err(not_answered)
-        });
+        let result = gate
+            .pass(&deliveries)
+            .and_then(|()| sign(&mut order, &mut secrets))
+            .and_then(|()| {
+                if stop.is_stopped() {
+                    return Err(not_answered(SendError::Stopped));
+                }
+                ports.sender.send(&order, stop).map_err(not_answered)
+            });
         if let Err(problem) = &result
             && is_refused_before_anything_is_sent(problem)
         {
@@ -185,16 +207,13 @@ impl WorkspaceSession {
         let told = Told {
             head: &on_screen.head,
             order: &order,
-            environment: on_screen.environment.map(|level| level.path),
+            environment: environment.clone(),
             used: Redactor::new(&secrets),
             waited: Duration::from_millis(u64::try_from(waited).unwrap_or_default()),
         };
         self.work_on_private_files(|notices| {
             if let Some(jar) = &jar {
                 self.learn_from(jar, notices);
-            }
-            if result.is_ok() && *actor == Actor::User {
-                self.remember_deliveries(&deliveries, notices);
             }
             let event = told.event(path, &result, &self.privacy());
             let mut stamp = self.stamp(actor.clone());
@@ -208,11 +227,14 @@ impl WorkspaceSession {
         })
     }
 
-    pub(super) fn prepare_to_send(&self, on_screen: &OnScreen) -> Result<Prepared, SendProblem> {
+    fn prepare_to_send(
+        &self,
+        on_screen: &OnScreen,
+        stop: &StopSwitch,
+    ) -> Result<Prepared, SendProblem> {
         let finder = self.state().finder.clone();
-        prepare(on_screen, &finder, &|purpose, file| {
-            self.chosen_file(purpose, file)
-        })
+        let find_file = |purpose, file: &str| self.chosen_file(purpose, file);
+        prepare(on_screen, &finder, &find_file, stop)
     }
 
     fn chosen_file(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
@@ -244,23 +266,7 @@ impl WorkspaceSession {
         Ok(written.to_owned())
     }
 
-    pub fn new_deliveries(&self, path: &DocPath) -> Result<Vec<Delivery>, SendProblem> {
-        let on_screen = self.state().on_screen(path)?;
-        let prepared = self.prepare_to_send(&on_screen)?;
-        let known = self.app.store.known_deliveries(&self.root);
-        let known = known.map_err(SessionError::from)?;
-        let deliveries = prepared.of_the_login.into_iter();
-        let deliveries = deliveries.chain(prepared.deliveries);
-        Ok(deliveries
-            .filter(|delivery| !known.contains(&delivery.key()))
-            .collect())
-    }
-
-    pub(super) fn remember_deliveries(
-        &self,
-        deliveries: &BTreeSet<Delivery>,
-        notices: &mut Vec<Notice>,
-    ) {
+    pub(super) fn remember_deliveries(&self, deliveries: &[Delivery], notices: &mut Vec<Notice>) {
         let store = &self.app.store;
         let remembered = store.known_deliveries(&self.root).and_then(|known| {
             let keys = deliveries.iter().map(Delivery::key);

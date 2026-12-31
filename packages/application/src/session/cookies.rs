@@ -77,8 +77,7 @@ impl State {
     }
 
     pub(super) fn unread_cookies(&self) -> Option<&StoreError> {
-        let error = self.cookies.as_ref().err()?;
-        (!matches!(error, StoreError::Parse { .. })).then_some(error)
+        self.cookies.as_ref().err()
     }
 }
 

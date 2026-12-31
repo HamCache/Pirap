@@ -7,7 +7,12 @@ use pirap_domain::{
 };
 use pirap_domain::{Level as LevelName, Resolved};
 
-use super::{Level, Missing, OnScreen, WhyMissing};
+use super::{Level, Missing, OnScreen, SendProblem, WhyMissing};
+use crate::ports::{SendError, StopSwitch};
+
+const MOST_FILLED_BYTES: usize = 32 * 1024 * 1024;
+const BYTES_OF_ONE_STEP: usize = 64;
+const MOST_LEVELS_OF_VALUES: usize = 32;
 
 #[derive(Default)]
 pub(super) struct Filled {
@@ -18,6 +23,9 @@ pub(super) struct Filled {
 pub(super) struct Filling<'a> {
     on_screen: &'a OnScreen,
     scope: LookupScope<'a>,
+    stop: &'a StopSwitch,
+    filled_bytes: usize,
+    trouble: Option<SendProblem>,
     pub missing: BTreeSet<Missing>,
 }
 
@@ -30,7 +38,7 @@ fn values(level: &Level) -> LevelValues<'_> {
 }
 
 impl<'a> Filling<'a> {
-    pub fn new(on_screen: &'a OnScreen) -> Self {
+    pub fn new(on_screen: &'a OnScreen, stop: &'a StopSwitch) -> Self {
         let (collections, folders): (Vec<_>, Vec<_>) =
             (on_screen.groups.iter()).partition(|level| level.path.kind() == DocKind::Collection);
         let scope = LookupScope {
@@ -43,8 +51,37 @@ impl<'a> Filling<'a> {
         Self {
             on_screen,
             scope,
+            stop,
+            filled_bytes: 0,
+            trouble: None,
             missing: BTreeSet::new(),
         }
+    }
+
+    pub fn finish(self) -> Result<(), SendProblem> {
+        match self.trouble {
+            Some(problem) => Err(problem),
+            None if self.missing.is_empty() => Ok(()),
+            None => Err(SendProblem::Missing(self.missing.into_iter().collect())),
+        }
+    }
+
+    fn may_go_on(&mut self, more_bytes: usize, levels: usize) -> bool {
+        self.filled_bytes = self
+            .filled_bytes
+            .saturating_add(more_bytes)
+            .saturating_add(BYTES_OF_ONE_STEP);
+        if self.trouble.is_none() && self.stop.is_stopped() {
+            self.trouble = Some(SendProblem::NotAnswered {
+                branch: self.on_screen.head.branch.clone(),
+                error: SendError::Stopped,
+            });
+        }
+        let is_too_large = self.filled_bytes > MOST_FILLED_BYTES || levels > MOST_LEVELS_OF_VALUES;
+        if self.trouble.is_none() && is_too_large {
+            self.trouble = Some(SendProblem::ValuesGrowTooLarge);
+        }
+        self.trouble.is_none()
     }
 
     fn home(&self, level: LevelName) -> Option<&DocPath> {
@@ -75,17 +112,20 @@ impl<'a> Filling<'a> {
     }
 
     fn value(&mut self, name: &VarName, inside: &mut Vec<VarName>, into: &mut Filled) -> String {
-        let mut misses = |why| {
-            let name = name.clone();
-            self.missing.insert(Missing::Variable { name, why });
-            String::new()
-        };
         if inside.contains(name) {
-            return misses(WhyMissing::RefersToItself);
+            return self.miss(name, WhyMissing::RefersToItself);
         }
         let Some(Resolved { value, level, .. }) = self.scope.resolve(name) else {
-            return misses(WhyMissing::NoValue);
+            return self.miss(name, WhyMissing::NoValue);
         };
+        let more_bytes = match &value {
+            ResolvedValue::Plain(text) => text.len(),
+            ResolvedValue::Secret(secret) => secret.expose().len(),
+            ResolvedValue::SecretNotOnThisComputer => 0,
+        };
+        if !self.may_go_on(more_bytes, inside.len()) {
+            return String::new();
+        }
         match value {
             ResolvedValue::Plain(text) => {
                 inside.push(name.clone());
@@ -101,8 +141,16 @@ impl<'a> Filling<'a> {
                 into.secrets.push(secret.clone());
                 secret.expose().to_owned()
             }
-            ResolvedValue::SecretNotOnThisComputer => misses(WhyMissing::NotOnThisComputer),
+            ResolvedValue::SecretNotOnThisComputer => {
+                self.miss(name, WhyMissing::NotOnThisComputer)
+            }
         }
+    }
+
+    fn miss(&mut self, name: &VarName, why: WhyMissing) -> String {
+        let name = name.clone();
+        self.missing.insert(Missing::Variable { name, why });
+        String::new()
     }
 
     pub fn secret_field(

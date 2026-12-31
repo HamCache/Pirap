@@ -1,5 +1,6 @@
 mod app;
 mod changes;
+mod consent;
 mod documents;
 mod environment_files;
 mod git;
@@ -17,6 +18,7 @@ pub use changes::{
     ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitChanges, NewCommit,
     PrivateFile, StopSwitch, SwitchRefusal,
 };
+pub use consent::Consent;
 pub use documents::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesOfADocument,
     KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, NotPrivate, PrivateFiles,

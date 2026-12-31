@@ -1,5 +1,6 @@
 mod branches;
 mod changes;
+mod consent;
 mod cookies;
 mod environments;
 mod following;

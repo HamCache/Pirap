@@ -76,7 +76,7 @@ pub async fn run(shared: &Shared, order: &SendOrder, watch: &Watch) -> Result<An
         redirects += 1;
         let status = reply.head.status;
         trip.leave(reply).await;
-        trip.follow(status, next);
+        trip.follow(status, next)?;
     }
 }
 
@@ -405,7 +405,7 @@ impl<'a> Trip<'a> {
         }
     }
 
-    fn follow(&mut self, status: u16, next: Target) {
+    fn follow(&mut self, status: u16, next: Target) -> Result<(), SendError> {
         let settings = &self.order.settings;
         let becomes_get = matches!(status, 301..=303)
             && !settings.keep_method
@@ -416,6 +416,12 @@ impl<'a> Trip<'a> {
             headers::drop_what_describes_the_body(&mut self.typed);
         }
         let stays = next.has_the_origin_of(&self.target);
+        let would_leak = self.order.is_payload_private && !self.body.is_empty();
+        if !stays && would_leak && !settings.send_auth_to_other_hosts {
+            return Err(SendError::PrivatePayloadKept {
+                host: next.authority(),
+            });
+        }
         if !stays {
             headers::drop_named(&mut self.typed, &["Host"]);
         }
@@ -442,6 +448,7 @@ impl<'a> Trip<'a> {
             Some(format!("{}/", self.target.origin()))
         };
         self.target = next;
+        Ok(())
     }
 
     async fn finish(self, reply: Reply, started: Instant) -> Result<Answer, SendError> {
