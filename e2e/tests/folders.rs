@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-const ROOT_FOLDERS: [&str; 9] = [
+const ROOT_FOLDERS: [&str; 10] = [
     ".claude",
     ".github",
     ".hamcache",
@@ -9,9 +9,38 @@ const ROOT_FOLDERS: [&str; 9] = [
     "e2e",
     "packages",
     "packaging",
+    "pirap",
     "prototype",
     "tasks",
 ];
+const ROOT_FILES: [&str; 13] = [
+    ".gitignore",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "LICENSE-APACHE",
+    "LICENSE-MIT",
+    "README.md",
+    "README.th.md",
+    "clippy.toml",
+    "deny.toml",
+    "rust-toolchain.toml",
+];
+const UI: &str = "packages/ui/src/";
+const IN_UI: [&str; 9] = [
+    "actions.rs",
+    "desk",
+    "dev",
+    "lib.rs",
+    "perf",
+    "screens",
+    "shared",
+    "shell",
+    "window.rs",
+];
+const PICTURES: [&str; 7] = ["gif", "icns", "ico", "jpeg", "jpg", "png", "webp"];
 const LAYER_TABLE: &str = "packages/README.md";
 const OLD_FOLDERS: [(&str, &str); 2] = [("crates/", "packages/"), ("scripts/", "tasks/")];
 const OLD_NAMES_ARE_FINE_IN: [&str; 3] =
@@ -53,10 +82,9 @@ fn repository() -> Vec<File> {
     String::from_utf8(listed.stdout)
         .expect("the names of the repository are UTF-8")
         .split_terminator('\0')
-        .filter(|path| root.join(path).is_file())
-        .map(|path| {
-            let bytes = std::fs::read(root.join(path)).expect("a listed file is readable");
-            file(path, &String::from_utf8(bytes).unwrap_or_default())
+        .filter_map(|path| {
+            let bytes = std::fs::read(root.join(path)).ok()?;
+            Some(file(path, &String::from_utf8(bytes).unwrap_or_default()))
         })
         .collect()
 }
@@ -66,7 +94,7 @@ fn misplaced(files: &[File]) -> Vec<String> {
         .iter()
         .flat_map(|file| {
             [
-                unknown_folder(&file.path),
+                foreign_script(&file.path).or_else(|| unknown_place(&file.path)),
                 loose_module(&file.path),
                 foreign_asset(&file.path),
             ]
@@ -79,11 +107,31 @@ fn misplaced(files: &[File]) -> Vec<String> {
     wrong
 }
 
-fn unknown_folder(path: &str) -> Option<String> {
-    let (folder, _) = path.split_once('/')?;
-    (!ROOT_FOLDERS.contains(&folder)).then(|| {
-        format!("{path}: {folder}/ is not a folder of the root, use one of {ROOT_FOLDERS:?}")
-    })
+fn foreign_script(path: &str) -> Option<String> {
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let is_ours = folder.is_empty() || folder.starts_with("packages/") || folder.starts_with("e2e");
+    (name.ends_with(".sh") && is_ours && !is_of_a_test(path))
+        .then(|| format!("{path}: move it to tasks/{name}"))
+}
+
+fn is_of_a_test(path: &str) -> bool {
+    path.starts_with("e2e/tests/") || (path.starts_with("packages/") && path.contains("/tests/"))
+}
+
+fn unknown_place(path: &str) -> Option<String> {
+    let Some((folder, _)) = path.split_once('/') else {
+        return (!ROOT_FILES.contains(&path)).then(|| {
+            format!("{path}: it does not belong at the root, use one of {ROOT_FOLDERS:?}")
+        });
+    };
+    if !ROOT_FOLDERS.contains(&folder) {
+        return Some(format!(
+            "{path}: {folder}/ is not a folder of the root, use one of {ROOT_FOLDERS:?}"
+        ));
+    }
+    let place = path.strip_prefix(UI)?.split('/').next()?;
+    (!IN_UI.contains(&place))
+        .then(|| format!("{path}: {place} is not a part of {UI}, use one of {IN_UI:?}"))
 }
 
 fn loose_module(path: &str) -> Option<String> {
@@ -107,6 +155,12 @@ fn foreign_asset(path: &str) -> Option<String> {
         return Some(format!(
             "{path}: move it to packages/icons/assets/icons/{name}"
         ));
+    }
+    let is_a_picture = name
+        .rsplit_once('.')
+        .is_some_and(|(_, kind)| PICTURES.contains(&kind));
+    if is_a_picture && !inside.starts_with("icons/assets/") && !is_of_a_test(path) {
+        return Some(format!("{path}: move it to packages/icons/assets/{name}"));
     }
     let is_a_language = name.strip_suffix(".json").is_some_and(|code| {
         folder.ends_with("languages")
@@ -134,12 +188,18 @@ fn old_names(file: &File) -> Vec<String> {
             line = line.replace(UNTIL_MAIN_HAS_TASKS.1, "");
         }
         for (old, new) in OLD_FOLDERS {
-            if line.contains(old) {
+            if names_the_folder(&line, old) {
                 wrong.push(format!("{path}:{}: {old} is now {new}", index + 1));
             }
         }
     }
     wrong
+}
+
+fn names_the_folder(line: &str, folder: &str) -> bool {
+    line.match_indices(folder).any(|(at, _)| {
+        !line[..at].ends_with(|before: char| before.is_alphanumeric() || "_-".contains(before))
+    })
 }
 
 fn incomplete_packages(files: &[File]) -> Vec<String> {
@@ -222,7 +282,18 @@ fn a_file_in_the_wrong_place_is_named_with_the_right_one() {
             file("packages/adapters/net/Cargo.toml", ""),
             "packages/<name>/",
         ),
+        (file("new-script.sh", ""), "tasks/new-script.sh"),
+        (file("notes.md", ""), "use one of"),
+        (file("packages/ui/release.sh", ""), "tasks/release.sh"),
+        (file("e2e/run.sh", ""), "tasks/run.sh"),
+        (file("packages/ui/src/newthing/mod.rs", ""), "use one of"),
+        (file("packages/ui/src/newthing.rs", ""), "use one of"),
+        (
+            file("packages/ui/assets/logo.png", ""),
+            "packages/icons/assets/logo.png",
+        ),
         (file("docs/a.md", "one\nsee ./crates/ui"), "packages/"),
+        (file("docs/a.md", "run `scripts/check.sh`"), "tasks/"),
         (file("tasks/a.sh", "bash scripts/check.sh"), "tasks/"),
         (
             file("CLAUDE.md", "https://crates.io/crates/serde and crates/ui"),
@@ -265,6 +336,16 @@ fn a_file_in_its_place_is_left_alone() {
         file(".hamcache/history/work/plan.html", "scripts/check.sh"),
         file("docs/public/logo.svg", ""),
         file("docs/guide/scripts.md", "[vault](./scripts#vault)"),
+        file(
+            "docs/guide/export.md",
+            "Save it in `transcripts/` or my-scripts/.",
+        ),
+        file("pirap/environments/dev.yaml", ""),
+        file("packages/net/tests/files/photo.png", ""),
+        file("packages/codec/tests/files/run.sh", ""),
+        file("packages/icons/assets/pirap.png", ""),
+        file("packages/ui/src/window.rs", ""),
+        file("packages/ui/src/shared/graph.rs", ""),
         file("packages/README.md", "| `text` | Words | `domain` |"),
         file("packages/components/src/lib.rs", ""),
         file("packages/components/src/button/mod.rs", ""),
