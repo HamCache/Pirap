@@ -6,6 +6,7 @@ use pirap_application::ports::{
     LineKind, NextRequest, ScriptFault, ScriptLine, TestResult, TestVerdict, ValueChange,
 };
 use pirap_domain::Level;
+use rquickjs::function::Opt;
 use rquickjs::{Ctx, Exception, Function, IntoJs, Object, Result, TypedArray, Value};
 use url::Url;
 
@@ -137,8 +138,10 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     let with = Rc::clone(state);
     give(
         "skip",
-        Function::new(ctx.clone(), move || {
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>| -> Result<()> {
             with.record(|record| record.skips_request = true);
+            with.end_quietly();
+            Err(Exception::throw_internal(&ctx, "the request is skipped"))
         }),
     )?;
 
@@ -236,8 +239,8 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     )?;
     give(
         "url",
-        Function::new(ctx.clone(), |url: String, base: Option<String>| {
-            let base = base.map(|base| Url::parse(&base)).transpose().ok()?;
+        Function::new(ctx.clone(), |url: String, base: Opt<Option<String>>| {
+            let base = base.0.flatten().map(|base| Url::parse(&base)).transpose().ok()?;
             let url = Url::options().base_url(base.as_ref()).parse(&url).ok()?;
             Some(UrlParts(url))
         }),

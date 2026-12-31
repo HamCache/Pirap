@@ -1,0 +1,31 @@
+{
+  "/order": {
+    "status": 200,
+    "reason": "OK",
+    "headers": [["Content-Type", "application/json; charset=utf-8"], ["X-Trace", "t-1"], ["X-Twice", "a"], ["X-Twice", "b"]],
+    "body": "{\"id\":7,\"status\":\"pending\",\"total\":12.5,\"paid\":false,\"note\":null,\"items\":[{\"sku\":\"A1\",\"count\":2},{\"sku\":\"B2\",\"count\":1}],\"buyer\":{\"name\":\"สมชาย\",\"tags\":[\"new\",\"vip\"]}}"
+  },
+  "/created": {
+    "status": 201,
+    "reason": "Created",
+    "headers": [["Content-Type", "application/json"], ["Location", "/order/8"]],
+    "body": "{\"id\":8}"
+  },
+  "/empty": { "status": 204, "reason": "No Content", "headers": [], "body": "" },
+  "/missing": {
+    "status": 404,
+    "reason": "Not Found",
+    "headers": [["Content-Type", "application/json"]],
+    "body": "{\"error\":\"no such order\"}"
+  },
+  "/broken": { "status": 500, "reason": "Internal Server Error", "headers": [["Content-Type", "text/plain"]], "body": "it broke" },
+  "/login": { "status": 401, "reason": "Unauthorized", "headers": [["Content-Type", "text/plain"]], "body": "who are you" },
+  "/text": { "status": 200, "reason": "OK", "headers": [["Content-Type", "text/plain; charset=utf-8"]], "body": "สวัสดี world" },
+  "/cookies": {
+    "status": 200,
+    "reason": "OK",
+    "headers": [["Content-Type", "text/plain"], ["Set-Cookie", "session=s-1; Path=/; HttpOnly"], ["Set-Cookie", "theme=dark; Path=/"]],
+    "body": "baked"
+  },
+  "/echo": { "echo": true }
+}

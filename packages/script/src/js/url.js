@@ -65,6 +65,9 @@ const readUrl = (typed) => {
   return out;
 };
 
+const origins = new WeakMap();
+const TYPED = 'url';
+
 class Url {
   constructor(from) {
     this.update(from);
@@ -81,6 +84,7 @@ class Url {
     this.path = isString(path) ? (path ? splitOutside(path.replace(/^\//, ''), '/') : undefined) : path;
     this.hash = given.hash;
     this.query = new List(QueryParam, query ?? []);
+    for (const item of this.query.members) origins.set(item, TYPED);
     const named = (this.path ?? []).map(variableOf).filter((name) => name !== null);
     const variables = given.variables ?? given.variable ?? [...new Set(named)].map((key) => ({ key, value: '' }));
     this.variables = new List(PathVariable, variables);

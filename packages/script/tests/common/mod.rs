@@ -1,0 +1,179 @@
+#![allow(dead_code)]
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use pirap_application::ports::{
+    Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
+    ScriptOrder, ScriptOutcome, ScriptRunner, Sent, StopSwitch, Timings,
+};
+use pirap_domain::request::Request;
+use pirap_domain::{Level, SecretValue};
+use pirap_script::QuickJs;
+
+pub type Respond = Box<dyn Fn(&Request, &StopSwitch) -> Result<Answer, String> + Send + Sync>;
+
+pub struct Host {
+    pub respond: Respond,
+    pub jar: Option<Arc<Jar>>,
+    pub printed: Mutex<Vec<ScriptLine>>,
+}
+
+impl Host {
+    pub fn new(
+        respond: impl Fn(&Request, &StopSwitch) -> Result<Answer, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            respond: Box::new(respond),
+            jar: None,
+            printed: Mutex::default(),
+        }
+    }
+
+    pub fn silent() -> Self {
+        Self::new(|_, _| Err("nothing answers here".to_owned()))
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        let printed = self.printed.lock().unwrap();
+        printed.iter().map(|line| line.text.clone()).collect()
+    }
+}
+
+impl ScriptHost for Host {
+    fn send(&self, request: &Request, stop: &StopSwitch) -> Result<Answer, String> {
+        (self.respond)(request, stop)
+    }
+
+    fn cookies(&self) -> Option<Arc<dyn CookieJar>> {
+        self.jar.clone().map(|jar| jar as Arc<dyn CookieJar>)
+    }
+
+    fn print(&self, line: ScriptLine) {
+        self.printed.lock().unwrap().push(line);
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Jar(Mutex<Vec<(String, String, String)>>);
+
+impl CookieJar for Jar {
+    fn header_for(&self, url: &str) -> Option<SecretValue> {
+        let (_, target) = url.split_once("://")?;
+        let path = target.find('/').map_or("/", |at| &target[at..]);
+        let held = self.0.lock().unwrap();
+        let pairs: Vec<String> = held
+            .iter()
+            .filter(|(_, _, scope)| path.starts_with(scope.as_str()))
+            .map(|(name, value, _)| format!("{name}={value}"))
+            .collect();
+        (!pairs.is_empty()).then(|| SecretValue::new(pairs.join("; ")))
+    }
+
+    fn take(&self, _url: &str, set_cookie: &[String]) {
+        let mut held = self.0.lock().unwrap();
+        for line in set_cookie {
+            let mut parts = line.split(';').map(str::trim);
+            let (name, value) = parts.next().unwrap().split_once('=').unwrap();
+            let attributes: Vec<&str> = parts.collect();
+            if attributes.iter().any(|each| each.starts_with("Domain=")) {
+                continue;
+            }
+            let path = attributes
+                .iter()
+                .find_map(|each| each.strip_prefix("Path="))
+                .unwrap_or("/");
+            held.retain(|(known, _, scope)| known != name || scope != path);
+            if !attributes.contains(&"Max-Age=0") {
+                held.push((name.to_owned(), value.to_owned(), path.to_owned()));
+            }
+        }
+    }
+}
+
+pub fn answer(status: u16, reason: &str, headers: &[(&str, &str)], body: &str) -> Answer {
+    Answer {
+        status,
+        reason: reason.to_owned(),
+        http: "HTTP/1.1".to_owned(),
+        headers: headers
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect(),
+        body: body.as_bytes().to_vec(),
+        body_size: body.len() as u64,
+        is_body_cut: false,
+        timings: Timings {
+            total: Duration::from_millis(12),
+            ..Timings::default()
+        },
+        hops: Vec::new(),
+        sent: Sent {
+            method: "GET".to_owned(),
+            url: "http://api.test/order".to_owned(),
+            headers: Vec::new(),
+            body_size: 0,
+        },
+        remote: None,
+        tls: None,
+    }
+}
+
+pub fn json_answer(body: &str) -> Answer {
+    answer(200, "OK", &[("Content-Type", "application/json")], body)
+}
+
+pub fn level(level: Level, values: &[(&str, &str)]) -> ScriptLevel {
+    ScriptLevel {
+        level,
+        values: values
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect::<BTreeMap<_, _>>(),
+    }
+}
+
+pub fn order(source: &str) -> ScriptOrder {
+    ScriptOrder {
+        name: "Get order".to_owned(),
+        source: source.to_owned(),
+        moment: ScriptMoment::BeforeRequest,
+        request: Request {
+            url: "http://api.test/order".to_owned(),
+            ..Request::default()
+        },
+        answer: None,
+        levels_nearest_first: Vec::new(),
+        info: ScriptInfo {
+            request_id: "request-1".to_owned(),
+            request_name: "Get order".to_owned(),
+            environment_name: Some("dev".to_owned()),
+            location: ["Shop", "Orders", "Get order"]
+                .map(str::to_owned)
+                .to_vec(),
+            iteration: 0,
+            iterations: 1,
+        },
+        limits: ScriptLimits::default(),
+    }
+}
+
+pub fn after(source: &str, answer: Answer) -> ScriptOrder {
+    ScriptOrder {
+        moment: ScriptMoment::AfterAnswer,
+        answer: Some(Arc::new(answer)),
+        ..order(source)
+    }
+}
+
+pub fn run(order: &ScriptOrder, host: &Host) -> ScriptOutcome {
+    QuickJs.run(order, host, &StopSwitch::default())
+}
+
+pub fn files(folder: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(folder)
+}

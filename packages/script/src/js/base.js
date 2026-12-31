@@ -26,20 +26,11 @@ const stackOf = (error) => {
 };
 const unsupported = (name) => native.unsupported(name, here());
 let isLoading = false;
-const forbid = (owner, prefix, names) => {
-  for (const name of names) {
-    defineProperty(owner, name, {
-      get: () => (isLoading ? undefined : unsupported(`${prefix}${name}`)),
-      set: () => unsupported(`${prefix}${name}`),
-      configurable: true,
-      enumerable: false,
-    });
-  }
-};
 const lazy = (owner, name, make, enumerable = true) => {
   const keep = (value) => defineProperty(owner, name, { value, writable: true, configurable: true, enumerable });
   defineProperty(owner, name, {
     get: () => {
+      if (isLoading) return undefined;
       keep(undefined);
       try {
         const value = make();
@@ -54,6 +45,16 @@ const lazy = (owner, name, make, enumerable = true) => {
     configurable: true,
     enumerable,
   });
+};
+const forbid = (owner, prefix, names) => {
+  for (const name of names) {
+    defineProperty(owner, name, {
+      get: () => (isLoading ? undefined : unsupported(`${prefix}${name}`)),
+      set: () => unsupported(`${prefix}${name}`),
+      configurable: true,
+      enumerable: false,
+    });
+  }
 };
 const describe = (error) => {
   try {

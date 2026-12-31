@@ -1,0 +1,14 @@
+console.log(pm.variables.get('shared'), pm.environment.get('shared'), pm.collectionVariables.get('shared'), pm.globals.get('shared'));
+console.log(pm.variables.get('only_collection'), pm.variables.get('only_global'), pm.variables.get('none'));
+console.log(pm.environment.get('only_global'), pm.environment.has('only_global'), pm.variables.has('only_global'));
+pm.variables.set('shared', 'run');
+console.log(pm.variables.get('shared'), pm.environment.get('shared'));
+pm.variables.unset('shared');
+console.log(pm.variables.get('shared'));
+pm.environment.unset('shared');
+console.log(pm.variables.get('shared'), pm.environment.has('shared'));
+pm.collectionVariables.set('fresh', 'c');
+pm.globals.set('fresh', 'g');
+console.log(pm.variables.get('fresh'));
+pm.environment.set('fresh', 'e');
+console.log(pm.variables.get('fresh'), pm.environment.name);

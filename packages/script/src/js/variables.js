@@ -21,7 +21,7 @@ const fillText = (template, find) => {
       let value = find(name);
       if (value === undefined && hasOwn(dynamics, name)) value = dynamics[name]();
       if (value === undefined && /^\$random[A-Z]/.test(name)) unsupported(whole);
-      if (isMissing(value)) return whole;
+      if (value === undefined) return whole;
       isChanged = true;
       return String(value);
     });

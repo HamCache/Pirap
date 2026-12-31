@@ -113,6 +113,7 @@ pub(crate) struct State {
     stop: StopSwitch,
     budget: Rc<Budget>,
     end: RefCell<Option<ScriptError>>,
+    is_ended_by_script: Cell<bool>,
     error: RefCell<Option<ScriptError>>,
     answers: RefCell<Vec<Option<Arc<Answer>>>>,
     waiting_sends: Cell<usize>,
@@ -191,8 +192,12 @@ impl State {
         self.answers.borrow().get(id).cloned().flatten()
     }
 
+    pub(crate) fn end_quietly(&self) {
+        self.is_ended_by_script.set(true);
+    }
+
     fn is_over(&self) -> bool {
-        if self.end.borrow().is_some() {
+        if self.end.borrow().is_some() || self.is_ended_by_script.get() {
             return true;
         }
         let limits = self.limits;
@@ -250,6 +255,7 @@ fn run_order(order: &ScriptOrder, link: Link) -> Ending {
         link: RefCell::new(Some(link)),
         budget: Rc::clone(&budget),
         end: RefCell::new(None),
+        is_ended_by_script: Cell::new(false),
         error: RefCell::new(None),
         answers: RefCell::new(vec![order.answer.clone()]),
         waiting_sends: Cell::new(0),
@@ -296,7 +302,7 @@ fn run_order(order: &ScriptOrder, link: Link) -> Ending {
     });
     let end = state.end.take();
     state.drop_everything();
-    if end.is_some() || budget.is_exceeded() {
+    if end.is_some() || state.is_ended_by_script.get() || budget.is_exceeded() {
         mem::forget(context);
         mem::forget(runtime);
         // SAFETY: the context and the runtime are forgotten, and every value of the script was

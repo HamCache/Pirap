@@ -1,0 +1,10 @@
+const { headers } = pm.request;
+headers.add({ key: 'X-New', value: '{{token}}' });
+headers.upsert({ key: 'x-one', value: 'changed' });
+headers.remove('X-Gone');
+headers.add('X-Line: from a line');
+pm.request.addHeader({ key: 'X-Added', value: 'a' });
+pm.request.addHeader({ key: 'X-Dropped', value: 'a' });
+pm.request.removeHeader('X-Dropped');
+pm.request.upsertHeader({ key: 'X-Added', value: 'b' });
+console.log(headers.has('X-New'), headers.count());

@@ -1,0 +1,13 @@
+pm.test('code', () => pm.response.to.have.status(200));
+pm.test('reason', () => pm.response.to.have.status('OK'));
+pm.test('ok', () => pm.response.to.be.ok);
+pm.test('success', () => pm.response.to.be.success);
+pm.test('not an error', () => pm.response.to.not.be.error);
+pm.test('wrong code', () => pm.response.to.have.status(201));
+pm.test('wrong reason', () => pm.response.to.have.status('Created'));
+pm.test('is an error', () => pm.response.to.be.error);
+pm.test('is a redirection', () => pm.response.to.be.redirection);
+pm.test('status code', () => pm.response.to.have.statusCode(200));
+pm.test('status class', () => pm.response.to.have.statusCodeClass(2));
+pm.test('status reason', () => pm.response.to.have.statusReason('OK'));
+console.log(pm.response.code, pm.response.status, pm.response.reason());

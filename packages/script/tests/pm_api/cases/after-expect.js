@@ -1,0 +1,20 @@
+const order = pm.response.json();
+pm.test('equal', () => pm.expect(order.id).to.equal(7));
+pm.test('eql', () => pm.expect(order.items[0]).to.eql({ sku: 'A1', count: 2 }));
+pm.test('types', () => {
+  pm.expect(order).to.be.an('object');
+  pm.expect(order.items).to.be.an('array').that.is.not.empty;
+  pm.expect(order.note).to.be.null;
+  pm.expect(order.nothing).to.be.undefined;
+  pm.expect(order.paid).to.be.false;
+  pm.expect(order.total).to.be.a('number').and.to.be.above(12).and.below(13);
+});
+pm.test('strings', () => pm.expect('order-7').to.match(/^order-\d$/).and.to.include('7'));
+pm.test('members', () => pm.expect(order.buyer.tags).to.have.members(['vip', 'new']));
+pm.test('length', () => pm.expect(order.items).to.have.lengthOf(2));
+pm.test('keys', () => pm.expect(order.items[0]).to.have.all.keys('sku', 'count'));
+pm.test('property', () => pm.expect(order).to.have.nested.property('buyer.tags[1]', 'vip'));
+pm.test('one of', () => pm.expect(order.status).to.be.oneOf(['pending', 'paid']));
+pm.test('within', () => pm.expect(order.total).to.be.within(12, 13).and.closeTo(12.4, 0.2));
+pm.test('throws', () => pm.expect(() => { throw new TypeError('no'); }).to.throw(TypeError, 'no'));
+pm.test('satisfies', () => pm.expect(order.id).to.satisfy((id) => id % 7 === 0));

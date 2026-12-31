@@ -16,6 +16,20 @@ const REASONS = {
   507: 'Insufficient Storage', 508: 'Loop Detected', 510: 'Not Extended', 511: 'Network Authentication Required',
 };
 
+const readJson = (typed, reviver) => {
+  try {
+    return parse(typed.replace(/^\uFEFF/, ''), reviver);
+  } catch (error) {
+    const place = /at <input>:(\d+):(\d+)/.exec(stackOf(error));
+    if (!place) throw error;
+    const [, line, column] = place;
+    const found = [...(typed.split('\n')[line - 1] ?? '')][column - 1];
+    const problem = new SyntaxError(`Unexpected ${found ? `token '${found}'` : 'end of input'} at ${line}:${column}`);
+    problem.name = 'JSONError';
+    throw problem;
+  }
+};
+
 class PmResponse {
   #id;
   #text;
@@ -36,13 +50,13 @@ class PmResponse {
   }
 
   json(reviver) {
-    return parse(this.text().replace(/^\uFEFF/, ''), reviver);
+    return readJson(this.text(), reviver);
   }
 
   jsonp(reviver) {
     const typed = this.text().trim();
     const open = typed.indexOf('(');
-    return parse(/^[^{[(]/.test(typed) && open > 0 ? typed.slice(open + 1, typed.lastIndexOf(')')) : typed, reviver);
+    return readJson(/^[^{[(]/.test(typed) && open > 0 ? typed.slice(open + 1, typed.lastIndexOf(')')) : typed, reviver);
   }
 
   reason() {

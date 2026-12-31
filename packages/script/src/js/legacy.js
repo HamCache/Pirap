@@ -1,4 +1,11 @@
 const legacyTests = {};
+defineProperty(String.prototype, 'has', {
+  value: function has(wanted) {
+    return wanted instanceof RegExp ? wanted.test(this) : String(this).includes(wanted);
+  },
+  writable: true,
+  configurable: true,
+});
 const kindsOf = (value) => ((value === false || value) && isFunction(value.toString) ? value.toString() : value);
 const mirror = (scope, copy) => ({
   set: (name, value) => {

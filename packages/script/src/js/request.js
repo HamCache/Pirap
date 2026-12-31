@@ -1,5 +1,4 @@
 const MODES = ['raw', 'urlencoded', 'formdata', 'graphql', 'file'];
-const origins = new WeakMap();
 const fromRow = (type) => (row) => {
   const item = new type(row);
   origins.set(item, row.at);
@@ -203,7 +202,6 @@ forbid(PmRequest.prototype, 'pm.request.', ['auth', 'authorizeUsing', 'certifica
 const requestFrom = (given) => {
   const request = new PmRequest({ method: given.method, url: given.url });
   request.method = given.method;
-  for (const item of request.url.query.members) origins.set(item, 'url');
   for (const row of given.params) request.url.query.add(fromRow(QueryParam)(row));
   for (const row of given.pathVariables) {
     request.url.variables.remove(row.key);
@@ -224,7 +222,7 @@ const requestFrom = (given) => {
 
 const partsOf = (request) => {
   const { url } = request;
-  const isTyped = (item) => origins.get(item) === 'url';
+  const isTyped = (item) => origins.get(item) === TYPED;
   const items = url.query.all();
   const rows = items.filter((item) => !isTyped(item)).map(toRow);
   const disabled = items.filter((item) => isTyped(item) && item.disabled).map((item) => ({ ...toRow(item), at: undefined }));
@@ -232,7 +230,9 @@ const partsOf = (request) => {
     method: isMissing(request.method) ? 'GET' : text(request.method),
     url: text(url.write(true, items.filter(isTyped), false)),
     params: [...rows, ...disabled],
-    pathVariables: url.variables.map(toRow),
+    pathVariables: url.variables
+      .filter((item) => url.variables.one(item.key) === item && (origins.has(item) || item.value))
+      .map(toRow),
     headers: request.headers.map(toRow),
     body: bodyOf(request),
   };
