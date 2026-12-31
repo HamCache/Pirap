@@ -1,5 +1,5 @@
-use pirap_application::ports::{Payload, SendError, SendOrder};
-use pirap_domain::request::HttpChoice;
+use pirap_application::ports::{Credentials, Payload, SendError, SendOrder};
+use pirap_domain::request::{HttpChoice, Place};
 
 use crate::body::{Outgoing, content_type_of, form_text};
 use crate::url::{Spelling, read};
@@ -11,6 +11,7 @@ const USER_AGENT: &str = concat!("Pirap/", env!("CARGO_PKG_VERSION"));
 const ACCEPT_ENCODING: &str = "gzip, br, zstd, deflate";
 const KEEP_ALIVE: &str = "keep-alive";
 const CHUNKED: &str = "chunked";
+const COOKIE: &str = "Cookie";
 const CONTENT_LENGTH: &str = "Content-Length";
 const TRANSFER_ENCODING: &str = "Transfer-Encoding";
 const METHODS_WITH_A_BODY: [&str; 3] = ["POST", "PUT", "PATCH"];
@@ -97,7 +98,7 @@ pub fn added_headers(order: &SendOrder) -> Vec<AddedHeader> {
             text(CHUNKED).filter(|_| framing == Framing::Chunks),
         ),
         (
-            "Cookie",
+            COOKIE,
             order.cookies.as_ref().map(|_| AddedValue::FromTheCookies),
         ),
     ]
@@ -105,7 +106,9 @@ pub fn added_headers(order: &SendOrder) -> Vec<AddedHeader> {
     .filter_map(|(name, value)| {
         let is_typed = find(&order.headers, name).is_some();
         let gives_way = name == CONTENT_LENGTH && find(&order.headers, TRANSFER_ENCODING).is_some();
-        let state = if name == TRANSFER_ENCODING {
+        let state = if is_replaced_by_the_key(&order.credentials, name) {
+            AddedState::Replaced
+        } else if name == TRANSFER_ENCODING {
             AddedState::Sent
         } else if is_typed || gives_way {
             AddedState::Replaced
@@ -121,6 +124,18 @@ pub fn added_headers(order: &SendOrder) -> Vec<AddedHeader> {
         })
     })
     .collect()
+}
+
+fn is_replaced_by_the_key(credentials: &Credentials, added: &str) -> bool {
+    let Credentials::Text {
+        place: Place::Header,
+        name,
+        ..
+    } = credentials
+    else {
+        return false;
+    };
+    added != COOKIE && name.eq_ignore_ascii_case(added)
 }
 
 fn may_have_a_body(method: &str) -> bool {
@@ -251,7 +266,7 @@ impl Draft<'_> {
         if framing == Framing::Length {
             add(CONTENT_LENGTH, Some(self.body.size().to_string()));
         }
-        add("Cookie", self.cookie);
+        add(COOKIE, self.cookie);
         add("Referer", self.referer);
         if framing == Framing::Chunks {
             headers.push((TRANSFER_ENCODING.to_owned(), CHUNKED.to_owned()));

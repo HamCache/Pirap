@@ -18,10 +18,10 @@ use common::{
 };
 use openssl::ssl::SslOptions;
 use pirap_application::ports::{
-    Answer, Certificate, CookieJar, Payload, Proxy, SendError, SendOrder,
+    Answer, Certificate, CookieJar, Credentials, Payload, Proxy, SendError, SendOrder,
 };
 use pirap_domain::SecretValue;
-use pirap_domain::request::{HttpChoice, TlsVersion};
+use pirap_domain::request::{HttpChoice, Place, TlsVersion};
 use pirap_net::{AddedState, AddedValue, Http, SystemProxies, added_headers};
 
 fn text(answer: &Answer) -> String {
@@ -268,6 +268,76 @@ mod headers {
                         sent.push(("host".to_owned(), authority));
                     }
                     check_the_list(&order, &sent);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_headers_tab_knows_what_an_api_key_replaces() {
+        const KEY: &str = "made-up-key";
+        let server = Server::start(|_| ok(""));
+        let http = http();
+        for place in [Place::Header, Place::Query, Place::Cookie] {
+            for name in [
+                "user-agent",
+                "Accept",
+                "Connection",
+                "Accept-Encoding",
+                "Cookie",
+                "X-Key",
+            ] {
+                for (typed, off) in [(None, false), (Some("typed"), false), (None, true)] {
+                    let mut order = text_order("GET", server.url("/"), "");
+                    let jar = Jar::default();
+                    jar.take("", &["jar=1".to_owned()]);
+                    order.cookies = Some(Arc::new(jar));
+                    order.credentials = Credentials::Text {
+                        place,
+                        name: name.to_owned(),
+                        value: SecretValue::new(KEY),
+                    };
+                    order.headers = typed
+                        .map(|typed| (name.to_owned(), typed.to_owned()))
+                        .into_iter()
+                        .collect();
+                    if off {
+                        order.added_headers_off = vec![name.to_owned()];
+                    }
+                    send(&http, &order).unwrap();
+                    let seen = server.seen().pop().unwrap();
+                    for header in added_headers(&order) {
+                        let what =
+                            format!("{} with {name} in {place:?}, {typed:?}, {off}", header.name);
+                        let values: Vec<_> = seen
+                            .headers
+                            .iter()
+                            .filter(|(name, _)| name.eq_ignore_ascii_case(header.name))
+                            .map(|(_, value)| value.as_str())
+                            .collect();
+                        let own = match header.value {
+                            AddedValue::Text(own) => own,
+                            AddedValue::FromTheCookies => "jar=1".to_owned(),
+                            AddedValue::FoundWhenSent => unreachable!(),
+                        };
+                        let is_there = values
+                            .iter()
+                            .any(|value| value.split("; ").any(|part| part == own));
+                        assert_eq!(
+                            is_there,
+                            header.state == AddedState::Sent,
+                            "{what}: {values:?}"
+                        );
+                        let is_another = !is_there && !values.is_empty();
+                        let is_a_cookie_key = header.name == "Cookie" && typed.is_none();
+                        if !is_a_cookie_key {
+                            assert_eq!(
+                                is_another,
+                                header.state == AddedState::Replaced,
+                                "{what}: {values:?}"
+                            );
+                        }
+                    }
                 }
             }
         }
