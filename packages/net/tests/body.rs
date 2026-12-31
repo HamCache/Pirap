@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
 mod common;
 
 use std::fs;
@@ -189,9 +191,11 @@ mod sending {
         }
     }
 
+    type Change = fn(&Path);
+
     #[test]
     fn a_file_that_changes_size_while_it_is_sent_is_an_error() {
-        let changes: [(fn(&Path), ErrorKind); 2] = [
+        let changes: [(Change, ErrorKind); 2] = [
             (
                 |path| {
                     fs::File::options()

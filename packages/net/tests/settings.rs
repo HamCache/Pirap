@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
 mod common;
 
 use std::fs;
@@ -20,7 +22,7 @@ use pirap_application::ports::{
 };
 use pirap_domain::SecretValue;
 use pirap_domain::request::{HttpChoice, TlsVersion};
-use pirap_net::{AddedState, AddedValue, SystemProxies, added_headers};
+use pirap_net::{AddedState, AddedValue, Http, SystemProxies, added_headers};
 
 fn text(answer: &Answer) -> String {
     String::from_utf8(answer.body.clone()).unwrap()
@@ -355,6 +357,16 @@ mod tls {
             );
             assert!(server.seen().is_empty());
         }
+    }
+
+    #[test]
+    fn the_roots_of_macos_do_not_trust_an_authority_nobody_added() {
+        let server = Server::tls(acceptor(Rules::default()), |_| ok(""));
+        let refused = send(&Http::new().unwrap(), &order("GET", server.tls_url("/")));
+        assert!(
+            matches!(refused, Err(SendError::NotTrusted(_))),
+            "{refused:?}"
+        );
     }
 
     #[test]
@@ -920,6 +932,22 @@ mod proxies {
     }
 
     #[test]
+    fn a_proxy_can_be_reached_over_https_when_its_name_is_right() {
+        for (identity, is_right) in [(&*certificates::LOCALHOST, true), (&*ELSEWHERE, false)] {
+            let rules = Rules {
+                identity,
+                ..Rules::default()
+            };
+            let proxy = Server::tls(acceptor(rules), |_| ok("from the proxy"));
+            let mut order = order("GET", "http://api.test/x");
+            order.settings.proxy = custom(proxy.tls_url(""));
+            let answer = send(&http(), &order);
+            assert_eq!(answer.is_ok(), is_right, "{answer:?}");
+            assert_eq!(proxy.seen().len(), usize::from(is_right));
+        }
+    }
+
+    #[test]
     fn a_proxy_that_refuses_is_named_without_its_login() {
         let (proxy, _) = tunnel("407 Proxy Authentication Required");
         let mut order = order("GET", "https://api.test/");
@@ -1139,6 +1167,58 @@ mod connections {
         let lost = send(&http, &text_order("POST", server.url("/"), "pay"));
         assert_eq!(lost, Err(SendError::ConnectionLost));
         assert_eq!(server.seen().len(), 2);
+    }
+
+    fn over_http_2(server: &H2Server, method: &str) -> SendOrder {
+        let mut order = text_order(method, server.url("/"), "pay");
+        order.settings.http = HttpChoice::Http2;
+        order
+    }
+
+    #[test]
+    fn a_stream_that_http_2_refuses_was_not_read_and_is_sent_once_more() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let echo = echo();
+        let asked = Arc::clone(&count);
+        let server = H2Server::start(
+            None,
+            Arc::new(move |request, mut respond| {
+                if asked.fetch_add(1, Ordering::SeqCst) == 1 {
+                    respond.send_reset(h2::Reason::REFUSED_STREAM);
+                    return Box::pin(async {});
+                }
+                echo(request, respond)
+            }),
+        );
+        let http = http();
+        for _ in 0..2 {
+            let answer = send(&http, &over_http_2(&server, "POST")).unwrap();
+            assert!(text(&answer).ends_with("\n\npay"));
+        }
+        assert_eq!((count.load(Ordering::SeqCst), server.connections()), (3, 2));
+    }
+
+    #[test]
+    fn a_stream_that_breaks_after_it_was_read_is_not_sent_again() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let echo = echo();
+        let asked = Arc::clone(&count);
+        let server = H2Server::start(
+            None,
+            Arc::new(move |request, mut respond| {
+                if asked.fetch_add(1, Ordering::SeqCst) == 1 {
+                    respond.send_reset(h2::Reason::INTERNAL_ERROR);
+                    return Box::pin(async {});
+                }
+                echo(request, respond)
+            }),
+        );
+        let http = http();
+        send(&http, &over_http_2(&server, "GET")).unwrap();
+        let broken = send(&http, &over_http_2(&server, "GET"));
+        assert!(matches!(broken, Err(SendError::BadAnswer(_))), "{broken:?}");
+        send(&http, &over_http_2(&server, "GET")).unwrap();
+        assert_eq!((count.load(Ordering::SeqCst), server.connections()), (3, 1));
     }
 
     #[test]

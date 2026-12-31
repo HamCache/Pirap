@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
 mod common;
 
 use std::io::{Read, Write};
@@ -90,6 +92,38 @@ fn head(stream: &mut std::net::TcpStream) {
 #[test]
 fn stopping_while_the_server_thinks_closes_the_connection() {
     each_way(|| stage(head));
+}
+
+#[test]
+fn stopping_works_while_the_server_has_not_taken_the_connection() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let listener = runtime.block_on(async {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        socket.listen(1).unwrap()
+    });
+    let address = listener.local_addr().unwrap();
+    let brief = Duration::from_millis(200);
+    let mut waiting = Vec::new();
+    while let Ok(stream) = std::net::TcpStream::connect_timeout(&address, brief) {
+        waiting.push(stream);
+        assert!(waiting.len() < 1000, "the queue never fills");
+    }
+    let http = http();
+    let mut order = order("GET", format!("http://{address}/"));
+    order.settings.timeout = Some(brief);
+    let started = Instant::now();
+    assert_eq!(send(&http, &order), Err(SendError::TimedOut(brief)));
+    assert!(started.elapsed() < brief + SOON);
+    order.settings.timeout = None;
+    let stop = StopSwitch::default();
+    thread::scope(|scope| {
+        let sending = scope.spawn(|| http.send(&order, &stop));
+        stop.stop();
+        let stopped = Instant::now();
+        assert_eq!(sending.join().unwrap(), Err(SendError::Stopped));
+        assert!(stopped.elapsed() < SOON);
+    });
 }
 
 #[test]
