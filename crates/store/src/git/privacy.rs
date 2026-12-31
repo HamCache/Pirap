@@ -40,6 +40,8 @@ struct Tracked {
 
 impl PrivacyCheck {
     pub(crate) fn why_git_could_take(&self, file: &Path) -> Result<Option<NotPrivate>, GitError> {
+        let on_disk = (!file.as_os_str().is_ascii()).then(|| as_on_disk(file));
+        let file = on_disk.as_deref().unwrap_or(file);
         let Some(worktree) = file.parent().and_then(worktree_around) else {
             return Ok(None);
         };
@@ -72,10 +74,12 @@ impl PrivacyCheck {
             .map_err(unreadable(Part::Index))?;
         let answer = if known.tracked.has(relative) {
             Some(NotPrivate::TrackedByGit)
-        } else if is_ignored(&repository, relative)? {
-            None
         } else {
-            Some(NotPrivate::NotIgnored)
+            let index = repository
+                .index_or_empty()
+                .map_err(unreadable(Part::Index))?;
+            let is_ignored = IgnoreRules::of(&repository, &index)?.cover(relative)?;
+            (!is_ignored).then_some(NotPrivate::NotIgnored)
         };
         known.answers.insert(file.to_owned(), (stamps, answer));
         Ok(answer)
@@ -132,9 +136,7 @@ impl PrivacyCheck {
         let index = repository
             .index_or_empty()
             .map_err(unreadable(Part::Index))?;
-        let mut rules = repository
-            .excludes(&index, None, Source::WorktreeThenIdMappingIfNotSkipped)
-            .map_err(unreadable(Part::Index))?;
+        let mut rules = IgnoreRules::of(&repository, &index)?;
         for file in files {
             let relative = file
                 .strip_prefix(&real_worktree)
@@ -143,10 +145,7 @@ impl PrivacyCheck {
                 found.push(((*file).to_owned(), NotPrivate::TrackedByGit));
                 continue;
             }
-            let at_file = rules
-                .at_path(as_git_names(&repository, relative), Some(Mode::FILE))
-                .map_err(unreadable(Part::Index))?;
-            if !at_file.is_excluded() {
+            if !rules.cover(relative)? {
                 found.push(((*file).to_owned(), NotPrivate::NotIgnored));
             }
         }
@@ -214,29 +213,56 @@ pub(super) fn spelling(path: &BStr) -> String {
         .collect()
 }
 
-pub(super) fn as_git_names(repository: &Repository, path: &Path) -> PathBuf {
-    let config = repository.config_snapshot();
-    match path.to_str() {
-        Some(name)
-            if !name.is_ascii() && config.boolean("core.precomposeUnicode") == Some(true) =>
-        {
-            name.nfc().collect::<String>().into()
-        }
-        Some(_) | None => path.to_owned(),
+pub(super) fn git_spellings(repository: Option<&Repository>, path: &Path) -> Vec<PathBuf> {
+    let on_disk = path.to_owned();
+    let Some(name) = path.to_str().filter(|name| !name.is_ascii()) else {
+        return vec![on_disk];
+    };
+    let composed = PathBuf::from(name.nfc().collect::<String>());
+    let composes = repository.and_then(|repository| {
+        repository
+            .config_snapshot()
+            .boolean("core.precomposeUnicode")
+    });
+    match composes {
+        Some(true) => vec![composed],
+        Some(false) => vec![on_disk],
+        None if composed == on_disk => vec![on_disk],
+        None => vec![composed, on_disk],
     }
 }
 
-fn is_ignored(repository: &Repository, file: &Path) -> Result<bool, GitError> {
-    let index = repository
-        .index_or_empty()
-        .map_err(unreadable(Part::Index))?;
-    let mut rules = repository
-        .excludes(&index, None, Source::WorktreeThenIdMappingIfNotSkipped)
-        .map_err(unreadable(Part::Index))?;
-    let at_file = rules
-        .at_path(file, Some(Mode::FILE))
-        .map_err(unreadable(Part::Index))?;
-    Ok(at_file.is_excluded())
+fn as_on_disk(file: &Path) -> PathBuf {
+    let real = file.canonicalize().ok();
+    real.or_else(|| Some(file.parent()?.canonicalize().ok()?.join(file.file_name()?)))
+        .unwrap_or_else(|| file.to_owned())
+}
+
+struct IgnoreRules<'a> {
+    repository: &'a Repository,
+    rules: gix::AttributeStack<'a>,
+}
+
+impl<'a> IgnoreRules<'a> {
+    fn of(repository: &'a Repository, index: &gix::worktree::Index) -> Result<Self, GitError> {
+        let rules = repository
+            .excludes(index, None, Source::WorktreeThenIdMappingIfNotSkipped)
+            .map_err(unreadable(Part::Index))?;
+        Ok(Self { repository, rules })
+    }
+
+    fn cover(&mut self, file: &Path) -> Result<bool, GitError> {
+        for name in git_spellings(Some(self.repository), file) {
+            let at_file = self
+                .rules
+                .at_path(name, Some(Mode::FILE))
+                .map_err(unreadable(Part::Index))?;
+            if !at_file.is_excluded() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
 
 #[cfg(test)]

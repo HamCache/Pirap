@@ -42,25 +42,21 @@ pub struct RepositoryRules {
 impl RepositoryRules {
     pub fn for_workspace(root: &Path) -> Option<Self> {
         let repository = root.ancestors().find(|folder| is_repository(folder))?;
-        let mut folder = root.strip_prefix(repository).ok()?.to_owned();
-        if !folder.as_os_str().is_ascii() {
-            folder = git::as_git_names(repository, &folder);
+        let folder = root.strip_prefix(repository).ok()?;
+        let spellings = if folder.as_os_str().is_ascii() {
+            vec![folder.to_owned()]
+        } else {
+            git::git_spellings(repository, folder)
+        };
+        let mut lines = Vec::new();
+        for folder in &spellings {
+            let pirap = pattern_of(folder)?;
+            let rules = PRIVATE.iter().map(|rule| [&pirap, rule.as_bytes()]);
+            lines.extend(rules.map(|rule| rule.concat()));
         }
-        let mut prefix = b"/".to_vec();
-        for part in folder.components() {
-            let Component::Normal(name) = part else {
-                return None;
-            };
-            prefix.extend(escaped(name.as_bytes())?);
-            prefix.push(b'/');
-        }
-        prefix.extend(b"pirap/");
         Some(Self {
             file: repository.join(FILE),
-            lines: PRIVATE
-                .iter()
-                .map(|rule| [&prefix, rule.as_bytes()].concat())
-                .collect(),
+            lines,
         })
     }
 
@@ -77,6 +73,19 @@ impl RepositoryRules {
 pub(crate) fn protect_folder(disk: &dyn Disk, file: &Path) -> io::Result<()> {
     let lines: Vec<Vec<u8>> = INNER.map(|line| line.as_bytes().to_vec()).into();
     append_missing(disk, file, &lines, UserRules::MustComeBefore)
+}
+
+fn pattern_of(workspace: &Path) -> Option<Vec<u8>> {
+    let mut pattern = b"/".to_vec();
+    for part in workspace.components() {
+        let Component::Normal(name) = part else {
+            return None;
+        };
+        pattern.extend(escaped(name.as_bytes())?);
+        pattern.push(b'/');
+    }
+    pattern.extend(b"pirap/");
+    Some(pattern)
 }
 
 fn is_repository(folder: &Path) -> bool {

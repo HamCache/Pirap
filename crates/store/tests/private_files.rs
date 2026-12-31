@@ -6,15 +6,16 @@ use std::fs;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::os::unix::fs::symlink;
 use std::path::Path;
+use std::process::Command;
 
 use files::{
-    dev, environment, git, new_repository, open, save, save_with_secret, secret, snapshot,
+    dev, environment, git, new_repository, open, path, save, save_with_secret, secret, snapshot,
     temporary, write,
 };
 use pirap_application::ports::{
     DocumentStore, ExposedFile, HistoryError, HistoryQuery, HistoryStore, LocalChanges,
     NotPrivate::{self, NotIgnored, TrackedByGit},
-    PruneRule, SecretChanges, StoreError,
+    PruneRule, SaveRequest, SecretChanges, StoreError,
 };
 use pirap_domain::{
     Actor, BranchKey, Draft, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
@@ -268,19 +269,53 @@ fn the_rules_of_a_repository_name_the_folder_as_git_does() {
 }
 
 #[test]
-fn a_rule_for_a_file_is_read_in_the_spelling_of_git() {
+fn the_rules_cover_both_spellings_when_the_repository_does_not_tell_which() {
     for composes in ["true", "false"] {
         let folder = temporary();
-        new_repository(folder.path());
-        git(
-            folder.path(),
-            &["config", "core.precomposeunicode", composes],
+        let config = folder.path().join("gitconfig");
+        write(
+            &config,
+            &format!("[core]\n\tprecomposeunicode = {composes}\n"),
         );
+        let repo = folder.path().join("repo");
+        let git = |arguments: &[&str]| {
+            let output = Command::new("git")
+                .args(arguments)
+                .current_dir(&repo)
+                .env("GIT_CONFIG_GLOBAL", &config)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{arguments:?}");
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let shop = repo.join(DECOMPOSED);
+        write(&shop.join("pirap/environments/dev.secret"), "hunter2");
+        git(&["init", "--quiet"]);
+        let set_here = git(&["config", "--local", "--list"]);
+        assert!(!set_here.contains("precompose"), "{set_here}");
+        let documents = open(&shop).documents;
+        assert_eq!(documents.exposed_files(), Ok(Vec::new()));
+        fs::remove_file(shop.join("pirap/.gitignore")).unwrap();
+        git(&["add", "-A"]);
+        assert_eq!(git(&["ls-files"]), ".gitignore\n", "{composes}");
+    }
+}
+
+#[test]
+fn a_rule_for_a_file_is_read_in_the_spelling_of_git() {
+    for composes in ["true", "false", "unknown"] {
+        let folder = temporary();
+        new_repository(folder.path());
+        let set = ["config", "core.precomposeunicode", composes];
+        let unset = ["config", "--unset", "core.precomposeunicode"];
+        let is_unknown = composes == "unknown";
+        git(folder.path(), if is_unknown { &unset } else { &set });
         let documents = open(folder.path()).documents;
         let environments = folder.path().join("pirap/environments");
         write(
             &environments.join(format!("{DECOMPOSED}.secret")),
-            "hunter2",
+            "pirap: 1\n",
         );
         let line = format!("!{COMPOSED}.secret\n");
         write(&environments.join(".gitignore"), &line);
@@ -288,8 +323,14 @@ fn a_rule_for_a_file_is_read_in_the_spelling_of_git() {
         let is_taken = git(folder.path(), &["ls-files"]).contains(".secret");
         git(folder.path(), &["reset", "--quiet"]);
         let found = documents.exposed_files().unwrap();
-        assert_eq!(!found.is_empty(), is_taken, "{composes}: {found:?}");
         assert_eq!(is_taken, composes == "true");
+        let could_be_taken = is_taken || is_unknown;
+        assert_eq!(!found.is_empty(), could_be_taken, "{composes}: {found:?}");
+        let saved = documents.save(SaveRequest {
+            path: path(&format!("environments/{COMPOSED}.yaml")),
+            ..save_with_secret("a", "hunter2", None)
+        });
+        assert_eq!(saved.is_err(), could_be_taken, "{composes}: {saved:?}");
     }
 }
 

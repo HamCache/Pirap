@@ -171,11 +171,9 @@ fn unreadable<E>(part: Part) -> impl FnOnce(E) -> GitError {
     move |_| part.into()
 }
 
-pub(crate) fn as_git_names(root: &Path, path: &Path) -> PathBuf {
-    match repository::open(root) {
-        Ok(Some(repository)) => privacy::as_git_names(&repository, path),
-        Ok(None) | Err(_) => path.to_owned(),
-    }
+pub(crate) fn git_spellings(root: &Path, path: &Path) -> Vec<PathBuf> {
+    let repository = repository::open(root).ok().flatten();
+    privacy::git_spellings(repository.as_ref(), path)
 }
 
 pub(crate) fn state(root: &Path) -> Result<GitState, GitError> {
