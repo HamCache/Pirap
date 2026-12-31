@@ -85,6 +85,7 @@ fn replacing_a_connection_leaves_the_answer_that_still_comes_on_it() {
     let to = server.address;
     let relay = Relay::to(move |_| to);
     let http = http();
+    send(&http, &over_http_2(&relay, "/first")).unwrap();
     thread::scope(|scope| {
         let long = scope.spawn(|| send(&http, &over_http_2(&relay, "/long")));
         arrived.recv_timeout(LONGEST_WAIT).unwrap();

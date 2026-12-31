@@ -1265,7 +1265,9 @@ mod proxies {
             order.settings.proxy = custom(format!("http://{proxy}"));
             assert_eq!(
                 send(&http(), &order),
-                Err(SendError::Tls("no certificate can name this host".to_owned())),
+                Err(SendError::Tls(
+                    "no certificate can name this host".to_owned()
+                )),
                 "{host}"
             );
         }

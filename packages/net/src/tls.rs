@@ -204,17 +204,17 @@ pub async fn secure(io: AnyIo, rules: &Rules, judge: Judge) -> Result<Secured, S
 }
 
 pub fn reasons(stack: &ErrorStack) -> String {
+    known_reasons(stack).unwrap_or_else(|| "OpenSSL gave no reason".to_owned())
+}
+
+pub fn known_reasons(stack: &ErrorStack) -> Option<String> {
     let mut reasons: Vec<&str> = stack
         .errors()
         .iter()
         .filter_map(openssl::error::Error::reason)
         .collect();
     reasons.dedup();
-    if reasons.is_empty() {
-        "OpenSSL gave no reason".to_owned()
-    } else {
-        reasons.join(", ")
-    }
+    (!reasons.is_empty()).then(|| reasons.join(", "))
 }
 
 fn connector(rules: &Rules, judge: Arc<Judge>) -> Result<SslConnector, SendError> {

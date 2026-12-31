@@ -113,7 +113,7 @@ fn tls_reasons(error: &io::Error) -> Option<String> {
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<openssl::ssl::Error>())
         .and_then(openssl::ssl::Error::ssl_error)
-        .map(crate::tls::reasons)
+        .and_then(crate::tls::known_reasons)
 }
 
 fn is_a_tls_end_without_goodbye(error: &io::Error) -> bool {

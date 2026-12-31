@@ -10,7 +10,7 @@ use h2::RecvStream;
 use h2::server::SendResponse;
 use http::{Request, Response};
 use openssl::ssl::{Ssl, SslAcceptor};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, sink};
 use tokio::net::TcpListener;
 use tokio_openssl::SslStream;
 
@@ -57,6 +57,10 @@ impl H2Server {
                                     let mut stream = SslStream::new(ssl, stream).unwrap();
                                     if Pin::new(&mut stream).accept().await.is_ok() {
                                         serve(stream, most_streams, handler).await;
+                                    } else {
+                                        let refused = stream.get_mut();
+                                        let _ = refused.shutdown().await;
+                                        let _ = tokio::io::copy(refused, &mut sink()).await;
                                     }
                                 });
                             }
