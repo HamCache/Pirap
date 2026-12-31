@@ -160,8 +160,9 @@ fn a_workspace_that_is_not_in_the_recent_list_says_so(cx: &mut TestAppContext) {
     app.send(Command::OpenWorkspace(shop.root.clone()));
     app.click(("menu", Menu::Environment as usize));
     assert!(app.says(words));
-    assert!(app.has("toast"));
     assert!(app.says("http://localhost:3000"));
+    app.click("dismiss-toast");
+    assert!(!app.has("toast"));
     app.close();
 
     shop.fakes.app.refuse_writes(false);

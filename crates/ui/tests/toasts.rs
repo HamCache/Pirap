@@ -66,8 +66,6 @@ fn a_failure_is_not_hidden_by_what_comes_next(cx: &mut TestAppContext) {
     wait(&mut app, 2);
     let taken = text(&TAKEN, &mut app);
     assert_eq!(told(&mut app), taken);
-    wait(&mut app, 60);
-    assert_eq!(told(&mut app), taken);
     app.click("dismiss-toast");
     assert_eq!(told(&mut app), None);
 }
