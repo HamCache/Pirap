@@ -1359,6 +1359,14 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="replaces"><b>แทนข้อ</b> <a href="#q59">Q59</a></p>
     </div>
   </div>
+  <div class="round">
+    <h3>รอบ 19 · ทำให้ CI เร็วขึ้นโดยไม่ตัดเทสต์</h3>
+    <div class="q" id="q143">
+      <p><b>Q143</b> · CI ช้าเพราะเทสต์ UI จะลดเวลาอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ไม่ตัดเทสต์ออก แต่ทำสามอย่าง: (1) build library ด้วย <code>opt-level = 1</code> ในโปรไฟล์ dev เพราะเทสต์ UI ใช้ CPU ไปกับ gpui ที่ไม่ได้ optimize (2) แบ่ง <code>check.sh</code> เป็น <code>quick</code>, <code>app</code> และ <code>core</code> ให้ CI รันพร้อมกัน โดย <code>quick</code> คือขั้นที่รันบน ubuntu ได้ เพราะเครื่อง macOS ของ GitHub ต้องรอคิว, <code>app</code> คือเทสต์ของ <code>pirap</code>, <code>pirap-ui</code>, <code>pirap-e2e</code> ที่ต้อง build gpui ส่วน <code>core</code> คือ clippy กับเทสต์ของทุก package ที่เหลือ package ใหม่จึงถูกรันเอง (3) pull request ที่แก้แค่ <code>.hamcache/history/</code> ไม่ต้องรันเทสต์ ส่วน push เข้า <code>main</code> รันครบเสมอ เพราะ release อ่านผลนั้น <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/ci.yml</code> <code>scripts/check.sh</code> <code>Cargo.toml</code></p>
+    </div>
+  </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>axum-autodoc 0.4 สร้างเอกสาร OpenAPI 3.2.0 เป็นค่าเริ่มต้น และเลือกออก 3.1.0 หรือ 3.0.3 ได้ พิราบจึงต้องอ่านทั้งสามรุ่น (ที่มา: <code>axum-autodoc/src/domain/primitives.rs</code>, <code>README.md</code>)</li>
