@@ -16,7 +16,7 @@ use crate::proxy::{Route, basic, route};
 use crate::system::System;
 use crate::tls::Rules;
 use crate::url::{Spelling, read, resolve};
-use crate::watch::Watch;
+use crate::watch::{Watch, off_the_task};
 use crate::wire::{Target, Unsigned};
 
 const MOST_CHALLENGES: u32 = 5;
@@ -142,9 +142,7 @@ impl<'a> Trip<'a> {
                 http,
             })
         };
-        tokio::task::spawn_blocking(work)
-            .await
-            .unwrap_or(Err(SendError::ConnectionLost))
+        off_the_task(work).await
     }
 
     async fn connect(&self, key: Key, may_reuse: bool) -> Result<Live, SendError> {
@@ -433,9 +431,13 @@ impl<'a> Trip<'a> {
         } = reply;
         let mut reader = Reader::new(&head.headers, self.watch)?;
         while let Some(bytes) = exchange.next().await? {
-            reader.take(&bytes)?;
+            if reader.opens_something() {
+                reader = off_the_task(move || reader.take(&bytes).map(|()| reader)).await?;
+            } else {
+                reader.take(&bytes)?;
+            }
         }
-        let kept = reader.finish()?;
+        let kept = off_the_task(move || reader.finish()).await?;
         if head.status < 300 {
             exchange.finish_the_upload().await?;
         }

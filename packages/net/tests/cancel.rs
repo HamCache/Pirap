@@ -235,6 +235,65 @@ fn stopping_works_while_a_huge_body_is_being_opened() {
     });
 }
 
+fn opens_to_much_that_nobody_sees() -> Vec<u8> {
+    const OPENED: usize = 256 * 1024 * 1024;
+    let empty = zstd::bulk::compress(b"", 1).unwrap();
+    let many = empty.repeat(OPENED / empty.len());
+    zstd::bulk::compress(&many, 1).unwrap().repeat(64)
+}
+
+fn answers_with_hidden_work() -> (SendOrder, Receiver<()>) {
+    let body = opens_to_much_that_nobody_sees();
+    let (tell, reached) = mpsc::channel();
+    let address = listen(move |mut stream, _| {
+        head(&mut stream);
+        let start = format!(
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip, zstd, zstd\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(start.as_bytes()).unwrap();
+        tell.send(()).unwrap();
+        let _ = stream.write_all(&body);
+    });
+    (order("GET", format!("http://{address}/")), reached)
+}
+
+#[test]
+fn stopping_works_while_a_body_opens_to_bytes_that_nobody_sees() {
+    let (order, reached) = answers_with_hidden_work();
+    let (http, stop) = (http(), StopSwitch::default());
+    thread::scope(|scope| {
+        let sending = scope.spawn(|| http.send(&order, &stop));
+        reached.recv_timeout(LONGEST_WAIT).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        let stopped = Instant::now();
+        stop.stop();
+        assert_eq!(sending.join().unwrap(), Err(SendError::Stopped));
+        assert!(stopped.elapsed() < SOON, "{:?}", stopped.elapsed());
+    });
+}
+
+#[test]
+fn a_timeout_works_while_a_body_opens_to_bytes_that_nobody_sees() {
+    let (mut order, _reached) = answers_with_hidden_work();
+    let limit = Duration::from_millis(300);
+    order.settings.timeout = Some(limit);
+    let started = Instant::now();
+    assert_eq!(send(&http(), &order), Err(SendError::TimedOut(limit)));
+    assert!(started.elapsed() < limit + SOON, "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_body_that_opens_to_bytes_that_nobody_sees_has_an_end() {
+    let (mut order, _reached) = answers_with_hidden_work();
+    order.settings.timeout = Some(Duration::from_secs(60));
+    let refused = send(&http(), &order);
+    let Err(SendError::BadAnswer(reason)) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(reason.contains("too much"), "{reason}");
+}
+
 #[test]
 fn a_switch_that_is_off_already_sends_nothing() {
     let asked = Arc::new(AtomicUsize::new(0));

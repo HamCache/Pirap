@@ -1,9 +1,11 @@
 use std::io::{self, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use brotli_decompressor::DecompressorWriter;
+use brotli_decompressor::{BrotliDecoderParameter, DecompressorWriter};
 use flate2::write::{DeflateDecoder, MultiGzDecoder, ZlibDecoder};
 use pirap_application::ports::SendError;
-use zstd::stream::raw::{Decoder as Zstd, InBuffer, Operation, OutBuffer};
+use zstd::stream::raw::{DParameter, Decoder as Zstd, InBuffer, Operation, OutBuffer};
 
 use crate::headers::all;
 use crate::watch::Watch;
@@ -12,20 +14,67 @@ pub const MOST_KEPT: usize = 100 * 1024 * 1024;
 
 const BLOCK: usize = 32 * 1024;
 const MOST_ENCODINGS: usize = 5;
+const MOST_UNSEEN: u64 = 64 * 1024 * 1024;
+const LARGEST_ZSTD_WINDOW: u32 = 23;
 
 pub struct Kept {
     pub body: Vec<u8>,
     pub size: u64,
 }
 
+struct Effort {
+    watch: Watch,
+    passed_on: AtomicU64,
+    shown: AtomicU64,
+}
+
+impl Effort {
+    fn pass_on(&self, bytes: usize) -> Result<(), SendError> {
+        self.watch.check()?;
+        let bytes = bytes as u64;
+        let passed_on = self.passed_on.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        let in_line_with_what_is_shown =
+            (MOST_ENCODINGS as u64).saturating_mul(self.shown.load(Ordering::Relaxed));
+        if passed_on > in_line_with_what_is_shown.saturating_add(MOST_UNSEEN) {
+            return Err(SendError::BadAnswer(
+                "the compressed body opens to too much that is not part of the answer".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn show(&self, bytes: usize) -> Result<(), SendError> {
+        self.shown.fetch_add(bytes as u64, Ordering::Relaxed);
+        self.watch.check()
+    }
+}
+
+struct Gate {
+    next: Next,
+    effort: Arc<Effort>,
+}
+
+impl Write for Gate {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let block = &bytes[..bytes.len().min(BLOCK)];
+        self.effort.pass_on(block.len()).map_err(io::Error::other)?;
+        self.next.write_all(block)?;
+        Ok(block.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.next.flush()
+    }
+}
+
 struct Shelf {
     kept: Kept,
-    watch: Watch,
+    effort: Arc<Effort>,
 }
 
 impl Write for Shelf {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.watch.check().map_err(io::Error::other)?;
+        self.effort.show(bytes.len()).map_err(io::Error::other)?;
         let free = MOST_KEPT - self.kept.body.len();
         self.kept
             .body
@@ -39,7 +88,7 @@ impl Write for Shelf {
     }
 }
 
-trait Stage: Write {
+trait Stage: Write + Send {
     fn finish(self: Box<Self>) -> io::Result<Kept>;
 }
 
@@ -51,6 +100,12 @@ impl Stage for Shelf {
     }
 }
 
+impl Stage for Gate {
+    fn finish(self: Box<Self>) -> io::Result<Kept> {
+        self.next.finish()
+    }
+}
+
 impl Stage for MultiGzDecoder<Next> {
     fn finish(self: Box<Self>) -> io::Result<Kept> {
         (*self).finish()?.finish()
@@ -58,6 +113,14 @@ impl Stage for MultiGzDecoder<Next> {
 }
 
 struct Brotli(DecompressorWriter<Next>);
+
+impl Brotli {
+    fn new(next: Next) -> Self {
+        let mut decoder = DecompressorWriter::new(next, BLOCK);
+        decoder.set_parameter(BrotliDecoderParameter::BROTLI_DECODER_PARAM_LARGE_WINDOW, 0);
+        Self(decoder)
+    }
+}
 
 impl Write for Brotli {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -79,6 +142,12 @@ impl Stage for Brotli {
     }
 }
 
+fn zstd_decoder() -> io::Result<Zstd<'static>> {
+    let mut decoder = Zstd::new()?;
+    decoder.set_parameter(DParameter::WindowLogMax(LARGEST_ZSTD_WINDOW))?;
+    Ok(decoder)
+}
+
 struct ZstdStage {
     decoder: Zstd<'static>,
     next: Next,
@@ -91,7 +160,7 @@ impl Write for ZstdStage {
         let mut block = [0; BLOCK];
         loop {
             let mut output = OutBuffer::around(&mut block[..]);
-            let hint = self.decoder.run(&mut input, &mut output)?;
+            let hint = self.decoder.run(&mut input, &mut output).map_err(clearer)?;
             let made = output.pos();
             self.is_between_frames = hint == 0;
             self.next.write_all(&block[..made])?;
@@ -103,6 +172,16 @@ impl Write for ZstdStage {
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+fn clearer(error: io::Error) -> io::Error {
+    if error.to_string().contains("too much memory") {
+        io::Error::other(SendError::BadAnswer(
+            "the compressed body needs more memory than browsers allow".to_owned(),
+        ))
+    } else {
+        error
     }
 }
 
@@ -167,7 +246,7 @@ impl Stage for Deflate {
 pub struct Reader {
     stages: Option<Next>,
     encodings: Vec<Encoding>,
-    watch: Watch,
+    effort: Arc<Effort>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,8 +283,16 @@ impl Reader {
         Ok(Self {
             stages: None,
             encodings,
-            watch: watch.clone(),
+            effort: Arc::new(Effort {
+                watch: watch.clone(),
+                passed_on: AtomicU64::new(0),
+                shown: AtomicU64::new(0),
+            }),
         })
+    }
+
+    pub fn opens_something(&self) -> bool {
+        !self.encodings.is_empty()
     }
 
     fn shelf(&self) -> Next {
@@ -214,7 +301,7 @@ impl Reader {
                 body: Vec::new(),
                 size: 0,
             },
-            watch: self.watch.clone(),
+            effort: Arc::clone(&self.effort),
         })
     }
 
@@ -222,11 +309,11 @@ impl Reader {
         self.encodings
             .iter()
             .try_fold(self.shelf(), |next, encoding| {
-                Ok(match encoding {
+                let stage = match encoding {
                     Encoding::Gzip => Box::new(MultiGzDecoder::new(next)) as Next,
-                    Encoding::Brotli => Box::new(Brotli(DecompressorWriter::new(next, BLOCK))),
+                    Encoding::Brotli => Box::new(Brotli::new(next)),
                     Encoding::Zstd => Box::new(ZstdStage {
-                        decoder: Zstd::new()?,
+                        decoder: zstd_decoder()?,
                         next,
                         is_between_frames: true,
                     }),
@@ -234,7 +321,11 @@ impl Reader {
                         first: Vec::new(),
                         next: Some(next),
                     }),
-                })
+                };
+                Ok(Box::new(Gate {
+                    next: stage,
+                    effort: Arc::clone(&self.effort),
+                }) as Next)
             })
     }
 

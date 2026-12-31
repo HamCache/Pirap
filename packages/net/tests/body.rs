@@ -419,6 +419,45 @@ mod receiving {
         }
     }
 
+    fn zstd_with_a_window_of(log: u32) -> Vec<u8> {
+        let mut encoder = zstd::stream::Encoder::new(Vec::new(), 1).unwrap();
+        encoder.window_log(log).unwrap();
+        encoder.write_all(b"hel").unwrap();
+        encoder.flush().unwrap();
+        encoder.write_all(b"lo").unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn a_window_larger_than_browsers_accept_is_refused() {
+        assert_eq!(
+            received("zstd", zstd_with_a_window_of(23)).unwrap().body,
+            b"hello"
+        );
+        for log in [24, 27] {
+            let refused = received("zstd", zstd_with_a_window_of(log));
+            let Err(SendError::BadAnswer(reason)) = refused else {
+                panic!("{log}: {refused:?}");
+            };
+            assert!(reason.contains("memory"), "{reason}");
+        }
+        const LARGE_WINDOW_BROTLI: &[u8] = b"\x11\x16\x08\x00\x02hello\x03";
+        let refused = received("br", LARGE_WINDOW_BROTLI.to_vec());
+        assert!(
+            matches!(refused, Err(SendError::BadAnswer(_))),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_body_encoded_twice_may_be_large() {
+        let mut long = vec![0; 150_000_000];
+        openssl::rand::rand_bytes(&mut long).unwrap();
+        let answer = received("zstd, zstd", zstd(&zstd(&long))).unwrap();
+        assert_eq!(answer.body_size, long.len() as u64);
+        assert!(answer.body == long[..KEPT]);
+    }
+
     #[test]
     fn an_empty_answer_with_an_encoding_is_empty() {
         assert_eq!(received("gzip", Vec::new()).unwrap().body, b"");

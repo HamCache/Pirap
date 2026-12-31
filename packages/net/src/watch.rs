@@ -48,3 +48,11 @@ impl Watch {
         }
     }
 }
+
+pub async fn off_the_task<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, SendError> + Send + 'static,
+) -> Result<T, SendError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or(Err(SendError::ConnectionLost))
+}
