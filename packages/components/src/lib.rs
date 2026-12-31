@@ -8,6 +8,7 @@ mod dropdown;
 mod empty;
 mod field;
 mod key_values;
+mod markdown_view;
 mod menu;
 mod modal;
 mod sidebar;
@@ -34,6 +35,7 @@ pub use field::{Check, Field};
 pub use key_values::{
     KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, RowId, RowValue, text_switch,
 };
+pub use markdown_view::MarkdownView;
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
 pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};

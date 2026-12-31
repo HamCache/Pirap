@@ -8,14 +8,15 @@ use gpui_kit::{
 };
 use pirap_components::{
     CodeEditor, CodeLanguage, CodeProblem, CodeText, KeyValue, KeyValueColumns, KeyValues,
-    KnownNames, RowValue, Split, SplitPanes, SplitShares, VariableField, VariableText, text_switch,
+    KnownNames, MarkdownView, RowValue, Split, SplitPanes, SplitShares, VariableField,
+    VariableText, text_switch,
 };
 use pirap_domain::{LanguageCode, Theme, VarName};
 use pirap_icons::Assets;
 use pirap_text::{Language, speak};
 use pirap_themes::{Scheme, TEXT_SIZE, text_font, tokens, wear};
 
-const STATES: [&str; 12] = [
+const STATES: [&str; 13] = [
     "params",
     "params-text",
     "form",
@@ -28,6 +29,7 @@ const STATES: [&str; 12] = [
     "xml",
     "graphql",
     "markdown-code",
+    "docs",
 ];
 
 fn known() -> KnownNames {
@@ -260,6 +262,38 @@ impl Render for Code {
     }
 }
 
+struct Docs;
+
+const DOCS: &str = r#"# สร้างออเดอร์
+
+สร้างออเดอร์ใหม่ ต้องมี **`Idempotency-Key`** และดู [คู่มือ](https://docs.test/orders)
+
+## คำตอบ
+
+| รหัส | ความหมาย |
+| --- | --- |
+| 201 | สร้างแล้ว |
+| 409 | `Idempotency-Key` ซ้ำ |
+
+![แผนผังการสั่งซื้อ](https://pictures.test/orders.png)
+
+- [x] dev
+- [ ] staging ![ป้าย](https://pictures.test/badge.png) ในบรรทัด
+
+> ของในตะกร้าถูกล้าง
+
+```json
+{ "id": 1042, "status": "created" }
+```"#;
+
+impl Render for Docs {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .p(px(16.))
+            .child(MarkdownView::new("docs", "Docs", DOCS, |_, _, _| {}))
+    }
+}
+
 struct Page {
     content: AnyView,
 }
@@ -283,6 +317,7 @@ fn content(state: &str, window: &mut Window, cx: &mut App) -> AnyView {
         "code" | "code-find" | "script" | "xml" | "graphql" | "markdown-code" => {
             cx.new(|cx| Code::new(state, window, cx)).into()
         }
+        "docs" => cx.new(|_| Docs).into(),
         "split" => cx
             .new(|cx| Panes {
                 split: cx.new(|cx| Split::new(SplitShares::default(), cx)),
@@ -344,6 +379,10 @@ fn main() -> Result<(), String> {
         .next()
         .and_then(|width| width.parse().ok())
         .unwrap_or(500.);
+    let height: f32 = arguments
+        .next()
+        .and_then(|height| height.parse().ok())
+        .unwrap_or(420.);
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     let is_wanted = |state: &&str| wanted == "all" || wanted.split(',').any(|one| one == *state);
     for state in STATES.into_iter().filter(is_wanted) {
@@ -351,7 +390,7 @@ fn main() -> Result<(), String> {
             [(Scheme::Light, "light", "en"), (Scheme::Dark, "dark", "th")]
         {
             let file = folder.join(format!("{state}-{name}-{width}.png"));
-            picture(state, scheme, language, (width, 420.))?
+            picture(state, scheme, language, (width, height))?
                 .save(&file)
                 .map_err(|error| error.to_string())?;
             println!("{}", file.display());

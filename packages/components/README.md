@@ -33,3 +33,8 @@ The building blocks of the screens. A component knows nothing about the use case
 - `suggest` takes what to offer from the caller. The editor knows no names.
 - Tab indents. Esc and then Tab leaves the editor.
 - `pirap-themes` gives GraphQL its colours and tells a JSON key from a property of JavaScript, because gpui-kit does neither.
+
+## Markdown
+
+- `MarkdownView` never loads a picture, from the internet or from a file. It draws a frame in its place. HTML in the text shows as it was typed.
+- `on_link` hears only `http`, `https` and `mailto` addresses. Other links are drawn as plain text.
