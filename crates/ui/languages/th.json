@@ -651,6 +651,7 @@
       "kept_drafts": "อยู่บน {branch} แล้ว ร่าง {count} รายการของ branch เดิมเก็บไว้ที่ branch นั้น",
       "restored_drafts": "อยู่บน {branch} แล้ว ร่าง {count} รายการกลับมาแล้ว",
       "typed_elsewhere": "branch เปลี่ยนไประหว่างที่คุณพิมพ์ ข้อความอยู่ในร่างของ {name} ที่ {branch}",
+      "save_waits": "{name} ยังไม่ถูกบันทึก เปิดดูเพื่อตอบคำถามก่อน",
       "row_removed": "{name} ถูกลบจากที่อื่น ค่าที่คุณพิมพ์อยู่ในร่าง",
       "renamed_row_removed": "{from} ถูกลบจากที่อื่น แต่กลับมาอยู่ในร่างของคุณในชื่อ {to}",
       "renamed_secret_removed": "{from} ถูกลบจากที่อื่น {to} อยู่ในร่างของคุณ แต่ไม่มีค่าลับ",

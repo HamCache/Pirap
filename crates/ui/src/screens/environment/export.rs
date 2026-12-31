@@ -8,7 +8,9 @@ use pirap_domain::env_file::{ExportFormat, LeftOutReason};
 use super::EnvironmentScreen;
 use super::table::{code_text, marked, secret_label, this_mac_label};
 use crate::icons::Icon;
-use crate::model::{Command, ExportModel, ExportRow, ExportedAs, WriteFailure, document_name};
+use crate::model::{
+    Command, ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure, document_name,
+};
 use crate::parts::{
     Button, ButtonKind, Choice, Columns, Dropdown, Modal, ModalKind, Note, Track, notes, problem,
     rich, words,
@@ -27,6 +29,15 @@ const COLUMNS: Columns<3> = Columns {
 
 fn file_name(document: &DocPath, format: ExportFormat) -> String {
     format!("{}{}", document_name(document), format.file_ending())
+}
+
+pub fn export_failure(problem: &ExportProblem) -> Msg {
+    let path = problem.folder.display().to_string();
+    match problem.failure {
+        WriteFailure::ReadOnly => Msg::ExportReadOnly { path },
+        WriteFailure::DiskFull => Msg::ExportDiskFull { path },
+        WriteFailure::Other => Msg::ExportNotWritten { path },
+    }
 }
 
 fn formats(cx: &App) -> Vec<Choice<ExportFormat>> {
@@ -126,12 +137,7 @@ impl EnvironmentScreen {
         let choices = self.export_choices(&export, sensitive, cx);
         let status = export_status(sensitive, real, is_risky, cx);
         let trouble = export.problem.as_ref().map(|found| {
-            let path = found.folder.display().to_string();
-            let about = match found.failure {
-                WriteFailure::ReadOnly => Msg::ExportReadOnly { path },
-                WriteFailure::DiskFull => Msg::ExportDiskFull { path },
-                WriteFailure::Other => Msg::ExportNotWritten { path },
-            };
+            let about = export_failure(found);
             let title = Msg::ExportFailed {
                 file: shown_file.clone(),
             };

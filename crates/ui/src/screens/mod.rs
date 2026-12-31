@@ -10,7 +10,7 @@ mod soon;
 
 pub use branches::BranchPanel;
 pub use choose::ChooseScreen;
-pub use environment::EnvironmentScreen;
+pub use environment::{EnvironmentScreen, export_failure};
 pub(crate) use git::place_line;
 pub use git::{GIT_CONTEXT, GitScreen, GitTab};
 pub use history::HistoryScreen;

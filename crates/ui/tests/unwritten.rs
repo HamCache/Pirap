@@ -6,7 +6,8 @@ use common::shop::{SHOP, Shop, dev, head, values};
 use common::{Opened, root};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
-use pirap_application::ports::{DocumentStore as _, StoreError};
+use pirap_application::ports::{DocumentStore as _, StoreError, WatchEvent};
+use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_ui::model::{Command, Menu};
 
 const TYPED: &str = "typed-by-user";
@@ -222,4 +223,32 @@ fn a_second_try_quits_when_there_is_room_again(cx: &mut TestAppContext) {
     app.cx.simulate_keystrokes("cmd-q");
     assert!(!has_a_window(&app));
     assert!(is_in_the_draft(&shop));
+}
+
+#[gpui_kit::test]
+fn a_workspace_that_was_not_entered_is_closed(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let folders = [root("/work/one"), root("/work/two")];
+    let others = folders.clone().map(|folder| {
+        let workspace =
+            MemoryWorkspace::new(MemoryDocuments::default(), MemoryGit::without_repository());
+        shop.fakes.workspaces.add(folder, workspace.clone());
+        workspace
+    });
+    let listening = || {
+        others
+            .each_ref()
+            .map(|other| other.watcher.send(&WatchEvent::RefsChanged))
+    };
+    let mut app = shop.open(Menu::Environment, cx);
+    fill_the_disk(&shop, true);
+    app.click(("variable-value", BASE_URL));
+    app.replace(TYPED);
+    let [one, two] = folders;
+    app.send(Command::OpenWorkspace(one));
+    assert_eq!(listening(), [1, 0]);
+    app.send(Command::OpenWorkspace(two));
+    assert_eq!(listening(), [0, 1]);
+    app.click("stay-here");
+    assert_eq!(listening(), [0, 0]);
 }

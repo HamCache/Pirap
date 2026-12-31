@@ -223,6 +223,7 @@ impl Desk {
     }
 
     pub(super) fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = self.open.as_ref().map(|open| open.environment.asked);
         let import = self
             .at_the_environments()
             .and_then(|desk| desk.import.as_ref());
@@ -257,12 +258,17 @@ impl Desk {
                 session.import(&into, &preview, &chosen, &Actor::User)?;
                 Ok(into)
             },
-            |desk, imported: Result<DocPath, SessionError>, window, cx| match imported {
+            move |desk, imported: Result<DocPath, SessionError>, window, cx| match imported {
                 Ok(document) => {
-                    if let Some(desk) = desk.at_the_environments() {
-                        desk.import = None;
+                    let is_open = desk.at_the_environments().is_some_and(|desk| {
+                        let is_same = Some(desk.asked) == asked;
+                        desk.import.take_if(|_| is_same).is_some()
+                    });
+                    if is_open {
+                        desk.show_environment(document, window, cx);
+                    } else {
+                        desk.refresh_environment(window, cx);
                     }
-                    desk.show_environment(document, window, cx);
                 }
                 Err(error) => {
                     desk.complain(&error, cx);

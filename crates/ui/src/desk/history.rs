@@ -280,6 +280,7 @@ impl Desk {
     ) {
         if let Some(open) = &mut self.open {
             open.branch = branch;
+            open.environment.leave_the_branch();
         }
         self.show_history_model(window, cx);
     }

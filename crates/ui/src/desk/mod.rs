@@ -56,6 +56,7 @@ pub struct Desk {
     is_dirty: bool,
     saving: Option<Task<()>>,
     looking: Option<Task<()>>,
+    choice: u64,
     leave: Option<Leave>,
     quitting: Option<Quitting>,
     git_runs: GitRuns,
@@ -110,6 +111,7 @@ impl Desk {
             is_dirty: false,
             saving: None,
             looking: None,
+            choice: 0,
             leave: None,
             quitting: None,
             git_runs: GitRuns::default(),
@@ -192,6 +194,8 @@ impl Desk {
     }
 
     fn leave_chooser(&mut self, cx: &mut Context<Self>) {
+        self.choose_anew();
+        self.chooser.is_busy = false;
         self.chooser.chosen = None;
         self.chooser.trouble = None;
         let model = self.chooser.clone();
@@ -209,6 +213,15 @@ impl Desk {
         toasts.update(cx, |toasts, cx| toasts.show(toast, cx));
     }
 
+    fn withdraw(&self, is_about: impl Fn(&Msg) -> bool, cx: &mut Context<Self>) {
+        let toasts = self.shell.read(cx).toasts.clone();
+        toasts.update(cx, |toasts, cx| {
+            if toasts.shown().map(Toast::message).is_some_and(is_about) {
+                toasts.dismiss(cx);
+            }
+        });
+    }
+
     pub fn remember_window(
         &mut self,
         place: WindowPlace,
@@ -222,7 +235,14 @@ impl Desk {
         }
     }
 
+    fn choose_anew(&mut self) -> u64 {
+        self.looking = None;
+        self.choice += 1;
+        self.choice
+    }
+
     pub fn inspect(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        self.choose_anew();
         self.chooser.chosen = None;
         self.chooser.trouble = None;
         self.chooser.is_busy = true;
@@ -256,6 +276,7 @@ impl Desk {
     }
 
     pub fn open(&mut self, root: WorkspaceRoot, window: &mut Window, cx: &mut Context<Self>) {
+        let choice = self.choose_anew();
         self.chooser.is_busy = true;
         self.chooser.trouble = None;
         self.refresh_chooser(cx);
@@ -268,9 +289,15 @@ impl Desk {
             let sight = Sight::first(&session);
             Ok((session, sight, found.unwrap_or_default()))
         });
-        self.looking = Some(cx.spawn_in(window, async move |desk, cx| {
+        cx.spawn_in(window, async move |desk, cx| {
             let opened = opening.await;
             let _ = desk.update_in(cx, |desk, window, cx| {
+                if desk.choice != choice {
+                    if let Ok((session, ..)) = opened {
+                        Self::close_in_background(session, cx);
+                    }
+                    return;
+                }
                 desk.chooser.is_busy = false;
                 match opened {
                     Ok((session, sight, found)) => {
@@ -288,10 +315,12 @@ impl Desk {
                             reason: trouble::of_opening(&error),
                         });
                         desk.show_chooser(cx);
+                        desk.follow_the_page(window, cx);
                     }
                 }
             });
-        }));
+        })
+        .detach();
     }
 
     pub fn finish(&mut self, cx: &mut Context<Self>) {
@@ -328,7 +357,10 @@ impl Desk {
 
     fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
-            Command::OpenedMenu(menu) => self.opened_menu(menu, window, cx),
+            Command::OpenedMenu(menu) => {
+                self.follow_the_page(window, cx);
+                self.opened_menu(menu, window, cx);
+            }
             Command::SwitchLanguage(code) => {
                 speak(Language::of(&code), cx);
                 set_menu_bar(self.settings().sidebar_is_hidden, cx);
@@ -344,11 +376,18 @@ impl Desk {
                 set_menu_bar(is_hidden, cx);
             }
             Command::ReadSettingsAgain => self.read_settings_again(window, cx),
-            Command::InspectFolder(folder) => self.inspect(folder, cx),
-            Command::LeaveInspection => self.leave_chooser(cx),
+            Command::InspectFolder(folder) => {
+                self.inspect(folder, cx);
+                self.follow_the_page(window, cx);
+            }
+            Command::LeaveInspection => {
+                self.leave_chooser(cx);
+                self.follow_the_page(window, cx);
+            }
             Command::OpenWorkspace(root) => {
                 if self.shell.read(cx).workspace.root.as_ref() == Some(&root) {
                     self.leave_chooser(cx);
+                    self.follow_the_page(window, cx);
                 } else {
                     self.open(root, window, cx);
                 }

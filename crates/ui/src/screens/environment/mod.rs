@@ -35,6 +35,7 @@ use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
 use editing::Editing;
+pub use export::export_failure;
 use menus::{MenuOf, OpenMenu};
 use strays::Strays;
 
@@ -117,46 +118,29 @@ impl EnvironmentScreen {
 
     pub fn set(&mut self, model: EnvironmentModel, window: &mut Window, cx: &mut Context<Self>) {
         self.finish_what_the_new_model_ends(&model, window, cx);
-        match (&model.guard, self.guard.is_some()) {
-            (Some(_), false) => {
-                self.guard = Some(Asking {
-                    focus: ModalFocus::open(window, cx),
-                    not_secret: HashSet::new(),
-                    revealed: HashSet::new(),
-                });
-            }
-            (None, true) => {
-                if let Some(asking) = self.guard.take() {
-                    asking.focus.close(window, cx);
-                }
-            }
-            (Some(_), true) => {
-                if let Some(asking) = &mut self.guard
-                    && self.model.guard != model.guard
-                {
-                    asking.not_secret.clear();
-                    asking.revealed.clear();
-                }
-            }
-            (None, false) => {}
+        let asking = self.guard.take_if(|_| model.guard.is_none());
+        let ended = [
+            asking.map(|asking| asking.focus),
+            self.export.take_if(|_| model.export.is_none()),
+            self.deleting.take_if(|_| model.deleting.is_none()),
+        ];
+        for focus in ended.into_iter().flatten() {
+            focus.close(window, cx);
         }
-        match (&model.export, self.export.is_some()) {
-            (Some(_), false) => self.export = Some(ModalFocus::open(window, cx)),
-            (None, true) => {
-                if let Some(focus) = self.export.take() {
-                    focus.close(window, cx);
-                }
-            }
-            (Some(_), true) | (None, false) => {}
+        if model.guard.is_some() && (self.guard.is_none() || self.model.guard != model.guard) {
+            let asking = self.guard.take();
+            let focus = asking.map(|asking| asking.focus);
+            self.guard = Some(Asking {
+                focus: focus.unwrap_or_else(|| ModalFocus::open(window, cx)),
+                not_secret: HashSet::new(),
+                revealed: HashSet::new(),
+            });
         }
-        match (&model.deleting, self.deleting.is_some()) {
-            (Some(_), false) => self.deleting = Some(ModalFocus::open(window, cx)),
-            (None, true) => {
-                if let Some(focus) = self.deleting.take() {
-                    focus.close(window, cx);
-                }
-            }
-            (Some(_), true) | (None, false) => {}
+        if model.export.is_some() && self.export.is_none() {
+            self.export = Some(ModalFocus::open(window, cx));
+        }
+        if model.deleting.is_some() && self.deleting.is_none() {
+            self.deleting = Some(ModalFocus::open(window, cx));
         }
         if self.model.shown != model.shown {
             self.visit += 1;

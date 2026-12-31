@@ -101,7 +101,11 @@ impl SettingsScreen {
 
     pub fn set(&mut self, model: SettingsModel, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = |model: &SettingsModel| model.lower.map_or(model.limits, |lower| lower.limits);
-        if wanted(&self.model) != wanted(&model) {
+        let has_moved = self.model.workspace != model.workspace;
+        if has_moved {
+            self.leave_question(window, cx);
+        }
+        if has_moved || wanted(&self.model) != wanted(&model) {
             let limits = wanted(&model);
             for (input, number) in [(&self.days, limits.days), (&self.size, limits.megabytes)] {
                 let number = number.to_string();

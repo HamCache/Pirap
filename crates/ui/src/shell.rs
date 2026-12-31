@@ -14,6 +14,7 @@ use crate::screens::{
 };
 use crate::theme::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
+const TEXT_FIELD: &str = "Input";
 const WINDOW_RADIUS: f32 = 16.;
 
 pub struct Shell {
@@ -84,6 +85,18 @@ impl Shell {
 
     pub fn is_choosing(&self) -> bool {
         self.is_choosing || self.workspace.root.is_none()
+    }
+
+    pub fn is_at(&self, menu: Menu) -> bool {
+        self.menu == menu && !self.is_choosing()
+    }
+
+    pub fn is_busy(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+        let is_typing = || {
+            let contexts = window.context_stack();
+            contexts.iter().any(|context| context.contains(TEXT_FIELD))
+        };
+        self.is_choosing() || self.has_modal(cx) || is_typing()
     }
 
     pub fn has_modal(&self, cx: &gpui_kit::App) -> bool {

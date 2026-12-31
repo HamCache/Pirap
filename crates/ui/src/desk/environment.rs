@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{ClipboardItem, Context, SharedString, Window};
@@ -11,7 +11,7 @@ use pirap_application::session::{
 use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
 use pirap_domain::{
-    Actor, DocPath, ImportKind, Origin, SecretValue, TabMenu, VarName, WorkspaceRoot,
+    Actor, BranchKey, DocPath, ImportKind, Origin, SecretValue, TabMenu, VarName, WorkspaceRoot,
 };
 
 use super::import::Importing;
@@ -20,22 +20,23 @@ use super::trouble::NewerDraft;
 use super::{Desk, trouble};
 use crate::model::{
     Access, Change, Deleting, Edit, EnvironmentItem, EnvironmentModel, EnvironmentNotice,
-    ExportModel, ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, Leak,
+    ExportModel, ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, Leak, Menu,
     NewVariable, Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow,
     as_written, document_name,
 };
 use crate::parts::Toast;
-use crate::screens::branch_name;
+use crate::screens::{branch_name, export_failure};
 use crate::text::Msg;
 
 pub(super) struct EnvironmentDesk {
     shown: Option<DocPath>,
-    pub notice: Option<EnvironmentNotice>,
+    pub notice: Option<(DocPath, EnvironmentNotice)>,
     later: BTreeSet<(DocPath, String, usize)>,
     pub import: Option<Importing>,
-    guard: Option<Guarding>,
+    guards: BTreeMap<DocPath, Guarding>,
     export: Option<Exporting>,
-    leak: Option<Leak>,
+    exports: u64,
+    leak: Option<(DocPath, Leak)>,
     deleting: Option<Deleting>,
     newer_drafts: BTreeSet<(String, DocPath)>,
     sight: Sight,
@@ -46,12 +47,12 @@ pub(super) struct EnvironmentDesk {
 }
 
 struct Guarding {
-    document: DocPath,
     findings: Vec<Finding>,
     answers: Answers,
 }
 
 struct Exporting {
+    id: u64,
     what: Exported,
     problem: Option<ExportProblem>,
 }
@@ -137,8 +138,9 @@ impl EnvironmentDesk {
             notice: None,
             later: BTreeSet::new(),
             import: None,
-            guard: None,
+            guards: BTreeMap::new(),
             export: None,
+            exports: 0,
             leak: None,
             deleting: None,
             newer_drafts: BTreeSet::new(),
@@ -199,15 +201,29 @@ impl EnvironmentDesk {
 
     fn look_at(&mut self, document: Option<DocPath>) {
         if self.shown != document {
-            self.notice = None;
             let import = self.import.take();
             self.import = import.and_then(|import| import.moved_to(document.as_ref()));
-            self.guard = None;
-            self.export = None;
-            self.leak = None;
-            self.deleting = None;
+            self.leave_the_page();
         }
         self.shown = document;
+    }
+
+    pub fn leave_the_page(&mut self) {
+        self.export = None;
+        self.deleting = None;
+    }
+
+    pub fn leave_the_branch(&mut self) {
+        self.leave_the_page();
+        self.guards.clear();
+        self.leak = None;
+        self.notice = None;
+    }
+
+    fn of_the_shown<'a, T>(&self, told: &'a Option<(DocPath, T)>) -> Option<&'a T> {
+        let shown = self.shown.as_ref();
+        let told = told.as_ref().filter(|(about, _)| Some(about) == shown);
+        told.map(|(_, what)| what)
     }
 
     fn question(&self) -> Question {
@@ -215,6 +231,16 @@ impl EnvironmentDesk {
             shown: self.shown.clone(),
             export: self.export.as_ref().map(|export| export.what.clone()),
         }
+    }
+
+    fn receive(&mut self, look: u64, asked: Option<&DocPath>, sight: Sight) -> bool {
+        let is_about_the_page = self.shown.as_ref() == asked || self.shown == sight.shown;
+        let is_wanted = self.last_look < look && is_about_the_page;
+        if is_wanted {
+            self.last_look = look;
+            self.see(sight);
+        }
+        is_wanted
     }
 
     fn see(&mut self, sight: Sight) {
@@ -233,7 +259,7 @@ impl EnvironmentDesk {
         view.filter(|view| Some(&view.summary.path) == self.shown.as_ref())
     }
 
-    fn model(&self, root: &WorkspaceRoot) -> EnvironmentModel {
+    fn model(&self, root: &WorkspaceRoot, is_on_screen: bool) -> EnvironmentModel {
         let view = self.view();
         let draft = view.and_then(|view| view.summary.draft.as_ref());
         let overview = &self.sight.overview;
@@ -256,6 +282,7 @@ impl EnvironmentDesk {
             },
         };
         let strays = view.and_then(|view| self.sight.strays.get(&view.summary.path));
+        let is_alone = self.deleting.is_none() && self.export.is_none();
         let has_only_strays = strays.is_some() && self.sight.edited.is_empty();
         EnvironmentModel {
             is_loading: self.shown.is_some() && view.is_none(),
@@ -271,7 +298,7 @@ impl EnvironmentDesk {
                 .and_then(|view| view.summary.problem.as_ref())
                 .map(trouble::of_a_file),
             notice: view.and_then(|view| self.notice_of(view)),
-            leak: self.leak.clone().filter(|_| draft.is_some()),
+            leak: (self.of_the_shown(&self.leak).cloned()).filter(|_| draft.is_some()),
             rows: view
                 .map(|view| view.rows.as_slice())
                 .unwrap_or_default()
@@ -279,7 +306,9 @@ impl EnvironmentDesk {
                 .map(|row| variable_row(row, &self.sight.edited))
                 .collect(),
             import: self.import.as_ref().map(|import| import.model(root)),
-            guard: self.guard_model(),
+            guard: view
+                .and_then(|_| self.guard_model())
+                .filter(|_| is_on_screen && is_alone),
             export: self.export_model(),
             found: self.found.clone(),
         }
@@ -354,12 +383,14 @@ impl EnvironmentDesk {
             None if view.summary.draft.is_some() && view.summary.problem.is_some() => {
                 Some(EnvironmentNotice::BrokenOutside)
             }
-            None => self.notice.clone().or_else(asks).or_else(changed),
+            None => (self.of_the_shown(&self.notice).cloned())
+                .or_else(asks)
+                .or_else(changed),
         }
     }
 
     fn guard_model(&self) -> Option<GuardModel> {
-        let guard = self.guard.as_ref()?;
+        let guard = self.guards.get(self.shown.as_ref()?)?;
         let value = |finding: &Finding| GuardedValue {
             copy_of: finding.copy_of.as_ref().map(|holder| Original {
                 variable: holder.variable.to_string().into(),
@@ -385,6 +416,7 @@ impl Desk {
         desk.looks += 1;
         let look = desk.looks;
         let question = desk.question();
+        let asked = question.shown.clone();
         self.in_background(
             window,
             cx,
@@ -393,9 +425,7 @@ impl Desk {
                 let Some(environments) = desk.at_the_environments() else {
                     return;
                 };
-                if environments.last_look < look {
-                    environments.last_look = look;
-                    environments.see(sight);
+                if environments.receive(look, asked.as_ref(), sight) {
                     if let Some(error) = environments.take_refused_export() {
                         desk.complain(&error, cx);
                     }
@@ -409,10 +439,22 @@ impl Desk {
         let Some(open) = &self.open else {
             return;
         };
-        let model = open.environment.model(open.session.root());
+        let is_on_screen = self.shell.read(cx).is_at(Menu::Environment);
+        let model = open.environment.model(open.session.root(), is_on_screen);
+        if model.guard.is_some() {
+            self.withdraw(|message| matches!(message, Msg::ToastSaveWaits { .. }), cx);
+        }
         let screen = self.shell.read(cx).environment.clone();
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
         self.show_git(window, cx);
+    }
+
+    pub(super) fn follow_the_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_left = !self.shell.read(cx).is_at(Menu::Environment);
+        if is_left && let Some(environments) = self.at_the_environments() {
+            environments.leave_the_page();
+        }
+        self.show_environments(window, cx);
     }
 
     fn view_of(&self, document: &DocPath) -> Option<&DocumentView> {
@@ -512,11 +554,13 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let asked = document.clone();
+        let at = self.standing(cx);
         self.in_background(
             window,
             cx,
             move |session| session.preview_deletion(&asked),
             move |desk, files, window, cx| match files {
+                _ if desk.standing(cx) != at => {}
                 Ok(files) => {
                     if let Some(open) = &mut desk.open {
                         open.environment.ask_to_delete(&document, files);
@@ -625,7 +669,8 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return true;
         };
-        open.environment.notice = None;
+        let told = &mut open.environment.notice;
+        told.take_if(|(about, _)| about == document);
         let edited = match place {
             Some(place) => open.session.edit_variable_at(place, edit),
             None => {
@@ -828,17 +873,25 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let (saved, given) = (document.clone(), answers.clone());
+        let branch = self.open.as_ref().map(|open| open.branch.clone());
         self.in_background(
             window,
             cx,
             move |session| session.save(&saved, &given, &Actor::User),
             move |desk, outcome, window, cx| {
+                let has_moved = desk.open.as_ref().map(|open| &open.branch) != branch.as_ref();
                 let Some(environments) = desk.at_the_environments() else {
                     return;
                 };
-                environments.guard = None;
-                environments.leak = outcome.as_ref().err().and_then(trouble::leak_of_a_save);
+                environments.guards.remove(&document);
+                let is_shown = environments.shown.as_ref() == Some(&document);
+                let leak = outcome.as_ref().err().and_then(trouble::leak_of_a_save);
+                environments.leak = leak.map(|leak| (document.clone(), leak));
                 match outcome {
+                    Ok(SaveOutcome::NeedsAnswer(_) | SaveOutcome::EditByHand(_)) if has_moved => {
+                        desk.toast(Toast::Problem(Msg::ToastBranchMoved), cx);
+                    }
+                    Ok(_) if has_moved => {}
                     Ok(SaveOutcome::Saved { labelled, moved_to }) => {
                         let labelled: Vec<VarName> = labelled.into_iter().chain(moved_to).collect();
                         let saved = match answered {
@@ -847,17 +900,15 @@ impl Desk {
                             Answered::AllNotSecret => Saved::NotSecret,
                             Answered::NotAsked | Answered::Labelled => Saved::Plainly,
                         };
-                        environments.notice = Some(EnvironmentNotice::Saved(saved));
+                        environments.notice = Some((document, EnvironmentNotice::Saved(saved)));
                     }
                     Ok(SaveOutcome::NothingToSave | SaveOutcome::Conflict) => {}
                     Ok(SaveOutcome::NeedsAnswer(findings) | SaveOutcome::EditByHand(findings)) => {
-                        environments.guard = Some(Guarding {
-                            document,
-                            findings,
-                            answers,
-                        });
+                        let guard = Guarding { findings, answers };
+                        environments.guards.insert(document.clone(), guard);
+                        desk.lead_to_the_question(document, window, cx);
                     }
-                    Err(_) if environments.leak.is_some() => {}
+                    Err(_) if is_shown && environments.leak.is_some() => {}
                     Err(error) => {
                         let message = trouble::words(&error, Some(&document));
                         desk.toast(Toast::Problem(message), cx);
@@ -877,8 +928,7 @@ impl Desk {
     ) {
         let guard = self
             .at_the_environments()
-            .and_then(|desk| desk.guard.as_ref())
-            .filter(|guard| guard.document == document);
+            .and_then(|desk| desk.guards.get(&document));
         let Some(guard) = guard else {
             return;
         };
@@ -911,9 +961,39 @@ impl Desk {
         self.save_with(document, answers, answered, window, cx);
     }
 
+    fn standing(&self, cx: &Context<Self>) -> (usize, Option<BranchKey>) {
+        let visit = self.shell.read(cx).environment.read(cx).visit();
+        (visit, self.open.as_ref().map(|open| open.branch.clone()))
+    }
+
+    fn lead_to_the_question(
+        &mut self,
+        document: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shell = self.shell.clone();
+        let Some(open) = &self.open else {
+            return;
+        };
+        let is_shown = open.environment.shown.as_ref() == Some(&document);
+        if is_shown && shell.read(cx).is_at(Menu::Environment) {
+            return;
+        }
+        if shell.read(cx).is_busy(window, cx) {
+            let name = open.environment.title(&document).to_string();
+            self.toast(Toast::Problem(Msg::ToastSaveWaits { name }), cx);
+            return;
+        }
+        shell.update(cx, |shell, cx| shell.show(Menu::Environment, cx));
+        self.show_environment(document, window, cx);
+    }
+
     pub(super) fn leave_guard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(desk) = self.at_the_environments() {
-            desk.guard = None;
+            let shown = desk.shown.clone();
+            desk.guards
+                .retain(|document, _| Some(document) != shown.as_ref());
         }
         self.show_environments(window, cx);
     }
@@ -1024,7 +1104,10 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         if let Some(desk) = self.at_the_environments() {
+            let open = desk.export.as_ref().map(|export| export.id);
+            desk.exports += u64::from(open.is_none());
             desk.export = Some(Exporting {
+                id: open.unwrap_or(desk.exports),
                 what: Exported {
                     document: document.clone(),
                     format,
@@ -1046,6 +1129,9 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let to = file.clone();
+        let export = self.at_the_environments();
+        let export = export.and_then(|desk| desk.export.as_ref().map(|export| export.id));
+        let about = document.clone();
         let what = Exported {
             document,
             format,
@@ -1062,25 +1148,29 @@ impl Desk {
                 let Some(environments) = desk.at_the_environments() else {
                     return;
                 };
+                let asked = &mut environments.export;
                 match exported {
                     Ok(preview) => {
-                        environments.export = None;
-                        environments.notice = Some(EnvironmentNotice::Exported {
+                        asked.take_if(|open| Some(open.id) == export);
+                        let notice = EnvironmentNotice::Exported {
                             file,
                             secrets: preview.secrets(),
                             with_secrets,
-                        });
+                        };
+                        environments.notice = Some((about, notice));
                     }
                     Err(error @ SessionError::SecretsUnread(_)) => {
-                        environments.export = None;
+                        asked.take_if(|open| Some(open.id) == export);
                         desk.complain(&error, cx);
                     }
                     Err(error) => {
-                        if let Some(export) = &mut environments.export {
-                            export.problem = Some(ExportProblem {
-                                folder: file.parent().map(Path::to_owned).unwrap_or_default(),
-                                failure: trouble::of_an_export(&error),
-                            });
+                        let problem = ExportProblem {
+                            folder: file.parent().map(Path::to_owned).unwrap_or_default(),
+                            failure: trouble::of_an_export(&error),
+                        };
+                        match asked.as_mut().filter(|open| Some(open.id) == export) {
+                            Some(open) => open.problem = Some(problem),
+                            None => desk.toast(Toast::Problem(export_failure(&problem)), cx),
                         }
                     }
                 }
@@ -1094,5 +1184,76 @@ impl Desk {
             desk.export = None;
         }
         self.show_environments(window, cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use pirap_application::testing::{
+        CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
+        MemoryWorkspace, MemoryWorkspaces, RecordingEditor,
+    };
+    use pirap_application::{App, AppPorts};
+    use pirap_domain::{Document, Environment, Timestamp};
+
+    use super::*;
+    use crate::dev::states::{environment, root};
+
+    fn open(names: &[&str]) -> Arc<WorkspaceSession> {
+        let document = |name: &&str| {
+            let empty = Document::Environment(Environment::default());
+            (environment(name), empty)
+        };
+        let documents = MemoryDocuments::with(names.iter().map(document));
+        let workspace = MemoryWorkspace::new(documents, MemoryGit::without_repository());
+        let workspaces = Arc::new(MemoryWorkspaces::default());
+        workspaces.add(root("/work/shop"), workspace);
+        let app = App::start(AppPorts {
+            workspaces,
+            store: Arc::new(MemoryApp::default()),
+            clock: Arc::new(ManualClock::at(Timestamp::from_millis(1))),
+            ids: Arc::new(CountingIds::default()),
+            editor: Arc::new(RecordingEditor::default()),
+            codec: Arc::new(LineCodec),
+            files: Arc::new(MemoryFiles::default()),
+        });
+        let session = app.open(&root("/work/shop"), Arc::new(|_| {}));
+        session.expect("the workspace opens")
+    }
+
+    fn desk_of(session: &WorkspaceSession) -> EnvironmentDesk {
+        EnvironmentDesk::new(Sight::first(session), Vec::new(), &root("/work/shop"))
+    }
+
+    #[test]
+    fn an_older_look_does_not_move_the_page() {
+        let session = open(&["dev"]);
+        let mut desk = desk_of(&session);
+        let asked = desk.shown.clone();
+        let older = Sight::of(&session, desk.question());
+        let name = NewName::parse("extra").expect("a usable name");
+        let created = session.create_environment(&name, &Actor::User);
+        let created = created.expect("the environment is created");
+        desk.look_at(Some(created.clone()));
+        let newer = Sight::of(&session, desk.question());
+        assert!(!desk.receive(1, asked.as_ref(), older));
+        assert!(desk.receive(2, Some(&created), newer));
+        assert_eq!(desk.shown, Some(created));
+        assert!(desk.view().is_some());
+    }
+
+    #[test]
+    fn a_look_that_asked_for_a_deleted_page_still_counts() {
+        let session = open(&["dev", "staging"]);
+        let mut desk = desk_of(&session);
+        let gone = desk.shown.clone().expect("a page is shown");
+        let deleted = session.delete_environment(&gone, &Actor::User);
+        deleted.expect("the environment is deleted");
+        let (one, two) = (desk.question(), desk.question());
+        assert!(desk.receive(1, Some(&gone), Sight::of(&session, one)));
+        assert_ne!(desk.shown.as_ref(), Some(&gone));
+        assert!(desk.receive(2, Some(&gone), Sight::of(&session, two)));
     }
 }

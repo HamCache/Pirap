@@ -14,7 +14,7 @@ use super::git::GitDesk;
 use super::history::HistoryDesk;
 use super::leaving::Arrival;
 use super::{Desk, trouble};
-use crate::model::{Menu, document_name};
+use crate::model::{Menu, SettingsPage, document_name};
 use crate::parts::Toast;
 use crate::screens::branch_name;
 use crate::text::{Msg, digits};
@@ -106,6 +106,10 @@ impl Desk {
         self.load_branches(window, cx);
         let menu = self.shell.read(cx).menu();
         self.opened_menu(menu, window, cx);
+        let page = self.shell.read(cx).settings.read(cx).page();
+        if menu == Menu::Settings && page == SettingsPage::History {
+            self.measure_clearing(self.settings_model.clearing, window, cx);
+        }
         self.hear_the_opening(early, window, cx);
     }
 
@@ -198,13 +202,13 @@ impl Desk {
 
     fn tell_exposed(&self, files: &[ExposedFile], cx: &mut Context<Self>) {
         let Some(message) = trouble::of_exposed_files(files) else {
-            self.shell.read(cx).toasts.clone().update(cx, |toasts, cx| {
-                let shown = toasts.shown().map(Toast::message);
-                if let Some(Msg::LeakFoundTracked { .. } | Msg::LeakFoundOpen { .. }) = shown {
-                    toasts.dismiss(cx);
-                }
-            });
-            return;
+            let is_about = |told: &Msg| {
+                matches!(
+                    told,
+                    Msg::LeakFoundTracked { .. } | Msg::LeakFoundOpen { .. }
+                )
+            };
+            return self.withdraw(is_about, cx);
         };
         self.toast(Toast::Problem(message), cx);
     }

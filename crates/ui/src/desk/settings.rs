@@ -1,5 +1,8 @@
+use std::sync::{Arc, Weak};
+
 use gpui_kit::{Context, Window};
 use pirap_application::ports::{PruneReport, PruneRule};
+use pirap_application::session::WorkspaceSession;
 use pirap_application::{LimitChange as Changed, SettingChange};
 use pirap_domain::{HistoryFilter, HistoryLimits};
 
@@ -193,6 +196,11 @@ impl Desk {
         );
     }
 
+    fn is_in(&self, asked: Option<&Weak<WorkspaceSession>>) -> bool {
+        let open = self.open.as_ref().map(|open| Arc::as_ptr(&open.session));
+        asked.map(Weak::as_ptr) == open
+    }
+
     pub(super) fn keep_limits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_model.lower = None;
         self.show_settings(window, cx);
@@ -207,12 +215,14 @@ impl Desk {
     ) {
         let app = self.backend.app.clone();
         let session = self.open.as_ref().map(|open| open.session.clone());
+        let asked = session.as_ref().map(Arc::downgrade);
         let changing = gpui_kit::AppContext::background_spawn(cx, async move {
             app.change_history_limits(limits, session.as_deref(), is_confirmed)
         });
         cx.spawn_in(window, async move |desk, cx| {
             let changed = changing.await;
             let _ = desk.update_in(cx, |desk, window, cx| match changed {
+                Ok(Changed::WouldRemove(_)) if !desk.is_in(asked.as_ref()) => {}
                 Ok(Changed::WouldRemove(report)) => {
                     desk.settings_model.lower = Some(LimitChange {
                         limits,
@@ -222,7 +232,7 @@ impl Desk {
                 }
                 Ok(Changed::Applied(report)) => {
                     desk.settings_model.lower = None;
-                    if report.removed > 0 {
+                    if report.removed > 0 && desk.is_in(asked.as_ref()) {
                         desk.settings_model.cleared = Some(stored(report));
                     }
                     desk.settings_written(true, window, cx);

@@ -798,6 +798,7 @@
         "other": "Now on {branch}. {count} drafts are back."
       },
       "typed_elsewhere": "The branch changed while you were typing. Your text is in the draft of {name} on {branch}.",
+      "save_waits": "{name} is not saved yet. Open it to answer a question first.",
       "row_removed": "{name} was removed outside Pirap. The value you typed is in your draft.",
       "renamed_row_removed": "{from} was removed outside Pirap. It is back in your draft as {to}.",
       "renamed_secret_removed": "{from} was removed outside Pirap. {to} is in your draft, but its secret value is not.",
