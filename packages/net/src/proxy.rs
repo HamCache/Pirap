@@ -8,7 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::h1::{AnyIo, Wire, request_head};
 use crate::url::{Login, Spelling, read};
-use crate::wire::Target;
+use crate::wire::{Target, without_the_final_dot};
 
 const SOCKS_PORT: u16 = 1080;
 const LONGEST_PATTERN: usize = 1024;
@@ -143,6 +143,7 @@ pub fn route(
 }
 
 pub fn is_this_machine(host: &str) -> bool {
+    let host = without_the_final_dot(host);
     host == "localhost"
         || host.ends_with(".localhost")
         || host
@@ -160,7 +161,7 @@ fn is_left_out(patterns: &[String], target: &Target) -> bool {
 }
 
 fn matches(pattern: &str, target: &Target) -> bool {
-    let host = target.bare_host();
+    let host = without_the_final_dot(target.bare_host());
     if let Some((network, bits)) = pattern.split_once('/')
         && let Ok(bits) = bits.parse()
     {

@@ -48,6 +48,10 @@ impl Target {
     }
 }
 
+pub fn without_the_final_dot(host: &str) -> &str {
+    host.strip_suffix('.').unwrap_or(host)
+}
+
 pub trait Body {
     fn size(&self) -> u64;
 

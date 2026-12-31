@@ -21,6 +21,7 @@ use crate::body::{changed, refuse_what_is_not_a_file, unreadable};
 use crate::h1::AnyIo;
 use crate::system::System;
 use crate::watch::{LOOK_EVERY, Watch, off_the_task};
+use crate::wire::without_the_final_dot;
 
 const HTTP_1: &[u8] = b"\x08http/1.1";
 const HTTP_2: &[u8] = b"\x02h2";
@@ -103,7 +104,7 @@ impl Judge {
     pub fn new(system: &Arc<dyn System>, host: &str, watch: &Watch) -> Self {
         Self {
             system: Arc::clone(system),
-            host: host.to_owned(),
+            host: without_the_final_dot(host).to_owned(),
             watch: watch.clone(),
             last: Mutex::new(None),
         }
@@ -163,7 +164,7 @@ pub async fn secure(io: AnyIo, rules: &Rules, judge: Judge) -> Result<Secured, S
     let configured = connector
         .configure()
         .and_then(|configuration| configuration.into_ssl(&judge.host))
-        .map_err(|error| SendError::Tls(reasons(&error)))?;
+        .map_err(|_| SendError::Tls("no certificate can name this host".to_owned()))?;
     let mut stream =
         SslStream::new(configured, io).map_err(|error| SendError::Tls(reasons(&error)))?;
     if let Err(error) = std::pin::Pin::new(&mut stream).connect().await {
