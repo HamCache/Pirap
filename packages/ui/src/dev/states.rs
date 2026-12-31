@@ -114,6 +114,9 @@ pub const STATES: &[&str] = &[
     "branch-refused",
     "branch-switching",
     "branch-none",
+    "branch-long",
+    "footer-none",
+    "footer-long",
     "soon",
 ];
 
@@ -173,6 +176,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "set" => return settings::states::show(shell, name, window, cx),
         "git" => return git::states::show(shell, name, window, cx),
         "branch" => return branches::states::show(shell, name, window, cx),
+        "footer" => return branches::states::show_closed(shell, name, cx),
         "soon" => shell.show(Menu::Request, cx),
         _ => return false,
     }

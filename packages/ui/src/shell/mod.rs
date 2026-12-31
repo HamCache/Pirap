@@ -1,9 +1,12 @@
+mod footer;
 mod rail;
 mod top_bar;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Entity, FocusHandle, Subscription, Window, div, px, relative};
+use gpui_kit::{
+    AnyElement, Context, Entity, FocusHandle, SharedString, Subscription, Window, div, px, relative,
+};
 use pirap_components::{ModalFocus, Sidebar, SidebarEvent, Toasts};
 use pirap_domain::{Settings, WorkspaceRoot};
 use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
@@ -20,6 +23,7 @@ use crate::screens::{
 };
 use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
+pub use footer::{FOOTER_HEIGHT, Footer, footer_button};
 pub use rail::{RAIL_WIDTH, rail};
 pub use top_bar::{TOP_BAR_HEIGHT, TopBar, brand_controls, language_dropdown, theme_button};
 
@@ -37,6 +41,7 @@ pub struct Shell {
     pub branches: Entity<BranchPanel>,
     pub sidebar: Entity<Sidebar>,
     pub toasts: Entity<Toasts>,
+    version: SharedString,
     is_choosing: bool,
     menu: Menu,
     root: FocusHandle,
@@ -48,6 +53,7 @@ pub struct Shell {
 impl Shell {
     pub fn new(
         outbox: Outbox,
+        version: SharedString,
         settings: &Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -66,7 +72,7 @@ impl Shell {
         let root = cx.focus_handle();
         root.focus(window, cx);
         let focus_lost = cx.on_focus_lost(window, |shell, window, cx| {
-            shell.root.focus(window, cx);
+            shell.catch_the_focus(window, cx);
         });
         Self {
             chooser: cx.new(|_| ChooseScreen::new(outbox.clone())),
@@ -78,6 +84,7 @@ impl Shell {
             toasts: cx.new(|_| Toasts::default()),
             sidebar,
             outbox,
+            version,
             workspace: WorkspaceModel::default(),
             is_choosing: true,
             menu: Menu::Environment,
@@ -85,6 +92,15 @@ impl Shell {
             leaving: None,
             _sidebar_moves: moves,
             _focus_lost: focus_lost,
+        }
+    }
+
+    fn catch_the_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.leaving.is_none() && self.branches.read(cx).is_open() {
+            self.branches
+                .update(cx, |branches, cx| branches.focus_the_search(window, cx));
+        } else {
+            self.root.focus(window, cx);
         }
     }
 
@@ -112,6 +128,7 @@ impl Shell {
         self.leaving.is_some()
             || self.environment.read(cx).has_modal()
             || self.settings.read(cx).has_modal()
+            || self.branches.read(cx).is_open()
     }
 
     pub fn ask_to_leave(
@@ -130,6 +147,7 @@ impl Shell {
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
         self.environment
             .update(cx, |screen, cx| screen.enter(root.clone(), cx));
+        self.branches.update(cx, BranchPanel::leave);
         self.workspace.root = Some(root);
         self.is_choosing = false;
         cx.notify();
@@ -138,6 +156,7 @@ impl Shell {
     pub fn choose(&mut self, model: Chooser, cx: &mut Context<Self>) {
         self.is_choosing = true;
         self.environment.update(cx, EnvironmentScreen::leave);
+        self.branches.update(cx, BranchPanel::leave);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();
@@ -175,6 +194,9 @@ impl Shell {
     }
 
     fn show_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        if self.has_modal(cx) {
+            return;
+        }
         self.show(Menu::Settings, cx);
         if self.menu == Menu::Settings {
             self.settings
@@ -211,14 +233,9 @@ impl Shell {
         );
         let recent = self.chooser.read(cx).model.recent.clone();
         let shell = cx.entity();
-        TopBar::new(
-            self.outbox.clone(),
-            root,
-            self.branches.clone(),
-            move |_, cx| {
-                shell.update(cx, |shell, cx| shell.open_folder(cx));
-            },
-        )
+        TopBar::new(self.outbox.clone(), root, move |_, cx| {
+            shell.update(cx, |shell, cx| shell.open_folder(cx));
+        })
         .sidebar(self.sidebar.clone())
         .recent(recent)
         .environments(items, active)
@@ -343,10 +360,26 @@ fn panel_backdrop(look: &Look) -> Option<AnyElement> {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = tokens(cx);
-        let content = match self.workspace.root.clone().filter(|_| !self.is_choosing) {
-            Some(root) => self.working(root, window, cx),
-            None => self.chooser.clone().into_any_element(),
+        let footer = Footer::new(self.outbox.clone(), self.version.clone());
+        let (content, footer) = match self.workspace.root.clone().filter(|_| !self.is_choosing) {
+            Some(root) => {
+                let shell = cx.entity();
+                let on_version = move |_: &mut Window, cx: &mut gpui_kit::App| {
+                    shell.update(cx, |shell, cx| {
+                        shell.show_settings(SettingsPage::General, cx);
+                    });
+                };
+                let footer = footer.in_workspace(self.branches.clone(), on_version);
+                (self.working(root, window, cx), footer)
+            }
+            None => (self.chooser.clone().into_any_element(), footer),
         };
+        let above_the_footer = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(content)
+            .child(self.toasts.clone());
         let question = self
             .leaving
             .as_ref()
@@ -394,9 +427,16 @@ impl Render for Shell {
             .on_action(|_: &Zoom, window, _| window.zoom_window())
             .child(backdrop)
             .children(shine)
-            .child(content)
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .child(above_the_footer)
+                    .child(footer),
+            )
             .children(edge)
             .children(question)
-            .child(self.toasts.clone())
     }
 }

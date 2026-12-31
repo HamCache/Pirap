@@ -15,7 +15,10 @@ use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, UserFiles};
 use pirap_ui::desk::Backend;
 
 use launch::{Call, USAGE};
-use system::{MacClipboard, RandomIds, SystemClock, VsCode, licences_beside, wants_less_motion};
+use system::{
+    DefaultBrowser, MacClipboard, RandomIds, SystemClock, VsCode, licences_beside,
+    wants_less_motion,
+};
 
 const SETTINGS_FILE: &str = "settings.yaml";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -35,6 +38,7 @@ fn backend(folder: PathBuf) -> Backend {
         app: Arc::new(app),
         clock,
         clipboard: Arc::new(MacClipboard),
+        browser: Arc::new(DefaultBrowser::default()),
         settings_file: folder.join(SETTINGS_FILE),
         licences: std::env::current_exe()
             .ok()

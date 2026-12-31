@@ -24,7 +24,7 @@ pub use dropdown::{Choice, Dropdown, DropdownLook};
 pub use empty::Notice;
 pub use field::{Check, Field};
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
-pub use modal::{Modal, ModalFocus, ModalKind};
+pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
 pub use switch::{Switch, SwitchChoice};
 pub use table::{Columns, Track};

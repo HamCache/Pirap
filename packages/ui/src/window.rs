@@ -10,9 +10,9 @@ use pirap_icons::Assets;
 use crate::actions::{Hide, HideOthers, Quit, ShowAll, bind_keys};
 use crate::desk::{Backend, Desk};
 
-pub(crate) const FULL: (f32, f32) = (1280., 800.);
-const CHOOSER: (f32, f32) = (980., 620.);
-pub const SMALLEST: (f32, f32) = (900., 600.);
+pub const FULL: (f32, f32) = (1280., 800.);
+pub const CHOOSER: (f32, f32) = (980., 650.);
+pub const SMALLEST: (f32, f32) = (900., 624.);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Launch {
@@ -33,18 +33,29 @@ pub fn prepare(cx: &mut App) {
 
 fn saved_bounds(settings: &Settings, cx: &App) -> Option<Bounds<Pixels>> {
     let place = settings.window?;
-    let bounds = Bounds::new(
+    let saved = Bounds::new(
         point(px(place.x as f32), px(place.y as f32)),
         size(px(place.width as f32), px(place.height as f32)),
     );
-    let grip = Bounds::new(bounds.origin, size(bounds.size.width, px(40.)));
-    cx.displays()
-        .iter()
-        .any(|display| {
-            let seen = display.bounds().intersect(&grip);
-            seen.size.width >= px(120.) && seen.size.height >= px(20.)
-        })
-        .then_some(bounds)
+    let grip = Bounds::new(saved.origin, size(saved.size.width, px(40.)));
+    let displays = cx.displays();
+    let mut screens = displays.iter().map(|display| display.bounds());
+    let screen = screens.find(|screen| {
+        let seen = screen.intersect(&grip);
+        seen.size.width >= px(120.) && seen.size.height >= px(20.)
+    })?;
+    Some(at_least_the_smallest(saved, screen))
+}
+
+fn at_least_the_smallest(saved: Bounds<Pixels>, screen: Bounds<Pixels>) -> Bounds<Pixels> {
+    let (width, height) = SMALLEST;
+    let mut bounds = saved;
+    bounds.size = saved.size.max(&size(px(width), px(height)));
+    let was_whole = saved.bottom() <= screen.bottom();
+    if was_whole && bounds.bottom() > screen.bottom() {
+        bounds.origin.y = (screen.bottom() - bounds.size.height).max(screen.top());
+    }
+    bounds
 }
 
 fn place(bounds: Bounds<Pixels>) -> WindowPlace {

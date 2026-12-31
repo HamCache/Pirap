@@ -48,6 +48,7 @@ icons! {
     EyeOff => "eye-off",
     Flow => "flow",
     Folder => "folder",
+    GitHub => "github",
     Globe => "globe",
     History => "history",
     List => "list",

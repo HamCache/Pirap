@@ -82,6 +82,12 @@
       "open_other_about": "เลือกโฟลเดอร์จากเครื่องนี้",
       "no_git": "ไม่มี git"
     },
+    "footer": {
+      "label": "แถบล่าง",
+      "github": "เปิด Pirap บน GitHub",
+      "version": "เปิดข้อมูลเวอร์ชัน",
+      "no_browser": "เปิด browser ไม่สำเร็จ"
+    },
     "rail": {
       "label": "เมนูหลัก",
       "request": "Request",
@@ -134,6 +140,7 @@
     },
     "branch": {
       "panel": "Branch และ git graph",
+      "close": "ปิดหน้าต่าง branch",
       "list": "Branch",
       "search": "ค้นหา branch",
       "none": "ไม่พบ branch ชื่อนี้",

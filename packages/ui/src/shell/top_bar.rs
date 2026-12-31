@@ -1,7 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, Entity, IntoElement, MouseButton, SharedString, Window,
-    WindowControlArea, div, px,
+    App, Div, Entity, IntoElement, MouseButton, SharedString, Window, WindowControlArea, div, px,
 };
 use pirap_components::{Choice, Dropdown, PopupSide, Press, Sidebar, words};
 use pirap_domain::{DocPath, WorkspaceRoot};
@@ -104,7 +103,6 @@ pub struct TopBar {
     recent: Vec<Recent>,
     environments: Vec<EnvironmentItem>,
     active: Option<DocPath>,
-    branch: AnyElement,
     sidebar: Option<Entity<Sidebar>>,
     on_open_another: OnOpenAnother,
 }
@@ -113,7 +111,6 @@ impl TopBar {
     pub fn new(
         outbox: Outbox,
         root: WorkspaceRoot,
-        branch: impl IntoElement,
         on_open_another: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         Self {
@@ -122,7 +119,6 @@ impl TopBar {
             recent: Vec::new(),
             environments: Vec::new(),
             active: None,
-            branch: branch.into_any_element(),
             sidebar: None,
             on_open_another: Box::new(on_open_another),
         }
@@ -266,7 +262,6 @@ impl RenderOnce for TopBar {
                 )
                 .pill(Icon::Folder),
             )
-            .child(self.branch)
             .child(grip(div()).h_full().flex_1())
             .child(Self::search(cx))
             .child(
