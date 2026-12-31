@@ -59,6 +59,7 @@ pub(super) fn of_opening(error: &SessionError) -> TroubleReason {
         | SessionError::Edit(_)
         | SessionError::Name(_)
         | SessionError::NotOpen(_)
+        | SessionError::NoSuchSource(_)
         | SessionError::TitleTaken
         | SessionError::NameLooksSecret
         | SessionError::NoValue(_)
@@ -134,6 +135,7 @@ pub(super) fn of_an_import(error: &SessionError) -> ImportProblem {
         | SessionError::Edit(_)
         | SessionError::Name(_)
         | SessionError::NotOpen(_)
+        | SessionError::NoSuchSource(_)
         | SessionError::TitleTaken
         | SessionError::NameLooksSecret
         | SessionError::NoValue(_)
@@ -161,6 +163,7 @@ pub(super) fn of_an_export(error: &SessionError) -> WriteFailure {
         | SessionError::Edit(_)
         | SessionError::Name(_)
         | SessionError::NotOpen(_)
+        | SessionError::NoSuchSource(_)
         | SessionError::TitleTaken
         | SessionError::NameLooksSecret
         | SessionError::NoValue(_)
@@ -209,6 +212,7 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         | SessionError::Import(_)
         | SessionError::Edit(_)
         | SessionError::Name(_)
-        | SessionError::NotOpen(_) => other(),
+        | SessionError::NotOpen(_)
+        | SessionError::NoSuchSource(_) => other(),
     }
 }

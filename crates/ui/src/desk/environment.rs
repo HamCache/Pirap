@@ -249,7 +249,10 @@ impl EnvironmentDesk {
                         variables,
                     })
                 }
-                SourceState::UpToDate | SourceState::Missing | SourceState::Unreadable(_) => None,
+                SourceState::Unconfirmed
+                | SourceState::UpToDate
+                | SourceState::Missing
+                | SourceState::Unreadable(_) => None,
             })
         };
         match conflict {

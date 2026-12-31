@@ -181,6 +181,7 @@ impl Desk {
                 Notice::DocumentsChanged(_)
                 | Notice::DraftChanged(_)
                 | Notice::DraftConflicts(_)
+                | Notice::DraftHasTextWithoutAPlace(_)
                 | Notice::EnvironmentSwitched(_)
                 | Notice::TabsChanged => documents = true,
                 Notice::SourcesChanged => {
