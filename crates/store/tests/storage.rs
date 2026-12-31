@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
+use std::thread;
 use std::time::Duration;
 
 use files::{
@@ -813,6 +814,68 @@ fn broken_settings_are_left_alone_until_the_first_write() {
         let aside = format!("settings.unreadable-{}.yaml", number + 1);
         let aside = fs::read_to_string(folder.path().join(aside)).unwrap();
         assert_eq!(aside, text);
+    }
+}
+
+#[test]
+fn windows_that_change_settings_at_once_lose_nothing() {
+    const TIMES: u32 = 25;
+    const WINDOWS: u32 = 4;
+    let folder = temporary();
+    let start = Settings::default().history;
+    let change_often = |change: fn(&mut Settings)| {
+        let app = AppFolder::at(folder.path());
+        for _ in 0..TIMES {
+            app.update_settings(&|before| {
+                let mut settings = before.unwrap();
+                change(&mut settings);
+                settings
+            })
+            .unwrap();
+        }
+    };
+    thread::scope(|scope| {
+        for _ in 0..WINDOWS {
+            scope.spawn(|| {
+                change_often(|settings| {
+                    settings.history.days = settings.history.days.saturating_add(1);
+                })
+            });
+            scope.spawn(|| {
+                change_often(|settings| {
+                    settings.history.megabytes = settings.history.megabytes.saturating_add(1);
+                })
+            });
+        }
+    });
+    let history = AppFolder::at(folder.path())
+        .load_settings()
+        .unwrap()
+        .history;
+    let changes = TIMES * WINDOWS;
+    assert_eq!(
+        (history.days.get(), history.megabytes.get()),
+        (start.days.get() + changes, start.megabytes.get() + changes)
+    );
+}
+
+#[test]
+fn an_update_of_broken_settings_starts_from_nothing_and_keeps_a_copy() {
+    for text in ["theme: \"dark\n", "pirap: 9\ntheme: {new: shape}\n"] {
+        let folder = temporary();
+        let app = AppFolder::at(folder.path());
+        write(&folder.path().join("settings.yaml"), text);
+        let updated = app.update_settings(&|before| {
+            assert_eq!(before, None);
+            Settings {
+                theme: Theme::Dark,
+                ..Settings::default()
+            }
+        });
+        assert_eq!(updated.as_ref().unwrap().theme, Theme::Dark);
+        assert_eq!(app.load_settings(), updated);
+        let aside = folder.path().join("settings.unreadable-1.yaml");
+        assert_eq!(fs::read_to_string(aside).unwrap(), text);
     }
 }
 

@@ -7,7 +7,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pirap_application::ports::{AppStore, AppStoreError, FileReaders, SettingsProblem};
+use pirap_application::ports::{
+    AppStore, AppStoreError, FileReaders, SettingsProblem, SettingsUpdate,
+};
 use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -149,6 +151,21 @@ impl AppFolder {
             .in_app(file)
     }
 
+    fn write_settings(&self, settings: &Settings, _alone: &FileLock) -> Result<(), AppStoreError> {
+        let file = self.settings_file();
+        if let Some(before) = if_present(fs::read(&file)).in_app(&file)?
+            && parsed(&before).is_err()
+        {
+            self.keep_aside(&file, &before)?;
+        }
+        let text = yaml::write(&SettingsFile {
+            pirap: FormatVersion::CURRENT,
+            settings,
+        })
+        .map_err(|_| app_error(&file, io::ErrorKind::InvalidInput))?;
+        self.replace(&file, text.as_bytes())
+    }
+
     fn keep_aside(&self, file: &Path, bytes: &[u8]) -> Result<(), AppStoreError> {
         let copy = (1_u32..)
             .map(|number| file.with_extension(format!("unreadable-{number}.yaml")))
@@ -209,19 +226,20 @@ impl AppStore for AppFolder {
     }
 
     fn save_settings(&self, settings: &Settings) -> Result<(), AppStoreError> {
-        let _alone = self.lock()?;
-        let file = self.settings_file();
-        if let Some(before) = if_present(fs::read(&file)).in_app(&file)?
-            && parsed(&before).is_err()
-        {
-            self.keep_aside(&file, &before)?;
-        }
-        let text = yaml::write(&SettingsFile {
-            pirap: FormatVersion::CURRENT,
-            settings,
-        })
-        .map_err(|_| app_error(&file, io::ErrorKind::InvalidInput))?;
-        self.replace(&file, text.as_bytes())
+        let alone = self.lock()?;
+        self.write_settings(settings, &alone)
+    }
+
+    fn update_settings(&self, change: SettingsUpdate<'_>) -> Result<Settings, AppStoreError> {
+        let alone = self.lock()?;
+        let before = match self.load_settings() {
+            Ok(settings) => Some(settings),
+            Err(AppStoreError::BrokenSettings { .. }) => None,
+            Err(error) => return Err(error),
+        };
+        let after = change(before);
+        self.write_settings(&after, &alone)?;
+        Ok(after)
     }
 
     fn values_that_are_not_secret(
