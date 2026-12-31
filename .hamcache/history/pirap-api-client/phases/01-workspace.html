@@ -347,22 +347,22 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="doing" data-stage="build" data-playbook="feature" data-updated="2026-12-31" data-handoff="2026-12-31-1612-phase-1-second-review.md">
+<header data-status="done" data-stage="maintain" data-playbook="feature" data-updated="2026-12-31" data-handoff="2026-12-31-1612-phase-1-second-review.md">
   <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
   <h1>ช่วง 1: Workspace, git และ Environment</h1>
-  <p class="meta"><span class="badge doing">กำลังทำ</span> feature · 2026-12-31</p>
+  <p class="meta"><span class="badge done">เสร็จ</span> feature · 2026-12-31</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="../plan.html">แผนหลัก</a>
     <p>แบ่งเป็น 7 phase</p>
     <a class="doc" href="00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
-    <a class="doc" href="01-workspace.html" aria-current="page"><span class="no doing">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · กำลังทำ</span></span></a>
+    <a class="doc" href="01-workspace.html" aria-current="page"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
     <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
-    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
-    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
-    <a href="#next" class="empty">ส่งมอบและขั้นต่อไป<span class="sr"> · ยังว่าง</span></a>
+    <a href="#try">ลองใช้</a>
+    <a href="#verify">หลักฐาน</a>
+    <a href="#next">ส่งมอบและขั้นต่อไป</a>
     <details>
     <summary>ข้อมูลประกอบ</summary>
     <a href="#context" class="empty">บริบท<span class="sr"> · ยังว่าง</span></a>
@@ -376,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">24</span></a>
+    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">25</span></a>
   </nav>
 </header>
 <main>
@@ -384,9 +384,9 @@ document.addEventListener('DOMContentLoaded', () => {
 <section id="frame">
   <h2>ภาพรวม</h2>
   <p class="lead">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</p>
-  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="done"><span>วางแผน</span></li><li class="now" aria-current="step"><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นสร้างต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/01-workspace.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-31-1612-phase-1-second-review.md งานอยู่ขั้นสร้าง: สรุปสั้นๆ ว่าถึงไหนแล้วและเหลืออะไร แล้วทำต่อจากงานย่อยแรกที่ยังไม่เสร็จ</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="todo"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i></span> การทดสอบที่ผ่าน <b data-gate-count>20/21</b></p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="done"><span>วางแผน</span></li><li class="done"><span>สร้าง</span></li><li class="done"><span>ทดสอบและรีวิว</span></li><li class="done"><span>ส่งมอบ</span></li><li class="now" aria-current="step"><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>คุยเรื่องงานนี้ต่อใน session ใหม่</summary><pre class="prompt"><code>ผมอยากคุยต่อเรื่องงานที่เสร็จแล้วในโปรเจ็คนี้ อ่าน .hamcache/history/pirap-api-client/phases/01-workspace.html ให้จบก่อน แล้วสรุปสั้นๆ ว่างานนี้ทำอะไรไป ผลเป็นอย่างไร และเหลืออะไรค้าง จากนั้นถามผมว่าอยากทำอะไรต่อ อย่าเพิ่งแก้ไฟล์จนกว่าผมจะบอก</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i></span> การทดสอบที่ผ่าน <b data-gate-count>21/21</b></p>
   <div class="frame">
     <div><b>Goal</b><span>แอปเปิด workspace ได้ เก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์นั้น และเปลี่ยนตาม branch โดยร่างไม่หาย</span></div>
     <div><b>Smallest change</b><span>โครง Hexagonal, รูปแบบไฟล์, ตัวเฝ้าไฟล์และ git, Environment กับ secret, history แกนกลาง และกรอบหน้าต่าง</span></div>
@@ -442,17 +442,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="try">
   <h2>ลองใช้</h2>
-  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+  <ol>
+    <li>โหลด <a href="https://github.com/HamCache/Pirap/releases/tag/v0.1.0">Pirap 0.1.0</a> ลากลง Applications แล้วกด Open Anyway ใน System Settings เมื่อเปิดครั้งแรก</li>
+    <li>เลือกโฟลเดอร์โปรเจ็คที่มีไฟล์ <code>.env</code> แล้วกดเปิด workspace</li>
+    <li>เปิดเมนู Environment กด Import from .env แล้วบันทึก ค่าลับต้องไปอยู่ใน <code>dev.secret</code> ไม่ใช่ <code>dev.yaml</code></li>
+    <li>แก้ค่าหนึ่งโดยไม่บันทึก แล้วสลับ branch จากชื่อ branch ด้านบน ร่างต้องหายไปจากจอ และกลับมาเมื่อสลับกลับ</li>
+    <li>เปิดเมนู Git กดบวกข้างไฟล์ พิมพ์ข้อความ แล้วกด Commit</li>
+  </ol>
 </section>
 
 <section id="verify">
   <h2>หลักฐาน</h2>
-  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+  <p><strong>VERIFIED · ผ่าน 21 จาก 21 ด่าน</strong> คุณรับหน้าตาจาก build a225ee8 และเปิด 0.1.0 จาก DMG ได้แล้ว</p>
+  <ul>
+    <li>performance ผ่านครบ 16 รายการ เปิด workspace 500 ไฟล์ใน 90 ms หน้าต่างขึ้นใน 215 ms ใช้หน่วยความจำ 147 MB</li>
+    <li>CI เขียวบน PR และบน <code>main</code> ที่ edcfce1 ซึ่งเป็น commit ที่ปล่อย</li>
+    <li>ผู้ตรวจอิสระอ่าน 40 ไฟล์ของรอบสุดท้าย ไม่พบข้อระดับกลางขึ้นไป และเทียบจอกับแบบร่าง 82 สถานะ สองธีม สองภาษา</li>
+  </ul>
+  <p>ยังไม่ได้พิสูจน์: การเปิดบนชิป Intel จริง ลองแค่ <code>--version</code> ผ่าน Rosetta และโค้ดหลัง 4a1f9a9 (วันที่เปิดล่าสุดกับตัววัด performance) ยังไม่มีผู้ตรวจอิสระอ่าน</p>
 </section>
 
 <section id="next">
   <h2>ส่งมอบและขั้นต่อไป</h2>
-  <p class="empty-note">ยังว่าง · จะมีในขั้นส่งมอบ</p>
+  <p>ช่วง 1 จบแล้ว merge เข้า <code>main</code> (<a href="https://github.com/HamCache/Pirap/pull/5">HamCache/Pirap#5</a>) และปล่อยเป็น <a href="https://github.com/HamCache/Pirap/releases/tag/v0.1.0">0.1.0</a> ช่วง 2 เริ่มเมื่อเจ้าของสั่ง</p>
+  <p>ข้อเล็กที่ยังไม่แก้:</p>
+  <ul>
+    <li><code>crates/store/src/git/changes/switch.rs</code>: จำนวนไฟล์ที่ทำให้สลับไม่ได้อาจน้อยกว่าจริงเมื่อมีไฟล์มาก และคำแนะนำผิดหลัง <code>git rm --cached</code></li>
+    <li><code>crates/ui/src/desk/git.rs</code>: เคอร์เซอร์เด้งจากช่องค้นหา branch ไปช่องข้อความ commit เมื่อ stage ช้าจบลงแล้วมีคำถามเรื่องค่าลับ</li>
+    <li>ร่างอาจตามไปผิดที่เมื่อ checkout commit อื่นระหว่าง hook ทำงาน และ Discard หรือ Save ตอน <code>.git</code> กลับมาอาจใช้ร่างเก่า</li>
+    <li>ดิสก์เต็มตอนร่างย้ายตาม commit สองครั้ง อาจเหลือไฟล์ร่างแรกค้างไว้</li>
+    <li>hook ที่แก้ไฟล์ตอน commit อาจทับการบันทึกที่เกิดพร้อมกัน</li>
+    <li>สงสัยแต่ยังไม่พิสูจน์: hook ที่ค้างใน workspace ที่ออกไปแล้วอาจไม่มีปุ่มหยุด และชื่อไฟล์ที่มีค่าลับอาจแสดงในแผง branch</li>
+  </ul>
 </section>
 
 <section id="context">
@@ -486,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>20/21</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>21/21</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
@@ -505,7 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T12" data-status="pass"><td>T12</td><td>ความกว้างของแถบข้างอยู่ครบหลังเปิดแอปใหม่</td><td>ui</td><td><code>cargo test -p pirap-ui --test sidebar</code> ลาก กดลูกศร ลากเกินขอบ ดับเบิลคลิกเพื่อคืนค่า เปลี่ยนเมนู เปลี่ยน workspace ปิดแอปปกติ ปิดแบบ kill แล้วเปิดใหม่ และเปิดด้วยไฟล์ค่าตั้งที่เสีย</td><td>ได้ความกว้างเดิมทุก pixel ทั้งปิดปกติและ kill หลังปล่อยเมาส์ ไม่ออกนอก 180 ถึง 420 px ทุกเมนูเท่ากัน ไฟล์เสียได้ค่าเริ่มต้นโดยแอปยังเปิดได้ และไม่มีไฟล์ใน workspace เปลี่ยน</td><td class="gate-status"><b>pass</b></td><td><code>cargo test --locked -q -p pirap-ui --all-features --test sidebar</code> · exit 0 · 2026-12-31 17:15 · <code>running 9 tests / ......... / test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s</code></td></tr>
       <tr data-gate="T13" data-status="pass"><td>T13</td><td>เลขรุ่นมีที่เดียว และไฟล์ข้ามรุ่นไม่เสีย</td><td>integration</td><td><code>cargo test -p pirap-store --test format_version</code> กับไฟล์รูปแบบเก่า ปัจจุบัน และใหม่กว่า และ <code>./scripts/release-check.sh 0.1.0</code> หลังเขียน CHANGELOG ของรุ่น</td><td>รูปแบบเก่าเปิดได้ รูปแบบใหม่กว่าไม่เปิดโดยบอกรุ่นที่ต้องใช้และไฟล์ไม่เปลี่ยนสัก byte และ release-check ออกด้วย 0 เฉพาะเมื่อ <code>Cargo.toml</code> กับ <code>CHANGELOG.md</code> ตรงกัน</td><td class="gate-status"><b>pass</b></td><td><code>bash -c 'cargo test --locked -q -p pirap-store --test format_version &amp;&amp; ./scripts/release-check.sh 0.1.0'</code> · exit 0 · 2026-12-31 17:15 · <code>…licon and Intel Macs with macOS 13.0 or later. The app is not notarized by Apple, so the first start needs [Open Anyway](https://pirap.hamcache.work/guide/install). / - The documentation site at [pirap.hamcache.work](https://pirap.hamcache.work/). / - The licence: MIT or Apache-2.0, at your option.</code></td></tr>
       <tr data-gate="T14" data-status="pass"><td>T14</td><td>ปุ่มเปิดใน VS Code เปิดโฟลเดอร์ที่ถูก</td><td>ui</td><td><code>cargo test -p pirap-ui --test open_editor</code> ใช้ตัวเปิดโปรแกรมจำลอง กับชื่อโฟลเดอร์ที่มีช่องว่าง อักษรไทย และขึ้นต้นด้วยขีด และเครื่องที่ไม่มี VS Code</td><td>ตัวเปิดได้พาธของ workspace ที่เปิดอยู่หนึ่งค่าโดยไม่ผ่าน shell และเครื่องที่ไม่มี VS Code ได้ข้อความบอกว่าไม่พบ</td><td class="gate-status"><b>pass</b></td><td><code>cargo test --locked -q -p pirap-ui --all-features --test open_editor</code> · exit 0 · 2026-12-31 17:15 · <code>running 2 tests / .. / test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s</code></td></tr>
-      <tr data-gate="T15" data-status="todo"><td>T15</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./scripts/release-check.sh 0.1.0 และ ./scripts/package-dmg.sh 0.1.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง, ในแอปมี licence ของพิราบกับของ crate ที่ใช้ และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T15" data-status="pass"><td>T15</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./scripts/release-check.sh 0.1.0 และ ./scripts/package-dmg.sh 0.1.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง, ในแอปมี licence ของพิราบกับของ crate ที่ใช้ และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>pass</b></td><td>ปล่อย v0.1.0 จาก edcfce1 (run 52952013461) DMG จาก GitHub: checksum ตรง, x86_64 กับ arm64, รุ่นต่ำสุด 13.0 ทั้งสองชิป, เลขรุ่น 0.1.0, ไอคอนตรงกับ packaging, มี licence ของพิราบและของ crate, แอปเปิด workspace ได้และมีหน้าต่าง 1152 x 721, ครึ่ง Intel ตอบ --version ผ่าน Rosetta หน้า docs 9 หน้าของช่วงนี้ใช้ภาพจริง ส่วนของรุ่นถัดไปมีป้าย Planned ผู้ใช้ติดตั้งจาก DMG แล้วกด Open Anyway และตอบว่า "เปิดได้แล้ว" (2026-12-31) เครื่องนี้เคยมี Pirap Dev ซึ่งเป็นแอปคนละ bundle id <span class="who">บันทึกเอง ไม่ได้มาจากการรันคำสั่ง</span></td></tr>
       <tr data-gate="T16" data-status="pass"><td>T16</td><td>แต่ละส่วนของแอปทดสอบได้โดยไม่แตะหน้าจอและไฟล์ของผู้ใช้</td><td>script</td><td>รัน ./scripts/check.sh ขณะที่ผู้ใช้ทำงานอื่น แล้วเทียบเฉพาะโฟลเดอร์ของพิราบใน ~/Library และรายการของพิราบใน Keychain ก่อนและหลัง</td><td>ไม่มีหน้าต่างเด้งขึ้นมา และไม่มีไฟล์หรือรายการ Keychain นอกโฟลเดอร์ทดสอบเปลี่ยน</td><td class="gate-status"><b>pass</b></td><td><code>bash /private/tmp/claude-501/s/824591917793/scratchpad/gates/t16.sh</code> · exit 0 · 2026-12-31 17:21 · <code>check: passed / check.sh exit 0; files of Pirap in ~/Library: 127 / the same before and after</code></td></tr>
       <tr data-gate="T17" data-status="pass"><td>T17</td><td>ตัวแปรที่คล้ายรหัสไม่ลง YAML โดยไม่ถาม</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test save_guard</code> กับตัวแปรชื่อ stripe_key, ค่ารูปแบบรหัสในชื่อธรรมดา, ค่าธรรมดา และค่าที่เป็น <code>{{ตัวแปร}}</code> แล้วเลือกครบทุกปุ่ม ลองใน workspace ที่ไม่มี git ด้วย เอาป้ายลับออกในหน้า import แล้วบันทึก และปิด tab โดยเก็บเป็นร่าง kill แอประหว่างเขียนสองไฟล์ และให้ <code>layers</code> หาโค้ดที่เขียน YAML โดยไม่ผ่านตัวตรวจ</td><td>เตือนเฉพาะสองตัวแรก ปุ่มติดป้ายลับทำให้ค่าอยู่ใน <code>*.secret</code> เท่านั้นและไม่พบใน index หลัง <code>git add -A</code> ยกเลิกแล้ว YAML ไม่เปลี่ยนและค่าที่พิมพ์ยังอยู่เป็นร่าง โดยร่างใน <code>drafts/</code> ไม่มีค่านั้นนอก <code>*.secret</code> ค่าที่เอาป้ายออกในหน้า import ไม่เตือนซ้ำ บันทึกตามเดิมแล้วค่าอยู่ใน YAML และครั้งหน้าเตือนอีก "ไม่ใช่รหัส" ไม่เตือนซ้ำหลังเปิดแอปใหม่จนกว่าค่าเปลี่ยน และไม่มีค่านั้นในโฟลเดอร์แอป หลัง kill ค่าไม่หาย และ <code>layers</code> ล้มเมื่อเติมทางลัดที่เขียน YAML เอง</td><td class="gate-status"><b>pass</b></td><td><code>bash -c 'cargo test --locked -q -p pirap-e2e --test save_guard --test layers'</code> · exit 0 · 2026-12-31 17:15 · <code>running 4 tests / .... / test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s</code></td></tr>
       <tr data-gate="T18" data-status="pass"><td>T18</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./scripts/perf.sh</code> build แบบ release แล้ววัดกับ workspace 500 request, history 10,000 รายการ และ repo 10,000 commit</td><td>exit 0 ทุกค่าไม่เกินเพดาน: เปิด workspace ไม่เกิน 500 ms, หน้าจอตาม branch ไม่เกิน 1 วินาที, งานต่อเฟรมตอนเลื่อน p95 ไม่เกิน 16.7 ms, หน้าแรกขึ้นไม่เกิน 1 วินาที, หน่วยความจำไม่เกิน 300 MB และตอนไม่ทำอะไรใช้ CPU ไม่เกิน 1% ค่าที่วัดไม่ได้นับว่าไม่ผ่าน</td><td class="gate-status"><b>pass</b></td><td><code>./scripts/perf.sh</code> · exit 0 · 2026-12-31 17:13 · <code>Memory of the app                                 147.4 MB  worst  147.4 MB  300 MB   yes / CPU of the app when idle                          0.1 %     worst  0.1 %     1 %      yes / perf: passed, target/perf/report.json</code></td></tr>
