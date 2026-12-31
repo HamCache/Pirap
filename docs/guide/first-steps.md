@@ -51,7 +51,7 @@ Change a value in Pirap and do not save it. Then switch branch in a terminal:
 git switch -c try-pirap
 ```
 
-The branch name at the top changes, and your edit is gone from the screen. Go back with `git switch -`, and the draft returns.
+The branch name at the bottom left changes, and your edit is gone from the screen. Go back with `git switch -`, and the draft returns.
 
 Open **History** to see what you did, with the branch of each entry.
 

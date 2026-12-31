@@ -4,7 +4,7 @@ The adapter for the screen: the window, the frame around it, and every screen.
 
 | Folder in `src` | Holds |
 | --- | --- |
-| `shell/` | The frame: left rail and top bar |
+| `shell/` | The frame: left rail, top bar and Footer |
 | `screens/<screen>/` | One screen: what it draws, its `model`, its `desk` and its draft `states` |
 | `shared/` | What several screens use, such as `Command`, `Menu` and the git graph |
 | `desk/` | What controls the whole window: sessions, running git work, and what the user looks at |

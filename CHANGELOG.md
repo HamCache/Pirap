@@ -7,6 +7,15 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A bar at the bottom of the window with the branch, a button that opens Pirap on GitHub in your browser, and the version. Select the version to open Settings.
+
+### Changed
+
+- The branch button moved from the top bar to the bar at the bottom. It opens the branches in a window, which closes when a switch succeeds or when you press its close button, and stays open with the reason when git refuses.
+- The smallest window is 900 × 624, so that every menu stays clear of the bar at the bottom. A smaller window from an older version opens at that size.
+
 ## [0.1.1] - 2026-12-31
 
 ### Fixed
