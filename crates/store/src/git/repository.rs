@@ -30,7 +30,11 @@ pub(super) fn open(root: &Path) -> Result<Option<Repository>, GitError> {
         full: isolated(),
         reduced: isolated(),
     };
-    match ThreadSafeRepository::discover_opts(root, upwards::Options::default(), options) {
+    let only_through_a_git_entry = upwards::Options {
+        dot_git_only: true,
+        ..upwards::Options::default()
+    };
+    match ThreadSafeRepository::discover_opts(root, only_through_a_git_entry, options) {
         Ok(repository) => {
             let repository = repository.to_thread_local();
             if uses_reftables(&repository) {

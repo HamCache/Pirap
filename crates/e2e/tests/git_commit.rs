@@ -962,3 +962,126 @@ fn a_rename_across_the_border_counts_as_its_half_inside() {
     let left = work.git(&["diff", "--cached", "--name-status"]);
     assert_eq!(left, "D\tsrc/long.txt\n");
 }
+
+#[test]
+fn a_repository_hidden_in_a_clone_is_not_used() {
+    for prefix in ["shop/", ""] {
+        let folder = TestFolder::new("commit-hidden");
+        let author = folder.join("author");
+        fs::create_dir(&author).expect("the folder is new");
+        git(&author, &["init", "-q", "-b", "main"]);
+        let marker = folder.join("ran");
+        let runs = format!("echo > '{}'", marker.display());
+        let put = |file: &str, text: &str| write(&author, &format!("{prefix}{file}"), text);
+        put("HEAD", "ref: refs/heads/main\n");
+        put("objects/x/k", "");
+        put("refs/x/k", "");
+        put(
+            "config",
+            &format!(
+                "[core]\n\tbare = false\n\tworktree = .\n\thooksPath = own-hooks\n\
+                 \tfsmonitor = \"{runs}\"\n[filter \"own\"]\n\tclean = \"{runs}; cat\"\n"
+            ),
+        );
+        put(".gitattributes", "pirap/** filter=own\n");
+        put(DEV, DEV_FIRST);
+        program(&author.join(prefix).join("own-hooks/pre-commit"), &runs);
+        git(&author, &["add", "-A", "-f"]);
+        git(&author, &["commit", "-q", "-m", "test: hide a repository"]);
+        let clone = folder.join("clone");
+        git(
+            folder.path(),
+            &["clone", "-q", text_of(&author), text_of(&clone)],
+        );
+
+        let app = TestFolder::new("commit-app");
+        let session = open_at(&app, &clone.join(prefix), surroundings());
+        write(&clone, &format!("{prefix}{NOTES}"), "new\n");
+        write(&clone, &format!("{prefix}{DEV}"), "pirap: 1\nname: x\n");
+        let changes = session.changes().expect("the clone is readable");
+        let changes = changes.expect("the clone is a repository");
+        assert!(changes.last_commit.is_some(), "the outer one is read");
+        let branches = session.branch_panel().expect("the branches are readable");
+        assert!(format!("{branches:?}").contains("main"));
+        let stop = StopSwitch::default();
+        let files = paths(&[DEV, NOTES]);
+        assert_eq!(session.stage(&files, &stop), Ok(()));
+        assert_eq!(session.unstage(&files, &stop), Ok(()));
+        assert_eq!(session.stage(&files, &stop), Ok(()));
+        let made = session.commit("feat: here", None, &stop);
+        assert!(made.is_ok_and(|made| is_made(&made)));
+        assert!(!marker.exists(), "a program of the author ran");
+        let shown = git(&clone, &["show", "--format=", "--name-only", "HEAD", "--"]);
+        let expected = format!("{prefix}{DEV}\n{prefix}{NOTES}\n");
+        assert_eq!(String::from_utf8_lossy(&shown), expected);
+        assert!(!clone.join(prefix).join("index").exists());
+    }
+}
+
+#[test]
+fn a_hook_works_in_another_repository_as_after_a_plain_commit() {
+    let work = Work::new();
+    let other = work.folder.join("other-repo");
+    work.hook(
+        "pre-commit",
+        &format!(
+            "env > \"$(git rev-parse --git-dir)/seen\"\n\
+             git init -q '{0}' && cd '{0}' && echo x > theirs && git add theirs &&\n\
+             git commit -q -m 'test: theirs'",
+            other.display()
+        ),
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    assert!(is_made(&work.commit("feat: ours")));
+    let shown = work.git(&["show", "--format=%s", "--name-only", "HEAD"]);
+    assert_eq!(shown, format!("feat: ours\n\n{NOTES}\n"));
+    let theirs = git(&other, &["show", "--format=%s", "--name-only", "HEAD"]);
+    assert_eq!(String::from_utf8_lossy(&theirs), "test: theirs\n\ntheirs\n");
+    let seen = fs::read_to_string(work.repo.join(".git/seen")).expect("the hook ran");
+    let is_set = |name: &str| seen.lines().any(|line| line.starts_with(name));
+    assert!(!is_set("GIT_DIR=") && !is_set("GIT_WORK_TREE="));
+}
+
+#[test]
+fn git_writes_only_to_the_repository_that_was_checked() {
+    let tools = TestFolder::new("commit-tools");
+    let around = |variables: &[(&str, &str)]| {
+        let mut around = surroundings();
+        let more = variables
+            .iter()
+            .map(|(name, value)| (name.into(), value.into()));
+        around.variables.extend(more);
+        around
+    };
+    let of_somebody_else = [("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")];
+    let work = Work::at("", around(&of_somebody_else));
+    work.write(NOTES, "new\n");
+    let refused = work.try_stage(&[NOTES]);
+    let Err(ChangesError::Failed { output }) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(output.as_str().contains("dubious ownership"), "{output:?}");
+
+    let ran = tools.join("ran");
+    let script = format!(
+        "if [ \"$1\" = rev-parse ]; then echo '{}'; else echo > '{}'; fi",
+        tools.path().display(),
+        ran.display()
+    );
+    program(&tools.join("bin/git"), &script);
+    let work = Work::at(
+        "",
+        GitSurroundings {
+            search_path: SearchPath::Fixed(tools.join("bin").into()),
+            ..surroundings()
+        },
+    );
+    work.write(NOTES, "new\n");
+    work.git(&["add", NOTES]);
+    let is_refused = |error| matches!(error, ChangesError::Git(_));
+    assert!(work.try_stage(&[NOTES]).is_err_and(is_refused));
+    assert!(work.try_unstage(&[NOTES]).is_err_and(is_refused));
+    assert!(work.try_commit().is_err_and(is_refused));
+    assert!(!ran.exists());
+}

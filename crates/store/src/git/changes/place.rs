@@ -81,6 +81,15 @@ impl Place {
         self.worktree.join(path_of(path))
     }
 
+    pub(super) fn named_for_git(&self, file: &Path) -> PathBuf {
+        let folder = file.parent().and_then(|folder| folder.canonicalize().ok());
+        let is_usual = folder.is_some_and(|folder| folder == self.worktree.join(".git"));
+        match file.file_name() {
+            Some(name) if is_usual => Path::new(".git").join(name),
+            Some(_) | None => file.to_owned(),
+        }
+    }
+
     pub(super) fn head_tree(&self) -> Result<Option<ObjectId>, GitError> {
         let head = self.repository.head().map_err(unreadable(Part::Head))?;
         if head.is_unborn() {

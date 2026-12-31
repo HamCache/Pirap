@@ -290,7 +290,7 @@ fn look_at_a_repository(folder: &Path, entry: &Entry) -> Seen {
     if !is_a_repository(folder) {
         return Seen::Same;
     }
-    let head = gix::open_opts(folder, gix::open::Options::isolated())
+    let head = gix::open_opts(folder.join(".git"), gix::open::Options::isolated())
         .ok()
         .and_then(|repository| Some(repository.head_id().ok()?.detach()));
     if head == Some(entry.id) {

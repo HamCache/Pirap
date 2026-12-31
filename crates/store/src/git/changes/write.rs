@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -11,7 +12,7 @@ use gix::{ObjectId, Repository};
 use pirap_application::ports::{ChangesError, GitError, NewCommit, PrivateFile, StopSwitch};
 use pirap_domain::{IndexId, RawText, WorkspacePath};
 
-use super::place::Place;
+use super::place::{Place, path_of};
 use super::run::Ran;
 use super::staged::{Version, differences};
 use super::trace::{Culprit, culprit};
@@ -230,7 +231,8 @@ impl RepositoryChanges {
         if staged.id(head.as_ref(), &private) != *checked {
             return Err(ChangesError::IndexMoved);
         }
-        let own_index = [("GIT_INDEX_FILE", bench.index.as_os_str())];
+        let index_for_git = place.named_for_git(&bench.index);
+        let own_index = [("GIT_INDEX_FILE", index_for_git.as_os_str())];
         let outside: BTreeMap<_, _> = staged
             .outside
             .iter()
@@ -242,9 +244,10 @@ impl RepositoryChanges {
         let to_commit = read_index(repository, &bench.index)?;
 
         let variables = [
-            ("GIT_INDEX_FILE", bench.index.as_os_str()),
+            ("GIT_INDEX_FILE", index_for_git.as_os_str()),
             ("GIT_TRACE2_EVENT", bench.trace.as_os_str()),
         ];
+        self.check_the_repository_of_git(&place, stop)?;
         let ran = self.program.run(
             &place.worktree,
             &["commit", "--quiet", "--file=-"],
@@ -324,6 +327,25 @@ impl RepositoryChanges {
         self.write_index(place, &arguments, variables, lines, stop, patience)
     }
 
+    fn check_the_repository_of_git(&self, place: &Place, stop: &StopSwitch) -> Written<()> {
+        let arguments = ["rev-parse", "--absolute-git-dir"];
+        let ran = self
+            .program
+            .run(&place.worktree, &arguments, &[], Vec::new(), stop)?;
+        if ran.was_stopped || !ran.status.success() {
+            return Err(failure(&ran));
+        }
+        let printed = ran.bytes().strip_suffix(b"\n").unwrap_or(ran.bytes());
+        let last_line = printed.rsplit(|byte| *byte == b'\n').next();
+        let ours = place.repository.git_dir();
+        let is_ours = |name: &[u8]| is_the_same_folder(path_of(name.as_bstr()), ours);
+        if is_ours(printed) || last_line.is_some_and(is_ours) {
+            Ok(())
+        } else {
+            Err(GitError::from(Part::Repository).into())
+        }
+    }
+
     fn write_index(
         &self,
         place: &Place,
@@ -333,6 +355,7 @@ impl RepositoryChanges {
         stop: &StopSwitch,
         patience: Duration,
     ) -> Written<()> {
+        self.check_the_repository_of_git(place, stop)?;
         let started = Instant::now();
         loop {
             let input = input.clone();
@@ -355,6 +378,11 @@ impl RepositoryChanges {
             std::thread::sleep(RETRY);
         }
     }
+}
+
+fn is_the_same_folder(a: &Path, b: &Path) -> bool {
+    let place = |folder: &Path| folder.metadata().map(|m| (m.dev(), m.ino())).ok();
+    place(a).is_some_and(|a| place(b) == Some(a))
 }
 
 fn read_index(repository: &Repository, file: &Path) -> Result<gix::index::File, GitError> {
