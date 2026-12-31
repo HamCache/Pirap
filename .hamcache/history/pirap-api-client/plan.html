@@ -955,11 +955,23 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="answer"><b>เลือก</b> Staged Changes คือ index จริงของ git กด + เพื่อ stage กด − เพื่อเอาออก ไฟล์ที่ stage จากเครื่องมืออื่นขึ้นด้วย และ commit เฉพาะที่ stage ไว้ เปิดหน้า Git เฉย ๆ ไม่รันโปรแกรมใดจาก repository ใช้โปรแกรม git ในเครื่องเมื่อผู้ใช้กดเท่านั้น และไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history stage และ commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q89">Q89</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q94">Q94</a></p>
     </div>
     <div class="q" id="q92">
       <p><b>Q92</b> · รายการไฟล์ในเมนู Git ดูได้กี่แบบ</p>
       <p class="answer"><b>เลือก</b> สลับได้ระหว่าง list กับ tree ด้วยปุ่มเดียวข้างแท็บ เริ่มที่ list แล้วจำแบบที่เลือกไว้ ใน tree โฟลเดอร์ที่มีลูกเป็นโฟลเดอร์เดียวรวมเป็นแถวเดียว และปุ่ม + หรือ − ของโฟลเดอร์ทำกับทุกไฟล์ข้างใน <span class="who">ผู้ใช้</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code> <code>crates/ui/src/screens</code></p>
+    </div>
+    <div class="q" id="q93">
+      <p><b>Q93</b> · เมนู Git เห็นไฟล์ที่แก้แค่ไหน</p>
+      <p class="answer"><b>เลือก</b> เห็นเฉพาะ changes ใน workspace <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>drafts/git.html</code></p>
+    </div>
+    <div class="q" id="q94">
+      <p><b>Q94</b> · ไฟล์ใดนับเป็นของ workspace และการ stage กับ commit ทำงานอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ของ workspace คือไฟล์ใต้ <code>pirap/</code> กับ <code>.gitignore</code> ของโฟลเดอร์ workspace ไม่รวมโค้ดของโปรเจกต์ Staged Changes คือ index จริงของ git กด + เพื่อ stage กด − เพื่อเอาออก commit เฉพาะไฟล์ของ workspace ที่ stage ไว้ ไฟล์นอก workspace ที่เครื่องมืออื่น stage ไว้ไม่เข้า commit และยัง stage อยู่เหมือนเดิม โดยหน้าจอบอกจำนวน เปิดหน้า Git เฉย ๆ ไม่รันโปรแกรมใดจาก repository ใช้โปรแกรม git ในเครื่องเมื่อผู้ใช้กดเท่านั้น และไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history stage และ commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q91">Q91</a></p>
     </div>
   </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
