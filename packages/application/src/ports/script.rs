@@ -36,6 +36,7 @@ pub struct ScriptInfo {
     pub request_id: String,
     pub request_name: String,
     pub environment_name: Option<String>,
+    pub location: Vec<String>,
     pub iteration: u32,
     pub iterations: u32,
 }

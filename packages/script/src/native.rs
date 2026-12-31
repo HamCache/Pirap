@@ -1,0 +1,345 @@
+use std::fmt::Write as _;
+use std::rc::Rc;
+
+use encoding_rs::{Encoding, UTF_8};
+use pirap_application::ports::{
+    LineKind, NextRequest, ScriptFault, ScriptLine, TestResult, TestVerdict, ValueChange,
+};
+use pirap_domain::Level;
+use rquickjs::{Ctx, Exception, Function, IntoJs, Object, Result, TypedArray, Value};
+use url::Url;
+
+use crate::engine::{Call, State};
+use crate::library;
+use crate::place::Place;
+
+pub(crate) const MOST_PRINTED: usize = 64 * 1024;
+const MORE: char = '…';
+const LEVELS: [Level; 4] = [
+    Level::Run,
+    Level::Environment,
+    Level::Collection,
+    Level::Global,
+];
+const KINDS: [LineKind; 4] = [
+    LineKind::Log,
+    LineKind::Info,
+    LineKind::Warn,
+    LineKind::Error,
+];
+const PASSED: u8 = 0;
+const SKIPPED: u8 = 1;
+
+pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object<'js>> {
+    let native = Object::new(ctx.clone())?;
+    let give = |name: &str, function: Result<Function<'js>>| native.set(name, function?);
+
+    native.set("mostPrinted", MOST_PRINTED)?;
+
+    let with = Rc::clone(state);
+    give(
+        "now",
+        Function::new(ctx.clone(), move || with.milliseconds()),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "print",
+        Function::new(ctx.clone(), move |kind: usize, text: String, stack: String| {
+            with.call(Call::Print(ScriptLine {
+                kind: KINDS.get(kind).copied().unwrap_or(LineKind::Log),
+                text: cut(text),
+                line: line_in(&stack),
+            }));
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "fail",
+        Function::new(ctx.clone(), move |reason: String, stack: String| {
+            with.fail(cut(reason), Place::in_stack(&stack));
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "unsupported",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, name: String, stack: String| -> Result<()> {
+                let message = format!("{name} is not supported");
+                with.finish_with(ScriptFault::NotSupported(name), Place::in_stack(&stack));
+                Err(Exception::throw_internal(&ctx, &message))
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "change",
+        Function::new(
+            ctx.clone(),
+            move |level: usize, name: String, value: Option<String>| {
+                let Some(&level) = LEVELS.get(level) else {
+                    return;
+                };
+                with.hold(name.len() + value.as_ref().map_or(0, String::len));
+                with.record(|record| {
+                    let known = record
+                        .changes
+                        .iter_mut()
+                        .find(|change| change.level == level && change.name == name);
+                    match known {
+                        Some(change) => change.value = value,
+                        None => record.changes.push(ValueChange { level, name, value }),
+                    }
+                });
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "test",
+        Function::new(
+            ctx.clone(),
+            move |at: u32, name: String, verdict: u8, reason: String, stack: String| {
+                let test = TestResult {
+                    name: cut(name),
+                    verdict: match verdict {
+                        PASSED => TestVerdict::Passed,
+                        SKIPPED => TestVerdict::Skipped,
+                        _ => TestVerdict::Failed {
+                            reason: cut(reason),
+                            line: line_in(&stack),
+                        },
+                    },
+                };
+                with.hold(size_of::<TestResult>() + test.name.len());
+                with.record(|record| {
+                    record.tests.insert(at, test);
+                });
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "next",
+        Function::new(ctx.clone(), move |name: Option<String>| {
+            with.record(|record| {
+                record.next = Some(name.map_or(NextRequest::End, NextRequest::Named));
+            });
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "skip",
+        Function::new(ctx.clone(), move || {
+            with.record(|record| record.skips_request = true);
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "send",
+        Function::new(ctx.clone(), move |id: u32, parts: String| {
+            with.send(id, &parts)
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "text",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, id: usize, charset: String| -> Result<String> {
+                let answer = with
+                    .answer(id)
+                    .ok_or_else(|| Exception::throw_message(&ctx, "there is no such answer"))?;
+                if answer.is_body_cut {
+                    let kept = answer.body.len();
+                    let message = format!("the answer is longer than the {kept} bytes that were kept");
+                    return Err(Exception::throw_range(&ctx, &message));
+                }
+                let encoding = Encoding::for_label(charset.as_bytes()).unwrap_or(UTF_8);
+                let (text, _) = encoding.decode_without_bom_handling(&answer.body);
+                Ok(text.into_owned())
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "cookies",
+        Function::new(ctx.clone(), move |url: String| {
+            let header = with.cookies()?.header_for(&url)?;
+            Some(header.expose().to_owned())
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "takeCookie",
+        Function::new(ctx.clone(), move |url: String, line: String| {
+            if let Some(cookies) = with.cookies() {
+                cookies.take(&url, &[line]);
+            }
+        }),
+    )?;
+
+    give(
+        "load",
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, name: String| {
+            library::bundled(&name)
+                .ok_or_else(|| Exception::throw_message(&ctx, "there is no such library"))?
+                .load(&ctx)
+        }),
+    )?;
+    give(
+        "random",
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, count: usize| {
+            TypedArray::<u8>::new(ctx.clone(), random(&ctx, count)?)
+        }),
+    )?;
+    give("uuid", Function::new(ctx.clone(), uuid))?;
+    give(
+        "encode",
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, text: String| {
+            TypedArray::<u8>::new(ctx, text.into_bytes())
+        }),
+    )?;
+    give(
+        "encoding",
+        Function::new(ctx.clone(), |label: String| {
+            Encoding::for_label(label.as_bytes()).map(Encoding::name)
+        }),
+    )?;
+    give("decode", Function::new(ctx.clone(), decode))?;
+    give(
+        "readForm",
+        Function::new(ctx.clone(), |form: String| {
+            let pairs: Vec<_> = url::form_urlencoded::parse(form.as_bytes()).collect();
+            serde_json::json!(pairs).to_string()
+        }),
+    )?;
+    give(
+        "writeForm",
+        Function::new(ctx.clone(), |pairs: String| {
+            let pairs: Vec<(String, String)> = serde_json::from_str(&pairs).unwrap_or_default();
+            url::form_urlencoded::Serializer::new(String::new())
+                .extend_pairs(pairs)
+                .finish()
+        }),
+    )?;
+    give(
+        "url",
+        Function::new(ctx.clone(), |url: String, base: Option<String>| {
+            let base = base.map(|base| Url::parse(&base)).transpose().ok()?;
+            let url = Url::options().base_url(base.as_ref()).parse(&url).ok()?;
+            Some(UrlParts(url))
+        }),
+    )?;
+    give(
+        "changeUrl",
+        Function::new(ctx.clone(), |href: String, part: String, value: String| {
+            change_url(&href, &part, &value).map(UrlParts)
+        }),
+    )?;
+    Ok(native)
+}
+
+fn line_in(stack: &str) -> Option<u32> {
+    Place::in_stack(stack).map(|place| place.line)
+}
+
+fn cut(mut text: String) -> String {
+    if text.len() > MOST_PRINTED {
+        text.truncate(text.floor_char_boundary(MOST_PRINTED));
+        text.push(MORE);
+    }
+    text
+}
+
+fn random(ctx: &Ctx<'_>, count: usize) -> Result<Vec<u8>> {
+    let mut bytes = vec![0; count.min(1 << 20)];
+    getrandom::fill(&mut bytes)
+        .map_err(|_| Exception::throw_message(ctx, "no random numbers from the system"))?;
+    Ok(bytes)
+}
+
+fn uuid(ctx: Ctx<'_>) -> Result<String> {
+    let mut bytes = random(&ctx, 16)?;
+    bytes[6] = bytes[6] & 0x0f | 0x40;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    let mut text = String::with_capacity(36);
+    for (at, byte) in bytes.iter().enumerate() {
+        if matches!(at, 4 | 6 | 8 | 10) {
+            text.push('-');
+        }
+        let _ = write!(text, "{byte:02x}");
+    }
+    Ok(text)
+}
+
+fn decode(bytes: TypedArray<'_, u8>, label: String, is_fatal: bool, keeps_mark: bool) -> Option<String> {
+    let encoding = Encoding::for_label(label.as_bytes())?;
+    let raw = bytes.as_raw()?;
+    // SAFETY: `bytes` keeps the array alive, no script runs while this function reads it, and
+    // the slice does not leave this function.
+    let bytes = unsafe { raw.as_ref() };
+    let bytes = match Encoding::for_bom(bytes) {
+        Some((marked, length)) if !keeps_mark && marked == encoding => &bytes[length..],
+        _ => bytes,
+    };
+    if is_fatal {
+        encoding
+            .decode_without_bom_handling_and_without_replacement(bytes)
+            .map(|text| text.into_owned())
+    } else {
+        Some(encoding.decode_without_bom_handling(bytes).0.into_owned())
+    }
+}
+
+fn change_url(href: &str, part: &str, value: &str) -> Option<Url> {
+    use url::quirks;
+    let mut url = Url::parse(href).ok()?;
+    match part {
+        "hash" => quirks::set_hash(&mut url, value),
+        "host" => quirks::set_host(&mut url, value).ok()?,
+        "hostname" => quirks::set_hostname(&mut url, value).ok()?,
+        "href" => return Url::parse(value).ok(),
+        "password" => quirks::set_password(&mut url, value).ok()?,
+        "pathname" => quirks::set_pathname(&mut url, value),
+        "port" => quirks::set_port(&mut url, value).ok()?,
+        "protocol" => quirks::set_protocol(&mut url, value).ok()?,
+        "search" => quirks::set_search(&mut url, value),
+        "username" => quirks::set_username(&mut url, value).ok()?,
+        _ => return None,
+    }
+    Some(url)
+}
+
+struct UrlParts(Url);
+
+impl<'js> IntoJs<'js> for UrlParts {
+    fn into_js(self, ctx: &Ctx<'js>) -> Result<Value<'js>> {
+        use url::quirks;
+        let url = &self.0;
+        let parts = Object::new(ctx.clone())?;
+        parts.set("hash", quirks::hash(url))?;
+        parts.set("host", quirks::host(url))?;
+        parts.set("hostname", quirks::hostname(url))?;
+        parts.set("href", quirks::href(url))?;
+        parts.set("origin", quirks::origin(url))?;
+        parts.set("password", quirks::password(url))?;
+        parts.set("pathname", quirks::pathname(url))?;
+        parts.set("port", quirks::port(url))?;
+        parts.set("protocol", quirks::protocol(url))?;
+        parts.set("search", quirks::search(url))?;
+        parts.set("username", quirks::username(url))?;
+        Ok(parts.into_value())
+    }
+}

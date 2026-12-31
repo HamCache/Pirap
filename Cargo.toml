@@ -19,15 +19,15 @@ pirap-components = { path = "packages/components" }
 pirap-domain = { path = "packages/domain" }
 pirap-icons = { path = "packages/icons" }
 pirap-net = { path = "packages/net" }
+pirap-script = { path = "packages/script" }
 pirap-store = { path = "packages/store" }
 pirap-text = { path = "packages/text" }
 pirap-themes = { path = "packages/themes" }
 pirap-ui = { path = "packages/ui" }
 
-brotli-decompressor = "6.4.2"
-bytes = "1.12.2"
-flate2 = "1.2.0"
+encoding_rs = "0.8.44"
 futures-channel = "0.3.34"
+getrandom = "0.4.4"
 gix = { version = "0.90.0", default-features = false, features = ["blob-diff", "excludes", "sha1", "sha256"] }
 gpui-kit = "=1.2.0"
 granit-parser = { version = "3.1.1", default-features = false, features = ["std"] }
@@ -48,7 +48,7 @@ openssl = { version = "0.10.83", features = ["vendored"] }
 psl = "2.1.284"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
-security-framework = "3.7.0"
+rquickjs = { version = "0.15.0", default-features = false, features = ["allocator", "array-buffer", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.2.0"
 rustix = { version = "1.1.7", default-features = false, features = ["std", "time"] }
@@ -61,7 +61,7 @@ tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "rt-
 tokio-openssl = "0.6.5"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "std"] }
 unicode-normalization = "0.1.26"
-zstd = { version = "0.14.6", default-features = false }
+url = "2.5.9"
 
 [workspace.lints.rust]
 unused_must_use = "deny"
