@@ -267,12 +267,24 @@ impl Desk {
         self.leave.take()
     }
 
+    fn quit_without_the_commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.quitting.is_none() || self.is_committing() {
+            return;
+        }
+        self.quitting = None;
+        self.end_the_question(window, cx);
+        if self.has_nothing_to_ask(Some(Asked::Commit), None, window, cx) {
+            window.remove_window();
+        }
+    }
+
     fn move_in(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
         self.chooser.chosen = None;
         let dropped = self.drop_the_waiting_commit();
         self.start(arrival, window, cx);
         if let Some(place) = dropped {
             self.tell_not_started(&place, cx);
+            self.quit_without_the_commit(window, cx);
         }
         self.chooser.recent = self.recent();
         self.refresh_chooser(cx);

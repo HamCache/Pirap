@@ -116,6 +116,58 @@ fn the_first_failure_stays_while_the_next_files_are_staged(cx: &mut TestAppConte
     assert_eq!(app.label(("file-row", 0_usize)), "Staged Changes, 2 files");
 }
 
+fn wait_with_a_commit_behind_a_stage<'a>(
+    shop: &Shop,
+    message: &str,
+    cx: &'a mut TestAppContext,
+) -> (Opened<'a>, WorkInBackground) {
+    shop.fakes.add_workspace("/work/bank");
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    app.click("commit-message");
+    app.write(message);
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [stage(STAGING), commit_command()]);
+    app.wait_until("the stage runs", |_| changes.waits_for_the_hook());
+    let bank = Command::OpenWorkspace(root("/work/bank"));
+    send_at_once(&mut app, [bank, Command::LeaveApp]);
+    (app, work)
+}
+
+#[gpui_kit::test]
+fn a_quit_goes_on_when_a_workspace_drops_its_commit(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    let (mut app, work) = wait_with_a_commit_behind_a_stage(&shop, "", cx);
+    app.wait_until("the window closes", |app| {
+        app.cx.run_until_parked();
+        app.cx.windows().is_empty()
+    });
+    changes.end_the_long_hook();
+    drop(work);
+    assert!(changes.commit_messages().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_quit_asks_about_the_message_of_a_dropped_commit(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    let (mut app, work) = wait_with_a_commit_behind_a_stage(&shop, MESSAGE, cx);
+    app.wait_until("the message is asked about", |app| {
+        app.settle();
+        app.texts()
+            .iter()
+            .any(|text| text.starts_with("You typed a commit message for main in shop"))
+    });
+    assert!(!app.says("A commit is still running"));
+    send_at_once(&mut app, [Command::LeaveAnyway]);
+    assert!(app.cx.windows().is_empty());
+    changes.end_the_long_hook();
+    drop(work);
+    assert!(changes.commit_messages().is_empty());
+}
+
 fn on_a_commit_with_a_hook(shop: &Shop) -> BranchKey {
     let start = commit("a41c9e2");
     let branch = BranchKey::Detached(start.clone());
