@@ -11,6 +11,7 @@ pub mod text;
 use openssl::hash::{MessageDigest, hash};
 
 pub type Verdict = Result<(), String>;
+type Pair = (Vec<u8>, Vec<u8>);
 
 #[derive(Debug, Clone)]
 pub struct Received {
@@ -38,15 +39,21 @@ impl Received {
         self.target.split('?').next().unwrap_or_default()
     }
 
-    pub fn query(&self) -> Vec<(String, String)> {
+    fn query(&self) -> Vec<Pair> {
         let query = self.target.split_once('?').map(|(_, query)| query);
-        decoded_pairs(query.unwrap_or_default())
+        decoded_pairs(query.unwrap_or_default().as_bytes())
+    }
+
+    pub fn query_values(&self, name: &str) -> Vec<String> {
+        self.query()
+            .into_iter()
+            .filter(|(known, _)| known == name.as_bytes())
+            .map(|(_, value)| String::from_utf8(value).unwrap_or_else(|_| "not UTF-8".to_owned()))
+            .collect()
     }
 
     pub fn query_value(&self, name: &str) -> Option<String> {
-        let pairs = self.query();
-        let found = pairs.into_iter().find(|(known, _)| known == name);
-        found.map(|(_, value)| value)
+        self.query_values(name).into_iter().next()
     }
 
     fn login(&self, scheme: &str) -> Result<&str, String> {
@@ -125,43 +132,55 @@ fn base64_bytes(text: &str) -> Result<Vec<u8>, String> {
     openssl::base64::decode_block(text).map_err(|_| "not Base64".to_owned())
 }
 
-fn decoded(text: &str) -> String {
+fn decoded(text: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::new();
-    let mut parts = text.split('%');
-    bytes.extend(parts.next().unwrap_or_default().bytes());
+    let mut parts = text.split(|byte| *byte == b'%');
+    bytes.extend(parts.next().unwrap_or_default());
     for part in parts {
         let code = part
             .get(..2)
+            .and_then(|code| std::str::from_utf8(code).ok())
             .and_then(|code| u8::from_str_radix(code, 16).ok());
         match code {
             Some(byte) => {
                 bytes.push(byte);
-                bytes.extend(part[2..].bytes());
+                bytes.extend(&part[2..]);
             }
             None => {
                 bytes.push(b'%');
-                bytes.extend(part.bytes());
+                bytes.extend(part);
             }
         }
     }
-    String::from_utf8_lossy(&bytes).into_owned()
+    bytes
 }
 
-fn decoded_pairs(text: &str) -> Vec<(String, String)> {
+fn decoded_pairs(text: &[u8]) -> Vec<Pair> {
     let mut pairs = Vec::new();
-    for pair in text.split('&').filter(|pair| !pair.is_empty()) {
-        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let plain = |part: &str| decoded(&part.replace('+', "%20"));
+    for pair in text.split(|byte| *byte == b'&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let equals = pair.iter().position(|byte| *byte == b'=');
+        let (name, value) = match equals {
+            Some(at) => (&pair[..at], &pair[at + 1..]),
+            None => (pair, &[][..]),
+        };
+        let plain = |part: &[u8]| {
+            let words: Vec<&[u8]> = part.split(|byte| *byte == b'+').collect();
+            decoded(&words.join(&b"%20"[..]))
+        };
         pairs.push((plain(name), plain(value)));
     }
     pairs
 }
 
-fn encoded(text: &str) -> String {
-    text.bytes()
+fn encoded(text: impl AsRef<[u8]>) -> String {
+    text.as_ref()
+        .iter()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                char::from(byte).to_string()
+                char::from(*byte).to_string()
             }
             other => format!("%{other:02X}"),
         })

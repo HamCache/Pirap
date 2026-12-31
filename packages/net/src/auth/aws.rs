@@ -6,7 +6,9 @@ use pirap_domain::request::{AwsSignature, Place};
 
 use super::added::Added;
 use super::crypto::{hash, hmac};
-use super::encoding::{form_pairs, from_percent, hex, percent, percent_except, single_spaces};
+use super::encoding::{
+    encoded_pairs, form_pairs, from_percent, hex, percent, percent_except, single_spaces,
+};
 use super::{Moment, authority, header_of, host_and_port, refused};
 use crate::wire::Unsigned;
 
@@ -92,7 +94,9 @@ pub fn sign(
         "{}\n{}\n{}\n{headers}\n{names}\n{content_hash}",
         request.method,
         canonical_path(&request.target.path, is_s3),
-        canonical_query(request.target.query.as_deref().unwrap_or_default()),
+        encoded_pairs(&form_pairs(
+            request.target.query.as_deref().unwrap_or_default()
+        )),
     );
     let sha256 = MessageDigest::sha256();
     let text = format!(
@@ -170,7 +174,11 @@ fn canonical_path(path: &str, is_s3: bool) -> String {
         return "/".to_owned();
     }
     if is_s3 {
-        return percent_except(&from_percent(path), "/");
+        let parts: Vec<String> = path
+            .split('/')
+            .map(|part| percent(from_percent(part)))
+            .collect();
+        return parts.join("/");
     }
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/') {
@@ -188,18 +196,5 @@ fn canonical_path(path: &str, is_s3: bool) -> String {
     } else {
         ""
     };
-    percent_except(&format!("/{}{end}", parts.join("/")), "/")
-}
-
-fn canonical_query(query: &str) -> String {
-    let mut pairs: Vec<(String, String)> = form_pairs(query)
-        .iter()
-        .map(|(name, value)| (percent(name), percent(value)))
-        .collect();
-    pairs.sort();
-    let pairs: Vec<String> = pairs
-        .into_iter()
-        .map(|(name, value)| format!("{name}={value}"))
-        .collect();
-    pairs.join("&")
+    percent_except(format!("/{}{end}", parts.join("/")), "/")
 }

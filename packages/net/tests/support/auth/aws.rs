@@ -8,18 +8,18 @@ pub fn check(received: &Received, access_key: &str, secret_key: &str) -> Verdict
     let sha256 = MessageDigest::sha256();
     let is_in_the_query = received.query_value("X-Amz-Signature").is_some();
     let (credential, names, signature, time) = if is_in_the_query {
-        let query = received.query();
-        same(
-            "algorithm",
-            &needed(&query, "X-Amz-Algorithm")?,
-            "AWS4-HMAC-SHA256",
-        )?;
-        needed(&query, "X-Amz-Expires")?;
+        let sent = |name: &str| {
+            received
+                .query_value(name)
+                .ok_or_else(|| format!("no {name}"))
+        };
+        same("algorithm", &sent("X-Amz-Algorithm")?, "AWS4-HMAC-SHA256")?;
+        sent("X-Amz-Expires")?;
         (
-            needed(&query, "X-Amz-Credential")?,
-            needed(&query, "X-Amz-SignedHeaders")?,
-            needed(&query, "X-Amz-Signature")?,
-            needed(&query, "X-Amz-Date")?,
+            sent("X-Amz-Credential")?,
+            sent("X-Amz-SignedHeaders")?,
+            sent("X-Amz-Signature")?,
+            sent("X-Amz-Date")?,
         )
     } else {
         let sent = attributes(received.login("AWS4-HMAC-SHA256")?);
@@ -47,16 +47,16 @@ pub fn check(received: &Received, access_key: &str, secret_key: &str) -> Verdict
         let parts: Vec<String> = received
             .path()
             .split('/')
-            .map(|part| encoded(&decoded(part)))
+            .map(|part| encoded(decoded(part.as_bytes())))
             .collect();
         parts.join("/")
     } else {
-        encoded(&resolved(received.path())).replace("%2F", "/")
+        encoded(resolved(received.path())).replace("%2F", "/")
     });
     let mut query: Vec<(String, String)> = received
         .query()
         .iter()
-        .filter(|(name, _)| name != "X-Amz-Signature")
+        .filter(|(name, _)| name != b"X-Amz-Signature")
         .map(|(name, value)| (encoded(name), encoded(value)))
         .collect();
     query.sort();

@@ -333,3 +333,52 @@ fn an_empty_service_is_read_from_the_host() {
         "AWS Signature needs the name of the service"
     );
 }
+
+#[test]
+fn an_escape_that_is_not_utf_8_is_signed_as_it_is_sent() {
+    let body = Memory::default();
+    let wrong = "caf%EF%BF%BD";
+    for (service, start, wanted) in [
+        (
+            "execute-api",
+            "https://a.test/x?name=",
+            "05ec8b0c56f5334b877384a423a3aa657a22021f875a97cea44f7a28b7bcd2ea",
+        ),
+        (
+            "s3",
+            "https://b.s3.amazonaws.com/",
+            "d132b56ccba6c0a4a45799a0ab01bef35e2c4679973ceef7899fe92bdfd88a18",
+        ),
+    ] {
+        let login = AwsSignature {
+            service: service.to_owned(),
+            ..suite()
+        };
+        let sign = |text: &str| {
+            let get = request("GET", &format!("{start}{text}"), &[], &body);
+            signed(Credentials::AwsSignature(login.clone()), get, &body)
+        };
+        let received = sign("caf%E9");
+        let value = received.header("authorization").unwrap();
+        assert!(value.ends_with(wanted), "{service} {value}");
+        assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+        let mut changed = sign(wrong);
+        changed.target = changed.target.replace(wrong, "caf%E9");
+        assert!(check(&changed, "AKIDEXAMPLE", SUITE_SECRET).is_err());
+    }
+}
+
+#[test]
+fn an_encoded_slash_in_a_key_of_s3_stays_encoded() {
+    let body = Memory::default();
+    let login = AwsSignature {
+        service: "s3".to_owned(),
+        ..suite()
+    };
+    let get = request("GET", "https://b.s3.amazonaws.com/a%2Fb", &[], &body);
+    let received = signed(Credentials::AwsSignature(login), get, &body);
+    let value = received.header("authorization").unwrap();
+    let wanted = "a83503dde2738a866b71a59d87822aedaa25b37123afe31ed479315374dea248";
+    assert!(value.ends_with(wanted), "{value}");
+    assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+}
