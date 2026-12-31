@@ -3,7 +3,7 @@ use pirap_domain::request::{DigestAlgorithm, DigestLogin};
 use super::support::digest::Challenge;
 use super::*;
 
-fn login(username: &str, password: &str) -> DigestLogin {
+pub fn login(username: &str, password: &str) -> DigestLogin {
     DigestLogin {
         username: username.to_owned(),
         password: secret(password),

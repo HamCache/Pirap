@@ -95,6 +95,16 @@ fn a_header_that_the_user_wrote_stays() {
     signer.sign(&mut request, &NOON).unwrap();
     signer.sign(&mut request, &NOON).unwrap();
     assert_eq!(request.headers, owned(&mine));
+
+    let aws = Credentials::AwsSignature(super::aws::suite());
+    let mut signer = Signer::new(aws);
+    signer.sign(&mut request, &NOON).unwrap();
+    assert_eq!(request.headers, owned(&mine));
+
+    let mut signer = Signer::new(Credentials::Digest(super::digest::login("me", "pw")));
+    signer.sign(&mut request, &NOON).unwrap();
+    let asked = ("WWW-Authenticate", "Digest realm=\"r\", nonce=\"n\"");
+    assert_eq!(signer.answer(401, &owned(&[asked])), Ok(Next::Done));
 }
 
 #[test]
