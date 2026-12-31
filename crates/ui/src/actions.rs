@@ -3,6 +3,7 @@ use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, act
 
 use crate::model::Menu;
 use crate::parts::POPUP_CONTEXT;
+use crate::screens::GIT_CONTEXT;
 use crate::text::{Msg, without_word_ends};
 
 actions!(
@@ -14,6 +15,7 @@ actions!(
         OpenFolder,
         CloseWindow,
         ToggleSidebar,
+        CommitChanges,
         Hide,
         HideOthers,
         ShowAll,
@@ -37,11 +39,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-enter", CommitChanges, Some(GIT_CONTEXT)),
         KeyBinding::new("tab", LeavePopup, Some(POPUP_CONTEXT)),
         KeyBinding::new("shift-tab", LeavePopup, Some(POPUP_CONTEXT)),
     ]);
     let keys = [
-        "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7",
+        "cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8",
     ];
     cx.bind_keys(
         keys.into_iter()

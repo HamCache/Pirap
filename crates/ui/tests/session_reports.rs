@@ -443,7 +443,8 @@ fn a_private_file_that_git_could_take_is_told_when_the_workspace_opens(cx: &mut 
     app.settle();
     let tracked = "Git could take 2 files with private values. It tracks \
                    pirap/environments/dev.secret. Run git rm --cached \
-                   pirap/environments/dev.secret in the workspace folder. Pirap never changes git.";
+                   pirap/environments/dev.secret in the workspace folder. Pirap does not take it \
+                   out of git for you.";
     assert_eq!(app.label("toast"), tracked);
     changed(Vec::new());
     app.settle();

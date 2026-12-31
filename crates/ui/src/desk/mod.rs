@@ -341,6 +341,17 @@ impl Desk {
                 self.refresh_chooser(cx);
             }
             Command::OpenEditor => self.open_editor(cx),
+            Command::ChangeFilesLayout(layout) => {
+                self.change_settings(SettingChange::ChangedFiles(layout), window, cx);
+            }
+            Command::OpenChanges => self.shell.update(cx, Shell::show_changes),
+            Command::OpenDraft
+            | Command::OpenChangedEnvironment(_)
+            | Command::ReadChangesAgain
+            | Command::ShowChange { .. }
+            | Command::MoveFiles { .. }
+            | Command::Commit { .. }
+            | Command::StopCommit(_) => {}
             Command::LoadBranches => self.load_branches(window, cx),
             Command::LoadMoreCommits => self.load_more_commits(window, cx),
             Command::UseEnvironment(document) => self.use_environment(document, window, cx),

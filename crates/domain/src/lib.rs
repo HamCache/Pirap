@@ -46,8 +46,8 @@ pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
 pub use settings::{
-    HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth, Theme,
-    WindowPlace,
+    FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,
+    Theme, WindowPlace,
 };
 pub use state::{SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;

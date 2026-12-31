@@ -93,6 +93,21 @@ pub const STATES: &[&str] = &[
     "set-cleared",
     "set-error",
     "set-newer",
+    "git-changes",
+    "git-tree",
+    "git-outside",
+    "git-nomsg",
+    "git-secret",
+    "git-hook",
+    "git-done",
+    "git-clean",
+    "git-merge",
+    "git-graph",
+    "git-nogit",
+    "git-first",
+    "git-binary",
+    "git-large",
+    "git-running",
     "branch",
     "branch-other",
     "branch-none",
@@ -111,7 +126,7 @@ pub fn variable(name: &str) -> VarName {
     VarName::parse(name).expect("test names are valid")
 }
 
-fn named(branch: &str) -> BranchKey {
+pub(super) fn named(branch: &str) -> BranchKey {
     BranchKey::Named(branch_name(branch))
 }
 
@@ -812,6 +827,7 @@ pub fn git() -> BranchModel {
     let commits: Vec<CommitInfo> = [
         (
             "a41c9e2",
+            "James",
             "Add Idempotency-Key to create order",
             2 * HOUR,
             &["c93f0b1"][..],
@@ -819,14 +835,23 @@ pub fn git() -> BranchModel {
         ),
         (
             "7be10d4",
+            "Nok",
             "Update openapi to 3.2",
             5 * HOUR,
             &["e08b7c3"],
             Some("main"),
         ),
-        ("c93f0b1", "Fix sample order body", DAY, &["91aa6f0"], None),
+        (
+            "c93f0b1",
+            "James",
+            "Fix sample order body",
+            DAY,
+            &["91aa6f0"],
+            None,
+        ),
         (
             "5d2e8aa",
+            "Ploy",
             "Fix negative refund amount",
             DAY,
             &["2f47d19"],
@@ -834,6 +859,7 @@ pub fn git() -> BranchModel {
         ),
         (
             "e08b7c3",
+            "James",
             "Merge feat/login",
             2 * DAY,
             &["2f47d19", "b6630ce"],
@@ -841,6 +867,7 @@ pub fn git() -> BranchModel {
         ),
         (
             "91aa6f0",
+            "Nok",
             "Start checkout work",
             2 * DAY,
             &["2f47d19"],
@@ -848,6 +875,7 @@ pub fn git() -> BranchModel {
         ),
         (
             "2f47d19",
+            "James",
             "Add order.paid webhook",
             3 * DAY,
             &["0c1d5be"],
@@ -855,18 +883,26 @@ pub fn git() -> BranchModel {
         ),
         (
             "b6630ce",
+            "Ploy",
             "Add login with OAuth2",
             3 * DAY,
             &["0c1d5be"],
             None,
         ),
-        ("0c1d5be", "Start Orders collection", 5 * DAY, &[], None),
+        (
+            "0c1d5be",
+            "James",
+            "Start Orders collection",
+            5 * DAY,
+            &[],
+            None,
+        ),
     ]
     .into_iter()
-    .map(|(id, summary, age, parents, branch)| CommitInfo {
+    .map(|(id, author, summary, age, parents, branch)| CommitInfo {
         id: commit(id),
         parents: parents.iter().map(|parent| commit(parent)).collect(),
-        author: "Mali".to_owned(),
+        author: author.to_owned(),
         committed_at: Timestamp::from_millis(NOW - age),
         summary: summary.to_owned(),
         refs: branch
@@ -895,6 +931,7 @@ pub fn git() -> BranchModel {
             has_more: false,
         },
         must_commit_ignore_line: false,
+        not_committed: 5,
     }
 }
 
@@ -1015,6 +1052,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
             shell.history.update(cx, |screen, cx| screen.set(model, cx));
         }
         "set" => return show_settings(shell, name, window, cx),
+        "git" => return super::git::show(shell, name, window, cx),
         "branch" => shell.branches.update(cx, |branches, cx| {
             if name == "none" {
                 branches.set(

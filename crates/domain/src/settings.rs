@@ -17,6 +17,20 @@ pub enum Theme {
     System,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesLayout {
+    #[default]
+    List,
+    Tree,
+}
+
+impl FilesLayout {
+    fn is_list(&self) -> bool {
+        *self == Self::List
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("a language code looks like en or pt-BR")]
 pub struct LanguageError;
@@ -170,6 +184,8 @@ pub struct Settings {
     pub sidebar_width: SidebarWidth,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sidebar_is_hidden: bool,
+    #[serde(skip_serializing_if = "FilesLayout::is_list")]
+    pub changed_files: FilesLayout,
     pub history: HistoryLimits,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history_limits_need_an_answer: bool,
@@ -285,6 +301,18 @@ mod tests {
             height: 800,
         });
         let text = serde_json::to_string(&settings).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_layout_of_the_changed_files_is_a_list_until_the_user_picks_a_tree() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.changed_files, FilesLayout::List);
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(!text.contains("changed_files"));
+        settings.changed_files = FilesLayout::Tree;
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(text.contains(r#""changed_files":"tree""#));
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     }
 

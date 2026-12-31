@@ -116,6 +116,8 @@ impl Desk {
             sidebar.set_width(settings.sidebar_width, cx);
             sidebar.set_hidden(settings.sidebar_is_hidden, cx);
         });
+        let git = self.shell.read(cx).git.clone();
+        git.update(cx, |git, cx| git.set_layout(settings.changed_files, cx));
         self.chooser.recent = self.recent();
         self.refresh_chooser(cx);
         self.show_settings(window, cx);

@@ -227,6 +227,7 @@ impl Desk {
             | Menu::Nfts
             | Menu::LoadTest
             | Menu::Environment
+            | Menu::Git
             | Menu::Mcp => {}
         }
     }

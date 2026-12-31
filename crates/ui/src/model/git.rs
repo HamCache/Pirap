@@ -31,6 +31,7 @@ pub struct BranchModel {
     pub current: BranchKey,
     pub view: GitView,
     pub must_commit_ignore_line: bool,
+    pub not_committed: usize,
 }
 
 impl Default for BranchModel {
@@ -39,6 +40,20 @@ impl Default for BranchModel {
             current: BranchKey::NoGit,
             view: GitView::Loading,
             must_commit_ignore_line: false,
+            not_committed: 0,
         }
     }
+}
+
+pub fn head_of(current: &BranchKey, branches: &[BranchRow]) -> Option<CommitId> {
+    match current {
+        BranchKey::Named(name) => tip_of(name, branches),
+        BranchKey::Detached(commit) => Some(commit.clone()),
+        BranchKey::NoGit => None,
+    }
+}
+
+pub fn tip_of(name: &BranchName, branches: &[BranchRow]) -> Option<CommitId> {
+    let found = branches.iter().find(|row| row.name == *name);
+    found.map(|row| row.tip.clone())
 }

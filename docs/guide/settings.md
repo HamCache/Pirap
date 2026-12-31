@@ -19,6 +19,7 @@ Open **Settings** at the bottom of the menu on the left, or press <kbd>⌘</kbd>
 | Language | English or Thai. Names and data you typed are not translated | English |
 | Theme | System, Light or Dark | System |
 | Sidebar width | 180 to 420 px. Drag the edge of the sidebar, or double-click it to reset | 238 px |
+| Changed files | Select the button beside **Changes** and **Graph** in the **Git** menu | List |
 | Sidebar shown | Select the button before the workspace name, or press <kbd>⌘B</kbd> | Shown |
 
 The language and theme are also at the top right of the window.
@@ -51,7 +52,7 @@ The same folder holds your answers for each workspace: the values you marked as 
 | Keys | Action |
 | --- | --- |
 | <kbd>⌘</kbd><kbd>O</kbd> | Open another folder |
-| <kbd>⌘</kbd><kbd>1</kbd> to <kbd>⌘</kbd><kbd>7</kbd> | Go to a menu, in the order of the list on the left |
+| <kbd>⌘</kbd><kbd>1</kbd> to <kbd>⌘</kbd><kbd>8</kbd> | Go to a menu, in the order of the list on the left |
 | <kbd>⌘</kbd><kbd>,</kbd> | Settings |
 | <kbd>⌘</kbd><kbd>W</kbd> | Close the window |
 

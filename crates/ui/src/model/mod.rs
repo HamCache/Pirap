@@ -1,6 +1,8 @@
+mod changes;
 mod choose;
 mod command;
 mod environment;
+mod file_rows;
 mod git;
 mod history;
 mod leak;
@@ -10,6 +12,11 @@ use gpui_kit::SharedString;
 use pirap_application::ports::FoundFile;
 use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
 
+pub use changes::{
+    ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
+    FilePath, GitModel, GitPlace, GitWork, LastCommit, Lines, LooksSecret, OpenedFile, Side,
+    Unfinished,
+};
 pub use choose::{Chooser, Recent, Trouble, TroubleReason};
 pub use command::{Command, Outbox, Requests};
 pub use environment::{
@@ -18,7 +25,8 @@ pub use environment::{
     ImportModel, ImportProblem, ImportReason, ImportRow, Imported, Kept, NewVariable, Original,
     Saved, Shown, Source, VariableEdit, VariableKind, VariableRow, WriteFailure,
 };
-pub use git::{BranchModel, BranchRow, GitView};
+pub use file_rows::{FileRow, Folded, RowKey, RowKind, file_rows, nearest_row, parent_of};
+pub use git::{BranchModel, BranchRow, GitView, head_of, tip_of};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
 pub use leak::{Leak, git_command};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
@@ -34,18 +42,20 @@ pub enum Menu {
     LoadTest,
     History,
     Environment,
+    Git,
     Mcp,
     Settings,
 }
 
 impl Menu {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Request,
         Self::Flows,
         Self::Nfts,
         Self::LoadTest,
         Self::History,
         Self::Environment,
+        Self::Git,
         Self::Mcp,
         Self::Settings,
     ];
@@ -58,6 +68,7 @@ impl Menu {
             Self::LoadTest => Msg::RailLoadTest,
             Self::History => Msg::RailHistory,
             Self::Environment => Msg::RailEnvironment,
+            Self::Git => Msg::RailGit,
             Self::Mcp => Msg::RailMcp,
             Self::Settings => Msg::RailSettings,
         }
@@ -71,6 +82,7 @@ impl Menu {
             Self::LoadTest => Icon::Chart,
             Self::History => Icon::History,
             Self::Environment => Icon::Sliders,
+            Self::Git => Icon::Commit,
             Self::Mcp => Icon::Plug,
             Self::Settings => Icon::Settings,
         }

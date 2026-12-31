@@ -1,9 +1,9 @@
 ---
 title: Git branches and drafts
-description: Pirap follows the git branch of your workspace folder within a second, keeps unsaved drafts with their branch, and only ever reads git.
+description: Pirap follows the git branch of your workspace folder within a second, and keeps unsaved drafts with their branch. It never switches branch for you.
 faq:
   - q: Can Pirap switch branches for me?
-    a: No. Pirap reads git and never changes it. The branch panel copies the git switch command, and you run it in your own tool.
+    a: No. The branch panel copies the git switch command, and you run it in your own tool.
   - q: What happens to my unsaved edits when I switch branch?
     a: They are stored as drafts of the branch where you made them. Switch back and they are there again.
   - q: Does Pirap work without git?

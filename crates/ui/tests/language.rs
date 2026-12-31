@@ -11,9 +11,11 @@ use pirap_ui::text::{LANGUAGES, Language, Msg};
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 24] = [
+const SAME_IN_BOTH: [&str; 30] = [
     "Branch",
     "Cargo",
+    "Changes",
+    "Commit",
     "Docker Compose",
     "English",
     "Environment",
@@ -21,6 +23,8 @@ const SAME_IN_BOTH: [&str; 24] = [
     "Export dev",
     "Export staging",
     "Flows",
+    "Git",
+    "Graph",
     "History",
     "Import",
     "Licence",
@@ -32,10 +36,31 @@ const SAME_IN_BOTH: [&str; 24] = [
     "Request",
     "Service",
     "Service: api",
+    "Staged Changes",
     "Workspace",
     "git",
+    "git graph",
     "git switch main",
     "script",
+];
+
+const IN_GIT: [&str; 16] = [
+    "",
+    "    secret: true",
+    "    value: THB",
+    "+",
+    "A",
+    "D",
+    "James",
+    "M",
+    "Nok",
+    "Ploy",
+    "feat(env): add staging",
+    "name: dev",
+    "orders",
+    "variables:",
+    "yamllint pirap",
+    "−",
 ];
 
 fn is_data(text: &str) -> bool {
@@ -56,7 +81,7 @@ fn is_data(text: &str) -> bool {
         GitView::Ready { commits, .. } => commits.iter().any(|commit| commit.summary == text),
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
-    looks_like_a_value || is_a_name || is_a_commit
+    looks_like_a_value || is_a_name || is_a_commit || IN_GIT.contains(&text)
 }
 
 fn speaking(code: &str) -> Settings {
@@ -149,7 +174,7 @@ fn switching_changes_every_text_of_every_screen_at_once(cx: &mut gpui_kit::TestA
         } else {
             assert!(switched.contains("axum-shop"), "{state}");
             assert!(
-                switched.contains("feat/checkout") || *state == "branch-none",
+                switched.contains("feat/checkout") || ["branch-none", "git-nogit"].contains(state),
                 "{state}"
             );
         }

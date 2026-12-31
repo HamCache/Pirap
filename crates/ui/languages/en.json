@@ -102,6 +102,7 @@
       "load_test": "Load test",
       "history": "History",
       "environment": "Environment",
+      "git": "Git",
       "mcp": "MCP",
       "settings": "Settings",
       "waiting": "{menu}, {count} waiting for you"
@@ -167,7 +168,7 @@
       "commits_more_current": "{count}+ commits, current",
       "graph": "git graph",
       "shown": "The screen shows this branch's files",
-      "read_only": "Pirap only reads git. Switch and the screen follows.",
+      "follows": "Pirap does not switch branches. Switch, and the screen follows.",
       "commit_ignore": "If git refuses to switch, commit the lines Pirap added to `.gitignore` first.",
       "copy_command": "Copy the command {command}",
       "command_copied": "Command copied",
@@ -181,6 +182,113 @@
       "no_repository_about": "Drafts and history still work. Run `git init` when you want branches.",
       "no_commits": "No commits yet",
       "unreadable": "Can't read this git repository"
+    },
+    "git": {
+      "views": "Git views",
+      "changes": "Changes",
+      "graph": "Graph",
+      "as_tree": "View as tree",
+      "as_list": "View as list",
+      "files": "Changed files",
+      "staged": "Staged Changes",
+      "unstaged": "Changes",
+      "group": {
+        "one": "{name}, {count} file",
+        "other": "{name}, {count} files"
+      },
+      "modified": "Modified",
+      "added": "New",
+      "untracked": "New, not in git yet",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "type_changed": "Type changed",
+      "conflicted": "Conflict",
+      "stage": "Stage",
+      "unstage": "Unstage",
+      "stage_all": "Stage all",
+      "unstage_all": "Unstage all",
+      "stage_one": "Stage {name}",
+      "unstage_one": "Unstage {name}",
+      "drafts": {
+        "one": "{count} draft is not saved",
+        "other": "{count} drafts are not saved"
+      },
+      "pick": "Select a file to see its changes",
+      "changes_in": "Changes in {name}",
+      "lines_both": {
+        "one": "{count} line added, {removed} removed",
+        "other": "{count} lines added, {removed} removed"
+      },
+      "lines_added": {
+        "one": "{count} line added",
+        "other": "{count} lines added"
+      },
+      "lines_removed": {
+        "one": "{count} line removed",
+        "other": "{count} lines removed"
+      },
+      "no_lines": "No lines changed",
+      "renamed_from": "Renamed from `{path}`",
+      "skipped": {
+        "one": "{count} unchanged line",
+        "other": "{count} unchanged lines"
+      },
+      "binary": "This file is not text",
+      "binary_about": "Pirap shows changes in text files only. You can still stage and commit it.",
+      "too_large": "This change is too large to show",
+      "too_large_about": "Open it in VS Code to read it. You can still stage and commit it.",
+      "diff_unreadable": "Can't read the changes in this file",
+      "diff_unreadable_about": "The file may have just moved, or Pirap may not be allowed to open it.",
+      "message": "Commit message",
+      "message_example": "For example feat(env): add staging",
+      "message_missing": "Type a commit message first",
+      "nothing_staged": "Stage a file first",
+      "to_branch": {
+        "one": "{count} file to **{branch}**",
+        "other": "{count} files to **{branch}**"
+      },
+      "left_out": {
+        "one": "Leaves out {count} file staged outside the workspace",
+        "other": "Leaves out {count} files staged outside the workspace"
+      },
+      "commit": "Commit",
+      "committing": "Committing…",
+      "stop": "Stop",
+      "committed": {
+        "one": "Committed {count} file as `{commit}`",
+        "other": "Committed {count} files as `{commit}`"
+      },
+      "looks_secret": "`{place}` in {file} looks like a secret",
+      "looks_secret_many": {
+        "one": "`{place}` in {file} and {count} more look like secrets",
+        "other": "`{place}` in {file} and {count} more look like secrets"
+      },
+      "looks_secret_about": "Once committed, anyone who can read the repository sees it, and it is hard to remove from git history.",
+      "open_environment": "Open in Environment",
+      "commit_anyway": "Not a secret, commit",
+      "hook": "git refused this commit because the hook `{name}` did not pass",
+      "hook_about": "Your message and the selected files are still here. Fix it, then commit again.",
+      "merging": "A merge is in progress",
+      "rebasing": "A rebase is in progress",
+      "cherry_picking": "A cherry-pick is in progress",
+      "reverting": "A revert is in progress",
+      "unfinished_about": "Finish or abort it in your git tool first. Then Pirap can commit.",
+      "merging_about": "Finish or abort it in your git tool first. Then Pirap can commit.",
+      "clean": "Nothing to commit",
+      "last_commit": "The last commit is `{commit}` {summary}",
+      "no_commits": "This branch has no commits yet.",
+      "not_pushed": {
+        "one": "This branch has {count} commit that is not pushed. Use your git tool to push it.",
+        "other": "This branch has {count} commits that are not pushed. Use your git tool to push them."
+      },
+      "show_graph": "Show the graph",
+      "no_repository": "This folder has no git repository",
+      "no_repository_about": "Run `git init` in the workspace folder. This page then updates by itself.",
+      "not_committed": {
+        "one": "{count} file not committed",
+        "other": "{count} files not committed"
+      },
+      "open": "Open Git"
     },
     "environment": {
       "label": "Environment",
@@ -663,16 +771,16 @@
     "leak": {
       "save_tracked": "Not saved, because git tracks `{file}`",
       "save_open": "Not saved, because git does not ignore `{file}`",
-      "save_tracked_about": "Saving would put your secrets in the next commit. Run this in the workspace folder, then save again. Your draft is kept, and Pirap never changes git.",
+      "save_tracked_about": "Saving would put your secrets in the next commit. Run this in the workspace folder, then save again. Your draft is kept.",
       "save_open_about": "Saving could put your secrets in the next commit. Add `{rule}` in `.gitignore` or remove the line that lets this file in, then save again. Your draft is kept.",
       "history_tracked": "History is not written, because git tracks `{file}`",
       "history_open": "History is not written, because git does not ignore `{file}`",
-      "history_tracked_about": "Writing would put private values in the next commit. Run this in the workspace folder. New actions are recorded after that. Pirap never changes git.",
+      "history_tracked_about": "Writing would put private values in the next commit. Run this in the workspace folder. New actions are recorded after that.",
       "history_open_about": "Writing could put private values in the next commit. Add `{rule}` in `.gitignore` or remove the line that lets this file in. New actions are recorded after that.",
       "toast": "Git could take `{file}`, so Pirap wrote nothing to it",
       "found_tracked": {
-        "one": "Git tracks `{file}`, which holds private values. Run `{command}` in the workspace folder. Pirap never changes git.",
-        "other": "Git could take {count} files with private values. It tracks `{file}`. Run `{command}` in the workspace folder. Pirap never changes git."
+        "one": "Git tracks `{file}`, which holds private values. Run `{command}` in the workspace folder. Pirap does not take it out of git for you.",
+        "other": "Git could take {count} files with private values. It tracks `{file}`. Run `{command}` in the workspace folder. Pirap does not take it out of git for you."
       },
       "found_open": {
         "one": "Git does not ignore `{file}`, which holds private values. Add `{rule}` in `.gitignore` or remove the line that lets this file in.",

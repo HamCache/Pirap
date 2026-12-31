@@ -161,8 +161,11 @@ impl Desk {
             view: open.branches.view(&current),
             must_commit_ignore_line: panel.is_some_and(|panel| panel.must_commit_ignore_line),
             current,
+            not_committed: 0,
         };
         let now: Timestamp = self.backend.clock.now();
+        let git = self.shell.read(cx).git.clone();
+        git.update(cx, |git, cx| git.set_branches(model.clone(), now, cx));
         let screen = self.shell.read(cx).branches.clone();
         screen.update(cx, |screen, cx| {
             screen.now = now;

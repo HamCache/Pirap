@@ -11,7 +11,7 @@ use super::{Press, words};
 use crate::icons::Icon;
 use crate::theme::tokens;
 
-type OnPick<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
+pub(super) type OnPick<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
 
 fn target(key: &str, now: usize, count: usize) -> Option<usize> {
     match key {
@@ -23,7 +23,7 @@ fn target(key: &str, now: usize, count: usize) -> Option<usize> {
     }
 }
 
-fn handles(
+pub(super) fn handles(
     id: &ElementId,
     count: usize,
     window: &mut Window,
@@ -41,7 +41,7 @@ fn handles(
     handles
 }
 
-fn on_arrow<T: Clone + 'static>(
+pub(super) fn on_arrow<T: Clone + 'static>(
     index: usize,
     values: Rc<Vec<T>>,
     handles: Rc<Vec<FocusHandle>>,

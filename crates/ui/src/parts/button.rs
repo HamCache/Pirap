@@ -61,6 +61,11 @@ impl Press {
         self
     }
 
+    pub fn leaves_the_focus(mut self) -> Self {
+        self.base = self.base.focusable(false).tab_stop(false);
+        self
+    }
+
     pub fn tab_stop(mut self, is_stop: bool) -> Self {
         self.base = self.base.tab_stop(is_stop);
         self

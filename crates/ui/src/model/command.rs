@@ -4,11 +4,11 @@ use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
-    BranchKey, DocPath, HistoryLimits, HistoryMenu, ImportKind, LanguageCode, SecretValue,
-    SidebarWidth, Theme, VarName, WorkspaceRoot,
+    BranchKey, DocPath, FilesLayout, HistoryLimits, HistoryMenu, ImportKind, LanguageCode,
+    SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
 };
 
-use super::{Clearing, Edit, Kept, Menu, Period, WhoFilter};
+use super::{Clearing, Edit, FileChoice, FilePath, GitPlace, Kept, Menu, Period, Side, WhoFilter};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -25,6 +25,26 @@ pub enum Command {
     LoadBranches,
     LoadMoreCommits,
     OpenEditor,
+    ChangeFilesLayout(FilesLayout),
+    OpenChanges,
+    OpenDraft,
+    OpenChangedEnvironment(FilePath),
+    ReadChangesAgain,
+    ShowChange {
+        place: GitPlace,
+        choice: FileChoice,
+    },
+    MoveFiles {
+        place: GitPlace,
+        from: Side,
+        files: Vec<FilePath>,
+    },
+    Commit {
+        place: GitPlace,
+        message: String,
+        is_confirmed: bool,
+    },
+    StopCommit(GitPlace),
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
     CreateEnvironment(NewName),

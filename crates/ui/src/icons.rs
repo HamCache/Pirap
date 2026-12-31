@@ -39,6 +39,7 @@ icons! {
     ChevronUp => "chevron-up",
     Close => "close",
     Code => "code",
+    Commit => "commit",
     Copy => "copy",
     Download => "download",
     Eye => "eye",
@@ -47,6 +48,7 @@ icons! {
     Folder => "folder",
     Globe => "globe",
     History => "history",
+    List => "list",
     Lock => "lock",
     Moon => "moon",
     More => "more",
@@ -59,7 +61,10 @@ icons! {
     Sidebar => "sidebar",
     Shield => "shield",
     Sliders => "sliders",
+    Stage => "stage",
     Sun => "sun",
+    Tree => "tree",
+    Unstage => "unstage",
     Warning => "warning",
 }
 

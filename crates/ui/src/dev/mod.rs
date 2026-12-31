@@ -1,3 +1,4 @@
+mod git;
 pub mod states;
 
 use gpui_kit::{App, AppContext as _, px, size};

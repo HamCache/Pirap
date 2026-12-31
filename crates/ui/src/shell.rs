@@ -9,7 +9,8 @@ use crate::actions::{
 use crate::model::{Chooser, Command, Menu, Outbox, SettingsPage, WorkspaceModel};
 use crate::parts::{RAIL_WIDTH, Sidebar, SidebarEvent, Toasts, TopBar, rail};
 use crate::screens::{
-    BranchPanel, ChooseScreen, EnvironmentScreen, HistoryScreen, SettingsScreen, soon, soon_sidebar,
+    BranchPanel, ChooseScreen, EnvironmentScreen, GitScreen, GitTab, HistoryScreen, SettingsScreen,
+    soon, soon_sidebar,
 };
 use crate::theme::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
@@ -21,6 +22,7 @@ pub struct Shell {
     pub chooser: Entity<ChooseScreen>,
     pub environment: Entity<EnvironmentScreen>,
     pub history: Entity<HistoryScreen>,
+    pub git: Entity<GitScreen>,
     pub settings: Entity<SettingsScreen>,
     pub branches: Entity<BranchPanel>,
     pub sidebar: Entity<Sidebar>,
@@ -59,6 +61,7 @@ impl Shell {
             chooser: cx.new(|_| ChooseScreen::new(outbox.clone())),
             environment: cx.new(|_| EnvironmentScreen::new(outbox.clone())),
             history: cx.new(|cx| HistoryScreen::new(outbox.clone(), cx)),
+            git: cx.new(|cx| GitScreen::new(outbox.clone(), settings.changed_files, window, cx)),
             settings: cx.new(|cx| SettingsScreen::new(outbox.clone(), window, cx)),
             branches: cx.new(|cx| BranchPanel::new(outbox.clone(), window, cx)),
             toasts: cx.new(|_| Toasts::default()),
@@ -126,6 +129,12 @@ impl Shell {
         cx.notify();
     }
 
+    pub fn show_changes(&mut self, cx: &mut Context<Self>) {
+        self.show(Menu::Git, cx);
+        self.git
+            .update(cx, |git, cx| git.show_tab(GitTab::Changes, cx));
+    }
+
     fn show_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
         self.show(Menu::Settings, cx);
         if self.menu == Menu::Settings {
@@ -180,6 +189,7 @@ impl Shell {
         match self.menu {
             Menu::Environment => self.environment.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::History => self.history.update(cx, |screen, cx| screen.sidebar(cx)),
+            Menu::Git => self.git.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::Settings => self.settings.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::Request | Menu::Flows | Menu::Nfts | Menu::LoadTest | Menu::Mcp => {
                 soon_sidebar(cx)
@@ -200,6 +210,7 @@ impl Shell {
                 self.history
                     .update(cx, |screen, cx| screen.main(room, on_shrink, window, cx))
             }
+            Menu::Git => self.git.update(cx, |screen, cx| screen.main(window, cx)),
             Menu::Settings => {
                 let on_view = move |_: &mut Window, cx: &mut gpui_kit::App| {
                     shell.update(cx, |shell, cx| shell.show(Menu::History, cx));

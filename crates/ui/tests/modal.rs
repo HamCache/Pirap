@@ -69,7 +69,7 @@ fn nothing_outside_a_modal_can_be_reached(cx: &mut gpui_kit::TestAppContext) {
             assert!(app.is_focused(safe), "{state}: {name} took the focus");
         }
         for key in [
-            "escape", "cmd-1", "cmd-5", "cmd-7", "cmd-,", "cmd-o", "down",
+            "escape", "cmd-1", "cmd-5", "cmd-8", "cmd-,", "cmd-o", "down",
         ] {
             app.press(key);
             assert!(is_open(&mut app), "{state}: {key} closed the modal");

@@ -1,33 +1,29 @@
-use std::collections::HashSet;
 use std::ops::Range;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, BoxShadow, ClipboardItem, Context, Div, Entity, FontWeight, Hsla,
-    PathBuilder, Pixels, Point, Rgba, Role, SharedString, Subscription, UniformListScrollHandle,
-    Window, black, canvas, div, fill, point, px, relative, size, uniform_list,
+    AnyElement, App, Bounds, BoxShadow, ClipboardItem, Context, Div, Entity, FontWeight, Pixels,
+    Role, SharedString, Subscription, UniformListScrollHandle, Window, black, div, px,
+    uniform_list,
 };
 use pirap_domain::graph::GraphRow;
-use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, RefLabel, Timestamp};
+use pirap_domain::{BranchKey, BranchName, CommitInfo, Timestamp};
 
+use super::graph::{Drawn, Graph, GraphPlace};
 use crate::icons::Icon;
-use crate::model::{BranchModel, BranchRow, Command, GitView, Outbox, git_command};
+use crate::model::{
+    BranchModel, BranchRow, Command, GitView, Outbox, git_command, head_of, tip_of,
+};
 use crate::parts::{Button, Field, Notice, PopupSide, Press, code, popup, rich, words};
 use crate::text::{Language, Moment, Msg, digits, language};
-use crate::theme::{Tokens, tokens};
+use crate::theme::tokens;
 
 const WIDTH: f32 = 820.;
 const HEIGHT: f32 = 452.;
 const LIST_WIDTH: f32 = 236.;
-const ROW: f32 = 36.;
-const FIRST_LANE: f32 = 16.;
-const LANE_GAP: f32 = 17.;
-const LANES_SHOWN: usize = 8;
-const FAINT: f32 = 0.22;
 
 pub struct BranchPanel {
     pub model: BranchModel,
@@ -244,11 +240,11 @@ impl BranchPanel {
         let message = match (&other, self.has_copied, self.model.must_commit_ignore_line) {
             (None, ..) => match self.model.current {
                 BranchKey::Named(_) => Msg::BranchShown,
-                BranchKey::Detached(_) | BranchKey::NoGit => Msg::BranchReadOnly,
+                BranchKey::Detached(_) | BranchKey::NoGit => Msg::BranchFollows,
             },
             (Some(_), _, true) => Msg::BranchCommitIgnore,
             (Some(_), true, false) => Msg::BranchCommandCopied,
-            (Some(_), false, false) => Msg::BranchReadOnly,
+            (Some(_), false, false) => Msg::BranchFollows,
         };
         let hint = div()
             .id("branch-hint")
@@ -320,41 +316,35 @@ impl BranchPanel {
             }))
     }
 
-    fn draw(
-        &self,
-        start: Option<CommitId>,
-        commits: &[Arc<CommitInfo>],
-        graph: &[Arc<GraphRow>],
-        branches: &[BranchRow],
-    ) -> Drawn {
-        let lit = Lit::from(start.as_ref(), commits, graph);
-        let head = match &self.model.current {
-            BranchKey::Named(name) => branches
-                .iter()
-                .find(|row| row.name == *name)
-                .map(|row| row.tip.clone()),
-            BranchKey::Detached(commit) => Some(commit.clone()),
-            BranchKey::NoGit => None,
+    fn not_committed(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let tokens = tokens(cx);
+        let count = Some(self.model.not_committed).filter(|count| *count > 0)?;
+        let text = Msg::GitNotCommitted {
+            count: digits(count as u64),
         };
-        let lanes = graph
-            .iter()
-            .map(|row| row.width())
-            .max()
-            .unwrap_or(1)
-            .clamp(4, LANES_SHOWN);
-        let rows = Rows {
-            commits: commits.into(),
-            graph: graph.into(),
-            lit,
-            head,
-            lanes,
-            now: self.now,
-        };
-        Drawn {
-            start,
-            lit: rows.lit.commits.iter().filter(|lit| **lit).count(),
-            rows: Rc::new(rows),
-        }
+        let open = Press::new("open-git", Msg::GitOpen.text(cx))
+            .radius(4.)
+            .flex_none()
+            .text_color(tokens.accent)
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(words(Msg::GitOpen.text(cx)))
+            .on_click(cx.listener(|panel, _, window, cx| {
+                panel.close(window, cx);
+                panel.outbox.send(Command::OpenChanges, cx);
+            }));
+        let line = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .px(px(16.))
+            .py(px(8.))
+            .border_t_1()
+            .border_color(tokens.line)
+            .bg(tokens.sunk)
+            .child(words(text.text(cx)).flex_1().min_w_0().truncate())
+            .child(open);
+        Some(line)
     }
 
     fn history(
@@ -370,30 +360,26 @@ impl BranchPanel {
                 BranchKey::Detached(commit) => Some(commit.clone()),
                 BranchKey::Named(_) | BranchKey::NoGit => None,
             },
-            |name| {
-                branches
-                    .iter()
-                    .find(|row| row.name == name)
-                    .map(|row| row.tip.clone())
-            },
+            |name| tip_of(&name, branches),
         );
         let (rows, count) = match &self.drawn {
             Some(drawn) if drawn.start == start => (drawn.rows.clone(), drawn.lit),
             Some(_) | None => {
-                let drawn = self.draw(start, commits, graph, branches);
+                let graph = Graph {
+                    place: GraphPlace::Panel,
+                    commits,
+                    rows: graph,
+                    head: head_of(&self.model.current, branches),
+                    now: self.now,
+                };
+                let drawn = Drawn::new(start, graph);
                 let kept = (drawn.rows.clone(), drawn.lit);
                 self.drawn = Some(drawn);
                 kept
             }
         };
-        let count = digits(count as u64);
         let is_current = self.shown().is_none_or(|name| self.is_current(&name));
-        let summary = match (has_more, is_current) {
-            (false, false) => Msg::BranchCommits { count },
-            (false, true) => Msg::BranchCommitsCurrent { count },
-            (true, false) => Msg::BranchCommitsMore { count },
-            (true, true) => Msg::BranchCommitsMoreCurrent { count },
-        };
+        let summary = commits_line(count, has_more, is_current);
         let title = self
             .shown()
             .map_or_else(|| self.title(cx), |name| name.to_string().into());
@@ -425,6 +411,7 @@ impl BranchPanel {
                     .child(words(title).font_weight(FontWeight::BOLD).truncate())
                     .child(words(summary.text(cx)).flex_none().text_color(tokens.muted)),
             )
+            .children(self.not_committed(cx))
             .child(
                 div()
                     .id("git-graph")
@@ -459,7 +446,7 @@ impl BranchPanel {
         };
         let main = match &view {
             GitView::Loading => {
-                Notice::new(Msg::CommonLoading.text(cx), Msg::BranchReadOnly).into_any_element()
+                Notice::new(Msg::CommonLoading.text(cx), Msg::BranchFollows).into_any_element()
             }
             GitView::NoRepository => Notice::new(
                 Msg::BranchNoRepository.text(cx),
@@ -467,7 +454,7 @@ impl BranchPanel {
             )
             .into_any_element(),
             GitView::Unreadable(_) => {
-                Notice::new(Msg::BranchUnreadable.text(cx), Msg::BranchReadOnly)
+                Notice::new(Msg::BranchUnreadable.text(cx), Msg::BranchFollows)
                     .action(
                         Button::new("read-git-again", Msg::HistoryAgain.text(cx)).on_click(
                             cx.listener(|panel, _, _, cx| {
@@ -478,7 +465,7 @@ impl BranchPanel {
                     .into_any_element()
             }
             GitView::Ready { commits, .. } if commits.is_empty() => {
-                Notice::new(Msg::BranchNoCommits.text(cx), Msg::BranchReadOnly).into_any_element()
+                Notice::new(Msg::BranchNoCommits.text(cx), Msg::BranchFollows).into_any_element()
             }
             GitView::Ready {
                 commits,
@@ -546,6 +533,16 @@ impl BranchPanel {
     }
 }
 
+pub(super) fn commits_line(count: usize, has_more: bool, is_current: bool) -> Msg {
+    let count = digits(count as u64);
+    match (has_more, is_current) {
+        (false, false) => Msg::BranchCommits { count },
+        (false, true) => Msg::BranchCommitsCurrent { count },
+        (true, false) => Msg::BranchCommitsMore { count },
+        (true, true) => Msg::BranchCommitsMoreCurrent { count },
+    }
+}
+
 impl Render for BranchPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = tokens(cx);
@@ -600,204 +597,6 @@ impl Render for BranchPanel {
                 this.update(cx, |panel, _| panel.place = bounds);
             })
     }
-}
-
-struct Lit {
-    commits: Vec<bool>,
-    above: Vec<HashSet<usize>>,
-    below: Vec<HashSet<usize>>,
-}
-
-impl Lit {
-    fn from(
-        start: Option<&CommitId>,
-        commits: &[Arc<CommitInfo>],
-        graph: &[Arc<GraphRow>],
-    ) -> Self {
-        let mut wanted: HashSet<&CommitId> = start.into_iter().collect();
-        let mut lanes = HashSet::new();
-        let mut lit = Self {
-            commits: Vec::with_capacity(commits.len()),
-            above: Vec::with_capacity(commits.len()),
-            below: Vec::with_capacity(commits.len()),
-        };
-        for (commit, row) in commits.iter().zip(graph) {
-            let is_lit = wanted.contains(&commit.id);
-            lit.above.push(lanes.clone());
-            lanes.remove(&row.lane);
-            if is_lit {
-                wanted.extend(&commit.parents);
-                lanes.extend(&row.to_parents);
-            }
-            lit.commits.push(is_lit);
-            lit.below.push(lanes.clone());
-        }
-        lit
-    }
-}
-
-struct Drawn {
-    start: Option<CommitId>,
-    lit: usize,
-    rows: Rc<Rows>,
-}
-
-struct Rows {
-    commits: Rc<[Arc<CommitInfo>]>,
-    graph: Rc<[Arc<GraphRow>]>,
-    lit: Lit,
-    head: Option<CommitId>,
-    lanes: usize,
-    now: Timestamp,
-}
-
-fn lane_color(lane: usize, tokens: &Tokens) -> Rgba {
-    [tokens.accent, tokens.amber, tokens.green, tokens.violet][lane % 4]
-}
-
-impl Rows {
-    fn row(&self, index: usize, cx: &App) -> AnyElement {
-        let tokens = tokens(cx);
-        let (commit, row) = (&self.commits[index], &self.graph[index]);
-        let is_lit = self.lit.commits[index];
-        let is_head = self.head.as_ref() == Some(&commit.id);
-        let age = Moment::new(commit.committed_at, cx)
-            .age(&Moment::new(self.now, cx))
-            .text(cx);
-        let names: Vec<SharedString> = commit
-            .refs
-            .iter()
-            .filter_map(|label| match label {
-                RefLabel::Head => None,
-                RefLabel::Branch(name) | RefLabel::Remote(name) => Some(name.to_string().into()),
-                RefLabel::Tag(name) => Some(name.clone().into()),
-            })
-            .collect();
-        let label = format!(
-            "{} {} {} {age}",
-            names.join(", "),
-            commit.summary,
-            commit.id.short()
-        );
-        let color = lane_color(row.lane, tokens);
-        let left = FIRST_LANE + LANE_GAP * self.lanes as f32;
-        div()
-            .id(("commit", index))
-            .role(Role::ListItem)
-            .aria_label(SharedString::from(label.trim().to_owned()))
-            .relative()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .w_full()
-            .h(px(ROW))
-            .pl(px(left))
-            .pr(px(16.))
-            .hover(|style| style.bg(tokens.sunk))
-            .when(!is_lit, |line| line.text_color(tokens.muted))
-            .child(self.drawing(index, is_head, tokens))
-            .children(names.into_iter().take(3).map(|name| {
-                words(name)
-                    .flex_none()
-                    .max_w(px(150.))
-                    .truncate()
-                    .px(px(8.))
-                    .py(px(1.))
-                    .rounded_full()
-                    .border(px(1.5))
-                    .border_color(color)
-                    .text_color(color)
-                    .text_size(px(11.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-            }))
-            .child(words(commit.summary.clone()).flex_1().min_w_0().truncate())
-            .child(
-                code(commit.id.short().to_owned())
-                    .flex_none()
-                    .text_size(px(12.))
-                    .text_color(tokens.muted),
-            )
-            .child(
-                words(age)
-                    .flex_none()
-                    .min_w(px(78.))
-                    .text_right()
-                    .text_size(px(12.))
-                    .line_height(relative(1.5))
-                    .text_color(tokens.muted),
-            )
-            .into_any_element()
-    }
-
-    fn drawing(&self, index: usize, is_head: bool, tokens: &'static Tokens) -> impl IntoElement {
-        let row = self.graph[index].clone();
-        let (above, below) = (self.lit.above[index].clone(), self.lit.below[index].clone());
-        let is_lit = self.lit.commits[index];
-        let most = self.lanes;
-        canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| {
-                let ink = |lane: usize, is_lit: bool| -> Hsla {
-                    let color = Hsla::from(lane_color(lane, tokens));
-                    if is_lit { color } else { color.opacity(FAINT) }
-                };
-                let x = |lane: usize| {
-                    bounds.left() + px(FIRST_LANE + LANE_GAP * lane.min(most - 1) as f32)
-                };
-                let middle = bounds.top() + px(ROW / 2.);
-                for &lane in &row.passing {
-                    let color = ink(lane, above.contains(&lane));
-                    line(x(lane), bounds.top(), bounds.bottom(), color, window);
-                }
-                if row.has_line_above {
-                    let color = ink(row.lane, above.contains(&row.lane));
-                    line(x(row.lane), bounds.top(), middle, color, window);
-                }
-                for &lane in &row.to_parents {
-                    let color = ink(row.lane.max(lane), is_lit && below.contains(&lane));
-                    let from = point(x(row.lane), middle);
-                    let to = point(x(lane), bounds.bottom());
-                    curve(from, to, color, window);
-                }
-                let center = point(x(row.lane), middle);
-                let radius = if is_head { 7. } else { 5.5 };
-                dot(center, radius + 1., tokens.popover.into(), window);
-                let color = if is_lit {
-                    lane_color(row.lane, tokens)
-                } else {
-                    tokens.muted
-                };
-                dot(center, radius - 1., color.into(), window);
-            },
-        )
-        .absolute()
-        .inset_0()
-    }
-}
-
-fn line(x: Pixels, top: Pixels, bottom: Pixels, color: Hsla, window: &mut Window) {
-    let bounds = Bounds::new(point(x - px(1.), top), size(px(2.), bottom - top));
-    window.paint_quad(fill(bounds, color));
-}
-
-fn curve(from: Point<Pixels>, to: Point<Pixels>, color: Hsla, window: &mut Window) {
-    if from.x == to.x {
-        line(from.x, from.y, to.y, color, window);
-        return;
-    }
-    let mut path = PathBuilder::stroke(px(2.));
-    let half = (to.y - from.y) * 0.5;
-    path.move_to(from);
-    path.cubic_bezier_to(to, point(from.x, from.y + half), point(to.x, to.y - half));
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
-    }
-}
-
-fn dot(center: Point<Pixels>, radius: f32, color: Hsla, window: &mut Window) {
-    let corner = point(center.x - px(radius), center.y - px(radius));
-    let bounds = Bounds::new(corner, size(px(radius * 2.), px(radius * 2.)));
-    window.paint_quad(fill(bounds, color).corner_radii(px(radius)));
 }
 
 #[cfg(test)]

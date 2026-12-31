@@ -3,12 +3,16 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, HighlightStyle, SharedString, StyledText, div};
 
 use crate::text::{Emphasis, Msg, language, without_word_ends};
-use crate::theme::{CODE_FAMILY, code_font};
+use crate::theme::{CODE_FAMILY, code_font, tokens};
 
 pub fn words(text: impl Into<SharedString>) -> ObservedTextElement<Div> {
     let text = text.into();
     let plain = without_word_ends(&text);
     div().child(text).test_text(plain)
+}
+
+pub fn styled(shown: StyledText, plain: SharedString) -> ObservedTextElement<Div> {
+    div().child(shown).test_text(plain)
 }
 
 pub fn code(text: impl Into<SharedString>) -> ObservedTextElement<Div> {
@@ -19,7 +23,25 @@ pub fn rich(message: &Msg, cx: &App) -> ObservedTextElement<Div> {
     rich_in(message, HighlightStyle::default(), cx)
 }
 
+pub fn rich_on_muted(message: &Msg, cx: &App) -> ObservedTextElement<Div> {
+    let tokens = tokens(cx);
+    let strong = HighlightStyle {
+        color: Some(tokens.ink.into()),
+        ..FontWeight::SEMIBOLD.into()
+    };
+    drawn(message, strong, HighlightStyle::default(), cx).text_color(tokens.muted)
+}
+
 pub fn rich_in(message: &Msg, code_style: HighlightStyle, cx: &App) -> ObservedTextElement<Div> {
+    drawn(message, FontWeight::SEMIBOLD.into(), code_style, cx)
+}
+
+fn drawn(
+    message: &Msg,
+    strong: HighlightStyle,
+    code_style: HighlightStyle,
+    cx: &App,
+) -> ObservedTextElement<Div> {
     let mut whole = String::new();
     let mut styled = Vec::new();
     let mut code = Vec::new();
@@ -29,7 +51,7 @@ pub fn rich_in(message: &Msg, code_style: HighlightStyle, cx: &App) -> ObservedT
         let range = start..whole.len();
         match span.emphasis {
             Emphasis::Plain => {}
-            Emphasis::Strong => styled.push((range, FontWeight::SEMIBOLD.into())),
+            Emphasis::Strong => styled.push((range, strong)),
             Emphasis::Code => {
                 styled.push((range.clone(), code_style));
                 code.push((range, SharedString::new_static(CODE_FAMILY)));

@@ -49,6 +49,9 @@ pub struct Tokens {
     pub current_ink: Rgba,
     pub current_icon: Rgba,
     pub chosen: (Rgba, Rgba),
+    pub switch: Rgba,
+    pub switch_on: Rgba,
+    pub opened: Rgba,
 }
 
 pub static LIGHT: Tokens = Tokens {
@@ -85,6 +88,9 @@ pub static LIGHT: Tokens = Tokens {
     current_ink: rgb(0x0b5fd0),
     current_icon: rgb(0x0b5fd0),
     chosen: (rgb(0xffffff), rgb(0xffffff)),
+    switch: rgba(0xffffff, 0.45),
+    switch_on: rgb(0xffffff),
+    opened: rgba(0xffffff, 0.92),
 };
 
 pub static DARK: Tokens = Tokens {
@@ -121,4 +127,7 @@ pub static DARK: Tokens = Tokens {
     current_ink: rgb(0xffffff),
     current_icon: rgb(0x9adfff),
     chosen: (rgb(0x0d2c55), rgb(0x1b2257)),
+    switch: rgba(0x040810, 0.4),
+    switch_on: rgb(0x0f2747),
+    opened: rgba(0xffffff, 0.15),
 };
