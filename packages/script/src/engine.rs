@@ -1,22 +1,25 @@
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::mem;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
-    Answer, CookieJar, NextRequest, ScriptError, ScriptFault, ScriptLimits, ScriptLine,
-    ScriptMoment, ScriptOrder, StopSwitch, TestResult, ValueChange,
+    Answer, CookieJar, LineKind, NextRequest, ScriptError, ScriptFault, ScriptLimits, ScriptLine,
+    ScriptMoment, ScriptOrder, ScriptValue, SecretHider, StopSwitch, TestResult, TestVerdict,
+    ValueChange,
 };
+use pirap_domain::Level;
 use pirap_domain::request::Request;
 use rquickjs::context::EvalOptions;
 use rquickjs::{
     Context, Ctx, Error, Exception, Function, Object, Persistent, Runtime, Undefined, Value,
 };
 
+use crate::answers::{Answers, HeldAnswer, size_of_answer};
 use crate::memory::{Budget, Metered};
 use crate::place::{Place, SCRIPT};
 use crate::{library, native, request};
@@ -26,13 +29,19 @@ const LEAST_MEMORY: usize = 256 * 1024;
 const GARBAGE_BEFORE_COLLECTION: usize = 8 * 1024 * 1024;
 const OPENING: &str = "(async function () {";
 const CLOSING: &str = "\n})";
+const LOOSE_BRACKET: &str = "a bracket closes more than the script opened";
 const MOST_WAITING_SENDS: usize = 1_000;
+const MOST_TESTS: usize = 10_000;
+const MOST_LINES: usize = 10_000;
+const MOST_PRINTED: usize = 16 * 1024 * 1024;
+pub(crate) const LONGEST_TEXT: usize = 64 * 1024;
+const MORE: char = '…';
 const FULL_MEMORY: [&str; 2] = ["out of memory", "string too long"];
 
 pub(crate) enum Call {
     Print(ScriptLine),
     Send(u32, Box<Request>),
-    Answered(u32, Result<Arc<Answer>, String>),
+    Answered(u32, Box<Result<Answer, String>>),
     Finished(Box<Ending>),
 }
 
@@ -107,6 +116,8 @@ pub(crate) struct Link {
     pub(crate) clock: Arc<Clock>,
     pub(crate) stop: StopSwitch,
     pub(crate) cookies: Option<Arc<dyn CookieJar>>,
+    pub(crate) secrets: Arc<dyn SecretHider>,
+    pub(crate) arrived: Arc<AtomicUsize>,
 }
 
 pub(crate) struct State {
@@ -118,9 +129,15 @@ pub(crate) struct State {
     end: RefCell<Option<ScriptError>>,
     is_ended_by_script: Cell<bool>,
     error: RefCell<Option<ScriptError>>,
-    answers: RefCell<Vec<Option<Arc<Answer>>>>,
-    waiting_sends: Cell<usize>,
-    held: Cell<usize>,
+    secrets: Arc<dyn SecretHider>,
+    arrived: Arc<AtomicUsize>,
+    is_compiling: Cell<bool>,
+    answers: Answers,
+    waiting_sends: RefCell<HashMap<u32, usize>>,
+    places_of_changes: RefCell<HashMap<(Level, String), usize>>,
+    collects_garbage_at: Cell<usize>,
+    lines: Cell<usize>,
+    printed: Cell<usize>,
 }
 
 pub(crate) fn error_at(fault: ScriptFault, place: Option<Place>) -> ScriptError {
@@ -136,7 +153,17 @@ pub(crate) fn error_at(fault: ScriptFault, place: Option<Place>) -> ScriptError 
 }
 
 impl State {
-    pub(crate) fn call(&self, call: Call) {
+    fn may_act(&self) -> bool {
+        if self.is_compiling.get() {
+            self.finish_with(ScriptFault::Syntax(LOOSE_BRACKET.to_owned()), None);
+        }
+        self.end.borrow().is_none()
+    }
+
+    fn call(&self, call: Call) {
+        if !self.may_act() {
+            return;
+        }
         let calls = self.link.borrow().as_ref().map(|link| link.calls.clone());
         if calls.is_none_or(|calls| calls.send(call).is_err()) {
             self.finish_with(ScriptFault::Stopped, None);
@@ -144,12 +171,17 @@ impl State {
     }
 
     pub(crate) fn record(&self, write: impl FnOnce(&mut Record)) {
-        if let Some(link) = self.link.borrow().as_ref() {
+        if self.may_act()
+            && let Some(link) = self.link.borrow().as_ref()
+        {
             write(&mut locked(&link.record));
         }
     }
 
     pub(crate) fn cookies(&self) -> Option<Arc<dyn CookieJar>> {
+        if !self.may_act() {
+            return None;
+        }
         self.link.borrow().as_ref()?.cookies.clone()
     }
 
@@ -157,33 +189,146 @@ impl State {
         self.clock.milliseconds()
     }
 
+    pub(crate) fn shown(&self, text: String) -> String {
+        let mut text = self.secrets.hide(text);
+        if text.len() > LONGEST_TEXT {
+            text.truncate(text.floor_char_boundary(LONGEST_TEXT));
+            text.push(MORE);
+        }
+        text
+    }
+
+    pub(crate) fn print(&self, kind: LineKind, text: String, line: Option<u32>) {
+        if self.lines.get() > MOST_LINES || self.printed.get() > MOST_PRINTED {
+            return;
+        }
+        let text = self.shown(text);
+        self.lines.set(self.lines.get() + 1);
+        self.printed.set(self.printed.get() + text.len());
+        if self.lines.get() <= MOST_LINES && self.printed.get() <= MOST_PRINTED {
+            self.call(Call::Print(ScriptLine { kind, text, line }));
+        } else {
+            self.call(Call::Print(ScriptLine {
+                kind: LineKind::Warn,
+                text: format!(
+                    "the script printed more than {MOST_LINES} lines or {MOST_PRINTED} bytes, the rest is left out"
+                ),
+                line,
+            }));
+        }
+    }
+
     pub(crate) fn finish_with(&self, fault: ScriptFault, place: Option<Place>) {
+        let fault = match fault {
+            ScriptFault::Thrown(text) => ScriptFault::Thrown(self.shown(text)),
+            ScriptFault::Syntax(text) => ScriptFault::Syntax(self.shown(text)),
+            ScriptFault::NotSupported(name) => ScriptFault::NotSupported(self.shown(name)),
+            other => other,
+        };
         self.end
             .borrow_mut()
             .get_or_insert_with(|| error_at(fault, place));
     }
 
     pub(crate) fn fail(&self, reason: String, place: Option<Place>) {
+        let reason = self.shown(reason);
         self.error
             .borrow_mut()
             .get_or_insert_with(|| error_at(ScriptFault::Thrown(reason), place));
     }
 
-    pub(crate) fn hold(&self, bytes: usize) {
-        self.held.set(self.held.get().saturating_add(bytes));
-        if self.held.get() > self.limits.memory {
+    fn hold(&self, ctx: &Ctx<'_>, bytes: usize) {
+        let held = self.budget.held_outside().saturating_add(bytes);
+        if held > self.collects_garbage_at.get() || !self.budget.has_room_for(bytes) {
+            ctx.run_gc();
+            let twice = self.budget.held_outside().saturating_mul(2);
+            self.collects_garbage_at
+                .set(twice.max(self.limits.memory / 4));
+        }
+        self.budget.hold(bytes);
+        if !self.budget.has_room_for(0) {
             self.finish_with(ScriptFault::TooMuchMemory(self.limits.memory), None);
         }
     }
 
-    pub(crate) fn send(&self, id: u32, parts: &str) -> bool {
-        if self.waiting_sends.get() >= MOST_WAITING_SENDS {
+    pub(crate) fn change(
+        &self,
+        ctx: &Ctx<'_>,
+        level: Level,
+        name: String,
+        value: Option<ScriptValue>,
+    ) {
+        let bytes_of = |value: &Option<ScriptValue>| {
+            value
+                .as_ref()
+                .map_or(0, |value: &ScriptValue| value.text().len())
+        };
+        let key = (level, name);
+        let known = self.places_of_changes.borrow().get(&key).copied();
+        let mut old = None;
+        self.hold(ctx, bytes_of(&value));
+        match known {
+            Some(place) => self.record(|record| {
+                if let Some(change) = record.changes.get_mut(place) {
+                    old = mem::replace(&mut change.value, value);
+                }
+            }),
+            None => {
+                let (level, name) = key.clone();
+                self.hold(ctx, 2 * name.len() + size_of::<ValueChange>());
+                self.record(|record| {
+                    self.places_of_changes
+                        .borrow_mut()
+                        .insert(key, record.changes.len());
+                    record.changes.push(ValueChange { level, name, value });
+                });
+            }
+        }
+        self.budget.release(bytes_of(&old));
+    }
+
+    pub(crate) fn test(&self, ctx: &Ctx<'_>, at: u32, name: String, verdict: TestVerdict) {
+        let name = self.shown(name);
+        let verdict = match verdict {
+            TestVerdict::Failed { reason, line } => TestVerdict::Failed {
+                reason: self.shown(reason),
+                line,
+            },
+            other => other,
+        };
+        let bytes_of = |test: &TestResult| {
+            let reason = match &test.verdict {
+                TestVerdict::Failed { reason, .. } => reason.len(),
+                TestVerdict::Passed | TestVerdict::Skipped => 0,
+            };
+            size_of::<TestResult>() + test.name.len() + reason
+        };
+        let test = TestResult { name, verdict };
+        self.hold(ctx, bytes_of(&test));
+        self.record(|record| {
+            if let Some(old) = record.tests.insert(at, test) {
+                self.budget.release(bytes_of(&old));
+            }
+            if record.tests.len() > MOST_TESTS {
+                record.tests.remove(&at);
+                self.finish_with(
+                    ScriptFault::Thrown(format!(
+                        "Error: a script can have at most {MOST_TESTS} tests"
+                    )),
+                    None,
+                );
+            }
+        });
+    }
+
+    pub(crate) fn send(&self, ctx: &Ctx<'_>, id: u32, parts: &str) -> bool {
+        if self.waiting_sends.borrow().len() >= MOST_WAITING_SENDS {
             return false;
         }
         match request::sent_by_script(parts) {
             Ok(request) => {
-                self.waiting_sends.set(self.waiting_sends.get() + 1);
-                self.hold(parts.len());
+                self.hold(ctx, parts.len());
+                self.waiting_sends.borrow_mut().insert(id, parts.len());
                 self.call(Call::Send(id, Box::new(request)));
             }
             Err(fault) => self.finish_with(fault, None),
@@ -191,12 +336,26 @@ impl State {
         true
     }
 
-    pub(crate) fn answer(&self, id: usize) -> Option<Arc<Answer>> {
-        self.answers.borrow().get(id).cloned().flatten()
+    pub(crate) fn answers(&self) -> &Answers {
+        &self.answers
+    }
+
+    pub(crate) fn release(&self, bytes: usize) {
+        self.budget.release(bytes);
     }
 
     pub(crate) fn end_quietly(&self) {
-        self.is_ended_by_script.set(true);
+        if self.may_act() {
+            self.is_ended_by_script.set(true);
+        }
+    }
+
+    fn arrived_news(&self) -> Option<News> {
+        match self.link.borrow().as_ref()?.news.try_recv() {
+            Ok(news) => Some(news),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(News::Stop),
+        }
     }
 
     fn is_over(&self) -> bool {
@@ -236,7 +395,7 @@ impl State {
 
     fn drop_everything(&self) {
         self.link.take();
-        self.answers.take();
+        self.answers.clear();
     }
 }
 
@@ -255,14 +414,20 @@ fn run_order(order: &ScriptOrder, link: Link) -> Ending {
     let state = Rc::new(State {
         clock: Arc::clone(&link.clock),
         stop: link.stop.clone(),
+        secrets: Arc::clone(&link.secrets),
+        arrived: Arc::clone(&link.arrived),
         link: RefCell::new(Some(link)),
         budget: Rc::clone(&budget),
         end: RefCell::new(None),
         is_ended_by_script: Cell::new(false),
         error: RefCell::new(None),
-        answers: RefCell::new(vec![order.answer.clone()]),
-        waiting_sends: Cell::new(0),
-        held: Cell::new(0),
+        is_compiling: Cell::new(false),
+        answers: Answers::default(),
+        waiting_sends: RefCell::default(),
+        places_of_changes: RefCell::default(),
+        collects_garbage_at: Cell::new(order.limits.memory / 4),
+        lines: Cell::new(0),
+        printed: Cell::new(0),
         limits: order.limits,
     });
     let unusable = |error: Error| {
@@ -345,19 +510,25 @@ fn run_script<'js>(
     state: &Rc<State>,
     rejections: &Rejections,
 ) -> rquickjs::Result<Option<String>> {
-    let Some(main) = compile(ctx, &order.source, state) else {
-        return Ok(None);
-    };
     let install: Function<'js> = library::PM.load(ctx)?.get()?;
     let facts = ctx.json_parse(request::facts(order))?;
-    let api: Object<'js> = install.call((native::functions(ctx, state)?, facts))?;
+    let answer = order
+        .answer
+        .as_ref()
+        .map(|answer| HeldAnswer::instance(ctx, state, Arc::clone(answer), 0))
+        .transpose()?;
+    let api: Object<'js> = install.call((native::functions(ctx, state)?, facts, answer))?;
     let desk = Desk {
         settle: api.get("settle")?,
         run_timer: api.get("runTimer")?,
         until_timer: api.get("untilTimer")?,
     };
-    api.get::<_, Function<'js>>("start")?
-        .call::<_, ()>((main,))?;
+    let is_whole: Function<'js> = api.get("isWhole")?;
+    let start: Function<'js> = api.get("start")?;
+    let Some(main) = compile(ctx, &order.source, state, &is_whole) else {
+        return Ok(None);
+    };
+    start.call::<_, ()>((main,))?;
     wait_for_everything(ctx, state, &desk)?;
     if state.is_over() {
         return Ok(None);
@@ -370,12 +541,32 @@ fn run_script<'js>(
     Ok((!state.is_over()).then_some(parts))
 }
 
-fn compile<'js>(ctx: &Ctx<'js>, source: &str, state: &State) -> Option<Function<'js>> {
+fn compile<'js>(
+    ctx: &Ctx<'js>,
+    source: &str,
+    state: &State,
+    is_whole: &Function<'js>,
+) -> Option<Value<'js>> {
     let mut options = EvalOptions::default();
     options.strict = false;
     options.filename = Some(SCRIPT.to_owned());
-    match ctx.eval_with_options(format!("{OPENING}{source}{CLOSING}"), options) {
-        Ok(main) => Some(main),
+    let whole = format!("{OPENING}{source}{CLOSING}");
+    let inside = whole[1..whole.len() - 1].to_owned();
+    state.is_compiling.set(true);
+    let main: rquickjs::Result<Value<'js>> = ctx.eval_with_options(whole, options);
+    let is_whole = main
+        .as_ref()
+        .is_ok_and(|main| is_whole.call((main.clone(), inside)).unwrap_or(false));
+    let main = main.map(|main| (is_whole && !state.is_over()).then_some(main));
+    state.is_compiling.set(false);
+    match main {
+        Ok(Some(main)) => Some(main),
+        Ok(None) => {
+            if !state.is_over() {
+                state.finish_with(ScriptFault::Syntax(LOOSE_BRACKET.to_owned()), None);
+            }
+            None
+        }
         Err(error) => {
             let (reason, place) = caught(ctx, &error);
             let last = u32::try_from(source.lines().count().max(1)).unwrap_or(u32::MAX);
@@ -400,7 +591,7 @@ fn compile<'js>(ctx: &Ctx<'js>, source: &str, state: &State) -> Option<Function<
 
 fn wait_for_everything<'js>(
     ctx: &Ctx<'js>,
-    state: &State,
+    state: &Rc<State>,
     desk: &Desk<'js>,
 ) -> rquickjs::Result<()> {
     let mut waited = Duration::ZERO;
@@ -416,13 +607,18 @@ fn wait_for_everything<'js>(
         if state.is_over() {
             return Ok(());
         }
-        if desk.run_timer.call(())? {
+        let has_run_a_timer: bool = desk.run_timer.call(())?;
+        let news = state.arrived_news();
+        if has_run_a_timer || news.is_some() {
+            if let Some(news) = news {
+                take(ctx, state, desk, news)?;
+            }
             continue;
         }
         let until_timer: f64 = desk.until_timer.call(())?;
         let until_timer = (until_timer >= 0.0)
             .then(|| Duration::try_from_secs_f64(until_timer / 1_000.0).unwrap_or(Duration::MAX));
-        if state.waiting_sends.get() == 0 && until_timer.is_none() {
+        if state.waiting_sends.borrow().is_empty() && until_timer.is_none() {
             return Ok(());
         }
         if state.is_waiting_too_long(waited) {
@@ -438,29 +634,47 @@ fn wait_for_everything<'js>(
         state.clock.resume();
         waited += began.elapsed();
         match news {
-            Some(Ok(News::Answered(id, result))) => settle(state, desk, id, result)?,
+            Some(Ok(news)) => take(ctx, state, desk, news)?,
             Some(Err(RecvTimeoutError::Timeout)) => {}
-            Some(Ok(News::Stop) | Err(RecvTimeoutError::Disconnected)) | None => {
+            Some(Err(RecvTimeoutError::Disconnected)) | None => {
                 state.finish_with(ScriptFault::Stopped, None);
             }
         }
     }
 }
 
+fn take<'js>(
+    ctx: &Ctx<'js>,
+    state: &Rc<State>,
+    desk: &Desk<'js>,
+    news: News,
+) -> rquickjs::Result<()> {
+    match news {
+        News::Answered(id, result) => settle(ctx, state, desk, id, result),
+        News::Stop => {
+            state.finish_with(ScriptFault::Stopped, None);
+            Ok(())
+        }
+    }
+}
+
 fn settle<'js>(
-    state: &State,
+    ctx: &Ctx<'js>,
+    state: &Rc<State>,
     desk: &Desk<'js>,
     id: u32,
     result: Result<Arc<Answer>, String>,
 ) -> rquickjs::Result<()> {
-    state.waiting_sends.set(state.waiting_sends.get() - 1);
+    let request = state.waiting_sends.borrow_mut().remove(&id);
+    state.release(request.unwrap_or_default());
     match result {
         Ok(answer) => {
-            state.hold(answer.body.len());
-            let place = state.answers.borrow().len();
-            let facts = request::answer_facts(place, &answer).to_string();
-            state.answers.borrow_mut().push(Some(answer));
-            desk.settle.call((id, Undefined, facts))
+            let bytes = size_of_answer(&answer);
+            state.arrived.fetch_sub(bytes, Ordering::AcqRel);
+            state.hold(ctx, bytes);
+            let facts = request::answer_facts(&answer).to_string();
+            let answer = HeldAnswer::instance(ctx, state, answer, bytes)?;
+            desk.settle.call((id, Undefined, facts, answer))
         }
         Err(problem) => desk.settle.call((id, problem)),
     }

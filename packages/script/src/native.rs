@@ -2,20 +2,19 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use encoding_rs::{Encoding, UTF_8};
-use pirap_application::ports::{
-    LineKind, NextRequest, ScriptFault, ScriptLine, TestResult, TestVerdict, ValueChange,
-};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use pirap_application::ports::{LineKind, NextRequest, ScriptFault, ScriptValue, TestVerdict};
 use pirap_domain::Level;
 use rquickjs::function::Opt;
-use rquickjs::{Ctx, Exception, Function, IntoJs, Object, Result, TypedArray, Value};
+use rquickjs::{Class, Ctx, Exception, Function, IntoJs, Object, Result, TypedArray, Value};
 use url::Url;
 
-use crate::engine::{Call, State};
+use crate::answers::HeldAnswer;
+use crate::engine::{LONGEST_TEXT, State};
 use crate::library;
 use crate::place::Place;
 
-pub(crate) const MOST_PRINTED: usize = 64 * 1024;
-const MORE: char = '…';
 const LEVELS: [Level; 4] = [
     Level::Run,
     Level::Environment,
@@ -35,7 +34,7 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     let native = Object::new(ctx.clone())?;
     let give = |name: &str, function: Result<Function<'js>>| native.set(name, function?);
 
-    native.set("mostPrinted", MOST_PRINTED)?;
+    native.set("mostPrinted", LONGEST_TEXT)?;
 
     let with = Rc::clone(state);
     give(
@@ -49,11 +48,8 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
         Function::new(
             ctx.clone(),
             move |kind: usize, text: String, stack: String| {
-                with.call(Call::Print(ScriptLine {
-                    kind: KINDS.get(kind).copied().unwrap_or(LineKind::Log),
-                    text: cut(text),
-                    line: line_in(&stack),
-                }));
+                let kind = KINDS.get(kind).copied().unwrap_or(LineKind::Log);
+                with.print(kind, text, line_in(&stack));
             },
         ),
     )?;
@@ -62,7 +58,7 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     give(
         "fail",
         Function::new(ctx.clone(), move |reason: String, stack: String| {
-            with.fail(cut(reason), Place::in_stack(&stack));
+            with.fail(reason, Place::in_stack(&stack));
         }),
     )?;
 
@@ -84,21 +80,19 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
         "change",
         Function::new(
             ctx.clone(),
-            move |level: usize, name: String, value: Option<String>| {
+            move |ctx: Ctx<'js>,
+                  level: usize,
+                  name: String,
+                  value: Option<String>,
+                  is_json: bool| {
                 let Some(&level) = LEVELS.get(level) else {
                     return;
                 };
-                with.hold(name.len() + value.as_ref().map_or(0, String::len));
-                with.record(|record| {
-                    let known = record
-                        .changes
-                        .iter_mut()
-                        .find(|change| change.level == level && change.name == name);
-                    match known {
-                        Some(change) => change.value = value,
-                        None => record.changes.push(ValueChange { level, name, value }),
-                    }
+                let value = value.map(|text| match is_json {
+                    true => ScriptValue::Json(text),
+                    false => ScriptValue::Text(text),
                 });
+                with.change(&ctx, level, name, value);
             },
         ),
     )?;
@@ -108,22 +102,21 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
         "test",
         Function::new(
             ctx.clone(),
-            move |at: u32, name: String, verdict: u8, reason: String, stack: String| {
-                let test = TestResult {
-                    name: cut(name),
-                    verdict: match verdict {
-                        PASSED => TestVerdict::Passed,
-                        SKIPPED => TestVerdict::Skipped,
-                        _ => TestVerdict::Failed {
-                            reason: cut(reason),
-                            line: line_in(&stack),
-                        },
+            move |ctx: Ctx<'js>,
+                  at: u32,
+                  name: String,
+                  verdict: u8,
+                  reason: String,
+                  stack: String| {
+                let verdict = match verdict {
+                    PASSED => TestVerdict::Passed,
+                    SKIPPED => TestVerdict::Skipped,
+                    _ => TestVerdict::Failed {
+                        reason,
+                        line: line_in(&stack),
                     },
                 };
-                with.hold(size_of::<TestResult>() + test.name.len());
-                with.record(|record| {
-                    record.tests.insert(at, test);
-                });
+                with.test(&ctx, at, name, verdict);
             },
         ),
     )?;
@@ -151,19 +144,19 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     let with = Rc::clone(state);
     give(
         "send",
-        Function::new(ctx.clone(), move |id: u32, parts: String| {
-            with.send(id, &parts)
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32, parts: String| {
+            with.send(&ctx, id, &parts)
         }),
     )?;
 
-    let with = Rc::clone(state);
     give(
         "text",
         Function::new(
             ctx.clone(),
-            move |ctx: Ctx<'js>, id: usize, charset: String| -> Result<String> {
-                let answer = with
-                    .answer(id)
+            |ctx: Ctx<'js>, held: Class<'js, HeldAnswer>, charset: String| -> Result<String> {
+                let answer = held
+                    .borrow()
+                    .answer()
                     .ok_or_else(|| Exception::throw_message(&ctx, "there is no such answer"))?;
                 if answer.is_body_cut {
                     let kept = answer.body.len();
@@ -260,19 +253,37 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
             change_url(&href, &part, &value).map(UrlParts)
         }),
     )?;
+    give(
+        "zoneName",
+        Function::new(ctx.clone(), |typed: Option<String>| zone_name(typed)),
+    )?;
+    give(
+        "zoneOffset",
+        Function::new(ctx.clone(), |zone: String, milliseconds: f64| {
+            zone_offset(&zone, milliseconds)
+        }),
+    )?;
     Ok(native)
+}
+
+fn zone_name(typed: Option<String>) -> Option<String> {
+    let zone = match typed {
+        Some(typed) => TimeZone::get(&typed).ok()?,
+        None => TimeZone::system(),
+    };
+    match zone.iana_name() {
+        Some("GMT" | "Etc/UTC" | "Etc/GMT") | None => Some("UTC".to_owned()),
+        Some(name) => Some(name.to_owned()),
+    }
+}
+
+fn zone_offset(zone: &str, milliseconds: f64) -> Option<i32> {
+    let moment = Timestamp::from_millisecond(milliseconds as i64).ok()?;
+    Some(TimeZone::get(zone).ok()?.to_offset(moment).seconds())
 }
 
 fn line_in(stack: &str) -> Option<u32> {
     Place::in_stack(stack).map(|place| place.line)
-}
-
-fn cut(mut text: String) -> String {
-    if text.len() > MOST_PRINTED {
-        text.truncate(text.floor_char_boundary(MOST_PRINTED));
-        text.push(MORE);
-    }
-    text
 }
 
 fn random(ctx: &Ctx<'_>, count: usize) -> Result<Vec<u8>> {

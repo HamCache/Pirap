@@ -8,11 +8,51 @@
   "after-cookies": {
     "path": "/cookies"
   },
+  "after-cookies-encoded": {
+    "path": "/baked"
+  },
+  "after-details": {
+    "path": "/missing",
+    "on_purpose": {
+      "why": "The words for each code in Newman come from Wikipedia under a licence that Pirap may not bundle. Pirap has its own.",
+      "pirap": {
+        "console": [
+          {
+            "kind": "log",
+            "text": "Not Found 404 Not Found There is nothing at this address."
+          },
+          {
+            "kind": "log",
+            "text": "Not Found 404 There is nothing at this address."
+          }
+        ]
+      }
+    }
+  },
   "after-empty": {
     "path": "/empty"
   },
   "after-login": {
     "path": "/login"
+  },
+  "after-long-reasons": {
+    "on_purpose": {
+      "why": "Newman cuts a value in a reason at about 40 letters. Pirap shows it whole, because the reason is read in a wide panel and secrets are hidden before anything is cut.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "long values",
+            "verdict": "failed",
+            "reason": "AssertionError: expected { list: [ 'item number 0', 'item number 1', 'item number 2', 'item number 3', 'item number 4', 'item number 5', 'item number 6', 'item number 7', 'item number 8', 'item number 9', 'item number 10', 'item number 11' ], text: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' } to equal 'something short'"
+          },
+          {
+            "name": "long text",
+            "verdict": "failed",
+            "reason": "AssertionError: expected 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' to equal 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'"
+          }
+        ]
+      }
+    }
   },
   "after-send-await": {
     "on_purpose": {
@@ -126,6 +166,29 @@
           },
           {
             "name": "done",
+            "verdict": "passed"
+          }
+        ]
+      }
+    }
+  },
+  "after-test-null": {
+    "on_purpose": {
+      "why": "The sandbox of Postman marks both tests as not passed. The report of Newman shows them as passed only because it counts tests with an error, and null is none.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "throws null",
+            "verdict": "failed",
+            "reason": "Error: null"
+          },
+          {
+            "name": "throws undefined",
+            "verdict": "failed",
+            "reason": "Error: undefined"
+          },
+          {
+            "name": "goes on",
             "verdict": "passed"
           }
         ]

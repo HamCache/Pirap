@@ -15,6 +15,7 @@ HOST_IN_THE_RECORD = "api.test"
 ENVIRONMENT = {"token": "abc-1", "nested": "{{token}}-x", "shared": "environment"}
 COLLECTION = {"shared": "collection", "only_collection": "c"}
 GLOBALS = {"shared": "global", "only_global": "g"}
+NEXT_SCRIPT = "// next script\n"
 ADDED_BY_THE_SENDER = {
     "accept",
     "accept-encoding",
@@ -134,8 +135,11 @@ def newman_input(name: str, script: str, case: dict, host: str) -> dict:
     }
     if "body" in case:
         request["body"] = case["body"]
-    event = {"listen": "prerequest" if is_before else "test", "script": {"exec": script.split("\n")}}
-    item = {"name": "Get order", "request": request, "event": [event]}
+    *of_the_collection, of_the_request = [
+        {"listen": "prerequest" if is_before else "test", "script": {"exec": part.split("\n")}}
+        for part in script.split(NEXT_SCRIPT)
+    ]
+    item = {"name": "Get order", "request": request, "event": [of_the_request]}
     return {
         "collection": {
             "info": {
@@ -143,6 +147,7 @@ def newman_input(name: str, script: str, case: dict, host: str) -> dict:
                 "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
             },
             "item": [{"name": "Orders", "item": [item]}],
+            "event": of_the_collection,
             "variable": variables(COLLECTION),
         },
         "environment": {"name": "dev", "values": variables({"host": host, **ENVIRONMENT})},

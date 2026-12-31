@@ -30,7 +30,7 @@ const hasFile = ({ body }) =>
 
 const sendRequest = (pm) => (given, callback) => {
   const finish = isFunction(callback)
-    ? (error, response) => callback.call(pm, error, response)
+    ? (error, response, history) => callback.call(pm, error, response, history)
     : undefined;
   if (!given) {
     const error = new Error('sendrequest: nothing to request');
@@ -40,10 +40,13 @@ const sendRequest = (pm) => (given, callback) => {
   }
   const request = signed(given instanceof PmRequest ? given.clone() : new PmRequest(given), given instanceof PmRequest ? undefined : given);
   if (hasFile(request)) unsupported('pm.sendRequest with a file');
+  void pm.cookies;
+  const history = {};
+  lazy(history, 'cookies', () => new List(Cookie, cookiesFor(addressOf(request))));
   const send = (settled) => {
     lastSend += 1;
     if (!native.send(lastSend, stringify(partsOf(request)))) throw new Error('too many requests wait for an answer');
-    sends.set(lastSend, settled);
+    sends.set(lastSend, { settled, history });
   };
   if (finish) {
     send(finish);
@@ -53,12 +56,12 @@ const sendRequest = (pm) => (given, callback) => {
     send((error, response) => (error ? reject(error) : resolve(response)));
   });
 };
-const settle = (id, problem, answer) => {
-  const finish = sends.get(id);
+const settle = (id, problem, answer, held) => {
+  const { settled, history } = sends.get(id);
   sends.delete(id);
   try {
-    if (problem === undefined) finish(null, new PmResponse(parse(answer)));
-    else finish(new Error(problem));
+    if (problem === undefined) settled(null, new PmResponse(parse(answer), held), history);
+    else settled(new Error(problem));
   } catch (error) {
     report(error);
   }

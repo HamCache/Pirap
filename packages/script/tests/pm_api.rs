@@ -8,13 +8,15 @@ use std::sync::Arc;
 
 use common::{Host, Jar, after, answer, files, level, order, run};
 use pirap_application::ports::{
-    Answer, CookieJar, LineKind, NextRequest, ScriptOrder, ScriptOutcome, TestVerdict,
+    Answer, CookieJar, LineKind, NextRequest, ScriptLevel, ScriptOrder, ScriptOutcome, ScriptValue,
+    TestVerdict, ValueChange,
 };
 use pirap_domain::request::{Body, FormRow, FormValue, GraphQl, RawLanguage, Request};
 use pirap_domain::{Extra, HeaderEntry, Level};
 use serde_json::{Map, Value, json};
 
 const HOST: &str = "api.test";
+const NEXT_SCRIPT: &str = "// next script\n";
 type Values = &'static [(&'static str, &'static str)];
 
 const LEVELS: [(Level, &str, Values); 3] = [
@@ -195,6 +197,42 @@ fn case_order(name: &str, script: &str, case: &Value, routes: &Value) -> ScriptO
     made
 }
 
+fn with_changes(levels: &[ScriptLevel], changes: &[ValueChange]) -> Vec<ScriptLevel> {
+    let mut levels = levels.to_vec();
+    if levels.iter().all(|level| level.level != Level::Run) {
+        levels.insert(0, level(Level::Run, &[]));
+    }
+    for change in changes {
+        let held = levels.iter_mut().find(|held| held.level == change.level);
+        let values = &mut held.unwrap().values;
+        match &change.value {
+            Some(value) => values.insert(change.name.clone(), value.clone()),
+            None => values.remove(&change.name),
+        };
+    }
+    levels
+}
+
+fn run_every_part(first: &ScriptOrder, host: &Host) -> ScriptOutcome {
+    let mut parts = first.source.split(NEXT_SCRIPT);
+    let mut order = first.clone();
+    order.source = parts.next().unwrap().to_owned();
+    let mut whole = run(&order, host);
+    for part in parts {
+        order.source = part.to_owned();
+        order.request = whole.request.clone();
+        order.levels_nearest_first = with_changes(&first.levels_nearest_first, &whole.changes);
+        let next = run(&order, host);
+        whole.changes.extend(next.changes);
+        whole.tests.extend(next.tests);
+        whole.next = next.next.or(whole.next);
+        whole.request = next.request;
+        whole.skips_request |= next.skips_request;
+        whole.error = whole.error.or(next.error);
+    }
+    whole
+}
+
 fn filled(text: &str, values: &BTreeMap<String, String>) -> String {
     values.iter().fold(text.to_owned(), |text, (name, value)| {
         text.replace(&format!("{{{{{name}}}}}"), value)
@@ -215,7 +253,11 @@ fn sent(outcome: &ScriptOutcome) -> Value {
     for change in &outcome.changes {
         values.insert(
             change.name.clone(),
-            change.value.clone().unwrap_or_default(),
+            change
+                .value
+                .clone()
+                .map(ScriptValue::into_text)
+                .unwrap_or_default(),
         );
     }
     let request = &outcome.request;
@@ -300,11 +342,11 @@ fn observed(name: &str, outcome: &ScriptOutcome, host: &Host) -> Value {
             continue;
         };
         let before = held.iter().find(|(name, _)| *name == change.name);
-        if before.map(|(_, value)| *value) != change.value.as_deref() {
-            changes
-                .entry(level)
-                .or_default()
-                .insert(&change.name, json!(change.value));
+        if before.map(|(_, value)| *value) != change.value.as_ref().map(ScriptValue::text) {
+            changes.entry(level).or_default().insert(
+                &change.name,
+                json!(change.value.as_ref().map(ScriptValue::text)),
+            );
         }
     }
     let mut seen = json!({
@@ -323,6 +365,14 @@ fn observed(name: &str, outcome: &ScriptOutcome, host: &Host) -> Value {
         seen["request"] = sent(outcome);
     }
     seen
+}
+
+fn take_cookies(jar: &Jar, answer: &Answer) {
+    for (name, value) in &answer.headers {
+        if name == "Set-Cookie" {
+            jar.take("http://api.test/", std::slice::from_ref(value));
+        }
+    }
 }
 
 fn comparable(mut seen: Value) -> Value {
@@ -354,15 +404,18 @@ fn every_script_gives_what_newman_recorded() {
         let script = fs::read_to_string(path).unwrap();
         let order = case_order(name, &script, &cases[name], &routes);
         let answers = Arc::clone(&routes);
-        let mut host = Host::new(move |request, _| respond(&answers, request));
-        let jar = Jar::default();
-        for (name, value) in order.answer.iter().flat_map(|answer| &answer.headers) {
-            if name == "Set-Cookie" {
-                jar.take("http://api.test/", std::slice::from_ref(value));
-            }
+        let jar = Arc::new(Jar::default());
+        let cookies = Arc::clone(&jar);
+        let mut host = Host::new(move |request, _| {
+            let answer = respond(&answers, request)?;
+            take_cookies(&cookies, &answer);
+            Ok(answer)
+        });
+        if let Some(answer) = &order.answer {
+            take_cookies(&jar, answer);
         }
-        host.jar = Some(Arc::new(jar));
-        let outcome = run(&order, &host);
+        host.jar = Some(jar);
+        let outcome = run_every_part(&order, &host);
         let mut wanted = record["cases"][name].clone();
         assert!(wanted.is_object(), "{name} has no record");
         let on_purpose = wanted.as_object_mut().unwrap().remove("on_purpose");

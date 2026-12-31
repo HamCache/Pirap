@@ -27,5 +27,14 @@
     "headers": [["Content-Type", "text/plain"], ["Set-Cookie", "session=s-1; Path=/; HttpOnly"], ["Set-Cookie", "theme=dark; Path=/"]],
     "body": "baked"
   },
+  "/baked": { "status": 200, "reason": "OK", "headers": [["Content-Type", "text/plain"], ["Set-Cookie", "spaced=a%20b; Path=/"], ["Set-Cookie", "thai=%E0%B8%81; Path=/"], ["Set-Cookie", "broken=%zz; Path=/"], ["Set-Cookie", "plus=a+b; Path=/"]], "body": "baked" },
+  "/report": { "status": 200, "reason": "OK", "headers": [["Content-Type", "application/pdf"], ["Content-Disposition", "attachment; filename=\"my \\\"report\\\".pdf\"; size=5"]], "body": "x" },
+  "/encoded": { "status": 200, "reason": "OK", "headers": [["Content-Type", "text/csv; charset=UTF-8"], ["Content-Disposition", "attachment; filename=plain.csv; filename*=utf-8''%E0%B8%81%20b.csv"]], "body": "x" },
+  "/latin": { "status": 200, "reason": "OK", "headers": [["Content-Type", "text/csv; charset=\"ISO-8859-1\""], ["Content-Disposition", "attachment; filename*=iso-8859-1''a%E9b.csv"]], "body": "x" },
+  "/image": { "status": 200, "reason": "OK", "headers": [["Content-Type", "image/png"]], "body": "x" },
+  "/vendor": { "status": 200, "reason": "OK", "headers": [["Content-Type", "application/vnd.api+json; version=1"]], "body": "{}" },
+  "/odd": { "status": 200, "reason": "OK", "headers": [["Content-Type", "strange/thing"]], "body": "x" },
+  "/bare": { "status": 200, "reason": "OK", "headers": [], "body": "just text" },
+  "/script": { "status": 200, "reason": "OK", "headers": [["Content-Type", "Application/JavaScript ; charset = utf8"]], "body": "x" },
   "/echo": { "echo": true }
 }

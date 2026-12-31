@@ -16,6 +16,102 @@ const REASONS = {
   507: 'Insufficient Storage', 508: 'Loop Detected', 510: 'Not Extended', 511: 'Network Authentication Required',
 };
 
+const contentTypeOf = (typed) => {
+  if (/^\s*<\?xml /.test(typed)) return 'application/xml';
+  if (/^(%PDF|%!PS|\{\\rtf)|[\0-\x08\uFFFD]/.test(typed)) {
+    unsupported('contentInfo of an answer without Content-Type that is not text');
+  }
+  return 'text/plain';
+};
+const guessedFormat = (mime) => {
+  const [base] = mime.split('/');
+  const known = /(audio|video|image|text)/.exec(base)?.[1];
+  const words = /(jsonp|json|xml|html|yaml|vml|webml|script)/.exec(mime)?.[1];
+  if (known && known !== 'text') return { type: known, format: known };
+  if (known || words) return { type: 'text', format: words ?? 'plain' };
+  const inside = /\/[^/]*(audio|video|image|text)/.exec(mime)?.[1];
+  if (inside) return { type: inside, format: inside };
+  return { type: /(application|message|multipart)/.exec(base)?.[1] ?? 'unknown', format: 'raw' };
+};
+const NAME = /;[ \t]*filename[ \t]*=[ \t]*("(?:[\x20!\x23-\x5b\x5d-\x7e\x80-\xff]|\\[\x20-\x7e])*"|[!#$%&'*+.0-9A-Z^_`a-z|~-]+)[ \t]*/;
+const ENCODED_NAME = /;[ \t]*filename\*[ \t]*=[ \t]*([A-Za-z0-9!#$%&+\-^_`{}~]+)'.*'((?:%[0-9A-Fa-f]{2}|[A-Za-z0-9!#$&+.^_`|~-])+)[ \t]*/;
+const fileNameIn = (header) => {
+  if (!header) return undefined;
+  const [, charset, encoded] = ENCODED_NAME.exec(header) ?? [];
+  if (['utf-8', 'iso-8859-1'].includes(charset)) {
+    const letters = encoded.replace(/%([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (charset === 'iso-8859-1') return letters.replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
+    return native.decode(Uint8Array.from(letters, (letter) => letter.charCodeAt(0)), 'utf-8', false, true);
+  }
+  const name = NAME.exec(header)?.[1];
+  return name?.startsWith('"') ? name.slice(1, -1).replace(/\\([ -~])/g, '$1') : name;
+};
+
+const DETAILS = {
+  100: 'The server got the headers, and the client can send the body.',
+  101: 'The server changes to the protocol that the client asked for.',
+  102: 'The server works on the request and has no answer yet.',
+  103: 'The server sends some headers before the final answer.',
+  200: 'The request worked.',
+  201: 'The request worked and made something new.',
+  202: 'The server took the request and works on it later.',
+  203: 'The request worked, and a proxy changed the answer.',
+  204: 'The request worked and the answer has no body.',
+  205: 'The request worked, and the client should reset what it shows.',
+  206: 'The answer holds only the part that the client asked for.',
+  207: 'The answer holds the results of several parts of the request.',
+  208: 'The answer leaves out members that it listed before.',
+  226: 'The answer is the result of a change to what the client has.',
+  300: 'There are several answers to choose from.',
+  301: 'The address changed for good.',
+  302: 'The address changed for now.',
+  303: 'The answer is at another address, to be read with GET.',
+  304: 'Nothing changed since the client asked the last time.',
+  305: 'The client must go through a proxy.',
+  307: 'The address changed for now, and the method stays the same.',
+  308: 'The address changed for good, and the method stays the same.',
+  400: 'The server does not understand the request.',
+  401: 'The request needs a valid login.',
+  402: 'The request needs a payment.',
+  403: 'The server understands the request and refuses it.',
+  404: 'There is nothing at this address.',
+  405: 'This address does not take this method.',
+  406: 'The server has no answer in a form that the client accepts.',
+  407: 'The proxy needs a login.',
+  408: 'The request took too long to arrive.',
+  409: 'The request does not fit the present state.',
+  410: 'What was at this address is gone for good.',
+  411: 'The request needs a Content-Length.',
+  412: 'A condition of the request is not true.',
+  413: 'The body of the request is too large.',
+  414: 'The address is too long.',
+  415: 'The server does not take a body of this type.',
+  416: 'The part that the client asked for does not exist.',
+  417: 'The server cannot do what the Expect header asks.',
+  418: 'The server is a teapot and makes no coffee.',
+  421: 'The request reached a server that cannot answer it.',
+  422: 'The server can read the request but not work with its content.',
+  423: 'What the request wants to use is locked.',
+  424: 'Another request that this one needs has failed.',
+  425: 'The server does not want to risk a request that could be sent twice.',
+  426: 'The client must change to another protocol.',
+  428: 'The request needs a condition.',
+  429: 'The client sent too many requests.',
+  431: 'The headers of the request are too large.',
+  451: 'The law does not allow this answer.',
+  500: 'Something went wrong in the server.',
+  501: 'The server cannot do this.',
+  502: 'The server got a bad answer from the server behind it.',
+  503: 'The server cannot answer now.',
+  504: 'The server behind this one did not answer in time.',
+  505: 'The server does not speak this version of HTTP.',
+  506: 'The server is set up wrongly and cannot choose an answer.',
+  507: 'The server has no room to store what it needs.',
+  508: 'The server found a loop and stopped.',
+  510: 'The request needs more extensions.',
+  511: 'The network needs a login first.',
+};
+
 const readJson = (typed, reviver) => {
   try {
     return parse(typed.replace(/^\uFEFF/, ''), reviver);
@@ -31,11 +127,11 @@ const readJson = (typed, reviver) => {
 };
 
 class PmResponse {
-  #id;
+  #answer;
   #text;
 
-  constructor(from) {
-    this.#id = from.id;
+  constructor(from, held) {
+    this.#answer = held;
     this.code = from.code;
     this.status = from.reason || REASONS[from.code] || '';
     this.headers = new List(Header, from.headers.map(([key, value]) => ({ key, value })));
@@ -45,7 +141,7 @@ class PmResponse {
   }
 
   text() {
-    this.#text ??= native.text(this.#id, this.contentInfo().charset);
+    this.#text ??= native.text(this.#answer, this.#charset() ?? 'utf-8');
     return this.#text;
   }
 
@@ -64,13 +160,31 @@ class PmResponse {
   }
 
   details() {
-    return { name: this.reason(), detail: '', code: this.code, standardName: REASONS[this.code] ?? '' };
+    const { code } = this;
+    return { name: this.reason(), detail: DETAILS[code] ?? '', code, standardName: REASONS[code] ?? '' };
+  }
+
+  #charset() {
+    const type = String(this.headers.get('Content-Type') ?? '');
+    return /(?:charset|encoding)\s{0,10}=\s{0,10}['"]? {0,10}([\w-]{1,100})/i.exec(type)?.[1].toLowerCase();
   }
 
   contentInfo() {
-    const [type = '', ...options] = String(this.headers.get('Content-Type') ?? '').split(';').map(trimmed);
-    const charset = options.find((option) => /^charset=/i.test(option))?.slice(8).replace(/^"|"$/g, '') || 'utf-8';
-    return { contentType: type.toLowerCase(), charset };
+    const contentType = String(this.headers.get('Content-Type') || contentTypeOf(this.text()))
+      .toLowerCase()
+      .replace(/\s/g, '')
+      .replace(/^([^;]+).*$/g, '$1');
+    const { type: mimeType, format: mimeFormat } = library('mime-format')[contentType] ?? guessedFormat(contentType);
+    const charset = this.#charset() ?? 'utf8';
+    const fileExtension = library('mime-db')[/^\s*([^;\s]*)/.exec(contentType)[1]]?.extensions?.[0];
+    return {
+      contentType,
+      mimeType,
+      mimeFormat,
+      charset: charset === 'utf-8' ? 'utf8' : charset,
+      ...(fileExtension ? { fileExtension } : {}),
+      fileName: fileNameIn(this.headers.get('Content-Disposition')) || `response${fileExtension ? `.${fileExtension}` : ''}`,
+    };
   }
 
   size() {

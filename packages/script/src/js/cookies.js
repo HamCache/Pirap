@@ -31,6 +31,14 @@ class Cookie extends Item {
     if (isObject(from)) for (const [name, value] of entries(from)) if (name !== 'key') this[name] = value;
   }
 
+  valueOf() {
+    try {
+      return decodeURIComponent(this.value);
+    } catch {
+      return this.value;
+    }
+  }
+
   toString() {
     return `${this.name}=${this.value}`;
   }
@@ -87,7 +95,10 @@ class PmCookieJar {
 
   get(url, name, callback) {
     if (!isString(name)) throw new TypeError('CookieJar.get() requires cookie name to be a string');
-    return this.#act('get', url, callback, (target) => cookiesFor(target).find((each) => each.name === name)?.value ?? null);
+    return this.#act('get', url, callback, (target) => {
+      const cookie = cookiesFor(target).find((each) => each.name === name);
+      return cookie ? new Cookie(cookie).valueOf() : null;
+    });
   }
 
   getAll(url, options, callback) {

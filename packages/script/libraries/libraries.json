@@ -201,5 +201,29 @@
     "folder": "ajv",
     "part_of": "ajv",
     "notice": "LICENSE-punycode"
+  },
+  {
+    "name": "mime-db",
+    "version": "1.52.0",
+    "licence": "MIT",
+    "authors": "Douglas Christopher Wilson, Jonathan Ong and Robert Kieffer",
+    "source": "https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz",
+    "folder": "mime-db",
+    "file": "table.json",
+    "published_as": "db.json",
+    "sha256": "85c8e1ba609079947c8df83c092900ab0226e1d7b60e5e7105fb7dd701833263",
+    "notice": "LICENSE"
+  },
+  {
+    "name": "mime-format",
+    "version": "2.0.1",
+    "licence": "Apache-2.0",
+    "authors": "Postman Inc.",
+    "source": "https://registry.npmjs.org/mime-format/-/mime-format-2.0.1.tgz",
+    "folder": "mime-format",
+    "file": "table.json",
+    "published_as": "db.json",
+    "sha256": "f87754bc383e2e4c7194643aec97e0d4eda35fc8ba8b0eb3029933e38b9216d8",
+    "notice": "LICENSE"
   }
 ]

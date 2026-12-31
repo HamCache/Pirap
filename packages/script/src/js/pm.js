@@ -10,7 +10,7 @@ if (!layers.includes(collectionVariables)) layers.splice(layers.indexOf(globals)
 const variables = new LayeredScope(facts.run, layers);
 const iterationData = new Scope({});
 const request = requestFrom(facts.request);
-const response = facts.response ? new PmResponse(facts.response) : undefined;
+const response = facts.response ? new PmResponse(facts.response, answer) : undefined;
 const initial = partsOf(request);
 
 const pm = {};
@@ -21,8 +21,8 @@ const fixed = (owner, items) => {
 const setNextRequest = (next) => {
   if (next !== undefined) native.next(next === null ? undefined : text(next));
 };
-const cookieAddress = () => {
-  const url = variables.replaceIn(request.url.toString());
+const addressOf = ({ url: typed }) => {
+  const url = variables.replaceIn(typed.toString());
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `http://${url}`;
 };
 const location = fixed([...info.location], { current: info.scriptName });
@@ -58,7 +58,7 @@ fixed(pm, {
 });
 lazy(pm, 'expect', () => chai().expect);
 lazy(pm, 'cookies', () => {
-  const list = new List(Cookie, cookiesFor(cookieAddress()));
+  const list = new List(Cookie, cookiesFor(addressOf(requestFrom(facts.request))));
   defineProperty(list, 'jar', { value: () => new PmCookieJar() });
   return list;
 });
