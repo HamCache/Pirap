@@ -12,7 +12,7 @@ use pirap_ui::model::Menu;
 use pirap_ui::parts::Toast;
 use pirap_ui::text::Msg;
 
-const ROWS: usize = 60;
+const ROWS: usize = 32;
 
 fn focused(app: &mut Opened<'_>) -> Option<String> {
     app.cx.update(|window, _| {
@@ -29,6 +29,16 @@ fn reached(app: &mut Opened<'_>, key: &str, presses: usize) -> BTreeSet<String> 
         seen.extend(focused(app));
     }
     seen
+}
+
+fn tab_until(app: &mut Opened<'_>, row: (&'static str, usize)) {
+    for _ in 0..4 * ROWS {
+        if app.has(row) {
+            return;
+        }
+        app.press("tab");
+    }
+    panic!("{row:?} cannot be reached");
 }
 
 fn missing(seen: &BTreeSet<String>, label: impl Fn(usize) -> String) -> Vec<String> {
@@ -101,18 +111,17 @@ fn an_import_does_not_move_the_table_below_it(cx: &mut TestAppContext) {
     let mut app = shop.open(Menu::Environment, cx);
     app.click(("variable-name", 0_usize));
     app.press("escape");
-    let further = ("variable-name", 30_usize);
-    for _ in 0..4 * ROWS {
-        if app.has(further) {
-            break;
-        }
-        app.press("tab");
-    }
-    assert!(app.has(further) && !app.has(("variable-name", 0_usize)));
+    let further = ("variable-name", 25_usize);
+    tab_until(&mut app, further);
+    assert!(!app.has(("variable-name", 0_usize)));
     app.click("import");
     assert!(app.has(("choose-imported", 0_usize)));
+    tab_until(&mut app, ("choose-imported", 25_usize));
+    assert!(!app.has(("choose-imported", 0_usize)));
     app.click("leave-import");
     assert!(app.has(further));
+    app.click("import");
+    assert!(app.has(("choose-imported", 0_usize)));
 }
 
 #[gpui_kit::test]
