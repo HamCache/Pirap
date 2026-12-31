@@ -165,7 +165,7 @@ fn an_input_with_a_shown_secret_closes_and_changes_nothing(cx: &mut TestAppConte
         let sent = app.sent();
         leave(&mut app);
         let mut sent = sent.take().into_iter();
-        assert!(!sent.any(|command| matches!(command, Command::EditVariable { .. })));
+        assert!(!sent.any(|command| matches!(command, Command::Edit(_))));
         assert!(!app.has(input));
         assert!(!app.says(TOKEN));
         assert!(!app.says("Draft, 1 edit"));

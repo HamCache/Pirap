@@ -345,7 +345,7 @@ fn a_newer_draft_leaves_only_what_cannot_harm_it(cx: &mut TestAppContext) {
     let mut app = shop.open(Menu::Environment, cx);
     app.write_value(BASE_URL, "http://localhost:4000");
     let desk = app.desk.clone();
-    desk.update(app.cx, |desk, _| desk.finish());
+    desk.update(app.cx, |desk, cx| desk.finish(cx));
     app.close();
     let documents = &shop.workspace.documents;
     documents.refuse_drafts(Some(StoreError::NewerFormat {

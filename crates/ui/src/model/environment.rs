@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
-use pirap_application::session::Deletion;
 use pirap_application::session::ImportGroup;
+use pirap_application::session::{Deletion, EditPlace};
 use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
@@ -76,6 +76,26 @@ pub enum VariableEdit {
     Enabled(bool),
     Secret(bool),
     Remove,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edit {
+    pub document: DocPath,
+    pub place: Option<EditPlace>,
+    pub change: Change,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    Variable {
+        name: VarName,
+        edit: VariableEdit,
+    },
+    Add(NewVariable),
+    Restore {
+        variable: NewVariable,
+        is_secret: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -272,6 +292,7 @@ pub struct EnvironmentModel {
     pub items: Vec<EnvironmentItem>,
     pub active: Option<DocPath>,
     pub shown: Option<DocPath>,
+    pub place: Option<EditPlace>,
     pub rows: Vec<VariableRow>,
     pub edits: usize,
     pub broken: Option<BrokenFile>,

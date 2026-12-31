@@ -623,6 +623,8 @@
         "one": "Now on {branch}. {count} draft is back.",
         "other": "Now on {branch}. {count} drafts are back."
       },
+      "typed_elsewhere": "The branch changed while you were typing. Your text is in the draft of {name} on {branch}.",
+      "row_removed": "{name} was removed outside Pirap. The value you typed is in your draft.",
       "branch_moved": "The branch changed before this was done. Look at the files of the new branch, then try again.",
       "name_taken": "This name is in use",
       "name_secret": "The name looks like a credential, and names are saved in git. Choose another name.",

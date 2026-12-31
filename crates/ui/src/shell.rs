@@ -86,10 +86,10 @@ impl Shell {
     }
 
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
+        self.environment
+            .update(cx, |screen, cx| screen.enter(root.clone(), cx));
         self.workspace.root = Some(root);
         self.is_choosing = false;
-        self.environment
-            .update(cx, EnvironmentScreen::leave_the_workspace);
         cx.notify();
     }
 

@@ -1,4 +1,5 @@
 mod delete;
+mod editing;
 mod export;
 mod guard;
 mod import;
@@ -6,7 +7,7 @@ mod menus;
 mod strays;
 mod table;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ use gpui_kit::{
 };
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
-use pirap_domain::{DocPath, ImportKind, SecretValue, VarName};
+use pirap_domain::{DocPath, ImportKind, SecretValue, VarName, WorkspaceRoot};
 
 use crate::icons::Icon;
 use crate::model::{
@@ -33,6 +34,7 @@ use crate::parts::{
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
+use editing::Editing;
 use menus::{MenuOf, OpenMenu};
 use strays::Strays;
 
@@ -53,22 +55,6 @@ struct Naming {
     _typing: Subscription,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Cell {
-    Name(VarName),
-    Value(VarName),
-    New,
-}
-
-struct Editing {
-    document: DocPath,
-    cell: Cell,
-    name: Entity<InputState>,
-    value: Entity<InputState>,
-    is_wrong: bool,
-    _typing: [Subscription; 2],
-}
-
 struct Asking {
     focus: ModalFocus,
     not_secret: HashSet<usize>,
@@ -79,7 +65,12 @@ pub struct EnvironmentScreen {
     pub model: EnvironmentModel,
     outbox: Outbox,
     naming: Option<Naming>,
+    named: Option<Naming>,
     editing: Option<Editing>,
+    finished: Option<Editing>,
+    root: Option<WorkspaceRoot>,
+    away: Vec<Editing>,
+    waiting: HashMap<WorkspaceRoot, (Vec<Editing>, Option<Naming>)>,
     guard: Option<Asking>,
     export: Option<ModalFocus>,
     deleting: Option<ModalFocus>,
@@ -99,7 +90,12 @@ impl EnvironmentScreen {
             model: EnvironmentModel::default(),
             outbox,
             naming: None,
+            named: None,
             editing: None,
+            finished: None,
+            root: None,
+            away: Vec::new(),
+            waiting: HashMap::new(),
             guard: None,
             export: None,
             deleting: None,
@@ -120,6 +116,7 @@ impl EnvironmentScreen {
     }
 
     pub fn set(&mut self, model: EnvironmentModel, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_what_the_new_model_ends(&model, cx);
         match (&model.guard, self.guard.is_some()) {
             (Some(_), false) => {
                 self.guard = Some(Asking {
@@ -163,7 +160,6 @@ impl EnvironmentScreen {
         }
         if self.model.shown != model.shown {
             self.visit += 1;
-            self.editing = None;
             self.scroll = UniformListScrollHandle::new();
             let mut items = model.items.iter();
             let shown = items.position(|item| model.shown.as_ref() == Some(&item.path));
@@ -177,6 +173,7 @@ impl EnvironmentScreen {
             self.strays = Strays::default();
         }
         self.model = model;
+        self.open_what_waited();
         self.keep_menu_open(window, cx);
         cx.notify();
     }
@@ -222,9 +219,7 @@ impl EnvironmentScreen {
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
-        if let Some(command) = self.finished_edit(cx) {
-            self.outbox.send(command, cx);
-        }
+        let _ = self.finish_edit(cx);
         self.visit += 1;
         for row in &mut self.model.rows {
             if matches!(row.value, Shown::Revealed(_)) {
@@ -235,10 +230,15 @@ impl EnvironmentScreen {
         cx.notify();
     }
 
-    pub fn leave_the_workspace(&mut self, cx: &mut Context<Self>) {
-        self.editing = None;
-        self.naming = None;
+    pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
+        self.away.extend(self.editing.take());
+        let typed = (std::mem::take(&mut self.away), self.naming.take());
+        (self.finished, self.named) = (None, None);
         self.leave(cx);
+        if let Some(before) = self.root.replace(root.clone()) {
+            self.waiting.insert(before, typed);
+        }
+        (self.away, self.naming) = self.waiting.remove(&root).unwrap_or_default();
     }
 
     fn free_title(&self, title: &str) -> String {
@@ -314,7 +314,10 @@ impl EnvironmentScreen {
             None => naming.problem = Some(Msg::EnvironmentNameInvalid),
             Some(_) if is_taken => naming.problem = Some(Msg::EnvironmentNameTaken),
             Some(name) => {
-                self.leave_naming(window, cx);
+                self.named = self.naming.take();
+                if let Some(before) = self.named.as_ref().and_then(|named| named.before.clone()) {
+                    before.focus(window, cx);
+                }
                 let command = match what {
                     NameFor::New => Command::CreateEnvironment(name),
                     NameFor::Rename(document) => Command::RenameEnvironment { document, name },
@@ -322,6 +325,21 @@ impl EnvironmentScreen {
                 };
                 self.outbox.send(command, cx);
             }
+        }
+        cx.notify();
+    }
+
+    pub fn name_is_kept(&mut self) {
+        self.named = None;
+    }
+
+    pub fn name_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.naming.is_some() {
+            return;
+        }
+        self.naming = self.named.take();
+        if let Some(naming) = &self.naming {
+            naming.input.update(cx, |input, cx| input.focus(window, cx));
         }
         cx.notify();
     }
@@ -462,10 +480,12 @@ impl EnvironmentScreen {
             ("environment", index),
             name,
             is_shown,
-            cx.listener(move |screen, _, _, cx| {
-                screen
-                    .outbox
-                    .send(Command::ShowEnvironment(path.clone()), cx);
+            cx.listener(move |screen, _, window, cx| {
+                if screen.finish_or_stay(window, cx) {
+                    screen
+                        .outbox
+                        .send(Command::ShowEnvironment(path.clone()), cx);
+                }
             }),
         )
         .spoken(spoken)
@@ -660,6 +680,7 @@ impl EnvironmentScreen {
         let tokens = tokens(cx);
         let is_active = self.model.active.as_ref() == Some(document);
         let has_draft = self.model.edits > 0;
+        let can_save = has_draft || self.has_typed_text(cx);
         let (save, export, used) = (document.clone(), document.clone(), document.clone());
         let first_found = self.model.found.first().cloned();
         let is_broken = self.model.broken.is_some();
@@ -729,16 +750,18 @@ impl EnvironmentScreen {
             )
             .child(
                 Button::new("save", Msg::CommonSave.text(cx))
-                    .kind(if has_draft {
+                    .kind(if can_save {
                         ButtonKind::Save
                     } else {
                         ButtonKind::Plain
                     })
-                    .disabled(!has_draft)
-                    .on_click(cx.listener(move |screen, _, _, cx| {
-                        screen
-                            .outbox
-                            .send(Command::SaveEnvironment(save.clone()), cx);
+                    .disabled(!can_save)
+                    .on_click(cx.listener(move |screen, _, window, cx| {
+                        if screen.finish_or_stay(window, cx) {
+                            screen
+                                .outbox
+                                .send(Command::SaveEnvironment(save.clone()), cx);
+                        }
                     })),
             )
             .into_any_element()

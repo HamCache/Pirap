@@ -276,7 +276,8 @@ impl Desk {
         }));
     }
 
-    pub fn finish(&mut self) {
+    pub fn finish(&mut self, cx: &mut Context<Self>) {
+        self.keep_the_last_edit(cx);
         let _ = self.backend.app.settings().write();
         if let Some(open) = self.open.take() {
             let _ = open.session.close();
@@ -345,13 +346,18 @@ impl Desk {
             Command::UseEnvironment(document) => self.use_environment(document, window, cx),
             Command::ShowEnvironment(document) => self.show_environment(document, window, cx),
             Command::CreateEnvironment(name) => self.create_environment(name, window, cx),
-            Command::EditVariable {
-                document,
-                name,
-                edit,
-            } => self.edit_variable(&document, name, edit, window, cx),
-            Command::AddVariable { document, variable } => {
-                self.add_variable(&document, variable, window, cx);
+            Command::Edit(edit) => {
+                let is_kept = self.keep_the_edit(edit, cx);
+                let screen = self.shell.read(cx).environment.clone();
+                screen.update(cx, |screen, cx| {
+                    if is_kept {
+                        screen.edit_is_kept();
+                    } else {
+                        screen.edit_is_refused(window, cx);
+                    }
+                });
+                self.refresh_environment(window, cx);
+                self.flush(window, cx);
             }
             Command::RevealSecret { document, name } => {
                 self.reveal_secret(document, name, window, cx);

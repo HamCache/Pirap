@@ -42,7 +42,7 @@ fn newer_draft_of(document: &DocPath) -> StoreError {
 
 fn close(app: Opened<'_>) {
     let desk = app.desk.clone();
-    desk.update(app.cx, |desk, _| desk.finish());
+    desk.update(app.cx, |desk, cx| desk.finish(cx));
     app.close();
 }
 

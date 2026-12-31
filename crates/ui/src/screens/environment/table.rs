@@ -1,17 +1,17 @@
 use std::ops::Range;
 
-use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, KeyDownEvent, ListSizingBehavior, MouseButton,
-    MouseDownEvent, Rgba, Role, SharedString, Window, div, px, uniform_list,
+    AnyElement, App, Context, FontWeight, ListSizingBehavior, MouseButton, MouseDownEvent, Rgba,
+    Role, SharedString, div, px, uniform_list,
 };
-use pirap_domain::{DocPath, SecretValue, VarName};
+use pirap_domain::DocPath;
 
+use super::EnvironmentScreen;
+use super::editing::Cell;
 use super::menus::MenuOf;
-use super::{Cell, Editing, EnvironmentScreen};
 use crate::icons::Icon;
-use crate::model::{Command, NewVariable, Shown, Source, VariableEdit, VariableKind, VariableRow};
+use crate::model::{Command, Shown, Source, VariableKind, VariableRow};
 use crate::parts::{
     Button, ButtonKind, Columns, Field, IconButton, Press, Track, code, dot, rich, words,
 };
@@ -91,149 +91,6 @@ fn source_label(source: &Source, cx: &App) -> SharedString {
 }
 
 impl EnvironmentScreen {
-    pub(super) fn start_edit(
-        &mut self,
-        document: DocPath,
-        cell: Cell,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (name, value) = match &cell {
-            Cell::Name(name) => (name.to_string(), String::new()),
-            Cell::Value(name) => {
-                let value = self
-                    .model
-                    .rows
-                    .iter()
-                    .find(|row| row.name == *name)
-                    .map(|row| match &row.value {
-                        Shown::Plain(value) => value.to_string(),
-                        Shown::Revealed(value) => value.expose().to_owned(),
-                        Shown::Hidden | Shown::Missing => String::new(),
-                    });
-                (String::new(), value.unwrap_or_default())
-            }
-            Cell::New => (String::new(), String::new()),
-        };
-        let name = cx.new(|cx| InputState::new(window, cx).default_value(name));
-        let value = cx.new(|cx| InputState::new(window, cx).default_value(value));
-        let first = if matches!(cell, Cell::Value(_)) {
-            &value
-        } else {
-            &name
-        };
-        first.update(cx, |input, cx| input.focus(window, cx));
-        let on_event = |screen: &mut Self,
-                        _: gpui_kit::Entity<InputState>,
-                        event: &InputEvent,
-                        window: &mut Window,
-                        cx: &mut Context<Self>| {
-            match event {
-                InputEvent::PressEnter { .. } => screen.finish_edit(cx),
-                InputEvent::Change => {
-                    if let Some(editing) = &mut screen.editing {
-                        editing.is_wrong = false;
-                    }
-                }
-                InputEvent::Blur => cx.on_next_frame(window, |screen, window, cx| {
-                    let is_inside = screen.editing.as_ref().is_some_and(|editing| {
-                        [&editing.name, &editing.value].into_iter().any(|input| {
-                            gpui_kit::Focusable::focus_handle(input.read(cx), cx).is_focused(window)
-                        })
-                    });
-                    if !is_inside {
-                        screen.finish_edit(cx);
-                    }
-                }),
-                InputEvent::Focus => {}
-            }
-        };
-        let typing = [
-            cx.subscribe_in(&name, window, move |screen, input, event, window, cx| {
-                on_event(screen, input.clone(), event, window, cx);
-            }),
-            cx.subscribe_in(&value, window, move |screen, input, event, window, cx| {
-                on_event(screen, input.clone(), event, window, cx);
-            }),
-        ];
-        self.editing = Some(Editing {
-            document,
-            cell,
-            name,
-            value,
-            is_wrong: false,
-            _typing: typing,
-        });
-        cx.notify();
-    }
-
-    fn finish_edit(&mut self, cx: &mut Context<Self>) {
-        if let Some(command) = self.finished_edit(cx) {
-            self.outbox.send(command, cx);
-        }
-    }
-
-    pub fn finished_edit(&mut self, cx: &mut Context<Self>) -> Option<Command> {
-        let editing = self.editing.as_mut()?;
-        let typed_name = editing.name.read(cx).value().trim().to_owned();
-        let typed_value = editing.value.read(cx).value().to_string();
-        let document = editing.document.clone();
-        let rows = &self.model.rows;
-        let command = match editing.cell.clone() {
-            Cell::Name(name) if typed_name == name.to_string() => None,
-            Cell::Name(name) => match VarName::parse(&typed_name) {
-                Ok(new) if rows.iter().all(|row| row.name != new) => Some(Command::EditVariable {
-                    document,
-                    name,
-                    edit: VariableEdit::Rename(new),
-                }),
-                Ok(_) | Err(_) => {
-                    editing.is_wrong = true;
-                    cx.notify();
-                    return None;
-                }
-            },
-            Cell::Value(name) => {
-                let before = rows.iter().find(|row| row.name == name);
-                let is_same = before.is_none_or(|row| match &row.value {
-                    Shown::Plain(value) => *value == typed_value,
-                    Shown::Revealed(value) => value.expose() == typed_value,
-                    Shown::Hidden | Shown::Missing => typed_value.is_empty(),
-                });
-                (!is_same).then(|| Command::EditVariable {
-                    document,
-                    name,
-                    edit: VariableEdit::Value(SecretValue::new(typed_value)),
-                })
-            }
-            Cell::New if typed_name.is_empty() && typed_value.is_empty() => None,
-            Cell::New => match VarName::parse(&typed_name) {
-                Ok(name) if rows.iter().all(|row| row.name != name) => Some(Command::AddVariable {
-                    document,
-                    variable: NewVariable {
-                        name,
-                        value: SecretValue::new(typed_value),
-                    },
-                }),
-                Ok(_) | Err(_) => {
-                    editing.is_wrong = true;
-                    cx.notify();
-                    return None;
-                }
-            },
-        };
-        self.editing = None;
-        cx.notify();
-        command
-    }
-
-    fn leave_edit(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" && self.editing.take().is_some() {
-            cx.stop_propagation();
-            cx.notify();
-        }
-    }
-
     fn row(
         &self,
         document: &DocPath,
@@ -246,11 +103,6 @@ impl EnvironmentScreen {
         let name_of_row = SharedString::from(name.clone());
         let is_faint = row.is_off;
         let is_read_only = self.model.is_read_only();
-        let edited = |cell: &Cell| {
-            self.editing
-                .as_ref()
-                .filter(|editing| editing.cell == *cell && editing.document == *document)
-        };
         let (name_cell, value_cell) = (Cell::Name(row.name.clone()), Cell::Value(row.name.clone()));
         let editable = |id: &'static str, label: Msg, text: SharedString, cell: Cell| {
             let document = document.clone();
@@ -269,7 +121,7 @@ impl EnvironmentScreen {
                         .when(is_faint, |text| text.text_color(tokens.muted)),
                 )
         };
-        let name_side = match edited(&name_cell) {
+        let name_side = match self.edited(&name_cell) {
             Some(editing) => Field::new(
                 format!("edit-name-{index}"),
                 Msg::EnvironmentEditName.text(cx),
@@ -300,7 +152,7 @@ impl EnvironmentScreen {
                 }))
                 .into_any_element(),
         };
-        let value_side = match edited(&value_cell) {
+        let value_side = match self.edited(&value_cell) {
             Some(editing) => Field::new(
                 format!("edit-value-{index}"),
                 Msg::EnvironmentEditValue { name: name.clone() }.text(cx),
@@ -458,10 +310,7 @@ impl EnvironmentScreen {
     }
 
     fn new_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let editing = self
-            .editing
-            .as_ref()
-            .filter(|editing| editing.cell == Cell::New)?;
+        let editing = self.edited(&Cell::New)?;
         let tokens = tokens(cx);
         Some(
             COLUMNS

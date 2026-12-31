@@ -5,8 +5,8 @@ use gpui_kit::{ClipboardItem, Context, SharedString, Window};
 use pirap_application::ports::FoundFile;
 use pirap_application::save_guard::{Answer, Answers, Finding, Remedy};
 use pirap_application::session::{
-    Conflict, Deletion, DocumentSummary, DocumentView, NewName, SaveOutcome, SessionError,
-    SourceState, SourceView, WorkspaceSession,
+    Conflict, Deletion, DocumentSummary, DocumentView, EditPlace, Landed, NewName, SaveOutcome,
+    SessionError, SourceState, SourceView, WorkspaceSession,
 };
 use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
@@ -19,12 +19,13 @@ use super::sight::{Exported, Question, Sight};
 use super::trouble::NewerDraft;
 use super::{Desk, trouble};
 use crate::model::{
-    Access, Deleting, EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel,
-    ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, Leak, NewVariable,
-    Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow, as_written,
-    document_name,
+    Access, Change, Deleting, Edit, EnvironmentItem, EnvironmentModel, EnvironmentNotice,
+    ExportModel, ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, Leak,
+    NewVariable, Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow,
+    as_written, document_name,
 };
 use crate::parts::Toast;
+use crate::screens::branch_name;
 use crate::text::Msg;
 
 pub(super) struct EnvironmentDesk {
@@ -255,6 +256,7 @@ impl EnvironmentDesk {
             items: overview.environments.iter().map(item).collect(),
             active: overview.active_environment.clone(),
             shown: self.shown.clone(),
+            place: view.map(|view| view.place.clone()),
             edits: draft.map_or(0, |draft| if has_only_strays { 0 } else { draft.changes }),
             strays: strays.cloned().unwrap_or_default(),
             deleting: self.deleting.clone(),
@@ -422,11 +424,29 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_environments(
-            move |session| session.rename_environment(&document, &name, &Actor::User),
+        self.in_background(
             window,
             cx,
+            move |session| session.rename_environment(&document, &name, &Actor::User),
+            |desk, renamed, window, cx| {
+                desk.name_was_used(renamed.is_ok(), window, cx);
+                if let Err(error) = renamed {
+                    desk.complain(&error, cx);
+                }
+                desk.refresh_environment(window, cx);
+            },
         );
+    }
+
+    fn name_was_used(&self, is_kept: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let screen = self.shell.read(cx).environment.clone();
+        screen.update(cx, |screen, cx| {
+            if is_kept {
+                screen.name_is_kept();
+            } else {
+                screen.name_is_refused(window, cx);
+            }
+        });
     }
 
     pub(super) fn duplicate_environment(
@@ -440,9 +460,12 @@ impl Desk {
             window,
             cx,
             move |session| session.duplicate_environment(&document, &name, &Actor::User),
-            |desk, copied, window, cx| match copied {
-                Ok(document) => desk.show_environment(document, window, cx),
-                Err(error) => desk.complain(&error, cx),
+            |desk, copied, window, cx| {
+                desk.name_was_used(copied.is_ok(), window, cx);
+                match copied {
+                    Ok(document) => desk.show_environment(document, window, cx),
+                    Err(error) => desk.complain(&error, cx),
+                }
             },
         );
     }
@@ -575,9 +598,12 @@ impl Desk {
             window,
             cx,
             move |session| session.create_environment(&name, &Actor::User),
-            |desk, created, window, cx| match created {
-                Ok(document) => desk.show_environment(document, window, cx),
-                Err(error) => desk.complain(&error, cx),
+            |desk, created, window, cx| {
+                desk.name_was_used(created.is_ok(), window, cx);
+                match created {
+                    Ok(document) => desk.show_environment(document, window, cx),
+                    Err(error) => desk.complain(&error, cx),
+                }
             },
         );
     }
@@ -585,54 +611,95 @@ impl Desk {
     fn edit(
         &mut self,
         document: &DocPath,
+        place: Option<&EditPlace>,
         edit: application::VariableEdit,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(open) = &mut self.open else {
-            return false;
+            return true;
         };
         open.environment.notice = None;
-        let edited = open.session.edit_variable(document, edit);
-        if let Err(error) = &edited {
-            self.complain(error, cx);
-        }
-        self.refresh_environment(window, cx);
-        self.flush(window, cx);
-        edited.is_ok()
-    }
-
-    pub(super) fn edit_variable(
-        &mut self,
-        document: &DocPath,
-        name: VarName,
-        edit: VariableEdit,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let edit = match edit {
-            VariableEdit::Rename(to) => application::VariableEdit::Rename { from: name, to },
-            VariableEdit::Value(value) => application::VariableEdit::SetValue { name, value },
-            VariableEdit::Enabled(enabled) => {
-                application::VariableEdit::SetEnabled { name, enabled }
+        let edited = match place {
+            Some(place) => open.session.edit_variable_at(place, edit),
+            None => {
+                let edited = open.session.edit_variable(document, edit);
+                edited.map(|()| Landed::OnTheShownBranch)
             }
-            VariableEdit::Secret(true) => application::VariableEdit::LabelSecret(name),
-            VariableEdit::Secret(false) => application::VariableEdit::RemoveSecretLabel(name),
-            VariableEdit::Remove => application::VariableEdit::Remove(name),
         };
-        self.edit(document, edit, window, cx);
+        match edited {
+            Ok(Landed::OnTheShownBranch) => true,
+            Ok(Landed::OnTheBranchItCameFrom) => {
+                let branch = place.map(|place| branch_name(place.branch(), cx).to_string());
+                let message = Msg::ToastTypedElsewhere {
+                    name: open.environment.title(document).to_string(),
+                    branch: branch.unwrap_or_default(),
+                };
+                self.toast(Toast::Done(message), cx);
+                true
+            }
+            Err(error) => {
+                self.complain(&error, cx);
+                false
+            }
+        }
     }
 
-    pub(super) fn add_variable(
-        &mut self,
-        document: &DocPath,
-        variable: NewVariable,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let NewVariable { name, value } = variable;
-        let edit = application::VariableEdit::Add { name, value };
-        self.edit(document, edit, window, cx);
+    pub(super) fn keep_the_last_edit(&mut self, cx: &mut Context<Self>) {
+        let screen = self.shell.read(cx).environment.clone();
+        if let Some(edit) = screen.update(cx, |screen, cx| screen.last_edit(cx)) {
+            self.keep_the_edit(edit, cx);
+            screen.update(cx, |screen, _| screen.edit_is_kept());
+        }
+    }
+
+    pub(super) fn keep_the_edit(&mut self, edit: Edit, cx: &mut Context<Self>) -> bool {
+        let Edit {
+            document,
+            place,
+            change,
+        } = edit;
+        let place = place.as_ref();
+        match change {
+            Change::Variable { name, edit } => {
+                let edit = match edit {
+                    VariableEdit::Rename(to) => {
+                        application::VariableEdit::Rename { from: name, to }
+                    }
+                    VariableEdit::Value(value) => {
+                        application::VariableEdit::SetValue { name, value }
+                    }
+                    VariableEdit::Enabled(enabled) => {
+                        application::VariableEdit::SetEnabled { name, enabled }
+                    }
+                    VariableEdit::Secret(true) => application::VariableEdit::LabelSecret(name),
+                    VariableEdit::Secret(false) => {
+                        application::VariableEdit::RemoveSecretLabel(name)
+                    }
+                    VariableEdit::Remove => application::VariableEdit::Remove(name),
+                };
+                self.edit(&document, place, edit, cx)
+            }
+            Change::Add(NewVariable { name, value }) => {
+                let edit = application::VariableEdit::Add { name, value };
+                self.edit(&document, place, edit, cx)
+            }
+            Change::Restore {
+                variable: NewVariable { name, value },
+                is_secret,
+            } => {
+                let label = application::VariableEdit::LabelSecret(name.clone());
+                let message = Msg::ToastRowRemoved {
+                    name: name.to_string(),
+                };
+                let edit = application::VariableEdit::Add { name, value };
+                let is_kept = self.edit(&document, place, edit, cx)
+                    && (!is_secret || self.edit(&document, place, label, cx));
+                if is_kept {
+                    self.toast(Toast::Done(message), cx);
+                }
+                is_kept
+            }
+        }
     }
 
     pub(super) fn save_local_value(
@@ -646,7 +713,10 @@ impl Desk {
             .view_of(&document)
             .is_some_and(|view| view.summary.draft.is_some());
         let edit = application::VariableEdit::KeepScriptValue(name);
-        if self.edit(&document, edit, window, cx) && !has_draft {
+        let is_kept = self.edit(&document, None, edit, cx);
+        self.refresh_environment(window, cx);
+        self.flush(window, cx);
+        if is_kept && !has_draft {
             self.save_environment(document, window, cx);
         }
     }

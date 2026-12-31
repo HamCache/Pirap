@@ -77,11 +77,7 @@ impl Desk {
                 let _ = work.await;
             }
         });
-        let screen = self.shell.read(cx).environment.clone();
-        let last_edit = screen.update(cx, |screen, cx| screen.finished_edit(cx));
-        if let Some(command) = last_edit {
-            self.obey(command, window, cx);
-        }
+        self.keep_the_last_edit(cx);
         let root = session.root().clone();
         self.settings_model.workspace = Some(root.folder_name().into());
         self.settings_model.stored = None;

@@ -8,7 +8,7 @@ use pirap_domain::{
     SidebarWidth, Theme, VarName, WorkspaceRoot,
 };
 
-use super::{Clearing, Kept, Menu, NewVariable, Period, VariableEdit, WhoFilter};
+use super::{Clearing, Edit, Kept, Menu, Period, WhoFilter};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -28,15 +28,7 @@ pub enum Command {
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
     CreateEnvironment(NewName),
-    EditVariable {
-        document: DocPath,
-        name: VarName,
-        edit: VariableEdit,
-    },
-    AddVariable {
-        document: DocPath,
-        variable: NewVariable,
-    },
+    Edit(Edit),
     RevealSecret {
         document: DocPath,
         name: VarName,

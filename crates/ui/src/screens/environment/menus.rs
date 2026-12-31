@@ -6,9 +6,10 @@ use gpui_kit::{
 };
 use pirap_domain::{DocPath, VarName};
 
-use super::{Cell, EnvironmentScreen, NameFor};
+use super::editing::Cell;
+use super::{EnvironmentScreen, NameFor};
 use crate::icons::Icon;
-use crate::model::{Access, Command, VariableEdit, VariableKind};
+use crate::model::{Access, Change, Command, Edit, VariableEdit, VariableKind};
 use crate::parts::{ContextMenu, IconButton, MenuEvent, MenuItem, MenuTone, PopupSide};
 use crate::text::Msg;
 
@@ -367,11 +368,11 @@ impl EnvironmentScreen {
                     }
                     Action::RenameEnvironment | Action::Duplicate | Action::Delete => return,
                 };
-                Command::EditVariable {
+                Command::Edit(Edit {
                     document,
-                    name,
-                    edit,
-                }
+                    place: self.model.place.clone(),
+                    change: Change::Variable { name, edit },
+                })
             }
             MenuOf::Environment(document) => match action {
                 Action::RenameEnvironment => {

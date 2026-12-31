@@ -96,7 +96,7 @@ pub fn open(
         });
         let saved = desk.clone();
         cx.on_app_quit(move |cx| {
-            saved.update(cx, |desk, _| desk.finish());
+            saved.update(cx, |desk, cx| desk.finish(cx));
             async {}
         })
         .detach();

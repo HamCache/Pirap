@@ -10,8 +10,8 @@ use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
 use pirap_ui::dev::states::{dev, environment, exporting, guarded, importing, variable};
 use pirap_ui::model::{
-    Command, EnvironmentModel, ImportProblem, ImportReason, Imported, Kept, Menu, NewVariable,
-    Shown, VariableEdit, VariableKind,
+    Change, Command, Edit, EnvironmentModel, ImportProblem, ImportReason, Imported, Kept, Menu,
+    NewVariable, Shown, VariableEdit, VariableKind,
 };
 
 const HIDDEN: &str = "••••••••••••";
@@ -101,10 +101,15 @@ fn a_value_is_edited_in_place(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-list");
     let sent = app.sent();
-    let edit = |name: &str, edit| Command::EditVariable {
-        document: environment("dev"),
-        name: variable(name),
-        edit,
+    let edit = |name: &str, edit| {
+        Command::Edit(Edit {
+            document: environment("dev"),
+            place: None,
+            change: Change::Variable {
+                name: variable(name),
+                edit,
+            },
+        })
     };
     app.click(("variable-value", 0_usize));
     app.replace("http://localhost:4000");
@@ -154,13 +159,14 @@ fn a_new_variable_needs_a_free_name(cx: &mut TestAppContext) {
     app.press("enter");
     assert_eq!(
         sent.take(),
-        [Command::AddVariable {
+        [Command::Edit(Edit {
             document: environment("dev"),
-            variable: NewVariable {
+            place: None,
+            change: Change::Add(NewVariable {
                 name: variable("region"),
                 value: SecretValue::new("asia"),
-            },
-        }]
+            }),
+        })]
     );
 }
 
@@ -770,7 +776,7 @@ fn a_draft_is_there_after_the_app_is_opened_again(cx: &mut TestAppContext) {
     let mut app = shop.open(Menu::Environment, cx);
     app.write_value(0, "http://localhost:4000");
     let desk = app.desk.clone();
-    desk.update(app.cx, |desk, _| desk.finish());
+    desk.update(app.cx, |desk, cx| desk.finish(cx));
     app.close();
     let mut again = shop.open_as_saved(Menu::Environment, cx);
     assert!(again.says("http://localhost:4000"));

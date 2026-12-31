@@ -124,7 +124,7 @@ pub fn run(
                             is_on_screen: plan.is_on_screen,
                         };
                         let result = stage.play(&plan, probe, on_content, cx).await;
-                        stage.desk.update(cx, |desk, _| desk.finish());
+                        stage.desk.update(cx, |desk, cx| desk.finish(cx));
                         result
                     }
                     Err(error) => Err(NotMeasured::NoWindow(error.to_string())),
