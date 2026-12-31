@@ -88,11 +88,13 @@ impl Shell {
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
         self.workspace.root = Some(root);
         self.is_choosing = false;
+        self.environment.update(cx, EnvironmentScreen::leave);
         cx.notify();
     }
 
     pub fn choose(&mut self, model: Chooser, cx: &mut Context<Self>) {
         self.is_choosing = true;
+        self.environment.update(cx, EnvironmentScreen::leave);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();
