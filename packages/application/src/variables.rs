@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use pirap_domain::{
-    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, SecretField, SecretMap,
-    SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
+    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, ScriptValue, SecretField,
+    SecretMap, SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
+    secret_set_by_a_script,
 };
 
 use crate::ports::{LoadedDocument, LocalChanges, SecretChanges};
@@ -175,12 +176,11 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn secrets_from_scripts_in_use(self) -> SecretMap {
-        let names = names_set_secretly_by_scripts(self.stored_secrets());
-        let in_use = names.filter_map(|name| {
-            let text = self.script_text(&name)?;
-            Some((SecretSlot::set_by_a_script(&name), SecretValue::new(text)))
-        });
-        in_use.collect()
+        let in_use = |(slot, value): (&SecretSlot, &SecretValue)| {
+            self.script_text(&slot.as_set_by_a_script()?)?;
+            Some((slot.clone(), value.clone()))
+        };
+        self.stored_secrets().iter().filter_map(in_use).collect()
     }
 
     pub fn secrets_labelled_elsewhere(self) -> impl Iterator<Item = (VarName, SecretValue)> + 'a {
@@ -197,8 +197,11 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn locals_in_use(self) -> LocalMap {
-        let in_use = |name: &VarName| Some((name.clone(), self.script_text(name)?.to_owned()));
-        self.locals().keys().filter_map(in_use).collect()
+        let in_use = |(name, _): &(&VarName, &ScriptValue)| self.script_text(name).is_some();
+        let in_use = self.locals().iter().filter(in_use);
+        in_use
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
     }
 
     pub fn has_a_new_value(self, name: &VarName) -> bool {
@@ -436,9 +439,11 @@ impl<'a> Sheet<'a> {
             let is_stored = self.stored_secrets().contains_key(slot);
             is_stored && !in_use.contains(slot) && !set.contains_key(slot)
         });
-        let from_scripts = names_set_secretly_by_scripts(self.stored_secrets());
-        let not_shown = from_scripts.filter(|name| self.script_text(name).is_none());
-        remove.extend(not_shown.map(|name| SecretSlot::set_by_a_script(&name)));
+        let not_shown = self.stored_secrets().keys().filter(|slot| {
+            let from_a_script = slot.as_set_by_a_script();
+            from_a_script.is_some_and(|name| self.script_text(&name).is_none())
+        });
+        remove.extend(not_shown.cloned());
         SecretChanges { set, remove }
     }
 
@@ -474,17 +479,14 @@ impl<'a> Sheet<'a> {
     }
 }
 
-fn secret_set_by_a_script<'a>(secrets: &'a SecretMap, name: &VarName) -> Option<&'a SecretValue> {
-    secrets.get(&SecretSlot::set_by_a_script(name))
-}
-
 pub fn names_set_secretly_by_scripts(secrets: &SecretMap) -> impl Iterator<Item = VarName> {
     secrets.keys().filter_map(SecretSlot::as_set_by_a_script)
 }
 
 pub fn script_text_in<'a>(stored: &'a LoadedDocument, name: &VarName) -> Option<&'a str> {
-    let secret = secret_set_by_a_script(&stored.secrets, name).map(SecretValue::expose);
-    secret.or_else(|| stored.locals.get(name).map(String::as_str))
+    let secret = secret_set_by_a_script(&stored.secrets, name);
+    let secret = secret.map(|(_, value)| value.expose());
+    secret.or_else(|| stored.locals.get(name).map(ScriptValue::text))
 }
 
 fn without_a_value(name: &VarName) -> SecretSlot {

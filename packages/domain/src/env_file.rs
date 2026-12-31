@@ -5,7 +5,7 @@ pub use crate::history::ExportFormat;
 use crate::lookup::LevelValues;
 use crate::name::{NameError, VarName};
 use crate::redact::Redactor;
-use crate::secret::{SecretMap, SecretSlot, SecretValue};
+use crate::secret::{SecretMap, SecretSlot, SecretValue, secret_set_by_a_script};
 use crate::secret_guess::{SecretPart, guess};
 use crate::variable::{ImportKind, Origin, Variable, VariableValue};
 
@@ -272,11 +272,11 @@ pub fn export_rows(
                 .secrets
                 .get(&SecretSlot::variable(&name))
                 .filter(|_| is_labelled);
-            let secret_from_a_script = values
-                .secrets
-                .get(&SecretSlot::set_by_a_script(&name))
+            let secret_from_a_script = secret_set_by_a_script(values.secrets, &name)
+                .map(|(_, secret)| secret)
                 .filter(|_| enabled);
-            let local = values.locals.get(&name).map(SecretValue::new);
+            let local = values.locals.get(&name);
+            let local = local.map(|value| SecretValue::new(value.text()));
             let local = secret_from_a_script.cloned().or(local).filter(|_| enabled);
             let value = match (&local, secret, variable.map(|variable| &variable.value)) {
                 (Some(local), _, _) => Some(local.clone()),

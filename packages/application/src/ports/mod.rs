@@ -32,13 +32,11 @@ pub use history::{
     PruneReport, PruneRule, TextSearch,
 };
 pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
-pub use many_documents::{
-    AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
-};
+pub use pirap_domain::ScriptValue;
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
-    ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptValue,
-    SecretHider, TestResult, TestVerdict, ValueChange,
+    ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider,
+    TestResult, TestVerdict, ValueChange,
 };
 pub use send::{
     Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,

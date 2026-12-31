@@ -110,13 +110,25 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 `session/scripts.rs` runs the scripts of a request through the `ScriptRunner`: the Collection, then its folders from outside in, then the request, before it is sent and again after the answer. `run_scripts: false` in the settings of a request switches all of them off for that request.
 
 - A script before the request that fails, or that skips the request, ends the send in `SendProblem::ScriptStopped`, which names the script and the line. History says so too. After the answer every script runs, and a failure is one of `ScriptReport::problems`. After a stop no script starts.
-- What a script sets is used by the rest of the same send at once, and keeps its type for the next script. On the disk it goes to `*.local`, or to `*.secret` when the variable is labelled or the value looks secret by its name or its shape. It never goes to the YAML. `pm.variables.set` lives for this send. A first global value makes an empty `globals.yaml`. `ScriptReport::written` says where each value is; `KeptIn::Nowhere` means there was no such place, such as an Environment when none is chosen.
+- What a script sets is used by the rest of the same send at once, and keeps its type for the next script, also in a later request: after `set('n', 5)` a script reads the number 5, and `{{n}}` is its text. A value that the user types over it, or saves to the document, is text. On the disk it goes to `*.local`, or to `*.secret` when the variable is labelled or the value looks secret by its name or its shape. It never goes to the YAML. `pm.variables.set` lives for this send. A first global value makes an empty `globals.yaml`. `ScriptReport::written` says where each value is; `KeptIn::Nowhere` means there was no such place, such as an Environment when none is chosen.
 - `pm.sendRequest` fills in variables, uses the cookies of the workspace and is asked about like the request. It takes the proxy, the check of the certificate and the time limit from the request, and never its Auth or its client certificate. A file the user did not choose is not sent. The answers of one send may have 64 MB together.
 - When a script ran with a secret in reach, or read the cookies of another host, every host this send reaches after that needs `Carried::Script`, also the login server. The key has the Collection, so the user is asked once for each host and Environment. The body and the typed headers then count as private for a redirect. Without a secret in reach nobody is asked.
 - Every line, test and error is hidden first and cut to 10 KB after that. The first 1,000 lines are kept and `lines_left_out` counts the others. The report is hidden once more at its end, with the secrets that only then were known.
 - `ScriptWatcher` sees each line, test and written value while the script runs. A line it gets can hold a secret that a later step makes known; the report has it hidden.
 - History has the count of the tests, and no line and no name of a test. It has no entry for `pm.sendRequest`.
 - `{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}` and `{{$randomAlphaNumeric}}` get a new value at each use, in every field. A variable of that name comes first.
+
+### Edit one variable
+
+`variable_card` answers what `{{name}}` is where it is used: the value in use with its level and source, the slot of the Collection (`None` outside a Collection), and the slot of the Environment, or of the globals when no Environment is chosen. The values are those on screen, drafts included. Give it the values of the run when there is one.
+
+- A slot shows what its document says. When a script value covers it, the slot is `Overridden` and `in_use` has the source `LocalFile` or `SecretFromScript` (`ValueSource::is_a_script`); `forget_script_value` clears it. `reveal_written_secret` and `copy_written_secret` give the secret of the slot, `reveal_secret` and `copy_secret` the one in use.
+- `save_variable` reads the file again and changes only this variable in it. It writes nothing unless it answers `Saved`. `ChangedElsewhere` tells that the slot no longer has what the card showed: read the card again and keep the typed text. `IsInADraft` tells that a draft changes the same variable. A card of another branch fails with `BranchMoved`.
+- `NeedsAnswer` says why it asks. Call again with the `Answer`. A name that is secret in any document, draft or known branch of the workspace is labelled without a question when the slot is empty (`where_the_name_is_secret`).
+- An open draft of the document takes over the saved variable and the new hash, so it is not in conflict and a later save of it does not bring the old value back.
+- `undo_variable` answers `ChangedElsewhere` when the file changed since, also by a later save in this window. Undo the latest save first. An answer "not a secret" stays remembered.
+- An empty text in an empty slot is not saved.
+- `edit_variables_as_text` fails with `ChangedMeanwhile` when the variables are no longer those the text was made from. A new name is labelled when the line of a secret is gone in the same edit.
 
 ### Git menu
 

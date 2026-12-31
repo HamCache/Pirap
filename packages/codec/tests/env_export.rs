@@ -96,8 +96,8 @@ fn shop() -> Shop {
             Variable::plain(name("order_id"), "1"),
         ],
         locals: LocalMap::from([
-            (name("order_id"), "42".to_owned()),
-            (name("session"), "from-a-script".to_owned()),
+            (name("order_id"), "42".into()),
+            (name("session"), "from-a-script".into()),
         ]),
         secrets: SecretMap::from([
             secret("api_token", "topsecret9"),

@@ -105,7 +105,7 @@ impl Shop {
 
     pub fn put_local(&self, document: &DocPath, name: &str, value: &str) {
         let changes = LocalChanges {
-            set: [(variable(name), value.to_owned())].into(),
+            set: [(variable(name), value.into())].into(),
             ..LocalChanges::default()
         };
         let documents = &self.workspace.documents;

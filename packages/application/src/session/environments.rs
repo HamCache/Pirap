@@ -4,7 +4,7 @@ use std::sync::Arc;
 use pirap_domain::history::Change;
 use pirap_domain::{
     Actor, DocKind, DocPath, Document, Environment, Event, FileStem, NameError, SecretMap,
-    SecretSlot, SecretValue, VarName, clash_key,
+    SecretSlot, SecretValue, VarName, clash_key, secret_set_by_a_script,
 };
 
 use super::saving::{Job, Stopped};
@@ -414,10 +414,9 @@ impl WorkspaceSession {
             let Some(before) = script_text_in(&ready.loaded, name) else {
                 return Err(SessionError::NoValue(name.clone()));
             };
-            let slot = SecretSlot::set_by_a_script(name);
-            if ready.loaded.secrets.contains_key(&slot) {
+            if let Some((slot, _)) = secret_set_by_a_script(&ready.loaded.secrets, name) {
                 let changes = SecretChanges {
-                    remove: BTreeSet::from([slot]),
+                    remove: BTreeSet::from([slot.clone()]),
                     ..SecretChanges::default()
                 };
                 self.documents.change_secrets(path, changes)?;

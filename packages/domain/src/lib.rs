@@ -26,8 +26,8 @@ pub mod name;
 pub mod pkce;
 pub mod redact;
 pub mod request;
-pub mod script_names;
-pub mod secret;
+pub mod script_value;
+mod secret;
 pub mod secret_guess;
 pub mod settings;
 pub mod state;
@@ -64,7 +64,8 @@ pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunVa
 pub use menu_order::{MenuOrder, RailMenu, SavedMenuOrder};
 pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
-pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot};
+pub use script_value::ScriptValue;
+pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot, secret_set_by_a_script};
 pub use secret_field::SecretField;
 pub use settings::{
     FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,

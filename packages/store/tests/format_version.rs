@@ -146,7 +146,7 @@ fn a_newer_file_beside_the_document_is_refused_too() {
         ..SecretChanges::default()
     };
     let locals = LocalChanges {
-        set: [(VarName::parse("a").unwrap(), "1".to_owned())].into(),
+        set: [(VarName::parse("a").unwrap(), "1".into())].into(),
         ..LocalChanges::default()
     };
     let beside = folder.path().join("pirap/environments");

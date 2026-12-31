@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, SecretMap, SecretSlot, SecretValue, VarName, WorkspaceState,
+    LocalMap, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName, WorkspaceState,
 };
 
 use super::lock;
@@ -187,6 +187,9 @@ fn change_locals(locals: &mut LocalMap, changes: LocalChanges) {
 
 type Texts = BTreeMap<String, String>;
 
+const TEXT: &str = "text:";
+const JSON: &str = "json:";
+
 fn to_json(values: Texts) -> Option<Vec<u8>> {
     (!values.is_empty()).then(|| serde_json::json!(values).to_string().into_bytes())
 }
@@ -206,7 +209,13 @@ fn texts_of_secrets(secrets: &SecretMap) -> Texts {
 fn texts_of_locals(locals: &LocalMap) -> Texts {
     let locals = locals.iter();
     locals
-        .map(|(name, value)| (name.to_string(), value.clone()))
+        .map(|(name, value)| {
+            let kind = match value {
+                ScriptValue::Text(_) => TEXT,
+                ScriptValue::Json(_) => JSON,
+            };
+            (name.to_string(), format!("{kind}{}", value.text()))
+        })
         .collect()
 }
 
@@ -220,7 +229,12 @@ fn private_values_in(files: &FilesOfADocument) -> (SecretMap, LocalMap) {
             })
             .collect(),
         locals
-            .filter_map(|(name, value)| Some((VarName::parse(&name).ok()?, value)))
+            .filter_map(|(name, value)| {
+                let json = value.strip_prefix(JSON);
+                let json = json.map(|text| ScriptValue::Json(text.to_owned()));
+                let text = || Some(ScriptValue::from(value.strip_prefix(TEXT)?));
+                Some((VarName::parse(&name).ok()?, json.or_else(text)?))
+            })
             .collect(),
     )
 }

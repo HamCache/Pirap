@@ -65,7 +65,7 @@ fn draft() -> Draft {
 
 fn locals() -> LocalChanges {
     LocalChanges {
-        set: [(VarName::parse("order").unwrap(), "7".to_owned())].into(),
+        set: [(VarName::parse("order").unwrap(), "7".into())].into(),
         ..LocalChanges::default()
     }
 }

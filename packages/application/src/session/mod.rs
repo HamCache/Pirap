@@ -233,7 +233,8 @@ struct ReadyDocument {
 impl ReadyDocument {
     fn new(loaded: LoadedDocument, finder: &SecretFinder) -> Self {
         let mut secrets_in_plain_text = secret_texts(&loaded.document, finder);
-        secrets_in_plain_text.extend(secret_script_values(&loaded.locals, finder));
+        let from_scripts = secret_script_values(&loaded.locals, &loaded.secrets, finder);
+        secrets_in_plain_text.extend(from_scripts);
         Self {
             loaded,
             secrets_in_plain_text,

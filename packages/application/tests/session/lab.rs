@@ -149,7 +149,7 @@ impl Lab {
     pub fn put_local(&self, path: &DocPath, variable: &str, value: &str) {
         use pirap_application::ports::{DocumentStore, LocalChanges};
         let changes = LocalChanges {
-            set: [(name(variable), value.to_owned())].into(),
+            set: [(name(variable), value.into())].into(),
             ..LocalChanges::default()
         };
         self.workspace

@@ -150,6 +150,16 @@ impl WorkspaceSession {
             Judged::Go(passed) => *passed,
         };
         self.remember_not_secret(&passed.not_secret)?;
+        let of_the_file = before.as_deref().map(|ready| &ready.loaded.secrets);
+        let mut no_longer_used: BTreeSet<_> = of_the_file
+            .into_iter()
+            .flatten()
+            .map(|(slot, _)| slot.clone())
+            .collect();
+        no_longer_used.retain(|slot: &SecretSlot| {
+            let from_a_script = slot.as_set_by_a_script();
+            from_a_script.is_some_and(|name| open.draft.typed_over_scripts.contains(&name))
+        });
         let request = SaveRequest {
             path: path.clone(),
             document: passed.document,

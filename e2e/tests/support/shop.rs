@@ -295,7 +295,7 @@ scripts:
     pm.test('has the shape', () => pm.response.to.have.jsonSchema({
       type: 'object', required: ['id', 'status', 'items'],
       properties: { id: { type: 'integer' }, items: { type: 'array', minItems: 1 } } }));
-    pm.test('is for the user', () => pm.expect(String(order.user_id)).to.eql(String(pm.variables.get('user_id'))));
+    pm.test('is for the user', () => pm.expect(order.user_id).to.eql(pm.variables.get('user_id')));
     pm.environment.set('order_id', order.id);
 ";
 
@@ -307,7 +307,7 @@ url: '{{base_url}}/orders/{{order_id}}'
 scripts:
   after_response: |
     const order = pm.response.json();
-    pm.test('is the same order', () => pm.expect(String(order.id)).to.eql(String(pm.environment.get('order_id'))));
+    pm.test('is the same order', () => pm.expect(order.id).to.eql(pm.environment.get('order_id')));
     pm.test('is paid', () => {
       pm.expect(order.status).to.eql('paid');
     });

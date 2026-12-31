@@ -110,8 +110,12 @@ struct OneLevel {
 impl OneLevel {
     fn of(path: &DocPath, sheet: Sheet<'_>, name: &VarName) -> Self {
         let variables = sheet.document.variables().iter();
-        let local = sheet.script_value(name).map(str::to_owned);
-        let secret = sheet.secret(name).cloned();
+        let written = sheet.secret(name).cloned();
+        let written = written.map(|value| (SecretSlot::variable(name), value));
+        let mut locals = sheet.locals_in_use();
+        let mut from_scripts = sheet.secrets_from_scripts_in_use();
+        locals.retain(|other, _| other == name);
+        from_scripts.retain(|slot, _| slot.as_set_by_a_script().as_ref() == Some(name));
         Self {
             path: path.clone(),
             title: sheet.document.title(path).to_owned(),

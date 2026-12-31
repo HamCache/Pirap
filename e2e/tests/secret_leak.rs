@@ -51,7 +51,7 @@ fn set_local(root: &Path) {
     let root = WorkspaceRoot::new(root).expect("an absolute folder");
     let workspace = FolderWorkspaces::default().open(&root).expect("it opens");
     let changes = LocalChanges {
-        set: [(name("order_id"), LOCAL.to_owned())].into(),
+        set: [(name("order_id"), LOCAL.into())].into(),
         ..LocalChanges::default()
     };
     let changed = workspace

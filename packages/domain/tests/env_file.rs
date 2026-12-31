@@ -179,8 +179,8 @@ fn each_name_is_exported_once_with_the_value_in_use() {
         Variable::secret(name("labelled")),
     ];
     let locals = LocalMap::from([
-        (name("off"), "local".to_owned()),
-        (name("labelled"), "local".to_owned()),
+        (name("off"), "local".into()),
+        (name("labelled"), "local".into()),
     ]);
     let rows = exported(&variables, &locals, &secrets(&[("labelled", "s")]));
     let shown: Vec<_> = rows

@@ -11,7 +11,8 @@ use std::sync::Arc;
 use pirap_domain::request::AuthError;
 use pirap_domain::{
     AddressError, AuthData, BranchKey, ContentHash, Delivery, DocKind, DocPath, Document, Head,
-    LocalMap, RunValue, Scripts, SecretMap, SecretSlot, SecretValue, VarName, Variable,
+    LocalMap, RunValue, ScriptValue, Scripts, SecretMap, SecretSlot, SecretValue, VarName,
+    Variable, secret_set_by_a_script,
 };
 
 pub(crate) use as_sent::as_sent;
@@ -202,20 +203,39 @@ impl Level {
         }
     }
 
-    pub fn set_plain(&mut self, name: &VarName, text: String) {
-        self.secrets.remove(&SecretSlot::set_by_a_script(name));
-        self.locals.insert(name.clone(), text);
+    pub fn set_by_a_script(&self, name: &VarName) -> Option<ScriptValue> {
+        let secret = secret_set_by_a_script(&self.secrets, name);
+        let secret = secret.map(|(slot, value)| {
+            let text = value.expose().to_owned();
+            if slot.is_json() {
+                ScriptValue::Json(text)
+            } else {
+                ScriptValue::Text(text)
+            }
+        });
+        secret.or_else(|| self.locals.get(name).cloned())
     }
 
-    pub fn set_secret(&mut self, name: &VarName, secret: SecretValue) {
+    pub fn set_plain(&mut self, name: &VarName, value: ScriptValue) {
+        self.forget_what_a_script_set(name);
+        self.locals.insert(name.clone(), value);
+    }
+
+    pub fn set_secret(&mut self, name: &VarName, value: &ScriptValue) {
+        self.forget_what_a_script_set(name);
+        let slot = SecretSlot::for_a_script_value(name, value);
+        self.secrets.insert(slot, SecretValue::new(value.text()));
+    }
+
+    fn forget_what_a_script_set(&mut self, name: &VarName) {
+        for slot in SecretSlot::all_set_by_a_script(name) {
+            self.secrets.remove(&slot);
+        }
         self.locals.remove(name);
-        let slot = SecretSlot::set_by_a_script(name);
-        self.secrets.insert(slot, secret);
     }
 
     pub fn forget(&mut self, name: &VarName) {
-        self.secrets.remove(&SecretSlot::set_by_a_script(name));
-        self.locals.remove(name);
+        self.forget_what_a_script_set(name);
         self.variables.retain(|variable| variable.name != *name);
     }
 }

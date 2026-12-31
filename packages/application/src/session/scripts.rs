@@ -12,6 +12,7 @@ use pirap_domain::{
 use super::consent::Gate;
 use super::cookies::WorkspaceCookies;
 use super::saving::{Job, Stopped};
+use super::secret_sources::secret_parts_of;
 use super::{Notice, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
@@ -38,7 +39,7 @@ pub(super) struct Scripting<'a> {
     pub stop: &'a StopSwitch,
     pub jar: Arc<WorkspaceCookies>,
     pub on_screen: OnScreen,
-    typed: BTreeMap<(LevelName, String), ScriptValue>,
+    set_for_this_run: BTreeMap<VarName, ScriptValue>,
     secrets: Vec<SecretValue>,
     reached: Arc<Reached>,
     bytes_of_answers: AtomicUsize,
@@ -143,7 +144,7 @@ impl<'a> Scripting<'a> {
             stop,
             jar: session.cookie_jar(),
             on_screen,
-            typed: BTreeMap::new(),
+            set_for_this_run: BTreeMap::new(),
             secrets: Vec::new(),
             reached: Arc::new(Reached::new(document)),
             bytes_of_answers: AtomicUsize::new(0),
@@ -355,19 +356,24 @@ impl<'a> Scripting<'a> {
                     locals: &level.locals,
                     secrets: &level.secrets,
                 };
-                (name, values.all())
+                (name, values.all(), Some(level))
             });
-        std::iter::once((LevelName::Run, run.collect()))
+        std::iter::once((LevelName::Run, run.collect(), None))
             .chain(in_documents)
-            .map(|(level, values)| self.level_for_a_script(level, values))
+            .map(|(name, values, level)| self.level_for_a_script(name, values, level))
             .collect()
     }
 
     fn level_for_a_script(
         &self,
-        level: LevelName,
+        name: LevelName,
         values: BTreeMap<VarName, ResolvedValue>,
+        level: Option<&Level>,
     ) -> ScriptLevel {
+        let set_by_a_script = |name: &VarName| match level {
+            Some(level) => level.set_by_a_script(name),
+            None => self.set_for_this_run.get(name).cloned(),
+        };
         let values = values.into_iter().filter_map(|(name, value)| {
             let text = match value {
                 ResolvedValue::Plain(text) => text,
@@ -377,13 +383,11 @@ impl<'a> Scripting<'a> {
                 }
                 ResolvedValue::SecretNotOnThisComputer => return None,
             };
-            let name = name.to_string();
-            let typed = self.typed.get(&(level, name.clone()));
-            let typed = typed.filter(|typed| typed.text() == text).cloned();
-            Some((name, typed.unwrap_or(ScriptValue::Text(text))))
+            let typed = set_by_a_script(&name).filter(|typed| typed.text() == text);
+            Some((name.to_string(), typed.unwrap_or(ScriptValue::Text(text))))
         });
         ScriptLevel {
-            level,
+            level: name,
             values: values.collect(),
         }
     }
@@ -546,36 +550,29 @@ impl<'a> Scripting<'a> {
         let Ok(name) = VarName::parse(&change.name) else {
             return KeptIn::Nowhere;
         };
-        let typed_as = (change.level, change.name);
-        let value = change.value.map(|value| {
-            let text = value.text().to_owned();
-            self.typed.insert(typed_as.clone(), value);
-            text
-        });
-        if value.is_none() {
-            self.typed.remove(&typed_as);
-        }
-        let looks_secret = value.as_deref().is_some_and(|text| {
+        let value = change.value;
+        let looks_secret = value.as_ref().is_some_and(|value| {
             let privacy = self.session.privacy();
-            privacy.finds_a_secret_in(Some(name.as_str()), text)
+            privacy.finds_a_secret_in(Some(name.as_str()), value.text())
         });
         let on_screen = &mut self.on_screen;
         let level = match change.level {
             LevelName::Run => {
-                match value {
-                    Some(text) if looks_secret => {
-                        let secret = SecretValue::new(text);
-                        self.secrets.push(secret.clone());
-                        self.reached.a_secret();
-                        on_screen.run.insert(name, RunValue::Secret(secret));
-                    }
-                    Some(text) => {
-                        on_screen.run.insert(name, RunValue::Plain(text));
-                    }
-                    None => {
-                        on_screen.run.remove(&name);
-                        return KeptIn::Removed;
-                    }
+                let Some(value) = value else {
+                    self.set_for_this_run.remove(&name);
+                    on_screen.run.remove(&name);
+                    return KeptIn::Removed;
+                };
+                let text = value.text().to_owned();
+                self.set_for_this_run.insert(name.clone(), value.clone());
+                let in_this_run = if looks_secret {
+                    RunValue::Secret(SecretValue::new(text))
+                } else {
+                    RunValue::Plain(text)
+                };
+                on_screen.run.insert(name.clone(), in_this_run);
+                if looks_secret {
+                    self.remember_the_secret(&name, &value);
                 }
                 return KeptIn::ThisSend;
             }
@@ -597,23 +594,29 @@ impl<'a> Scripting<'a> {
         };
         let is_labelled = (level.variables.iter()).any(|one| one.name == name && one.is_secret());
         let document = level.path.clone();
-        let Some(text) = value else {
+        let Some(value) = value else {
             level.forget(&name);
             for_the_disk.remove(&document, &name);
             return KeptIn::Removed;
         };
         if is_labelled || looks_secret {
-            let secret = SecretValue::new(text);
-            self.secrets.push(secret.clone());
-            self.reached.a_secret();
-            level.set_secret(&name, secret.clone());
-            for_the_disk.set_secret(&document, &name, secret);
+            level.set_secret(&name, &value);
+            for_the_disk.set_secret(&document, &name, &value);
+            self.remember_the_secret(&name, &value);
             KeptIn::SecretFile(document)
         } else {
-            level.set_plain(&name, text.clone());
-            for_the_disk.set_plain(&document, &name, text);
+            level.set_plain(&name, value.clone());
+            for_the_disk.set_plain(&document, &name, value);
             KeptIn::LocalFile(document)
         }
+    }
+
+    fn remember_the_secret(&mut self, name: &VarName, value: &ScriptValue) {
+        let finder = self.session.state().finder.clone();
+        self.secrets.push(SecretValue::new(value.text()));
+        self.secrets
+            .append(&mut secret_parts_of(name, value.text(), &finder));
+        self.reached.a_secret();
     }
 }
 
@@ -627,22 +630,23 @@ impl ForTheDisk {
 
     fn remove(&mut self, document: &DocPath, name: &VarName) {
         let (secrets, locals) = self.of(document);
-        let slot = SecretSlot::set_by_a_script(name);
-        secrets.set.remove(&slot);
-        secrets.remove.insert(slot);
+        for slot in SecretSlot::all_set_by_a_script(name) {
+            secrets.set.remove(&slot);
+            secrets.remove.insert(slot);
+        }
         locals.set.remove(name);
         locals.remove.insert(name.clone());
     }
 
-    fn set_secret(&mut self, document: &DocPath, name: &VarName, value: SecretValue) {
+    fn set_secret(&mut self, document: &DocPath, name: &VarName, value: &ScriptValue) {
         self.remove(document, name);
         let (secrets, _) = self.of(document);
-        let slot = SecretSlot::set_by_a_script(name);
+        let slot = SecretSlot::for_a_script_value(name, value);
         secrets.remove.remove(&slot);
-        secrets.set.insert(slot, value);
+        secrets.set.insert(slot, SecretValue::new(value.text()));
     }
 
-    fn set_plain(&mut self, document: &DocPath, name: &VarName, value: String) {
+    fn set_plain(&mut self, document: &DocPath, name: &VarName, value: ScriptValue) {
         self.remove(document, name);
         let (_, locals) = self.of(document);
         locals.remove.remove(name);

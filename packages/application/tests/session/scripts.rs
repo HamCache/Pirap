@@ -6,7 +6,8 @@ use pirap_application::ports::{
     ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
     StopSwitch, TestResult, TestVerdict, ValueChange,
 };
-use pirap_application::session::WorkspaceSession;
+use pirap_application::save_guard::Answers;
+use pirap_application::session::{SaveOutcome, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
     RecordingWatcher, answer_to, outcome_of,
@@ -20,7 +21,7 @@ use pirap_domain::{
 };
 use serde_json::json;
 
-use crate::lab::{Lab, dev, environment, name, pairs};
+use crate::lab::{Lab, dev, environment, name, pairs, set};
 use crate::sending::{collection, create, path, request};
 
 const LOGIN_TOKEN: &str = "ghx_9fK2mQ7vR4tY8uI3oP6a";
@@ -144,7 +145,7 @@ impl Bench {
         let secrets = loaded.secrets.iter();
         (
             locals
-                .map(|(name, value)| (name.to_string(), value.clone()))
+                .map(|(name, value)| (name.to_string(), value.text().to_owned()))
                 .collect(),
             secrets
                 .map(|(slot, value)| (slot.to_string(), value.expose().to_owned()))
@@ -274,13 +275,16 @@ fn a_value_of_a_script_is_used_by_the_same_send_and_its_type_reaches_the_next_sc
         };
         outcome.changes = vec![
             number,
-            change(Level::Run, "only_now", Some("yes")),
+            ValueChange {
+                value: Some(ScriptValue::Json("true".to_owned())),
+                ..change(Level::Run, "only_now", None)
+            },
             change(Level::Environment, "host", Some("other.test")),
         ];
     });
     let bench = Bench::new(shop("{{host}}/{{order_id}}/{{only_now}}"), work);
     bench.send().unwrap();
-    assert_eq!(bench.urls(), ["http://other.test/5/yes"]);
+    assert_eq!(bench.urls(), ["http://other.test/5/true"]);
     let ran = bench.scripts.ran();
     let next = &ran[1].levels_nearest_first;
     let value = |level: usize, name: &str| next[level].values.get(name).cloned();
@@ -288,7 +292,10 @@ fn a_value_of_a_script_is_used_by_the_same_send_and_its_type_reaches_the_next_sc
         value(3, "order_id"),
         Some(ScriptValue::Json("5".to_owned()))
     );
-    assert_eq!(value(0, "only_now"), Some(ScriptValue::from("yes")));
+    assert_eq!(
+        value(0, "only_now"),
+        Some(ScriptValue::Json("true".to_owned()))
+    );
     let locals = |document: &DocPath| bench.private(document).0;
     assert_eq!(locals(&collection()), pairs(&[("order_id", "5")]));
     assert_eq!(locals(&dev()), pairs(&[("host", "other.test")]));
@@ -298,6 +305,85 @@ fn a_value_of_a_script_is_used_by_the_same_send_and_its_type_reaches_the_next_sc
         environment(&[("host", "api.test")]),
         "the YAML stays"
     );
+}
+
+#[test]
+fn a_value_keeps_its_type_until_the_next_request_and_what_the_user_types_is_text() {
+    let json = |text: &str| ScriptValue::Json(text.to_owned());
+    let user = r#"{"id":7,"token":"blue-horse-7"}"#;
+    let values = [
+        (Level::Environment, "count", json("5")),
+        (Level::Environment, "host", json("5")),
+        (Level::Collection, "user", json(user)),
+        (Level::Global, "list", json("[1]")),
+        (Level::Global, "text", ScriptValue::from("5")),
+    ];
+    let to_set = values.clone();
+    let work = on("own before", move |_, outcome| {
+        let changes = to_set.iter().map(|(level, name, value)| ValueChange {
+            value: Some(value.clone()),
+            ..change(*level, name, None)
+        });
+        outcome.changes = changes.collect();
+    });
+    let Bench { lab, session, .. } = {
+        let bench = Bench::new(shop("api.test/{{count}}"), work);
+        let sent = bench.send().unwrap();
+        assert_eq!(bench.urls(), ["http://api.test/5"]);
+        assert_eq!(
+            sent.scripts.written[2].kept_in,
+            KeptIn::SecretFile(collection())
+        );
+        bench
+    };
+    session.edit_variable(&dev(), set("host", "5")).unwrap();
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+    drop(session);
+
+    let work = on("own before", |host, _| {
+        host.print(line("the token is blue-horse-7"));
+    });
+    let bench = Bench::in_a(lab, work);
+    let sent = bench.send().unwrap();
+    assert_eq!(
+        sent.scripts.console[0].text.as_str(),
+        "the token is ***",
+        "a part of a secret is a secret"
+    );
+    let levels = &bench.scripts.ran()[0].levels_nearest_first;
+    for (level, name, value) in values {
+        let found = levels.iter().find(|one| one.level == level).unwrap();
+        let expected = if name == "host" {
+            ScriptValue::from("5")
+        } else {
+            value
+        };
+        assert_eq!(found.values.get(name), Some(&expected), "{name}");
+    }
+}
+
+#[test]
+fn a_part_of_a_secret_that_a_script_set_is_hidden_in_the_same_send() {
+    let work = |order: &ScriptOrder, host: &dyn ScriptHost, outcome: &mut ScriptOutcome| match order
+        .source
+        .as_str()
+    {
+        "own before" => {
+            let user = r#"{"id":7,"token":"blue-horse-7"}"#.to_owned();
+            for level in [Level::Run, Level::Environment] {
+                outcome.changes.push(ValueChange {
+                    value: Some(ScriptValue::Json(user.clone())),
+                    ..change(level, "user", None)
+                });
+            }
+        }
+        "own after" => host.print(line("the token is blue-horse-7")),
+        _ => {}
+    };
+    let bench = Bench::new(shop("{{host}}"), Box::new(work));
+    let sent = bench.send().unwrap();
+    assert_eq!(sent.scripts.console[0].text.as_str(), "the token is ***");
 }
 
 #[test]
@@ -341,7 +427,10 @@ fn a_labelled_variable_stays_a_secret_and_a_new_plain_value_takes_the_place_of_a
     let work = on("own before", |_, outcome| {
         outcome.changes = vec![
             change(Level::Collection, "pin", Some("12")),
-            change(Level::Environment, "session", Some(LOGIN_TOKEN)),
+            ValueChange {
+                value: Some(ScriptValue::Json(format!("[\"{LOGIN_TOKEN}\"]"))),
+                ..change(Level::Environment, "session", None)
+            },
             change(Level::Environment, "gone", Some("1")),
         ];
     });
