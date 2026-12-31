@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::request::Request;
 use pirap_domain::{Actor, DocKind, DocPath, Document, Event, FileStem, Group, SecretMap};
@@ -185,7 +185,7 @@ impl WorkspaceSession {
             (documents, deletion)
         };
         let elsewhere = self.git.on_other_branches(&documents);
-        deletion.keeps_private_files = elsewhere.is_ok_and(|there| !there.is_empty());
+        deletion.keeps_private_files = !elsewhere.is_ok_and(|there| there.is_empty());
         Ok(deletion)
     }
 
@@ -211,14 +211,7 @@ impl WorkspaceSession {
     fn plan_deletion(
         &self,
         item: &DocPath,
-    ) -> Result<
-        (
-            Vec<DocPath>,
-            ManyChanges,
-            std::collections::BTreeMap<DocPath, Regrouped>,
-        ),
-        TreeError,
-    > {
+    ) -> Result<(Vec<DocPath>, ManyChanges, BTreeMap<DocPath, Regrouped>), TreeError> {
         let state = self.state();
         let documents = state.documents_of(item);
         if documents.is_empty() {
@@ -240,7 +233,7 @@ impl WorkspaceSession {
         &self,
         item: &DocPath,
         documents: &[DocPath],
-        groups: std::collections::BTreeMap<DocPath, Regrouped>,
+        groups: BTreeMap<DocPath, Regrouped>,
         notices: &mut Vec<Notice>,
     ) {
         let is_gone = |path: &DocPath| path == item || item.holds(path);
@@ -261,7 +254,7 @@ impl WorkspaceSession {
         let only_the_groups = Relocation {
             item: item.clone(),
             to: item.clone(),
-            renames: std::collections::BTreeMap::new(),
+            renames: BTreeMap::new(),
             groups,
         };
         self.follow_relocation(&only_the_groups, documents, notices);

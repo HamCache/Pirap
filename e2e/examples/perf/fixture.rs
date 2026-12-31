@@ -24,6 +24,7 @@ const ENTRIES: u32 = 10_000;
 const COMMITS: usize = 10_000;
 const FILES_OUTSIDE: usize = 20_000;
 pub const CHANGED_FILES: usize = 10_000;
+pub const REQUESTS: usize = 2_000;
 const DAYS_OF_HISTORY: i64 = 60;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
@@ -35,6 +36,12 @@ pub struct Fixture {
 
 pub fn document(number: usize) -> DocPath {
     environment(&format!("env-{number:03}"))
+}
+
+pub fn request(number: usize) -> DocPath {
+    let (collection, folder) = (number / 500, number / 50 % 10);
+    let path = format!("collections/team-{collection}/folder-{folder}/request-{number:04}.yaml");
+    path.parse().unwrap()
 }
 
 pub const LAST_DOCUMENT: usize = DOCUMENTS - 1;
@@ -75,6 +82,19 @@ impl Fixture {
         drop(fixture.open(Arc::new(|_| {})));
         fixture.make_a_large_repository();
         fixture.make_many_changes();
+        fixture.make_many_requests();
+    }
+
+    fn make_many_requests(&self) {
+        let folder = self.folder.join("requests");
+        for number in 0..REQUESTS {
+            let file = format!("pirap/{}", request(number));
+            let text = format!(
+                "pirap: 1\nname: Request {number}\nmethod: POST\nurl: '{{{{host}}}}/v1/items/{number}'\nheaders:\n- name: X-Trace\n  value: trace {number}\n"
+            );
+            write(&folder, &file, &text);
+        }
+        Self::commit_a_first_time(&folder);
     }
 
     fn make_a_large_repository(&self) {
@@ -124,6 +144,10 @@ impl Fixture {
 
     pub fn open_beside_many_files(&self) -> Arc<WorkspaceSession> {
         self.open_folder("large")
+    }
+
+    pub fn open_with_many_requests(&self) -> Arc<WorkspaceSession> {
+        self.open_folder("requests")
     }
 
     pub fn open_with_many_changes(&self) -> Arc<WorkspaceSession> {

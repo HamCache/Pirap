@@ -210,6 +210,9 @@ impl Carrying<'_> {
             self.is_there(new, &found) && !self.names_of_environments.contains(new)
                 || !self.taken.contains(new)
         })?;
+        if self.names_of_environments.contains(name) {
+            told.decided_by_another_environment.push(name.clone());
+        }
         if self.is_there(&new, &found) {
             self.hold(name, &found, &new);
             told.carried.push(CarriedVariable {

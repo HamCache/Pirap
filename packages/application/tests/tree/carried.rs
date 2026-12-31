@@ -246,11 +246,14 @@ fn a_name_that_the_environment_decides_keeps_its_name_and_is_told() {
     let lab = shop();
     lab.edit_outside(&dev(), environment(&[("x_api_key", "of-dev")]));
     let session = lab.open();
+    let place = Place::at_the_end_of(&users());
+    let told = session.preview_move(&create(), &place).unwrap();
+    assert!(carried(&told).contains(&pair("x_api_key", "x_api_key_2")));
+    assert_eq!(told.decided_by_another_environment, [name("x_api_key")]);
     let use_dev = Some(&dev());
     session.switch_environment(use_dev, &Actor::User).unwrap();
     let before = received(&session, &create());
     assert!(before.contains("of-dev"));
-    let place = Place::at_the_end_of(&users());
     let moved = session.move_in_tree(&create(), &place, &Actor::User);
     let moved = moved.unwrap();
     assert_eq!(moved.told.decided_by_the_environment, [name("x_api_key")]);

@@ -91,6 +91,7 @@ pub struct MovePreview {
     pub carried: Vec<CarriedVariable>,
     pub into: Option<DocPath>,
     pub decided_by_the_environment: Vec<VarName>,
+    pub decided_by_another_environment: Vec<VarName>,
     pub with_an_unsaved_value: Vec<VarName>,
     pub with_another_value_there: Vec<VarName>,
     pub auth: Option<InheritedAuth>,

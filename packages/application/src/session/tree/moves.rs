@@ -1,7 +1,8 @@
+use std::collections::BTreeSet;
 use std::fmt;
 
 use pirap_domain::history::Change;
-use pirap_domain::{Actor, BranchKey, DocPath, Document, Event};
+use pirap_domain::{Actor, BranchKey, DocPath, Document, Event, RedactedText, SecretMap};
 
 use super::super::saving::variable_changes;
 use super::super::{Notice, SessionError, WorkspaceSession};
@@ -9,6 +10,7 @@ use super::plan::{Plan, Relocation, Task, with_removals};
 use super::{MovePreview, Place, Step, TreeError};
 use crate::ports::{ManyChanges, SharedFilesBefore, StoreError};
 use crate::privacy::Privacy;
+use crate::variables::{NOTHING_TYPED_OVER, Sheet};
 
 #[derive(Clone)]
 pub struct MoveUndo {
@@ -193,7 +195,7 @@ impl WorkspaceSession {
                 changes.push(change("order", &from, &to));
             }
             let renames = relocation.renames.values().flatten();
-            let renames: std::collections::BTreeSet<_> = renames.collect();
+            let renames: BTreeSet<_> = renames.collect();
             let renames = renames.into_iter();
             changes
                 .extend(renames.map(|(old, new)| change("variable", old.as_str(), new.as_str())));
@@ -231,15 +233,13 @@ fn changed_variables(
     before: &Document,
     after: &Document,
     privacy: &Privacy,
-) -> Vec<Change<pirap_domain::RedactedText>> {
-    use crate::variables::Sheet;
-    use pirap_domain::SecretMap;
+) -> Vec<Change<RedactedText>> {
     let nothing = SecretMap::new();
     let sheet = |document| Sheet {
         document,
         edited: &nothing,
         stored: None,
-        typed_over_scripts: &crate::variables::NOTHING_TYPED_OVER,
+        typed_over_scripts: &NOTHING_TYPED_OVER,
     };
     variable_changes(sheet(before), sheet(after), privacy)
 }

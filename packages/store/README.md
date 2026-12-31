@@ -7,6 +7,7 @@ The adapter for the disk and git: workspace files, history, drafts, app settings
 `FolderWorkspaces` opens a workspace and wires the parts below. `AppFolder` holds the settings.
 
 - Every write or delete of a `.yaml`, `.secret` or `.local` file goes through `WorkspaceFolder::replace`, `replace_if`, `replace_after` or `remove`. They call `OwnWrites::record` with the `Arc<OwnWrites>` that the `WorkspaceWatcher` has, so Pirap's own saves are not reported as outside changes.
+- `change_many` moves, copies and deletes many documents, all or none. It checks every file against what was read, writes everything to `.state/tmp`, then puts it in place: secrets, script values, YAML, and only then the removals. When a step fails it goes back in reverse, and a removed file comes back by a rename, so a full disk cannot stop that. A kill in the middle can leave a document in both places, never in none. When only `order` changes, `order_text` leaves every other line of the YAML as it was typed.
 - `GitError::Unreadable` says which part cannot be read, in fixed words from `git::Part`. The errors of `gix` quote the repository, and a config line can hold a password, so never pass them on. A repository with reftables is refused by name; `inspect` answers `ErrorKind::Unsupported` for it.
 - `RepositoryReader::new` gets the exact lines that `RepositoryRules` appends to the repository's `.gitignore`.
 - `WorkspaceFolder::protect` runs before every private write. It keeps `pirap/.gitignore` complete, also after a branch switch or `git clean`.
