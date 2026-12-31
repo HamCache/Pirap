@@ -275,9 +275,12 @@ impl Stage {
                 .await
             }
             Scene::Variables => {
-                self.update(cx, |desk, window, cx| {
+                self.update(cx, |desk, _, cx| {
                     desk.shell
                         .update(cx, |shell, cx| shell.show(Menu::Environment, cx));
+                })?;
+                cx.background_executor().timer(SETTLE).await;
+                self.update(cx, |desk, window, cx| {
                     let screen = desk.shell.read(cx).environment.clone();
                     screen.update(cx, |screen, cx| {
                         let mut model = screen.model.clone();
