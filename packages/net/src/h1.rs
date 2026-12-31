@@ -264,6 +264,7 @@ impl Reading {
         self.framing = framing(method, &head).map_err(Fault::Broken)?;
         self.can_be_kept = head.status != 101
             && self.framing != Framing::UntilClose
+            && !says_twice_where_the_body_ends(&head.headers)
             && !has_word(&head.headers, "Connection", "close")
             && (head.http == "HTTP/1.1" || has_word(&head.headers, "Connection", "keep-alive"));
         Ok(head)
@@ -398,14 +399,24 @@ fn framing(method: &str, head: &Head) -> Result<Framing, String> {
     if method == "HEAD" || matches!(head.status, 100..=199 | 204 | 304) {
         return Ok(Framing::Nothing);
     }
-    if find(&head.headers, "Transfer-Encoding").is_some() {
-        return Ok(if is_chunked(&head.headers) {
-            Framing::ChunkSize
-        } else {
-            Framing::UntilClose
-        });
+    if is_chunked(&head.headers) {
+        return Ok(Framing::ChunkSize);
+    }
+    if changes_the_transfer(&head.headers) {
+        return Ok(Framing::UntilClose);
     }
     Ok(lengths(&head.headers)?.map_or(Framing::UntilClose, Framing::Length))
+}
+
+fn changes_the_transfer(headers: &[(String, String)]) -> bool {
+    all(headers, "Transfer-Encoding")
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .any(|coding| !coding.is_empty() && !coding.eq_ignore_ascii_case("identity"))
+}
+
+fn says_twice_where_the_body_ends(headers: &[(String, String)]) -> bool {
+    find(headers, "Transfer-Encoding").is_some() && find(headers, "Content-Length").is_some()
 }
 
 fn lengths(headers: &[(String, String)]) -> Result<Option<u64>, String> {
@@ -508,12 +519,10 @@ fn refuse_what_is_loose(bytes: &[u8], head: &Head) -> Result<(), String> {
     if head.status > 599 {
         return refused("the status is above 599");
     }
-    let encodings = all(&head.headers, "Transfer-Encoding").count();
-    let lengths = all(&head.headers, "Content-Length").count();
-    if encodings > 0 && lengths > 0 {
+    if says_twice_where_the_body_ends(&head.headers) {
         return refused("Content-Length and Transfer-Encoding are both there");
     }
-    if lengths > 1 {
+    if all(&head.headers, "Content-Length").count() > 1 {
         return refused("Content-Length is there twice");
     }
     Ok(())
