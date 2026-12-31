@@ -2,6 +2,7 @@ use pirap_application::VariableEdit;
 use pirap_application::ports::StoreError;
 use pirap_application::save_guard::{Answers, SecretHolder};
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
+use pirap_domain::env_file::{ExportFormat, SecretsInExport};
 use pirap_domain::{Actor, DocPath};
 
 use crate::lab::{Lab, dev, environment, name, set, staging};
@@ -191,4 +192,30 @@ fn a_secret_of_a_draft_that_cannot_be_written_is_known_on_another_branch() {
     assert_eq!(switched, Err(StoreError::DiskFull.into()));
     let history = lab.history_text();
     assert!(history.contains("*** ***"), "{history}");
+}
+
+#[test]
+fn an_export_reads_a_mended_secret_file_again() {
+    let lab = lab();
+    let documents = &lab.workspace.documents;
+    let session = lab.open();
+    let (path, format) = (staging(), ExportFormat::Dotenv);
+    let leave_empty = SecretsInExport::LeaveEmpty;
+    let preview = || session.preview_export(&path, format, leave_empty).map(drop);
+    let target = std::path::Path::new("/exports/staging.env");
+    let export = || {
+        let made = session.export(&path, format, leave_empty, target, &Actor::User);
+        made.map(drop)
+    };
+    for run in [&preview as &dyn Fn() -> Result<(), SessionError>, &export] {
+        documents.break_private_values(&dev(), broken("environments/dev.secret"));
+        tell_of_a_change(&lab, &dev());
+        let refused = run();
+        assert!(
+            matches!(refused, Err(SessionError::SecretsUnread(_))),
+            "{refused:?}"
+        );
+        documents.break_private_values(&dev(), None);
+        assert_eq!(run(), Ok(()));
+    }
 }

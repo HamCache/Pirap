@@ -290,6 +290,10 @@ impl WorkspaceSession {
         format: ExportFormat,
         secrets: SecretsInExport,
     ) -> Result<ExportPreview, SessionError> {
+        let is_one_unread = self.state().unread_secrets().is_some();
+        if is_one_unread {
+            self.work(|notices| self.reload_unread_secrets(notices));
+        }
         self.prepare_export(path, format, secrets)
             .map(|(preview, _)| preview)
     }
@@ -340,6 +344,7 @@ impl WorkspaceSession {
         actor: &Actor,
     ) -> Result<ExportPreview, SessionError> {
         self.work(|notices| {
+            self.reload_unread_secrets(notices);
             let (preview, file) = self.prepare_export(path, format, secrets)?;
             let with_secrets = secrets == SecretsInExport::Write;
             let readers = if with_secrets && preview.secrets() > 0 {
