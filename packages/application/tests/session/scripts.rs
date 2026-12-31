@@ -1,9 +1,10 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, CookieJar, DocumentStore, KeptIn, LineKind, ScriptError, ScriptEvent, ScriptFault,
-    ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue, StopSwitch,
-    TestResult, TestVerdict, ValueChange,
+    Answer, CookieJar, DocumentStore, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
+    ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
+    StopSwitch, TestResult, TestVerdict, ValueChange,
 };
 use pirap_application::session::WorkspaceSession;
 use pirap_application::testing::{
@@ -365,6 +366,32 @@ fn a_labelled_variable_stays_a_secret_and_a_new_plain_value_takes_the_place_of_a
 }
 
 #[test]
+fn a_value_for_this_send_alone_is_used_hidden_and_never_written() {
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![
+            change(Level::Run, "session", Some(LOGIN_TOKEN)),
+            change(Level::Environment, "host", None),
+        ];
+    });
+    let bench = Bench::new(shop("api.test/?s={{session}}"), work);
+    bench.send().unwrap();
+    assert_eq!(bench.urls(), [format!("http://api.test/?s={LOGIN_TOKEN}")]);
+    assert_eq!(bench.private(&dev()), (vec![], vec![]));
+    assert_eq!(asked(&bench).len(), 1, "a secret goes to a new host");
+    assert!(!bench.lab.history_text().contains(LOGIN_TOKEN));
+
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![change(Level::Environment, "host", None)];
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    let missing = bench.send();
+    assert!(
+        matches!(missing, Err(SendProblem::Missing(_))),
+        "{missing:?}"
+    );
+}
+
+#[test]
 fn a_value_that_has_no_place_is_told_and_harms_nothing() {
     let work = on("own before", |_, outcome| {
         outcome.changes = vec![
@@ -490,7 +517,8 @@ fn a_line_is_hidden_before_it_is_cut_and_only_the_first_lines_are_kept() {
     let work = on("own after", |host, _| {
         let start = "a ".repeat(5 * 1024 - 5);
         host.print(line(format!("{start}{LOGIN_TOKEN} end")));
-        for _ in 0..1200 {
+        host.print(line("b ".repeat(10 * 1024)));
+        for _ in 0..1199 {
             host.print(line("again"));
         }
     });
@@ -498,6 +526,7 @@ fn a_line_is_hidden_before_it_is_cut_and_only_the_first_lines_are_kept() {
     let sent = bench.send().unwrap();
     let first = sent.scripts.console[0].text.as_str();
     assert!(first.len() <= 10 * 1024 && !first.contains("ghx_"));
+    assert_eq!(sent.scripts.console[1].text.as_str().len(), 10 * 1024);
     assert_eq!(sent.scripts.console.len(), 1000);
     assert_eq!(sent.scripts.lines_left_out, 201);
 }
@@ -572,6 +601,48 @@ fn a_request_of_a_script_has_the_variables_the_cookies_and_no_file_the_user_did_
     assert!(said[2].contains("missing"), "{}", said[2]);
     assert!(bench.sender.orders()[0].cookies.is_some());
     assert_eq!(bench.consent.asked().len(), 0, "no secret was in reach");
+}
+
+#[test]
+fn a_request_of_a_script_takes_the_proxy_the_check_of_the_server_and_the_time_of_its_request() {
+    let mut documents = shop("{{host}}");
+    documents[3].1 = request(
+        r#"{"url":"{{host}}","scripts":{"before_request":"own before"},
+            "settings":{"proxy":"off","verify_tls":false,"timeout_ms":1500,"send_auth_to_other_hosts":true}}"#,
+    );
+    let work = on("own before", |host, _| {
+        let _ = host.send(&get("http://api.test/"), &StopSwitch::default());
+    });
+    let bench = Bench::new(documents, work);
+    bench.send().unwrap();
+    let settings = bench.sender.orders().remove(0).settings;
+    assert_eq!(settings.proxy, Proxy::Off);
+    assert_eq!(settings.timeout, Some(Duration::from_millis(1500)));
+    assert!(!settings.verify_tls && !settings.send_auth_to_other_hosts);
+}
+
+#[test]
+fn the_answers_a_script_asks_for_have_a_limit_together() {
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let work = {
+        let said = said.clone();
+        on("own before", move |host, _| {
+            for _ in 0..2 {
+                let answer = host.send(&get("http://api.test/"), &StopSwitch::default());
+                answer_or_error(answer, &said);
+            }
+        })
+    };
+    let bench = Bench {
+        sender: Arc::new(FakeSender::new(|order, _| {
+            Ok(answer_to(order, 200, &[], vec![0; 40 * 1024 * 1024]))
+        })),
+        ..Bench::new(shop("{{host}}"), work)
+    };
+    bench.send().unwrap();
+    let said = said.lock().unwrap();
+    assert_eq!(said[0], "200");
+    assert!(said[1].contains("larger than"), "{}", said[1]);
 }
 
 fn asked(bench: &Bench) -> Vec<(String, Carried)> {
@@ -686,6 +757,29 @@ fn what_the_request_of_a_script_sets_by_cookie_is_hidden_in_its_lines() {
             if let Some(cookies) = &order.cookies {
                 cookies.take(&order.url, &[headers[0].1.to_owned()]);
             }
+            Ok(answer_to(order, 200, &headers, ""))
+        })),
+        ..Bench::new(shop("{{host}}"), work)
+    };
+    bench.send().unwrap();
+    let ScriptEvent::Printed(printed) = &bench.watcher.events()[0] else {
+        panic!("{:?}", bench.watcher.events());
+    };
+    assert_eq!(printed.text.as_str(), "cart=***");
+}
+
+#[test]
+fn a_cookie_of_the_answer_is_hidden_in_the_lines_of_the_next_script() {
+    let work: Box<Work> = Box::new(|order, host, _| {
+        if let Some(answer) = &order.answer {
+            host.print(line(answer.headers[0].1.clone()));
+        }
+    });
+    let bench = Bench {
+        sender: Arc::new(FakeSender::new(|order, _| {
+            let headers = [("Set-Cookie", "cart=blue-horse-77")];
+            let cookies = order.cookies.as_ref().unwrap();
+            cookies.take(&order.url, &[headers[0].1.to_owned()]);
             Ok(answer_to(order, 200, &headers, ""))
         })),
         ..Bench::new(shop("{{host}}"), work)

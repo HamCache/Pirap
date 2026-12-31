@@ -351,17 +351,8 @@ impl Asking<'_> {
         }
     }
 
-    fn with_what_scripts_reached(
-        &self,
-        to: &Address,
-        mut carried: BTreeSet<Carried>,
-    ) -> BTreeSet<Carried> {
+    fn agree(&self, to: &Address, mut carried: BTreeSet<Carried>) -> Result<(), SendProblem> {
         carried.extend(self.reached.and_then(|reached| reached.carried_to(to)));
-        carried
-    }
-
-    fn agree(&self, to: &Address, carried: BTreeSet<Carried>) -> Result<(), SendProblem> {
-        let carried = self.with_what_scripts_reached(to, carried);
         let mut deliveries = deliveries_to(to, &self.settings, carried, self.environment);
         deliveries.extend(self.to_the_proxy.iter().cloned());
         self.pass(&deliveries)
@@ -492,7 +483,6 @@ impl Asking<'_> {
             .collect();
         let on_the_page = ["auth_url", "client_id", "callback_url", "scope", "state"];
         let carried = self.login.carried_by(&on_the_page);
-        let carried = self.with_what_scripts_reached(&address, carried);
         self.pass(&deliveries_to_the_browser(
             &address,
             carried,

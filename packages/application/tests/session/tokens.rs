@@ -1045,16 +1045,6 @@ fn a_token_is_forgotten_while_a_variable_of_the_login_has_no_value() {
 #[test]
 fn a_script_with_a_secret_in_reach_asks_for_the_login_server_too() {
     let lab = lab(json!({ "refreshes_itself": true }));
-    lab.edit_outside(
-        &create(),
-        request(
-            &json!({
-                "url": API, "auth": auth(json!({ "refreshes_itself": true })),
-                "scripts": { "before_request": "read" },
-            })
-            .to_string(),
-        ),
-    );
     let mut with_a_secret = environment(&[]);
     let pin = Variable::secret(name("pin"));
     with_a_secret.variables_mut().unwrap().push(pin);
@@ -1063,6 +1053,13 @@ fn a_script_with_a_secret_in_reach_asks_for_the_login_server_too() {
     let session = lab.open();
     session
         .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    session
+        .edit_document(&create(), |document| {
+            if let Document::Request(request) = document {
+                request.scripts.before_request = "read".to_owned();
+            }
+        })
         .unwrap();
     let answer = json!({ "access_token": "t", "expires_in": 60 });
     let login = login(move |_| (200, answer.clone()), no_browser);
