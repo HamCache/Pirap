@@ -155,7 +155,7 @@ impl<'a> Trip<'a> {
                 is_reused: true,
             });
         }
-        let opened = open(&key, &self.shared.system).await?;
+        let opened = open(&key, &self.shared.system, self.watch).await?;
         if let Link::Two(connection) = &opened.link {
             let link = Link::Two(connection.clone());
             self.shared
@@ -441,6 +441,7 @@ impl<'a> Trip<'a> {
         if head.status < 300 {
             exchange.finish_the_upload().await?;
         }
+        let is_maybe_incomplete = exchange.ended_without_a_goodbye();
         let sent = Sent {
             body_size: exchange.body_sent(),
             ..sent
@@ -454,7 +455,7 @@ impl<'a> Trip<'a> {
             http: head.http.to_owned(),
             headers: head.headers,
             is_body_cut: kept.size > MOST_KEPT as u64,
-            is_maybe_incomplete: false,
+            is_maybe_incomplete,
             body: kept.body,
             body_size: kept.size,
             timings: Timings {

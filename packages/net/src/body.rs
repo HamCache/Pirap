@@ -170,11 +170,11 @@ impl Body for Outgoing {
     }
 }
 
-fn unreadable(path: &Path) -> impl Fn(io::Error) -> SendError + '_ {
+pub fn unreadable(path: &Path) -> impl Fn(io::Error) -> SendError + '_ {
     |error| changed(path, error.kind())
 }
 
-fn changed(path: &Path, kind: ErrorKind) -> SendError {
+pub fn changed(path: &Path, kind: ErrorKind) -> SendError {
     SendError::Unreadable {
         path: path.to_owned(),
         kind,
@@ -265,14 +265,19 @@ async fn next_of_file(
     Ok(Bytes::from(block))
 }
 
+pub fn refuse_what_is_not_a_file(path: &Path, facts: &fs::Metadata) -> Result<(), SendError> {
+    if facts.is_dir() {
+        Err(changed(path, ErrorKind::IsADirectory))
+    } else if facts.is_file() {
+        Ok(())
+    } else {
+        Err(changed(path, ErrorKind::InvalidInput))
+    }
+}
+
 async fn attached(path: &Path) -> Result<Piece, SendError> {
     let facts = tokio::fs::metadata(path).await.map_err(unreadable(path))?;
-    if facts.is_dir() {
-        return Err(changed(path, ErrorKind::IsADirectory));
-    }
-    if !facts.is_file() {
-        return Err(changed(path, ErrorKind::InvalidInput));
-    }
+    refuse_what_is_not_a_file(path, &facts)?;
     Ok(Piece::File {
         path: path.to_owned(),
         size: facts.len(),

@@ -91,7 +91,8 @@ fn an_http_2_upload_goes_on_after_an_early_answer_while_the_server_reads() {
     );
     let mut order = large(server.url("/"));
     order.settings.http = HttpChoice::Http2;
-    let answer = send(&http(), &order).unwrap();
+    let http = http();
+    let answer = send(&http, &order).unwrap();
     assert_eq!((answer.status, answer.sent.body_size), (200, SIZE as u64));
     assert_eq!(got.recv_timeout(LONGEST_WAIT).unwrap(), Some(SIZE));
 }
@@ -140,7 +141,7 @@ fn an_upload_ends_when_the_server_answers_and_reads_no_more() {
         (200, &b"early"[..])
     );
     let sent = answer.sent.body_size;
-    assert!(sent >= 99_000 && sent < 1 << 30, "{sent}");
+    assert!((99_000..1 << 30).contains(&sent), "{sent}");
 }
 
 #[test]

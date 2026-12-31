@@ -250,6 +250,10 @@ impl Exchange {
         Ok(())
     }
 
+    pub fn ended_without_a_goodbye(&self) -> bool {
+        matches!(&self.receiving, Receiving::One(reading) if reading.ended_without_a_goodbye())
+    }
+
     pub fn body_sent(&self) -> u64 {
         self.tally.sum()
     }

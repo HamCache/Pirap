@@ -1197,6 +1197,24 @@ mod proxies {
     }
 
     #[test]
+    fn a_proxy_over_https_is_checked_although_the_request_does_not_check() {
+        let rules = Rules {
+            identity: &ELSEWHERE,
+            ..Rules::default()
+        };
+        let proxy = Server::tls(acceptor(rules), |_| ok("from the proxy"));
+        let mut order = order("GET", "http://api.test/x");
+        order.settings.proxy = custom(proxy.tls_url(""));
+        order.settings.verify_tls = false;
+        let refused = send(&http(), &order);
+        assert!(
+            matches!(refused, Err(SendError::NotTrusted(_))),
+            "{refused:?}"
+        );
+        assert!(proxy.seen().is_empty());
+    }
+
+    #[test]
     fn a_proxy_that_refuses_is_named_without_its_login() {
         let (proxy, _) = tunnel("407 Proxy Authentication Required");
         let mut order = order("GET", "https://api.test/");
@@ -1336,9 +1354,38 @@ mod reading {
             }
         });
         let mut order = order("GET", format!("https://{address}/"));
-        assert_eq!(text(&send(&http(), &order).unwrap()), "hi");
+        let answer = send(&http(), &order).unwrap();
+        assert_eq!(
+            (text(&answer).as_str(), answer.is_maybe_incomplete),
+            ("hi", true)
+        );
         order.settings.strict_http = true;
         assert_eq!(send(&http(), &order), Err(SendError::ConnectionLost));
+    }
+
+    #[test]
+    fn an_answer_with_a_known_end_is_complete() {
+        for (head, says_goodbye) in [("", true), ("Content-Length: 2\r\n", false)] {
+            let acceptor = acceptor(Rules::default());
+            let address = listen(move |stream, index| {
+                let mut stream = acceptor.accept(stream).unwrap();
+                read_request(&mut stream, &mut Vec::new(), index).unwrap();
+                let answer = format!("HTTP/1.1 200 OK\r\n{head}\r\nhi");
+                stream.write_all(answer.as_bytes()).unwrap();
+                if says_goodbye {
+                    stream.shutdown().unwrap();
+                }
+            });
+            for strict_http in [false, true] {
+                let mut order = order("GET", format!("https://{address}/"));
+                order.settings.strict_http = strict_http;
+                let answer = send(&http(), &order).unwrap();
+                assert_eq!(
+                    (text(&answer).as_str(), answer.is_maybe_incomplete),
+                    ("hi", false)
+                );
+            }
+        }
     }
 
     #[test]

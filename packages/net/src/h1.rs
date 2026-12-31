@@ -73,6 +73,7 @@ impl Wire {
             framing: Framing::Nothing,
             is_strict: false,
             can_be_kept: false,
+            ended_without_a_goodbye: false,
         };
         (self.write, reading)
     }
@@ -107,14 +108,21 @@ fn broken(reason: &str) -> Fault {
     Fault::Broken(reason.to_owned())
 }
 
-pub fn lost(error: &io::Error) -> SendError {
-    let reasons = error
+fn tls_reasons(error: &io::Error) -> Option<String> {
+    error
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<openssl::ssl::Error>())
         .and_then(openssl::ssl::Error::ssl_error)
-        .map(crate::tls::reasons);
-    match reasons {
-        Some(reasons) if !reasons.contains("unexpected eof") => SendError::Tls(reasons),
+        .map(crate::tls::reasons)
+}
+
+fn is_a_tls_end_without_goodbye(error: &io::Error) -> bool {
+    tls_reasons(error).is_some_and(|reasons| reasons.contains("unexpected eof"))
+}
+
+pub fn lost(error: &io::Error) -> SendError {
+    match tls_reasons(error) {
+        Some(reasons) if !is_a_tls_end_without_goodbye(error) => SendError::Tls(reasons),
         Some(_) | None => SendError::ConnectionLost,
     }
 }
@@ -212,6 +220,7 @@ pub struct Reading {
     framing: Framing,
     is_strict: bool,
     can_be_kept: bool,
+    ended_without_a_goodbye: bool,
 }
 
 async fn read_more(read: &mut ReadHalf<AnyIo>, buffer: &mut BytesMut) -> Result<usize, Fault> {
@@ -258,6 +267,10 @@ impl Reading {
             && !has_word(&head.headers, "Connection", "close")
             && (head.http == "HTTP/1.1" || has_word(&head.headers, "Connection", "keep-alive"));
         Ok(head)
+    }
+
+    pub fn ended_without_a_goodbye(&self) -> bool {
+        self.ended_without_a_goodbye
     }
 
     pub fn may_be_kept_later(&self) -> bool {
@@ -314,15 +327,24 @@ impl Reading {
                     self.framing = Framing::Nothing;
                 }
                 Framing::UntilClose => {
-                    if self.buffer.is_empty()
-                        && read_more(&mut self.read, &mut self.buffer).await? == 0
-                    {
+                    if self.buffer.is_empty() && self.is_at_the_end().await? {
                         self.framing = Framing::Nothing;
                         return Ok(None);
                     }
                     return Ok(Some(self.buffer.split().freeze()));
                 }
             }
+        }
+    }
+
+    async fn is_at_the_end(&mut self) -> Result<bool, Fault> {
+        match read_more(&mut self.read, &mut self.buffer).await {
+            Ok(read) => Ok(read == 0),
+            Err(Fault::Lost(error)) if !self.is_strict && is_a_tls_end_without_goodbye(&error) => {
+                self.ended_without_a_goodbye = true;
+                Ok(true)
+            }
+            Err(fault) => Err(fault),
         }
     }
 

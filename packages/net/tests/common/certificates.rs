@@ -12,7 +12,7 @@ use openssl::ssl::{
     AlpnError, SslAcceptor, SslMethod, SslOptions, SslVerifyMode, select_next_proto,
 };
 use openssl::symm::Cipher;
-use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
+use openssl::x509::extension::{BasicConstraints, ExtendedKeyUsage, SubjectAlternativeName};
 use openssl::x509::store::X509StoreBuilder;
 use openssl::x509::{X509, X509NameBuilder};
 
@@ -36,6 +36,30 @@ pub static CLIENT: LazyLock<Identity> =
     LazyLock::new(|| make("client", Some(&AUTHORITY), Some(&["client.test"])));
 
 pub fn make(name: &str, issuer: Option<&Identity>, places: Option<&[&str]>) -> Identity {
+    make_with(
+        name,
+        issuer,
+        places,
+        &Extras {
+            days: 30,
+            names_its_use: true,
+            is_authority: issuer.is_none(),
+        },
+    )
+}
+
+pub struct Extras {
+    pub days: u32,
+    pub names_its_use: bool,
+    pub is_authority: bool,
+}
+
+pub fn make_with(
+    name: &str,
+    issuer: Option<&Identity>,
+    places: Option<&[&str]>,
+    extras: &Extras,
+) -> Identity {
     let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
     let mut subject = X509NameBuilder::new().unwrap();
     subject.append_entry_by_text("CN", name).unwrap();
@@ -53,17 +77,21 @@ pub fn make(name: &str, issuer: Option<&Identity>, places: Option<&[&str]>) -> I
         .set_not_before(&Asn1Time::days_from_now(0).unwrap())
         .unwrap();
     builder
-        .set_not_after(&Asn1Time::days_from_now(30).unwrap())
+        .set_not_after(&Asn1Time::days_from_now(extras.days).unwrap())
         .unwrap();
     match issuer {
         Some(issuer) => builder
             .set_issuer_name(issuer.certificate.subject_name())
             .unwrap(),
-        None => {
-            builder.set_issuer_name(&subject).unwrap();
-            let is_authority = BasicConstraints::new().critical().ca().build().unwrap();
-            builder.append_extension(is_authority).unwrap();
-        }
+        None => builder.set_issuer_name(&subject).unwrap(),
+    }
+    if extras.is_authority {
+        let is_authority = BasicConstraints::new().critical().ca().build().unwrap();
+        builder.append_extension(is_authority).unwrap();
+    } else if extras.names_its_use {
+        let mut uses = ExtendedKeyUsage::new();
+        let uses = uses.server_auth().client_auth().build().unwrap();
+        builder.append_extension(uses).unwrap();
     }
     if let Some(places) = places {
         let mut names = SubjectAlternativeName::new();
@@ -91,6 +119,7 @@ pub struct Rules {
     pub asks_for_a_certificate: bool,
     pub off: SslOptions,
     pub ciphers: Option<&'static str>,
+    pub issuers: Vec<X509>,
 }
 
 pub const HTTP_1: &[u8] = b"\x08http/1.1";
@@ -105,6 +134,7 @@ impl Default for Rules {
             asks_for_a_certificate: false,
             off: SslOptions::empty(),
             ciphers: None,
+            issuers: Vec::new(),
         }
     }
 }
@@ -115,6 +145,9 @@ pub fn acceptor(rules: Rules) -> SslAcceptor {
         .set_certificate(&rules.identity.certificate)
         .unwrap();
     builder.set_private_key(&rules.identity.key).unwrap();
+    for issuer in rules.issuers {
+        builder.add_extra_chain_cert(issuer).unwrap();
+    }
     builder.clear_options(
         SslOptions::NO_TLSV1
             | SslOptions::NO_TLSV1_1

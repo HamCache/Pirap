@@ -16,7 +16,7 @@ use pirap_application::ports::{
     Answer, Credentials, Payload, Proxy, SendError, SendOrder, SendSettings, Sender, StopSwitch,
 };
 use pirap_domain::request::{HttpChoice, TlsVersion};
-use pirap_net::{Http, System, SystemProxies};
+use pirap_net::{Http, System, SystemProxies, check_like_macos};
 
 pub const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
@@ -26,8 +26,8 @@ pub struct TestSystem {
 }
 
 impl System for TestSystem {
-    fn roots(&self) -> Vec<X509> {
-        self.roots.clone()
+    fn trusts(&self, chain: &[X509], host: &str) -> Result<(), String> {
+        check_like_macos(chain, host, Some(&self.roots))
     }
 
     fn proxies(&self) -> SystemProxies {

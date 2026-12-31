@@ -13,7 +13,8 @@ use crate::h2;
 use crate::pool::Key;
 use crate::proxy::{ProxyKind, ProxyServer, Route};
 use crate::system::System;
-use crate::tls::secure;
+use crate::tls::{Judge, secure};
+use crate::watch::Watch;
 use crate::wire::Target;
 
 const NEXT_ADDRESS_AFTER: Duration = Duration::from_millis(250);
@@ -42,7 +43,7 @@ pub struct Opened {
     pub setup: Setup,
 }
 
-pub async fn open(key: &Key, system: &Arc<dyn System>) -> Result<Opened, SendError> {
+pub async fn open(key: &Key, system: &Arc<dyn System>, watch: &Watch) -> Result<Opened, SendError> {
     let Key {
         target,
         route,
@@ -55,18 +56,10 @@ pub async fn open(key: &Key, system: &Arc<dyn System>) -> Result<Opened, SendErr
         Route::Through(server) => tcp(server.bare_host(), server.port, &mut setup).await,
     }
     .map(|stream| (stream.peer_addr().ok(), Box::new(stream) as AnyIo))?;
-    let needs_roots = target.is_tls || speaks_tls(route);
-    let roots = if needs_roots {
-        let system = Arc::clone(system);
-        tokio::task::spawn_blocking(move || system.roots())
-            .await
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let judge = |host: &str| Judge::new(system, host, watch);
     if let Route::Through(server) = route {
         if server.kind == ProxyKind::Https {
-            io = secure(io, server.bare_host(), &rules.for_a_proxy(), &roots)
+            io = secure(io, &rules.for_a_proxy(), judge(server.bare_host()))
                 .await?
                 .io;
         }
@@ -81,7 +74,7 @@ pub async fn open(key: &Key, system: &Arc<dyn System>) -> Result<Opened, SendErr
     let mut is_http_2 = *http == HttpChoice::Http2;
     if target.is_tls {
         let started = Instant::now();
-        let secured = secure(io, target.bare_host(), rules, &roots).await?;
+        let secured = secure(io, rules, judge(target.bare_host())).await?;
         setup.tls = Some(started.elapsed());
         facts.tls = Some(secured.facts);
         is_http_2 = secured.is_http_2;
@@ -93,10 +86,6 @@ pub async fn open(key: &Key, system: &Arc<dyn System>) -> Result<Opened, SendErr
         Link::One(Box::new(Wire::new(io)))
     };
     Ok(Opened { link, facts, setup })
-}
-
-fn speaks_tls(route: &Route) -> bool {
-    matches!(route, Route::Through(server) if server.kind == ProxyKind::Https)
 }
 
 pub fn needs_a_tunnel(server: &ProxyServer, target: &Target, http: HttpChoice) -> bool {
