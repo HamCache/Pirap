@@ -260,7 +260,13 @@ impl GitDesk {
     }
 
     pub fn work(&self) -> Option<GitWork> {
-        self.work.as_ref().map(|work| work.kind)
+        let running = self.work.as_ref().map(|work| work.kind);
+        match running {
+            Some(GitWork::Moving) if self.is_committing() => {
+                Some(GitWork::Committing { is_slow: false })
+            }
+            running => running,
+        }
     }
 
     pub fn first_problem(&self) -> Option<GitProblem> {
@@ -566,6 +572,7 @@ impl Desk {
         let kind = JobKind::Commit { message, confirmed };
         git.waiting.push_back(Job { place, kind });
         self.work_on_git(window, cx);
+        self.show_git(window, cx);
     }
 
     pub(super) fn init_git(
@@ -799,7 +806,8 @@ impl Desk {
         }
         let open = self.open.as_mut();
         if let Some(open) = open.filter(|open| Arc::ptr_eq(&open.session, session)) {
-            let is_here = open.git_place() == *place;
+            let is_here = open.git_place() == *place
+                || matches!(trouble, Some(CommitTrouble::HeadMoved { .. }));
             let git = &mut open.git;
             git.work = None;
             if is_here {

@@ -227,6 +227,73 @@ fn a_save_that_works_keeps_the_box_of_a_refused_one(cx: &mut TestAppContext) {
     app.write_value(0, "http://localhost:5000");
     assert!(app.says("Draft, 1 edit"));
     assert!(!says_no(&mut app));
+
+    refuse();
+    app.click("save");
+    assert!(says_no(&mut app));
+    app.send(Command::TakeFile(dev()));
+    assert!(!app.says("Draft, 1 edit"));
+    app.write_value(0, "http://localhost:6000");
+    assert!(app.says("Draft, 1 edit"));
+    assert!(!says_no(&mut app));
+}
+
+#[gpui_kit::test]
+fn a_commit_that_waits_for_a_stage_keeps_its_message(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [stage(STAGING)]);
+    app.wait_until("the stage runs", |_| changes.waits_for_the_hook());
+    assert!(!app.says("Committing…"));
+    app.press("cmd-enter");
+    assert!(app.says("Committing…"));
+    app.click("commit-message");
+    app.press("cmd-a");
+    app.press("backspace");
+    let git = app.shell.read_with(app.cx, |shell, _| shell.git.clone());
+    let typed = git.read_with(app.cx, |git, cx| git.typed_messages(cx));
+    assert_eq!(typed, [here()], "the box is locked");
+    app.press("cmd-enter");
+    changes.end_the_long_hook();
+    app.wait_until("the commit is made", |app| {
+        app.settle();
+        !changes.commit_messages().is_empty()
+    });
+    drop(work);
+    app.settle();
+    assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_branch_that_moves_before_the_commit_ends_does_not_hide_its_warning(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    changes.fail_next_write(ChangesError::HeadMoved {
+        commit: commit("8c1f2d0"),
+        index_is_behind: true,
+    });
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [commit_command()]);
+    app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+    shop.switch_git_to("work");
+    app.wait_until("the branch is followed", |app| {
+        app.settle();
+        app.label("branch") == "Branch: work"
+    });
+    changes.end_the_long_hook();
+    app.wait_until("the commit is told", |app| {
+        app.settle();
+        app.has("head-moved")
+    });
+    drop(work);
+    assert!(app.says("The staged list may be wrong"));
 }
 
 #[gpui_kit::test]
@@ -245,11 +312,10 @@ fn a_commit_after_the_failure_was_shown_takes_its_place(cx: &mut TestAppContext)
         app.has(PROBLEM)
     });
     send_at_once(&mut app, [commit_command()]);
-    app.wait_until("the commit runs", |app| {
+    app.wait_until("the commit takes the place of the failure", |app| {
         step(app);
-        app.says("Committing…")
+        app.says("Committing…") && !app.has(PROBLEM)
     });
-    assert!(!app.has(PROBLEM), "{:?}", app.texts());
     app.settle();
     assert_eq!(changes.commit_messages(), [MESSAGE]);
     assert!(!app.has(PROBLEM), "{:?}", app.texts());

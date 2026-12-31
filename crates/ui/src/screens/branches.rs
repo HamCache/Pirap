@@ -6,7 +6,8 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, BoxShadow, Context, Div, Entity, FontWeight, Pixels, Role,
-    SharedString, Subscription, UniformListScrollHandle, Window, black, div, px, uniform_list,
+    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, black, div, px,
+    uniform_list,
 };
 use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitInfo, Timestamp};
@@ -98,6 +99,7 @@ impl BranchPanel {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_open = true;
+        self.branch_scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.outbox.send(Command::LoadBranches, cx);
         self.search.update(cx, |search, cx| {
             search.set_value("", window, cx);

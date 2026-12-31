@@ -156,6 +156,26 @@ fn tab_reaches_the_lists_that_are_walked_with_arrows(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_branch_panel_opens_at_its_first_branch(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("branch");
+    show_branches(&mut app, with_many_branches());
+    let shows = |app: &mut Opened<'_>, name: &str| {
+        let labels = app.labels();
+        labels.iter().any(|label| label.starts_with(name))
+    };
+    assert!(shows(&mut app, "work-00") && !shows(&mut app, "work-40"));
+    for _ in 0..50 {
+        app.press("tab");
+    }
+    assert!(!shows(&mut app, "work-00") && shows(&mut app, "work-40"));
+    app.press("escape");
+    app.click("branch");
+    show_branches(&mut app, with_many_branches());
+    assert!(shows(&mut app, "work-00") && !shows(&mut app, "work-40"));
+}
+
+#[gpui_kit::test]
 fn every_branch_can_be_reached_with_tab(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("git-graph");

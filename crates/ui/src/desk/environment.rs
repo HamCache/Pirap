@@ -261,6 +261,11 @@ impl EnvironmentDesk {
         if self.shown.as_ref().is_none_or(is_gone) {
             self.look_at(sight.shown.clone());
         }
+        let environments = &sight.overview.environments;
+        self.leaks.retain(|path, _| {
+            let mut found = environments.iter().filter(|summary| summary.path == *path);
+            found.any(|summary| summary.draft.is_some())
+        });
         self.sight = sight;
     }
 
