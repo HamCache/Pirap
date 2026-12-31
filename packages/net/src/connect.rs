@@ -21,7 +21,7 @@ const NEXT_ADDRESS_AFTER: Duration = Duration::from_millis(250);
 
 pub enum Link {
     One(Box<Wire>),
-    Two(h2::Connection),
+    Two(h2::Seat),
 }
 
 #[derive(Debug, Clone, Default)]

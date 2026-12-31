@@ -64,7 +64,7 @@ impl Signer {
     pub fn sign(&mut self, request: &mut Unsigned<'_>, moment: &Moment) -> Result<(), SendError> {
         let added = &mut self.added;
         added.take_back(request);
-        self.leaves_it_to_the_user = uses_authorization(&self.credentials)
+        self.leaves_it_to_the_user = writes_authorization(&self.credentials)
             && header_of(request, added::AUTHORIZATION).is_some();
         if self.leaves_it_to_the_user {
             return Ok(());
@@ -106,9 +106,12 @@ impl Signer {
     }
 }
 
-fn uses_authorization(credentials: &Credentials) -> bool {
+pub fn writes_authorization(credentials: &Credentials) -> bool {
     match credentials {
-        Credentials::None | Credentials::Text { .. } => false,
+        Credentials::None => false,
+        Credentials::Text { place, name, .. } => {
+            *place == Place::Header && name.eq_ignore_ascii_case(added::AUTHORIZATION)
+        }
         Credentials::Jwt(login) => login.place == Place::Header,
         Credentials::OAuth1(login) => login.place != Place::Query,
         Credentials::AwsSignature(login) => login.place != Place::Query,

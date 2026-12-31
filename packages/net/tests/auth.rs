@@ -6,13 +6,19 @@ mod support {
     pub mod auth;
 }
 
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use common::certificates::{HTTP_2, Rules, acceptor};
 use common::h2_server::{H2Server, read_all};
-use common::{Seen, Server, answer, http, ok, order, pairs, send};
+use common::{
+    LONGEST_WAIT, Seen, Server, answer, http, listen, ok, order, pairs, read_request_body,
+    read_request_head, send,
+};
 use pirap_application::ports::{Answer, CookieJar, Credentials, Payload, SendError, SendOrder};
 use pirap_domain::SecretValue;
 use pirap_domain::request::{
@@ -495,27 +501,29 @@ fn ntlm_server(connection: usize) -> ntlm::Server {
     }
 }
 
-fn start_ntlm() -> Server {
-    Server::start(|seen| {
-        let received = received(seen, false);
-        let server = ntlm_server(seen.connection);
-        let account = Account {
-            user: "ann",
-            domain: "MADEUP",
-            workstation: "PIRAP",
-            password: RIGHT,
-        };
-        let plain = ("WWW-Authenticate".to_owned(), "NTLM".to_owned());
-        match server.listen(&received) {
-            Ok(Said::Nothing) => asks_again(&plain, "who are you"),
-            Ok(Said::Offer { .. }) => asks_again(&server.challenge(), "prove it"),
-            Ok(Said::Answer) => match server.check(&received, account) {
-                Ok(()) => ok("welcome"),
-                Err(reason) => asks_again(&plain, &reason),
-            },
+fn ntlm_says(seen: &Seen) -> Vec<u8> {
+    let received = received(seen, false);
+    let server = ntlm_server(seen.connection);
+    let account = Account {
+        user: "ann",
+        domain: "MADEUP",
+        workstation: "PIRAP",
+        password: RIGHT,
+    };
+    let plain = ("WWW-Authenticate".to_owned(), "NTLM".to_owned());
+    match server.listen(&received) {
+        Ok(Said::Nothing) => asks_again(&plain, "who are you"),
+        Ok(Said::Offer { .. }) => asks_again(&server.challenge(), "prove it"),
+        Ok(Said::Answer) => match server.check(&received, account) {
+            Ok(()) => ok("welcome"),
             Err(reason) => asks_again(&plain, &reason),
-        }
-    })
+        },
+        Err(reason) => asks_again(&plain, &reason),
+    }
+}
+
+fn start_ntlm() -> Server {
+    Server::start(ntlm_says)
 }
 
 #[test]
@@ -548,6 +556,124 @@ fn a_connection_that_ntlm_logged_in_is_not_lent_to_another_request() {
     let seen = server.seen();
     assert!(seen.len() > 3);
     assert!(seen[3..].iter().all(|seen| seen.connection != logged_in));
+}
+
+fn ntlm_that_answers_before_the_body(
+    then: impl Fn(&mut TcpStream, &mut Vec<u8>, Seen) -> Option<Seen> + Send + Sync + 'static,
+) -> SocketAddr {
+    listen(move |mut stream, index| {
+        let mut buffer = Vec::new();
+        while let Some(seen) = read_request_head(&mut stream, &mut buffer, index) {
+            if stream.write_all(&ntlm_says(&seen)).is_err()
+                || then(&mut stream, &mut buffer, seen).is_none()
+            {
+                return;
+            }
+        }
+    })
+}
+
+#[test]
+fn ntlm_with_a_large_body_logs_in_although_the_server_answers_before_it_read_the_body() {
+    const SIZE: usize = 20_000_000;
+    let address = ntlm_that_answers_before_the_body(|stream, buffer, seen| {
+        read_request_body(stream, buffer, seen)
+    });
+    let large = Payload::Bytes {
+        content_type: None,
+        bytes: vec![b'x'; SIZE],
+    };
+    let answer = send(
+        &http(),
+        &post(format!("http://{address}/"), large, ntlm_login(RIGHT)),
+    )
+    .unwrap();
+    assert_eq!(said(&answer), "200 welcome");
+    let sent: Vec<u64> = answer.hops.iter().map(|hop| hop.sent.body_size).collect();
+    assert_eq!((sent.len(), sent[1]), (2, SIZE as u64));
+    assert_eq!(answer.sent.body_size, SIZE as u64);
+}
+
+fn is_a_login_cut_short(answer: &Result<Answer, SendError>) -> bool {
+    matches!(answer, Err(SendError::BadCredentials(reason)) if reason.contains("NTLM"))
+}
+
+#[test]
+fn ntlm_says_so_when_the_server_closes_in_the_middle_of_the_login() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&count);
+    let server = Server::start(move |seen| {
+        asked.fetch_add(1, Ordering::SeqCst);
+        let says = String::from_utf8(ntlm_says(seen)).unwrap();
+        says.replacen("\r\n", "\r\nConnection: close\r\n", 1)
+            .into_bytes()
+    });
+    let answer = send(&http(), &post(server.url("/"), json(), ntlm_login(RIGHT)));
+    assert!(is_a_login_cut_short(&answer), "{answer:?}");
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn ntlm_ends_when_the_server_reads_no_more_of_the_body() {
+    let address = ntlm_that_answers_before_the_body(|stream, _, _| {
+        while !matches!(stream.peek(&mut [0; 1]), Ok(0) | Err(_)) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        None
+    });
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("large");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(1 << 40).unwrap();
+    let mut order = post(
+        format!("http://{address}/"),
+        Payload::Attached(path),
+        ntlm_login(RIGHT),
+    );
+    order.settings.timeout = None;
+    let started = Instant::now();
+    let answer = send(&http(), &order);
+    assert!(is_a_login_cut_short(&answer), "{answer:?}");
+    assert!(started.elapsed() < LONGEST_WAIT);
+}
+
+#[test]
+fn a_redirect_after_an_ntlm_login_does_not_wait_for_its_body() {
+    let address = listen(|mut stream, index| {
+        let mut buffer = Vec::new();
+        while let Some(seen) = common::read_request(&mut stream, &mut buffer, index) {
+            let says = ntlm_says(&seen);
+            if seen.line.contains("/from") && says.starts_with(b"HTTP/1.1 200") {
+                stream
+                    .write_all(
+                        b"HTTP/1.1 303 See Other\r\nLocation: /to\r\nContent-Length: 9\r\n\r\n",
+                    )
+                    .unwrap();
+                let _ = stream.read(&mut [0; 1]);
+                return;
+            }
+            stream.write_all(&says).unwrap();
+        }
+    });
+    let mut order = post(format!("http://{address}/from"), json(), ntlm_login(RIGHT));
+    order.settings.timeout = Some(LONGEST_WAIT);
+    let started = Instant::now();
+    assert_eq!(said(&send(&http(), &order).unwrap()), "200 welcome");
+    assert!(started.elapsed() < Duration::from_secs(1));
+}
+
+#[test]
+fn a_server_that_does_not_get_the_ntlm_login_may_talk_http_2() {
+    let rules = Rules {
+        protocols: HTTP_2,
+        ..Rules::default()
+    };
+    let other = H2Server::start(Some(acceptor(rules)), common::h2_server::echo());
+    let place = other.tls_url("/to");
+    let server =
+        Server::start(move |_| answer("307 Temporary Redirect", &[("Location", &place)], ""));
+    let order = post(server.url("/"), json(), ntlm_login(RIGHT));
+    assert_eq!(send(&http(), &order).unwrap().http, "HTTP/2");
 }
 
 #[test]

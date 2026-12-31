@@ -1,6 +1,9 @@
 use std::future::poll_fn;
-use std::sync::{Arc, Weak};
-use std::task::Poll;
+use std::io::{self, IoSlice};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock, Weak};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -9,6 +12,7 @@ use h2::{Ping, PingPong, Reason, RecvStream, SendStream};
 use http::header::{HeaderName, HeaderValue};
 use http::{Method, Request, Uri};
 use pirap_application::ports::SendError;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 
 use crate::body::{Feed, Tally};
@@ -39,22 +43,52 @@ enum Life {
     Dead,
 }
 
+struct Shared {
+    life: watch::Sender<Life>,
+    streams: AtomicUsize,
+    has_answered: AtomicBool,
+    reasons: Reasons,
+}
+
 #[derive(Clone)]
 pub struct Connection {
     sender: SendRequest<Bytes>,
-    life: Arc<watch::Sender<Life>>,
+    shared: Arc<Shared>,
 }
 
 impl Connection {
     pub fn is_the_same_as(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.life, &other.life)
+        Arc::ptr_eq(&self.shared, &other.shared)
+    }
+
+    fn most_streams(&self) -> usize {
+        if self.shared.has_answered.load(Ordering::Acquire) {
+            self.sender.current_max_send_streams()
+        } else {
+            1
+        }
+    }
+
+    fn explain(&self, error: h2::Error) -> Fault {
+        self.shared.reasons.explain(error)
+    }
+
+    pub fn take_a_seat(&self) -> Option<Seat> {
+        let most = self.most_streams();
+        self.shared
+            .streams
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+                (taken < most).then_some(taken + 1)
+            })
+            .ok()
+            .map(|_| Seat(self.clone()))
     }
 
     pub async fn is_usable(&self) -> bool {
         let mut sender = self.sender.clone();
         let is_open =
             poll_fn(|cx| Poll::Ready(!matches!(sender.poll_ready(cx), Poll::Ready(Err(_))))).await;
-        let mut life = self.life.subscribe();
+        let mut life = self.shared.life.subscribe();
         is_open
             && life
                 .wait_for(|life| *life != Life::InDoubt)
@@ -63,7 +97,7 @@ impl Connection {
     }
 
     fn doubt(&self) {
-        self.life.send_if_modified(|life| {
+        self.shared.life.send_if_modified(|life| {
             let was_sound = *life == Life::Sound;
             if was_sound {
                 *life = Life::InDoubt;
@@ -73,38 +107,62 @@ impl Connection {
     }
 }
 
+pub struct Seat(Connection);
+
+impl Seat {
+    pub fn connection(&self) -> &Connection {
+        &self.0
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        self.0.shared.streams.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 async fn prove_when_in_doubt(
     mut pings: PingPong,
     mut life: watch::Receiver<Life>,
-    tell: Weak<watch::Sender<Life>>,
+    tell: Weak<Shared>,
 ) {
     while life.wait_for(|life| *life == Life::InDoubt).await.is_ok() {
         let answered = tokio::time::timeout(PROOF_OF_LIFE_TAKES, pings.ping(Ping::opaque())).await;
         let Some(tell) = tell.upgrade() else { return };
         if !matches!(answered, Ok(Ok(_))) {
-            tell.send_replace(Life::Dead);
+            tell.life.send_replace(Life::Dead);
             return;
         }
-        tell.send_replace(Life::Sound);
+        tell.life.send_replace(Life::Sound);
     }
 }
 
-pub struct Lent(Option<Connection>);
+pub struct Lent {
+    connection: Connection,
+    seat: Option<Seat>,
+}
 
 impl Lent {
-    pub fn of(connection: Connection) -> Self {
-        Self(Some(connection))
+    pub fn of(seat: Seat) -> Self {
+        Self {
+            connection: seat.connection().clone(),
+            seat: Some(seat),
+        }
     }
 
-    pub fn give_back(mut self) -> Option<Connection> {
-        self.0.take()
+    pub fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
+    pub fn give_back(mut self) -> Option<Seat> {
+        self.seat.take()
     }
 }
 
 impl Drop for Lent {
     fn drop(&mut self) {
-        if let Some(connection) = &self.0 {
-            connection.doubt();
+        if self.seat.is_some() {
+            self.connection.doubt();
         }
     }
 }
@@ -114,6 +172,81 @@ pub struct Fault {
     pub error: SendError,
     pub was_never_read: bool,
     pub needs_http_1: bool,
+}
+
+#[derive(Clone, Default)]
+struct Reasons(Arc<OnceLock<SendError>>);
+
+impl Reasons {
+    fn note<T>(&self, done: Poll<io::Result<T>>) -> Poll<io::Result<T>> {
+        if let Poll::Ready(Err(error)) = &done
+            && let reason @ SendError::Tls(_) = lost(error)
+        {
+            let _ = self.0.set(reason);
+        }
+        done
+    }
+
+    fn explain(&self, error: h2::Error) -> Fault {
+        let fault = Fault::from(error);
+        match self.0.get() {
+            Some(reason) if fault.error == SendError::ConnectionLost => Fault {
+                error: reason.clone(),
+                ..fault
+            },
+            Some(_) | None => fault,
+        }
+    }
+}
+
+struct Overheard {
+    io: AnyIo,
+    reasons: Reasons,
+}
+
+impl AsyncRead for Overheard {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let done = Pin::new(&mut self.io).poll_read(cx, buffer);
+        self.reasons.note(done)
+    }
+}
+
+impl AsyncWrite for Overheard {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let done = Pin::new(&mut self.io).poll_write(cx, bytes);
+        self.reasons.note(done)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let done = Pin::new(&mut self.io).poll_flush(cx);
+        self.reasons.note(done)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let done = Pin::new(&mut self.io).poll_shutdown(cx);
+        self.reasons.note(done)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        blocks: &[IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let done = Pin::new(&mut self.io).poll_write_vectored(cx, blocks);
+        self.reasons.note(done)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.io.is_write_vectored()
+    }
 }
 
 impl From<h2::Error> for Fault {
@@ -141,7 +274,12 @@ impl From<h2::Error> for Fault {
     }
 }
 
-pub async fn open(io: AnyIo) -> Result<Connection, SendError> {
+pub async fn open(io: AnyIo) -> Result<Seat, SendError> {
+    let reasons = Reasons::default();
+    let io = Overheard {
+        io,
+        reasons: reasons.clone(),
+    };
     let (sender, mut connection) = h2::client::Builder::new()
         .enable_push(false)
         .initial_window_size(STREAM_WINDOW)
@@ -150,17 +288,22 @@ pub async fn open(io: AnyIo) -> Result<Connection, SendError> {
         .max_send_buffer_size(MOST_WAITING_TO_GO_OUT)
         .handshake(io)
         .await
-        .map_err(|error| Fault::from(error).error)?;
-    let life = Arc::new(watch::Sender::new(Life::Sound));
+        .map_err(|error| reasons.explain(error).error)?;
+    let shared = Arc::new(Shared {
+        life: watch::Sender::new(Life::Sound),
+        streams: AtomicUsize::new(1),
+        has_answered: AtomicBool::new(false),
+        reasons,
+    });
     if let Some(pings) = connection.ping_pong() {
         tokio::spawn(prove_when_in_doubt(
             pings,
-            life.subscribe(),
-            Arc::downgrade(&life),
+            shared.life.subscribe(),
+            Arc::downgrade(&shared),
         ));
     }
     tokio::spawn(connection);
-    Ok(Connection { sender, life })
+    Ok(Seat(Connection { sender, shared }))
 }
 
 pub struct Asked {
@@ -225,9 +368,11 @@ pub async fn ask(
         .await
         .map_err(|error| Fault {
             was_never_read: true,
-            ..Fault::from(error)
+            ..connection.explain(error)
         })?;
-    let (answer, upload) = ready.send_request(request, is_empty)?;
+    let (answer, upload) = ready
+        .send_request(request, is_empty)
+        .map_err(|error| connection.explain(error))?;
     Ok(Asked {
         headers: sent,
         answer,
@@ -267,8 +412,18 @@ pub async fn upload(
         .map_err(|_| UploadFault::Wire)
 }
 
-pub async fn head(answer: &mut ResponseFuture) -> Result<(Head, RecvStream), Fault> {
-    let (parts, body) = answer.await?.into_parts();
+pub async fn head(
+    connection: &Connection,
+    answer: &mut ResponseFuture,
+) -> Result<(Head, RecvStream), Fault> {
+    let (parts, body) = answer
+        .await
+        .map_err(|error| connection.explain(error))?
+        .into_parts();
+    connection
+        .shared
+        .has_answered
+        .store(true, Ordering::Release);
     let head = Head {
         status: parts.status.as_u16(),
         reason: parts
@@ -286,13 +441,15 @@ pub async fn head(answer: &mut ResponseFuture) -> Result<(Head, RecvStream), Fau
     Ok((head, body))
 }
 
-pub async fn next(body: &mut RecvStream) -> Result<Option<Bytes>, Fault> {
+pub async fn next(connection: &Connection, body: &mut RecvStream) -> Result<Option<Bytes>, Fault> {
     match body.data().await {
         None => Ok(None),
         Some(Ok(bytes)) => {
-            body.flow_control().release_capacity(bytes.len())?;
+            body.flow_control()
+                .release_capacity(bytes.len())
+                .map_err(|error| connection.explain(error))?;
             Ok(Some(bytes))
         }
-        Some(Err(error)) => Err(error.into()),
+        Some(Err(error)) => Err(connection.explain(error)),
     }
 }

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use pirap_application::ports::{Answer, Credentials, Hop, SendError, SendOrder, Sent, Timings};
 use pirap_domain::request::HttpChoice;
 
-use crate::auth::{Moment, Next, Signer};
+use crate::auth::{Moment, Next, Signer, writes_authorization};
 use crate::body::Outgoing;
 use crate::connect::{Facts, Link, Setup, needs_a_tunnel, open};
 use crate::decode::{MOST_KEPT, Reader};
@@ -15,7 +15,7 @@ use crate::pool::{Key, Pool};
 use crate::proxy::{Route, basic, route};
 use crate::system::System;
 use crate::tls::Rules;
-use crate::url::{Spelling, read, resolve};
+use crate::url::{Spelling, names_a_place, read, resolve};
 use crate::watch::{Watch, off_the_task};
 use crate::wire::{Target, Unsigned};
 
@@ -93,20 +93,17 @@ impl<'a> Trip<'a> {
         let address = read(&order.url, Spelling::of(order.settings.encode_url))?;
         let mut typed = order.headers.clone();
         if let Some(login) = address.login
-            && order.credentials == Credentials::None
+            && !writes_authorization(&order.credentials)
             && find(&typed, "Authorization").is_none()
         {
             typed.push(("Authorization".to_owned(), basic(&login)));
         }
-        let http = match (&order.credentials, order.settings.http) {
-            (Credentials::Ntlm(_), HttpChoice::Http2) => {
-                return Err(SendError::BadCredentials(
-                    "NTLM does not work over HTTP/2".to_owned(),
-                ));
-            }
-            (Credentials::Ntlm(_), _) => HttpChoice::Http1,
-            (_, chosen) => chosen,
-        };
+        let http = version_for(&order.credentials, order.settings.http);
+        if http != HttpChoice::Http2 && order.settings.http == HttpChoice::Http2 {
+            return Err(SendError::BadCredentials(
+                "NTLM does not work over HTTP/2".to_owned(),
+            ));
+        }
         let boundary = match find(&typed, "Content-Type").and_then(headers::boundary_in) {
             Some(typed) => typed,
             None => format!("pirap-{}", hex(&random()?[..16])),
@@ -156,11 +153,11 @@ impl<'a> Trip<'a> {
             });
         }
         let opened = open(&key, &self.shared.system, self.watch).await?;
-        if let Link::Two(connection) = &opened.link {
-            let link = Link::Two(connection.clone());
+        if let Link::Two(seat) = &opened.link {
+            let connection = seat.connection().clone();
             self.shared
                 .pool
-                .put(key.clone(), link, opened.facts.clone());
+                .share(key.clone(), connection, opened.facts.clone());
         }
         Ok(Live {
             key,
@@ -189,44 +186,51 @@ impl<'a> Trip<'a> {
                 return Ok(reply);
             }
             rounds += 1;
-            self.is_bound |= on_the_same_connection;
-            held = self.leave(reply).await.filter(|_| on_the_same_connection);
+            if on_the_same_connection {
+                self.is_bound = true;
+                held = Some(self.stay(reply).await?);
+            } else {
+                self.leave(reply).await;
+            }
         }
     }
 
     async fn ask(&mut self, held: Option<Live>) -> Result<Reply, SendError> {
         let is_held = held.is_some();
-        let live = match held {
+        let mut live = match held {
             Some(live) => live,
             None => self.connect(self.key().await?, true).await?,
         };
-        let may_repeat = live.is_reused && !is_held;
-        let key = live.key.clone();
-        match self.ask_on(live).await {
-            Ok(reply) => Ok(reply),
-            Err(failure) if failure.needs_http_1 && self.http == HttpChoice::Automatic => {
+        loop {
+            let may_repeat = live.is_reused && !is_held;
+            let key = live.key.clone();
+            let failure = match self.ask_on(live).await {
+                Ok(reply) => return Ok(reply),
+                Err(failure) => failure,
+            };
+            if failure.needs_http_1 && self.http == HttpChoice::Automatic {
                 self.http = HttpChoice::Http1;
-                let live = self.connect(self.key().await?, true).await?;
-                self.ask_on(live).await.map_err(|failure| failure.error)
+                live = self.connect(self.key().await?, true).await?;
+                continue;
             }
-            Err(failure) => {
-                let is_harmless = match failure.reached {
-                    Reached::Never => true,
-                    Reached::Maybe => {
-                        failure.error == SendError::ConnectionLost
-                            && SAFE_TO_REPEAT.contains(&self.method.as_str())
-                    }
-                    Reached::Yes => false,
-                };
-                if failure.reached == Reached::Never || failure.error == SendError::ConnectionLost {
-                    self.shared.pool.forget_two(&key);
-                }
-                if !may_repeat || !is_harmless {
-                    return Err(failure.error);
-                }
-                let live = self.connect(key, false).await?;
-                self.ask_on(live).await.map_err(|failure| failure.error)
+            if failure.reached == Reached::Never || failure.error == SendError::ConnectionLost {
+                self.shared.pool.forget_two(&key);
             }
+            if !may_repeat || !self.is_harmless_to_repeat(&failure) {
+                return Err(failure.error);
+            }
+            live = self.connect(key, false).await?;
+        }
+    }
+
+    fn is_harmless_to_repeat(&self, failure: &Failure) -> bool {
+        match failure.reached {
+            Reached::Never => true,
+            Reached::Maybe => {
+                failure.error == SendError::ConnectionLost
+                    && SAFE_TO_REPEAT.contains(&self.method.as_str())
+            }
+            Reached::Yes => false,
         }
     }
 
@@ -337,40 +341,53 @@ impl<'a> Trip<'a> {
         }
     }
 
-    async fn leave(&mut self, mut reply: Reply) -> Option<Live> {
-        let rest = reply.exchange.read_the_rest_of_a_kept_connection();
-        if self.is_bound {
-            rest.await;
-        } else {
+    async fn leave(&mut self, mut reply: Reply) {
+        if !self.is_bound {
+            let rest = reply.exchange.read_the_rest_of_a_kept_connection();
             let _ = tokio::time::timeout(THE_REST_COMES_WITHIN, rest).await;
         }
+        self.remember(&reply);
+        if let Some(link) = reply.exchange.into_link() {
+            self.keep(reply.key, link, reply.facts);
+        }
+    }
+
+    async fn stay(&mut self, mut reply: Reply) -> Result<Live, SendError> {
+        reply.exchange.finish_both_ways().await?;
+        self.remember(&reply);
+        let link = reply.exchange.into_link().ok_or_else(|| {
+            SendError::BadCredentials(
+                "NTLM needs one connection for the whole login, and it did not stay open"
+                    .to_owned(),
+            )
+        })?;
+        Ok(Live {
+            key: reply.key,
+            link,
+            facts: reply.facts,
+            setup: Setup {
+                lookup: reply.timings.lookup,
+                connect: reply.timings.connect,
+                tls: reply.timings.tls,
+            },
+            is_reused: true,
+        })
+    }
+
+    fn remember(&mut self, reply: &Reply) {
         self.hops.push(Hop {
             status: reply.head.status,
             sent: Sent {
                 body_size: reply.exchange.body_sent(),
-                ..reply.sent
+                ..reply.sent.clone()
             },
         });
-        let link = reply.exchange.into_link()?;
-        if self.is_bound {
-            return Some(Live {
-                key: reply.key,
-                link,
-                facts: reply.facts,
-                setup: Setup {
-                    lookup: reply.timings.lookup,
-                    connect: reply.timings.connect,
-                    tls: reply.timings.tls,
-                },
-                is_reused: true,
-            });
-        }
-        self.keep(reply.key, link, reply.facts);
-        None
     }
 
     fn keep(&self, key: Key, link: Link, facts: Facts) {
-        if matches!(link, Link::One(_)) && !self.is_bound {
+        if let Link::One(link) = link
+            && !self.is_bound
+        {
             self.shared.pool.put(key, link, facts);
         }
     }
@@ -380,7 +397,7 @@ impl<'a> Trip<'a> {
         if !is_redirect || !self.order.settings.follow_redirects {
             return Ok(None);
         }
-        match find(&head.headers, "Location") {
+        match all(&head.headers, "Location").find(|location| names_a_place(location)) {
             Some(location) => resolve(&self.target, location).map_err(|_| {
                 SendError::BadAnswer("the redirect leads to a URL that is not valid".to_owned())
             }),
@@ -407,6 +424,13 @@ impl<'a> Trip<'a> {
             headers::drop_named(&mut self.typed, &self.order.private_headers);
             self.signer = Signer::new(Credentials::None);
             self.trusts_the_origin = false;
+        }
+        if !stays {
+            self.http = if self.trusts_the_origin {
+                version_for(&self.order.credentials, settings.http)
+            } else {
+                settings.http
+            };
         }
         let loses_tls = self.target.is_tls && !next.is_tls;
         headers::drop_named(&mut self.typed, &["Referer"]);
@@ -467,6 +491,14 @@ impl<'a> Trip<'a> {
             remote: facts.remote,
             tls: facts.tls,
         })
+    }
+}
+
+fn version_for(credentials: &Credentials, chosen: HttpChoice) -> HttpChoice {
+    if matches!(credentials, Credentials::Ntlm(_)) {
+        HttpChoice::Http1
+    } else {
+        chosen
     }
 }
 

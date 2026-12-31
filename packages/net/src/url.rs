@@ -185,6 +185,11 @@ fn read_host(host: &str) -> Result<String, SendError> {
     Ok(name.into_owned())
 }
 
+pub fn names_a_place(location: &str) -> bool {
+    let location = location.trim();
+    !location.is_empty() && !location.starts_with('#')
+}
+
 pub fn resolve(base: &Target, location: &str) -> Result<Option<Target>, SendError> {
     let location = location.trim();
     if let Some((scheme, rest)) = location.split_once(':')
