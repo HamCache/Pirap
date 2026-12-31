@@ -8,7 +8,7 @@ use gpui_kit::TestAppContext;
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
-use pirap_ui::dev::states::{dev, environment, exporting, importing, variable};
+use pirap_ui::dev::states::{dev, environment, exporting, guarded, importing, variable};
 use pirap_ui::model::{
     Command, EnvironmentModel, ImportProblem, ImportReason, Imported, Kept, Menu, NewVariable,
     Shown, VariableEdit, VariableKind,
@@ -31,6 +31,14 @@ fn revealed() -> EnvironmentModel {
     let mut model = dev();
     model.rows[API_TOKEN].value = Shown::Revealed(SecretValue::new("demo-token-not-real"));
     model
+}
+
+fn is_guarded(app: &mut Opened<'_>, wanted: &str) -> bool {
+    app.cx.update(|window, _| {
+        gpui_kit::base::test_support::texts(window)
+            .iter()
+            .any(|text| text.text() == wanted && text.path().contains(&"guarded".into()))
+    })
 }
 
 #[gpui_kit::test]
@@ -190,17 +198,10 @@ fn a_value_from_a_script_can_be_moved_to_the_environment(cx: &mut TestAppContext
 fn the_warning_hides_the_value_and_sends_the_answer(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-leak");
-    let in_modal = |app: &mut Opened<'_>, wanted: &str| {
-        app.cx.update(|window, _| {
-            gpui_kit::base::test_support::texts(window)
-                .iter()
-                .any(|text| text.text() == wanted && text.path().contains(&"guarded".into()))
-        })
-    };
-    assert!(in_modal(&mut app, HIDDEN));
-    assert!(!in_modal(&mut app, "demo-stripe-not-real"));
+    assert!(is_guarded(&mut app, HIDDEN));
+    assert!(!is_guarded(&mut app, "demo-stripe-not-real"));
     app.click(("reveal-guarded", 0_usize));
-    assert!(in_modal(&mut app, "demo-stripe-not-real"));
+    assert!(is_guarded(&mut app, "demo-stripe-not-real"));
 
     let answer = |kept| Command::AnswerGuard {
         document: environment("dev"),
@@ -817,4 +818,36 @@ fn a_save_that_git_could_take_keeps_the_draft_and_says_what_to_do(cx: &mut TestA
     assert!(!app.has("git-could-take-it"));
     assert!(!app.says("Draft, 1 edit"));
     assert_eq!(shop.on_disk(&dev_file())[0].1, "http://localhost:4000");
+}
+
+#[gpui_kit::test]
+fn an_answer_about_one_value_is_not_kept_for_another(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("env-leak");
+    let sent = app.sent();
+    let first = guarded();
+    app.click(("not-secret", 0_usize));
+    app.click(("reveal-guarded", 0_usize));
+    assert!(is_guarded(&mut app, "demo-stripe-not-real"));
+    set(&mut app, first.clone());
+    assert!(is_guarded(&mut app, "demo-stripe-not-real"));
+
+    let mut second = first;
+    if let Some(guard) = &mut second.guard {
+        guard.values[0].place = "other_key".into();
+        guard.values[0].value = SecretValue::new("demo-other-not-real");
+    }
+    set(&mut app, second);
+    assert!(app.says("other_key"));
+    assert!(!is_guarded(&mut app, "demo-other-not-real"));
+    app.click("label-and-save");
+    assert_eq!(
+        sent.take(),
+        [Command::AnswerGuard {
+            document: environment("dev"),
+            kept: Kept::Decided {
+                not_secret: Vec::new()
+            },
+        }]
+    );
 }

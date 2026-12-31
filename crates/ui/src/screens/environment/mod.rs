@@ -131,7 +131,15 @@ impl EnvironmentScreen {
                     asking.focus.close(window, cx);
                 }
             }
-            (Some(_), true) | (None, false) => {}
+            (Some(_), true) => {
+                if let Some(asking) = &mut self.guard
+                    && self.model.guard != model.guard
+                {
+                    asking.not_secret.clear();
+                    asking.revealed.clear();
+                }
+            }
+            (None, false) => {}
         }
         match (&model.export, self.export.is_some()) {
             (Some(_), false) => self.export = Some(ModalFocus::open(window, cx)),
