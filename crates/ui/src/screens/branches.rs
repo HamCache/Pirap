@@ -15,7 +15,7 @@ use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, RefLabel, Timestamp};
 
 use crate::icons::Icon;
-use crate::model::{BranchModel, BranchRow, Command, GitView, Outbox, shell_word};
+use crate::model::{BranchModel, BranchRow, Command, GitView, Outbox, git_command};
 use crate::parts::{Button, Field, Notice, PopupSide, Press, code, popup, rich, words};
 use crate::text::{Language, Moment, Msg, digits, language};
 use crate::theme::{Tokens, tokens};
@@ -240,7 +240,7 @@ impl BranchPanel {
         let other = self
             .shown()
             .filter(|shown| !self.is_current(shown))
-            .map(|name| format!("git switch {}", shell_word(name.as_ref())));
+            .map(|name| git_command("switch", name.as_ref()));
         let message = match (&other, self.has_copied, self.model.must_commit_ignore_line) {
             (None, ..) => match self.model.current {
                 BranchKey::Named(_) => Msg::BranchShown,
@@ -813,7 +813,7 @@ mod tests {
             ("it's", r"'it'\''s'"),
             ("x;rm", "'x;rm'"),
         ] {
-            assert_eq!(shell_word(name), word);
+            assert_eq!(git_command("switch", name), format!("git switch {word}"));
         }
     }
 }

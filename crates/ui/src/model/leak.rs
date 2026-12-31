@@ -13,7 +13,7 @@ impl Leak {
 
     pub fn command(&self) -> Option<String> {
         match self.reason {
-            NotPrivate::TrackedByGit => Some(format!("git rm --cached {}", shell_word(&self.file))),
+            NotPrivate::TrackedByGit => Some(git_command("rm --cached", &self.file)),
             NotPrivate::NotIgnored => None,
         }
     }
@@ -35,7 +35,12 @@ impl Leak {
     }
 }
 
-pub fn shell_word(name: &str) -> String {
+pub fn git_command(action: &str, name: &str) -> String {
+    let end_of_options = if name.starts_with('-') { "-- " } else { "" };
+    format!("git {action} {end_of_options}{}", shell_word(name))
+}
+
+fn shell_word(name: &str) -> String {
     let is_plain = name
         .chars()
         .all(|letter| letter.is_alphanumeric() || "/._-+@".contains(letter));
@@ -67,6 +72,10 @@ mod tests {
         assert_eq!(
             command("pirap/environments/a; rm b.secret").as_deref(),
             Some("git rm --cached 'pirap/environments/a; rm b.secret'")
+        );
+        assert_eq!(
+            command("-f/dev.secret").as_deref(),
+            Some("git rm --cached -- -f/dev.secret")
         );
         assert_eq!(leak("pirap/a", NotPrivate::NotIgnored).command(), None);
     }

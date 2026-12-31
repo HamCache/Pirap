@@ -80,6 +80,10 @@ fn a_branch_name_cannot_add_a_second_command(cx: &mut gpui_kit::TestAppContext) 
         ("a$(b)", "git switch 'a$(b)'"),
         ("it's", r"git switch 'it'\''s'"),
         ("งาน/ใหม่", "git switch 'งาน/ใหม่'"),
+        ("-Cmain", "git switch -- -Cmain"),
+        ("--detach", "git switch -- --detach"),
+        ("-C;main", "git switch -- '-C;main'"),
+        ("a-b", "git switch a-b"),
     ] {
         let mut model = git();
         if let GitView::Ready { branches, .. } = &mut model.view {

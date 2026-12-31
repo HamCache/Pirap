@@ -20,7 +20,7 @@ pub use environment::{
 };
 pub use git::{BranchModel, BranchRow, GitView};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
-pub use leak::{Leak, shell_word};
+pub use leak::{Leak, git_command};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
 
 use crate::icons::Icon;
