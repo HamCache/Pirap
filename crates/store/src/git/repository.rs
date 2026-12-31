@@ -38,7 +38,7 @@ pub(super) fn open(root: &Path) -> Result<Option<Repository>, GitError> {
             }
             Ok(Some(repository))
         }
-        Err(error) if error.is_not_found() && !has_git_entry_above(root) => Ok(None),
+        Err(error) if error.is_not_found() && worktree_around(root).is_none() => Ok(None),
         Err(_) => Err(Part::Repository.into()),
     }
 }
@@ -57,7 +57,8 @@ pub(crate) fn kind_of_failure(error: &GitError) -> ErrorKind {
     }
 }
 
-fn has_git_entry_above(root: &Path) -> bool {
-    root.ancestors()
-        .any(|folder| folder.join(".git").symlink_metadata().is_ok())
+pub(crate) fn worktree_around(folder: &Path) -> Option<&Path> {
+    folder
+        .ancestors()
+        .find(|folder| folder.join(".git").symlink_metadata().is_ok())
 }

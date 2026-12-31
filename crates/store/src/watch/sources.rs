@@ -11,7 +11,7 @@ use super::forward;
 use super::own_writes::lock;
 use super::worker::Signal;
 use crate::regular_file::Links;
-use crate::source_file::SourceFile;
+use crate::source_file::{SourceFile, SourceRoot};
 
 pub(super) struct SourceFiles {
     workspace: PathBuf,
@@ -35,10 +35,11 @@ impl SourceFiles {
         files: &[PathBuf],
         signals: &Sender<Signal>,
     ) -> Result<(), WatchError> {
+        let root = SourceRoot::of(&self.workspace).ok();
         let mut places = BTreeSet::new();
         let mut missing = None;
         for file in files {
-            match self.places_of(file) {
+            match places_of(file, root.as_ref()) {
                 Some(found) => places.extend(found),
                 None => missing = missing.or_else(|| Some(file.clone())),
             }
@@ -52,7 +53,7 @@ impl SourceFiles {
                 let fingerprint = known
                     .get(file)
                     .copied()
-                    .unwrap_or_else(|| self.read(file, None));
+                    .unwrap_or_else(|| read(file, root.as_ref(), None));
                 (file.clone(), fingerprint)
             })
             .collect();
@@ -70,9 +71,10 @@ impl SourceFiles {
     }
 
     pub(super) fn take_changed(&self) -> Vec<PathBuf> {
+        let root = SourceRoot::of(&self.workspace).ok();
         let mut changed = Vec::new();
         for (file, before) in lock(&self.known).iter_mut() {
-            let now = self.read(file, before.as_ref());
+            let now = read(file, root.as_ref(), before.as_ref());
             let is_same = match (&now, &before) {
                 (Some(now), Some(before)) => !now.has_other_content_than(before),
                 (None, None) => true,
@@ -85,30 +87,35 @@ impl SourceFiles {
         }
         changed
     }
+}
 
-    fn read(&self, file: &Path, known: Option<&Fingerprint>) -> Option<Fingerprint> {
-        match SourceFile::find(file, &self.workspace) {
-            Ok(SourceFile::At { path, links }) => Fingerprint::read(&path, known, links),
-            Ok(SourceFile::LeadsOutside) => None,
-            Err(_) => Fingerprint::read(file, known, Links::Refuse),
-        }
+fn read(
+    file: &Path,
+    root: Option<&SourceRoot>,
+    known: Option<&Fingerprint>,
+) -> Option<Fingerprint> {
+    match root.and_then(|root| root.find(file).ok()) {
+        Some(SourceFile::At { path, links }) => Fingerprint::read(&path, known, links),
+        Some(SourceFile::LeadsOutside) => None,
+        None => Fingerprint::read(file, known, Links::Refuse),
     }
+}
 
-    fn places_of(&self, file: &Path) -> Option<Vec<PathBuf>> {
-        let name = file.file_name()?;
-        let folder = file.parent()?.canonicalize().ok()?;
-        let place = folder.join(name);
-        if let Ok(SourceFile::LeadsOutside) = SourceFile::find(file, &self.workspace) {
-            let is_in_the_workspace = folder.starts_with(&self.workspace);
-            return Some(is_in_the_workspace.then_some(place).into_iter().collect());
-        }
-        let target = file.canonicalize().ok();
-        Some(
-            std::iter::once(place)
-                .chain(target.filter(|target| target.parent().is_some()))
-                .collect(),
-        )
+fn places_of(file: &Path, root: Option<&SourceRoot>) -> Option<Vec<PathBuf>> {
+    let name = file.file_name()?;
+    let folder = file.parent()?.canonicalize().ok()?;
+    let place = folder.join(name);
+    if let Some(root) = root
+        && let Ok(SourceFile::LeadsOutside) = root.find(file)
+    {
+        return Some(root.holds(&folder).then_some(place).into_iter().collect());
     }
+    let target = file.canonicalize().ok();
+    Some(
+        std::iter::once(place)
+            .chain(target.filter(|target| target.parent().is_some()))
+            .collect(),
+    )
 }
 
 fn watch(

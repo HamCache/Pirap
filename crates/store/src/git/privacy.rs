@@ -9,6 +9,7 @@ use gix::worktree::stack::state::ignore::Source;
 use pirap_application::ports::{GitError, NotPrivate};
 use unicode_normalization::UnicodeNormalization;
 
+use super::repository::worktree_around;
 use super::{Part, repository, unreadable};
 use crate::stamp::Stamp;
 
@@ -39,8 +40,7 @@ struct Tracked {
 
 impl PrivacyCheck {
     pub(crate) fn why_git_could_take(&self, file: &Path) -> Result<Option<NotPrivate>, GitError> {
-        let holds_git = |folder: &&Path| folder.join(".git").symlink_metadata().is_ok();
-        let Some(worktree) = file.ancestors().skip(1).find(holds_git) else {
+        let Some(worktree) = file.parent().and_then(worktree_around) else {
             return Ok(None);
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
@@ -91,11 +91,9 @@ impl PrivacyCheck {
             let Some(folder) = file.parent() else {
                 continue;
             };
-            let worktree = worktrees.entry(folder).or_insert_with(|| {
-                folder
-                    .ancestors()
-                    .find(|folder| folder.join(".git").symlink_metadata().is_ok())
-            });
+            let worktree = worktrees
+                .entry(folder)
+                .or_insert_with(|| worktree_around(folder));
             if let Some(worktree) = *worktree {
                 files_of.entry(worktree).or_default().push(file);
             }

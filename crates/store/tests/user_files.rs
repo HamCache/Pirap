@@ -222,6 +222,68 @@ fn a_file_of_the_workspace_is_never_read_from_outside_it() {
 }
 
 #[test]
+fn a_file_of_the_repository_is_never_read_from_outside_it() {
+    let folder = temporary();
+    let at = |name: &str| folder.path().join(name);
+    let repo = at("repo");
+    write(&at("repo/config/real.env"), "INSIDE=1");
+    write(&at("far/.env"), "KEY=hunter2");
+    fs::create_dir_all(at("repo/api/vendor")).unwrap();
+    new_repository(&repo);
+    for (to, name) in [
+        ("../../far/.env", "repo/config/.env"),
+        ("../../far", "repo/config/folder"),
+        ("real.env", "repo/config/inside.env"),
+        ("../config", "repo/api/shared"),
+        ("../../config/real.env", "repo/api/vendor/up.env"),
+        ("../../../far/.env", "repo/api/vendor/out.env"),
+        ("../repo/config/.env", "far/into.env"),
+        ("loop.env", "far/loop.env"),
+    ] {
+        symlink(to, at(name)).unwrap();
+    }
+    let read = |workspace: &str, name: &str| {
+        let text = UserFiles::default().read_text(Path::new(name), &root(&at(workspace)));
+        text.map(|text| text.expose().to_owned())
+    };
+    let into = at("far/into.env");
+    let into = into.to_str().unwrap();
+    let refused = |name: &str| Err(ExternalFileError::OutsideWorkspace(name.into()));
+    for with_a_nested_worktree in [false, true] {
+        if with_a_nested_worktree {
+            new_repository(&at("repo/api/vendor"));
+        }
+        for name in [
+            "../config/.env",
+            "../CONFIG/.env",
+            "../config/folder/.env",
+            "shared/.env",
+            "vendor/out.env",
+            into,
+        ] {
+            assert_eq!(read("repo/api", name), refused(name), "{name}");
+        }
+        for (name, text) in [
+            ("../config/real.env", "INSIDE=1"),
+            ("../config/inside.env", "INSIDE=1"),
+            ("shared/real.env", "INSIDE=1"),
+            ("vendor/up.env", "INSIDE=1"),
+            ("../../far/.env", "KEY=hunter2"),
+            ("vendor/../../../far/.env", "KEY=hunter2"),
+        ] {
+            assert_eq!(read("repo/api", name).as_deref(), Ok(text), "{name}");
+        }
+        let of_vendor = read("repo/api/vendor", "up.env");
+        if with_a_nested_worktree {
+            assert_eq!(of_vendor, refused("up.env"));
+        } else {
+            assert_eq!(of_vendor.as_deref(), Ok("INSIDE=1"));
+        }
+    }
+    assert!(read("repo/api", "../../far/loop.env").is_err());
+}
+
+#[test]
 fn an_export_with_secrets_is_only_for_the_owner() {
     let folder = temporary();
     let at = |name: &str| folder.path().join(name);

@@ -1097,6 +1097,28 @@ fn a_look_at_a_folder_offers_no_file_that_lies_outside_it() {
 }
 
 #[test]
+fn a_look_at_a_folder_of_a_repository_offers_what_links_to_another_folder_of_it() {
+    let folder = temporary();
+    let at = |name: &str| folder.path().join(name);
+    write(&at("repo/config/real.env"), "INSIDE=1");
+    write(&at("far/.env"), "KEY=hunter2");
+    fs::create_dir(at("repo/api")).unwrap();
+    symlink("../config/real.env", at("repo/api/.env")).unwrap();
+    symlink("../../far/.env", at("repo/api/.env.local")).unwrap();
+    let found = || {
+        let api = root(&at("repo/api"));
+        FolderWorkspaces::default().inspect(&api).unwrap().found
+    };
+    assert_eq!(found(), []);
+    new_repository(&at("repo"));
+    let offered = FoundFile::Variables {
+        kind: ImportKind::Dotenv,
+        path: fs::canonicalize(at("repo/api")).unwrap().join(".env"),
+    };
+    assert_eq!(found(), [offered]);
+}
+
+#[test]
 fn secrets_change_without_touching_the_yaml() {
     let folder = temporary();
     let documents = open(folder.path()).documents;

@@ -19,7 +19,7 @@ use pirap_domain::{
 
 pub(crate) use privacy::PrivacyCheck;
 pub(crate) use refs::GitState;
-pub(crate) use repository::{GitFolders, kind_of_failure};
+pub(crate) use repository::{GitFolders, kind_of_failure, worktree_around};
 
 use crate::folder::PIRAP;
 use refs::RefSnapshot;

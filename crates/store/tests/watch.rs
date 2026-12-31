@@ -642,6 +642,37 @@ fn a_source_file_that_leads_outside_is_not_followed() {
 }
 
 #[test]
+fn a_source_file_is_followed_inside_the_repository_and_not_out_of_it() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.path().join("shop");
+    let workspace = repo.join("api");
+    write(&workspace.join("pirap/environments/dev.yaml"), "x");
+    sandbox.git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    let far = sandbox.path().join("elsewhere/.env");
+    let real = repo.join("config/real.env");
+    write(&far, "KEY=1");
+    write(&real, "PORT=1");
+    let (out, shared) = (repo.join("config/.env"), workspace.join("shared.env"));
+    std::os::unix::fs::symlink(&far, &out).unwrap();
+    std::os::unix::fs::symlink("../config/real.env", &shared).unwrap();
+    let watch = Watch::start(&workspace);
+    let changed = |file: &Path| WatchEvent::SourceFileChanged(file.to_owned());
+    watch
+        .handle
+        .watch_source_files(&[out.clone(), shared.clone()])
+        .unwrap();
+    write(&far, "KEY=2");
+    let mut later = watch.until_last_change();
+    later.extend(watch.until_last_change());
+    assert_eq!(later, []);
+    write(&real, "PORT=2");
+    assert_eq!(watch.next(), changed(&shared));
+    fs::remove_file(&out).unwrap();
+    write(&out, "PORT=1");
+    assert_eq!(watch.next(), changed(&out));
+}
+
+#[test]
 fn a_change_of_the_ignore_rules_is_told() {
     let sandbox = Sandbox::new();
     let repo = sandbox.path().join("shop");

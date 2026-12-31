@@ -1,6 +1,8 @@
-use std::io;
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
+use std::{fs, io};
 
+use crate::git;
 use crate::regular_file::Links;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -9,43 +11,74 @@ pub(crate) enum SourceFile {
     LeadsOutside,
 }
 
-impl SourceFile {
-    pub(crate) fn find(file: &Path, workspace: &Path) -> io::Result<Self> {
-        let file = workspace.join(file);
+#[derive(Debug)]
+pub(crate) struct SourceRoot {
+    workspace: PathBuf,
+    boundary: PathBuf,
+}
+
+impl SourceRoot {
+    pub(crate) fn of(workspace: &Path) -> io::Result<Self> {
         let workspace = workspace.canonicalize()?;
+        let boundary = git::worktree_around(&workspace).unwrap_or(&workspace);
+        Ok(Self {
+            boundary: boundary.to_owned(),
+            workspace,
+        })
+    }
+
+    pub(crate) fn find(&self, file: &Path) -> io::Result<SourceFile> {
+        let file = self.workspace.join(file);
         let target = file.canonicalize()?;
-        Ok(if !goes_into(&file, &workspace) {
-            Self::At {
-                path: file,
-                links: Links::Follow,
-            }
-        } else if target.starts_with(&workspace) {
-            Self::At {
+        Ok(if self.holds(&target) {
+            SourceFile::At {
                 path: target,
                 links: Links::Refuse,
             }
+        } else if self.has_a_link_on_the_way_to(&file) {
+            SourceFile::LeadsOutside
         } else {
-            Self::LeadsOutside
+            SourceFile::At {
+                path: file,
+                links: Links::Follow,
+            }
         })
     }
-}
 
-fn goes_into(file: &Path, workspace: &Path) -> bool {
-    let mut folder = PathBuf::new();
-    for part in file.components() {
-        let is_name = matches!(part, Component::Normal(_));
-        if is_name && is_inside(&folder, workspace) {
-            return true;
-        }
-        folder.push(part);
+    pub(crate) fn holds(&self, real: &Path) -> bool {
+        real.starts_with(&self.boundary)
     }
-    false
+
+    fn has_a_link_on_the_way_to(&self, file: &Path) -> bool {
+        const MOST_LINKS_OF_A_PATH: usize = 32;
+
+        let mut folder = PathBuf::new();
+        let mut left = parts_from_the_end(file);
+        let mut links = 0;
+        while let Some(part) = left.pop() {
+            let path = folder.join(&part);
+            let Ok(target) = fs::read_link(&path) else {
+                folder = path;
+                continue;
+            };
+            links += 1;
+            let is_ours = folder.canonicalize().is_ok_and(|real| self.holds(&real));
+            if is_ours || links > MOST_LINKS_OF_A_PATH {
+                return true;
+            }
+            left.extend(parts_from_the_end(&target));
+        }
+        false
+    }
 }
 
-fn is_inside(folder: &Path, workspace: &Path) -> bool {
-    folder
-        .canonicalize()
-        .is_ok_and(|real| real.starts_with(workspace))
+fn parts_from_the_end(path: &Path) -> Vec<PathBuf> {
+    let parts = path.components().map(Component::as_os_str);
+    parts
+        .rev()
+        .map(OsStr::to_owned)
+        .map(PathBuf::from)
+        .collect()
 }
 
 #[cfg(test)]
@@ -64,7 +97,9 @@ mod tests {
         fs::write(folder.path().join("secret"), "hunter2").unwrap();
         fs::write(shop.join("real.env"), "A=1").unwrap();
         symlink("real.env", shop.join(".env")).unwrap();
-        let found = SourceFile::find(Path::new(".env"), &shop).unwrap();
+        let found = SourceRoot::of(&shop)
+            .and_then(|root| root.find(Path::new(".env")))
+            .unwrap();
         let SourceFile::At { path, links } = found else {
             panic!("the file is in the workspace");
         };

@@ -11,7 +11,7 @@ use crate::disk::{Disk, RealDisk, if_present, is_full, is_refused};
 use crate::export_folder::{self, ExportFolder};
 use crate::regular_file;
 use crate::replace::Prepared;
-use crate::source_file::SourceFile;
+use crate::source_file::{SourceFile, SourceRoot};
 
 #[derive(Debug, Clone)]
 pub struct UserFiles {
@@ -65,7 +65,9 @@ impl ExternalFiles for UserFiles {
         workspace: &WorkspaceRoot,
     ) -> Result<SecretValue, ExternalFileError> {
         let failed = error_at(path);
-        let found = SourceFile::find(path, workspace.as_path()).map_err(&failed)?;
+        let found = SourceRoot::of(workspace.as_path())
+            .and_then(|root| root.find(path))
+            .map_err(&failed)?;
         let SourceFile::At { path: real, links } = found else {
             return Err(ExternalFileError::OutsideWorkspace(path.to_owned()));
         };
