@@ -61,7 +61,7 @@ fn open_at(app: &TestFolder, workspace: &Path, around: GitSurroundings) -> Arc<W
 
 struct Work {
     folder: TestFolder,
-    _app: TestFolder,
+    app: TestFolder,
     repo: PathBuf,
     prefix: &'static str,
     session: Arc<WorkspaceSession>,
@@ -87,7 +87,7 @@ impl Work {
         commit_all(&repo, "test: first");
         Self {
             folder,
-            _app: app,
+            app,
             repo,
             prefix,
             session,
@@ -1435,6 +1435,20 @@ fn a_draft_stays_with_a_commit_on_a_detached_head() {
         let drafts = work.repo.join("pirap/drafts");
         assert_eq!(names_in(&drafts), [head.branch.directory_name()]);
     }
+    session.close().expect("everything is written");
+    let after = work.git(&["rev-parse", "HEAD"]);
+    let again = open_at(&work.app, &work.repo, surroundings());
+    let has_draft = || {
+        let draft = again.document(&dev).expect("it is there").summary.draft;
+        draft.is_some()
+    };
+    assert!(has_draft());
+    work.git(&["switch", "-q", "main"]);
+    again.refresh();
+    assert!(!has_draft());
+    work.git(&["switch", "-q", "--detach", after.trim()]);
+    again.refresh();
+    assert!(has_draft());
 }
 
 #[test]
