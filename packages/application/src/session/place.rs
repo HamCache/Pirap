@@ -1,10 +1,10 @@
 use std::fmt;
 use std::sync::Arc;
 
-use pirap_domain::{BranchKey, ContentHash, DocPath, Timestamp};
+use pirap_domain::{BranchKey, ContentHash, DocPath, Document, SecretSlot, SecretValue, Timestamp};
 
 use super::{Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
-use crate::variables::{EditError, VariableEdit};
+use crate::variables::VariableEdit;
 
 #[derive(Clone)]
 pub struct EditPlace {
@@ -65,9 +65,37 @@ impl WorkspaceSession {
         place: &EditPlace,
         change: VariableEdit,
     ) -> Result<Landed, SessionError> {
+        self.edit_at(place, |open, ready| open.edit_variable(ready, change))
+    }
+
+    pub fn edit_document_at(
+        &self,
+        place: &EditPlace,
+        change: impl FnOnce(&mut Document),
+    ) -> Result<Landed, SessionError> {
+        self.edit_at(place, |open, ready| {
+            open.edit_document(ready, change);
+            Ok::<_, SessionError>(())
+        })
+    }
+
+    pub fn set_secret_field_at(
+        &self,
+        place: &EditPlace,
+        slot: &SecretSlot,
+        value: SecretValue,
+    ) -> Result<Landed, SessionError> {
+        self.edit_at(place, |open, ready| {
+            open.set_secret_field(ready, slot, value)
+        })
+    }
+
+    fn edit_at<E: Into<SessionError>>(
+        &self,
+        place: &EditPlace,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
+    ) -> Result<Landed, SessionError> {
         let now = self.app.clock.now();
-        let change =
-            |open: &mut OpenDraft, ready: Option<&ReadyDocument>| open.edit_variable(ready, change);
         let landed = {
             let mut state = self.state();
             let branch = state.followed.now(&place.branch);
@@ -88,12 +116,12 @@ impl WorkspaceSession {
 }
 
 impl State {
-    fn edit_elsewhere(
+    fn edit_elsewhere<E: Into<SessionError>>(
         &mut self,
         branch: &BranchKey,
         place: &EditPlace,
         now: Timestamp,
-        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
     ) -> Result<(), SessionError> {
         let key = (branch.clone(), place.path.clone());
         let ready = place.ready.as_deref();
@@ -101,7 +129,7 @@ impl State {
             Some(open) => open.clone(),
             None => OpenDraft::new(branch, &place.path, ready, now)?,
         };
-        change(&mut open, ready)?;
+        change(&mut open, ready).map_err(Into::into)?;
         if self.is_the_file(&open, ready) {
             self.drafts_elsewhere.remove(&key);
             self.forget_draft(branch.clone(), &place.path);
