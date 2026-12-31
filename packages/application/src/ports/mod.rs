@@ -4,6 +4,7 @@ mod documents;
 mod environment_files;
 mod git;
 mod history;
+mod send;
 mod system;
 mod watch;
 mod workspaces;
@@ -23,6 +24,10 @@ pub use git::{CommitPage, GitError, GitReader};
 pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
     PruneReport, PruneRule, TextSearch,
+};
+pub use send::{
+    Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,
+    SendOrder, SendSettings, Sender, Sent, Timings, TlsFacts,
 };
 pub use system::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
