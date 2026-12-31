@@ -40,7 +40,9 @@ fn file_in(branch: &BranchKey, file: &str) -> String {
 
 #[derive(Debug)]
 pub(crate) struct OwnDrafts {
-    writer: String,
+    session: String,
+    started: u64,
+    writers: BTreeMap<String, String>,
     seen: BTreeMap<String, ContentHash>,
     not_told: BTreeMap<String, KeptDraft>,
 }
@@ -54,16 +56,48 @@ impl OwnDrafts {
             STARTED.fetch_add(1, Ordering::Relaxed),
             now.unwrap_or_default().as_nanos(),
         );
-        let mut writer = ContentHash::of(format!("{session:?}").as_bytes()).to_string();
-        writer.truncate(16);
+        let mut session = ContentHash::of(format!("{session:?}").as_bytes()).to_string();
+        session.truncate(16);
         Self {
-            writer,
+            session,
+            started: 0,
+            writers: BTreeMap::new(),
             seen: BTreeMap::new(),
             not_told: BTreeMap::new(),
         }
     }
 
-    pub fn see(&mut self, folder: &WorkspaceFolder, branch: &BranchKey, path: &DocPath) {
+    pub fn go_on_from_the_disk(
+        &mut self,
+        folder: &WorkspaceFolder,
+        branch: &BranchKey,
+        path: &DocPath,
+    ) {
+        let on_disk = on_disk(folder, branch, path).ok().flatten();
+        if on_disk.is_none() || on_disk.as_ref() != self.seen.get(&file_in(branch, path.as_str())) {
+            self.start_anew(branch, path);
+        }
+        self.see(folder, branch, path);
+    }
+
+    pub fn start_anew_where_no_draft_is_left(&mut self, folder: &WorkspaceFolder) {
+        self.writers
+            .retain(|file, _| is_free(folder, file) == Ok(false));
+    }
+
+    fn start_anew(&mut self, branch: &BranchKey, path: &DocPath) {
+        self.writers.remove(&file_in(branch, path.as_str()));
+    }
+
+    fn writer_of(&mut self, file: &str) -> String {
+        let writer = self.writers.entry(file.to_owned()).or_insert_with(|| {
+            self.started += 1;
+            format!("{}-{}", self.session, self.started)
+        });
+        writer.clone()
+    }
+
+    fn see(&mut self, folder: &WorkspaceFolder, branch: &BranchKey, path: &DocPath) {
         let file = file_in(branch, path.as_str());
         match on_disk(folder, branch, path) {
             Ok(Some(hash)) => self.seen.insert(file, hash),
@@ -191,13 +225,13 @@ fn keep_the_draft_of_another(
         return Ok(None);
     }
     for copy in numbered(&file, KEPT) {
-        let is_an_older_one = || {
+        let grew_into_theirs = || {
             let kept = read(folder, &formats, &ours.path, &copy);
             kept.is_ok_and(|kept| {
                 kept.is_some_and(|kept| !kept.writer.is_empty() && kept.writer == theirs.writer)
             })
         };
-        if !is_of_a_document(folder, &copy)? && (is_free(folder, &copy)? || is_an_older_one()) {
+        if !is_of_a_document(folder, &copy)? && (is_free(folder, &copy)? || grew_into_theirs()) {
             copy_aside(folder, &file, &secret_file, &copy)?;
             return Ok(Some(KeptDraft {
                 file: format!("{PIRAP}/{copy}"),
@@ -253,7 +287,11 @@ pub(crate) fn save(
     {
         own.not_told.insert(file.clone(), kept);
     }
-    let written = write(folder, &own.writer, draft, secrets);
+    if is_free(folder, &file)? {
+        own.start_anew(&draft.branch, &draft.path);
+    }
+    let writer = own.writer_of(&file);
+    let written = write(folder, &writer, draft, secrets);
     own.see(folder, &draft.branch, &draft.path);
     written.map(|()| own.not_told.remove(&file))
 }
@@ -287,6 +325,7 @@ pub(crate) fn discard(
     branch: &BranchKey,
     path: &DocPath,
 ) -> Result<DiscardedDraft, StoreError> {
+    own.start_anew(branch, path);
     if own.is_of_another(folder, branch, path)? {
         return Ok(DiscardedDraft::LeftToAnotherSession);
     }

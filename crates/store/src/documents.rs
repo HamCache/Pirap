@@ -321,6 +321,8 @@ impl DocumentStore for FileDocuments {
     }
 
     fn list_drafts(&self) -> Result<Vec<DraftSummary>, StoreError> {
+        self.own_drafts()
+            .start_anew_where_no_draft_is_left(&self.folder);
         drafts::list(&self.folder, &self.formats)
     }
 
@@ -335,7 +337,8 @@ impl DocumentStore for FileDocuments {
         path: &DocPath,
     ) -> Result<Option<LoadedDraft>, StoreError> {
         let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
-        self.own_drafts().see(&self.folder, branch, path);
+        self.own_drafts()
+            .go_on_from_the_disk(&self.folder, branch, path);
         drafts::load(&self.folder, &self.formats, branch, path)
     }
 

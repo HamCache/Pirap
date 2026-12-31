@@ -1660,3 +1660,52 @@ fn only_a_draft_that_differs_is_kept_for_another_session() {
         .unwrap();
     assert_ne!(first, second, "two sessions have two copies");
 }
+
+#[test]
+fn a_kept_draft_is_replaced_only_by_one_that_grew_from_it() {
+    let main = branch("branch:main");
+    for goes_on in [
+        "from theirs",
+        "after a discard",
+        "after theirs is gone",
+        "after a new one of theirs",
+    ] {
+        let folder = temporary();
+        let (one, two) = (open(folder.path()).documents, open(folder.path()).documents);
+        let save = |documents: &dyn DocumentStore, value: &str| {
+            let of_dev = draft("branch:main", value);
+            documents.save_draft(&of_dev, &SecretMap::new()).unwrap()
+        };
+        save(&one, "long text");
+        one.load_draft(&main, &dev()).unwrap();
+        let first = save(&two, "two").unwrap();
+        save(&one, "long text and more");
+        assert_eq!(save(&two, "two").as_ref(), Some(&first));
+        let text = || fs::read_to_string(folder.path().join(&first.file)).unwrap();
+        assert!(text().contains("long text and more"));
+
+        match goes_on {
+            "from theirs" => drop(one.load_draft(&main, &dev()).unwrap()),
+            "after a discard" => {
+                let left = one.discard_draft(&main, &dev());
+                assert_eq!(left, Ok(DiscardedDraft::LeftToAnotherSession));
+            }
+            _ => {
+                let gone = two.discard_draft(&main, &dev());
+                assert_eq!(gone, Ok(DiscardedDraft::Removed));
+                if goes_on == "after a new one of theirs" {
+                    assert_eq!(one.list_drafts(), Ok(Vec::new()));
+                    save(&two, "two again");
+                }
+            }
+        }
+        save(&one, "short");
+        one.load_draft(&main, &dev()).unwrap();
+        save(&one, "short and more");
+        let second = save(&two, "two").unwrap();
+        assert_ne!(first, second, "{goes_on}");
+        assert!(text().contains("long text and more"));
+        save(&one, "short and even more");
+        assert_eq!(save(&two, "two"), Some(second), "it grew from its own");
+    }
+}

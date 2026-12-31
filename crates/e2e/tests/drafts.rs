@@ -258,6 +258,32 @@ fn a_save_or_a_discard_leaves_the_draft_of_another_window() {
 }
 
 #[test]
+fn a_kept_draft_stays_when_its_window_goes_on_from_another_draft() {
+    let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("goes-on"));
+    let root = folder.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    let (one, two) = two_windows(&app_folder, &folder);
+    commit_all(root, "main");
+    git(root, &["branch", "feature"]);
+    one.types("a", "typed in one");
+    two.types("b", "typed in two");
+    let drafts = folder.join("pirap/drafts");
+    let kept = files_that_hold(&drafts, "typed in one");
+    for branch in ["feature", "main"] {
+        git(root, &["switch", "-q", branch]);
+        one.session.refresh();
+        two.session.refresh();
+    }
+    for round in 0..3 {
+        one.types("b", &format!("{round} later in one"));
+        two.types("b", &format!("{round} later in two"));
+    }
+    assert_eq!(files_that_hold(&drafts, "typed in one"), kept);
+    assert_eq!(files_that_hold(&drafts, "later in one").len(), 1);
+    assert_eq!(two.kept_files().len(), 2);
+}
+
+#[test]
 fn a_draft_that_waits_for_the_disk_does_not_replace_one_it_never_showed() {
     let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("waits"));
     let root = folder.path();
