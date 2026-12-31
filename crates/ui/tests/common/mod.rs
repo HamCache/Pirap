@@ -12,8 +12,8 @@ use gpui_kit::base::test_support::texts;
 use gpui_kit::prelude::*;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    App, Bounds, ElementId, Entity, Global, Point, TestAppContext, VisualTestContext, WindowBounds,
-    WindowOptions, px, size,
+    App, Bounds, ElementId, Entity, Global, Point, TestAppContext, TestDispatcher,
+    VisualTestContext, WindowBounds, WindowOptions, px, size,
 };
 use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
@@ -171,6 +171,11 @@ pub fn open_backend(backend: Backend, cx: &mut TestAppContext) -> Opened<'_> {
     app
 }
 
+fn dispatcher(cx: &VisualTestContext) -> TestDispatcher {
+    let dispatcher = cx.executor().dispatcher().as_test().cloned();
+    dispatcher.expect("a test has a test dispatcher")
+}
+
 pub struct WorkInBackground {
     is_over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -178,8 +183,7 @@ pub struct WorkInBackground {
 
 impl WorkInBackground {
     pub fn start(cx: &VisualTestContext) -> Self {
-        let dispatcher = cx.executor().dispatcher().as_test().cloned();
-        let dispatcher = dispatcher.expect("a test has a test dispatcher");
+        let dispatcher = dispatcher(cx);
         cx.executor().allow_parking();
         let is_over = Arc::new(AtomicBool::new(false));
         let ends = is_over.clone();
@@ -216,6 +220,22 @@ impl Opened<'_> {
             assert!(!is_late, "{what}: {:?} {:?}", self.texts(), self.labels());
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    pub fn run_the_window_until(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
+        let dispatcher = dispatcher(self.cx);
+        self.wait_until(what, |app| {
+            let (of_the_window, in_background) = dispatcher.scheduler().pending_task_counts();
+            if of_the_window > 0 && in_background == 0 {
+                dispatcher.tick(false);
+            }
+            is_so(app)
+        });
+    }
+
+    pub fn tasks_of_the_window(&self) -> usize {
+        let scheduler = dispatcher(self.cx).scheduler().clone();
+        scheduler.pending_task_counts().0
     }
 
     pub fn click(&mut self, id: impl Into<ElementId>) {

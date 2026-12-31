@@ -30,7 +30,7 @@ use crate::parts::Toast;
 use crate::shell::Shell;
 use crate::text::{Language, Msg, speak};
 use crate::theme::{Scheme, wear};
-use leaving::{Arrival, Leave, Quitting};
+use leaving::{Arrival, Departure, Leave, Quitting};
 use running::GitRuns;
 use session::Open;
 use sight::Sight;
@@ -58,6 +58,7 @@ pub struct Desk {
     looking: Option<Task<()>>,
     choice: u64,
     leave: Option<Leave>,
+    departure: Departure,
     quitting: Option<Quitting>,
     git_runs: GitRuns,
     _requests: Subscription,
@@ -113,6 +114,7 @@ impl Desk {
             looking: None,
             choice: 0,
             leave: None,
+            departure: Departure::default(),
             quitting: None,
             git_runs: GitRuns::default(),
             _requests: requests,
@@ -323,6 +325,7 @@ impl Desk {
         self.keep_the_last_edit(cx);
         let _ = self.backend.app.settings().write();
         self.git_runs.stop_and_wait(TIME_TO_STOP_GIT);
+        self.close_what_was_not_entered();
         if let Some(open) = self.open.take() {
             let _ = open.session.close();
         }

@@ -724,19 +724,9 @@ impl WorkspaceSession {
         self.work(|notices| self.write_what_waits(notices))
     }
 
-    pub fn flush_without_waiting(&self) -> Option<Result<(), SessionError>> {
-        let mut notices = Vec::new();
-        let written = {
-            let _one_at_a_time = match self.disk_work.try_lock() {
-                Ok(alone) => alone,
-                Err(TryLockError::Poisoned(alone)) => alone.into_inner(),
-                Err(TryLockError::WouldBlock) => return None,
-            };
-            let _turn = self.turns.try_to_work_in(self.root.as_path())?;
-            self.write_what_waits(&mut notices)
-        };
-        self.tell_all(notices);
-        Some(written)
+    pub fn is_at_rest(&self) -> bool {
+        let is_working = matches!(self.disk_work.try_lock(), Err(TryLockError::WouldBlock));
+        !is_working && self.turns.is_free(self.root.as_path()) && !self.has_unwritten_drafts()
     }
 
     pub fn has_unwritten_drafts(&self) -> bool {

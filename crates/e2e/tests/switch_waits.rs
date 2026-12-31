@@ -207,7 +207,7 @@ fn text_typed_during_a_slow_switch_stays_with_its_branch() {
             let before = Instant::now();
             set(&session, &dev, "port", &typed.to_string());
             assert_eq!(port(&session), typed.to_string());
-            assert_eq!(session.flush_without_waiting(), None);
+            assert!(!session.is_at_rest());
             longest = longest.max(before.elapsed());
         }
         assert!(!switching.is_finished());
@@ -241,6 +241,7 @@ fn another_workspace_of_the_repository_waits_too() {
         let free = open(&app, elsewhere.path());
         set(&free, &environment("dev"), "port", "2");
         assert!(matches!(save(&free), Ok(SaveOutcome::Saved { .. })));
+        assert!(!two.is_at_rest());
         set(&two, &environment("dev"), "port", "9999");
         assert!(!switching.is_finished());
         let arriving = scope.spawn(|| drop(open(&app, &third)));

@@ -1,3 +1,4 @@
+use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -193,7 +194,7 @@ fn an_action_pressed_during_a_switch_waits_and_then_does_nothing() {
                 assert!(!acting.is_finished(), "{what}");
                 session.edit_variable(&dev(), set("a", "later")).unwrap();
                 assert_eq!(shown(&session, &dev())[0].1, "later");
-                assert_eq!(session.flush_without_waiting(), None);
+                assert!(!session.is_at_rest());
                 lab.workspace.changes.end_the_long_hook();
                 let answered = acting.join().unwrap();
                 assert_eq!(answered, Err(SessionError::BranchMoved), "{what}");
@@ -206,7 +207,8 @@ fn an_action_pressed_during_a_switch_waits_and_then_does_nothing() {
         let (draft, _) = lab.draft_on_disk("main", &dev()).unwrap();
         assert!(draft.contains("later"), "{what}: {draft}");
         assert!(lab.files.text(std::path::Path::new(EXPORT)).is_none());
-        assert_eq!(session.flush_without_waiting(), Some(Ok(())));
+        assert_eq!(session.flush(), Ok(()));
+        assert!(session.is_at_rest());
     }
 }
 
@@ -233,4 +235,29 @@ fn a_save_pressed_during_a_switch_that_git_refuses_is_done() {
         lab.on_disk(&dev()).unwrap().0,
         environment(&[("a", "typed")])
     );
+}
+
+#[test]
+fn a_session_that_saves_is_not_at_rest() {
+    let lab = lab_at(head("main"));
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    assert!(!session.is_at_rest());
+    session.flush().unwrap();
+    assert!(session.is_at_rest());
+    let (start, has_started) = channel();
+    let (end, has_ended) = channel();
+    lab.workspace.documents.before_next_write(move || {
+        start.send(()).unwrap();
+        has_ended.recv().unwrap();
+    });
+    thread::scope(|scope| {
+        let saving = scope.spawn(|| session.save(&dev(), &Answers::default(), &Actor::User));
+        has_started.recv().unwrap();
+        let is_at_rest = session.is_at_rest();
+        end.send(()).unwrap();
+        assert!(saving.join().unwrap().is_ok());
+        assert!(!is_at_rest);
+    });
+    assert!(session.is_at_rest());
 }

@@ -40,14 +40,10 @@ impl Turns {
         self.take(Turn::Switch(worktree.to_owned()))
     }
 
-    pub fn try_to_work_in(&self, root: &Path) -> Option<Taken<'_>> {
+    pub fn is_free(&self, root: &Path) -> bool {
         let turn = Turn::Work(root.to_owned());
-        let mut taken = lock(&self.taken);
-        if taken.iter().any(|other| other.is_in_the_way_of(&turn)) {
-            return None;
-        }
-        taken.push(turn.clone());
-        Some(Taken { turns: self, turn })
+        let taken = lock(&self.taken);
+        !taken.iter().any(|other| other.is_in_the_way_of(&turn))
     }
 
     fn take(&self, turn: Turn) -> Taken<'_> {
@@ -99,12 +95,12 @@ mod tests {
     fn a_turn_ends_with_its_guard() {
         let turns = Turns::default();
         let switch = turns.switch_files_of(Path::new("/a"));
-        assert!(turns.try_to_work_in(Path::new("/a/shop")).is_none());
-        assert!(turns.try_to_work_in(Path::new("/b")).is_some());
+        assert!(!turns.is_free(Path::new("/a/shop")));
+        assert!(turns.is_free(Path::new("/b")));
         drop(switch);
-        let one = turns.try_to_work_in(Path::new("/a/shop"));
-        let two = turns.try_to_work_in(Path::new("/a/shop"));
-        assert!(one.is_some() && two.is_some());
+        let one = turns.work_in(Path::new("/a/shop"));
+        let _two = turns.work_in(Path::new("/a/shop"));
+        assert!(turns.is_free(Path::new("/a/shop")));
         drop(one);
         assert_eq!(lock(&turns.taken).len(), 1);
     }

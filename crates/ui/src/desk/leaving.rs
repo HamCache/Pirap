@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui_kit::{Context, Window, px, size};
+use gpui_kit::{AppContext as _, Context, Window, px, size};
 use pirap_application::ports::{FoundFile, StoreError};
 use pirap_application::session::{SessionError, WorkspaceSession};
 
@@ -30,61 +30,138 @@ pub(super) enum Asked {
     Messages,
 }
 
-struct DiskIsBusy;
-
 pub(super) enum Leave {
     ForAnotherWorkspace(Box<Arrival>),
     TheApp(Asked),
 }
 
+enum Goal {
+    Workspace { arrival: Box<Arrival>, choice: u64 },
+    Quit,
+}
+
+#[derive(Default)]
+pub(super) struct Departure {
+    goal: Option<Goal>,
+    is_writing: bool,
+}
+
 impl Desk {
     pub(super) fn arrive(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
-        match self.unwritten_drafts(cx) {
-            Err(DiskIsBusy) => self.arrive_later(arrival, window, cx),
-            Ok(Some(loses)) => {
-                let leave = Leave::ForAnotherWorkspace(Box::new(arrival));
-                self.ask_to_leave(leave, loses, window, cx);
+        if matches!(self.departure.goal, Some(Goal::Quit)) {
+            Self::close_in_background(arrival.session, cx);
+            self.refresh_chooser(cx);
+            return;
+        }
+        self.give_up_the_goal(cx);
+        if self.has_written_everything(cx) {
+            self.move_in(arrival, window, cx);
+            return;
+        }
+        self.chooser.is_busy = true;
+        self.refresh_chooser(cx);
+        let goal = Goal::Workspace {
+            arrival: Box::new(arrival),
+            choice: self.choice,
+        };
+        self.write_and_go(goal, window, cx);
+    }
+
+    fn has_written_everything(&mut self, cx: &mut Context<Self>) -> bool {
+        self.keep_the_last_edit(cx);
+        let open = self.open.as_ref();
+        open.is_none_or(|open| open.session.is_at_rest())
+    }
+
+    fn give_up_the_goal(&mut self, cx: &mut Context<Self>) {
+        if let Some(Goal::Workspace { arrival, choice }) = self.departure.goal.take() {
+            Self::close_in_background(arrival.session, cx);
+            if choice == self.choice {
+                self.chooser.is_busy = false;
+                self.refresh_chooser(cx);
             }
-            Ok(None) => self.move_in(arrival, window, cx),
         }
     }
 
-    fn arrive_later(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
-        let choice = self.choice;
-        self.chooser.is_busy = true;
-        self.refresh_chooser(cx);
-        self.in_background(
-            window,
-            cx,
-            |session| session.flush(),
-            move |desk, _, window, cx| {
-                if desk.choice == choice {
-                    desk.chooser.is_busy = false;
-                    desk.arrive(arrival, window, cx);
-                } else {
-                    Self::close_in_background(arrival.session, cx);
-                }
-            },
-        );
-    }
-
-    fn leave_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = self.open.as_mut().filter(|open| !open.is_leaving_later) else {
+    fn write_and_go(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        self.departure.goal = Some(goal);
+        let Some(open) = self.open.as_ref().filter(|_| !self.departure.is_writing) else {
             return;
         };
-        open.is_leaving_later = true;
-        open.git.stop_the_switch();
-        self.in_background(
-            window,
-            cx,
-            |session| session.flush(),
-            |desk, _, window, cx| {
-                if let Some(open) = &mut desk.open {
-                    open.is_leaving_later = false;
-                }
-                desk.leave_the_app(window, cx);
-            },
+        self.departure.is_writing = true;
+        let session = open.session.clone();
+        let left = session.clone();
+        let writing = cx.background_spawn(async move { session.flush() });
+        cx.spawn_in(window, async move |desk, cx| {
+            let written = writing.await;
+            let _ = desk.update_in(cx, |desk, window, cx| {
+                desk.departure.is_writing = false;
+                desk.go_on(&left, written, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn go_on(
+        &mut self,
+        left: &Arc<WorkspaceSession>,
+        written: Result<(), SessionError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_over = matches!(
+            self.departure.goal,
+            Some(Goal::Workspace { choice, .. }) if choice != self.choice
         );
+        if is_over {
+            self.give_up_the_goal(cx);
+        }
+        let Some(goal) = self.departure.goal.take() else {
+            return;
+        };
+        self.keep_the_last_edit(cx);
+        let mut loses = None;
+        if let Some(open) = &self.open
+            && open.session.has_unwritten_drafts()
+        {
+            match written {
+                Err(error) if Arc::ptr_eq(&open.session, left) => loses = Some(loss_of(&error)),
+                _ => return self.write_and_go(goal, window, cx),
+            }
+        }
+        match goal {
+            Goal::Workspace { arrival, .. } => {
+                self.chooser.is_busy = false;
+                self.refresh_chooser(cx);
+                match loses {
+                    Some(loses) => {
+                        self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
+                    }
+                    None => self.move_in(*arrival, window, cx),
+                }
+            }
+            Goal::Quit => {
+                if !self.is_waiting_for_the_commit()
+                    && self.has_nothing_to_ask(None, loses, None, window, cx)
+                {
+                    window.remove_window();
+                }
+            }
+        }
+    }
+
+    pub(super) fn close_what_was_not_entered(&mut self) {
+        let waiting = match self.departure.goal.take() {
+            Some(Goal::Workspace { arrival, .. }) => Some(arrival),
+            Some(Goal::Quit) | None => None,
+        };
+        let asked = match self.leave.take() {
+            Some(Leave::ForAnotherWorkspace(arrival)) => Some(arrival),
+            Some(Leave::TheApp(_)) | None => None,
+        };
+        for arrival in waiting.into_iter().chain(asked) {
+            let _ = arrival.session.close();
+        }
     }
 
     pub(super) fn leave_the_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -98,15 +175,28 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.quitting == Some(Quitting::WithoutTheCommit) && self.is_committing() {
+        if self.is_waiting_for_the_commit() {
             return false;
         }
-        self.has_nothing_to_ask(None, None, window, cx)
+        self.give_up_the_goal(cx);
+        if self.has_written_everything(cx) {
+            return self.has_nothing_to_ask(None, None, None, window, cx);
+        }
+        if let Some(open) = &self.open {
+            open.git.stop_the_switch();
+        }
+        self.write_and_go(Goal::Quit, window, cx);
+        false
+    }
+
+    fn is_waiting_for_the_commit(&self) -> bool {
+        self.quitting == Some(Quitting::WithoutTheCommit) && self.is_committing()
     }
 
     fn has_nothing_to_ask(
         &mut self,
         answered: Option<Asked>,
+        unwritten: Option<Loss>,
         given_up: Option<&GitPlace>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -114,10 +204,7 @@ impl Desk {
         let is_open = |asked| answered.is_none_or(|answered| answered < asked);
         let mut question = None;
         if is_open(Asked::Drafts) {
-            let Ok(loses) = self.lost_drafts(cx) else {
-                self.leave_later(window, cx);
-                return false;
-            };
+            let loses = unwritten.or_else(|| self.text_outside_the_drafts(cx));
             question = loses.map(|loses| (Asked::Drafts, loses));
         }
         if question.is_none() && is_open(Asked::Commit) && self.is_committing() {
@@ -137,15 +224,12 @@ impl Desk {
         false
     }
 
-    fn lost_drafts(&mut self, cx: &mut Context<Self>) -> Result<Option<Loss>, DiskIsBusy> {
-        let unwritten = self.unwritten_drafts(cx)?;
-        Ok(unwritten.or_else(|| {
-            let screen = self.shell.read(cx).environment.read(cx);
-            let without_a_name = screen.text_without_a_name().map(|document| Loss::NoName {
-                environment: document_name(document),
-            });
-            without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
-        }))
+    fn text_outside_the_drafts(&self, cx: &Context<Self>) -> Option<Loss> {
+        let screen = self.shell.read(cx).environment.read(cx);
+        let without_a_name = screen.text_without_a_name().map(|document| Loss::NoName {
+            environment: document_name(document),
+        });
+        without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
     }
 
     fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {
@@ -178,7 +262,7 @@ impl Desk {
             None => None,
         };
         if let Some(given_up) = given_up
-            && self.has_nothing_to_ask(Some(Asked::Commit), given_up, window, cx)
+            && self.has_nothing_to_ask(Some(Asked::Commit), None, given_up, window, cx)
         {
             window.remove_window();
         }
@@ -186,6 +270,9 @@ impl Desk {
 
     pub(super) fn stay_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.quitting = None;
+        if matches!(self.departure.goal, Some(Goal::Quit)) {
+            self.departure.goal = None;
+        }
         let leave = self.end_the_question(window, cx);
         if let Some(Leave::ForAnotherWorkspace(arrival)) = leave {
             Self::close_in_background(arrival.session, cx);
@@ -206,7 +293,7 @@ impl Desk {
                 }
             }
             Some(Leave::TheApp(asked)) => {
-                if self.has_nothing_to_ask(Some(asked), None, window, cx) {
+                if self.has_nothing_to_ask(Some(asked), None, None, window, cx) {
                     window.remove_window();
                 }
             }
@@ -220,21 +307,6 @@ impl Desk {
                 let _ = session.close();
             })
             .detach();
-    }
-
-    fn unwritten_drafts(&mut self, cx: &mut Context<Self>) -> Result<Option<Loss>, DiskIsBusy> {
-        self.keep_the_last_edit(cx);
-        let Some(open) = &self.open else {
-            return Ok(None);
-        };
-        let written = open.session.flush_without_waiting().ok_or(DiskIsBusy)?;
-        let error = written
-            .err()
-            .filter(|_| open.session.has_unwritten_drafts());
-        Ok(error.map(|error| match error {
-            SessionError::Store(StoreError::DiskFull) => Loss::DiskFull,
-            _ => Loss::NotWritten,
-        }))
     }
 
     fn ask_to_leave(
@@ -273,7 +345,7 @@ impl Desk {
         }
         self.quitting = None;
         self.end_the_question(window, cx);
-        if self.has_nothing_to_ask(Some(Asked::Commit), None, window, cx) {
+        if self.has_nothing_to_ask(Some(Asked::Commit), None, None, window, cx) {
             window.remove_window();
         }
     }
@@ -292,5 +364,12 @@ impl Desk {
             let (width, height) = crate::window::FULL;
             window.resize(size(px(width), px(height)));
         }
+    }
+}
+
+fn loss_of(error: &SessionError) -> Loss {
+    match error {
+        SessionError::Store(StoreError::DiskFull) => Loss::DiskFull,
+        _ => Loss::NotWritten,
     }
 }

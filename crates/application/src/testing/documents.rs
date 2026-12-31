@@ -37,6 +37,7 @@ struct Inner {
     another_draft: Option<KeptDraft>,
     kept_beside: Vec<LoadedDraft>,
     before_next_write: Option<Interruption>,
+    draft_writes: usize,
 }
 
 type Interruption = Box<dyn FnOnce() + Send>;
@@ -112,6 +113,10 @@ impl MemoryDocuments {
 
     pub fn before_next_write(&self, interruption: impl FnOnce() + Send + 'static) {
         lock(&self.inner).before_next_write = Some(Box::new(interruption));
+    }
+
+    pub fn draft_writes(&self) -> usize {
+        lock(&self.inner).draft_writes
     }
 
     fn interrupt(&self) {
@@ -325,6 +330,7 @@ impl DocumentStore for MemoryDocuments {
     ) -> Result<Option<KeptDraft>, StoreError> {
         self.interrupt();
         let mut inner = lock(&self.inner);
+        inner.draft_writes += 1;
         inner.check_drafts()?;
         inner.drafts.insert(
             (draft.branch.clone(), draft.path.clone()),

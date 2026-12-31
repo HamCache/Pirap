@@ -30,7 +30,6 @@ pub(super) struct Open {
     pub git: GitDesk,
     needs_flush: bool,
     flushing: bool,
-    pub is_leaving_later: bool,
     _listening: Task<()>,
     _regular_work: Task<()>,
 }
@@ -95,7 +94,6 @@ impl Desk {
             session,
             needs_flush: false,
             flushing: false,
-            is_leaving_later: false,
             _listening: listening,
             _regular_work: regular_work,
         });
