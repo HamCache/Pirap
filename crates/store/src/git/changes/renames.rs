@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use gix::Repository;
 use gix::bstr::BString;
@@ -16,13 +16,13 @@ pub(super) struct Renamed {
 
 pub(super) fn renames(repository: &Repository, differences: &[Difference]) -> Vec<Renamed> {
     let is_plain = |difference: &&Difference| !difference.is_conflicted;
-    let mut gone: Vec<(&Difference, Version)> = differences
+    let gone: Vec<(&Difference, Version)> = differences
         .iter()
         .filter(is_plain)
         .filter(|difference| difference.now.is_none())
         .filter_map(|difference| Some((difference, difference.before?)))
         .collect();
-    let mut new: Vec<(&Difference, Version)> = differences
+    let new: Vec<(&Difference, Version)> = differences
         .iter()
         .filter(is_plain)
         .filter(|difference| difference.before.is_none())
@@ -30,22 +30,8 @@ pub(super) fn renames(repository: &Repository, differences: &[Difference]) -> Ve
         .filter(|(_, version)| !version.mode.is_submodule())
         .collect();
     let mut found = Vec::new();
-    new.retain(|(new, version)| {
-        let same = |(old, before): &(&Difference, Version)| {
-            before.id == version.id && kind_of(*before) == kind_of(*version) && old.path != new.path
-        };
-        let same_name = gone
-            .iter()
-            .position(|old| same(old) && name_of(&old.0.path) == name_of(&new.path));
-        let Some(at) = same_name.or_else(|| gone.iter().position(same)) else {
-            return true;
-        };
-        found.push(Renamed {
-            from: gone.remove(at).0.path.clone(),
-            to: new.path.clone(),
-        });
-        false
-    });
+    let (gone, new) = same_content(gone, new, &mut found, |old| name_of(&old.path));
+    let (gone, new) = same_content(gone, new, &mut found, |_| None);
     if gone.len() * new.len() > MOST_COMPARED {
         return found;
     }
@@ -81,6 +67,36 @@ pub(super) fn renames(repository: &Repository, differences: &[Difference]) -> Ve
         }
     }
     found
+}
+
+type Changed<'a> = Vec<(&'a Difference, Version)>;
+
+fn same_content<'a>(
+    gone: Changed<'a>,
+    new: Changed<'a>,
+    found: &mut Vec<Renamed>,
+    also: impl Fn(&'a Difference) -> Option<&'a [u8]>,
+) -> (Changed<'a>, Changed<'a>) {
+    let mut known: BTreeMap<_, VecDeque<_>> = BTreeMap::new();
+    for (old, version) in gone {
+        let key = (version.id, kind_of(version), also(old));
+        known.entry(key).or_default().push_back((old, version));
+    }
+    let mut left = new;
+    left.retain(|(new, version)| {
+        let key = (version.id, kind_of(*version), also(new));
+        let Some((old, _)) = known.get_mut(&key).and_then(VecDeque::pop_front) else {
+            return true;
+        };
+        found.push(Renamed {
+            from: old.path.clone(),
+            to: new.path.clone(),
+        });
+        false
+    });
+    let mut gone: Changed<'a> = known.into_values().flatten().collect();
+    gone.sort_by(|a, b| a.0.path.cmp(&b.0.path));
+    (gone, left)
 }
 
 fn kind_of(version: Version) -> (bool, bool) {

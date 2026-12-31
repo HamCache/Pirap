@@ -4,24 +4,27 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use pirap_application::RowValue;
-use pirap_application::ports::HistoryQuery;
+use pirap_application::ports::{HistoryQuery, StopSwitch};
 use pirap_application::session::{Notice, WorkspaceSession};
-use pirap_domain::{Actor, HistoryFilter, HistoryMenu};
+use pirap_domain::{Actor, HistoryFilter, HistoryMenu, WorkspacePath};
 
-use crate::fixture::{Fixture, LAST_DOCUMENT, RARE_TEXT, document};
+use crate::fixture::{CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, document};
 use crate::support::{git, save_now, set};
 
 type Measure = fn(&Fixture) -> Vec<f64>;
 
 pub const HOLD: &str = "hold";
 
-pub const ROWS: [(&str, Measure); 9] = [
+pub const ROWS: [(&str, Measure); 12] = [
     ("open_workspace", open_workspace),
     ("branch_switch", branch_switch),
     ("history_first_page", history_first_page),
     ("history_page_in_session", history_page_in_session),
     ("history_search", history_search),
     ("git_graph", git_graph),
+    ("git_changes", git_changes),
+    ("git_changes_many", git_changes_many),
+    ("stage_and_unstage_many", stage_and_unstage_many),
     ("save_with_secret", save_with_secret),
     ("edit_and_read", edit_and_read),
     ("session_memory", session_memory),
@@ -152,6 +155,42 @@ fn save_with_secret(fixture: &Fixture) -> Vec<f64> {
         timed(|| save_now(&session, &path)).0
     });
     git(fixture.root().as_path(), &["checkout", "-q", "--", "pirap"]);
+    took
+}
+
+fn git_changes(fixture: &Fixture) -> Vec<f64> {
+    let session = fixture.open_beside_many_files();
+    repeat(20, |_| {
+        let (took, changes) = timed(|| session.changes().unwrap().unwrap());
+        assert_eq!((changes.staged.total, changes.unstaged.total), (0, 1));
+        took
+    })
+}
+
+fn git_changes_many(fixture: &Fixture) -> Vec<f64> {
+    let session = fixture.open_with_many_changes();
+    repeat(20, |_| {
+        let (took, changes) = timed(|| session.changes().unwrap().unwrap());
+        assert_eq!(changes.unstaged.total, CHANGED_FILES);
+        took
+    })
+}
+
+fn stage_and_unstage_many(fixture: &Fixture) -> Vec<f64> {
+    let session = fixture.open_with_many_changes();
+    let changes = session.changes().unwrap().unwrap();
+    let files: Vec<WorkspacePath> = changes.unstaged.files.into_iter().map(|f| f.path).collect();
+    assert_eq!(files.len(), CHANGED_FILES);
+    let stop = StopSwitch::default();
+    let stage_and_unstage = |_| {
+        let (staging, staged) = timed(|| session.stage(&files, &stop));
+        let (unstaging, unstaged) = timed(|| session.unstage(&files, &stop));
+        assert_eq!((staged, unstaged), (Ok(()), Ok(())));
+        staging.max(unstaging)
+    };
+    let _git_writes_every_file_once = stage_and_unstage(0);
+    let took = repeat(5, stage_and_unstage);
+    assert_eq!(session.changes().unwrap().unwrap().staged.total, 0);
     took
 }
 

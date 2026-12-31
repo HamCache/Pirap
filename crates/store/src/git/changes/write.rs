@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
-use std::ffi::OsStr;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
@@ -14,6 +15,7 @@ use super::place::Place;
 use super::run::Ran;
 use super::staged::{Version, differences};
 use super::trace::{Culprit, culprit};
+use super::worktree::Reader;
 use super::{
     Part, RepositoryChanges, Staged, commit_id, operation, private_files, refs, unreadable,
 };
@@ -143,19 +145,42 @@ impl RepositoryChanges {
         }
         let staged = self.staged(&place)?;
         refuse_conflicts(files, &staged)?;
-        let mut paths = Vec::new();
-        for path in files {
-            paths.extend(place.full(path).as_slice());
-            paths.push(0);
-        }
-        let arguments = [
+        let index = place
+            .repository
+            .index_or_empty()
+            .map_err(unreadable(Part::Index))?;
+        let mut disk = Reader::of(&place, &index)?;
+        let files: BTreeSet<BString> = files.iter().map(|path| place.full(path)).collect();
+        let (hidden, files): (Vec<_>, Vec<_>) = files
+            .iter()
+            .partition(|path| disk.is_hidden_by_another_kind(path.as_bstr()));
+        let mut arguments: Vec<OsString> = [
+            "-c",
+            "core.fsyncMethod=batch",
             "update-index",
             "--add",
             "--remove",
             "--replace",
-            "-z",
-            "--stdin",
-        ];
+            "--force-remove",
+        ]
+        .map(OsString::from)
+        .into();
+        let replaced: BTreeSet<&BString> = files.iter().copied().collect();
+        let is_replaced = |path: &BString| {
+            let ends = path.find_iter(b"/");
+            ends.into_iter()
+                .any(|end| replaced.contains(&BString::from(&path[..end])))
+        };
+        for path in hidden.into_iter().filter(|path| !is_replaced(path)) {
+            let named = [b"./", path.as_slice()].concat();
+            arguments.push(OsString::from_vec(named));
+        }
+        arguments.extend(["--no-force-remove", "-z", "--stdin"].map(OsString::from));
+        let mut paths = Vec::new();
+        for path in files {
+            paths.extend(path.as_slice());
+            paths.push(0);
+        }
         self.write_index(&place, &arguments, &[], paths, stop, PATIENCE_WITH_A_LOCK)
     }
 
@@ -168,8 +193,7 @@ impl RepositoryChanges {
             let path = place.full(path);
             let source = staged.source_of(&path).cloned();
             for path in std::iter::once(path).chain(source) {
-                let mut changed = staged.in_workspace.iter();
-                if let Some((_, change)) = changed.find(|(_, change)| change.path == path) {
+                if let Some(change) = staged.find(&path) {
                     versions.insert(path, change.before);
                 }
             }
@@ -246,7 +270,7 @@ impl RepositoryChanges {
         Ok(NewCommit {
             id: commit_id(made),
             is_the_checked_index: changed.is_empty(),
-            index_is_behind: !changed.is_empty() && self.follow_the_hook(&now, &changed).is_err(),
+            index_is_behind: !self.follow_the_hook(&now, &changed).unwrap_or(false),
         })
     }
 
@@ -254,21 +278,27 @@ impl RepositoryChanges {
         &self,
         place: &Place,
         changed: &BTreeMap<BString, (Option<Version>, Option<Version>)>,
-    ) -> Written<()> {
+    ) -> Written<bool> {
+        if changed.is_empty() {
+            return Ok(true);
+        }
         let index = read_index(&place.repository, &place.repository.index_path())?;
+        let entry_of = |path: &BString| index.entry_by_path(path.as_bstr()).and_then(Version::of);
+        let is_followed = changed.iter().all(|(path, (committed_from, committed))| {
+            let entry = entry_of(path);
+            entry == *committed_from || entry == *committed
+        });
         let versions: BTreeMap<BString, Option<Version>> = changed
             .iter()
-            .filter(|(path, (committed_from, _))| {
-                let entry = index.entry_by_path(path.as_bstr());
-                entry.and_then(Version::of) == *committed_from
-            })
+            .filter(|(path, (committed_from, _))| entry_of(path) == *committed_from)
             .map(|(path, (_, committed))| (path.clone(), *committed))
             .collect();
         if versions.is_empty() {
-            return Ok(());
+            return Ok(is_followed);
         }
         let stop = StopSwitch::default();
-        self.put_in_index(place, &versions, &[], &stop, PATIENCE_AFTER_A_COMMIT)
+        self.put_in_index(place, &versions, &[], &stop, PATIENCE_AFTER_A_COMMIT)?;
+        Ok(is_followed)
     }
 
     fn staged(&self, place: &Place) -> Written<Staged> {
@@ -297,7 +327,7 @@ impl RepositoryChanges {
     fn write_index(
         &self,
         place: &Place,
-        arguments: &[&str],
+        arguments: &[impl AsRef<OsStr>],
         variables: &[(&str, &OsStr)],
         input: Vec<u8>,
         stop: &StopSwitch,
@@ -334,7 +364,10 @@ fn read_index(repository: &Repository, file: &Path) -> Result<gix::index::File, 
 
 fn refuse_conflicts(files: &[WorkspacePath], staged: &Staged) -> Written<()> {
     let mut conflicted = staged.conflicted();
-    conflicted.retain(|path| files.contains(path));
+    if !conflicted.is_empty() {
+        let files: BTreeSet<&WorkspacePath> = files.iter().collect();
+        conflicted.retain(|path| files.contains(path));
+    }
     if conflicted.is_empty() {
         Ok(())
     } else {

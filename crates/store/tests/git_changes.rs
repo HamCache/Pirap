@@ -818,3 +818,19 @@ fn a_split_index_and_a_sparse_checkout_are_read() {
     let changes = assert_same_as_git(&sandbox, &repo, "");
     assert_eq!(changes.staged_outside, 0);
 }
+
+#[test]
+fn of_two_equal_files_the_one_with_the_same_name_was_moved() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    for file in ["pirap/old/a.txt", "pirap/old/b.txt"] {
+        write(&repo.join(file), "the same in both\n");
+    }
+    sandbox.commit(&repo, "first");
+    fs::remove_dir_all(repo.join("pirap/old")).unwrap();
+    write(&repo.join("pirap/new/b.txt"), "the same in both\n");
+    sandbox.git(&repo, &["add", "-A"]);
+    let changes = assert_same_as_git(&sandbox, &repo, "");
+    let from = path("pirap/old/b.txt");
+    let kinds: Vec<_> = changes.staged.files.into_iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [ChangeKind::Renamed { from }, ChangeKind::Deleted]);
+}

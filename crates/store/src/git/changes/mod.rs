@@ -11,6 +11,7 @@ mod user_config;
 mod worktree;
 mod write;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -36,7 +37,7 @@ use crate::stamp::Stamp;
 use content::Blob;
 use filters::{Filters, ForGit};
 use place::Place;
-use renames::{Renamed, renames};
+use renames::renames;
 use staged::{Difference, Version, differences};
 use worktree::{is_a_repository, target_of};
 
@@ -64,7 +65,8 @@ impl OwnIndex {
 struct Staged {
     in_workspace: Vec<(WorkspacePath, Difference)>,
     outside: Vec<Difference>,
-    renamed: Vec<Renamed>,
+    renamed: BTreeMap<BString, BString>,
+    sources: BTreeSet<BString>,
 }
 
 impl Staged {
@@ -78,24 +80,28 @@ impl Staged {
             }
         }
         let inside: Vec<Difference> = in_workspace.iter().map(|(_, d)| d.clone()).collect();
+        let renamed = renames(&place.repository, &inside);
         Self {
-            renamed: renames(&place.repository, &inside),
+            sources: renamed.iter().map(|r| r.from.clone()).collect(),
+            renamed: renamed.into_iter().map(|r| (r.to, r.from)).collect(),
             in_workspace,
             outside,
         }
     }
 
     fn source_of(&self, path: &BString) -> Option<&BString> {
-        let mut renamed = self.renamed.iter();
-        renamed
-            .find(|renamed| renamed.to == *path)
-            .map(|renamed| &renamed.from)
+        self.renamed.get(path)
+    }
+
+    fn find(&self, path: &BString) -> Option<&Difference> {
+        let all = &self.in_workspace;
+        let at = all.binary_search_by(|(_, difference)| difference.path.cmp(path));
+        at.ok().map(|at| &all[at].1)
     }
 
     fn rows(&self) -> impl Iterator<Item = &(WorkspacePath, Difference)> {
         self.in_workspace.iter().filter(|(_, difference)| {
-            let is_a_source = self.renamed.iter().any(|r| r.from == difference.path);
-            !difference.is_conflicted && !is_a_source
+            !difference.is_conflicted && !self.sources.contains(&difference.path)
         })
     }
 
@@ -161,10 +167,9 @@ fn private_files(place: &Place, index: &gix::index::State, staged: &Staged) -> V
         .filter_map(|entry| place.in_workspace(entry.path(index)))
         .filter(WorkspacePath::is_private)
         .map(|path| {
-            let mut changed = staged.in_workspace.iter();
-            let changed = changed.find(|(changed, _)| *changed == path);
+            let changed = staged.find(&place.full(&path));
             PrivateFile {
-                is_in_last_commit: changed.is_none_or(|(_, d)| d.before.is_some()),
+                is_in_last_commit: changed.is_none_or(|changed| changed.before.is_some()),
                 path,
             }
         })
@@ -343,11 +348,8 @@ impl RepositoryChanges {
                 continue;
             };
             let from = staged.source_of(&difference.path);
-            let source = from.and_then(|from| {
-                let mut all = staged.in_workspace.iter();
-                all.find(|(_, difference)| difference.path == *from)
-            });
-            let before = source.map_or(difference.before, |(_, source)| source.before);
+            let source = from.and_then(|from| staged.find(from));
+            let before = source.map_or(difference.before, |source| source.before);
             let content =
                 |version| content::to_search(&place.repository, &self.formats, path, version);
             visit(CommittedFile {
@@ -408,15 +410,11 @@ impl GitChanges for RepositoryChanges {
         let (before, now) = match side {
             ChangeSide::Staged => {
                 let staged = staged()?;
-                let find = |path: &BString| {
-                    let mut all = staged.in_workspace.iter();
-                    all.find(|(_, difference)| difference.path == *path)
-                };
-                let Some((_, difference)) = find(&path) else {
+                let Some(difference) = staged.find(&path) else {
                     return Ok(FileDiff::Same);
                 };
-                let source = staged.source_of(&path).and_then(find);
-                let before = source.map_or(difference.before, |(_, source)| source.before);
+                let source = staged.source_of(&path).and_then(|from| staged.find(from));
+                let before = source.map_or(difference.before, |source| source.before);
                 (Side::of(&place, before)?, Side::of(&place, difference.now)?)
             }
             ChangeSide::Unstaged => {

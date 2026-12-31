@@ -73,6 +73,10 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - `SourceRoot::find` decides where an import source may lead. A path that goes through a link inside the git worktree around the workspace, or inside the workspace when there is no git, must end inside it.
 - When a repository does not set `core.precomposeUnicode`, `git_spellings` gives both spellings of a name with accents: the rules are written for both, and a file is private only when both are ignored.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
+- `RepositoryChanges` reads with `gix` and writes with the user's git program. `GitProgram` finds it. An app that Finder starts has no `TERM` and a short `PATH`, so the login shell is asked once for its `PATH`, for at most 10 seconds; when it does not answer, the usual folders still count. `/usr/bin/git` counts only when `xcode-select -p` names a folder with a git, because without one it opens a dialog.
+- A commit runs in a copy of the index, `pirap-commit-<pid>-<n>.index` in the git folder, in which each file outside the workspace is as in the last commit. The real index is not written, so a commit that fails changes nothing. When a hook changed the copy, the real index takes what was committed, but only for an entry that nobody changed in it.
+- `GIT_TRACE2_EVENT` tells which hook or signing program ended a commit; the text of git is only the second choice.
+- The watcher answers `WorktreeChanged` for a file of the workspace and for a new state of the index. `OwnIndex` knows the state that Pirap's own `stage` and `unstage` left, so those are not told twice.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
 ## Use cases in `application`
@@ -135,7 +139,7 @@ Every call here blocks: `changes` and `diff` read the disk, `stage` and `unstage
 - `stage` and `unstage` do all files or none. `stage` refuses a file with `ChangeKind::Conflicted`.
 - `commit(message, None, &stop)` searches what it will commit. `NeedsAnswer` says where a value looks secret, and which files are too large to search. Ask, then call again with `Some(&index)`: the answer counts for exactly that content, so other content is asked about again.
 - `FindingPlace::Field` names the field of a document, and its `line` counts inside the text of the field. `FindingPlace::Line` counts in the file. `WorkspacePath::document` gives the `DocPath` to open.
-- `changed_by_hook` is there when a hook changed what was committed. It says what a search of the commit found, because nobody was asked; `secrets` is `None` when the commit could not be searched. `index_is_behind` tells that git may show this change as staged the wrong way round, until the user unstages it.
+- `changed_by_hook` is there when a hook changed what was committed. It says what a search of the commit found, because nobody was asked; `secrets` is `None` when the commit could not be searched. `index_is_behind` tells that git may show this change as staged the wrong way round, until the user unstages it. That happens when the index could not be written, or when a hook such as `git add -A` committed a file that also had other staged content: that content stays in the index.
 - `ChangesError::PrivateFiles` names the files. One with `is_in_last_commit` leaves git with `git rm --cached <path>`; any other is taken out with `unstage`.
 - The `output` of an error is what the hook or git printed: the end of it when it is long, with known secrets hidden.
 - `Busy` means that a stage, unstage or commit of this session is running.

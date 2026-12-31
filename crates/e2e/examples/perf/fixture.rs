@@ -22,6 +22,8 @@ const DOCUMENTS: usize = 500;
 const VARIABLES: usize = 20;
 const ENTRIES: u32 = 10_000;
 const COMMITS: usize = 10_000;
+const FILES_OUTSIDE: usize = 20_000;
+pub const CHANGED_FILES: usize = 10_000;
 const DAYS_OF_HISTORY: i64 = 60;
 const DAY: i64 = 24 * 60 * 60 * 1000;
 
@@ -71,6 +73,61 @@ impl Fixture {
         assert!(!commit_graphs.exists(), "the graph is read without help");
         fixture.write_history();
         drop(fixture.open(Arc::new(|_| {})));
+        fixture.make_a_large_repository();
+        fixture.make_many_changes();
+    }
+
+    fn make_a_large_repository(&self) {
+        let folder = self.folder.join("large");
+        let write_file = |number: usize| {
+            let file = format!("src/{}/{}/{number}.txt", number / 5_000, number / 100);
+            write(&folder, &file, &format!("file {number}\n"));
+        };
+        (0..FILES_OUTSIDE).for_each(write_file);
+        write(&folder, "pirap/environments/dev.yaml", "pirap: 1\n");
+        Self::commit_a_first_time(&folder);
+        write(
+            &folder,
+            "pirap/environments/dev.yaml",
+            "pirap: 1\nname: x\n",
+        );
+    }
+
+    fn make_many_changes(&self) {
+        let folder = self.folder.join("changed");
+        for text in ["before", "after"] {
+            for number in 0..CHANGED_FILES {
+                let is_new = number % 3 == 0;
+                if is_new && text == "before" {
+                    continue;
+                }
+                let file = format!("pirap/files/{}/{number}.txt", number / 100);
+                write(&folder, &file, &format!("{text} {number}\n"));
+            }
+            if text == "before" {
+                Self::commit_a_first_time(&folder);
+            }
+        }
+    }
+
+    fn commit_a_first_time(folder: &Path) {
+        git(folder, &["init", "-q", "-b", "main"]);
+        let root = WorkspaceRoot::new(folder).unwrap();
+        drop(FolderWorkspaces::default().open(&root).unwrap());
+        commit_all(folder, "test: first");
+    }
+
+    fn open_folder(&self, name: &str) -> Arc<WorkspaceSession> {
+        let root = WorkspaceRoot::new(self.folder.join(name)).unwrap();
+        self.app().open(&root, Arc::new(|_| {})).unwrap()
+    }
+
+    pub fn open_beside_many_files(&self) -> Arc<WorkspaceSession> {
+        self.open_folder("large")
+    }
+
+    pub fn open_with_many_changes(&self) -> Arc<WorkspaceSession> {
+        self.open_folder("changed")
     }
 
     pub fn root(&self) -> WorkspaceRoot {

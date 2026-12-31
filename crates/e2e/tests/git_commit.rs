@@ -1,0 +1,964 @@
+mod support;
+
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use pirap_application::ports::{ChangesError, PrivateFile, StopSwitch};
+use pirap_application::session::{
+    ChangedByHook, CommitOutcome, FindingPlace, SecretsInCommit, WorkspaceSession,
+};
+use pirap_domain::{ChangeKind, ChangeList, ChangeSide, Operation, WorkspacePath};
+use pirap_store::git::{GitProgram, GitSurroundings, SearchPath, UserConfig};
+use pirap_store::{FileOptions, FolderWorkspaces};
+
+use support::{
+    TestFolder, child_folder, commit_all, git, hashes_below, open, start_with,
+    this_test_in_a_child, wait_until, write,
+};
+
+const DEV: &str = "pirap/environments/dev.yaml";
+const DEV_SECRET: &str = "pirap/environments/dev.secret";
+const NOTES: &str = "pirap/notes.txt";
+const DEV_FIRST: &str = "pirap: 1\nname: dev\nvariables:\n- name: pin\n  secret: true\n";
+const VALUE: &str = "blue-horse-7";
+const LONG: Duration = Duration::from_secs(30);
+
+fn surroundings() -> GitSurroundings {
+    let variables = [
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_AUTHOR_NAME", "Test"),
+        ("GIT_AUTHOR_EMAIL", "test@example.test"),
+        ("GIT_COMMITTER_NAME", "Test"),
+        ("GIT_COMMITTER_EMAIL", "test@example.test"),
+    ];
+    GitSurroundings {
+        user: UserConfig::default(),
+        search_path: SearchPath::Fixed(env::var_os("PATH").unwrap_or_default()),
+        variables: variables
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .into(),
+        ..GitSurroundings::default()
+    }
+}
+
+fn open_at(app: &TestFolder, workspace: &Path, around: GitSurroundings) -> Arc<WorkspaceSession> {
+    let options = FileOptions {
+        git: Arc::new(GitProgram::new(around)),
+        ..FileOptions::default()
+    };
+    let started = start_with(app.path(), FolderWorkspaces::new(options));
+    open(&started, workspace)
+}
+
+struct Work {
+    folder: TestFolder,
+    _app: TestFolder,
+    repo: PathBuf,
+    prefix: &'static str,
+    session: Arc<WorkspaceSession>,
+}
+
+impl Work {
+    fn new() -> Self {
+        Self::at("", surroundings())
+    }
+
+    fn at(prefix: &'static str, around: GitSurroundings) -> Self {
+        let folder = TestFolder::new("commit");
+        let app = TestFolder::new("commit-app");
+        let repo = folder.join("repo");
+        fs::create_dir(&repo).expect("the folder is new");
+        git(&repo, &["init", "-q", "-b", "main"]);
+        write(&repo, &format!("{prefix}{DEV}"), DEV_FIRST);
+        let secret = format!("pirap: 1\nsecrets:\n  variables/pin: {VALUE}\n");
+        write(&repo, &format!("{prefix}{DEV_SECRET}"), &secret);
+        write(&repo, "src/main.rs", "fn main() {}\n");
+        write(&repo, "other/pirap/environments/dev.yaml", "pirap: 1\n");
+        let session = open_at(&app, &repo.join(prefix), around);
+        commit_all(&repo, "test: first");
+        Self {
+            folder,
+            _app: app,
+            repo,
+            prefix,
+            session,
+        }
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        write(&self.repo, &format!("{}{file}", self.prefix), text);
+    }
+
+    fn git(&self, arguments: &[&str]) -> String {
+        String::from_utf8_lossy(&git(&self.repo, arguments)).into_owned()
+    }
+
+    fn lists(&self) -> (Vec<String>, Vec<String>) {
+        let changes = self.session.changes().expect("the repository is readable");
+        let changes = changes.expect("there is a repository");
+        (names(&changes.staged), names(&changes.unstaged))
+    }
+
+    fn try_stage(&self, files: &[&str]) -> Result<(), ChangesError> {
+        self.session.stage(&paths(files), &StopSwitch::default())
+    }
+
+    fn stage(&self, files: &[&str]) {
+        self.try_stage(files).expect("the files are staged");
+    }
+
+    fn try_unstage(&self, files: &[&str]) -> Result<(), ChangesError> {
+        self.session.unstage(&paths(files), &StopSwitch::default())
+    }
+
+    fn unstage(&self, files: &[&str]) {
+        self.try_unstage(files).expect("the files are unstaged");
+    }
+
+    fn try_commit(&self) -> Result<CommitOutcome, ChangesError> {
+        self.session
+            .commit("test: try it", None, &StopSwitch::default())
+    }
+
+    fn commit(&self, message: &str) -> CommitOutcome {
+        self.session
+            .commit(message, None, &StopSwitch::default())
+            .expect("the commit is made")
+    }
+
+    fn hook(&self, name: &str, script: &str) {
+        program(&self.repo.join(".git/hooks").join(name), script);
+    }
+
+    fn index(&self) -> String {
+        self.git(&["ls-files", "--stage"])
+    }
+
+    fn state(&self) -> (String, String, Vec<u8>) {
+        let bytes = fs::read(self.repo.join(".git/index")).expect("there is an index");
+        (self.git(&["rev-parse", "HEAD"]), self.index(), bytes)
+    }
+
+    fn assert_no_temporary_file(&self) {
+        let left: Vec<PathBuf> = hashes_below(&self.repo.join(".git"))
+            .into_keys()
+            .filter(|file| file.to_string_lossy().contains("pirap-commit-"))
+            .collect();
+        assert_eq!(left, Vec::<PathBuf>::new());
+    }
+}
+
+fn program(file: &Path, script: &str) {
+    let folder = file.parent().expect("a program is in a folder");
+    fs::create_dir_all(folder).expect("the folder is writable");
+    fs::write(file, format!("#!/bin/sh\n{script}\n")).expect("the file is writable");
+    set_mode(file, 0o755);
+}
+
+fn set_mode(file: &Path, mode: u32) {
+    fs::set_permissions(file, fs::Permissions::from_mode(mode)).expect("the file is ours");
+}
+
+fn path(text: &str) -> WorkspacePath {
+    text.parse().expect("a file of the workspace")
+}
+
+fn paths(texts: &[&str]) -> Vec<WorkspacePath> {
+    texts.iter().map(|text| path(text)).collect()
+}
+
+fn text_of(folder: &Path) -> &str {
+    folder.to_str().expect("a temp folder is text")
+}
+
+fn names(list: &ChangeList) -> Vec<String> {
+    let files = list.files.iter();
+    files
+        .map(|file| {
+            let letter = match file.kind {
+                ChangeKind::Modified => 'M',
+                ChangeKind::Added => 'A',
+                ChangeKind::Deleted => 'D',
+                ChangeKind::Renamed { .. } => 'R',
+                ChangeKind::TypeChanged => 'T',
+                ChangeKind::Conflicted => 'U',
+                ChangeKind::MaybeModified { .. } => '?',
+            };
+            format!("{letter} {}", file.path)
+        })
+        .collect()
+}
+
+fn is_made(outcome: &CommitOutcome) -> bool {
+    matches!(
+        outcome,
+        CommitOutcome::Committed {
+            changed_by_hook: None,
+            ..
+        }
+    )
+}
+
+fn by_the_hook(outcome: &CommitOutcome) -> &ChangedByHook {
+    let CommitOutcome::Committed {
+        changed_by_hook: Some(changed),
+        ..
+    } = outcome
+    else {
+        panic!("the hook changed nothing: {outcome:?}");
+    };
+    changed
+}
+
+#[test]
+fn what_is_staged_in_the_workspace_is_committed_and_nothing_else() {
+    for prefix in ["", "services/shop/"] {
+        let work = Work::at(prefix, surroundings());
+        work.write(DEV, "pirap: 1\nname: staged\n");
+        work.write("pirap/new.txt", "new\n");
+        write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+        write(&work.repo, "src/added.rs", "new\n");
+        write(
+            &work.repo,
+            "other/pirap/environments/dev.yaml",
+            "pirap: 2\n",
+        );
+        work.git(&["add", "src", "other"]);
+        write(&work.repo, "src/main.rs", "fn main() { edited_again() }\n");
+        work.stage(&[DEV, "pirap/new.txt"]);
+        work.write(DEV, "pirap: 1\nname: edited again\n");
+        let outside = || work.git(&["diff", "--cached", "--", "src", "other"]);
+        let outside_before = outside();
+        assert!(outside_before.contains("staged()"));
+
+        let made = work.commit("feat(shop): change dev\n\n# not a comment\n");
+        let CommitOutcome::Committed {
+            commit,
+            files,
+            changed_by_hook,
+        } = made
+        else {
+            panic!("{made:?}");
+        };
+        assert_eq!((files, changed_by_hook), (2, None));
+        assert_eq!(work.git(&["rev-parse", "HEAD"]).trim(), commit.as_str());
+        let shown = work.git(&["show", "--format=%B", "--name-only", "HEAD"]);
+        let expected = format!(
+            "feat(shop): change dev\n\n# not a comment\n\n\n{prefix}{DEV}\n{prefix}pirap/new.txt\n"
+        );
+        assert_eq!(shown, expected);
+        let committed = work.git(&["show", &format!("HEAD:{prefix}{DEV}")]);
+        assert_eq!(committed, "pirap: 1\nname: staged\n");
+        assert_eq!(outside(), outside_before);
+        let staged = work.git(&["diff", "--cached", "--name-only"]);
+        assert_eq!(staged.lines().count(), 3);
+        assert_eq!(work.lists(), (vec![], vec![format!("M {DEV}")]));
+        work.assert_no_temporary_file();
+    }
+}
+
+#[test]
+fn unstage_puts_back_every_kind_of_change() {
+    for prefix in ["", "services/shop/"] {
+        let work = Work::at(prefix, surroundings());
+        let long = "a line that is long enough to be found again\n".repeat(5);
+        for (file, text) in [
+            ("pirap/changed.txt", "before\n"),
+            ("pirap/deleted.txt", "gone soon\n"),
+            ("pirap/old-name.txt", long.as_str()),
+            ("pirap/run.sh", "echo\n"),
+            ("pirap/to-link", "a file\n"),
+            ("pirap/to-folder", "also a file\n"),
+            ("pirap/folder-to-link/a.txt", "a\n"),
+            ("pirap/folder-to-link/b.txt", "b\n"),
+        ] {
+            work.write(file, text);
+        }
+        commit_all(&work.repo, "test: files");
+        let clean = work.index();
+        let folder = work.repo.join(prefix);
+
+        work.write("pirap/new.txt", "new\n");
+        work.write("pirap/changed.txt", "after\n");
+        fs::remove_file(folder.join("pirap/deleted.txt")).expect("it is there");
+        fs::rename(
+            folder.join("pirap/old-name.txt"),
+            folder.join("pirap/new-name.txt"),
+        )
+        .expect("it is there");
+        set_mode(&folder.join("pirap/run.sh"), 0o755);
+        fs::remove_file(folder.join("pirap/to-link")).expect("it is there");
+        symlink("changed.txt", folder.join("pirap/to-link")).expect("the folder is writable");
+        fs::remove_file(folder.join("pirap/to-folder")).expect("it is there");
+        work.write("pirap/to-folder/inside.txt", "inside\n");
+        let was_a_folder = folder.join("pirap/folder-to-link");
+        fs::rename(&was_a_folder, folder.join("elsewhere")).expect("it is there");
+        symlink("../elsewhere", was_a_folder).expect("the folder is writable");
+        let on_disk = hashes_below(&folder.join("pirap"));
+        let every = [
+            "pirap/changed.txt",
+            "pirap/deleted.txt",
+            "pirap/folder-to-link",
+            "pirap/folder-to-link/a.txt",
+            "pirap/folder-to-link/b.txt",
+            "pirap/new-name.txt",
+            "pirap/new.txt",
+            "pirap/old-name.txt",
+            "pirap/run.sh",
+            "pirap/to-folder",
+            "pirap/to-folder/inside.txt",
+            "pirap/to-link",
+        ];
+        work.stage(&every);
+        let staged = [
+            "M pirap/changed.txt",
+            "D pirap/deleted.txt",
+            "A pirap/folder-to-link",
+            "D pirap/folder-to-link/a.txt",
+            "D pirap/folder-to-link/b.txt",
+            "R pirap/new-name.txt",
+            "A pirap/new.txt",
+            "M pirap/run.sh",
+            "D pirap/to-folder",
+            "A pirap/to-folder/inside.txt",
+            "T pirap/to-link",
+        ];
+        assert_eq!(work.lists(), (staged.map(str::to_owned).into(), vec![]));
+        let all_staged = work.index();
+
+        for row in staged {
+            let file = &row[2..];
+            let mut left: Vec<String> = staged.map(str::to_owned).into();
+            left.retain(|other| other != row);
+            left.retain(|other| match file {
+                "pirap/to-folder" => other != "A pirap/to-folder/inside.txt",
+                "pirap/folder-to-link/a.txt" | "pirap/folder-to-link/b.txt" => {
+                    other != "A pirap/folder-to-link"
+                }
+                _ => true,
+            });
+            work.unstage(&[file]);
+            assert_eq!(work.lists().0, left, "{row}");
+            work.stage(&every);
+            assert_eq!(work.index(), all_staged, "{row}");
+        }
+        work.unstage(&["pirap/to-folder", "pirap/folder-to-link/a.txt"]);
+        work.stage(&["pirap/to-folder", "pirap/folder-to-link/a.txt"]);
+        let hidden_only = work.lists().0;
+        assert!(hidden_only.contains(&"D pirap/to-folder".to_owned()));
+        assert!(hidden_only.contains(&"D pirap/folder-to-link/a.txt".to_owned()));
+        work.stage(&every);
+        assert_eq!(work.index(), all_staged);
+        let rows = staged.map(|row| &row[2..]);
+        work.unstage(&rows);
+        assert_eq!(work.index(), clean);
+        assert_eq!(work.lists().0, Vec::<String>::new());
+        assert_eq!(hashes_below(&folder.join("pirap")), on_disk);
+
+        work.git(&["add", "-N", &format!("{prefix}pirap/new.txt")]);
+        let promised = work.index();
+        assert_eq!(work.lists().0, Vec::<String>::new());
+        work.unstage(&["pirap/new.txt"]);
+        assert_eq!(work.index(), promised);
+        work.stage(&["pirap/new.txt"]);
+        work.unstage(&["pirap/new.txt"]);
+        assert_eq!(work.index(), clean);
+    }
+}
+
+#[test]
+fn a_hook_that_refuses_is_told_with_its_output_and_leaves_the_index() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+    work.git(&["add", "src"]);
+    work.stage(&[NOTES]);
+    let before = work.state();
+    let print = format!(
+        "i=0; while [ $i -lt 9000 ]; do echo \"line $i of the hook\"; i=$((i+1)); done\n\
+         printf '\\033[31mfound {VALUE}\\033[0m\\n' >&2\nexit 1"
+    );
+    for hook in ["pre-commit", "commit-msg", "prepare-commit-msg"] {
+        work.hook(hook, &print);
+        let refused = work.try_commit();
+        let Err(ChangesError::HookRefused {
+            hook: named,
+            output,
+        }) = refused
+        else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(named, hook);
+        let output = output.as_str();
+        assert!(output.ends_with("line 8999 of the hook\nfound ***"));
+        assert!(output.starts_with("line ") && output.len() <= 64 * 1024);
+        assert_eq!(work.state(), before);
+        work.assert_no_temporary_file();
+        fs::remove_file(work.repo.join(".git/hooks").join(hook)).expect("the hook is there");
+    }
+    work.hook(
+        "commit-msg",
+        "cp \"$1\" \"$(git rev-parse --git-dir)/heard\"",
+    );
+    work.hook("post-commit", "exit 1");
+    assert!(is_made(&work.commit("feat: heard")));
+    let heard = fs::read_to_string(work.repo.join(".git/heard")).expect("the hook ran");
+    assert_eq!(heard, "feat: heard\n");
+}
+
+#[test]
+fn what_a_hook_changes_is_committed_and_the_index_follows() {
+    let work = Work::new();
+    write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+    work.git(&["add", "src"]);
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    work.hook(
+        "pre-commit",
+        &format!("echo formatted >> {NOTES}; git add {NOTES}"),
+    );
+    let made = work.commit("feat: format");
+    let expected = ChangedByHook {
+        secrets: Some(SecretsInCommit::default()),
+        private: Vec::new(),
+        index_is_behind: false,
+    };
+    assert_eq!(by_the_hook(&made), &expected);
+    let committed = work.git(&["show", &format!("HEAD:{NOTES}")]);
+    assert_eq!(committed, "new\nformatted\n");
+    assert_eq!(work.git(&["status", "--porcelain"]), "M  src/main.rs\n");
+    work.assert_no_temporary_file();
+}
+
+#[test]
+fn a_hook_that_adds_files_outside_loses_nothing_that_was_staged() {
+    let work = Work::new();
+    work.hook("pre-commit", "git add -A");
+    write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+    write(&work.repo, "src/added.rs", "new\n");
+    work.git(&["add", "src"]);
+    write(&work.repo, "src/unknown.rs", "not staged\n");
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let made = work.commit("feat: all");
+    assert!(matches!(made, CommitOutcome::Committed { files: 4, .. }));
+    assert!(!by_the_hook(&made).index_is_behind);
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+
+    let twice = "fn main() { staged_again() }\n";
+    write(&work.repo, "src/main.rs", twice);
+    work.git(&["add", "src"]);
+    write(&work.repo, "src/main.rs", "fn main() { edited() }\n");
+    work.write(NOTES, "newer\n");
+    work.stage(&[NOTES]);
+    let made = work.commit("feat: all again");
+    assert!(by_the_hook(&made).index_is_behind);
+    assert_eq!(work.git(&["show", ":src/main.rs"]), twice);
+    let edited = "fn main() { edited() }\n";
+    assert_eq!(work.git(&["show", "HEAD:src/main.rs"]), edited);
+    let on_disk = fs::read_to_string(work.repo.join("src/main.rs"));
+    assert_eq!(on_disk.expect("the file stays"), edited);
+}
+
+#[test]
+fn a_private_file_never_gets_in() {
+    let work = Work::new();
+    let private = |is_in_last_commit| {
+        ChangesError::PrivateFiles(vec![PrivateFile {
+            path: path(DEV_SECRET),
+            is_in_last_commit,
+        }])
+    };
+    work.write(NOTES, "new\n");
+    let before = work.state();
+    assert_eq!(work.try_stage(&[NOTES, DEV_SECRET]), Err(private(false)));
+    assert_eq!(work.state(), before);
+
+    work.stage(&[NOTES]);
+    work.git(&["add", "-f", DEV_SECRET]);
+    let before = work.state();
+    assert_eq!(work.try_commit(), Err(private(false)));
+    assert_eq!(work.state(), before);
+    work.unstage(&[DEV_SECRET]);
+    assert!(is_made(&work.commit("feat: notes")));
+    assert_eq!(work.git(&["ls-files", DEV_SECRET]), "");
+
+    work.git(&["add", "-f", DEV_SECRET]);
+    work.git(&["commit", "-q", "-m", "test: by another tool"]);
+    work.write(NOTES, "newer\n");
+    work.stage(&[NOTES]);
+    assert_eq!(work.try_commit(), Err(private(true)));
+    work.git(&["rm", "-q", "--cached", DEV_SECRET]);
+    assert!(is_made(&work.commit("fix: take it out")));
+}
+
+#[test]
+fn a_secret_is_told_first_and_the_answer_counts_for_that_index() {
+    let work = Work::new();
+    let with_a_copy = format!("{DEV_FIRST}- name: copy\n  value: {VALUE}\n");
+    work.write(DEV, &with_a_copy);
+    work.write(NOTES, &format!("one\nuse {VALUE}\n"));
+    work.stage(&[DEV, NOTES]);
+    let before = work.state();
+    let asked = work.commit("feat: copy");
+    let CommitOutcome::NeedsAnswer { index, secrets } = asked else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(work.state(), before);
+    assert!(!format!("{secrets:?}").contains(VALUE));
+    let [in_dev, in_notes] = secrets.found.as_slice() else {
+        panic!("{secrets:?}");
+    };
+    assert_eq!(in_dev.file, path(DEV));
+    assert!(matches!(in_dev.place, FindingPlace::Field { .. }));
+    assert_eq!(in_notes.file, path(NOTES));
+    assert_eq!(in_notes.place, FindingPlace::Line(2));
+
+    work.write(NOTES, &format!("two\nuse {VALUE}\n"));
+    work.stage(&[NOTES]);
+    let stop = StopSwitch::default();
+    let answered = |index| work.session.commit("feat: copy", Some(index), &stop);
+    let again = answered(&index);
+    let Ok(CommitOutcome::NeedsAnswer { index: newer, .. }) = again else {
+        panic!("{again:?}");
+    };
+    assert_ne!(newer, index);
+    assert!(answered(&newer).is_ok_and(|made| is_made(&made)));
+
+    work.hook(
+        "pre-commit",
+        &format!("echo {VALUE} > pirap/late; git add pirap/late"),
+    );
+    work.write(NOTES, "three\n");
+    work.stage(&[NOTES]);
+    let made = work.commit("feat: late");
+    let secrets = by_the_hook(&made).secrets.as_ref();
+    let [late] = secrets.expect("the commit was searched").found.as_slice() else {
+        panic!("{secrets:?}");
+    };
+    assert_eq!(late.file, path("pirap/late"));
+}
+
+#[test]
+fn nothing_is_written_without_a_call_that_succeeds() {
+    let work = Work::new();
+    work.write(DEV, "pirap: 1\nname: other\n");
+    work.write(NOTES, VALUE);
+    write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+    work.git(&["add", "src"]);
+    let git_folder = work.repo.join(".git");
+    let before = hashes_below(&git_folder);
+    assert_eq!(work.lists().0, Vec::<String>::new());
+    for side in [ChangeSide::Staged, ChangeSide::Unstaged] {
+        let diff = work.session.diff(&path(DEV), side);
+        assert!(diff.is_ok(), "{diff:?}");
+    }
+    assert_eq!(work.try_commit(), Err(ChangesError::NothingStaged));
+    let empty = work.session.commit(" \n", None, &StopSwitch::default());
+    assert_eq!(empty, Err(ChangesError::EmptyMessage));
+    assert_eq!(hashes_below(&git_folder), before);
+
+    work.stage(&[NOTES]);
+    let before = hashes_below(&git_folder);
+    let asked = work.try_commit();
+    assert!(matches!(asked, Ok(CommitOutcome::NeedsAnswer { .. })));
+    assert_eq!(hashes_below(&git_folder), before);
+}
+
+#[test]
+fn many_files_are_staged_and_unstaged_all_or_none() {
+    let work = Work::new();
+    let names: Vec<String> = (0..2_000).map(|n| format!("pirap/many/{n}.txt")).collect();
+    for name in &names {
+        work.write(name, name);
+    }
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let closed = work.repo.join("pirap/many/1500.txt");
+    set_mode(&closed, 0);
+    let before = work.state();
+    let failed = work.try_stage(&names);
+    let Err(ChangesError::Failed { output }) = failed else {
+        panic!("{failed:?}");
+    };
+    assert!(output.as_str().contains("1500.txt"), "{output:?}");
+    assert_eq!(work.state(), before);
+    set_mode(&closed, 0o644);
+    work.stage(&names);
+    assert_eq!(work.lists().0.len(), 2_000);
+    work.unstage(&names);
+    assert_eq!(work.index(), before.1);
+}
+
+#[test]
+fn a_held_index_is_an_error_and_stays_as_it_is() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    work.write(NOTES, "newer\n");
+    let before = work.state();
+    let lock = work.repo.join(".git/index.lock");
+    fs::write(&lock, "").expect("the folder is writable");
+    assert_eq!(work.try_stage(&[NOTES]), Err(ChangesError::IndexLocked));
+    assert_eq!(work.try_unstage(&[NOTES]), Err(ChangesError::IndexLocked));
+    assert_eq!(work.try_commit(), Err(ChangesError::IndexLocked));
+    assert!(lock.exists());
+    assert_eq!(work.state(), before);
+}
+
+fn is_running(process: &str) -> bool {
+    let shown = Command::new("ps")
+        .args(["-o", "pid=", "-p", process])
+        .output()
+        .expect("ps runs");
+    shown.status.success()
+}
+
+#[test]
+fn stop_ends_a_long_hook_and_what_it_started() {
+    let work = Work::new();
+    let started = work.folder.join("started");
+    let shown = started.display();
+    work.hook(
+        "pre-commit",
+        &format!(
+            "(trap '' TERM; echo > '{shown}.deaf'; while :; do sleep 1; done) &\n\
+             echo $! > '{shown}'; sleep 300 & echo $! >> '{shown}'; wait"
+        ),
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let before = work.state();
+    let stop = StopSwitch::default();
+    thread::scope(|scope| {
+        let commit = scope.spawn(|| work.session.commit("test: x", None, &stop));
+        let deaf = work.folder.join("started.deaf");
+        let children = || fs::read_to_string(&started).unwrap_or_default();
+        wait_until("the hook", LONG, || {
+            deaf.exists() && children().lines().count() == 2
+        });
+        assert_eq!(work.try_stage(&[NOTES]), Err(ChangesError::Busy));
+        stop.stop();
+        let stopped = commit.join().expect("nobody panics");
+        assert_eq!(stopped, Err(ChangesError::Stopped));
+        for child in children().lines() {
+            wait_until("the end of a child", LONG, || !is_running(child));
+        }
+    });
+    assert_eq!(work.state(), before);
+    work.assert_no_temporary_file();
+}
+
+#[test]
+fn a_missing_identity_and_a_failed_signature_are_named() {
+    let around = GitSurroundings {
+        variables: surroundings().variables.into_iter().take(2).collect(),
+        ..surroundings()
+    };
+    let work = Work::at("", around);
+    let key = work.folder.join("key");
+    let gpg = work.folder.join("gpg");
+    program(&gpg, "echo no such key >&2; exit 2");
+    let set = |setting: &str, value: &str| {
+        work.git(&["config", setting, value]);
+    };
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let before = work.state();
+    set("user.useConfigOnly", "true");
+    assert_eq!(work.try_commit(), Err(ChangesError::NoIdentity));
+    set("user.name", "Local");
+    set("user.email", "local@example.test");
+    set("commit.gpgSign", "true");
+    set("user.signingKey", text_of(&key));
+    set("gpg.program", text_of(&gpg));
+    for format in ["openpgp", "ssh"] {
+        set("gpg.format", format);
+        let failed = work.try_commit();
+        let is_named = matches!(failed, Err(ChangesError::SigningFailed { .. }));
+        assert!(is_named, "{format}: {failed:?}");
+    }
+    assert_eq!(work.state(), before);
+
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f", text_of(&key)])
+        .status();
+    assert!(made.expect("ssh-keygen runs").success());
+    assert!(is_made(&work.commit("feat: signed")));
+    let commit = work.git(&["cat-file", "commit", "HEAD"]);
+    assert!(commit.contains("BEGIN SSH SIGNATURE") && commit.contains("Local <local@"));
+}
+
+fn real_git() -> PathBuf {
+    let path = env::var_os("PATH").unwrap_or_default();
+    env::split_paths(&path)
+        .map(|folder| folder.join("git"))
+        .find(|git| git.is_file())
+        .expect("git is installed")
+}
+
+#[test]
+fn the_git_of_apple_counts_only_with_its_developer_tools() {
+    let tools = TestFolder::new("commit-tools");
+    let git_of_apple = tools.join("bin/git");
+    let ran = tools.join("ran");
+    let script = format!(
+        "echo > '{}'; exec '{}' \"$@\"",
+        ran.display(),
+        real_git().display()
+    );
+    program(&git_of_apple, &script);
+    let developer_tools = tools.join("select/xcode-select");
+    program(&developer_tools, "echo no tools >&2; exit 2");
+    let around = GitSurroundings {
+        search_path: SearchPath::Fixed(tools.join("bin").into()),
+        git_of_apple,
+        developer_tools: developer_tools.clone(),
+        ..surroundings()
+    };
+    let work = Work::at("", around);
+    work.write(NOTES, "new\n");
+    assert_eq!(work.try_stage(&[NOTES]), Err(ChangesError::GitMissing));
+    program(
+        &developer_tools,
+        &format!("echo '{}'", tools.path().display()),
+    );
+    assert_eq!(work.try_stage(&[NOTES]), Err(ChangesError::GitMissing));
+    assert!(!ran.exists());
+    assert_eq!(work.lists().1, [format!("A {NOTES}")]);
+    program(&tools.join("usr/bin/git"), "exit 0");
+    let prints_the_folder = format!("echo '{}'", tools.path().display());
+    program(&developer_tools, &format!("{prints_the_folder}; exit 2"));
+    assert_eq!(work.try_stage(&[NOTES]), Err(ChangesError::GitMissing));
+    assert!(!ran.exists());
+    program(&developer_tools, &prints_the_folder);
+    work.stage(&[NOTES]);
+    assert!(ran.exists());
+}
+
+const FROM_FINDER: &str = "a_start_from_finder_finds_git_and_the_programs_of_a_hook";
+
+#[test]
+fn a_start_from_finder_finds_git_and_the_programs_of_a_hook() {
+    if child_folder().is_some() {
+        let around = GitSurroundings {
+            user: UserConfig::default(),
+            variables: surroundings().variables,
+            ..GitSurroundings::default()
+        };
+        let work = Work::at("", around);
+        work.hook("pre-commit", "only-in-the-shell");
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        assert!(is_made(&work.commit("feat: found")));
+        return;
+    }
+    let tools = TestFolder::new("commit-shell");
+    program(&tools.join("bin/only-in-the-shell"), "exit 0");
+    let shell = tools.join("shell");
+    let bin = tools.join("bin");
+    let script = format!(
+        "echo welcome; printf 'PATH=/rubbish\\0'; export PATH='{}':/usr/bin:/bin\n\
+         eval \"$4\"; echo goodbye",
+        bin.display()
+    );
+    program(&shell, &script);
+    let from_finder = |shell: &Path| {
+        this_test_in_a_child(FROM_FINDER, tools.path())
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            .env("SHELL", shell)
+            .env_remove("TERM")
+            .status()
+            .expect("a test can start itself")
+            .success()
+    };
+    assert!(from_finder(&shell));
+    assert!(!from_finder(Path::new("/usr/bin/false")));
+}
+
+#[test]
+fn a_shell_that_hangs_or_prints_rubbish_does_not_stop_git() {
+    let tools = TestFolder::new("commit-shell");
+    let around = |shell: &Path| GitSurroundings {
+        search_path: SearchPath::LoginShell(shell.to_owned()),
+        ..surroundings()
+    };
+    let rubbish = tools.join("rubbish");
+    program(&rubbish, "head -c 300000 /dev/urandom; exit 3");
+    let asked = tools.join("asked");
+    let hangs = tools.join("hangs");
+    program(&hangs, &format!("echo > '{}'; sleep 300", asked.display()));
+    for shell in [&rubbish, &hangs, &tools.join("missing")] {
+        let work = Work::at("", around(shell));
+        work.write(NOTES, "new\n");
+        let started = Instant::now();
+        work.stage(&[NOTES]);
+        assert!(started.elapsed() < LONG, "{}", shell.display());
+        assert!(is_made(&work.commit("feat: anyway")));
+    }
+
+    fs::remove_file(&asked).expect("the shell was asked");
+    let work = Work::at("", around(&hangs));
+    work.write(NOTES, "new\n");
+    let stop = StopSwitch::default();
+    thread::scope(|scope| {
+        let stage = scope.spawn(|| work.session.stage(&[path(NOTES)], &stop));
+        wait_until("the shell", LONG, || asked.exists());
+        stop.stop();
+        let stopped = stage.join().expect("nobody panics");
+        assert_eq!(stopped, Err(ChangesError::Stopped));
+    });
+    fs::remove_file(&asked).expect("the shell was asked");
+    program(&hangs, &format!("echo > '{}'", asked.display()));
+    work.stage(&[NOTES]);
+    assert!(asked.exists(), "a stopped answer is not kept");
+}
+
+#[test]
+fn a_branch_without_a_commit_and_a_detached_head_take_one() {
+    let work = Work::new();
+    work.git(&["switch", "-q", "--orphan", "fresh"]);
+    work.write(NOTES, "new\n");
+    work.write(DEV, DEV_FIRST);
+    write(&work.repo, "src/main.rs", "fn main() {}\n");
+    work.git(&["add", "src"]);
+    work.stage(&[NOTES, DEV]);
+    work.unstage(&[DEV]);
+    assert_eq!(work.lists().0, [format!("A {NOTES}")]);
+    assert!(is_made(&work.commit("feat: first")));
+    let committed = work.git(&["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert_eq!(committed, format!("{NOTES}\n"));
+    assert_eq!(work.git(&["rev-list", "--count", "fresh"]), "1\n");
+    let staged = work.git(&["diff", "--cached", "--name-only"]);
+    assert_eq!(staged, "src/main.rs\n");
+
+    work.git(&["switch", "-q", "--detach"]);
+    work.write(NOTES, "newer\n");
+    work.stage(&[NOTES]);
+    assert!(is_made(&work.commit("feat: detached")));
+    assert_eq!(work.git(&["rev-list", "--count", "HEAD"]), "2\n");
+    assert_eq!(work.git(&["rev-list", "--count", "fresh"]), "1\n");
+}
+
+#[test]
+fn a_linked_worktree_and_a_submodule_have_their_own_commits() {
+    let work = Work::new();
+    let linked = work.folder.join("linked");
+    let add = ["worktree", "add", "-q", "-b", "linked"];
+    work.git(&[&add[..], &[text_of(&linked), "main"]].concat());
+    let host = work.folder.join("host");
+    fs::create_dir(&host).expect("the folder is new");
+    git(&host, &["init", "-q", "-b", "main"]);
+    let add = ["-c", "protocol.file.allow=always", "submodule", "add", "-q"];
+    git(&host, &[&add[..], &[text_of(&work.repo), "part"]].concat());
+    let before = work.state();
+    for place in [linked, host.join("part")] {
+        let app = TestFolder::new("commit-app");
+        let session = open_at(&app, &place, surroundings());
+        write(&place, NOTES, "from here\n");
+        let stop = StopSwitch::default();
+        session.stage(&[path(NOTES)], &stop).expect("it is staged");
+        let made = session.commit("feat: here", None, &stop);
+        assert!(made.is_ok_and(|made| is_made(&made)));
+        let shown = git(&place, &["show", "--format=", "--name-only", "HEAD"]);
+        assert_eq!(String::from_utf8_lossy(&shown), format!("{NOTES}\n"));
+    }
+    assert_eq!(work.state(), before);
+}
+
+#[test]
+fn a_file_name_is_never_an_option_or_a_pattern() {
+    let work = Work::new();
+    let odd = [
+        "pirap/\"quoted\" \\ name",
+        "pirap/*",
+        "pirap/-rf",
+        "pirap/:(top)x",
+        "pirap/[ab]?.txt",
+        "pirap/new\nline",
+        "pirap/ไฟล์",
+    ];
+    for file in odd {
+        work.write(file, "odd\n");
+    }
+    work.write("pirap/a1.txt", "plain\n");
+    for file in odd {
+        work.stage(&[file]);
+        assert_eq!(work.lists().0, [format!("A {}", path(file))]);
+        work.unstage(&[file]);
+        assert_eq!(work.lists().0, Vec::<String>::new());
+    }
+    work.stage(&odd);
+    assert!(is_made(&work.commit("-m --no-verify")));
+    assert_eq!(work.lists().1, ["A pirap/a1.txt"]);
+    let subject = work.git(&["log", "-1", "--format=%s"]);
+    assert_eq!(subject, "-m --no-verify\n");
+
+    let blob = work.git(&["hash-object", "-w", "src/main.rs"]);
+    let line = [b"100644 ", blob.trim().as_bytes(), b" 0\tpirap/\xff\0"].concat();
+    let mut child = Command::new("git")
+        .args(["update-index", "-z", "--index-info"])
+        .current_dir(&work.repo)
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("git is installed");
+    let mut stdin = child.stdin.take().expect("it is piped");
+    stdin.write_all(&line).expect("git reads");
+    drop(stdin);
+    assert!(child.wait().expect("git ends").success());
+    let changes = work.session.changes().expect("the index is readable");
+    let staged = changes.expect("there is a repository").staged.files;
+    assert_eq!(staged[0].path.as_bytes(), b"pirap/\xff");
+    let not_text = [staged[0].path.clone()];
+    let unstaged = work.session.unstage(&not_text, &StopSwitch::default());
+    assert_eq!(unstaged, Ok(()));
+    assert_eq!(work.lists().0, Vec::<String>::new());
+}
+
+#[test]
+fn an_unfinished_merge_and_its_conflicts_are_refused() {
+    let work = Work::new();
+    work.git(&["switch", "-q", "-c", "other"]);
+    work.write(NOTES, "theirs\n");
+    commit_all(&work.repo, "test: theirs");
+    work.git(&["switch", "-q", "main"]);
+    work.write(NOTES, "ours\n");
+    commit_all(&work.repo, "test: ours");
+    let merge = Command::new("git")
+        .args(["merge", "-q", "other"])
+        .envs(surroundings().variables)
+        .current_dir(&work.repo)
+        .output();
+    assert!(!merge.expect("git is installed").status.success());
+    let before = work.state();
+    let conflicted = Err(ChangesError::Conflicted(paths(&[NOTES])));
+    assert_eq!(work.try_stage(&[NOTES]), conflicted);
+    assert_eq!(work.try_unstage(&[NOTES]), conflicted);
+    let merging = Err(ChangesError::OperationInProgress(Operation::Merge));
+    assert_eq!(work.try_commit(), merging);
+    assert_eq!(work.state(), before);
+    work.git(&["add", NOTES]);
+    assert_eq!(work.try_commit(), merging);
+}
+
+#[test]
+fn a_rename_across_the_border_counts_as_its_half_inside() {
+    let work = Work::new();
+    write(&work.repo, "src/long.txt", &"a long line\n".repeat(9));
+    commit_all(&work.repo, "test: files");
+    work.git(&["mv", "src/long.txt", "pirap/long.txt"]);
+    assert_eq!(work.lists().0, ["A pirap/long.txt"]);
+    assert!(is_made(&work.commit("feat: half")));
+    let shown = work.git(&["show", "--format=", "--name-status", "HEAD"]);
+    assert_eq!(shown, "A\tpirap/long.txt\n");
+    let left = work.git(&["diff", "--cached", "--name-status"]);
+    assert_eq!(left, "D\tsrc/long.txt\n");
+}

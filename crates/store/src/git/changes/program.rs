@@ -83,7 +83,7 @@ impl GitProgram {
     pub(super) fn run(
         &self,
         folder: &Path,
-        arguments: &[&str],
+        arguments: &[impl AsRef<OsStr>],
         variables: &[(&str, &OsStr)],
         input: Vec<u8>,
         stop: &StopSwitch,

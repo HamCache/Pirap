@@ -70,7 +70,7 @@ pub(super) fn changed(
     Ok(changed)
 }
 
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     place: &'a Place,
     index: &'a gix::index::File,
     stat_options: stat::Options,
@@ -80,7 +80,7 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn of(place: &'a Place, index: &'a gix::index::File) -> Result<Self, GitError> {
+    pub(super) fn of(place: &'a Place, index: &'a gix::index::File) -> Result<Self, GitError> {
         let config = place.repository.config_snapshot();
         Ok(Self {
             stat_options: place
@@ -158,6 +158,18 @@ impl<'a> Reader<'a> {
             Seen::Same
         } else {
             Seen::NeedsALook
+        })
+    }
+
+    pub(super) fn is_hidden_by_another_kind(&mut self, path: &BStr) -> bool {
+        let entry = self.index.entry_by_path(path);
+        if entry.is_some_and(|entry| entry.mode.is_submodule()) {
+            return false;
+        }
+        let file = self.place.on_disk(path);
+        file.symlink_metadata().is_ok_and(|metadata| {
+            let is_plain_folder = metadata.is_dir() && !is_a_repository(&file);
+            is_plain_folder || !self.is_in_real_folders(&file)
         })
     }
 
