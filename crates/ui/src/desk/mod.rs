@@ -365,6 +365,9 @@ impl Desk {
             Command::KeepDraft(document) => self.keep_draft(&document, window, cx),
             Command::TakeFile(document) => self.take_file(document, window, cx),
             Command::ReviewSource(document) => self.review_source(&document, window, cx),
+            Command::ConfirmSource { document, key } => {
+                self.confirm_source(document, key, window, cx);
+            }
             Command::LeaveNotice => self.leave_notice(window, cx),
             Command::ReadImport {
                 document,

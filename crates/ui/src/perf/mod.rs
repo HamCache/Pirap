@@ -425,6 +425,7 @@ fn many_variables() -> Vec<VariableRow> {
                     VariableKind::Normal
                 },
                 source: Source::Typed,
+                is_from_script: false,
                 is_edited: number % 7 == 0,
                 is_off: false,
             })

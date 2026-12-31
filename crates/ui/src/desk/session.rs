@@ -6,7 +6,7 @@ use gpui_kit::{AppContext as _, Context, Task, Window};
 use pirap_application::ports::FoundFile;
 use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 
-use pirap_domain::BranchKey;
+use pirap_domain::{BranchKey, DocKind};
 
 use super::branches::BranchDesk;
 use super::environment::EnvironmentDesk;
@@ -52,6 +52,10 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let mut early = Vec::new();
+        while let Ok(notice) = inbox.try_recv() {
+            early.push(notice);
+        }
         let listening = cx.spawn_in(window, async move |desk, cx| {
             while let Ok(first) = inbox.recv().await {
                 let mut notices = vec![first];
@@ -102,6 +106,23 @@ impl Desk {
         self.load_branches(window, cx);
         let menu = self.shell.read(cx).menu();
         self.opened_menu(menu, window, cx);
+        self.hear_the_opening(early, window, cx);
+    }
+
+    fn hear_the_opening(
+        &mut self,
+        mut notices: Vec<Notice>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_remembered = self.backend.app.settings().is_written();
+        if !is_remembered {
+            notices.retain(|notice| !matches!(notice, Notice::Trouble(SessionError::App(_))));
+        }
+        self.hear(notices, window, cx);
+        if !is_remembered {
+            self.toast(Toast::Problem(Msg::ToastNotRemembered), cx);
+        }
     }
 
     pub(super) fn in_background<T: Send + 'static>(
@@ -220,6 +241,15 @@ impl Desk {
                 }
                 Notice::HistoryWaiting(waiting) => self.history_waits(waiting, window, cx),
                 Notice::Trouble(error) => {
+                    if let Some(newer) = trouble::newer_draft(&error)
+                        && newer.document.kind() == DocKind::Environment
+                    {
+                        if let Some(open) = &mut self.open {
+                            open.environment.newer_draft(newer);
+                        }
+                        documents = true;
+                        continue;
+                    }
                     let leak = trouble::leak_of_the_history(&error);
                     let is_on_screen =
                         leak.is_some() && self.shell.read(cx).menu() == Menu::History;

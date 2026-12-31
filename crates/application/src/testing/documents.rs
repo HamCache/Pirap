@@ -24,6 +24,7 @@ struct Inner {
     state: WorkspaceState,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     fail_next: Option<StoreError>,
+    refuses_drafts: Option<StoreError>,
     before_next_write: Option<Interruption>,
 }
 
@@ -53,6 +54,10 @@ impl MemoryDocuments {
 
     pub fn fail_next(&self, error: StoreError) {
         lock(&self.inner).fail_next = Some(error);
+    }
+
+    pub fn refuse_drafts(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_drafts = error;
     }
 
     pub fn before_next_write(&self, interruption: impl FnOnce() + Send + 'static) {
@@ -99,6 +104,11 @@ fn change_secrets(secrets: &mut SecretMap, changes: SecretChanges) {
 impl Inner {
     fn take_failure(&mut self) -> Result<(), StoreError> {
         self.fail_next.take().map_or(Ok(()), Err)
+    }
+
+    fn check_drafts(&mut self) -> Result<(), StoreError> {
+        self.take_failure()?;
+        self.refuses_drafts.clone().map_or(Ok(()), Err)
     }
 
     fn existing(&mut self, path: &DocPath) -> Result<&mut LoadedDocument, StoreError> {
@@ -201,14 +211,14 @@ impl DocumentStore for MemoryDocuments {
         path: &DocPath,
     ) -> Result<Option<LoadedDraft>, StoreError> {
         let mut inner = lock(&self.inner);
-        inner.take_failure()?;
+        inner.check_drafts()?;
         Ok(inner.drafts.get(&(branch.clone(), path.clone())).cloned())
     }
 
     fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError> {
         self.interrupt();
         let mut inner = lock(&self.inner);
-        inner.take_failure()?;
+        inner.check_drafts()?;
         inner.drafts.insert(
             (draft.branch.clone(), draft.path.clone()),
             LoadedDraft {
@@ -221,7 +231,7 @@ impl DocumentStore for MemoryDocuments {
 
     fn discard_draft(&self, branch: &BranchKey, path: &DocPath) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
-        inner.take_failure()?;
+        inner.check_drafts()?;
         inner.drafts.remove(&(branch.clone(), path.clone()));
         Ok(())
     }

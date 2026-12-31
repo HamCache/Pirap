@@ -235,7 +235,11 @@
       "broken_draft": "**Can't read {file}** Your draft is kept. You can save it when the file is fixed.",
       "broken_newer": "A newer Pirap saved this file. It needs a version that reads format {format}.",
       "broken_access": "macOS does not let Pirap read this file.",
-      "broken_link": "This file is a link to another file. Pirap reads only real files in the workspace."
+      "broken_link": "This file is a link to another file. Pirap reads only real files in the workspace.",
+      "source_asks": "**{file} points to** `{path}` Pirap opens this file only after you confirm it on this Mac.",
+      "read_source": "Read this file",
+      "draft_newer": "**The draft of {name} is from a newer Pirap** These values come from the file. Update Pirap to edit them. The draft is untouched.",
+      "draft_not_kept": "**A newer Pirap keeps a draft of {name}** Your edits here are not kept as a draft. Save them before you close Pirap."
     },
     "import": {
       "from": "Import from",
@@ -322,7 +326,9 @@
       "moves_to": "Goes to {file}",
       "stay_here": "Values labelled secret stay on this computer. Your teammates enter their own.",
       "as_is": "Save as it is",
-      "label_and_save": "Label as secret and save"
+      "label_and_save": "Label as secret and save",
+      "about_copy": "This value is a copy of a secret. If you save it as it is, it goes to `{file}` and everyone who can see the repository can open that file.",
+      "same_as": "Same as `{variable}` in `{environment}`"
     },
     "export": {
       "title": "Export {name}",
@@ -602,7 +608,10 @@
       "disk_full": "The disk is full. Nothing was saved.",
       "no_permission": "macOS does not let Pirap write `{path}` Nothing was saved.",
       "not_saved": "`{file}` could not be saved. Your draft is kept.",
-      "reloaded": "{file} changed outside Pirap and was read again"
+      "reloaded": "{file} changed outside Pirap and was read again",
+      "not_remembered": "Opened, but Pirap could not add this workspace to the recent list",
+      "newer_answers": "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again. Nothing was changed.",
+      "source_gone": "`{file}` no longer points to this file"
     },
     "date": {
       "jan": "Jan",
@@ -630,6 +639,23 @@
       "history_tracked_about": "Writing would put private values in the next commit. Run this in the workspace folder. New actions are recorded after that. Pirap never changes git.",
       "history_open_about": "Writing could put private values in the next commit. Add `{rule}` in `.gitignore` or remove the line that lets this file in. New actions are recorded after that.",
       "toast": "Git could take `{file}`, so Pirap wrote nothing to it"
+    },
+    "stray": {
+      "title": {
+        "one": "{count} text has lost its field",
+        "other": "{count} texts have lost their fields"
+      },
+      "about": "You typed this in the draft, and its field is gone. Copy what you still need. It stays with the draft until you discard it.",
+      "about_many": "You typed these in the draft, and their fields are gone. Copy what you still need. They stay with the draft until you discard it.",
+      "also": {
+        "one": "Discarding also drops your {count} edit.",
+        "other": "Discarding also drops your {count} edits."
+      },
+      "discard": "Discard text",
+      "discard_draft": "Discard whole draft",
+      "show": "Show text {number}",
+      "hide": "Hide text {number}",
+      "copy": "Copy text {number}"
     }
   }
 }

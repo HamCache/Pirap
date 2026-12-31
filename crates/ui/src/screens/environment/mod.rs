@@ -1,6 +1,7 @@
 mod export;
 mod guard;
 mod import;
+mod strays;
 mod table;
 
 use std::collections::HashSet;
@@ -27,6 +28,8 @@ use crate::parts::{
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
+
+use strays::Strays;
 
 const COPIED_FOR: Duration = Duration::from_secs(2);
 
@@ -70,6 +73,7 @@ pub struct EnvironmentScreen {
     scroll: UniformListScrollHandle,
     side_scroll: UniformListScrollHandle,
     has_copied_command: bool,
+    strays: Strays,
 }
 
 impl EnvironmentScreen {
@@ -86,6 +90,7 @@ impl EnvironmentScreen {
             scroll: UniformListScrollHandle::new(),
             side_scroll: UniformListScrollHandle::new(),
             has_copied_command: false,
+            strays: Strays::default(),
         }
     }
 
@@ -130,6 +135,9 @@ impl EnvironmentScreen {
             }
         }
         self.has_copied_command &= self.model.leak == model.leak;
+        if self.model.shown != model.shown || self.model.strays != model.strays {
+            self.strays = Strays::default();
+        }
         self.model = model;
         cx.notify();
     }
@@ -170,6 +178,7 @@ impl EnvironmentScreen {
                 row.value = Shown::Hidden;
             }
         }
+        self.strays = Strays::default();
         cx.notify();
     }
 
@@ -350,6 +359,30 @@ impl EnvironmentScreen {
             |id: &'static str, label: Msg, cx: &Context<Self>| Button::new(id, label.text(cx));
         let mut actions = Vec::new();
         let (tone, message) = match notice {
+            EnvironmentNotice::DraftIsNewer => (Tone::Notice, Msg::EnvironmentDraftNewer { name }),
+            EnvironmentNotice::DraftNotKept => {
+                (Tone::Notice, Msg::EnvironmentDraftNotKept { name })
+            }
+            EnvironmentNotice::SourceAsks { key, path } => {
+                let command = Command::ConfirmSource {
+                    document: document.clone(),
+                    key: key.clone(),
+                };
+                actions.push(
+                    button("confirm-source", Msg::EnvironmentReadSource, cx)
+                        .on_click(cx.listener(move |screen, _, _, cx| {
+                            screen.outbox.send(command.clone(), cx);
+                        }))
+                        .into_any_element(),
+                );
+                (
+                    Tone::Notice,
+                    Msg::EnvironmentSourceAsks {
+                        file: format!("{}.yaml", document.file_stem()),
+                        path: path.to_string(),
+                    },
+                )
+            }
             EnvironmentNotice::SourceChanged { file, variables } => {
                 actions.push(
                     button("later", Msg::EnvironmentLater, cx)
@@ -522,7 +555,7 @@ impl EnvironmentScreen {
                 Button::new("import", Msg::EnvironmentImport.text(cx))
                     .primary()
                     .icon(Icon::Download)
-                    .disabled(is_broken)
+                    .disabled(is_broken || self.model.is_read_only())
                     .on_click(cx.listener(move |screen, _, _, cx| {
                         let (kind, file) = match &first_found {
                             Some((kind, file, _)) => (kind.clone(), Some(file.clone())),
@@ -664,12 +697,14 @@ impl EnvironmentScreen {
             });
             leak_box(&leak, LeakOf::Save, self.has_copied_command, copy, cx)
         });
+        let strays = self.strays(cx);
         let guard = self.guard_modal(cx);
         let export = self.export_modal(cx);
         frame
             .children(notice)
             .children(header)
             .children(leak)
+            .children(strays)
             .child(body)
             .children(guard)
             .children(export)

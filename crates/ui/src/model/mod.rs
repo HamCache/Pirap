@@ -15,8 +15,8 @@ pub use command::{Command, Outbox, Requests};
 pub use environment::{
     BrokenFile, Compared, EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel,
     ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, ImportModel, ImportProblem,
-    ImportReason, ImportRow, Imported, Kept, NewVariable, Saved, Shown, Source, VariableEdit,
-    VariableKind, VariableRow, WriteFailure,
+    ImportReason, ImportRow, Imported, Kept, NewVariable, Original, Saved, Shown, Source,
+    VariableEdit, VariableKind, VariableRow, WriteFailure,
 };
 pub use git::{BranchModel, BranchRow, GitView};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
@@ -110,4 +110,28 @@ pub fn home_path(path: &std::path::Path) -> SharedString {
         .and_then(|home| path.strip_prefix(home).ok().map(|rest| rest.to_owned()))
         .map(|rest| format!("~/{}", rest.display()));
     short.unwrap_or_else(|| path.display().to_string()).into()
+}
+
+pub fn as_written(path: &str) -> SharedString {
+    let is_unseen = |letter: char| {
+        letter.is_control()
+            || matches!(
+                letter,
+                '\u{ad}'
+                    | '\u{61c}'
+                    | '\u{180e}'
+                    | '\u{200b}'..='\u{200f}'
+                    | '\u{2028}'..='\u{202e}'
+                    | '\u{2060}'..='\u{206f}'
+                    | '\u{feff}'
+            )
+    };
+    let shown = |letter: char| {
+        if is_unseen(letter) {
+            letter.escape_unicode().to_string()
+        } else {
+            letter.to_string()
+        }
+    };
+    path.chars().map(shown).collect::<String>().into()
 }

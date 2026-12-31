@@ -57,6 +57,10 @@ pub enum Command {
     KeepDraft(DocPath),
     TakeFile(DocPath),
     ReviewSource(DocPath),
+    ConfirmSource {
+        document: DocPath,
+        key: String,
+    },
     LeaveNotice,
     ReadImport {
         document: Option<DocPath>,

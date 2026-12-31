@@ -32,6 +32,26 @@ pub(super) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
     })
 }
 
+pub(super) struct NewerDraft {
+    pub branch_folder: String,
+    pub document: DocPath,
+}
+
+pub(super) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
+    let SessionError::Store(StoreError::NewerFormat { file, .. }) = error else {
+        return None;
+    };
+    let (branch_folder, file) = file.strip_prefix("drafts/")?.split_once('/')?;
+    let document = match file.strip_suffix(".secret") {
+        Some(stem) => format!("{stem}.yaml").parse(),
+        None => file.parse(),
+    };
+    Some(NewerDraft {
+        branch_folder: branch_folder.to_owned(),
+        document: document.ok()?,
+    })
+}
+
 pub(super) fn of_a_folder(error: &StoreError) -> TroubleReason {
     match error {
         StoreError::NotFound(_) => TroubleReason::NotFound,
@@ -203,6 +223,13 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
             name: name.to_string(),
         },
         SessionError::BranchMoved => Msg::ToastBranchMoved,
+        SessionError::NoSuchSource(document) => Msg::ToastSourceGone {
+            file: format!("{}.yaml", document.file_stem()),
+        },
+        SessionError::App(AppStoreError::BrokenSettings {
+            problem: SettingsProblem::NewerFormat { .. },
+            ..
+        }) => Msg::ToastNewerAnswers,
         SessionError::Watch(_) => Msg::ToastNotWatched,
         SessionError::Store(_)
         | SessionError::App(_)
@@ -212,7 +239,6 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         | SessionError::Import(_)
         | SessionError::Edit(_)
         | SessionError::Name(_)
-        | SessionError::NotOpen(_)
-        | SessionError::NoSuchSource(_) => other(),
+        | SessionError::NotOpen(_) => other(),
     }
 }

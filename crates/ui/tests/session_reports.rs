@@ -1,0 +1,289 @@
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::shop::{SHOP, Shop, dev, dev_document, env_file, head, staging, values};
+use common::{Opened, open};
+use gpui_kit::TestAppContext;
+use pirap_application::ports::{AppStoreError, DocumentStore as _, SettingsProblem, StoreError};
+use pirap_domain::{DocPath, Document, FormatVersion, ImportKind, ImportSource, Settings};
+use pirap_ui::model::{Command, Menu};
+
+const TYPED: &str = "sk_test_abcdefghij0123456789";
+const BASE_URL: usize = 0;
+const LOG: usize = 1;
+const API_TOKEN: usize = 2;
+
+fn with_sources(paths: &[&str]) -> Document {
+    let mut document = dev_document();
+    let Document::Environment(environment) = &mut document else {
+        unreachable!("the document of dev is an environment");
+    };
+    environment
+        .sources
+        .extend(paths.iter().map(|path| ImportSource {
+            kind: ImportKind::Dotenv,
+            path: (*path).to_owned(),
+            group: None,
+            extra: Default::default(),
+        }));
+    document
+}
+
+fn newer_draft_of(document: &DocPath) -> StoreError {
+    StoreError::NewerFormat {
+        file: format!("drafts/main/{document}"),
+        needed: FormatVersion::CURRENT,
+    }
+}
+
+fn close(app: Opened<'_>) {
+    let desk = app.desk.clone();
+    desk.update(app.cx, |desk, _| desk.finish());
+    app.close();
+}
+
+fn has_label(app: &mut Opened<'_>, wanted: &str) -> bool {
+    app.labels().iter().any(|label| label == wanted)
+}
+
+#[gpui_kit::test]
+fn a_source_from_the_repository_is_read_only_after_the_user_confirms_it(cx: &mut TestAppContext) {
+    let first = "../shared/\u{202e}vne.keys";
+    let shop = Shop::with([
+        (dev(), with_sources(&[first, "other/.env"])),
+        (staging(), with_sources(&["../staging.env"])),
+    ]);
+    let mut app = shop.open(Menu::Environment, cx);
+    let reads = |path: &str| shop.fakes.files.reads_of(&Path::new(SHOP).join(path));
+    assert!(app.says(
+        "dev.yaml points to ../shared/\\u{202e}vne.keys Pirap opens this file only after you confirm it on this Mac."
+    ));
+    assert_eq!((reads(first), reads("other/.env")), (0, 0));
+    assert!(has_label(&mut app, "staging, needs a look"));
+
+    app.click("confirm-source");
+    assert_eq!((reads(first), reads("other/.env")), (1, 0));
+    assert!(app.says(
+        "dev.yaml points to other/.env Pirap opens this file only after you confirm it on this Mac."
+    ));
+    app.click("confirm-source");
+    assert_eq!(reads("other/.env"), 1);
+    assert!(!app.has("confirm-source"));
+    assert!(!app.has("toast"));
+    assert!(!has_label(&mut app, "dev, needs a look"));
+
+    app.send(Command::ConfirmSource {
+        document: dev(),
+        key: "gone".to_owned(),
+    });
+    assert!(app.says("dev.yaml no longer points to this file"));
+    assert_eq!(reads("../staging.env"), 0);
+}
+
+#[gpui_kit::test]
+fn a_draft_of_a_newer_pirap_makes_its_environment_read_only(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.put_local(&dev(), "order_id", "1042");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(BASE_URL, "http://localhost:4000");
+    close(app);
+    let documents = &shop.workspace.documents;
+    documents.refuse_drafts(Some(newer_draft_of(&dev())));
+
+    let mut app = shop.open_as_saved(Menu::Environment, cx);
+    assert!(app.says(
+        "The draft of dev is from a newer Pirap These values come from the file. Update Pirap to edit them. The draft is untouched."
+    ));
+    assert!(app.says("http://localhost:3000"));
+    assert!(has_label(&mut app, "dev, needs a look"));
+    assert!(!app.has("toast"));
+    let sent = app.sent();
+    for button in ["import", "add-variable", "save"] {
+        app.click(button);
+    }
+    app.click(("variable-name", LOG));
+    app.click(("variable-value", LOG));
+    app.click(("save-local", 3_usize));
+    assert_eq!(sent.take(), []);
+    assert!(!app.has(format!("edit-value-{LOG}")));
+    assert!(!app.has("new-variable-name"));
+    app.click("export");
+    assert!(app.has("modal-panel"));
+    app.click("leave-export");
+
+    app.click(("environment", 1_usize));
+    app.write_value(BASE_URL, "https://staging-2.test");
+    assert!(app.says("Draft, 1 edit"));
+    documents.refuse_drafts(None);
+    assert!(shop.has_draft("main", &dev()));
+}
+
+#[gpui_kit::test]
+fn edits_beside_a_newer_draft_can_only_be_saved(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    let documents = &shop.workspace.documents;
+    let mut refusal = newer_draft_of(&dev());
+    if let StoreError::NewerFormat { file, .. } = &mut refusal {
+        *file = file.replace(".yaml", ".secret");
+    }
+    documents.refuse_drafts(Some(refusal));
+    app.write_value(BASE_URL, "http://localhost:4000");
+    assert!(app.says(
+        "A newer Pirap keeps a draft of dev Your edits here are not kept as a draft. Save them before you close Pirap."
+    ));
+    assert!(!app.has("toast"));
+    app.write_value(LOG, "debug");
+    assert!(app.says("Draft, 2 edits"));
+    app.click("save");
+    assert_eq!(shop.on_disk(&dev())[0].1, "http://localhost:4000");
+    assert_eq!(shop.on_disk(&dev())[1].1, "debug");
+    assert!(!app.says("Draft, 2 edits"));
+}
+
+#[gpui_kit::test]
+fn a_workspace_that_is_not_in_the_recent_list_says_so(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let words = "Opened, but Pirap could not add this workspace to the recent list";
+    let mut app = open(&shop.fakes, Settings::default(), cx);
+    shop.fakes.app.refuse_writes(true);
+    app.send(Command::OpenWorkspace(shop.root.clone()));
+    app.click(("menu", Menu::Environment as usize));
+    assert!(app.says(words));
+    assert!(app.says("http://localhost:3000"));
+    app.close();
+
+    shop.fakes.app.refuse_writes(false);
+    let mut app = shop.open(Menu::Environment, cx);
+    assert!(!app.says(words));
+    assert!(!app.has("toast"));
+}
+
+#[gpui_kit::test]
+fn an_import_waits_while_the_answers_are_from_a_newer_pirap(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.fakes.files.put(env_file(), "PORT=4000");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import");
+    shop.fakes
+        .app
+        .refuse_answers(Some(AppStoreError::BrokenSettings {
+            path: PathBuf::from("sources.yaml"),
+            problem: SettingsProblem::NewerFormat {
+                needed: FormatVersion::CURRENT,
+            },
+        }));
+    app.click("import-chosen");
+    assert!(app.says(
+        "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again. Nothing was changed."
+    ));
+    assert!(app.says("PORT"));
+    assert!(app.has("import-chosen"));
+    assert!(!shop.has_draft("main", &dev()));
+
+    shop.fakes.app.refuse_answers(None);
+    app.click("import-chosen");
+    assert!(!app.has("import-chosen"));
+    assert!(shop.has_draft("main", &dev()));
+}
+
+#[gpui_kit::test]
+fn the_warning_names_the_secret_that_a_value_copies(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("environment", 1_usize));
+    app.write_value(BASE_URL, "demo-token-not-real");
+    app.click("save");
+    assert!(app.says(
+        "This value is a copy of a secret. If you save it as it is, it goes to staging.yaml and everyone who can see the repository can open that file."
+    ));
+    assert!(app.says("Same as api_token in dev"));
+    assert_eq!(shop.on_disk(&staging())[0].1, "https://staging.test");
+    app.click("leave-guard");
+
+    app.write_value(BASE_URL, TYPED);
+    app.click("save");
+    assert!(app.has("modal-panel"));
+    assert!(!app.says("Same as api_token in dev"));
+    assert!(app.says(
+        "This value looks like a credential. If you save it as it is, it goes to staging.yaml and everyone who can see the repository can open that file."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_script_value_of_a_secret_moves_to_the_secret_file(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.put_local(&dev(), "api_token", "demo-script-token");
+    let mut app = shop.open(Menu::Environment, cx);
+    assert!(app.says("script"));
+    assert!(!app.says("demo-script-token"));
+    assert!(!app.has(("save-local", LOG)));
+    app.click(("save-local", API_TOKEN));
+    let kept = shop.secret_on_disk(&dev(), "api_token");
+    assert_eq!(
+        kept.map(|kept| kept.expose().to_owned()).as_deref(),
+        Some("demo-script-token")
+    );
+    assert_eq!(shop.on_disk(&dev())[API_TOKEN].1, "secret");
+    assert!(!app.has(("save-local", API_TOKEN)));
+    assert!(!app.says("script"));
+}
+
+fn lose_the_place_of_a_text(shop: &Shop) {
+    let documents = &shop.workspace.documents;
+    let branch = head("main").branch;
+    let loaded = documents.load_draft(&branch, &dev());
+    let mut loaded = loaded
+        .expect("the draft can be read")
+        .expect("the text was typed in a draft");
+    loaded.draft.document = values(&[("base_url", "http://localhost:3000"), ("LOG", "info")]);
+    if let (Document::Environment(draft), Document::Environment(file)) =
+        (&mut loaded.draft.document, dev_document())
+    {
+        draft.variables = file.variables;
+    }
+    documents
+        .save_draft(&loaded.draft, &loaded.secrets)
+        .expect("the draft can be written");
+}
+
+#[gpui_kit::test]
+fn a_text_without_a_field_stays_until_it_is_discarded(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(LOG, TYPED);
+    close(app);
+    lose_the_place_of_a_text(&shop);
+
+    let mut app = shop.open_as_saved(Menu::Environment, cx);
+    assert!(app.says("1 text has lost its field"));
+    assert!(app.says("info"));
+    assert!(!app.says(TYPED));
+    assert!(!app.says("Draft, 1 edit"));
+    assert!(has_label(&mut app, "dev, needs a look"));
+    app.click(("copy-stray", 0_usize));
+    let copied = app.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some(TYPED));
+    assert!(!app.says(TYPED));
+    app.click(("reveal-stray", 0_usize));
+    assert!(app.says(TYPED));
+    app.click(("menu", Menu::History as usize));
+    app.click(("menu", Menu::Environment as usize));
+    assert!(!app.says(TYPED));
+
+    assert!(app.says("Discard text"));
+    app.write_value(BASE_URL, "http://localhost:4000");
+    assert!(app.says("Discarding also drops your 1 edit."));
+    assert!(app.says("Discard whole draft"));
+    app.click("save");
+    assert_eq!(shop.on_disk(&dev())[0].1, "http://localhost:4000");
+    assert!(app.says("Discard text"));
+    assert!(shop.has_draft("main", &dev()));
+
+    app.click("discard-strays");
+    assert!(!app.has("strays"));
+    assert!(!shop.has_draft("main", &dev()));
+    assert_eq!(shop.on_disk(&dev())[0].1, "http://localhost:4000");
+    assert!(!has_label(&mut app, "dev, needs a look"));
+}

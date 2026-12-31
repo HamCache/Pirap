@@ -13,11 +13,12 @@ use pirap_domain::{Actor, DocPath, ImportKind, Origin, TabMenu, VarName, Workspa
 
 use super::import::Importing;
 use super::sight::{Exported, Question, Sight};
+use super::trouble::NewerDraft;
 use super::{Desk, trouble};
 use crate::model::{
     EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
-    ExportedAs, GuardModel, GuardedValue, Kept, Leak, NewVariable, Saved, Shown, Source,
-    VariableEdit, VariableKind, VariableRow,
+    ExportedAs, GuardModel, GuardedValue, Kept, Leak, NewVariable, Original, Saved, Shown, Source,
+    VariableEdit, VariableKind, VariableRow, as_written, document_name,
 };
 use crate::parts::Toast;
 
@@ -29,6 +30,7 @@ pub(super) struct EnvironmentDesk {
     guard: Option<Guarding>,
     export: Option<Exporting>,
     leak: Option<Leak>,
+    newer_drafts: BTreeSet<(String, DocPath)>,
     sight: Sight,
     looks: u64,
     last_look: u64,
@@ -78,6 +80,7 @@ fn variable_row(row: &application::VariableRow, edited: &BTreeSet<String>) -> Va
         } => (Shown::Missing, VariableKind::Secret),
     };
     let source = match (&row.origin, kind) {
+        _ if row.is_from_script => Source::Script,
         (_, VariableKind::ThisMacOnly) => Source::Script,
         (Origin::Typed, _) => Source::Typed,
         (Origin::Script, VariableKind::Secret) => Source::ScriptLabelled,
@@ -93,6 +96,7 @@ fn variable_row(row: &application::VariableRow, edited: &BTreeSet<String>) -> Va
         value,
         kind,
         source,
+        is_from_script: row.is_from_script,
         is_off: !row.enabled,
     }
 }
@@ -128,6 +132,7 @@ impl EnvironmentDesk {
             guard: None,
             export: None,
             leak: None,
+            newer_drafts: BTreeSet::new(),
             found: found
                 .into_iter()
                 .filter_map(|found| match found {
@@ -141,6 +146,16 @@ impl EnvironmentDesk {
                 .collect(),
             asked: 0,
         }
+    }
+
+    pub fn newer_draft(&mut self, newer: NewerDraft) {
+        self.newer_drafts
+            .insert((newer.branch_folder, newer.document));
+    }
+
+    fn has_a_newer_draft(&self, document: &DocPath) -> bool {
+        let folder = self.sight.overview.head.branch.directory_name();
+        self.newer_drafts.contains(&(folder, document.clone()))
     }
 
     pub fn forget_what_was_done(&mut self) {
@@ -191,14 +206,20 @@ impl EnvironmentDesk {
             variables: summary.variables,
             needs_a_look: summary.problem.is_some()
                 || summary.changed_sources > 0
+                || summary.unconfirmed_sources > 0
+                || self.sight.strays.contains_key(&summary.path)
+                || self.has_a_newer_draft(&summary.path)
                 || (summary.draft.as_ref()).is_some_and(|draft| draft.conflict.is_some()),
         };
+        let strays = view.and_then(|view| self.sight.strays.get(&view.summary.path));
+        let has_only_strays = strays.is_some() && self.sight.edited.is_empty();
         EnvironmentModel {
             is_loading: self.shown.is_some() && view.is_none(),
             items: overview.environments.iter().map(item).collect(),
             active: overview.active_environment.clone(),
             shown: self.shown.clone(),
-            edits: draft.map_or(0, |draft| draft.changes),
+            edits: draft.map_or(0, |draft| if has_only_strays { 0 } else { draft.changes }),
+            strays: strays.cloned().unwrap_or_default(),
             broken: view
                 .filter(|_| draft.is_none())
                 .and_then(|view| view.summary.problem.as_ref())
@@ -249,25 +270,53 @@ impl EnvironmentDesk {
                         variables,
                     })
                 }
-                SourceState::Unconfirmed
-                | SourceState::UpToDate
+                SourceState::UpToDate
+                | SourceState::Unconfirmed
                 | SourceState::Missing
                 | SourceState::Unreadable(_) => None,
             })
         };
+        let asks = || {
+            let mut sources = view.sources.iter();
+            let waits = |source: &&SourceView| source.state == SourceState::Unconfirmed;
+            sources
+                .find(waits)
+                .map(|source| EnvironmentNotice::SourceAsks {
+                    key: source.key.clone(),
+                    path: as_written(&source.path),
+                })
+        };
+        let is_newer = self.has_a_newer_draft(&view.summary.path);
         match conflict {
+            None if is_newer => Some(if view.summary.draft.is_some() {
+                EnvironmentNotice::DraftNotKept
+            } else {
+                EnvironmentNotice::DraftIsNewer
+            }),
             Some(Conflict::ChangedElsewhere) => Some(EnvironmentNotice::ChangedOutside),
             Some(Conflict::DeletedElsewhere) => Some(EnvironmentNotice::DeletedOutside),
             None if view.summary.draft.is_some() && view.summary.problem.is_some() => {
                 Some(EnvironmentNotice::BrokenOutside)
             }
-            None => self.notice.clone().or_else(changed),
+            None => self.notice.clone().or_else(asks).or_else(changed),
         }
     }
 
     fn guard_model(&self) -> Option<GuardModel> {
         let guard = self.guard.as_ref()?;
+        let environments = &self.sight.overview.environments;
+        let title = |document: &DocPath| {
+            let known = environments.iter().find(|known| known.path == *document);
+            known.map_or_else(
+                || document_name(document),
+                |known| known.title.clone().into(),
+            )
+        };
         let value = |finding: &Finding| GuardedValue {
+            copy_of: finding.copy_of.as_ref().map(|holder| Original {
+                variable: holder.variable.to_string().into(),
+                environment: title(&holder.document),
+            }),
             place: place_name(&finding.place),
             value: finding.text(),
             can_be_labelled: finding.remedy != Remedy::EditByHand,
@@ -655,6 +704,26 @@ impl Desk {
             }
         }
         self.show_environments(window, cx);
+    }
+
+    pub(super) fn confirm_source(
+        &mut self,
+        document: DocPath,
+        key: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.in_background(
+            window,
+            cx,
+            move |session| session.confirm_source(&document, &key),
+            |desk, confirmed, window, cx| {
+                if let Err(error) = confirmed {
+                    desk.complain(&error, cx);
+                }
+                desk.refresh_environment(window, cx);
+            },
+        );
     }
 
     pub(super) fn review_source(

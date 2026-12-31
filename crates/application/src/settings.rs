@@ -130,6 +130,10 @@ impl SettingsBook {
         page.waiting.push((number, change));
     }
 
+    pub fn is_written(&self) -> bool {
+        lock(&self.page).waiting.is_empty()
+    }
+
     pub fn write(&self) -> Result<(), AppStoreError> {
         let _writing = lock(&self.writing);
         let (shown, waiting, last_change) = {

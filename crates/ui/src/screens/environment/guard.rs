@@ -105,7 +105,14 @@ impl EnvironmentScreen {
                                     )),
                                 )
                                 .child(fate),
-                        ),
+                        )
+                        .children(guarded.copy_of.as_ref().map(|original| {
+                            let same = Msg::GuardSameAs {
+                                variable: original.variable.to_string(),
+                                environment: original.environment.to_string(),
+                            };
+                            rich(&same, cx).text_size(px(12.)).text_color(tokens.muted)
+                        })),
                 )
                 .child(
                     Check::new(
@@ -137,8 +144,11 @@ impl EnvironmentScreen {
         let asking = self.guard.as_ref()?;
         let tokens = tokens(cx);
         let stem = document_name(&document);
-        let about = Msg::GuardAbout {
-            file: format!("{stem}.yaml"),
+        let file = format!("{stem}.yaml");
+        let about = if model.values.iter().all(|value| value.copy_of.is_some()) {
+            Msg::GuardAboutCopy { file }
+        } else {
+            Msg::GuardAbout { file }
         };
         let is_kept = |index: usize| asking.not_secret.contains(&index);
         let all_kept = (0..model.values.len()).all(is_kept);

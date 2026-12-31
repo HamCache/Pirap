@@ -40,6 +40,7 @@ pub struct DocumentSummary {
     pub variables: usize,
     pub draft: Option<DraftView>,
     pub changed_sources: usize,
+    pub unconfirmed_sources: usize,
     pub problem: Option<StoreError>,
 }
 
@@ -133,17 +134,20 @@ impl WorkspaceSession {
 impl State {
     fn summary(&self, path: &DocPath) -> DocumentSummary {
         let sheet = self.sheet(path);
+        let sources = self.sources.get(path).into_iter().flatten();
         let title = sheet.map_or(path.file_stem(), |sheet| sheet.document.title(path));
         DocumentSummary {
             path: path.clone(),
             title: title.to_owned(),
             variables: sheet.map_or(0, |sheet| sheet.document.variables().len()),
             draft: self.draft_view(path),
-            changed_sources: self.sources.get(path).map_or(0, |sources| {
-                let is_changed =
-                    |source: &&SourceView| matches!(source.state, SourceState::Changed { .. });
-                sources.iter().filter(is_changed).count()
-            }),
+            changed_sources: sources
+                .clone()
+                .filter(|source| matches!(source.state, SourceState::Changed { .. }))
+                .count(),
+            unconfirmed_sources: sources
+                .filter(|source| source.state == SourceState::Unconfirmed)
+                .count(),
             problem: match self.documents.get(path) {
                 Some(Entry::Broken(error)) => Some(error.clone()),
                 Some(Entry::Ready(_)) | None => None,

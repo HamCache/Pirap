@@ -240,6 +240,7 @@ impl EnvironmentScreen {
         let tokens = tokens(cx);
         let name = row.name.to_string();
         let is_faint = row.is_off;
+        let is_read_only = self.model.is_read_only();
         let edited = |cell: &Cell| {
             self.editing
                 .as_ref()
@@ -253,6 +254,7 @@ impl EnvironmentScreen {
                 .flex_shrink(1.)
                 .min_w_0()
                 .min_h(px(26.))
+                .disabled(is_read_only)
                 .on_click(cx.listener(move |screen, _, window, cx| {
                     screen.start_edit(document.clone(), cell.clone(), window, cx);
                 }))
@@ -305,13 +307,14 @@ impl EnvironmentScreen {
             .into_any_element(),
             None => self.value(document, index, row, editable, value_cell, cx),
         };
-        let save = (row.kind == VariableKind::ThisMacOnly).then(|| {
+        let save = row.is_from_script.then(|| {
             let command = Command::SaveLocalValue {
                 document: document.clone(),
                 name: row.name.clone(),
             };
             Button::new(("save-local", index), Msg::EnvironmentSaveLocal.text(cx))
                 .kind(ButtonKind::Quiet)
+                .disabled(is_read_only)
                 .accessibility_label(Msg::EnvironmentSaveLocalLabel { name }.text(cx))
                 .on_click(cx.listener(move |screen, _, _, cx| {
                     screen.outbox.send(command.clone(), cx);
@@ -561,6 +564,7 @@ impl EnvironmentScreen {
                     .child(
                         Button::new("add-variable", Msg::EnvironmentAdd.text(cx))
                             .icon(Icon::Plus)
+                            .disabled(self.model.is_read_only())
                             .on_click(cx.listener(move |screen, _, window, cx| {
                                 screen.start_edit(add.clone(), Cell::New, window, cx);
                             })),

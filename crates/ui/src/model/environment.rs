@@ -46,6 +46,7 @@ pub struct VariableRow {
     pub value: Shown,
     pub kind: VariableKind,
     pub source: Source,
+    pub is_from_script: bool,
     pub is_edited: bool,
     pub is_off: bool,
 }
@@ -72,6 +73,12 @@ pub enum Saved {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EnvironmentNotice {
+    DraftIsNewer,
+    DraftNotKept,
+    SourceAsks {
+        key: String,
+        path: SharedString,
+    },
     SourceChanged {
         file: SharedString,
         variables: usize,
@@ -152,10 +159,17 @@ pub struct ImportModel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Original {
+    pub variable: SharedString,
+    pub environment: SharedString,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardedValue {
     pub place: SharedString,
     pub value: SecretValue,
     pub can_be_labelled: bool,
+    pub copy_of: Option<Original>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,6 +255,7 @@ pub struct EnvironmentModel {
     pub broken: Option<BrokenFile>,
     pub notice: Option<EnvironmentNotice>,
     pub leak: Option<Leak>,
+    pub strays: Vec<SecretValue>,
     pub import: Option<ImportModel>,
     pub guard: Option<GuardModel>,
     pub export: Option<ExportModel>,
@@ -248,6 +263,10 @@ pub struct EnvironmentModel {
 }
 
 impl EnvironmentModel {
+    pub fn is_read_only(&self) -> bool {
+        self.notice == Some(EnvironmentNotice::DraftIsNewer)
+    }
+
     pub fn title(&self, document: &DocPath) -> SharedString {
         self.items
             .iter()

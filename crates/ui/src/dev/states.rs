@@ -5,11 +5,13 @@ use crate::model::{
     BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, EnvironmentItem,
     EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow, ExportedAs,
     GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel, ImportProblem,
-    ImportReason, ImportRow, Imported, Leak, LimitChange, Menu, Period, Recent, Saved,
+    ImportReason, ImportRow, Imported, Leak, LimitChange, Menu, Original, Period, Recent, Saved,
     SettingsModel, SettingsPage, Shown, Source, Stored, Trouble, TroubleReason, Usage,
     VariableKind, VariableRow, WriteFailure,
 };
+use crate::parts::Toast;
 use crate::shell::Shell;
+use crate::text::Msg;
 use gpui_kit::{Context, Window};
 use pirap_application::ports::{FoundFile, Inspection, MenuCounts, NotPrivate};
 use pirap_application::session::{HistoryWaiting, ImportGroup};
@@ -40,9 +42,18 @@ pub const STATES: &[&str] = &[
     "env-error",
     "env-broken",
     "env-edit",
+    "env-source-ask",
+    "env-newer",
+    "env-newer-edit",
+    "env-stray",
+    "env-stray-edit",
+    "env-script-secret",
+    "env-import-newer",
+    "env-recent",
     "env-tracked",
     "env-unignored",
     "env-leak",
+    "env-leak-copy",
     "env-moved",
     "env-asis",
     "env-empty",
@@ -101,6 +112,7 @@ fn row(name: &str, value: Option<&str>, kind: VariableKind, source: Source) -> V
         name: variable(name),
         value: value.map_or(Shown::Hidden, |value| Shown::Plain(value.to_owned().into())),
         kind,
+        is_from_script: source == Source::Script,
         source,
         is_edited: false,
         is_off: false,
@@ -201,10 +213,43 @@ pub fn guarded() -> EnvironmentModel {
                 place: "stripe_key".into(),
                 value: SecretValue::new("demo-stripe-not-real"),
                 can_be_labelled: true,
+                copy_of: None,
             }],
         }),
         ..edited()
     }
+}
+
+fn guarding_a_copy() -> EnvironmentModel {
+    let mut model = guarded();
+    if let Some(guard) = &mut model.guard {
+        guard.values[0].copy_of = Some(Original {
+            variable: "api_token".into(),
+            environment: "dev".into(),
+        });
+    }
+    model
+}
+
+fn needing_a_look(mut model: EnvironmentModel) -> EnvironmentModel {
+    model.items[0].needs_a_look = true;
+    model
+}
+
+fn with_strays(model: EnvironmentModel, texts: &[&str]) -> EnvironmentModel {
+    needing_a_look(EnvironmentModel {
+        strays: texts.iter().copied().map(SecretValue::new).collect(),
+        ..model
+    })
+}
+
+fn with_a_script_value_of_a_secret() -> EnvironmentModel {
+    let mut model = dev();
+    if let Some(row) = model.rows.last_mut() {
+        row.source = Source::Script;
+        row.is_from_script = true;
+    }
+    model
 }
 
 pub fn importing(result: Imported) -> EnvironmentModel {
@@ -425,6 +470,24 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "tracked" => leaking(NotPrivate::TrackedByGit),
         "unignored" => leaking(NotPrivate::NotIgnored),
         "leak" => guarded(),
+        "leak-copy" => guarding_a_copy(),
+        "source-ask" => needing_a_look(with_notice(
+            dev(),
+            EnvironmentNotice::SourceAsks {
+                key: "../shared/keys/.env".to_owned(),
+                path: "../shared/keys/.env".into(),
+            },
+        )),
+        "newer" => needing_a_look(with_notice(dev(), EnvironmentNotice::DraftIsNewer)),
+        "newer-edit" => needing_a_look(with_notice(edited(), EnvironmentNotice::DraftNotKept)),
+        "stray" => with_strays(dev(), &["ask Bob, demo-key-not-real"]),
+        "stray-edit" => with_strays(
+            edited(),
+            &["ask Bob, demo-key-not-real", "demo-note-not-real"],
+        ),
+        "script-secret" => with_a_script_value_of_a_secret(),
+        "import-newer" => importing(import_rows()),
+        "recent" => dev(),
         "moved" => with_notice(
             with_stripe(dev(), VariableKind::Secret),
             EnvironmentNotice::Saved(Saved::Labelled(vec![variable("stripe_key")])),
@@ -863,6 +926,16 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
             shell
                 .environment
                 .update(cx, |screen, cx| screen.set(model, window, cx));
+            let message = match name {
+                "import-newer" => Some(Msg::ToastNewerAnswers),
+                "recent" => Some(Msg::ToastNotRemembered),
+                _ => None,
+            };
+            if let Some(message) = message {
+                shell
+                    .toasts
+                    .update(cx, |toasts, cx| toasts.show(Toast::Problem(message), cx));
+            }
         }
         "hist" => {
             shell.show(Menu::History, cx);
