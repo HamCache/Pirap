@@ -478,6 +478,16 @@ fn compare<'a>(
         .collect()
 }
 
+fn type_over_a_script(
+    typed_over_scripts: &mut BTreeSet<VarName>,
+    stored: Option<&LoadedDocument>,
+    name: &VarName,
+) {
+    if stored.is_some_and(|stored| stored.locals.contains_key(name)) {
+        typed_over_scripts.insert(name.clone());
+    }
+}
+
 pub fn edit(
     document: &mut Document,
     edited: &mut SecretMap,
@@ -499,11 +509,7 @@ pub fn edit(
             Ok(())
         }
     };
-    let mut is_typed = |name: &VarName| {
-        if stored.is_some_and(|stored| stored.locals.contains_key(name)) {
-            typed_over_scripts.insert(name.clone());
-        }
-    };
+    let mut is_typed = |name: &VarName| type_over_a_script(typed_over_scripts, stored, name);
     match change {
         VariableEdit::Add { name, value } => {
             check_is_free(variables, &name)?;
@@ -599,6 +605,8 @@ pub struct IncomingVariable {
 pub fn merge(
     document: &mut Document,
     edited: &mut SecretMap,
+    typed_over_scripts: &mut BTreeSet<VarName>,
+    stored: Option<&LoadedDocument>,
     incoming: &[IncomingVariable],
     source: &ImportSource,
 ) -> Result<(), EditError> {
@@ -606,6 +614,7 @@ pub fn merge(
     let key = Some(source.key());
     let variables = document.variables_mut().ok_or(EditError::NoVariables)?;
     for row in incoming {
+        type_over_a_script(typed_over_scripts, stored, &row.name);
         let slot = SecretSlot::variable(&row.name);
         let value = if row.is_secret {
             edited.insert(slot, row.value.clone());

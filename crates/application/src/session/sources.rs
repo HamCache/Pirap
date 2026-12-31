@@ -219,10 +219,12 @@ impl WorkspaceSession {
                         .insert(preview.source.key(), preview.hash);
                 });
             }
-            self.edit_draft(into, |open, _| {
+            self.edit_draft(into, |open, ready| {
                 merge(
                     &mut open.draft.document,
                     &mut open.edited,
+                    &mut open.draft.typed_over_scripts,
+                    ready.map(|ready| &ready.loaded),
                     &incoming,
                     &preview.source,
                 )?;

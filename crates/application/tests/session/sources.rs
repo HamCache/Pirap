@@ -520,3 +520,20 @@ fn a_confirmed_source_that_leads_outside_is_not_called_missing() {
         ))]
     );
 }
+
+#[test]
+fn an_imported_value_wins_over_a_script_value() {
+    for is_secret in [false, true] {
+        let lab = Lab::new([(dev(), environment(&[("a", "one")]))]);
+        lab.put_local(&dev(), "a", "from-script-9");
+        lab.files.put(env_file(), "a=one");
+        let session = lab.open();
+        let found = preview(&session);
+        let chosen = choose(&[("a", is_secret)]);
+        session
+            .import(&dev(), &found, &chosen, &Actor::User)
+            .unwrap();
+        let row = session.document(&dev()).unwrap().rows.remove(0);
+        assert!(!row.is_from_script, "{row:?}");
+    }
+}
