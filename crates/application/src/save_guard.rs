@@ -104,18 +104,23 @@ impl LabelledSecrets {
         text: &str,
         before: &str,
     ) -> Vec<(usize, Option<SecretHolder>)> {
-        if !self.finds_a_copy_in(text) {
+        let lines: Vec<&str> = text.lines().collect();
+        let over_lines = self.copies_over_lines(&lines);
+        let is_in_one_piece = self.finds_a_copy_in(text);
+        if over_lines.is_empty() && !is_in_one_piece {
             return Vec::new();
         }
-        let known: BTreeSet<&str> = before.lines().collect();
+        let lines_before: Vec<&str> = before.lines().collect();
+        let over_lines_before = self.copies_over_lines(&lines_before);
+        let known: BTreeSet<&str> = lines_before.iter().copied().collect();
         let mut found = Vec::new();
-        let mut is_in_a_line = false;
+        let mut covered = BTreeSet::new();
         let mut last = None;
-        for (index, line) in text.lines().enumerate() {
+        for (index, line) in lines.iter().enumerate() {
             if !self.finds_a_copy_in(line) {
                 continue;
             }
-            is_in_a_line = true;
+            covered.insert(index);
             if known.contains(line) {
                 continue;
             }
@@ -124,8 +129,50 @@ impl LabelledSecrets {
             }
             last = Some(index);
         }
-        if !is_in_a_line && !self.finds_a_copy_in(before) {
-            found.push((1, self.copies_in(text).1.cloned()));
+        for (place, holder) in over_lines {
+            let is_told = place.clone().any(|index| covered.contains(&index));
+            let is_new = || {
+                let mut before = over_lines_before.iter();
+                !before.any(|(other, _)| lines_before[other.clone()] == lines[place.clone()])
+            };
+            if !is_told && is_new() {
+                found.push((place.start + 1, Some(holder.clone())));
+            }
+            covered.extend(place);
+        }
+        let rest = lines_beside(&lines, &covered);
+        if self.finds_a_copy_in(&rest) {
+            let places = over_lines_before.into_iter().map(|(place, _)| place);
+            let alone = |index: &usize| self.finds_a_copy_in(lines_before[*index]);
+            let alone = (0..lines_before.len()).filter(alone);
+            let covered: BTreeSet<usize> = places.flatten().chain(alone).collect();
+            if !self.finds_a_copy_in(&lines_beside(&lines_before, &covered)) {
+                found.push((1, self.copies_in(&rest).1.cloned()));
+            }
+        }
+        found.sort_by_key(|(line, _)| *line);
+        found
+    }
+
+    fn copies_over_lines(&self, lines: &[&str]) -> Vec<(Range<usize>, &SecretHolder)> {
+        let mut found = Vec::new();
+        for (value, holder) in &self.holders {
+            let value: Vec<&str> = value.trim().lines().map(str::trim).collect();
+            let [first, middle @ .., last] = value.as_slice() else {
+                continue;
+            };
+            for (start, place) in lines.windows(value.len()).enumerate() {
+                let inner = &place[1..place.len() - 1];
+                if place[0].trim_end().ends_with(first)
+                    && place[place.len() - 1].trim_start().starts_with(last)
+                    && inner
+                        .iter()
+                        .map(|line| line.trim())
+                        .eq(middle.iter().copied())
+                {
+                    found.push((start..start + value.len(), holder));
+                }
+            }
         }
         found
     }
@@ -154,6 +201,12 @@ impl LabelledSecrets {
         }
         (parts, holder)
     }
+}
+
+fn lines_beside(lines: &[&str], covered: &BTreeSet<usize>) -> String {
+    let rest = lines.iter().enumerate();
+    let rest = rest.map(|(index, line)| if covered.contains(&index) { "" } else { line });
+    rest.collect::<Vec<_>>().join("\n")
 }
 
 fn merged(mut parts: Vec<Range<usize>>) -> Vec<Range<usize>> {
@@ -514,5 +567,85 @@ impl<'a> Moves<'a> {
     fn holds(&self, name: &VarName, value: &SecretValue) -> bool {
         let stored = self.home.secrets.get(&SecretSlot::variable(name));
         !self.home.names_in_use.contains(name) && self.values.get(name).or(stored) == Some(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PIN: &str = "ab1c\ncd2e\nef3g";
+
+    fn labelled() -> LabelledSecrets {
+        let secrets = [
+            ("token", "hunter2-long"),
+            ("pin", PIN),
+            ("key", "ab1c\na-long-line\nef3g"),
+        ];
+        let secrets = secrets.map(|(name, value)| {
+            let holder = SecretHolder {
+                document: DocPath::globals(),
+                variable: VarName::parse(name).unwrap(),
+            };
+            (SecretValue::new(value), holder)
+        });
+        let values: Vec<_> = secrets.iter().map(|(value, _)| value.clone()).collect();
+        let known = Arc::new(Redactor::new(&values));
+        LabelledSecrets::new(&SecretFinder::default(), known, secrets)
+    }
+
+    fn found(text: &str, before: &str) -> Vec<(usize, String)> {
+        let found = labelled().lines_with_a_copy(text, before).into_iter();
+        found
+            .map(|(line, holder)| {
+                let holder = holder.map(|holder| holder.variable.to_string());
+                (line, holder.unwrap_or_default())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_secret_of_several_short_lines_is_found_beside_a_known_copy() {
+        let pin = |line| vec![(line, "pin".to_owned())];
+        for before in ["old\n", "old hunter2-long\n"] {
+            let now = |added: &str| format!("{before}{added}");
+            assert_eq!(found(&now(PIN), before), pin(2));
+            assert_eq!(
+                found(&now("a = \"ab1c\r\n  cd2e\r\n  ef3g\"\n"), before),
+                pin(2)
+            );
+            assert_eq!(found(&now("ab1c\ncd2e\n"), before), []);
+            assert_eq!(found(&now("ab1c\nother\nef3g\n"), before), []);
+            assert_eq!(found(&now("ab1c\ncd2e\nother\n"), before), []);
+            let both = now(&format!("x\n{PIN}\nhunter2-long!\n"));
+            assert_eq!(
+                found(&both, before),
+                [(3, "pin".to_owned()), (6, "token".to_owned())]
+            );
+        }
+    }
+
+    #[test]
+    fn a_copy_with_a_line_that_is_found_alone_is_told_once() {
+        let text = "ab1c\na-long-line\nef3g\n";
+        assert_eq!(found(text, ""), [(2, String::new())]);
+    }
+
+    #[test]
+    fn a_copy_over_several_lines_that_was_there_before_is_not_new() {
+        let before = format!("{PIN}\nend\n");
+        assert_eq!(found(&format!("start\n{before}"), &before), []);
+        let changed = format!("start\n{before}pin: {PIN}\n");
+        assert_eq!(found(&changed, &before), [(6, "pin".to_owned())]);
+    }
+
+    #[test]
+    fn a_copy_over_lines_that_is_encoded_in_part_is_found_beside_known_copies() {
+        let encoded = "%61b1c\ncd2e\nef3g\n";
+        for before in ["", "hunter2-long\n", &format!("{PIN}\n")] {
+            let now = format!("{before}{encoded}");
+            assert_eq!(found(&now, before), [(1, String::new())], "{before}");
+            assert_eq!(found(&now, &now), []);
+        }
     }
 }
