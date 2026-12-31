@@ -3,17 +3,30 @@ use gpui_kit::{AnyElement, App};
 
 use crate::model::{Command, Leaving, Loss, Outbox};
 use crate::parts::{Button, ButtonKind, Modal, ModalFocus, ModalKind, words};
-use crate::text::Msg;
+use crate::screens::branch_name;
+use crate::text::{Msg, digits};
 
 pub fn leave_modal(leaving: &Leaving, focus: &ModalFocus, outbox: &Outbox, cx: &App) -> AnyElement {
-    let (title, go) = match &leaving.workspace {
-        Some(name) => {
+    let (title, go) = match (&leaving.workspace, &leaving.loses) {
+        (_, Loss::RunningCommit) => (Msg::LeaveCommit, Msg::LeaveCommitGo),
+        (_, Loss::CommitMessage { .. }) => (Msg::LeaveMessage, Msg::LeaveAppGo),
+        (Some(name), _) => {
             let name = name.to_string();
             (Msg::LeaveWorkspace { name }, Msg::LeaveWorkspaceGo)
         }
-        None => (Msg::LeaveApp, Msg::LeaveAppGo),
+        (None, _) => (Msg::LeaveApp, Msg::LeaveAppGo),
     };
     let about = match &leaving.loses {
+        Loss::RunningCommit => Msg::LeaveCommitAbout,
+        Loss::CommitMessage {
+            workspace,
+            branch,
+            messages,
+        } => Msg::LeaveMessageAbout {
+            count: digits(*messages as u64),
+            branch: branch_name(branch, cx).to_string(),
+            name: workspace.to_string(),
+        },
         Loss::DiskFull => Msg::LeaveDiskFull,
         Loss::NotWritten => Msg::LeaveNotWritten,
         Loss::NoName { environment } => Msg::LeaveNoName {

@@ -7,7 +7,7 @@ use pirap_application::session::{SessionError, WorkspaceSession};
 use super::Desk;
 use super::session::Inbox;
 use super::sight::Sight;
-use crate::model::{Leaving, Loss, document_name};
+use crate::model::{GitPlace, Leaving, Loss, document_name};
 
 pub(super) struct Arrival {
     pub session: Arc<WorkspaceSession>,
@@ -16,9 +16,22 @@ pub(super) struct Arrival {
     pub inbox: Inbox,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Quitting {
+    AfterTheCommit,
+    WithoutTheCommit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Asked {
+    Drafts,
+    Commit,
+    Messages,
+}
+
 pub(super) enum Leave {
     ForAnotherWorkspace(Box<Arrival>),
-    TheApp,
+    TheApp(Asked),
 }
 
 impl Desk {
@@ -43,20 +56,88 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let loses = self.unwritten_drafts(cx).or_else(|| {
+        if self.quitting == Some(Quitting::WithoutTheCommit) && self.is_committing() {
+            return false;
+        }
+        self.has_nothing_to_ask(None, None, window, cx)
+    }
+
+    fn has_nothing_to_ask(
+        &mut self,
+        answered: Option<Asked>,
+        given_up: Option<&GitPlace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let is_open = |asked| answered.is_none_or(|answered| answered < asked);
+        let mut question = None;
+        if is_open(Asked::Drafts) {
+            question = self.lost_drafts(cx).map(|loses| (Asked::Drafts, loses));
+        }
+        if question.is_none() && is_open(Asked::Commit) && self.is_committing() {
+            question = Some((Asked::Commit, Loss::RunningCommit));
+        }
+        if question.is_none() {
+            let loses = self.lost_messages(given_up, cx);
+            question = loses
+                .filter(|_| is_open(Asked::Messages))
+                .map(|loses| (Asked::Messages, loses));
+        }
+        let Some((asked, loses)) = question else {
+            return true;
+        };
+        self.ask_to_leave(Leave::TheApp(asked), loses, window, cx);
+        self.quitting = (asked == Asked::Commit).then_some(Quitting::AfterTheCommit);
+        false
+    }
+
+    fn lost_drafts(&mut self, cx: &mut Context<Self>) -> Option<Loss> {
+        self.unwritten_drafts(cx).or_else(|| {
             let screen = self.shell.read(cx).environment.read(cx);
             let document = screen.text_without_a_name()?;
             let environment = document_name(document);
             Some(Loss::NoName { environment })
-        });
-        let Some(loses) = loses else {
-            return true;
+        })
+    }
+
+    fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {
+        let mut typed = self.shell.read(cx).git.read(cx).typed_messages(cx);
+        typed.retain(|place| Some(place) != given_up);
+        let first = typed.first()?;
+        Some(Loss::CommitMessage {
+            workspace: first.root.folder_name().into(),
+            branch: first.branch.clone(),
+            messages: typed.len(),
+        })
+    }
+
+    pub(super) fn leave_after_the_commit(
+        &mut self,
+        place: &GitPlace,
+        is_committed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_committing() {
+            return;
+        }
+        let given_up = match self.quitting.take() {
+            Some(Quitting::AfterTheCommit) => {
+                self.end_the_question(window, cx);
+                is_committed.then_some(None)
+            }
+            Some(Quitting::WithoutTheCommit) => (!is_committed).then_some(Some(place)),
+            None => None,
         };
-        self.ask_to_leave(Leave::TheApp, loses, window, cx);
-        false
+        if let Some(given_up) = given_up
+            && self.has_nothing_to_ask(Some(Asked::Commit), given_up, window, cx)
+        {
+            window.remove_window();
+        }
     }
 
     pub(super) fn stay_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quitting = None;
         let leave = self.end_the_question(window, cx);
         if let Some(Leave::ForAnotherWorkspace(arrival)) = leave {
             Self::close_in_background(arrival.session, cx);
@@ -68,7 +149,15 @@ impl Desk {
     pub(super) fn leave_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.end_the_question(window, cx) {
             Some(Leave::ForAnotherWorkspace(arrival)) => self.move_in(*arrival, window, cx),
-            Some(Leave::TheApp) => window.remove_window(),
+            Some(Leave::TheApp(Asked::Commit)) => {
+                self.quitting = Some(Quitting::WithoutTheCommit);
+                self.git_runs.stop();
+            }
+            Some(Leave::TheApp(asked)) => {
+                if self.has_nothing_to_ask(Some(asked), None, window, cx) {
+                    window.remove_window();
+                }
+            }
             None => {}
         }
     }
@@ -98,12 +187,13 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.quitting = None;
         let open = self.open.as_ref();
         let workspace = match &leave {
             Leave::ForAnotherWorkspace(_) => {
                 open.map(|open| open.session.root().folder_name().into())
             }
-            Leave::TheApp => None,
+            Leave::TheApp(_) => None,
         };
         if let Some(Leave::ForAnotherWorkspace(before)) = self.leave.replace(leave) {
             Self::close_in_background(before.session, cx);

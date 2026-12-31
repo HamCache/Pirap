@@ -1,10 +1,19 @@
 use gpui_kit::SharedString;
+use pirap_domain::BranchKey;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Loss {
     DiskFull,
     NotWritten,
-    NoName { environment: SharedString },
+    NoName {
+        environment: SharedString,
+    },
+    RunningCommit,
+    CommitMessage {
+        workspace: SharedString,
+        branch: BranchKey,
+        messages: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

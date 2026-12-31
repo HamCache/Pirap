@@ -5,6 +5,7 @@ mod git_trouble;
 mod history;
 mod import;
 mod leaving;
+mod running;
 mod session;
 mod settings;
 mod sight;
@@ -12,6 +13,7 @@ mod trouble;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::{
     AppContext as _, Context, Entity, SharedString, Subscription, Task, Window, WindowAppearance,
@@ -28,7 +30,8 @@ use crate::parts::Toast;
 use crate::shell::Shell;
 use crate::text::{Language, Msg, speak};
 use crate::theme::{Scheme, wear};
-use leaving::{Arrival, Leave};
+use leaving::{Arrival, Leave, Quitting};
+use running::GitRuns;
 use session::Open;
 use sight::Sight;
 
@@ -42,6 +45,8 @@ pub struct Backend {
     pub version: SharedString,
 }
 
+const TIME_TO_STOP_GIT: Duration = Duration::from_secs(5);
+
 pub struct Desk {
     pub shell: Entity<Shell>,
     backend: Backend,
@@ -52,6 +57,8 @@ pub struct Desk {
     saving: Option<Task<()>>,
     looking: Option<Task<()>>,
     leave: Option<Leave>,
+    quitting: Option<Quitting>,
+    git_runs: GitRuns,
     _requests: Subscription,
     _appearance: Subscription,
     _activation: Subscription,
@@ -104,6 +111,8 @@ impl Desk {
             saving: None,
             looking: None,
             leave: None,
+            quitting: None,
+            git_runs: GitRuns::default(),
             _requests: requests,
             _appearance: appearance,
             _activation: activation,
@@ -288,6 +297,7 @@ impl Desk {
     pub fn finish(&mut self, cx: &mut Context<Self>) {
         self.keep_the_last_edit(cx);
         let _ = self.backend.app.settings().write();
+        self.git_runs.stop_and_wait(TIME_TO_STOP_GIT);
         if let Some(open) = self.open.take() {
             let _ = open.session.close();
         }

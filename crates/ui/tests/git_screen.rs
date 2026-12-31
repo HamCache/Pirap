@@ -3,9 +3,9 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::shop::{SHOP, Shop, head};
-use common::{Fakes, NOW, Opened, open, open_as_saved, thai};
+use common::{Fakes, NOW, Opened, WorkInBackground, open, open_as_saved, thai};
 use gpui_kit::TestAppContext;
-use gpui_kit::test::TestEventExt as _;
+use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use pirap_application::ports::ChangesError;
 use pirap_application::testing::{MemoryChanges, MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{
@@ -659,4 +659,216 @@ fn a_workspace_that_opens_during_a_commit_gets_none_of_it(cx: &mut TestAppContex
     press_the_mover(&mut app, 0);
     app.click("commit-changes");
     assert_eq!(app.label("commit-missing"), "Type a commit message first");
+}
+
+const IF_STOPPED: &str = "Pirap quits when the commit is done. If you stop it, the commit is not made and its message is lost.";
+const ONE_MESSAGE: &str = "You typed a commit message for main in shop, but the commit was not made. If you quit now, the message is lost.";
+const TWO_MESSAGES: &str = "You typed 2 commit messages, one of them for work in shop, but the commits were not made. If you quit now, the messages are lost.";
+
+fn is_quitting_asked(app: &mut Opened<'_>) -> bool {
+    app.cx.update(|window, cx| window.render_frame(cx));
+    app.says("A commit is still running") && app.says(IF_STOPPED) && app.is_focused("stay-here")
+}
+
+fn quit_during_a_commit<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    staged_dev(&shop.workspace.changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    send_at_once(&mut app, [commit_command(at_main()), Command::LeaveApp]);
+    assert!(is_quitting_asked(&mut app));
+    app
+}
+
+#[gpui_kit::test]
+fn a_quit_waits_for_the_commit_and_then_goes_on(cx: &mut TestAppContext) {
+    let shop = shop();
+    let app = quit_during_a_commit(&shop, cx);
+    app.cx.run_until_parked();
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+    assert!(app.cx.windows().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_quit_stays_when_the_commit_fails(cx: &mut TestAppContext) {
+    let shop = shop();
+    let refused = ChangesError::NoIdentity;
+    shop.workspace.changes.fail_next_write(refused);
+    let mut app = quit_during_a_commit(&shop, cx);
+    app.settle();
+    assert!(!app.has("modal-panel"));
+    let title = "git does not know your name and email";
+    assert_eq!(app.label(("git-problem", 0_usize)), title);
+}
+
+#[gpui_kit::test]
+fn a_user_who_stays_keeps_the_app_after_the_commit(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = quit_during_a_commit(&shop, cx);
+    send_at_once(&mut app, [Command::StayHere]);
+    app.settle();
+    assert!(!app.has("modal-panel"));
+    assert!(app.label("toast").starts_with("Committed 1 file as "));
+}
+
+#[gpui_kit::test]
+fn a_user_can_stop_the_commit_and_quit(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = quit_during_a_commit(&shop, cx);
+    send_at_once(&mut app, [Command::LeaveAnyway, Command::LeaveApp]);
+    app.cx.run_until_parked();
+    assert!(app.cx.windows().is_empty());
+    assert!(shop.workspace.changes.commit_messages().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_quit_from_outside_ends_the_commit_first(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    shop.workspace.changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [commit_command(at_main())]);
+    let changes = shop.workspace.changes.clone();
+    app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+    app.desk.clone().update(app.cx, |desk, cx| desk.finish(cx));
+    assert!(!changes.waits_for_the_hook());
+    assert!(changes.commit_messages().is_empty());
+    drop(work);
+}
+
+#[gpui_kit::test]
+fn a_long_hook_can_be_stopped(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [commit_command(at_main())]);
+    app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+    app.cx.update(|window, cx| window.render_frame(cx));
+    assert!(app.says("Committing…"));
+    assert!(!app.has("stop-commit"));
+
+    app.cx.executor().advance_clock(Duration::from_millis(1100));
+    app.settle();
+    app.click("stop-commit");
+    app.wait_until("the commit ends", |app| {
+        app.settle();
+        app.has(("git-problem", 0_usize))
+    });
+    drop(work);
+    let title = "The commit was stopped";
+    assert_eq!(app.label(("git-problem", 0_usize)), title);
+    assert!(changes.commit_messages().is_empty());
+    changes.end_the_long_hook();
+    app.click("commit-changes");
+    assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_quit_asks_before_a_typed_message_is_lost(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    app.press("cmd-q");
+    assert!(app.says("Quit without your commit message?"));
+    assert!(app.says(ONE_MESSAGE));
+    app.click("stay-here");
+    assert!(!app.has("modal-panel"));
+
+    shop.switch_git_to("work");
+    app.settle();
+    write_a_message(&mut app);
+    app.press("cmd-q");
+    assert!(app.says(TWO_MESSAGES), "{:?}", app.texts());
+    send_at_once(&mut app, [Command::LeaveAnyway]);
+    app.cx.run_until_parked();
+    assert!(app.cx.windows().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_quit_after_the_commit_still_asks_about_another_message(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    shop.switch_git_to("work");
+    app.settle();
+    write_a_message(&mut app);
+    let commit = commit_command(place(SHOP, "work"));
+    send_at_once(&mut app, [commit, Command::LeaveApp]);
+    assert!(is_quitting_asked(&mut app));
+    app.settle();
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+    assert!(app.says(ONE_MESSAGE));
+}
+
+#[gpui_kit::test]
+fn a_workspace_that_opens_does_not_ask_about_the_message(cx: &mut TestAppContext) {
+    let shop = shop();
+    shop.fakes.add_workspace("/work/bank");
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    app.send(Command::OpenWorkspace(root("/work/bank")));
+    assert!(!app.has("modal-panel"));
+    app.press("cmd-q");
+    assert!(app.says(ONE_MESSAGE));
+}
+
+#[gpui_kit::test]
+fn what_went_wrong_is_told_when_the_menu_is_not_on_screen(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    app.press("cmd-6");
+    let refused = ChangesError::NoIdentity;
+    shop.workspace.changes.fail_next_write(refused);
+    app.send(commit_command(at_main()));
+    let title = "git does not know your name and email";
+    assert_eq!(app.label("toast"), title);
+    app.press("cmd-7");
+    assert_eq!(app.label(("git-problem", 0_usize)), title);
+}
+
+#[gpui_kit::test]
+fn a_commit_that_outlives_its_workspace_on_screen_tells_how_it_ended(cx: &mut TestAppContext) {
+    let shop = shop();
+    shop.fakes.add_workspace("/work/bank");
+    let changes = shop.workspace.changes.clone();
+    let mut app = shop.open(Menu::Git, cx);
+    let endings = [
+        (None, "shop: Committed 1 file as "),
+        (
+            Some(ChangesError::NoIdentity),
+            "shop: git does not know your name and email",
+        ),
+    ];
+    for (failure, told) in endings {
+        changes.put_staged(DEV, Some(told));
+        changes.start_a_long_hook();
+        let work = WorkInBackground::start(app.cx);
+        send_at_once(&mut app, [commit_command(at_main())]);
+        app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+        app.send(Command::OpenWorkspace(root("/work/bank")));
+        app.wait_until("bank opens", |app| {
+            app.settle();
+            app.label("workspace").contains("bank")
+        });
+        assert!(!app.has("modal-panel"));
+        if let Some(failure) = failure {
+            changes.fail_next_write(failure);
+        }
+        changes.end_the_long_hook();
+        app.wait_until("the end is told", |app| {
+            app.settle();
+            app.has("toast") && app.label("toast").starts_with(told)
+        });
+        drop(work);
+        app.send(Command::OpenWorkspace(root(SHOP)));
+        app.press("cmd-7");
+    }
+    assert_eq!(changes.commit_messages().len(), 1);
 }

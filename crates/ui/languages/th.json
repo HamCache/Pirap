@@ -282,7 +282,9 @@
       "hook_not_checked": "hook แก้ commit นี้ และพิราบตรวจหารหัสไม่ได้",
       "hook_not_checked_about": "ดู commit ในเครื่องมือ git ของคุณก่อน push",
       "index_behind": "hook แก้ commit นี้",
-      "index_behind_about": "git อาจยังแสดงสิ่งที่แก้ว่า stage อยู่แบบกลับด้าน เอาออกจาก stage เพื่อให้หาย"
+      "index_behind_about": "git อาจยังแสดงสิ่งที่แก้ว่า stage อยู่แบบกลับด้าน เอาออกจาก stage เพื่อให้หาย",
+      "in_workspace": "{name}: {about}",
+      "needs_answer": "ยังไม่ได้ commit เพราะอาจมีค่าลับอยู่ในนั้น"
     },
     "environment": {
       "label": "Environment",
@@ -718,7 +720,15 @@
       "no_name": "ข้อความที่พิมพ์ไว้ใน {name} ยังไม่อยู่ในร่าง เพราะตัวแปรยังไม่มีชื่อที่ใช้ได้",
       "stay": "อยู่ต่อ",
       "workspace_go": "ออกโดยไม่เก็บ",
-      "app_go": "ปิดโดยไม่เก็บ"
+      "app_go": "ปิดโดยไม่เก็บ",
+      "commit": "commit ยังทำงานอยู่",
+      "commit_about": "พิราบจะปิดเองเมื่อ commit เสร็จ ถ้าหยุด จะไม่มี commit นี้และข้อความจะหาย",
+      "commit_go": "หยุดแล้วปิด",
+      "message": "ปิดพิราบโดยไม่เก็บข้อความ commit ไหม?",
+      "message_about": {
+        "one": "คุณพิมพ์ข้อความ commit ของ {branch} ใน {name} ไว้ แต่ยังไม่ได้ commit ถ้าปิดตอนนี้ ข้อความจะหายไป",
+        "other": "คุณพิมพ์ข้อความ commit ไว้ {count} ข้อความ หนึ่งในนั้นของ {branch} ใน {name} แต่ยังไม่ได้ commit ถ้าปิดตอนนี้ ข้อความจะหายไป"
+      }
     },
     "delete": {
       "title": "ลบ {name} ไหม?",

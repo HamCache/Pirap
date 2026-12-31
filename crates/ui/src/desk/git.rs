@@ -12,6 +12,7 @@ use pirap_domain::{
 
 use super::Desk;
 use super::git_trouble::{after_a_hook, busy, environment_of, of_git, question, title, unfinished};
+use super::running::Running;
 use super::session::Open;
 use crate::model::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
@@ -59,7 +60,7 @@ enum Done {
 struct Work {
     number: u64,
     kind: GitWork,
-    stop: StopSwitch,
+    run: Running,
 }
 
 #[derive(Default)]
@@ -444,7 +445,7 @@ impl Desk {
     pub(super) fn stop_commit(&mut self) {
         let git = self.open.as_ref().map(|open| &open.git);
         if let Some(work) = git.and_then(|git| git.work.as_ref()) {
-            work.stop.stop();
+            work.run.stop.stop();
         }
     }
 
@@ -459,12 +460,13 @@ impl Desk {
             return;
         };
         let session = open.session.clone();
+        let is_a_commit = matches!(job.kind, JobKind::Commit { .. });
+        let running = self.git_runs.add(is_a_commit);
         let git = &mut open.git;
         git.works += 1;
         git.trouble = None;
         git.question = None;
-        let (number, stop) = (git.works, StopSwitch::default());
-        let is_a_commit = matches!(job.kind, JobKind::Commit { .. });
+        let number = git.works;
         git.work = Some(Work {
             number,
             kind: if is_a_commit {
@@ -472,17 +474,25 @@ impl Desk {
             } else {
                 GitWork::Moving
             },
-            stop: stop.clone(),
+            run: running.clone(),
         });
         let asked = session.clone();
+        let turn = running.clone();
         let working = cx.background_spawn(async move {
-            let done = run(&session, &job, &stop);
+            let done = match turn.begin() {
+                Some(_turn) => run(&session, &job, &turn.stop),
+                None => Done::Moved(Err(ChangesError::Stopped)),
+            };
             (done, job.place)
         });
         cx.spawn_in(window, async move |desk, cx| {
             let (done, place) = working.await;
             let _ = desk.update_in(cx, |desk, window, cx| {
-                desk.git_is_done(&asked, &place, done, window, cx);
+                desk.git_runs.remove(&running);
+                let is_committed = desk.git_is_done(&asked, &place, done, window, cx);
+                if is_a_commit {
+                    desk.leave_after_the_commit(&place, is_committed, window, cx);
+                }
             });
         })
         .detach();
@@ -511,6 +521,11 @@ impl Desk {
         .detach();
     }
 
+    pub(super) fn is_committing(&self) -> bool {
+        let open = self.open.as_ref();
+        self.git_runs.has_a_commit() || open.is_some_and(|open| open.git.is_committing())
+    }
+
     fn git_is_done(
         &mut self,
         session: &Arc<WorkspaceSession>,
@@ -518,14 +533,15 @@ impl Desk {
         done: Done,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let mut question_asked = None;
+        let mut committed = None;
         let trouble = match done {
             Done::Moved(Ok(())) => None,
             Done::Moved(Err(error)) | Done::Committed(Err(error)) => Some(of_git(error)),
             Done::BranchMoved(branch) => {
                 let branch = branch_name(&branch, cx).to_string();
-                self.toast(Toast::Problem(Msg::GitBranchMoved { branch }), cx);
+                self.tell_of_git(Toast::Problem, Msg::GitBranchMoved { branch }, place, cx);
                 self.read_changes(window, cx);
                 None
             }
@@ -540,45 +556,65 @@ impl Desk {
             })) => {
                 let git = self.shell.read(cx).git.clone();
                 git.update(cx, |git, cx| git.committed(place, window, cx));
-                self.tell_committed(
-                    Msg::GitCommitted {
-                        count: digits(files as u64),
-                        commit: commit.short().to_owned(),
-                    },
-                    cx,
-                );
+                committed = Some(Msg::GitCommitted {
+                    count: digits(files as u64),
+                    commit: commit.short().to_owned(),
+                });
                 changed_by_hook.map(|hook| after_a_hook(&hook, cx))
             }
         };
-        let open = self.open.as_mut();
-        let Some(open) = open.filter(|open| Arc::ptr_eq(&open.session, session)) else {
-            if let Some(title) = trouble.as_ref().and_then(title) {
-                self.toast(Toast::Problem(title), cx);
-            }
-            return;
-        };
-        open.git.work = None;
-        let is_same_place = open.git_place() == *place;
-        if is_same_place {
-            open.git.trouble = trouble;
-            open.git.question = question_asked;
-        } else if let Some(title) = trouble.as_ref().and_then(title) {
-            self.toast(Toast::Problem(title), cx);
+        let is_as_asked = committed.is_some() && trouble.as_ref().and_then(title).is_none();
+        if let Some(committed) = committed {
+            let toast = if self.is_showing_changes_of(place, cx) {
+                Toast::Committed
+            } else {
+                Toast::Done
+            };
+            self.tell_of_git(toast, committed, place, cx);
         }
-        self.show_git(window, cx);
-        self.work_on_git(window, cx);
+        if let Some(title) = trouble.as_ref().and_then(title)
+            && !self.is_showing_changes_of(place, cx)
+        {
+            self.tell_of_git(Toast::Problem, title, place, cx);
+        }
+        let open = self.open.as_mut();
+        if let Some(open) = open.filter(|open| Arc::ptr_eq(&open.session, session)) {
+            open.git.work = None;
+            if open.git_place() == *place {
+                open.git.trouble = trouble;
+                open.git.question = question_asked;
+            }
+            self.show_git(window, cx);
+            self.work_on_git(window, cx);
+        }
+        is_as_asked
     }
 
-    fn tell_committed(&self, message: Msg, cx: &mut Context<Self>) {
+    fn is_showing_changes_of(&self, place: &GitPlace, cx: &Context<Self>) -> bool {
         let shell = self.shell.read(cx);
-        let is_at_the_changes =
-            shell.menu() == Menu::Git && shell.git.read(cx).tab() == GitTab::Changes;
-        let toast = if is_at_the_changes {
-            Toast::Committed(message)
+        shell.menu() == Menu::Git
+            && shell.git.read(cx).tab() == GitTab::Changes
+            && (self.open.as_ref()).is_some_and(|open| open.git_place() == *place)
+    }
+
+    fn tell_of_git(
+        &self,
+        toast: fn(Msg) -> Toast,
+        message: Msg,
+        place: &GitPlace,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.open.as_ref();
+        let is_here = open.is_some_and(|open| *open.session.root() == place.root);
+        let message = if is_here {
+            message
         } else {
-            Toast::Done(message)
+            Msg::GitInWorkspace {
+                name: place.root.folder_name().to_owned(),
+                about: message.text(cx).to_string(),
+            }
         };
-        self.toast(toast, cx);
+        self.toast(toast(message), cx);
     }
 
     pub(super) fn open_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {

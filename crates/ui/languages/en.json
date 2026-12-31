@@ -351,7 +351,9 @@
       "hook_not_checked": "A hook changed this commit, and Pirap could not check it for secrets",
       "hook_not_checked_about": "Look at the commit in your git tool before you push.",
       "index_behind": "A hook changed this commit",
-      "index_behind_about": "git may still show the change as staged, the wrong way round. Unstage it to clear that."
+      "index_behind_about": "git may still show the change as staged, the wrong way round. Unstage it to clear that.",
+      "in_workspace": "{name}: {about}",
+      "needs_answer": "Nothing was committed, because there may be a secret in it"
     },
     "environment": {
       "label": "Environment",
@@ -877,7 +879,15 @@
       "no_name": "Text you typed in {name} is not in your draft yet, because its variable has no name it can use.",
       "stay": "Stay",
       "workspace_go": "Leave anyway",
-      "app_go": "Quit anyway"
+      "app_go": "Quit anyway",
+      "commit": "A commit is still running",
+      "commit_about": "Pirap quits when the commit is done. If you stop it, the commit is not made and its message is lost.",
+      "commit_go": "Stop it and quit",
+      "message": "Quit without your commit message?",
+      "message_about": {
+        "one": "You typed a commit message for {branch} in {name}, but the commit was not made. If you quit now, the message is lost.",
+        "other": "You typed {count} commit messages, one of them for {branch} in {name}, but the commits were not made. If you quit now, the messages are lost."
+      }
     },
     "delete": {
       "title": "Delete {name}?",

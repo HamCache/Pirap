@@ -34,7 +34,6 @@ pub fn read(
     let mut launch = Launch {
         workspace: None,
         is_background: background.is_some_and(|value| value == "1"),
-        is_hidden: false,
         ..Launch::default()
     };
     while let Some(argument) = arguments.next() {
@@ -90,7 +89,7 @@ mod tests {
             Ok(Call::Open(Launch {
                 workspace: Some(folder.into()),
                 is_background: true,
-                is_hidden: false,
+                ..Launch::default()
             }))
         );
     }

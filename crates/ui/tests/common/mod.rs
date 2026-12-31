@@ -4,6 +4,9 @@ pub mod shop;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use gpui_kit::base::test_support::texts;
 use gpui_kit::prelude::*;
@@ -123,6 +126,7 @@ pub fn start(cx: &mut App) {
 }
 
 const FRAMES_AT_MOST: usize = 5;
+const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
 pub struct Opened<'a> {
     pub desk: Entity<Desk>,
@@ -136,8 +140,11 @@ pub fn open<'a>(fakes: &Fakes, settings: Settings, cx: &'a mut TestAppContext) -
 }
 
 pub fn open_as_saved<'a>(fakes: &Fakes, cx: &'a mut TestAppContext) -> Opened<'a> {
+    open_backend(fakes.backend(), cx)
+}
+
+pub fn open_backend(backend: Backend, cx: &mut TestAppContext) -> Opened<'_> {
     cx.update(start);
-    let backend = fakes.backend();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             Point::default(),
@@ -164,7 +171,51 @@ pub fn open_as_saved<'a>(fakes: &Fakes, cx: &'a mut TestAppContext) -> Opened<'a
     app
 }
 
+pub struct WorkInBackground {
+    is_over: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl WorkInBackground {
+    pub fn start(cx: &VisualTestContext) -> Self {
+        let dispatcher = cx.executor().dispatcher().as_test().cloned();
+        let dispatcher = dispatcher.expect("a test has a test dispatcher");
+        cx.executor().allow_parking();
+        let is_over = Arc::new(AtomicBool::new(false));
+        let ends = is_over.clone();
+        let thread = thread::spawn(move || {
+            while !ends.load(Ordering::SeqCst) {
+                if !dispatcher.tick(true) {
+                    thread::sleep(Duration::from_millis(1));
+                }
+            }
+        });
+        Self {
+            is_over,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for WorkInBackground {
+    fn drop(&mut self) {
+        self.is_over.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 impl Opened<'_> {
+    pub fn wait_until(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
+        let started = Instant::now();
+        while !is_so(self) {
+            let is_late = started.elapsed() > LONGEST_WAIT;
+            assert!(!is_late, "{what}: {:?} {:?}", self.texts(), self.labels());
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     pub fn click(&mut self, id: impl Into<ElementId>) {
         self.cx.update(|window, cx| window.click(id, cx));
         self.settle();

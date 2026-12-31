@@ -142,7 +142,7 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
 
 pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {
     match trouble {
-        CommitTrouble::LooksSecret { .. } => None,
+        CommitTrouble::LooksSecret { .. } => Some(Msg::GitNeedsAnswer),
         CommitTrouble::Hook { name, .. } => Some(Msg::GitHook {
             name: name.to_string(),
         }),

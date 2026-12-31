@@ -6390,10 +6390,12 @@ dependencies = [
 name = "pirap-e2e"
 version = "0.1.0"
 dependencies = [
+ "gpui-kit",
  "pirap-application",
  "pirap-codec",
  "pirap-domain",
  "pirap-store",
+ "pirap-ui",
  "proc-macro2",
  "quote",
  "serde_json",

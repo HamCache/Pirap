@@ -164,6 +164,19 @@ impl GitScreen {
         });
     }
 
+    pub fn typed_messages(&self, cx: &App) -> Vec<GitPlace> {
+        let here = self.model.place.as_ref();
+        let typed = self.message.read(cx).value();
+        let typed = here.map(|here| (here, typed.as_ref()));
+        let kept = self.kept_messages.iter();
+        let kept = kept.filter(|(place, _)| Some(*place) != here);
+        let kept = kept.map(|(place, text)| (place, text.as_str()));
+        (typed.into_iter().chain(kept))
+            .filter(|(_, text)| !text.trim().is_empty())
+            .map(|(place, _)| place.clone())
+            .collect()
+    }
+
     pub fn committed(&mut self, place: &GitPlace, window: &mut Window, cx: &mut Context<Self>) {
         self.kept_messages.remove(place);
         if self.model.place.as_ref() == Some(place) {
