@@ -172,9 +172,9 @@ impl Exchange {
                     sent_headers: headers,
                 })
             }
-            Link::Two(connection) => {
-                let lent = Lent::of(connection.clone());
-                let asked = h2::ask(&connection, method, target, &headers, body.is_empty())
+            Link::Two(seat) => {
+                let lent = Lent::of(seat);
+                let asked = h2::ask(lent.connection(), method, target, &headers, body.is_empty())
                     .await
                     .map_err(|fault| Failure::over_http_2(fault, Reached::Maybe))?;
                 let sending = match asked.upload {
@@ -212,18 +212,19 @@ impl Exchange {
                     };
                     Failure::new(fault.into(), reached)
                 }),
-                Receiving::Two(stream, _) => {
+                Receiving::Two(stream, lent) => {
                     let Stream::Asked(answer) = stream else {
                         return Err(Failure::new(SendError::ConnectionLost, Reached::Yes));
                     };
-                    let (head, body) = h2::head(answer).await.map_err(|fault| {
-                        let reached = if fault.error == SendError::ConnectionLost {
-                            Reached::Maybe
-                        } else {
-                            Reached::Yes
-                        };
-                        Failure::over_http_2(fault, reached)
-                    })?;
+                    let (head, body) =
+                        h2::head(lent.connection(), answer).await.map_err(|fault| {
+                            let reached = if fault.error == SendError::ConnectionLost {
+                                Reached::Maybe
+                            } else {
+                                Reached::Yes
+                            };
+                            Failure::over_http_2(fault, reached)
+                        })?;
                     *stream = Stream::Answering(body);
                     Ok(head)
                 }

@@ -41,6 +41,15 @@ struct Idle<T> {
 }
 
 impl<T> Idle<T> {
+    fn since_now(key: Key, link: T, facts: Facts) -> Self {
+        Self {
+            key,
+            since: Instant::now(),
+            facts,
+            link,
+        }
+    }
+
     fn is_fresh(&self) -> bool {
         self.since.elapsed() < STAYS_OPEN
     }
@@ -66,26 +75,34 @@ impl Pool {
         shelves.two.retain(Idle::is_fresh);
     }
 
-    pub async fn take(&self, key: &Key) -> Option<(Link, Facts)> {
-        self.sweep();
-        let shared = {
-            let mut shelves = self.shelves();
-            shelves
-                .two
-                .iter_mut()
-                .find(|idle| idle.key.leads_where(key))
-                .map(|idle| {
-                    idle.since = Instant::now();
-                    (idle.link.clone(), idle.facts.clone())
-                })
-        };
-        if let Some((connection, facts)) = shared {
-            if connection.is_usable().await {
-                return Some((Link::Two(connection), facts));
+    async fn take_a_seat(&self, key: &Key) -> Option<(Link, Facts)> {
+        loop {
+            let free = {
+                let mut shelves = self.shelves();
+                shelves
+                    .two
+                    .iter_mut()
+                    .filter(|idle| idle.key.leads_where(key))
+                    .find_map(|idle| {
+                        let seat = idle.link.take_a_seat()?;
+                        idle.since = Instant::now();
+                        Some((seat, idle.facts.clone()))
+                    })
+            };
+            let (seat, facts) = free?;
+            if seat.connection().is_usable().await {
+                return Some((Link::Two(seat), facts));
             }
             self.shelves()
                 .two
-                .retain(|idle| !idle.link.is_the_same_as(&connection));
+                .retain(|idle| !idle.link.is_the_same_as(seat.connection()));
+        }
+    }
+
+    pub async fn take(&self, key: &Key) -> Option<(Link, Facts)> {
+        self.sweep();
+        if let Some(shared) = self.take_a_seat(key).await {
+            return Some(shared);
         }
         loop {
             let mut idle = {
@@ -106,25 +123,17 @@ impl Pool {
         self.shelves().two.retain(|idle| !idle.key.leads_where(key));
     }
 
-    pub fn put(&self, key: Key, link: Link, facts: Facts) {
-        let since = Instant::now();
-        match link {
-            Link::One(link) => self.shelves().one.push(Idle {
-                key,
-                since,
-                facts,
-                link,
-            }),
-            Link::Two(link) => {
-                self.forget_two(&key);
-                self.shelves().two.push(Idle {
-                    key,
-                    since,
-                    facts,
-                    link,
-                });
-            }
-        }
+    pub fn put(&self, key: Key, link: Box<Wire>, facts: Facts) {
+        self.shelves().one.push(Idle::since_now(key, link, facts));
+        self.sweep_later();
+    }
+
+    pub fn share(&self, key: Key, link: h2::Connection, facts: Facts) {
+        self.shelves().two.push(Idle::since_now(key, link, facts));
+        self.sweep_later();
+    }
+
+    fn sweep_later(&self) {
         let shelves = Arc::downgrade(&self.0);
         tokio::spawn(async move {
             tokio::time::sleep(STAYS_OPEN + Duration::from_secs(1)).await;

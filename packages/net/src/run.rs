@@ -153,11 +153,11 @@ impl<'a> Trip<'a> {
             });
         }
         let opened = open(&key, &self.shared.system, self.watch).await?;
-        if let Link::Two(connection) = &opened.link {
-            let link = Link::Two(connection.clone());
+        if let Link::Two(seat) = &opened.link {
+            let connection = seat.connection().clone();
             self.shared
                 .pool
-                .put(key.clone(), link, opened.facts.clone());
+                .share(key.clone(), connection, opened.facts.clone());
         }
         Ok(Live {
             key,
@@ -385,7 +385,9 @@ impl<'a> Trip<'a> {
     }
 
     fn keep(&self, key: Key, link: Link, facts: Facts) {
-        if matches!(link, Link::One(_)) && !self.is_bound {
+        if let Link::One(link) = link
+            && !self.is_bound
+        {
             self.shared.pool.put(key, link, facts);
         }
     }
