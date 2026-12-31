@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -58,8 +59,9 @@ impl WorkspaceFiles {
                 export_folder::remove_leftovers(folder.root());
             }
         }
+        let top = folder.root().to_owned();
         Ok(Self {
-            git: RepositoryReader::new(root, ignore_lines(folder.root())),
+            git: RepositoryReader::new(root, move || ignore_lines(&top)),
             changes: RepositoryChanges::new(
                 root,
                 options.git,
@@ -73,8 +75,8 @@ impl WorkspaceFiles {
     }
 }
 
-fn ignore_lines(root: &Path) -> Vec<String> {
-    RepositoryRules::for_workspace(root).map_or_else(Vec::new, |rules| {
+fn ignore_lines(root: &Path) -> BTreeSet<String> {
+    RepositoryRules::for_workspace(root).map_or_else(BTreeSet::new, |rules| {
         rules
             .lines
             .iter()
@@ -101,7 +103,7 @@ impl Workspaces for FolderWorkspaces {
 
     fn inspect(&self, root: &WorkspaceRoot) -> Result<Inspection, StoreError> {
         let folder = WorkspaceFolder::at(root, self.options.disk.clone(), Arc::default())?;
-        let head = RepositoryReader::new(root, ignore_lines(folder.root()))
+        let head = RepositoryReader::new(root, BTreeSet::new)
             .head()
             .map_err(|error| StoreError::Io {
                 path: root.as_path().join(".git"),

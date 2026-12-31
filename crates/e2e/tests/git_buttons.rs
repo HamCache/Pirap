@@ -230,6 +230,23 @@ fn git_starts_in_the_workspace_with_the_branch_name_of_the_user() {
 }
 
 #[test]
+fn the_panel_asks_for_the_ignore_lines_right_after_git_started() {
+    for below in ["", "services/ร้าน"] {
+        let made = Place::without_git(below);
+        let session = made.open();
+        let must_commit = || {
+            let panel = session.branch_panel().expect("the branches are readable");
+            panel.must_commit_ignore_line
+        };
+        assert!(!must_commit());
+        assert_eq!(init(&session), Ok(()));
+        assert!(must_commit());
+        commit_all(&made.root, "start");
+        assert!(!must_commit());
+    }
+}
+
+#[test]
 fn git_never_starts_where_a_repository_or_its_rest_already_is() {
     let puts: [Change; 5] = [
         |at| drop(git(at, &["init", "-q", "-b", "main"])),

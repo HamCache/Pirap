@@ -2,6 +2,7 @@
 
 mod git_fixture;
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::ErrorKind;
@@ -22,8 +23,12 @@ use pirap_store::git::RepositoryReader;
 
 const IGNORE_LINES: [&str; 2] = ["pirap/**/*.secret", "pirap/history/"];
 
+fn ignore_lines() -> BTreeSet<String> {
+    IGNORE_LINES.map(str::to_owned).into()
+}
+
 fn reader(folder: &Path) -> RepositoryReader {
-    RepositoryReader::new(&root(folder), IGNORE_LINES)
+    RepositoryReader::new(&root(folder), ignore_lines)
 }
 
 fn count(limit: usize) -> NonZeroUsize {
@@ -368,7 +373,7 @@ fn the_line_of_pirap_in_gitignore_counts_until_it_is_committed() {
     let service = repo.join("services/shop");
     write(&service.join(".gitignore"), "pirap/**/*.secret\n");
     assert!(!is_uncommitted());
-    let inner = RepositoryReader::new(&root(&service), IGNORE_LINES);
+    let inner = RepositoryReader::new(&root(&service), ignore_lines);
     assert!(inner.has_uncommitted_ignore_line().unwrap());
 }
 

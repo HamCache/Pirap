@@ -30,9 +30,11 @@ use crate::folder::PIRAP;
 use refs::RefSnapshot;
 use walk::{CommitTable, TopoWalk};
 
+type IgnoreLines = Box<dyn Fn() -> BTreeSet<String> + Send + Sync>;
+
 pub struct RepositoryReader {
     root: PathBuf,
-    ignore_lines: BTreeSet<String>,
+    ignore_lines: IgnoreLines,
     graph: Mutex<Option<Graph>>,
 }
 
@@ -45,11 +47,11 @@ struct Graph {
 impl RepositoryReader {
     pub fn new(
         root: &WorkspaceRoot,
-        ignore_lines: impl IntoIterator<Item = impl Into<String>>,
+        ignore_lines: impl Fn() -> BTreeSet<String> + Send + Sync + 'static,
     ) -> Self {
         Self {
             root: root.as_path().to_owned(),
-            ignore_lines: ignore_lines.into_iter().map(Into::into).collect(),
+            ignore_lines: Box::new(ignore_lines),
             graph: Mutex::new(None),
         }
     }
@@ -102,7 +104,7 @@ impl GitReader for RepositoryReader {
 
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError> {
         repository::open(&self.root)?.map_or(Ok(false), |repository| {
-            ignore_lines::any_uncommitted(&repository, &self.root, &self.ignore_lines)
+            ignore_lines::any_uncommitted(&repository, &self.root, &(self.ignore_lines)())
         })
     }
 }
