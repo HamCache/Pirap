@@ -3,8 +3,9 @@ mod common;
 use std::io::ErrorKind;
 use std::sync::Arc;
 
-use common::shop::{Shop, no_git};
+use common::shop::{Shop, dev, no_git};
 use common::{Fakes, Opened, open, start};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px, size};
 use pirap_application::ports::{BrowserError, ChangesError, SwitchRefusal};
 use pirap_application::testing::RecordingBrowser;
@@ -406,6 +407,31 @@ fn the_way_to_the_git_menu_closes_the_window(cx: &mut TestAppContext) {
     app.click("open-git");
     assert!(!app.has("branch-panel") && !blocks_the_app(&mut app));
     assert_eq!(app.menu(), Menu::Git);
+}
+
+#[gpui_kit::test]
+fn a_late_question_of_an_environment_takes_the_place_of_the_window(cx: &mut TestAppContext) {
+    let questions = [
+        (Command::SaveEnvironment(dev()), "label-and-save"),
+        (Command::AskToDelete(dev()), "leave-delete"),
+    ];
+    for (command, answer) in questions {
+        let shop = shop_with_two_branches();
+        let mut app = shop.open(Menu::Environment, cx);
+        app.write_value(1, "sk_live_51demoNOTREAL00000000");
+        let outbox = app.shell.read_with(app.cx, |shell, _| shell.outbox.clone());
+        app.cx.update(|window, cx| {
+            outbox.send(command, cx);
+            window.render_frame(cx);
+            window.click("branch", cx);
+            window.render_frame(cx);
+            assert!(window.try_find("branch-panel").is_some());
+        });
+        app.settle();
+        assert!(!app.has("branch-panel"), "{answer}");
+        assert!(app.is_focused(answer), "{answer}");
+        app.close();
+    }
 }
 
 #[gpui_kit::test]

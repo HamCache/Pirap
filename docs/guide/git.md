@@ -26,7 +26,7 @@ Select the branch name at the bottom left of the app. A window opens with every 
 - When files are not committed, a line above the graph counts them and opens the [Git menu](./commit).
 - The graph loads 200 commits at a time as you scroll.
 
-The window closes when the switch succeeds, or when you press its close button. While it is open, the rest of the app waits.
+The window closes when the switch succeeds, when you press its close button, or when you open the Git menu from it. While it is open, the rest of the app waits.
 
 If the switch takes longer than a second, a **Stop** button appears. It stops a git hook that runs after the switch. It never stops git while git changes your files.
 

@@ -13,7 +13,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- The branch button moved from the top bar to the bar at the bottom. It opens the branches in a window, which closes when a switch succeeds or when you press its close button, and stays open with the reason when git refuses.
+- The branch button moved from the top bar to the bar at the bottom. It opens the branches in a window, which closes when a switch succeeds, when you press its close button or when you open the Git menu from it, and stays open with the reason when git refuses.
 - The smallest window is 900 × 624, so that every menu stays clear of the bar at the bottom. A smaller window from an older version opens at that size.
 
 ## [0.1.1] - 2026-12-31

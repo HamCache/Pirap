@@ -9,7 +9,7 @@ fail() {
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 pictures=(
-  "workspace-open ws-found 1960x1240"
+  "workspace-open ws-found 1960x1300"
   "environment env-list 2560x1600"
   "env-import env-import 2560x1600"
   "env-export env-export-secret 2560x1600"
