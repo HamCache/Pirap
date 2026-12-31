@@ -298,7 +298,7 @@
       "head_moved_about": "commit นี้อาจไม่ได้อยู่ตรงที่คิด ดู Graph ก่อนทำต่อ",
       "not_started": "ยังไม่ได้ commit เพราะเปิด workspace อื่นก่อน",
       "init_about": "จะสร้าง `.git` ใน `{folder}` โดยยังไม่ commit",
-      "init": "สั่ง git init",
+      "init": "เริ่มใช้ Git",
       "init_failed": "สั่ง git init ไม่สำเร็จ",
       "init_failed_about": "ยังไม่มีอะไรเปลี่ยนในโฟลเดอร์นี้",
       "git_is_there": "ไม่ได้สั่ง git init เพราะมี `{path}` อยู่แล้ว",

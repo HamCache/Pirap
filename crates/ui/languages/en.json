@@ -367,7 +367,7 @@
       "head_moved_about": "It may not be where you expect it. Look at the graph before you go on.",
       "not_started": "Nothing was committed, because another workspace opened first",
       "init_about": "This creates `.git` in `{folder}` and commits nothing.",
-      "init": "Run git init",
+      "init": "Initialize Git",
       "init_failed": "git init did not work",
       "init_failed_about": "Nothing changed in this folder.",
       "git_is_there": "git init was not run, because `{path}` is already there",

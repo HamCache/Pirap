@@ -7,7 +7,7 @@ faq:
   - q: What happens to my unsaved edits when I switch branch?
     a: They are stored as drafts of the branch where you made them. Switch back and they are there again.
   - q: Does Pirap work without git?
-    a: Yes. Drafts and history work in any folder. Run git init when you want branches.
+    a: Yes. Drafts and history work in any folder. Press Initialize Git when you want branches.
 ---
 
 # Git branches and drafts
