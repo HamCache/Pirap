@@ -111,16 +111,12 @@ impl Desk {
 
     fn hear_the_opening(
         &mut self,
-        mut notices: Vec<Notice>,
+        notices: Vec<Notice>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_remembered = self.backend.app.settings().is_written();
-        if !is_remembered {
-            notices.retain(|notice| !matches!(notice, Notice::Trouble(SessionError::App(_))));
-        }
         self.hear(notices, window, cx);
-        if !is_remembered {
+        if !self.backend.app.settings().is_written() {
             self.toast(Toast::Problem(Msg::ToastNotRemembered), cx);
         }
     }

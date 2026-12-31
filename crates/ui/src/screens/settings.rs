@@ -1,5 +1,6 @@
 use std::num::NonZeroU32;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -955,6 +956,7 @@ fn limit_notice(
     let tokens = tokens(cx);
     div()
         .id(id)
+        .test_support()
         .role(Role::Status)
         .flex()
         .items_center()

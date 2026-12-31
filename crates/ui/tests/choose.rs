@@ -36,6 +36,7 @@ fn a_chosen_folder_is_shown_before_it_is_opened(cx: &mut TestAppContext) {
     assert!(app.says("No workspace opened yet"));
     choose(&mut app, "/work/shop");
     app.click("open-workspace");
+    assert!(app.has("rail"));
     assert_eq!(app.label("workspace"), "Workspace: shop");
     let recent = fakes
         .app

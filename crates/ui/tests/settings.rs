@@ -288,6 +288,7 @@ fn a_broken_file_is_left_alone_until_something_changes(cx: &mut TestAppContext) 
 
     app.click(("settings-page", 1_usize));
     assert!(app.says("Pirap has stopped deleting old history"));
+    assert!(app.has("answer-limits"));
     app.click("keep-limits");
     assert!(app.says("More is stored than these limits allow"));
     assert!(!app.has("keep-limit"));

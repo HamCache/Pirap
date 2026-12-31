@@ -70,6 +70,14 @@ fn import_rows(preview: &ImportPreview) -> Vec<ImportRow> {
 }
 
 impl Importing {
+    pub fn moved_to(mut self, first: Option<&DocPath>) -> Option<Self> {
+        if self.into.is_some() {
+            return None;
+        }
+        self.into = Some(first?.clone());
+        Some(self)
+    }
+
     pub fn model(&self, root: &WorkspaceRoot) -> ImportModel {
         let (result, services, service) = match &self.step {
             Step::Reading => (Imported::Reading, Vec::new(), self.service.clone()),

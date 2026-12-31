@@ -1,3 +1,4 @@
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, FontWeight, Role, Window, div, linear_color_stop, linear_gradient, px,
@@ -77,6 +78,7 @@ pub fn rail(
     };
     div()
         .id("rail")
+        .test_support()
         .role(Role::TabList)
         .aria_label(Msg::RailLabel.text(cx))
         .flex()

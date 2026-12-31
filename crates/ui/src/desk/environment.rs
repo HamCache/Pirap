@@ -165,7 +165,8 @@ impl EnvironmentDesk {
     fn look_at(&mut self, document: Option<DocPath>) {
         if self.shown != document {
             self.notice = None;
-            self.import = None;
+            let import = self.import.take();
+            self.import = import.and_then(|import| import.moved_to(document.as_ref()));
             self.guard = None;
             self.export = None;
             self.leak = None;

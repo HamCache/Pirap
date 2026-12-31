@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{BoxShadow, Context, Role, Task, Window, black, deferred, div, px};
 
@@ -74,6 +75,7 @@ impl Render for Toasts {
                     .child(
                         div()
                             .id("toast")
+                            .test_support()
                             .role(role)
                             .aria_label(toast.message().text(cx))
                             .occlude()

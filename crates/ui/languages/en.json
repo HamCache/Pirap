@@ -610,7 +610,7 @@
       "not_saved": "`{file}` could not be saved. Your draft is kept.",
       "reloaded": "{file} changed outside Pirap and was read again",
       "not_remembered": "Opened, but Pirap could not add this workspace to the recent list",
-      "newer_answers": "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again. Nothing was changed.",
+      "newer_answers": "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again.",
       "source_gone": "`{file}` no longer points to this file"
     },
     "date": {

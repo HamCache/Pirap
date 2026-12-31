@@ -2,7 +2,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::shop::{SHOP, Shop, dev, dev_document, env_file, head, staging, values};
+use common::shop::{SHOP, Shop, dev, dev_document, env_file, head, pairs, staging, values};
 use common::{Opened, open};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::{AppStoreError, DocumentStore as _, SettingsProblem, StoreError};
@@ -113,6 +113,9 @@ fn a_draft_of_a_newer_pirap_makes_its_environment_read_only(cx: &mut TestAppCont
     app.click("leave-export");
 
     app.click(("environment", 1_usize));
+    app.click("add-variable");
+    assert!(app.has("new-variable-name"));
+    app.press("escape");
     app.write_value(BASE_URL, "https://staging-2.test");
     assert!(app.says("Draft, 1 edit"));
     documents.refuse_drafts(None);
@@ -151,6 +154,7 @@ fn a_workspace_that_is_not_in_the_recent_list_says_so(cx: &mut TestAppContext) {
     app.send(Command::OpenWorkspace(shop.root.clone()));
     app.click(("menu", Menu::Environment as usize));
     assert!(app.says(words));
+    assert!(app.has("toast"));
     assert!(app.says("http://localhost:3000"));
     app.close();
 
@@ -176,7 +180,7 @@ fn an_import_waits_while_the_answers_are_from_a_newer_pirap(cx: &mut TestAppCont
         }));
     app.click("import-chosen");
     assert!(app.says(
-        "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again. Nothing was changed."
+        "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again."
     ));
     assert!(app.says("PORT"));
     assert!(app.has("import-chosen"));
@@ -186,6 +190,22 @@ fn an_import_waits_while_the_answers_are_from_a_newer_pirap(cx: &mut TestAppCont
     app.click("import-chosen");
     assert!(!app.has("import-chosen"));
     assert!(shop.has_draft("main", &dev()));
+}
+
+#[gpui_kit::test]
+fn a_refused_first_import_can_be_tried_again(cx: &mut TestAppContext) {
+    let shop = Shop::with([]).finds(ImportKind::Dotenv, env_file());
+    shop.fakes.files.put(env_file(), "PORT=4000");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import-found");
+    shop.fakes.app.refuse_answers(Some(AppStoreError::DiskFull));
+    app.click("import-chosen");
+    assert!(app.has("toast"));
+    assert!(app.says("PORT"));
+    shop.fakes.app.refuse_answers(None);
+    app.click("import-chosen");
+    app.click("save");
+    assert_eq!(shop.on_disk(&dev()), pairs(&[("PORT", "4000")]));
 }
 
 #[gpui_kit::test]
