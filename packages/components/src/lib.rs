@@ -3,6 +3,7 @@
 mod badge;
 mod banner;
 mod button;
+mod code_editor;
 mod dropdown;
 mod empty;
 mod field;
@@ -23,6 +24,10 @@ mod variable_field;
 pub use badge::{chip, count_badge, dot, menu_badge};
 pub use banner::{Note, Tone, banner, notes, problem, problem_with};
 pub use button::{Button, ButtonKind, IconButton, Press};
+pub use code_editor::{
+    CodeEditor, CodeEvent, CodeLanguage, CodeProblem, CodeText, JsonBreak, Suggestion, Suggestions,
+    formatted_json,
+};
 pub use dropdown::{Choice, Dropdown, DropdownLook};
 pub use empty::Notice;
 pub use field::{Check, Field};

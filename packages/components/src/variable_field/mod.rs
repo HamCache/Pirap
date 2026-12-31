@@ -9,6 +9,7 @@ use gpui_kit::{
 use pirap_text::{Msg, without_word_ends};
 use pirap_themes::{CODE_FAMILY, tokens};
 
+pub(crate) use text::variable_style;
 pub use text::{KnownNames, VariableEvent, VariablePlace, VariableText};
 
 use crate::words;

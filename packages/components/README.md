@@ -24,3 +24,12 @@ The building blocks of the screens. A component knows nothing about the use case
 
 - `SplitPanes` draws two panes over a `Split`, which keeps one share for side by side and one for a stack. `stacked_under` names the width under which the first pane goes on top. It is the width of the place, not of the window.
 - `SplitEvent::Moved` comes once when the mouse lets go, and for each press of a key.
+
+## Code
+
+- `CodeEditor` draws a `CodeText`. Use `CodeText::without_variables` for an answer or a script, where `{{name}}` has no meaning.
+- An edit clears the marked line and the problems, because they told of the text before it. Set them again on `CodeEvent::Changed`.
+- A text over 1 MB is not wrapped: measuring every line of 10 MB holds a frame for far more than 100 ms. `can_wrap` tells whether to offer the switch.
+- `suggest` takes what to offer from the caller. The editor knows no names.
+- Tab indents. Esc and then Tab leaves the editor.
+- `pirap-themes` gives GraphQL its colours and tells a JSON key from a property of JavaScript, because gpui-kit does neither.

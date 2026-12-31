@@ -133,6 +133,24 @@
       "missing": "No value",
       "missing_in": "{label}, no value for {names}"
     },
+    "code": {
+      "find": "Find in this text",
+      "find_previous": "Previous result",
+      "find_next": "Next result",
+      "find_close": "Close find",
+      "found": "{number} of {total}",
+      "not_found": "No results",
+      "marked": "{label}, line {line} is marked",
+      "leave": "{label}. Press Esc, then Tab to leave.",
+      "problem": "Line {line}: {message}"
+    },
+    "picture": {
+      "from": "Picture from {host}",
+      "not_loaded": "Pirap does not load pictures from the internet",
+      "here": "Picture at {address}. Pirap does not show it.",
+      "open": "Open in browser",
+      "open_of": "Open the picture in the browser: {about}"
+    },
     "split": {
       "left_and_right": "{label}, width. Use the left and right arrow keys. Double-click to reset.",
       "up_and_down": "{label}, height. Use the up and down arrow keys. Double-click to reset."

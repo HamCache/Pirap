@@ -16,7 +16,7 @@ use pirap_themes::{Scheme, Tokens, look};
 pub struct KnownNames(Option<Rc<BTreeSet<VarName>>>);
 
 impl KnownNames {
-    fn is_missing(&self, name: &VarName) -> bool {
+    pub(crate) fn is_missing(&self, name: &VarName) -> bool {
         self.0.as_ref().is_some_and(|names| !names.contains(name))
     }
 

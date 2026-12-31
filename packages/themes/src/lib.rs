@@ -2,6 +2,7 @@
 
 mod backdrop;
 mod rim;
+mod syntax;
 mod tokens;
 
 use std::sync::Arc;
@@ -129,6 +130,9 @@ pub fn wear(scheme: Scheme, theme: Theme, cx: &mut App) {
         colors.primary = tokens.accent.into();
         colors.primary_foreground = tokens.on_accent.into();
         colors.selection = faded(tokens.accent, 0.28);
+        if let Some(theme) = syntax::syntax(scheme) {
+            kit.highlight_theme = theme;
+        }
     });
     cx.set_global(Look {
         scheme,

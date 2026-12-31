@@ -121,6 +121,24 @@
       "missing": "ไม่มีค่า",
       "missing_in": "{label}, ไม่มีค่าของ {names}"
     },
+    "code": {
+      "find": "ค้นหาในข้อความนี้",
+      "find_previous": "ผลก่อนหน้า",
+      "find_next": "ผลถัดไป",
+      "find_close": "ปิดการค้นหา",
+      "found": "{number} จาก {total}",
+      "not_found": "ไม่พบ",
+      "marked": "{label}, ทำเครื่องหมายไว้ที่บรรทัด {line}",
+      "leave": "{label} กด Esc แล้วกด Tab เพื่อออก",
+      "problem": "บรรทัด {line}: {message}"
+    },
+    "picture": {
+      "from": "รูปจาก {host}",
+      "not_loaded": "พิราบไม่โหลดรูปจากอินเทอร์เน็ต",
+      "here": "รูปที่ {address} พิราบไม่แสดงรูปนี้",
+      "open": "เปิดในเบราว์เซอร์",
+      "open_of": "เปิดรูปในเบราว์เซอร์: {about}"
+    },
     "split": {
       "left_and_right": "{label} ความกว้าง ใช้ลูกศรซ้ายขวา ดับเบิลคลิกเพื่อคืนค่าเดิม",
       "up_and_down": "{label} ความสูง ใช้ลูกศรขึ้นลง ดับเบิลคลิกเพื่อคืนค่าเดิม"

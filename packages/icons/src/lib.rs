@@ -56,6 +56,7 @@ icons! {
     Moon => "moon",
     More => "more",
     Panel => "panel",
+    Picture => "picture",
     Plug => "plug",
     Plus => "plus",
     Search => "search",

@@ -7,21 +7,27 @@ use gpui_kit::{
     AnyView, App, Context, Entity, FontWeight, HeadlessAppContext, Window, div, px, size,
 };
 use pirap_components::{
-    KeyValue, KeyValueColumns, KeyValues, KnownNames, RowValue, Split, SplitPanes, SplitShares,
-    VariableField, VariableText, text_switch,
+    CodeEditor, CodeLanguage, CodeProblem, CodeText, KeyValue, KeyValueColumns, KeyValues,
+    KnownNames, RowValue, Split, SplitPanes, SplitShares, VariableField, VariableText, text_switch,
 };
 use pirap_domain::{LanguageCode, Theme, VarName};
 use pirap_icons::Assets;
 use pirap_text::{Language, speak};
 use pirap_themes::{Scheme, TEXT_SIZE, text_font, tokens, wear};
 
-const STATES: [&str; 6] = [
+const STATES: [&str; 12] = [
     "params",
     "params-text",
     "form",
     "vars",
     "variables",
     "split",
+    "code",
+    "code-find",
+    "script",
+    "xml",
+    "graphql",
+    "markdown-code",
 ];
 
 fn known() -> KnownNames {
@@ -174,6 +180,86 @@ impl Render for Panes {
     }
 }
 
+struct Code {
+    text: Entity<CodeText>,
+    is_read_only: bool,
+}
+
+const JSON: &str = r#"{
+  "items": [ // what is bought
+    { "sku": "SEED-1KG", "qty": 2, "gift": true, "note": null }
+  ],
+  "address_id": {{order_id}},
+  "shop": "{{shop}}",
+  "ที่อยู่": "ผู้รับ ๑๒ ถนนสุขุมวิท แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร 10110",
+  "total": oops
+}"#;
+const SCRIPT: &str = r#"const order = pm.response.json();
+
+pm.test("order created", () => {
+  pm.expect(pm.response.code).to.equal(201);
+});
+// keep the order for the next request
+pm.environment.set("order_id", order.id);
+pm.variables.set("again", /a+/.test(`x${order.id}`));"#;
+const XML: &str = r#"<?xml version="1.0"?>
+<!-- an order -->
+<order id="{{order_id}}">
+  <sku gift="yes">SEED-1KG</sku>
+  <qty>2</qty>
+</order>"#;
+const GRAPHQL: &str = r#"query Order($id: ID!) {
+  order(id: $id, tag: "a", limit: 2) @include(if: true) { status total } # one
+}
+fragment One on Order { id }"#;
+const MARKDOWN: &str = r#"# Create order
+
+Sends **one** order to `{{base_url}}`.
+
+- a list
+> a quote
+
+```json
+{ "a": 1 }
+```"#;
+
+impl Code {
+    fn new(state: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (language, text) = match state {
+            "script" => (CodeLanguage::JavaScript, SCRIPT),
+            "xml" => (CodeLanguage::Xml, XML),
+            "graphql" => (CodeLanguage::GraphQl, GRAPHQL),
+            "markdown-code" => (CodeLanguage::Markdown, MARKDOWN),
+            _ => (CodeLanguage::Json, JSON),
+        };
+        let text = cx.new(|cx| CodeText::new(language, text, window, cx));
+        text.update(cx, |text, cx| match state {
+            "code" => {
+                let problem = CodeProblem::at_columns(8, 12..16, "oops is not a value");
+                text.set_problems(vec![problem], cx);
+            }
+            "code-find" => {
+                text.open_find(window, cx);
+                text.look_for_text("order", window, cx);
+            }
+            "script" => text.mark_line(Some(4), cx),
+            _ => {}
+        });
+        Self {
+            text,
+            is_read_only: state == "code-find",
+        }
+    }
+}
+
+impl Render for Code {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        CodeEditor::new("code", "Body", &self.text)
+            .names(&known())
+            .read_only(self.is_read_only)
+    }
+}
+
 struct Page {
     content: AnyView,
 }
@@ -194,6 +280,9 @@ impl Render for Page {
 fn content(state: &str, window: &mut Window, cx: &mut App) -> AnyView {
     match state {
         "variables" => cx.new(|cx| Fields::new(window, cx)).into(),
+        "code" | "code-find" | "script" | "xml" | "graphql" | "markdown-code" => {
+            cx.new(|cx| Code::new(state, window, cx)).into()
+        }
         "split" => cx
             .new(|cx| Panes {
                 split: cx.new(|cx| Split::new(SplitShares::default(), cx)),
@@ -229,6 +318,7 @@ fn picture(
     });
     let window = cx
         .open_window(size(px(width), px(height)), |window, cx| {
+            window.activate_window();
             let content = content(state, window, cx);
             let page = cx.new(|_| Page { content });
             cx.new(|cx| Root::new(page, window, cx))
