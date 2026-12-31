@@ -1330,7 +1330,7 @@ fn a_moved_commit_also_tells_that_the_index_is_behind(cx: &mut TestAppContext) {
     });
     app.press("cmd-enter");
     assert_eq!(app.label("head-moved"), HEAD_MOVED);
-    assert!(app.says("A hook changed this commit"));
+    assert!(app.says("The staged list may be wrong"));
 }
 
 #[gpui_kit::test]
