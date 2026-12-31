@@ -13,6 +13,8 @@ const POLL: Duration = Duration::from_millis(2);
 const TIME_TO_END: Duration = Duration::from_secs(3);
 const TIME_TO_READ_THE_REST: Duration = Duration::from_millis(500);
 const MOST_KEPT: usize = 64 * 1024;
+const LONGEST_LINE_IN_BRACKETS: usize = 4 * 1024;
+const MOST_LINES_IN_BRACKETS: usize = 16;
 
 pub(super) struct Ran {
     pub status: ExitStatus,
@@ -27,6 +29,10 @@ impl Ran {
 
     pub(super) fn readable(&self) -> String {
         self.output.readable()
+    }
+
+    pub(super) fn lines_in_brackets(&self) -> &[String] {
+        &self.output.in_brackets
     }
 }
 
@@ -109,6 +115,8 @@ struct Output {
 struct Tail {
     bytes: Vec<u8>,
     is_cut: bool,
+    line: Vec<u8>,
+    in_brackets: Vec<String>,
 }
 
 impl Output {
@@ -137,9 +145,27 @@ impl Output {
 
 impl Tail {
     fn add(&mut self, part: &[u8]) {
+        for piece in part.split_inclusive(|byte| *byte == b'\n') {
+            let room = LONGEST_LINE_IN_BRACKETS.saturating_sub(self.line.len());
+            self.line.extend_from_slice(&piece[..piece.len().min(room)]);
+            if piece.ends_with(b"\n") {
+                self.end_the_line();
+            }
+        }
         self.bytes.extend_from_slice(part);
         if self.bytes.len() > 2 * MOST_KEPT {
             self.cut();
+        }
+    }
+
+    fn end_the_line(&mut self) {
+        let line = without_control_codes(&String::from_utf8_lossy(&self.line));
+        self.line.clear();
+        if line.starts_with('[') {
+            if self.in_brackets.len() == MOST_LINES_IN_BRACKETS {
+                self.in_brackets.remove(0);
+            }
+            self.in_brackets.push(line);
         }
     }
 

@@ -1287,6 +1287,7 @@ const HEAD_MOVED: &str =
 fn head_moved() -> ChangesError<RawText> {
     ChangesError::HeadMoved {
         commit: commit("8c1f2d0"),
+        index_is_behind: false,
     }
 }
 
@@ -1314,6 +1315,22 @@ fn a_commit_beside_another_tool_is_told_as_made(cx: &mut TestAppContext) {
     let shell = app.shell.clone();
     let tab = shell.read_with(app.cx, |shell, cx| shell.git.read(cx).tab());
     assert_eq!(tab, GitTab::Graph);
+}
+
+#[gpui_kit::test]
+fn a_moved_commit_also_tells_that_the_index_is_behind(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    staged_dev(changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    changes.fail_next_write(ChangesError::HeadMoved {
+        commit: commit("8c1f2d0"),
+        index_is_behind: true,
+    });
+    app.press("cmd-enter");
+    assert_eq!(app.label("head-moved"), HEAD_MOVED);
+    assert!(app.says("A hook changed this commit"));
 }
 
 #[gpui_kit::test]

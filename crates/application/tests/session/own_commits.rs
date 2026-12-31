@@ -299,7 +299,13 @@ fn drafts_follow_only_to_a_commit_that_is_built_on_theirs() {
         });
         let head = session.overview().head;
         let commit = head.commit.clone().unwrap();
-        assert_eq!(made, Err(ChangesError::HeadMoved { commit }));
+        assert_eq!(
+            made,
+            Err(ChangesError::HeadMoved {
+                commit,
+                index_is_behind: false
+            })
+        );
         let draft = session.document(&dev()).unwrap().summary.draft;
         assert_eq!(draft.is_some(), follows);
         let expected = if follows { head } else { on_no_branch('a') };

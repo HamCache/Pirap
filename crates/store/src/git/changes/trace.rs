@@ -10,6 +10,8 @@ const HOOKS_THAT_REFUSE: [&str; 5] = [
     "reference-transaction",
 ];
 
+const HOOKS_BEFORE_THE_COMMIT: [&str; 3] = ["pre-commit", "prepare-commit-msg", "commit-msg"];
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Culprit {
     Hook(String),
@@ -25,6 +27,22 @@ pub(super) fn has_come_to_the_post_commit_hook(trace: &Path) -> bool {
         events_of_the_commit(&trace)
             .iter()
             .any(|event| event["event"] == "child_start" && event["hook_name"] == "post-commit")
+    })
+}
+
+pub(super) fn a_hook_has_not_let_it_pass(trace: &Path) -> bool {
+    let trace = std::fs::read_to_string(trace).unwrap_or_default();
+    let events = events_of_the_commit(&trace);
+    let has_passed = |child: &Value| {
+        events.iter().any(|event| {
+            event["event"] == "child_exit" && event["child_id"] == *child && event["code"] == 0
+        })
+    };
+    events.iter().any(|event| {
+        let hook = event["hook_name"].as_str();
+        event["event"] == "child_start"
+            && hook.is_some_and(|hook| HOOKS_BEFORE_THE_COMMIT.contains(&hook))
+            && !has_passed(&event["child_id"])
     })
 }
 

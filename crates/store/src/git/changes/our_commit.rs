@@ -41,12 +41,21 @@ impl HeadLog {
         text.lines().filter_map(Step::parse).collect()
     }
 
-    fn commit_on(&self, head: Option<ObjectId>) -> Option<ObjectId> {
-        let first = self.steps().into_iter().next()?;
-        let before = (!first.before.is_null()).then_some(first.before);
-        let is_a_commit =
-            first.what.starts_with("commit: ") || first.what.starts_with("commit (initial): ");
-        (is_a_commit && before == head).then_some(first.after)
+    fn commit_on(&self, head: Option<ObjectId>, oldest: Option<ObjectId>) -> Option<ObjectId> {
+        let steps = self.steps().into_iter();
+        let commits = steps.filter(|step| {
+            let before = (!step.before.is_null()).then_some(step.before);
+            let is_a_commit =
+                step.what.starts_with("commit: ") || step.what.starts_with("commit (initial): ");
+            is_a_commit && before == head
+        });
+        let commits: Vec<ObjectId> = commits.map(|step| step.after).collect();
+        let still_there = oldest.filter(|oldest| commits.contains(oldest));
+        still_there.or(commits.last().copied())
+    }
+
+    pub(super) fn is_not_kept(&self) -> bool {
+        self.steps().is_empty()
     }
 
     pub(super) fn after_amends(&self, commit: ObjectId) -> ObjectId {
@@ -76,6 +85,7 @@ pub(super) struct Evidence<'a> {
     pub trace: &'a Path,
     pub log: &'a HeadLog,
     pub head: Option<ObjectId>,
+    pub oldest: Option<ObjectId>,
 }
 
 impl Evidence<'_> {
@@ -86,7 +96,7 @@ impl Evidence<'_> {
             .flatten();
         let logged = || {
             trace::has_come_to_the_post_commit_hook(self.trace)
-                .then(|| self.log.commit_on(self.head))
+                .then(|| self.log.commit_on(self.head, self.oldest))
                 .flatten()
         };
         told.or_else(logged)
@@ -95,18 +105,31 @@ impl Evidence<'_> {
     pub(super) fn is_a_refusal(&self) -> bool {
         let has_failed = self.ran.status.code().is_some_and(|code| code != 0);
         let says_it_is_made = || self.ran.readable().contains("repository has been updated");
-        has_failed && !self.ran.was_stopped && !says_it_is_made()
+        let has_refused = has_failed && !self.ran.was_stopped && !says_it_is_made();
+        has_refused || trace::a_hook_has_not_let_it_pass(self.trace)
     }
 
     fn told_by_git(&self, repository: &Repository) -> Option<ObjectId> {
-        let output = self.ran.readable();
-        let ids = output
-            .lines()
-            .filter_map(printed_id)
+        let lines = self.ran.lines_in_brackets().iter();
+        let ids = lines
+            .filter_map(|line| printed_id(line))
             .filter_map(|id| Prefix::from_hex(id).ok())
             .filter_map(|id| repository.objects.lookup_prefix(id, None).ok()??.ok());
         ids.filter(|id| repository.find_commit(*id).is_ok()).last()
     }
+}
+
+pub(super) fn has_the_same_author(repository: &Repository, a: ObjectId, b: ObjectId) -> bool {
+    let author = |commit: ObjectId| {
+        let commit = repository.find_commit(commit).ok()?;
+        let author = commit.author().ok()?;
+        Some((
+            author.name.to_owned(),
+            author.email.to_owned(),
+            author.time.to_owned(),
+        ))
+    };
+    author(a).is_some_and(|a| author(b) == Some(a))
 }
 
 fn printed_id(line: &str) -> Option<&str> {

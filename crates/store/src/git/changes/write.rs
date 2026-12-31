@@ -6,13 +6,14 @@ use std::path::Path;
 use std::time::Duration;
 
 use gix::bstr::{BStr, BString, ByteSlice};
-use gix::index::entry::Stage;
+use gix::index::entry::{Flags, Stage};
+use gix::index::{Entry, State};
 use gix::{ObjectId, Repository};
 use pirap_application::ports::{ChangesError, GitError, NewCommit, PrivateFile, StopSwitch};
 use pirap_domain::{IndexId, RawText, WorkspacePath};
 
 use super::index_lock::IndexLock;
-use super::our_commit::{Evidence, HeadLog};
+use super::our_commit::{Evidence, HeadLog, has_the_same_author};
 use super::place::{Place, path_of};
 use super::run::Ran;
 use super::staged::{Version, differences};
@@ -98,27 +99,6 @@ impl Work {
         let index = self.index_of_the_work()?;
         let found = differences(&self.place.repository, self.place.head_tree()?, &index)?;
         Ok(Staged::of(&self.place, found))
-    }
-
-    fn changed_since(&self, before: &gix::index::State) -> Option<Changed> {
-        self.bench.index.symlink_metadata().ok()?;
-        let after = self.index_of_the_work().ok()?;
-        let (before, after) = (versions_in(before)?, versions_in(&after)?);
-        let paths: BTreeSet<&BStr> = before.keys().chain(after.keys()).copied().collect();
-        let mut changed = Changed::new();
-        for path in paths {
-            let versions = (before.get(path).copied(), after.get(path).copied());
-            let is_a_folder =
-                |version: Option<Version>| version.is_some_and(|v| v.mode.is_sparse());
-            if versions.0 == versions.1 {
-                continue;
-            }
-            if is_a_folder(versions.0) || is_a_folder(versions.1) {
-                return None;
-            }
-            changed.insert(path.to_owned(), versions);
-        }
-        Some(changed)
     }
 }
 
@@ -244,14 +224,15 @@ impl RepositoryChanges {
         work.lock.release();
         let ran = ran?;
         let now = self.expect_place()?;
+        let newest = refs::head_commit(&now.repository)?;
+        let commits = commits_since(&now.repository, newest, head)?;
         let evidence = Evidence {
             ran: &ran,
             trace: &work.bench.trace,
             log: &log,
             head,
+            oldest: commits.last().copied(),
         };
-        let newest = refs::head_commit(&now.repository)?;
-        let commits = commits_since(&now.repository, newest, head)?;
         let is_as_checked = |commit: ObjectId| {
             let (tree, _) = trees_of(&now.repository, commit)?;
             let differences = differences(&now.repository, Some(tree), &to_commit)?;
@@ -268,17 +249,26 @@ impl RepositoryChanges {
         if ours.is_none() && moved_to.is_none() {
             return Err(why_not(&ran, &work.bench.trace));
         }
-        let is_followed = work
-            .changed_since(&to_commit)
-            .is_some_and(|changed| self.follow_the_hook(&changed).unwrap_or(false));
-        let made = ours.map(|ours| log.after_amends(ours));
+        let copy = LeftByTheHook {
+            before: &to_commit,
+            real_before: outside.is_empty().then_some(&index),
+        };
+        let is_followed = self.follow_the_hook(&work, &copy).unwrap_or(false);
+        let made = ours.map(|ours| match log.after_amends(ours) {
+            same if same == ours && log.is_not_kept() => {
+                let oldest = commits.last().copied();
+                let amended =
+                    oldest.filter(|oldest| has_the_same_author(&now.repository, ours, *oldest));
+                amended.unwrap_or(ours)
+            }
+            amended => amended,
+        });
         let is_on_the_branch = moved_to.is_none_or(|(_, is_on_the_branch)| is_on_the_branch);
         if let Some(made) = made.filter(|made| is_on_the_branch && commits.last() == Some(made)) {
-            let is_the_checked_index = is_as_checked(made)?;
             return Ok(NewCommit {
                 id: commit_id(made),
-                is_the_checked_index,
-                index_is_behind: !is_the_checked_index && !is_followed,
+                is_the_checked_index: is_as_checked(made)?,
+                index_is_behind: !is_followed,
             });
         }
         let moved_to = moved_to.filter(|_| !evidence.is_a_refusal());
@@ -287,17 +277,31 @@ impl RepositoryChanges {
             || why_not(&ran, &work.bench.trace),
             |commit| ChangesError::HeadMoved {
                 commit: commit_id(commit),
+                index_is_behind: !is_followed,
             },
         ))
     }
 
-    fn follow_the_hook(&self, changed: &Changed) -> Written<bool> {
-        if changed.is_empty() {
+    fn follow_the_hook(&self, commit: &Work, copy: &LeftByTheHook<'_>) -> Written<bool> {
+        if commit.bench.index.symlink_metadata().is_err() {
+            return Ok(false);
+        }
+        let after = commit.index_of_the_work()?;
+        if has_the_same_entries(copy.before, &after) {
             return Ok(true);
         }
         let stop = StopSwitch::default();
         let work = self.start_work(&stop, PATIENCE_AFTER_A_COMMIT)?;
         let index = work.index_of_the_work()?;
+        let is_untouched = |before| has_the_same_entries(before, &index);
+        if copy.real_before.is_some_and(is_untouched) {
+            fs::rename(&commit.bench.index, &work.bench.index).map_err(unreadable(Part::Index))?;
+            self.finish(work, &stop)?;
+            return Ok(true);
+        }
+        let Some(changed) = changed_between(copy.before, &after) else {
+            return Ok(false);
+        };
         let entry_of = |path: &BString| index.entry_by_path(path.as_bstr()).and_then(Version::of);
         let is_followed = changed.iter().all(|(path, (before, after))| {
             let entry = entry_of(path);
@@ -401,7 +405,40 @@ impl RepositoryChanges {
 
 type Changed = BTreeMap<BString, (Option<Version>, Option<Version>)>;
 
-fn versions_in(index: &gix::index::State) -> Option<BTreeMap<&BStr, Version>> {
+struct LeftByTheHook<'a> {
+    before: &'a State,
+    real_before: Option<&'a State>,
+}
+
+fn has_the_same_entries(a: &State, b: &State) -> bool {
+    let kept = Flags::INTENT_TO_ADD | Flags::SKIP_WORKTREE | Flags::ASSUME_VALID;
+    let is_same = |(one, other): (&Entry, &Entry)| {
+        one.path(a) == other.path(b)
+            && (one.mode, one.id, one.stage()) == (other.mode, other.id, other.stage())
+            && one.flags & kept == other.flags & kept
+    };
+    a.entries().len() == b.entries().len() && a.entries().iter().zip(b.entries()).all(is_same)
+}
+
+fn changed_between(before: &State, after: &State) -> Option<Changed> {
+    let (before, after) = (versions_in(before)?, versions_in(after)?);
+    let paths: BTreeSet<&BStr> = before.keys().chain(after.keys()).copied().collect();
+    let mut changed = Changed::new();
+    for path in paths {
+        let versions = (before.get(path).copied(), after.get(path).copied());
+        let is_a_folder = |version: Option<Version>| version.is_some_and(|v| v.mode.is_sparse());
+        if versions.0 == versions.1 {
+            continue;
+        }
+        if is_a_folder(versions.0) || is_a_folder(versions.1) {
+            return None;
+        }
+        changed.insert(path.to_owned(), versions);
+    }
+    Some(changed)
+}
+
+fn versions_in(index: &State) -> Option<BTreeMap<&BStr, Version>> {
     let entries = index.entries();
     let has_no_conflict = entries
         .iter()

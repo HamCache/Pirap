@@ -207,7 +207,12 @@ impl GitScreen {
                 self.secrets(values, too_large, cx).into_iter().collect()
             }
             Some(CommitTrouble::Hook { name, output }) => vec![Self::hook(name, output, cx)],
-            Some(CommitTrouble::HeadMoved { commit }) => vec![Self::head_moved(commit, cx)],
+            Some(CommitTrouble::HeadMoved { commit, index }) => {
+                let behind = index.as_ref();
+                let behind = behind.map(|index| problem_band(("git-problem", 0_usize), index, cx));
+                let moved = Self::head_moved(commit, cx);
+                [moved].into_iter().chain(behind).collect()
+            }
             Some(CommitTrouble::Problems(problems)) => {
                 let problems = problems.iter().enumerate();
                 problems

@@ -1145,6 +1145,10 @@ struct Teammate {
 
 impl Teammate {
     fn who_pushed_first(work: &Work) -> Self {
+        Self::who_pushed(work, &[("pirap/teammate.txt", "x\n")])
+    }
+
+    fn who_pushed(work: &Work, files: &[(&str, &str)]) -> Self {
         let shared = work.folder.join("shared.git");
         let theirs = work.folder.join("teammate");
         let folder = work.folder.path();
@@ -1155,8 +1159,12 @@ impl Teammate {
         work.git(&["remote", "add", "origin", text_of(&shared)]);
         work.git(&["push", "-q", "-u", "origin", "main"]);
         git(folder, &["clone", "-q", text_of(&shared), text_of(&theirs)]);
-        write(&theirs, "pirap/teammate.txt", "x\n");
+        for (file, text) in files {
+            write(&theirs, file, text);
+        }
         commit_all(&theirs, "test: teammate");
+        let author = "--author=Teammate <teammate@example.test>";
+        git(&theirs, &["commit", "-q", "--amend", "--no-edit", author]);
         git(&theirs, &["push", "-q"]);
         Self { shared }
     }
@@ -1166,14 +1174,18 @@ const PULL_AND_PUSH: &str = "git pull -q --rebase && git push -q";
 
 #[test]
 fn a_hook_that_rebases_our_commit_leaves_the_index_as_git_does() {
-    for unset in ["unset GIT_INDEX_FILE\n", ""] {
+    for (unset, has_a_reflog) in [("unset GIT_INDEX_FILE\n", true), ("", true), ("", false)] {
         let work = Work::new();
         let teammate = Teammate::who_pushed_first(&work);
+        if !has_a_reflog {
+            work.git(&["config", "core.logAllRefUpdates", "false"]);
+            fs::remove_dir_all(work.repo.join(".git/logs")).expect("there is a reflog");
+        }
         work.hook("post-commit", &format!("{unset}{PULL_AND_PUSH}"));
         work.write(NOTES, "new\n");
         work.stage(&[NOTES]);
         let told = work.try_commit();
-        let Err(ChangesError::HeadMoved { commit }) = told else {
+        let Err(ChangesError::HeadMoved { commit, .. }) = told else {
             panic!("{told:?}");
         };
         let named = work.git(&["show", "-s", "--format=%s", commit.as_str()]);
@@ -1215,12 +1227,234 @@ fn a_stop_during_a_rebase_of_a_hook_does_not_take_the_commit_of_another() {
         stop.stop();
         commit.join().expect("nobody panics")
     });
-    let Err(ChangesError::HeadMoved { commit }) = told else {
+    let Err(ChangesError::HeadMoved { commit, .. }) = told else {
         panic!("{told:?}");
     };
     let named = work.git(&["show", "-s", "--format=%s", commit.as_str()]);
     assert_eq!(named, "test: try it\n");
     assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_commit_of_many_files_still_tells_what_a_hook_added() {
+    let work = Work::new();
+    let new_file =
+        |number| format!("pirap/collections/shop/requests/get-user-by-id-{number:05}.yaml");
+    let files: Vec<String> = (0..1_200).map(new_file).collect();
+    for file in &files {
+        work.write(file, "x: 1\n");
+    }
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    work.stage(&files);
+    work.hook("pre-commit", &format!("git add -f {DEV_SECRET}"));
+    let made = work.commit("feat: many");
+    let private = &by_the_hook(&made).private;
+    assert_eq!(private.len(), 1);
+    assert_eq!(private[0].path, path(DEV_SECRET));
+}
+
+#[test]
+fn the_index_takes_a_conflict_or_a_sparse_folder_that_a_hook_left() {
+    for is_sparse in [false, true] {
+        let work = Work::new();
+        write(&work.repo, "hidden/deep/a.txt", "a\n");
+        work.write(NOTES, "base\n");
+        commit_all(&work.repo, "test: base");
+        let theirs = if is_sparse {
+            ("hidden/deep/a.txt", "theirs\n")
+        } else {
+            (NOTES, "theirs\n")
+        };
+        Teammate::who_pushed(&work, &[("pirap/teammate.txt", "x\n"), theirs]);
+        if is_sparse {
+            let cone = ["sparse-checkout", "set", "--cone", "--sparse-index"];
+            work.git(&[&cone[..], &["pirap", "src", "other"]].concat());
+        }
+        work.hook("post-commit", "git pull -q --rebase");
+        work.write(NOTES, "ours\n");
+        work.stage(&[NOTES]);
+        let told = work.try_commit();
+        let Err(ChangesError::HeadMoved {
+            index_is_behind, ..
+        }) = told
+        else {
+            panic!("{told:?}");
+        };
+        assert!(!index_is_behind);
+        let status = work.git(&["status", "--porcelain"]);
+        let expected = if is_sparse {
+            String::new()
+        } else {
+            format!("UU {NOTES}\n")
+        };
+        assert_eq!(status, expected);
+    }
+}
+
+#[test]
+fn an_index_that_cannot_follow_a_hook_is_told() {
+    let work = Work::new();
+    work.hook(
+        "post-commit",
+        "echo 2 > VERSION; git add VERSION; echo x > .git/index.lock",
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let expected = ChangedByHook {
+        secrets: Some(SecretsInCommit::default()),
+        private: Vec::new(),
+        index_is_behind: true,
+    };
+    assert_eq!(by_the_hook(&work.commit("feat: ours")), &expected);
+    fs::remove_file(work.repo.join(".git/index.lock")).expect("the hook made it");
+
+    write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+    work.git(&["add", "src"]);
+    work.hook(
+        "post-commit",
+        "id=$(git rev-parse HEAD:.gitignore)\n\
+         printf \"100644 $id 1\\tpirap/both\\n100644 $id 2\\tpirap/both\\n\" |\n\
+         git update-index --index-info",
+    );
+    work.write(NOTES, "newer\n");
+    work.stage(&[NOTES]);
+    assert_eq!(by_the_hook(&work.commit("feat: ours")), &expected);
+    let staged = work.git(&["diff", "--cached", "--name-only"]);
+    assert_eq!(staged, "src/main.rs\n");
+
+    let work = Work::new();
+    Teammate::who_pushed_first(&work);
+    work.hook(
+        "post-commit",
+        "git pull -q --rebase; echo x > .git/index.lock",
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let told = work.try_commit();
+    let is_told = matches!(
+        told,
+        Err(ChangesError::HeadMoved {
+            index_is_behind: true,
+            ..
+        })
+    );
+    assert!(is_told, "{told:?}");
+}
+
+#[test]
+fn what_another_stages_while_a_hook_runs_stays_staged_too() {
+    let work = Work::new();
+    work.hook(
+        "post-commit",
+        "echo 2 > VERSION; git add VERSION\n\
+         unset GIT_INDEX_FILE; echo x > zz.txt; git add zz.txt",
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    assert!(is_made(&work.commit("feat: ours")));
+    let status = work.git(&["status", "--porcelain"]);
+    assert_eq!(status, "A  VERSION\nA  zz.txt\n");
+}
+
+fn stopped_at(work: &Work, ready: &Path) -> Result<CommitOutcome, ChangesError> {
+    let stop = StopSwitch::default();
+    thread::scope(|scope| {
+        let commit = scope.spawn(|| work.session.commit("test: try it", None, &stop));
+        wait_until("the hook", LONG, || ready.exists());
+        stop.stop();
+        commit.join().expect("nobody panics")
+    })
+}
+
+#[test]
+fn a_stop_before_our_commit_does_not_tell_the_commit_of_a_hook() {
+    let work = Work::new();
+    let ready = work.folder.join("ready");
+    work.hook(
+        "pre-commit",
+        &format!(
+            "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; git commit -q -m 'test: by the hook'\n\
+             echo > '{}'; sleep 100",
+            ready.display()
+        ),
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    assert_eq!(stopped_at(&work, &ready), Err(ChangesError::Stopped));
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn other_steps_of_a_hook_do_not_hide_our_commit() {
+    for steps in [
+        "git stash push -q --keep-index; git stash drop -q",
+        "git commit -q -m 'test: by the hook'; git reset -q --soft HEAD~1",
+    ] {
+        let work = Work::new();
+        let ready = work.folder.join("ready");
+        work.hook(
+            "pre-commit",
+            &format!(
+                "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; {steps}\n\
+                 echo formatted >> {NOTES}; git add {NOTES}"
+            ),
+        );
+        work.hook(
+            "post-commit",
+            &format!(
+                "[ -n \"$AGAIN\" ] && exit 0; echo > '{}'; sleep 100",
+                ready.display()
+            ),
+        );
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        let made = stopped_at(&work, &ready).expect("the commit was made");
+        assert!(!by_the_hook(&made).index_is_behind);
+        assert_eq!(
+            work.git(&["log", "--format=%s"]),
+            "test: try it\ntest: first\n"
+        );
+    }
+}
+
+#[test]
+fn a_stop_after_a_hook_amended_our_commit_tells_the_amended_one() {
+    let work = Work::new();
+    let ready = work.folder.join("ready");
+    work.hook(
+        "post-commit",
+        &format!(
+            "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; echo more >> {NOTES}; git add {NOTES}\n\
+             git commit -q --amend --no-edit; echo > '{}'; sleep 100",
+            ready.display()
+        ),
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let made = stopped_at(&work, &ready).expect("the commit was made");
+    let CommitOutcome::Committed { commit, .. } = &made else {
+        panic!("{made:?}");
+    };
+    assert_eq!(work.git(&["rev-parse", "HEAD"]).trim(), commit.as_str());
+    assert!(!by_the_hook(&made).index_is_behind);
+}
+
+#[test]
+fn an_amended_commit_is_told_without_a_reflog() {
+    let work = Work::new();
+    work.git(&["config", "core.logAllRefUpdates", "false"]);
+    fs::remove_dir_all(work.repo.join(".git/logs")).expect("there is a reflog");
+    work.hook(
+        "post-commit",
+        "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; git commit -q --amend -m 'feat: amended'",
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let made = work.commit("feat: ours");
+    let CommitOutcome::Committed { commit, .. } = &made else {
+        panic!("{made:?}");
+    };
+    assert_eq!(work.git(&["rev-parse", "HEAD"]).trim(), commit.as_str());
 }
 
 #[test]
@@ -1427,7 +1661,7 @@ fn a_head_that_moved_without_a_lock_is_told_with_the_commit() {
         work.write(NOTES, "new\n");
         work.stage(&[NOTES]);
         let told = work.try_commit();
-        let Err(ChangesError::HeadMoved { commit }) = told else {
+        let Err(ChangesError::HeadMoved { commit, .. }) = told else {
             panic!("{told:?}");
         };
         assert_eq!(work.git(&["rev-parse", "HEAD"]).trim(), commit.as_str());

@@ -162,6 +162,7 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
             opened: None,
             trouble: (name == "head-moved").then(|| CommitTrouble::HeadMoved {
                 commit: "8c1f2d0".into(),
+                index: None,
             }),
             ..model
         },

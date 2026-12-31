@@ -462,7 +462,10 @@ impl GitChanges for MemoryChanges {
             hook();
         }
         if head != checked_head {
-            return Err(ChangesError::HeadMoved { commit: id });
+            return Err(ChangesError::HeadMoved {
+                commit: id,
+                index_is_behind: false,
+            });
         }
         Ok(NewCommit {
             id,

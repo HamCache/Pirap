@@ -88,6 +88,10 @@ fn private(files: &[PrivateFile]) -> Option<GitProblem> {
     })
 }
 
+fn index_behind() -> GitProblem {
+    problem(Msg::GitIndexBehind, Msg::GitIndexBehindAbout)
+}
+
 pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
     let told = |title, about, output: String| GitProblem {
         output: output.into(),
@@ -137,9 +141,13 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
         ChangesError::OperationInProgress(operation) => {
             problem(unfinished_title(operation), Msg::GitUnfinishedAbout)
         }
-        ChangesError::HeadMoved { commit } => {
+        ChangesError::HeadMoved {
+            commit,
+            index_is_behind,
+        } => {
             return CommitTrouble::HeadMoved {
                 commit: commit.short().to_owned().into(),
+                index: index_is_behind.then(index_behind),
             };
         }
         ChangesError::IndexMoved => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),
@@ -217,7 +225,7 @@ pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {
         CommitTrouble::Hook { name, .. } => Some(Msg::GitHook {
             name: name.to_string(),
         }),
-        CommitTrouble::HeadMoved { commit } => Some(Msg::GitHeadMoved {
+        CommitTrouble::HeadMoved { commit, .. } => Some(Msg::GitHeadMoved {
             commit: commit.to_string(),
         }),
         CommitTrouble::Problems(problems) => problems.first().map(|first| first.title.clone()),
@@ -290,7 +298,7 @@ pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
         });
     }
     if hook.index_is_behind {
-        problems.push(problem(Msg::GitIndexBehind, Msg::GitIndexBehindAbout));
+        problems.push(index_behind());
     }
     CommitTrouble::Problems(problems)
 }

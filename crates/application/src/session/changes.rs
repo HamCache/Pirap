@@ -399,6 +399,12 @@ impl WorkspaceSession {
                     index_is_behind: made.index_is_behind,
                 }
             });
+            let only_the_index = made.index_is_behind.then(|| ChangedByHook {
+                secrets: Some(SecretsInCommit::default()),
+                private: Vec::new(),
+                index_is_behind: true,
+            });
+            let changed_by_hook = changed_by_hook.or(only_the_index);
             return Ok(CommitOutcome::Committed {
                 commit: made.id,
                 files,

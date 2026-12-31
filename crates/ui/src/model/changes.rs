@@ -308,6 +308,7 @@ pub enum CommitTrouble {
     },
     HeadMoved {
         commit: SharedString,
+        index: Option<GitProblem>,
     },
     Problems(Vec<GitProblem>),
     Hook {

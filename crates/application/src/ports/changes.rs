@@ -47,7 +47,10 @@ pub enum ChangesError<Output = RedactedText> {
     #[error("which values are secret is unknown: {0}")]
     SecretsUnread(#[source] StoreError),
     #[error("the commit {commit} was made, but not on the last commit that was checked")]
-    HeadMoved { commit: CommitId },
+    HeadMoved {
+        commit: CommitId,
+        index_is_behind: bool,
+    },
     #[error("the drafts could not be written")]
     DraftsUnwritten,
     #[error("git init failed and {git:?} is left")]
@@ -81,7 +84,13 @@ impl<Before> ChangesError<Before> {
             Self::OperationInProgress(operation) => ChangesError::OperationInProgress(operation),
             Self::IndexMoved => ChangesError::IndexMoved,
             Self::SecretsUnread(error) => ChangesError::SecretsUnread(error),
-            Self::HeadMoved { commit } => ChangesError::HeadMoved { commit },
+            Self::HeadMoved {
+                commit,
+                index_is_behind,
+            } => ChangesError::HeadMoved {
+                commit,
+                index_is_behind,
+            },
             Self::DraftsUnwritten => ChangesError::DraftsUnwritten,
             Self::InitLeftGit { git, output } => ChangesError::InitLeftGit {
                 git,
