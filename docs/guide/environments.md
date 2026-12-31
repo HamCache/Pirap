@@ -42,7 +42,7 @@ Right-click an environment in the list, or select **…** in its header:
 
 - **Rename** changes the name that Pirap shows. The file keeps its name.
 - **Duplicate** copies the saved file and its secrets.
-- **Delete** asks first, then deletes the files. If the YAML file is committed, git can bring it back. The secrets cannot come back.
+- **Delete** asks first, then deletes the YAML file. If that file is committed, git can bring it back. Pirap also deletes the `*.secret` file, and those secrets cannot come back. It keeps the `*.secret` file when another branch may use it.
 
 ## Save your changes
 

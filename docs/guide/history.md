@@ -21,7 +21,7 @@ History records what happened in a workspace. Each entry says who did it, when, 
 Version `0.1.0` fills the **Workspace** tab:
 
 - Environment and branch switches
-- Added, changed and removed variables, and saved environments
+- Added, changed and removed variables, and saved and deleted environments
 - Imports and exports
 - Secrets that were viewed or copied, without their values
 - Discarded drafts

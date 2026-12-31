@@ -7,7 +7,7 @@ faq:
   - q: Do my git hooks run?
     a: Yes. Pirap commits with the git program on your Mac, so your hooks, your name and your signing key work as usual. It has no way to skip a hook.
   - q: Why is my source code not in the list?
-    a: The Git menu shows only the files of the workspace, which are the pirap folder and its .gitignore. Pirap never commits your code.
+    a: The Git menu shows only the files of the workspace, which are the pirap folder and the .gitignore file beside it. Pirap never commits your code.
 ---
 
 # Stage and commit
@@ -25,7 +25,7 @@ If the folder has no git repository, press **Initialize Git** first. It runs `gi
 3. Type a message under the lines. <kbd>↩</kbd> starts a new line.
 4. Select **Commit**, or press <kbd>⌘</kbd><kbd>↩</kbd>.
 
-The commit goes to the branch named beside the button. A message then shows how many files it has and its number.
+The commit goes to the branch named beside the button. A message then shows the number of files and the short ID of the commit.
 
 The button beside **Changes** and **Graph** switches between a list and a tree. In the tree, the plus of a folder stages every file in it. Pirap remembers your choice.
 

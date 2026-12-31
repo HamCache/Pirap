@@ -18,19 +18,19 @@ In this session you open a project folder, bring in its variables, and see Pirap
 
 Select **Choose folder** and pick the folder of your project, or drop it on the window. Pirap shows the branch, the files it found and what it will create. Select **Open workspace**.
 
-<Shot name="workspace-open" alt="The first window: the folder axum-shop is on the branch feat/checkout, and openapi.json and .env were found" caption="Opening a folder, with sample data. Importing openapi.json comes in version 0.3.0." :height="810" />
+<Shot name="workspace-open" alt="The first window: the folder axum-shop is on the branch feat/checkout, and .env was found" caption="Opening a folder, with sample data." :height="810" />
 
 Your folder now has a `pirap/` folder. See [Workspace files](./workspace) for what is in it.
 
 ## 2. Import your variables
 
-Open **Environment** in the menu on the left. If Pirap found a `.env` file, select **Import from .env**. If not, select **Create manually** and add a variable.
+Open **Environment** in the menu on the left. If Pirap found a `.env` file, select **Import from .env**. If not, select **Create manually**, type `dev`, press <kbd>↩</kbd> and add a variable.
 
-The list shows each variable, with the likely credentials labelled as secret. Select **Import**. Your first environment is named `dev`.
+When you import, the list shows each variable, with the likely credentials labelled as secret. Select **Import**. It names your first environment `dev`.
 
 ## 3. Save
 
-The header says **Draft**, because the import is not saved yet. Select **Save**. The variables go to `pirap/environments/dev.yaml`, and the secret values go to `dev.secret` beside it.
+The header says **Draft**, because nothing is saved yet. Select **Save**. The variables go to `pirap/environments/dev.yaml`, and the secret values go to `dev.secret` beside it.
 
 ## 4. Commit
 

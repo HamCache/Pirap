@@ -43,7 +43,7 @@ When either limit is reached, Pirap deletes the oldest entries and records that 
 
 Settings are in `~/Library/Application Support/Pirap/settings.yaml`. If Pirap cannot read the file, it names the line, uses the defaults and deletes no old history. Fix the file and Pirap reads it again when you come back to the window.
 
-If you change a setting before that, Pirap keeps a copy of the old file beside the new one.
+If you change a setting before that, Pirap keeps a copy of the old file beside the new one. A file from a newer Pirap stays as it is, and your change lasts until you quit.
 
 The same folder holds your answers for each workspace: the values you marked as not a credential, stored as hashes, and the import sources you agreed to read.
 
