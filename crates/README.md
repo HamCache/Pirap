@@ -87,7 +87,7 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 | Settle a conflict | `keep_mine`, then `save`; or `discard_draft` to take the file. |
 | Close a tab with a draft | Ask first. Discard is `discard_draft`, keep is `close_tab` alone. |
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |
-| Read the file an Environment came from | A source in the YAML is read and watched only after this user confirmed it on this computer. An import by the user confirms its file. Any other source is `SourceState::Unconfirmed`: show the path, ask, then `confirm_source` with the `key` of its `SourceView`. |
+| Read the file an Environment came from | A source in the YAML is read and watched only after this user confirmed it on this computer. An import by the user confirms its file. Any other source is `SourceState::Unconfirmed`: show the path, ask, then `confirm_source` with the `key` of its `SourceView`. A `#` or `%` in the path is escaped in the key, so two sources never share one. |
 | Export | `preview_export` gives the rows and the `left_out` names, `export` writes the file. |
 | Search history | Pass the text to `history` and `history_counts`. |
 | Delete old history | `preview_removal`, ask, then `remove_history`. |

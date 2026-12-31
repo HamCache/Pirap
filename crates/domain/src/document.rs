@@ -254,10 +254,11 @@ pub struct ImportSource {
 
 impl ImportSource {
     pub fn key(&self) -> String {
-        self.group.as_ref().map_or_else(
-            || self.path.clone(),
-            |group| format!("{}#{group}", self.path),
-        )
+        let path = self.path.replace('%', "%25").replace('#', "%23");
+        match &self.group {
+            Some(group) => format!("{path}#{group}"),
+            None => path,
+        }
     }
 }
 
@@ -279,6 +280,33 @@ mod tests {
             .write_file(&mut serde_json::Serializer::new(&mut bytes))
             .unwrap();
         String::from_utf8(bytes).unwrap()
+    }
+
+    #[test]
+    fn two_sources_never_share_a_key() {
+        let key = |path: &str, group: Option<&str>| {
+            let source = ImportSource {
+                kind: crate::ImportKind::Dotenv,
+                path: path.to_owned(),
+                group: group.map(str::to_owned),
+                extra: Extra::new(),
+            };
+            source.key()
+        };
+        assert_eq!(key("api/.env", None), "api/.env");
+        assert_eq!(key("compose.yaml", Some("web")), "compose.yaml#web");
+        let keys = [
+            key("a#b", None),
+            key("a", Some("b")),
+            key("a", Some("b#c")),
+            key("a#b", Some("c")),
+            key("a%23b", None),
+            key("a%2523b", None),
+            key("a", None),
+            key("a", Some("")),
+        ];
+        let different: std::collections::BTreeSet<&String> = keys.iter().collect();
+        assert_eq!(different.len(), keys.len(), "{keys:?}");
     }
 
     #[test]
