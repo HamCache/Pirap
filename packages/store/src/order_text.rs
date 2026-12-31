@@ -99,4 +99,15 @@ scripts:
     fn a_file_in_another_style_is_left_to_a_whole_save() {
         assert_eq!(changed("{pirap: 1, name: Orders}\n", &["a.yaml"]), None);
     }
+
+    #[test]
+    fn a_change_of_more_than_the_order_is_left_to_a_whole_save() {
+        let wanted = Document::Collection(Group {
+            name: "Others".to_owned(),
+            order: vec!["a.yaml".to_owned()],
+            ..Group::default()
+        });
+        let text = with_only_the_order_changed(DocKind::Collection, BY_HAND, &wanted);
+        assert_eq!(text, None);
+    }
 }

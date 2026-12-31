@@ -6,9 +6,9 @@ use std::collections::BTreeSet;
 use std::fs::{self, File, Permissions};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use files::{
     FailingFolderSync, git, new_repository, open, open_on, path, private_files_in_index, snapshot,
@@ -228,6 +228,42 @@ fn a_disk_that_fills_up_at_any_write_leaves_every_file_as_it_was() {
     assert!(failures >= 6, "{failures}");
 }
 
+#[derive(Debug)]
+struct EditedDuringTheWork {
+    file: PathBuf,
+    is_awake: AtomicBool,
+}
+
+impl Disk for EditedDuringTheWork {
+    fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        if self.is_awake.swap(false, Ordering::SeqCst) {
+            fs::write(&self.file, THEIRS)?;
+        }
+        RealDisk.write_all(file, bytes)
+    }
+}
+
+const THEIRS: &str = "url: http://b.test\n";
+
+#[test]
+fn an_edit_in_the_middle_of_the_work_is_kept_and_everything_goes_back() {
+    let folder = temporary();
+    fill(folder.path());
+    let disk = Arc::new(EditedDuringTheWork {
+        file: folder.path().join("pirap").join(create().as_str()),
+        is_awake: AtomicBool::new(false),
+    });
+    let documents = open_on(folder.path(), disk.clone()).documents;
+    let changes = a_move(&documents, PrivateFiles::Remove);
+    fs::write(&disk.file, THEIRS).unwrap();
+    let expected = snapshot(folder.path());
+    fs::write(&disk.file, REQUEST).unwrap();
+    disk.is_awake.store(true, Ordering::SeqCst);
+    let refused = documents.change_many(changes).map(|_| ());
+    assert!(matches!(refused, Err(StoreError::Conflict { .. })));
+    assert_eq!(snapshot(folder.path()), expected);
+}
+
 #[test]
 fn a_folder_that_cannot_be_written_or_synced_leaves_every_file_as_it_was() {
     for read_only in ["collections/orders/new", "collections/users"] {
@@ -279,7 +315,7 @@ fn private_values_that_another_branch_needs_stay_where_they_were() {
 fn every_document_that_another_branch_has_is_found_at_once() {
     use pirap_application::ports::GitReader;
     let folder = temporary();
-    let workspace = folder.path().join("apps/ร้าน");
+    let workspace = folder.path().join("apps/Café ร้าน");
     new_repository(folder.path());
     let pirap = workspace.join("pirap");
     write(&pirap.join("collections/orders/create.yaml"), REQUEST);

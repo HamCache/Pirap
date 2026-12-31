@@ -348,13 +348,11 @@ impl State {
         let mut told = MovePreview::default();
         let mut renames = BTreeMap::new();
         let mut holders = BTreeMap::new();
-        let mut documents = Vec::new();
-        if to != item {
-            documents = self.documents_of(item);
-            for path in &documents {
-                self.expect_ready(path)?;
-            }
-        }
+        let documents = if to == item {
+            Vec::new()
+        } else {
+            self.documents_of(item)
+        };
         let (old, new) = (item.enclosing_group(), to.enclosing_group());
         if let (Some(old), Some(new)) = (&old, &new)
             && old != new

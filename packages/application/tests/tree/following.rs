@@ -80,10 +80,10 @@ fn a_draft_is_never_lost_when_its_new_file_cannot_be_written() {
     session.edit_document(&refund(), put_a_url).unwrap();
     session.flush().unwrap();
     let documents = &lab.workspace.documents;
-    documents.refuse_drafts(Some(StoreError::DiskFull));
+    documents.refuse_new_drafts(Some(StoreError::DiskFull));
     let moved = move_to(&session, &refund(), &Place::at_the_end_of(&users()));
-    documents.refuse_drafts(None);
     assert!(lab.draft_on_disk("main", &refund()).is_some());
+    documents.refuse_new_drafts(None);
     session.flush().unwrap();
     assert!(lab.draft_on_disk("main", &moved).is_some());
 }

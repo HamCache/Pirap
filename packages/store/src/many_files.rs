@@ -78,8 +78,7 @@ pub(crate) fn conflict(folder: &WorkspaceFolder, document: &DocPath) -> StoreErr
 }
 
 pub(crate) fn change(folder: &WorkspaceFolder, changes: &[FileChange]) -> Result<(), StoreError> {
-    let mut changes: Vec<&FileChange> = changes.iter().filter(|one| one.is_needed()).collect();
-    changes.sort_by_key(|one| one.turn());
+    let changes = in_a_safe_order(changes);
     for one in &changes {
         one.check_it_is_as_before(folder)?;
     }
@@ -92,6 +91,12 @@ pub(crate) fn change(folder: &WorkspaceFolder, changes: &[FileChange]) -> Result
         batch.put_in_place(one)?;
     }
     batch.finish()
+}
+
+fn in_a_safe_order(changes: &[FileChange]) -> Vec<&FileChange> {
+    let mut changes: Vec<_> = changes.iter().filter(|one| one.is_needed()).collect();
+    changes.sort_by_key(|one| one.turn());
+    changes
 }
 
 struct Staged<'a> {
@@ -236,7 +241,7 @@ mod tests {
             before: (!is_written).then(Vec::new),
             after: is_written.then(Vec::new),
         };
-        let mut changes = [
+        let changes = [
             change("a.local", false),
             change("a.yaml", false),
             change("a.secret", false),
@@ -245,8 +250,8 @@ mod tests {
             change("b.local", true),
             change("b.secret", true),
         ];
-        changes.sort_by_key(FileChange::turn);
-        let files = changes.map(|change| change.file);
+        let changes = in_a_safe_order(&changes);
+        let files: Vec<&str> = changes.iter().map(|change| &*change.file).collect();
         assert_eq!(
             files[..4],
             ["b.secret", "b.local", "b.yaml", "collection.yaml"]

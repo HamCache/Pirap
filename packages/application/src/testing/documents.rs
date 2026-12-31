@@ -35,6 +35,7 @@ struct Inner {
     exposed: Option<Result<Vec<ExposedFile>, StoreError>>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
+    refuses_new_drafts: Option<StoreError>,
     refuses_local_changes: Option<StoreError>,
     another_draft: Option<KeptDraft>,
     kept_beside: Vec<LoadedDraft>,
@@ -92,6 +93,10 @@ impl MemoryDocuments {
 
     pub fn refuse_cookies(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_cookies = error;
+    }
+
+    pub fn refuse_new_drafts(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_new_drafts = error;
     }
 
     pub fn refuse_drafts(&self, error: Option<StoreError>) {
@@ -564,6 +569,7 @@ impl DocumentStore for MemoryDocuments {
         let mut inner = lock(&self.inner);
         inner.draft_writes += 1;
         inner.check_drafts()?;
+        inner.refuses_new_drafts.clone().map_or(Ok(()), Err)?;
         inner.drafts.insert(
             (draft.branch.clone(), draft.path.clone()),
             LoadedDraft {
