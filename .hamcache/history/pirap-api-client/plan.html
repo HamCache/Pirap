@@ -610,6 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q29</b> · พิราบสั่ง git ได้แค่ไหน</p>
       <p class="advice"><b>แนะนำ</b> อ่านอย่างเดียว</p>
       <p class="answer"><b>เลือก</b> อ่านอย่างเดียว ปุ่ม branch แสดง branch ปัจจุบันและร่างที่ค้างของแต่ละ branch ผู้ใช้สลับ branch, commit และ push ในเครื่องมือเดิม <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q88">Q88</a></p>
     </div>
     <div class="q" id="q30">
       <p><b>Q30</b> · ไฟล์เดียวกันถูกแก้จากที่อื่นระหว่างแก้ค้างอยู่แล้วทำอย่างไร</p>
@@ -927,6 +928,21 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> MIT หรือ Apache-2.0 ให้ผู้ใช้เลือก แบบเดียวกับ axum-autodoc</p>
       <p class="answer"><b>เลือก</b> MIT หรือ Apache-2.0 ให้ผู้ใช้เลือก ใช้กับโค้ด docs และแอป ทุก crate ระบุ <code>license = "MIT OR Apache-2.0"</code> และไฟล์ DMG มี licence ของพิราบกับของ crate ที่ใช้ <span class="who">ผู้ใช้</span> <span class="badge">ความจำโปรเจ็ค</span> <a href="../../memory/licence.md"><code>.hamcache/memory/licence.md</code></a></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>LICENSE-MIT</code> <code>LICENSE-APACHE</code> <code>Cargo.toml</code> <code>scripts/release-check.sh</code> <code>scripts/package-dmg.sh</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 11 · commit จากในพิราบ และเมนู Git</h3>
+    <div class="q" id="q88">
+      <p><b>Q88</b> · พิราบสั่ง git ได้แค่ไหน เมื่อผู้ใช้ลองแอปแล้วหาทาง commit ไม่เจอ</p>
+      <p class="advice"><b>แนะนำ</b> แค่บอกว่ามีไฟล์ที่ยังไม่ commit</p>
+      <p class="answer"><b>เลือก</b> ให้ commit ได้ และมีช่องพิมพ์ข้อความ commit ผู้ใช้เสนอให้มีเมนู Git <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q29">Q29</a></p>
+    </div>
+    <div class="q" id="q89">
+      <p><b>Q89</b> · commit จากพิราบมีขอบเขตแค่ไหน</p>
+      <p class="answer"><b>เลือก</b> commit เฉพาะไฟล์ที่ผู้ใช้เลือกและเมื่อกดปุ่ม Commit เท่านั้น ไฟล์ของพิราบถูกเลือกไว้ก่อน ไฟล์อื่นเลือกเอง สิ่งที่ stage ไว้ก่อนแล้วและไม่ได้เลือกยังอยู่เหมือนเดิม ใช้โปรแกรม git ในเครื่องและไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history เข้า commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่ง commit ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
     </div>
   </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
