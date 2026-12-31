@@ -7,6 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
 ### Fixed
 
 - The list of recent folders counts the day again when you come back to the window, shows the branches after a broken settings file is repaired, says Today for a folder you left while it was opening, and shows no branch for a folder that is gone.
@@ -34,5 +36,6 @@ The first version. It manages environments, secrets and history in a folder you 
 - The documentation site at [pirap.hamcache.work](https://pirap.hamcache.work/).
 - The licence: MIT or Apache-2.0, at your option.
 
-[Unreleased]: https://github.com/HamCache/Pirap/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/HamCache/Pirap/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/HamCache/Pirap/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/HamCache/Pirap/releases/tag/v0.1.0
