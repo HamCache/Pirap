@@ -19,3 +19,8 @@ The building blocks of the screens. A component knows nothing about the use case
 - `rows` answers in the table and in the text form, and leaves out rows in which everything is empty.
 - In the text form a key with `:` or `//`, and a key or value with a line break or outer spaces, is written in quotes as JSON does.
 - `AttachmentAsked` waits for `set_attached`. The table opens no file.
+
+## Two panes
+
+- `SplitPanes` draws two panes over a `Split`, which keeps one share for side by side and one for a stack. `stacked_under` names the width under which the first pane goes on top. It is the width of the place, not of the window.
+- `SplitEvent::Moved` comes once when the mouse lets go, and for each press of a key.

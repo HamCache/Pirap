@@ -10,6 +10,7 @@ mod key_values;
 mod menu;
 mod modal;
 mod sidebar;
+mod split;
 mod switch;
 mod table;
 mod tabs;
@@ -31,6 +32,7 @@ pub use key_values::{
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
 pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
+pub use split::{Split, SplitDirection, SplitEvent, SplitPanes, SplitShares};
 pub use switch::{Switch, SwitchChoice};
 pub use table::{Columns, Track};
 pub use tabs::{Segment, Segments};

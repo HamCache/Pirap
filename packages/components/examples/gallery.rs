@@ -7,15 +7,22 @@ use gpui_kit::{
     AnyView, App, Context, Entity, FontWeight, HeadlessAppContext, Window, div, px, size,
 };
 use pirap_components::{
-    KeyValue, KeyValueColumns, KeyValues, KnownNames, RowValue, VariableField, VariableText,
-    text_switch,
+    KeyValue, KeyValueColumns, KeyValues, KnownNames, RowValue, Split, SplitPanes, SplitShares,
+    VariableField, VariableText, text_switch,
 };
 use pirap_domain::{LanguageCode, Theme, VarName};
 use pirap_icons::Assets;
 use pirap_text::{Language, speak};
 use pirap_themes::{Scheme, TEXT_SIZE, text_font, tokens, wear};
 
-const STATES: [&str; 5] = ["params", "params-text", "form", "vars", "variables"];
+const STATES: [&str; 6] = [
+    "params",
+    "params-text",
+    "form",
+    "vars",
+    "variables",
+    "split",
+];
 
 fn known() -> KnownNames {
     let names = ["base_url", "order_id", "api_token"];
@@ -148,6 +155,25 @@ impl Render for Fields {
     }
 }
 
+struct Panes {
+    split: Entity<Split>,
+    first: Entity<Tables>,
+    second: Entity<Fields>,
+}
+
+impl Render for Panes {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        SplitPanes::new(
+            "panes",
+            "Request and answer",
+            &self.split,
+            self.first.clone(),
+            self.second.clone(),
+        )
+        .stacked_under(760.)
+    }
+}
+
 struct Page {
     content: AnyView,
 }
@@ -168,6 +194,13 @@ impl Render for Page {
 fn content(state: &str, window: &mut Window, cx: &mut App) -> AnyView {
     match state {
         "variables" => cx.new(|cx| Fields::new(window, cx)).into(),
+        "split" => cx
+            .new(|cx| Panes {
+                split: cx.new(|cx| Split::new(SplitShares::default(), cx)),
+                first: cx.new(|cx| Tables::new("params", window, cx)),
+                second: cx.new(|cx| Fields::new(window, cx)),
+            })
+            .into(),
         _ => cx.new(|cx| Tables::new(state, window, cx)).into(),
     }
 }
