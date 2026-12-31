@@ -36,8 +36,8 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 These calls only touch memory, so the UI thread can make them. `is_at_rest` tells whether every draft is written and no other disk work runs, such as a switch of branch. When it says no, call `flush` from a background thread before you leave the workspace, and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
-- Read: `overview`, `tree`, `search`, `document`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
-- Change: `edit_variable`, `edit_variable_at`, `edit_document`, `set_secret_field`, `open_tab`, `close_tab`, `set_folder_open`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Read: `overview`, `tree`, `search`, `document`, `variable_card`, `variables_as_text`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
+- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `edit_document_at`, `set_secret_field`, `set_secret_field_at`, `open_tab`, `close_tab`, `set_folder_open`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
@@ -101,6 +101,18 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - Cookies are read and written for each hop, not kept in the session, so two windows share them. A cookie value of 8 characters or more, or one that looks secret, counts as a known secret.
 - A token and its end are in the slots `oauth2/…` of the document with the Auth form. `oauth2/made_for` is a hash of the login and the Environment: a token made for another one is not used. When a token is over, `send` renews it first, once for all requests that wait for it, unless `refreshes_itself` is off.
 - The claims of an ID token are checked (issuer, client, end, nonce). Its signature is not.
+
+### Edit one variable
+
+`variable_card` answers what `{{name}}` is where it is used: the value in use with its level and source, the slot of the Collection (`None` outside a Collection), and the slot of the Environment, or of the globals when no Environment is chosen. The values are those on screen, drafts included. Give it the values of the run when there is one.
+
+- A slot shows what its document says. When a script value covers it, the slot is `Overridden` and `in_use` has the source `LocalFile`; `forget_script_value` clears it. `reveal_written_secret` and `copy_written_secret` give the secret of the slot, `reveal_secret` and `copy_secret` the one in use.
+- `save_variable` reads the file again and changes only this variable in it. It writes nothing unless it answers `Saved`. `ChangedElsewhere` tells that the slot no longer has what the card showed: read the card again and keep the typed text. `IsInADraft` tells that a draft changes the same variable. A card of another branch fails with `BranchMoved`.
+- `NeedsAnswer` says why it asks. Call again with the `Answer`. A name that is secret in any document, draft or known branch of the workspace is labelled without a question when the slot is empty (`where_the_name_is_secret`).
+- An open draft of the document takes over the saved variable and the new hash, so it is not in conflict and a later save of it does not bring the old value back.
+- `undo_variable` answers `ChangedElsewhere` when the file changed since, also by a later save in this window. Undo the latest save first. An answer "not a secret" stays remembered.
+- An empty text in an empty slot is not saved.
+- `edit_variables_as_text` fails with `ChangedMeanwhile` when the variables are no longer those the text was made from. A new name is labelled when the line of a secret is gone in the same edit.
 
 ### The tree of Collections
 

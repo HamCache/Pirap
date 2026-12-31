@@ -16,6 +16,8 @@ mod sending;
 mod sources;
 mod tokens;
 mod tree;
+mod variable_card;
+mod variables_as_text;
 mod views;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +51,10 @@ pub use tree::{
     CarriedVariable, InheritedAuth, MovePreview, MoveUndo, Moved, Place, Step, TreeDeletion,
     TreeError, TreeItem, TreeKind,
 };
+pub use variable_card::{
+    CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,
+};
+pub use variables_as_text::VariablesText;
 pub use views::{
     BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
 };

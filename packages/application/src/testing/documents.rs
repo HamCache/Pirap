@@ -9,9 +9,10 @@ use pirap_domain::{
 
 use super::lock;
 use crate::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesBefore, KeptDraft,
-    Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges, NewText, PrivateFiles,
-    PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore, StoreError,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesBefore,
+    FilesOfADocument, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges,
+    NewText, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore,
+    StoreError, UndoableSave,
 };
 
 #[derive(Default)]

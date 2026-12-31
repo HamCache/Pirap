@@ -8,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use pirap_application::ports::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FileReaders, KeptDraft,
     Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges, PrivateFiles, PrivateValues,
-    SaveRequest, SecretChanges, SharedFilesBefore, SkippedFile, StoreError,
+    SaveRequest, SecretChanges, SharedFilesBefore, SkippedFile, StoreError, UndoableSave,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
