@@ -102,7 +102,7 @@ impl SentRequest<'_> {
                 Outcome {
                     short: short.into(),
                     long: long.text(cx),
-                    mood: if *status < 400 { Mood::Good } else { Mood::Bad },
+                    mood: mood_of(*status),
                     facts: vec![Fact {
                         label: Msg::HistorySize,
                         value: sizes.text(cx),
@@ -125,6 +125,10 @@ impl SentRequest<'_> {
             SendResult::NotSent { because } => not_sent(because, cx),
         }
     }
+}
+
+fn mood_of(status: u16) -> Mood {
+    if status < 400 { Mood::Good } else { Mood::Bad }
 }
 
 fn not_sent(because: &NotSentBecause<RedactedText>, cx: &App) -> Outcome {
@@ -164,5 +168,17 @@ fn not_sent(because: &NotSentBecause<RedactedText>, cx: &App) -> Outcome {
         long: said,
         mood,
         facts,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_status_from_400_up_is_a_bad_result() {
+        let moods = [200, 304, 399, 400, 503].map(mood_of);
+        let [good, bad] = [Mood::Good, Mood::Bad];
+        assert_eq!(moods, [good, good, good, bad, bad]);
     }
 }
