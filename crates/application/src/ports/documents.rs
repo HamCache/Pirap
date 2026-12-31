@@ -178,6 +178,13 @@ pub trait DocumentStore: Send + Sync {
         path: &DocPath,
     ) -> Result<DiscardedDraft, StoreError>;
 
+    fn keep_draft_beside(
+        &self,
+        from: &BranchKey,
+        beside: &BranchKey,
+        path: &DocPath,
+    ) -> Result<Option<KeptDraft>, StoreError>;
+
     fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError>;
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError>;

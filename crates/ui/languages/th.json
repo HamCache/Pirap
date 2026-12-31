@@ -655,6 +655,7 @@
       "branch_switched": "อยู่บน {branch} แล้ว",
       "draft_unread": "พิราบอ่านร่าง `{file}` ไม่ได้ ไฟล์ยังอยู่ และหน้านี้แสดงค่าที่บันทึกล่าสุด แก้ไฟล์ แล้วเปิด workspace นี้ใหม่",
       "draft_kept": "อีกหน้าต่างมีร่างของ {name} อยู่ด้วย เก็บร่างนั้นไว้ที่ `{file}`",
+      "draft_before_git_kept": "branch นี้มีร่างของ {name} อยู่แล้ว ร่างจากตอนที่ยังไม่มี git เก็บไว้ที่ `{file}`",
       "kept_drafts": "อยู่บน {branch} แล้ว ร่าง {count} รายการของ branch เดิมเก็บไว้ที่ branch นั้น",
       "restored_drafts": "อยู่บน {branch} แล้ว ร่าง {count} รายการกลับมาแล้ว",
       "typed_elsewhere": "branch เปลี่ยนไประหว่างที่คุณพิมพ์ ข้อความอยู่ในร่างของ {name} ที่ {branch}",

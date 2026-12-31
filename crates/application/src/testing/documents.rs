@@ -35,6 +35,7 @@ struct Inner {
     refuses_drafts: Option<StoreError>,
     refuses_local_changes: Option<StoreError>,
     another_draft: Option<KeptDraft>,
+    kept_beside: Vec<LoadedDraft>,
     before_next_write: Option<Interruption>,
 }
 
@@ -288,13 +289,17 @@ impl DocumentStore for MemoryDocuments {
     fn list_draft_secrets(&self) -> Result<Vec<DraftSecrets>, StoreError> {
         let inner = lock(&self.inner);
         let with_secrets = (inner.drafts.values()).filter(|loaded| !loaded.secrets.is_empty());
-        Ok(with_secrets
-            .map(|loaded| DraftSecrets {
-                document: Some(loaded.draft.path.clone()),
-                branch: Some(loaded.draft.branch.clone()),
-                secrets: Ok(loaded.secrets.clone()),
-            })
-            .collect())
+        let of_drafts = with_secrets.map(|loaded| DraftSecrets {
+            document: Some(loaded.draft.path.clone()),
+            branch: Some(loaded.draft.branch.clone()),
+            secrets: Ok(loaded.secrets.clone()),
+        });
+        let of_copies = inner.kept_beside.iter().map(|loaded| DraftSecrets {
+            document: Some(loaded.draft.path.clone()),
+            branch: None,
+            secrets: Ok(loaded.secrets.clone()),
+        });
+        Ok(of_drafts.chain(of_copies).collect())
     }
 
     fn load_draft(
@@ -334,6 +339,25 @@ impl DocumentStore for MemoryDocuments {
         inner.check_drafts()?;
         inner.drafts.remove(&(branch.clone(), path.clone()));
         Ok(DiscardedDraft::Removed)
+    }
+
+    fn keep_draft_beside(
+        &self,
+        from: &BranchKey,
+        beside: &BranchKey,
+        path: &DocPath,
+    ) -> Result<Option<KeptDraft>, StoreError> {
+        let mut inner = lock(&self.inner);
+        inner.check_drafts()?;
+        let draft = inner.drafts.get(&(from.clone(), path.clone())).cloned();
+        Ok(draft.map(|draft| {
+            inner.kept_beside.push(draft);
+            let number = inner.kept_beside.len();
+            let folder = beside.directory_name();
+            KeptDraft {
+                file: format!("pirap/drafts/{folder}/{path}.kept-{number}"),
+            }
+        }))
     }
 
     fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError> {

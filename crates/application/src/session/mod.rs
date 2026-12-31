@@ -1,8 +1,8 @@
 mod branches;
 mod changes;
 mod environments;
+mod following;
 mod labels;
-mod own_commits;
 mod place;
 mod records;
 mod saving;
@@ -37,8 +37,8 @@ pub use views::{
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
+use following::Followed;
 use labels::Labels;
-use own_commits::Followed;
 use secret_sources::{SecretSources, secret_script_values};
 use secrets_in_drafts::SecretsInDrafts;
 
@@ -105,6 +105,10 @@ pub enum Notice {
         document: DocPath,
         file: String,
     },
+    DraftFromBeforeGitKept {
+        document: DocPath,
+        file: String,
+    },
     BranchSwitched {
         from: BranchKey,
         to: BranchKey,
@@ -112,7 +116,7 @@ pub enum Notice {
         restored_drafts: usize,
     },
     BranchesChanged,
-    DraftsFollowedTheCommit(BranchKey),
+    BranchFollowed(BranchKey),
     WorktreeChanged,
     EnvironmentSwitched(Option<DocPath>),
     TabsChanged,
@@ -255,6 +259,14 @@ impl OpenDraft {
             revision: 0,
             written: 0,
         })
+    }
+
+    fn says_the_same_as(&self, other: &Self) -> bool {
+        self.draft.base == other.draft.base
+            && self.draft.document == other.draft.document
+            && self.draft.typed_over_scripts == other.draft.typed_over_scripts
+            && self.edited == other.edited
+            && self.without_a_place == other.without_a_place
     }
 
     fn is_written(&self) -> bool {

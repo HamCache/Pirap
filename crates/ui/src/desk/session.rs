@@ -6,7 +6,7 @@ use gpui_kit::{AppContext as _, Context, Task, Window};
 use pirap_application::ports::ExposedFile;
 use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 
-use pirap_domain::{BranchKey, DocKind};
+use pirap_domain::{BranchKey, DocKind, DocPath};
 
 use super::branches::BranchDesk;
 use super::environment::EnvironmentDesk;
@@ -226,6 +226,14 @@ impl Desk {
         self.withdraw(is_about, cx);
     }
 
+    fn name_of(&self, document: &DocPath) -> String {
+        let name = match &self.open {
+            Some(open) => open.environment.title(document),
+            None => document_name(document),
+        };
+        name.to_string()
+    }
+
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
         let (mut documents, mut branches, mut history, mut changes) = (false, false, false, false);
         for notice in notices {
@@ -238,12 +246,14 @@ impl Desk {
                 | Notice::TabsChanged => documents = true,
                 Notice::DraftOfAnotherWindowKept { document, file } => {
                     documents = true;
-                    let name = match &self.open {
-                        Some(open) => open.environment.title(&document),
-                        None => document_name(&document),
-                    };
-                    let name = name.to_string();
+                    let name = self.name_of(&document);
                     self.toast(Toast::Problem(Msg::ToastDraftKept { name, file }), cx);
+                }
+                Notice::DraftFromBeforeGitKept { document, file } => {
+                    documents = true;
+                    let name = self.name_of(&document);
+                    let message = Msg::ToastDraftBeforeGitKept { name, file };
+                    self.toast(Toast::Problem(message), cx);
                 }
                 Notice::SourcesChanged => {
                     documents = true;
@@ -278,7 +288,7 @@ impl Desk {
                     self.show_git(window, cx);
                     (documents, branches, changes) = (true, true, true);
                 }
-                Notice::DraftsFollowedTheCommit(to) => {
+                Notice::BranchFollowed(to) => {
                     if let Some(open) = &mut self.open {
                         open.git.follow(&to);
                         open.branch = to;

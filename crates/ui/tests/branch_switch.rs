@@ -1,6 +1,6 @@
 mod common;
 
-use common::shop::{Shop, dev, dev_document, values};
+use common::shop::{Shop, dev, dev_document, no_git, values};
 use common::{Fakes, Opened, open};
 use gpui_kit::ClipboardItem;
 use pirap_domain::{BranchInfo, BranchKey, CommitInfo, Settings, Timestamp};
@@ -157,6 +157,33 @@ fn a_switch_keeps_the_draft_of_each_branch(cx: &mut gpui_kit::TestAppContext) {
     assert!(app.says("Now on main. 1 draft is back."));
     assert!(shop.has_draft("main", &dev()));
     assert!(!shop.has_draft("feature", &dev()));
+}
+
+#[gpui_kit::test]
+fn the_draft_stays_on_screen_when_the_folder_gets_git(cx: &mut gpui_kit::TestAppContext) {
+    let shop = Shop::usual();
+    shop.workspace.git.switch_to(no_git());
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.label("branch"), "Branch: main");
+    assert!(app.says("Draft, 1 edit"));
+    assert!(!app.has("toast"), "{:?}", app.texts());
+
+    shop.take_git_away();
+    app.settle();
+    assert!(!app.says("Draft, 1 edit"));
+    app.write_value(0, "http://localhost:5000");
+    shop.switch_git_to("main");
+    app.settle();
+    assert!(app.says("http://localhost:4000"));
+    let file = "pirap/drafts/main/environments/dev.yaml.kept-1";
+    let told = format!(
+        "This branch already has a draft of dev. \
+         The draft from before git was found is kept in {file}"
+    );
+    assert!(app.says(&told), "{:?}", app.texts());
 }
 
 #[gpui_kit::test]

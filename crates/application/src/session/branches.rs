@@ -52,9 +52,8 @@ impl WorkspaceSession {
             self.state().head = head;
             notices.push(Notice::BranchesChanged);
             self.reload_all(notices);
-        } else if self.is_after_our_commit(&from, &head) {
-            self.follow_our_commit(head, notices);
-            self.reload_all(notices);
+        } else if self.do_the_drafts_follow(&from, &head) {
+            self.follow_with_the_drafts(head, notices);
         } else {
             self.switch_branch(from, head, notices);
         }
@@ -79,14 +78,14 @@ impl WorkspaceSession {
 
     pub(super) fn load_first_time(&self, head: Head, notices: &mut Vec<Notice>) {
         let last = self.state().head.branch.clone();
-        if self.is_after_our_commit(&last, &head) {
+        if self.do_the_drafts_follow(&last, &head) {
             let commit = head.commit.clone();
             let before = Head {
                 branch: last,
                 commit,
             };
             self.load(before, notices);
-            self.follow_our_commit(head, notices);
+            self.follow_with_the_drafts(head, notices);
         } else {
             self.state().no_commit_runs();
             self.load(head, notices);
@@ -252,7 +251,7 @@ impl WorkspaceSession {
         true
     }
 
-    fn drop_saved_drafts(&self, notices: &mut Vec<Notice>) {
+    pub(super) fn drop_saved_drafts(&self, notices: &mut Vec<Notice>) {
         let mut state = self.state();
         let saved: Vec<DocPath> = state
             .drafts
@@ -296,7 +295,7 @@ impl super::State {
         with_drafts.len()
     }
 
-    fn arrive(&mut self, head: Head, loaded: LoadedBranch) -> usize {
+    pub(super) fn arrive(&mut self, head: Head, loaded: LoadedBranch) -> usize {
         let branch = head.branch.clone();
         self.followed.arrived_at(&branch);
         self.head = head;

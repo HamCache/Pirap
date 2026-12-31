@@ -253,6 +253,32 @@ fn keep_the_draft_of_another(
     Ok(None)
 }
 
+pub(crate) fn keep_beside(
+    folder: &WorkspaceFolder,
+    from: &BranchKey,
+    beside: &BranchKey,
+    path: &DocPath,
+) -> Result<Option<KeptDraft>, StoreError> {
+    let (file, secret_file) = (
+        file_in(from, path.as_str()),
+        file_in(from, &path.secret_file()),
+    );
+    if is_free(folder, &file)? {
+        return Ok(None);
+    }
+    for copy in numbered(&file_in(beside, path.as_str()), KEPT) {
+        if !is_of_a_document(folder, &copy)? && is_free(folder, &copy)? {
+            folder.check_private(&secret_copy(&copy))?;
+            folder.check_private(&copy)?;
+            copy_aside(folder, &file, &secret_file, &copy)?;
+            return Ok(Some(KeptDraft {
+                file: format!("{PIRAP}/{copy}"),
+            }));
+        }
+    }
+    Ok(None)
+}
+
 fn secret_copy(copy: &str) -> String {
     format!("{copy}{SECRET}")
 }

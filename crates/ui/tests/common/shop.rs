@@ -29,6 +29,13 @@ pub fn head(branch: &str) -> Head {
     }
 }
 
+pub fn no_git() -> Head {
+    Head {
+        branch: BranchKey::NoGit,
+        commit: None,
+    }
+}
+
 pub fn values(values: &[(&str, &str)]) -> Document {
     Document::Environment(Environment {
         variables: values
@@ -141,6 +148,11 @@ impl Shop {
     pub fn switch_git_to(&self, branch: &str) {
         self.workspace.git.switch_to(head(branch));
         self.watch(&WatchEvent::HeadMoved(head(branch)));
+    }
+
+    pub fn take_git_away(&self) {
+        self.workspace.git.switch_to(no_git());
+        self.watch(&WatchEvent::HeadMoved(no_git()));
     }
 
     pub fn change_env_file(&self, text: &str) {

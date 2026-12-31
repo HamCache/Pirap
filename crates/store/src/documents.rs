@@ -361,6 +361,16 @@ impl DocumentStore for FileDocuments {
         drafts::discard(&self.folder, &mut self.own_drafts(), branch, path)
     }
 
+    fn keep_draft_beside(
+        &self,
+        from: &BranchKey,
+        beside: &BranchKey,
+        path: &DocPath,
+    ) -> Result<Option<KeptDraft>, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        drafts::keep_beside(&self.folder, from, beside, path)
+    }
+
     fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError> {
         exposed_files(&self.folder)
     }
