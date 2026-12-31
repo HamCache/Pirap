@@ -310,7 +310,8 @@ impl GitScreen {
         };
         let commit = Button::new("commit-changes", go.text(cx))
             .primary()
-            .disabled(is_committing || model.unfinished.is_some())
+            .disabled(model.unfinished.is_some())
+            .working(is_committing)
             .min_w(px(104.))
             .on_click(cx.listener(|screen, _, window, cx| screen.commit(false, window, cx)));
         div()

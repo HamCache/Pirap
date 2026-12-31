@@ -35,6 +35,7 @@ pub fn read(
         workspace: None,
         is_background: background.is_some_and(|value| value == "1"),
         is_hidden: false,
+        ..Launch::default()
     };
     while let Some(argument) = arguments.next() {
         match argument.to_str() {

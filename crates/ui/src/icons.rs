@@ -61,6 +61,7 @@ icons! {
     Sidebar => "sidebar",
     Shield => "shield",
     Sliders => "sliders",
+    Spinner => "spinner",
     Stage => "stage",
     Sun => "sun",
     Tree => "tree",

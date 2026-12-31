@@ -1,8 +1,11 @@
+use std::time::Duration;
+
 use gpui_kit::base::Button as BaseButton;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, CursorStyle, ElementId, FocusHandle, FontWeight, Interactivity,
-    Role, SharedString, StyleRefinement, Styled, Window, div, px, relative,
+    Animation, AnimationExt as _, AnyElement, App, ClickEvent, CursorStyle, ElementId, FocusHandle,
+    FontWeight, Interactivity, Rgba, Role, SharedString, StyleRefinement, Styled, Transformation,
+    Window, div, percentage, px, relative,
 };
 
 use super::focus::ring;
@@ -10,6 +13,8 @@ use super::{ModalFocus, focus_ring, words};
 use crate::icons::Icon;
 use crate::text::without_word_ends;
 use crate::theme::{LINE_HEIGHT, look, painted, tokens};
+
+const ONE_TURN: Duration = Duration::from_secs(1);
 
 #[derive(IntoElement)]
 pub struct Press {
@@ -167,6 +172,7 @@ pub struct Button {
     kind: ButtonKind,
     is_code: bool,
     is_disabled: bool,
+    is_working: bool,
 }
 
 impl Button {
@@ -179,6 +185,7 @@ impl Button {
             kind: ButtonKind::Plain,
             is_code: false,
             is_disabled: false,
+            is_working: false,
         }
     }
 
@@ -203,6 +210,12 @@ impl Button {
 
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.press.base = self.press.base.accessibility_label(label);
+        self
+    }
+
+    pub fn working(mut self, is_working: bool) -> Self {
+        self.is_working = is_working;
+        self.press = self.press.when(is_working, |press| press.disabled(true));
         self
     }
 
@@ -269,15 +282,28 @@ impl RenderOnce for Button {
             .text_color(ink)
             .whitespace_nowrap()
             .when(is_strong, |button| button.font_weight(FontWeight::SEMIBOLD))
-            .when(self.is_disabled, |button| button.opacity(0.5))
+            .when(self.is_disabled && !self.is_working, |button| {
+                button.opacity(0.5)
+            })
             .hover(|style| style.border_color(tokens.accent))
             .children(gradient.map(|gradient| painted(gradient, 8., 1.)))
             .children(
                 self.icon
                     .map(|icon| div().relative().child(icon.sized(16.).text_color(ink))),
             )
+            .children(self.is_working.then(|| spinner(ink)))
             .child(label.relative())
     }
+}
+
+fn spinner(ink: Rgba) -> impl IntoElement {
+    let icon = Icon::Spinner.sized(16.).text_color(ink);
+    let turning = Animation::new(ONE_TURN).repeat();
+    div()
+        .relative()
+        .child(icon.with_animation("working", turning, |icon, turned| {
+            icon.with_transformation(Transformation::rotate(percentage(turned)))
+        }))
 }
 
 #[derive(IntoElement)]

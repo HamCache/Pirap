@@ -15,7 +15,7 @@ use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, UserFiles};
 use pirap_ui::desk::Backend;
 
 use launch::{Call, USAGE};
-use system::{MacClipboard, RandomIds, SystemClock, VsCode, licences_beside};
+use system::{MacClipboard, RandomIds, SystemClock, VsCode, licences_beside, wants_less_motion};
 
 const SETTINGS_FILE: &str = "settings.yaml";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -57,6 +57,10 @@ fn main() -> ExitCode {
                     AppFolder::VARIABLE
                 );
                 return ExitCode::FAILURE;
+            };
+            let launch = pirap_ui::window::Launch {
+                wants_less_motion: wants_less_motion(),
+                ..launch
             };
             pirap_ui::window::run(backend(folder), launch);
             ExitCode::SUCCESS

@@ -108,6 +108,7 @@ pub fn run(
         workspace: Some(plan.workspace.clone()),
         is_background: true,
         is_hidden: !plan.is_on_screen,
+        ..Launch::default()
     };
     gpui_kit::application()
         .with_assets(crate::icons::Assets)

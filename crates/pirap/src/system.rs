@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use objc2::runtime::ProtocolObject;
-use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem};
+use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSWorkspace};
 use objc2_foundation::{NSArray, NSString};
 use pirap_application::ports::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
 use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
@@ -56,6 +56,10 @@ pub fn licences_beside(program: &Path) -> Option<PathBuf> {
 
 const TEXT: &str = "public.utf8-plain-text";
 const CONCEALED: &str = "org.nspasteboard.ConcealedType";
+
+pub fn wants_less_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
 
 pub struct MacClipboard;
 

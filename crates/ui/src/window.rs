@@ -19,6 +19,7 @@ pub struct Launch {
     pub workspace: Option<PathBuf>,
     pub is_background: bool,
     pub is_hidden: bool,
+    pub wants_less_motion: bool,
 }
 
 pub fn prepare(cx: &mut App) {
@@ -109,6 +110,7 @@ pub fn run(backend: Backend, launch: Launch) {
         .with_assets(Assets)
         .run(move |cx: &mut App| {
             prepare(cx);
+            cx.set_reduce_motion(launch.wants_less_motion);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
