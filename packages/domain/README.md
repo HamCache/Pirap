@@ -1,0 +1,21 @@
+# domain
+
+The rules of Pirap: types and pure functions, with no screen, network or disk code. `e2e/tests/layers.rs` lists the crates it may use.
+
+## Main types
+
+| Type | What to know |
+| --- | --- |
+| `DocPath` | A checked path under `pirap/`. Its place decides the `DocKind`. `secret_file()` and `local_file()` name the files beside it, and `from_any_file()` goes back. |
+| `Document` | Use `read_file` and `write_file` for YAML: they handle the `pirap: 1` line. The serde derive is for drafts. Unknown fields stay in `extra`. |
+| `Variable` | `Plain` or `Secret`. A file that has a value beside `secret: true` does not load. |
+| `SecretMap`, `LocalMap` | The contents of `*.secret` and `*.local`. `SecretValue` prints `***`; only `expose()` gives the value. |
+| `LookupScope` | Finds a variable: run, Environment, Flow, folders, Collection, global. |
+| `BranchKey` | `directory_name()` is the folder under `drafts/`. A very long name becomes a hash, so read the branch from the `Draft` inside. |
+| `Actor` | Who did it. `Pirap` is the app itself, for the automatic pruning. |
+| `HistoryEntry`, `StoredEntry` | Write the first, read the second. `StoredEntry::redact` is the only way to its text. |
+| `secret_guess::guess` | Gives the exact parts of a value that look secret, and why. `guess_in_text` is for text that has no name. `guess_in_file` is for the text of a whole file: it also takes the names in it, such as `password: value`, and leaves a hash or an id alone when its name says so. |
+| `env_file` | What an import read, how it differs from an Environment (`import_rows`, `source_changes`), and what an export writes (`export_rows`). |
+| `Redactor` | The only maker of `RedactedText`. Give it every secret of the workspace. |
+| `Lanes` | Places commits in the git graph. Keep it between pages. |
+| `FormatVersion` | Check `is_readable()` before you read the rest of a file. |
