@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["e2e", "packages/*"]
 exclude = ["prototype/glass-lab"]
 
 [workspace.package]
@@ -13,11 +13,11 @@ publish = false
 
 [workspace.dependencies]
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data", "lstm"] }
-pirap-application = { path = "crates/application" }
-pirap-codec = { path = "crates/codec" }
-pirap-domain = { path = "crates/domain" }
-pirap-store = { path = "crates/store" }
-pirap-ui = { path = "crates/ui" }
+pirap-application = { path = "packages/application" }
+pirap-codec = { path = "packages/codec" }
+pirap-domain = { path = "packages/domain" }
+pirap-store = { path = "packages/store" }
+pirap-ui = { path = "packages/ui" }
 
 futures-channel = "0.3.34"
 gix = { version = "0.90.0", default-features = false, features = ["blob-diff", "excludes", "sha1", "sha256"] }

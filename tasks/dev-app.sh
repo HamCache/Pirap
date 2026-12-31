@@ -12,7 +12,7 @@ mkdir -p "$app/Contents/MacOS" "$resources"
 cp "$built/release/pirap" "$app/Contents/MacOS/pirap"
 cp packaging/pirap.icns "$resources/pirap.icns"
 cp LICENSE-MIT LICENSE-APACHE "$resources/"
-python3 -B scripts/licences.py "$resources/THIRD-PARTY-LICENSES.txt" >&2
+python3 -B tasks/licences.py "$resources/THIRD-PARTY-LICENSES.txt" >&2
 cp packaging/Info.plist "$app/Contents/Info.plist"
 plutil -replace CFBundleIdentifier -string work.hamcache.pirap.dev "$app/Contents/Info.plist"
 plutil -replace CFBundleName -string "Pirap Dev" "$app/Contents/Info.plist"

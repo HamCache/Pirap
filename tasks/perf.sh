@@ -16,7 +16,7 @@ measure_the_session() {
 }
 
 measure_the_window() {
-  if ! grep -q '^perf = ' crates/pirap/Cargo.toml; then
+  if ! grep -q '^perf = ' packages/pirap/Cargo.toml; then
     echo "perf: the app has no 'perf' feature yet, so no row of the window is measured" >&2
     return 1
   fi
@@ -27,4 +27,4 @@ measure_the_window() {
 measure_the_session >target/perf/session.json || echo "perf: the session was not measured" >&2
 measure_the_window >target/perf/window.json || echo "perf: the window was not measured" >&2
 
-python3 -B scripts/perf.py target/perf/report.json target/perf/session.json target/perf/window.json
+python3 -B tasks/perf.py target/perf/report.json target/perf/session.json target/perf/window.json

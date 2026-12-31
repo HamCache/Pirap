@@ -14,13 +14,13 @@ run_tests() {
 
 on_any_system() {
   step cargo fmt --all --check
-  step python3 -B scripts/licences_test.py
-  step python3 -B scripts/perf_test.py
+  step python3 -B tasks/licences_test.py
+  step python3 -B tasks/perf_test.py
   step cargo deny --all-features --locked check licenses bans sources
 }
 
 on_macos() {
-  step python3 -B scripts/dev_app_test.py
+  step python3 -B tasks/dev_app_test.py
   step cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 }
 

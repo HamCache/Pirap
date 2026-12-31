@@ -16,10 +16,10 @@ printf fresh > "${CARGO_TARGET_DIR:-target}/release/pirap"
 def packed_binary(target_folder):
     with tempfile.TemporaryDirectory() as made:
         root = Path(made)
-        for folder in ("scripts", "packaging", "tools", "target/release"):
+        for folder in ("tasks", "packaging", "tools", "target/release"):
             (root / folder).mkdir(parents=True)
-        shutil.copy(SCRIPT, root / "scripts")
-        (root / "scripts/licences.py").touch()
+        shutil.copy(SCRIPT, root / "tasks")
+        (root / "tasks/licences.py").touch()
         for name in ("LICENSE-MIT", "LICENSE-APACHE", "packaging/pirap.icns", "packaging/Info.plist"):
             (root / name).touch()
         (root / "target/release/pirap").write_text("stale")
@@ -31,7 +31,7 @@ def packed_binary(target_folder):
         env["PATH"] = f"{root / 'tools'}:{env['PATH']}"
         if target_folder:
             env["CARGO_TARGET_DIR"] = str(root / target_folder)
-        command = ["bash", root / "scripts/dev-app.sh"]
+        command = ["bash", root / "tasks/dev-app.sh"]
         subprocess.run(command, env=env, check=True, capture_output=True)
         return (root / "target/Pirap Dev.app/Contents/MacOS/pirap").read_text()
 

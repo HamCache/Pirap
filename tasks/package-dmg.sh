@@ -22,7 +22,7 @@ check_binary() {
   for arch in $archs; do
     found="$(vtool -arch "$arch" -show-build "$binary" | awk '$1 == "minos" || $1 == "version" { print $2; exit }')"
     [[ "$found" == "$minimum" ]] ||
-      fail "${binary} (${arch}) needs macOS '${found}', not ${minimum}. Cargo does not notice a new deployment target, so run: touch crates/pirap/src/main.rs && ${build}"
+      fail "${binary} (${arch}) needs macOS '${found}', not ${minimum}. Cargo does not notice a new deployment target, so run: touch packages/pirap/src/main.rs && ${build}"
   done
 }
 
@@ -45,7 +45,7 @@ lipo -create "$arm" "$intel" -output "$app/Contents/MacOS/pirap"
 check_binary "$app/Contents/MacOS/pirap" "arm64 x86_64"
 cp packaging/pirap.icns "$resources/pirap.icns"
 cp LICENSE-MIT LICENSE-APACHE "$resources/"
-python3 scripts/licences.py "$resources/THIRD-PARTY-LICENSES.txt" >&2
+python3 tasks/licences.py "$resources/THIRD-PARTY-LICENSES.txt" >&2
 cp "$resources/THIRD-PARTY-LICENSES.txt" "$work/dmg/"
 cp packaging/Info.plist "$app/Contents/Info.plist"
 plutil -insert CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"

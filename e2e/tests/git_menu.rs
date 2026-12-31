@@ -1,5 +1,5 @@
 mod support;
-#[path = "../../ui/tests/common/mod.rs"]
+#[path = "../../packages/ui/tests/common/mod.rs"]
 mod window;
 
 use std::fs;
