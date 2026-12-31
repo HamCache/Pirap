@@ -47,8 +47,8 @@ pub struct Desk {
     pub(crate) open: Option<Open>,
     pub(crate) is_dirty: bool,
     pub(crate) saving: Option<Task<()>>,
-    pub(crate) looking: Option<Task<()>>,
-    pub(crate) looking_at_recent: Option<Task<()>>,
+    looking: Option<Task<()>>,
+    looking_at_recent: Option<Task<()>>,
     pub(crate) choice: u64,
     pub(crate) leave: Option<Leave>,
     pub(crate) departure: Departure,
@@ -125,7 +125,7 @@ impl Desk {
         self.backend.app.settings().current()
     }
 
-    pub(crate) fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn look_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings_model.broken.is_some() {
             self.read_settings_again(window, cx);
         }
@@ -159,7 +159,7 @@ impl Desk {
             .collect()
     }
 
-    pub(crate) fn look_at_recent(&mut self, cx: &mut Context<Self>) {
+    fn look_at_recent(&mut self, cx: &mut Context<Self>) {
         let app = self.backend.app.clone();
         let roots: Vec<WorkspaceRoot> = self
             .chooser
@@ -186,7 +186,7 @@ impl Desk {
         }));
     }
 
-    pub(crate) fn show_chooser(&self, cx: &mut Context<Self>) {
+    fn show_chooser(&self, cx: &mut Context<Self>) {
         let model = self.chooser.clone();
         self.shell.update(cx, |shell, cx| shell.choose(model, cx));
     }
@@ -235,7 +235,7 @@ impl Desk {
         }
     }
 
-    pub(crate) fn choose_anew(&mut self) -> u64 {
+    fn choose_anew(&mut self) -> u64 {
         self.looking = None;
         self.choice += 1;
         self.choice
@@ -337,7 +337,7 @@ impl Desk {
         }
     }
 
-    pub(crate) fn open_editor(&mut self, cx: &mut Context<Self>) {
+    fn open_editor(&mut self, cx: &mut Context<Self>) {
         let Some(root) = self.shell.read(cx).workspace.root.clone() else {
             return;
         };
@@ -360,7 +360,7 @@ impl Desk {
         .detach();
     }
 
-    pub(crate) fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
+    fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::OpenedMenu(menu) => {
                 self.follow_the_page(window, cx);
@@ -527,12 +527,7 @@ impl Desk {
         }
     }
 
-    pub(crate) fn resize_sidebar(
-        &mut self,
-        width: SidebarWidth,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn resize_sidebar(&mut self, width: SidebarWidth, window: &mut Window, cx: &mut Context<Self>) {
         let sidebar = self.shell.read(cx).sidebar.clone();
         sidebar.update(cx, |sidebar, cx| sidebar.set_width(width, cx));
         self.change_settings(SettingChange::SidebarWidth(width), window, cx);
