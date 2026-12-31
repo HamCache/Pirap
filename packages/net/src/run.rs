@@ -15,7 +15,7 @@ use crate::pool::{Key, Pool};
 use crate::proxy::{Route, basic, route};
 use crate::system::System;
 use crate::tls::Rules;
-use crate::url::{Spelling, read, resolve};
+use crate::url::{Spelling, names_a_place, read, resolve};
 use crate::watch::{Watch, off_the_task};
 use crate::wire::{Target, Unsigned};
 
@@ -395,7 +395,7 @@ impl<'a> Trip<'a> {
         if !is_redirect || !self.order.settings.follow_redirects {
             return Ok(None);
         }
-        match find(&head.headers, "Location") {
+        match all(&head.headers, "Location").find(|location| names_a_place(location)) {
             Some(location) => resolve(&self.target, location).map_err(|_| {
                 SendError::BadAnswer("the redirect leads to a URL that is not valid".to_owned())
             }),
