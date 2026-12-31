@@ -250,53 +250,73 @@ impl BranchPanel {
             (Some(_), true, false) => Msg::BranchCommandCopied,
             (Some(_), false, false) => Msg::BranchReadOnly,
         };
-        div()
+        let hint = div()
+            .id("branch-hint")
+            .role(Role::Status)
+            .flex_1()
+            .min_w_0()
+            .text_color(tokens.muted)
+            .child(rich(&message, cx));
+        let editor = Button::new("open-editor", Msg::BranchOpenEditor.text(cx))
+            .icon(Icon::Code)
+            .on_click(cx.listener(|panel, _, _, cx| {
+                panel.outbox.send(Command::OpenEditor, cx);
+            }));
+        let line = div().flex().items_center().gap(px(8.));
+        let footer = div()
             .flex()
+            .flex_col()
             .flex_none()
-            .items_center()
-            .gap(px(12.))
+            .justify_center()
+            .gap(px(8.))
             .min_h(px(48.))
             .pl(px(16.))
             .pr(px(12.))
-            .py(px(8.))
             .border_t_1()
+            .border_color(tokens.line);
+        match other {
+            Some(command) => footer
+                .pt(px(10.))
+                .pb(px(12.))
+                .child(hint.flex_none())
+                .child(line.child(self.command(command, cx)).child(editor)),
+            None => footer.py(px(8.)).child(line.child(hint).child(editor)),
+        }
+    }
+
+    fn command(&self, command: String, cx: &mut Context<Self>) -> Press {
+        let tokens = tokens(cx);
+        let label = Msg::BranchCopyCommand {
+            command: command.clone(),
+        };
+        let (icon, ink) = if self.has_copied {
+            (Icon::Check, tokens.accent)
+        } else {
+            (Icon::Copy, tokens.muted)
+        };
+        Press::new("copy-switch", label.text(cx))
+            .flex_1()
+            .min_w_0()
+            .min_h(px(32.))
+            .px(px(10.))
+            .gap(px(8.))
+            .border_1()
             .border_color(tokens.line)
+            .bg(tokens.sunk)
+            .hover(|style| style.border_color(tokens.accent))
             .child(
-                div()
-                    .id("branch-hint")
-                    .role(Role::Status)
+                code(command.clone())
                     .flex_1()
                     .min_w_0()
-                    .text_color(tokens.muted)
-                    .child(rich(&message, cx)),
+                    .truncate()
+                    .text_size(px(12.)),
             )
-            .children(other.map(|command| {
-                let label = Msg::BranchCopyCommand {
-                    command: command.clone(),
-                };
-                Button::new("copy-switch", command.clone())
-                    .accessibility_label(label.text(cx))
-                    .icon(if self.has_copied {
-                        Icon::Check
-                    } else {
-                        Icon::Copy
-                    })
-                    .code()
-                    .max_w(px(250.))
-                    .overflow_hidden()
-                    .on_click(cx.listener(move |panel, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
-                        panel.has_copied = true;
-                        cx.notify();
-                    }))
+            .child(icon.sized(16.).flex_none().text_color(ink))
+            .on_click(cx.listener(move |panel, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
+                panel.has_copied = true;
+                cx.notify();
             }))
-            .child(
-                Button::new("open-editor", Msg::BranchOpenEditor.text(cx))
-                    .icon(Icon::Code)
-                    .on_click(cx.listener(|panel, _, _, cx| {
-                        panel.outbox.send(Command::OpenEditor, cx);
-                    })),
-            )
     }
 
     fn draw(

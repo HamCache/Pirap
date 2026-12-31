@@ -426,8 +426,6 @@ impl EnvironmentScreen {
         };
         let of = MenuOf::Environment(item.path.clone());
         let more = self.more_button(("environment-menu", index), &of, name.clone(), false, cx);
-        let is_open = self.menu.as_ref().is_some_and(|menu| menu.of == of);
-        let group = SharedString::from(format!("environment-{index}"));
         let row = SideRow::new(
             ("environment", index),
             name,
@@ -451,11 +449,11 @@ impl EnvironmentScreen {
                 .flex_none()
                 .items_center()
                 .gap(px(7.))
-                .when(is_open, |counts| counts.mr(px(22.)))
-                .group_hover(group.clone(), |style| style.mr(px(22.)))
+                .mr(px(26.))
                 .children(item.needs_a_look.then(|| dot(cx)))
                 .child(
                     words(digits(item.variables as u64))
+                        .id(("environment-count", index))
                         .text_color(tokens.muted)
                         .font_weight(FontWeight::NORMAL),
                 ),
@@ -464,7 +462,6 @@ impl EnvironmentScreen {
         div()
             .id(("environment-row", index))
             .relative()
-            .group(group.clone())
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
@@ -480,16 +477,7 @@ impl EnvironmentScreen {
                 }),
             )
             .child(row)
-            .child(
-                div()
-                    .absolute()
-                    .top(px(3.))
-                    .right(px(4.))
-                    .when(!is_open, |more| more.opacity(0.))
-                    .group_hover(group, |style| style.opacity(1.))
-                    .in_focus(|style| style.opacity(1.))
-                    .child(more),
-            )
+            .child(div().absolute().top(px(3.)).right(px(4.)).child(more))
             .into_any_element()
     }
 

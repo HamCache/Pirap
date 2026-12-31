@@ -370,3 +370,14 @@ fn a_newer_draft_leaves_only_what_cannot_harm_it(cx: &mut TestAppContext) {
     app.press("enter");
     assert!(app.says("Duplicate dev"));
 }
+
+#[gpui_kit::test]
+fn the_menu_button_of_a_row_stands_beside_its_count(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    for row in [DEV, STAGING] {
+        let count = app.find(("environment-count", row)).bounds();
+        let more = app.find(("environment-menu", row)).bounds();
+        assert!(count.right() <= more.left(), "{count:?} {more:?}");
+    }
+}

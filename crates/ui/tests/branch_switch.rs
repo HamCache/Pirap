@@ -235,3 +235,20 @@ fn the_panel_reads_the_repository_page_by_page(cx: &mut gpui_kit::TestAppContext
     }
     assert_eq!(pages, 2);
 }
+
+#[gpui_kit::test]
+fn the_note_of_the_panel_has_a_line_of_its_own(cx: &mut gpui_kit::TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("branch");
+    let mut model = git();
+    model.must_commit_ignore_line = true;
+    set(&mut app, model);
+    app.click(("branch", 1_usize));
+    let hint = app.find("branch-hint").bounds();
+    let command = app.find("copy-switch").bounds();
+    let editor = app.find("open-editor").bounds();
+    assert!(hint.bottom() <= command.top(), "{hint:?} {command:?}");
+    assert_eq!(hint.right(), editor.right());
+    assert!(command.right() < editor.left());
+    assert!(command.size.width > editor.size.width);
+}
