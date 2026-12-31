@@ -39,22 +39,21 @@ impl State {
 
     fn items_by_group(&self) -> BTreeMap<Option<DocPath>, BTreeSet<DocPath>> {
         let mut groups: BTreeMap<Option<DocPath>, BTreeSet<DocPath>> = BTreeMap::new();
-        for path in self
-            .documents
-            .keys()
-            .filter(|path| path.is_of_a_collection())
-        {
-            let mut item = path.clone();
-            loop {
-                let above = item.enclosing_group();
-                let is_new = groups
-                    .entry(above.clone())
-                    .or_default()
-                    .insert(item.clone());
-                match above {
-                    Some(above) if is_new => item = above,
-                    Some(_) | None => break,
-                }
+        let known = self.documents.keys();
+        let mut of_a_folder: Vec<&DocPath> =
+            known.filter(|path| path.is_of_a_collection()).collect();
+        of_a_folder.sort_by_key(|path| (path.kind() == DocKind::Request, path.directory()));
+        let beside = |one: &&DocPath, other: &&DocPath| {
+            let are_requests = [one, other].map(|path| path.kind() == DocKind::Request);
+            are_requests == [true, true] && one.directory() == other.directory()
+        };
+        for together in of_a_folder.chunk_by(beside) {
+            let mut above = together[0].enclosing_group();
+            let items = together.iter().map(|path| DocPath::clone(path));
+            groups.entry(above.clone()).or_default().extend(items);
+            while let Some(group) = above {
+                above = group.enclosing_group();
+                groups.entry(above.clone()).or_default().insert(group);
             }
         }
         groups

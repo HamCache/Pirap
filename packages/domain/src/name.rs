@@ -122,6 +122,9 @@ impl FileStem {
 }
 
 pub fn clash_key(file: &str) -> String {
+    if file.is_ascii() {
+        return file.to_ascii_lowercase();
+    }
     file.nfd().flat_map(folded_as_on_a_mac).nfc().collect()
 }
 

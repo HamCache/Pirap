@@ -201,7 +201,7 @@ impl DocPath {
         self.text.strip_suffix(YAML).unwrap_or(&self.text)
     }
 
-    fn directory(&self) -> &str {
+    pub fn directory(&self) -> &str {
         self.text.rsplit_once('/').map_or("", |(above, _)| above)
     }
 }

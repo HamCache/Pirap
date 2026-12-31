@@ -242,7 +242,7 @@ fn rename_a_request_in_its_draft(session: &WorkspaceSession, round: usize) {
             request.name = format!("Renamed {round}");
         }
     };
-    session.edit_document(&request(round), edit).unwrap();
+    session.edit_document(&request(REQUESTS / 2), edit).unwrap();
 }
 
 fn move_many_requests(fixture: &Fixture) -> Vec<f64> {

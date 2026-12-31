@@ -32,6 +32,9 @@ pub fn in_order(items: Vec<NamedPath>, order: &[String]) -> Vec<DocPath> {
         .map(|item| clash_key(item.path.file_stem()))
         .collect();
     let place_of = |path: &DocPath| {
+        if places.is_empty() {
+            return None;
+        }
         let without_ending = || {
             let stem = clash_key(path.file_stem());
             let is_free = path.kind() == DocKind::Request && !folders.contains(&stem);

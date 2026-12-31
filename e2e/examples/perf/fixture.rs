@@ -94,6 +94,18 @@ impl Fixture {
             );
             write(&folder, &file, &text);
         }
+        let collection = "pirap: 1\nname: Team\nvariables:\n- {name: host, value: 'http://a.test'}\n- {name: login, secret: true}\n";
+        write(
+            &folder,
+            "pirap/collections/team-0/collection.yaml",
+            collection,
+        );
+        let secret = "pirap: 1\nsecrets:\n  variables/login: hidden-9f3c71-of-the-team\n";
+        write(
+            &folder,
+            "pirap/collections/team-0/collection.secret",
+            secret,
+        );
         Self::commit_a_first_time(&folder);
     }
 

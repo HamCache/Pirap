@@ -1,13 +1,17 @@
 use std::collections::BTreeSet;
+use std::fs::{self, File};
+use std::io;
+use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
+use std::thread::{self, ScopedJoinHandle};
 
 use pirap_application::ports::{FileReaders, StoreError};
 use pirap_domain::{ContentHash, DocPath};
 
-use crate::disk::At;
+use crate::disk::{At, Disk};
 use crate::folder::WorkspaceFolder;
 use crate::lock::FileLock;
-use crate::replace::{remove_if_present, temporary_name, write_temporary};
+use crate::replace::{temporary_name, write_temporary};
 
 #[derive(Clone)]
 pub(crate) struct FileChange {
@@ -87,6 +91,7 @@ pub(crate) fn change(folder: &WorkspaceFolder, changes: &[FileChange]) -> Result
         .into_iter()
         .map(|one| batch.stage(one))
         .collect::<Result<Vec<_>, _>>()?;
+    write_beside(folder.disk(), &batch.temporary, &staged)?;
     for one in staged {
         batch.put_in_place(one)?;
     }
@@ -104,6 +109,50 @@ struct Staged<'a> {
     target: PathBuf,
     new: PathBuf,
     old: PathBuf,
+}
+
+const WRITERS: usize = 8;
+
+fn write_beside(
+    disk: &dyn Disk,
+    temporary: &Path,
+    staged: &[Staged<'_>],
+) -> Result<(), StoreError> {
+    let share = staged.len().div_ceil(WRITERS).max(1);
+    let written: Result<(), StoreError> = thread::scope(|scope| {
+        let write_all = |some: &[Staged<'_>]| some.iter().try_for_each(|one| one.write(disk));
+        let writers: Vec<_> = staged
+            .chunks(share)
+            .map(|some| scope.spawn(move || write_all(some)))
+            .collect();
+        let results = writers.into_iter().map(ScopedJoinHandle::join);
+        let results: Vec<_> = results
+            .map(|written| written.unwrap_or_else(|panic| resume_unwind(panic)))
+            .collect();
+        results.into_iter().collect()
+    });
+    written?;
+    disk.sync_folder(temporary).at(temporary)
+}
+
+fn give_to_the_drive(file: &File) -> io::Result<()> {
+    Ok(rustix::fs::fsync(file)?)
+}
+
+impl Staged<'_> {
+    fn write(&self, disk: &dyn Disk) -> Result<(), StoreError> {
+        let Some(after) = &self.change.after else {
+            return Ok(());
+        };
+        let readers = self.change.readers();
+        let write = |to: &Path, bytes: &[u8]| {
+            write_temporary(disk, to, &self.target, (bytes, readers), give_to_the_drive)
+                .at(&self.target)
+        };
+        write(&self.new, after)?;
+        let before = self.change.before.as_ref();
+        before.map_or(Ok(()), |before| write(&self.old, before))
+    }
 }
 
 struct Batch<'a> {
@@ -147,23 +196,12 @@ impl<'a> Batch<'a> {
             Some(_) => folder.place_for(&change.file, readers)?,
             None => folder.locate(&change.file)?,
         };
-        let staged = Staged {
+        Ok(Staged {
             change,
             new: self.temporary_for(&target),
             old: self.temporary_for(&target),
             target,
-        };
-        if let Some(after) = &change.after {
-            let write = |to: &Path, bytes: &[u8]| {
-                write_temporary(folder.disk(), to, &staged.target, bytes, readers)
-                    .at(&staged.target)
-            };
-            write(&staged.new, after)?;
-            if let Some(before) = &change.before {
-                write(&staged.old, before)?;
-            }
-        }
-        Ok(staged)
+        })
     }
 
     fn put_in_place(&mut self, staged: Staged<'a>) -> Result<(), StoreError> {
@@ -224,7 +262,7 @@ impl Drop for Batch<'_> {
             }
         }
         for path in &self.leftovers {
-            let _ = remove_if_present(path);
+            let _ = fs::remove_file(path);
         }
     }
 }

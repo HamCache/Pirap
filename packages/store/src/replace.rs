@@ -100,7 +100,13 @@ impl<'a> Prepared<'a> {
             target,
             _in_use: None,
         };
-        write_temporary(disk, &prepared.temporary, target, bytes, readers)?;
+        write_temporary(
+            disk,
+            &prepared.temporary,
+            target,
+            (bytes, readers),
+            File::sync_all,
+        )?;
         Ok(prepared)
     }
 
@@ -122,8 +128,8 @@ pub(crate) fn write_temporary(
     disk: &dyn Disk,
     temporary: &Path,
     target: &Path,
-    bytes: &[u8],
-    readers: FileReaders,
+    (bytes, readers): (&[u8], FileReaders),
+    sync: impl Fn(&File) -> io::Result<()>,
 ) -> io::Result<()> {
     let mode = match readers {
         FileReaders::OnlyTheOwner => 0o600,
@@ -140,7 +146,7 @@ pub(crate) fn write_temporary(
         file.set_permissions(existing.permissions())?;
     }
     disk.write_all(&mut file, bytes)?;
-    file.sync_all()
+    sync(&file)
 }
 
 pub(crate) fn temporary_name(target: &Path) -> String {

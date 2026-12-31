@@ -196,9 +196,9 @@ struct FullAt {
 
 impl Disk for FullAt {
     fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
-        let left = self.left.load(Ordering::SeqCst);
-        self.left.store(left.saturating_sub(1), Ordering::SeqCst);
-        if left == 1 {
+        let count_down = |left: usize| left.checked_sub(1);
+        let order = Ordering::SeqCst;
+        if self.left.fetch_update(order, order, count_down) == Ok(1) {
             RealDisk.write_all(file, &bytes[..bytes.len() / 2])?;
             return Err(ErrorKind::StorageFull.into());
         }
