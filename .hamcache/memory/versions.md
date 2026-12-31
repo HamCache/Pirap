@@ -4,7 +4,7 @@ description: Open before you open, name or merge a pull request, or change the v
 type: decision
 ---
 
-**Rule:** The title of a pull request that changes the app starts with the version it brings: `[0.1.1] Keep the days of recent folders right`. The version is `Major.Minor.Patch`, and the same pull request raises it.
+**Rule:** The title of a pull request that changes the app starts with the version it brings: `[v0.1.1] Keep the days and branches of recent folders`. The version is `v` and `Major.Minor.Patch` in square brackets, and the same pull request raises it.
 
 **Means:**
 
@@ -22,4 +22,4 @@ type: decision
 2. Give the version its own dated section in `CHANGELOG.md` and its link at the end of the file. `./scripts/release-check.sh <version>` must pass. Correct the date when the release is on another day.
 3. Open the pull request with the version in the title.
 4. Rebase the branch before every approval, as [[git-flow]] says, and check that the version is still the next one.
-5. Merge with the title as the subject: `gh pr merge <number> --merge --subject "[0.1.1] …" --match-head-commit <sha>`.
+5. Merge with the title as the subject: `gh pr merge <number> --merge --subject "[v0.1.1] …" --match-head-commit <sha>`.
