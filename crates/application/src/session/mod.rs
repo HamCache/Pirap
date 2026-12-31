@@ -1,5 +1,6 @@
 mod branches;
 mod environments;
+mod labels;
 mod place;
 mod records;
 mod saving;
@@ -32,6 +33,7 @@ pub use views::{
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
+use labels::Labels;
 use secrets_in_drafts::{SecretsInDrafts, known_in_a_draft};
 
 use crate::draft_secrets::{
@@ -140,6 +142,7 @@ struct State {
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
     kept_drafts_told: BTreeSet<String>,
+    labels: Labels,
     workspace: WorkspaceState,
     workspace_is_changed: bool,
     workspace_stays_in_memory: bool,
@@ -296,7 +299,7 @@ struct SecretHolders {
     ready: Vec<Arc<ReadyDocument>>,
     without_a_document: Vec<Arc<PrivateValues>>,
     in_closed_drafts: Vec<Arc<DraftSecrets>>,
-    labelled_in_closed_drafts: Vec<SecretValue>,
+    labelled_elsewhere: Vec<SecretValue>,
     drafts: Vec<Page>,
 }
 
@@ -330,7 +333,7 @@ impl SecretHolders {
         in_files
             .chain(in_drafts)
             .chain(without_a_document)
-            .chain(self.labelled_in_closed_drafts.iter().cloned())
+            .chain(self.labelled_elsewhere.iter().cloned())
             .chain((self.in_closed_drafts.iter()).flat_map(|file| known_in_a_draft(file, finder)))
             .collect()
     }
@@ -468,7 +471,8 @@ impl State {
                 .filter_map(|read| read.clone().ok())
                 .collect(),
             in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
-            labelled_in_closed_drafts: (self.script_values_labelled_in_closed_drafts())
+            labelled_elsewhere: (self.script_values_labelled_in_closed_drafts())
+                .chain(self.script_values_labelled_on_other_branches())
                 .map(|(value, _)| value)
                 .collect(),
             drafts: here.chain(elsewhere).collect(),
@@ -582,6 +586,7 @@ impl WorkspaceSession {
                 drafts_on_disk: BTreeMap::new(),
                 drafts_to_discard: BTreeSet::new(),
                 kept_drafts_told: BTreeSet::new(),
+                labels: Labels::default(),
                 workspace,
                 workspace_is_changed: false,
                 workspace_stays_in_memory: false,
@@ -766,6 +771,7 @@ impl WorkspaceSession {
                 check(kept.map(|_| ()));
             }
         }
+        check(self.write_labels(&mut told));
         let workspace = {
             let mut state = self.state();
             let branch = Some(state.head.branch.clone());

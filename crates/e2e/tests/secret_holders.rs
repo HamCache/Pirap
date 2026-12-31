@@ -341,3 +341,38 @@ fn a_script_value_labelled_in_a_draft_of_another_branch_is_still_a_secret() {
         assert!(holding.iter().all(is_private), "{holding:?}");
     }
 }
+
+#[test]
+fn a_label_that_is_only_committed_on_another_branch_hides_its_script_value() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("branch-label");
+    let root = folder.path();
+    let app = start(app_folder.path());
+    on_two_branches(root, &app);
+    write(root, "pirap/environments/dev.yaml", DEV);
+    commit_all(root, "feature");
+    let local = "pirap: 1\nvalues:\n  pin: blue-horse-7\n";
+    write(root, "pirap/environments/dev.local", local);
+    let session = open(&app, root);
+    git(root, &["switch", "-q", "main"]);
+    session.refresh();
+    let restarted = open(&start(app_folder.path()), root);
+    for session in [&session, &restarted] {
+        let asked = type_a_copy(session);
+        let holder = Some(("environments/dev.yaml", "pin"));
+        assert!(
+            matches!(asked, Ok(SaveOutcome::NeedsAnswer(_))),
+            "{asked:?}"
+        );
+        asks_for(session, "a blue-horse-7", holder);
+        session
+            .discard_draft(&staging(), &Actor::User)
+            .expect("it goes");
+        session.close().expect("everything is written");
+    }
+    for file in files_that_hold(root, VALUE) {
+        assert!(file.ends_with("dev.local"), "{}", file.display());
+    }
+    let labels = fs::read_to_string(root.join("pirap/.state/labels.yaml"));
+    assert!(labels.expect("it was written").contains("pin"));
+}

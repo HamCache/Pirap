@@ -245,6 +245,7 @@ impl WorkspaceSession {
             Some(entry) => state.documents.insert(path.clone(), entry),
             None => state.documents.remove(path),
         };
+        state.labels_were_saved(path);
         state.secrets_changed();
         notices.push(Notice::DocumentsChanged(vec![path.clone()]));
     }
@@ -309,6 +310,7 @@ impl WorkspaceSession {
                 .chain(without_a_document)
                 .chain(in_closed_drafts)
                 .chain(state.script_values_labelled_in_closed_drafts())
+                .chain(state.script_values_labelled_on_other_branches())
                 .collect()
         };
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)

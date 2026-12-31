@@ -11,6 +11,7 @@ pub mod git;
 pub mod graph;
 pub mod hash;
 pub mod history;
+pub mod labels;
 pub mod lookup;
 pub mod name;
 pub mod redact;
@@ -34,6 +35,7 @@ pub use history::{
     Actor, ClientName, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
     LoggedEntry, LoggedEvent, StoredEntry,
 };
+pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
 pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};

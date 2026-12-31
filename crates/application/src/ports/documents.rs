@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use pirap_domain::{
-    BranchKey, ContentHash, DocKind, DocPath, Document, Draft, FormatVersion, LocalMap, PathError,
-    SecretMap, SecretSlot, Timestamp, VarName, WorkspaceState,
+    BranchKey, ContentHash, DocKind, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
+    LocalMap, PathError, SecretMap, SecretSlot, Timestamp, VarName, WorkspaceState,
 };
 
 use crate::save_guard::Cleared;
@@ -183,4 +183,11 @@ pub trait DocumentStore: Send + Sync {
     fn load_state(&self) -> Result<WorkspaceState, StoreError>;
 
     fn save_state(&self, state: &WorkspaceState) -> Result<(), StoreError>;
+
+    fn load_labels(&self) -> Result<LabelsOfBranches, StoreError>;
+
+    fn change_labels(
+        &self,
+        change: &dyn Fn(&mut LabelsOfBranches),
+    ) -> Result<LabelsOfBranches, StoreError>;
 }

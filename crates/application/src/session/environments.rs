@@ -264,6 +264,7 @@ impl WorkspaceSession {
             let left = self.load_values_without_a_document(path);
             let mut state = self.state();
             state.documents.remove(path);
+            state.labels_were_saved(path);
             state.put_values_without_a_document(path, left);
             state.drop_draft(path);
             state.secrets_changed();

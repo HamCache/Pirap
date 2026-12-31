@@ -10,7 +10,8 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
-    BranchKey, ContentHash, DocPath, Document, Draft, PathError, SecretMap, WorkspaceState,
+    BranchKey, ContentHash, DocPath, Document, Draft, LabelsOfBranches, PathError, SecretMap,
+    WorkspaceState,
 };
 use serde::{Serialize, Serializer};
 
@@ -19,7 +20,7 @@ use crate::drafts::{self, OwnDrafts};
 use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{sidecar, state, yaml};
+use crate::{labels, sidecar, state, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -370,5 +371,17 @@ impl DocumentStore for FileDocuments {
 
     fn save_state(&self, state: &WorkspaceState) -> Result<(), StoreError> {
         state::save(&self.folder, state)
+    }
+
+    fn load_labels(&self) -> Result<LabelsOfBranches, StoreError> {
+        labels::load(&self.folder)
+    }
+
+    fn change_labels(
+        &self,
+        change: &dyn Fn(&mut LabelsOfBranches),
+    ) -> Result<LabelsOfBranches, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        labels::change(&self.folder, change)
     }
 }

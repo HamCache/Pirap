@@ -125,7 +125,8 @@ impl WorkspaceSession {
     pub fn branch_panel(&self) -> Result<BranchPanel, SessionError> {
         let branches = self.git.branches()?;
         let must_commit_ignore_line = self.git.has_uncommitted_ignore_line()?;
-        let state = self.state();
+        let mut state = self.state();
+        state.forget_labels_of_gone_branches(&branches);
         Ok(BranchPanel {
             head: state.head.clone(),
             branches,

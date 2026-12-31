@@ -85,6 +85,7 @@ impl WorkspaceSession {
                 .change_workspace(|state| tabs::leave_branch(state, &last, &with_drafts));
         }
         let loaded = self.load_branch(&head.branch, notices);
+        self.read_labels(notices);
         self.state().arrive(head, loaded);
         self.drop_saved_drafts(notices);
         let _ = self.write_what_waits(notices);
@@ -107,6 +108,7 @@ impl WorkspaceSession {
         let _ = self.write_what_waits(notices);
         let to = head.branch.clone();
         let loaded = self.load_branch(&to, notices);
+        self.read_labels(notices);
         let (kept_drafts, restored_drafts) = {
             let mut state = self.state();
             (state.leave(&from), state.arrive(head, loaded))
@@ -125,6 +127,7 @@ impl WorkspaceSession {
 
     fn reload_all(&self, notices: &mut Vec<Notice>) {
         self.reload_secrets_in_drafts();
+        self.read_labels(notices);
         match self.documents.list() {
             Ok(listing) => {
                 let found = listing.documents.into_iter().chain(listing.without_yaml);
@@ -223,6 +226,7 @@ impl WorkspaceSession {
             Some(entry) => state.documents.insert(path.clone(), entry),
             None => state.documents.remove(path),
         };
+        state.labels_were_seen(path);
         state.secrets_changed();
         true
     }
@@ -308,6 +312,7 @@ impl super::State {
                 !is_complete || existing.contains(tab)
             });
         });
+        self.labels_were_loaded(is_complete);
         self.secrets_changed();
         self.drafts.len()
     }

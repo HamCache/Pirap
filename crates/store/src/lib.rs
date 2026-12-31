@@ -11,6 +11,7 @@ mod format;
 mod found;
 mod history;
 mod ignore_rules;
+mod labels;
 mod lock;
 mod regular_file;
 mod replace;

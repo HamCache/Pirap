@@ -71,7 +71,7 @@ impl State {
         })
     }
 
-    fn locals_of(&self, document: &DocPath) -> Option<&LocalMap> {
+    pub(super) fn locals_of(&self, document: &DocPath) -> Option<&LocalMap> {
         let private = self.values_without_a_document.get(document);
         match self.ready(document) {
             Some(ready) => Some(&ready.loaded.locals),

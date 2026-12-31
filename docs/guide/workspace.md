@@ -48,7 +48,7 @@ Pirap follows no symbolic links inside `pirap/`. A link there is not read or wri
 | `*.local` | No | Values that scripts set on this computer, from version `0.2.0` |
 | `history/` | No | [History](./history) of this computer |
 | `drafts/` | No | [Unsaved edits](./git#drafts), kept for each branch |
-| `.state/` | No | The active environment, locks and temporary files |
+| `.state/` | No | The active environment, the names of the secret variables on each branch, locks and temporary files |
 | `.gitignore` | No | Keeps the private paths out of git on every branch |
 
 Pirap ignores the private files in two places. It adds these lines to your repository's `.gitignore`:

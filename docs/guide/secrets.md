@@ -62,6 +62,7 @@ Pirap also looks for such files when you open a workspace, switch branches or ch
 - A program that runs under your account can read `*.secret` files.
 - Pirap guesses which values are credentials from their names and format. It can miss one, and then it saves the value to YAML without a warning. Label it yourself, in the import list or from [the menu of the variable](./environments#change-a-variable-or-an-environment).
 - A credential Pirap misses can appear in History until you label it.
+- Pirap does not know a secret label that exists only on a branch you have never opened in Pirap on this computer.
 
 ## Secrets in requests
 

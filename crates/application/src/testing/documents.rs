@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use pirap_domain::{
-    BranchKey, ContentHash, DocPath, Document, Draft, FormatVersion, LocalMap, SecretMap,
-    WorkspaceState,
+    BranchKey, ContentHash, DocPath, Document, Draft, FormatVersion, LabelsOfBranches, LocalMap,
+    SecretMap, WorkspaceState,
 };
 
 use super::lock;
@@ -24,6 +24,8 @@ struct Inner {
     documents: BTreeMap<DocPath, LoadedDocument>,
     drafts: BTreeMap<(BranchKey, DocPath), LoadedDraft>,
     state: WorkspaceState,
+    labels: LabelsOfBranches,
+    refuses_labels: Option<StoreError>,
     format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     broken: BTreeMap<DocPath, StoreError>,
@@ -78,6 +80,10 @@ impl MemoryDocuments {
 
     pub fn refuse_local_changes(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_local_changes = error;
+    }
+
+    pub fn refuse_labels(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_labels = error;
     }
 
     pub fn refuse_drafts(&self, error: Option<StoreError>) {
@@ -351,5 +357,25 @@ impl DocumentStore for MemoryDocuments {
         }
         inner.state = state.clone();
         Ok(())
+    }
+
+    fn load_labels(&self) -> Result<LabelsOfBranches, StoreError> {
+        let inner = lock(&self.inner);
+        match &inner.refuses_labels {
+            Some(error @ StoreError::NewerFormat { .. }) => Err(error.clone()),
+            Some(_) | None => Ok(inner.labels.clone()),
+        }
+    }
+
+    fn change_labels(
+        &self,
+        change: &dyn Fn(&mut LabelsOfBranches),
+    ) -> Result<LabelsOfBranches, StoreError> {
+        let mut inner = lock(&self.inner);
+        if let Some(error) = &inner.refuses_labels {
+            return Err(error.clone());
+        }
+        change(&mut inner.labels);
+        Ok(inner.labels.clone())
     }
 }
