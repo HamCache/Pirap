@@ -121,6 +121,7 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
         ChangesError::OperationInProgress(operation) => {
             problem(unfinished_title(operation), Msg::GitUnfinishedAbout)
         }
+        ChangesError::HeadMoved { .. } => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),
         ChangesError::IndexMoved => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),
         ChangesError::SecretsUnread(_) => {
             problem(Msg::GitSecretsUnread, Msg::GitSecretsUnreadAbout)

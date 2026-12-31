@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, MutexGuard, TryLockError};
 
 use pirap_domain::{
-    ChangeSide, Changes, CommitId, DocPath, Document, FileDiff, Globals, IndexId, RawText,
-    SecretMap, WorkspacePath,
+    BranchKey, ChangeSide, Changes, CommitId, DocPath, Document, FileDiff, Globals, IndexId,
+    RawText, SecretMap, WorkspacePath,
 };
 
 use super::{Notice, WorkspaceSession};
@@ -60,6 +60,13 @@ pub enum CommitOutcome {
         index: IndexId,
         secrets: SecretsInCommit,
     },
+}
+
+fn is_the_same_branch(a: &BranchKey, b: &BranchKey) -> bool {
+    match (a, b) {
+        (BranchKey::Detached(_), BranchKey::Detached(_)) => true,
+        _ => a == b,
+    }
 }
 
 struct Search {
@@ -170,6 +177,7 @@ impl WorkspaceSession {
             return Err(ChangesError::EmptyMessage);
         }
         let _alone = self.write_to_git()?;
+        let branch = self.git.head()?.branch;
         let search = self.search_for_secrets()?;
         for _ in 0..Self::MOST_CHECKS {
             let (content, secrets) = self.search_in(&CommitSource::Index, &search)?;
@@ -188,6 +196,9 @@ impl WorkspaceSession {
             }
             let made = self.changes.commit(message, &index, stop);
             if matches!(made, Err(ChangesError::IndexMoved)) {
+                if !is_the_same_branch(&branch, &self.git.head()?.branch) {
+                    break;
+                }
                 continue;
             }
             self.tell(Notice::WorktreeChanged);

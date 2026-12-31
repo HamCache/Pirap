@@ -1,17 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::{OsStr, OsString};
-use std::fs;
-use std::os::unix::ffi::OsStringExt;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use gix::bstr::{BString, ByteSlice};
 use gix::{ObjectId, Repository};
 use pirap_application::ports::{ChangesError, GitError, NewCommit, PrivateFile, StopSwitch};
 use pirap_domain::{IndexId, RawText, WorkspacePath};
 
+use super::index_lock::IndexLock;
 use super::place::{Place, path_of};
 use super::run::Ran;
 use super::staged::{Version, differences};
@@ -23,7 +23,6 @@ use super::{
 
 const PATIENCE_WITH_A_LOCK: Duration = Duration::from_secs(1);
 const PATIENCE_AFTER_A_COMMIT: Duration = Duration::from_secs(5);
-const RETRY: Duration = Duration::from_millis(50);
 const OF_A_COMMIT: &str = "pirap-commit-";
 const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -114,25 +113,41 @@ fn index_lines(versions: &BTreeMap<BString, Option<Version>>, zero: ObjectId) ->
 }
 
 fn failure(ran: &Ran) -> ChangesError<RawText> {
-    let output = ran.readable();
     if ran.was_stopped {
         ChangesError::Stopped
-    } else if is_a_lock(&output) {
-        ChangesError::IndexLocked
     } else {
         ChangesError::Failed {
-            output: RawText::new(output),
+            output: RawText::new(ran.readable()),
         }
     }
 }
 
-fn is_a_lock(output: &str) -> bool {
-    output.contains("index.lock") && output.contains("File exists")
+struct Work {
+    place: Place,
+    lock: IndexLock,
+    bench: Workbench,
+}
+
+impl Work {
+    fn index_of_the_work(&self) -> Result<gix::index::File, GitError> {
+        let repository = &self.place.repository;
+        if self.bench.index.symlink_metadata().is_ok() {
+            read_index(repository, &self.bench.index)
+        } else {
+            let empty = gix::index::State::new(repository.object_hash());
+            Ok(gix::index::File::from_state(empty, &self.bench.index))
+        }
+    }
+
+    fn staged(&self) -> Written<Staged> {
+        let index = self.index_of_the_work()?;
+        let found = differences(&self.place.repository, self.place.head_tree()?, &index)?;
+        Ok(Staged::of(&self.place, found))
+    }
 }
 
 impl RepositoryChanges {
     pub(super) fn stage_files(&self, files: &[WorkspacePath], stop: &StopSwitch) -> Written<()> {
-        let place = self.expect_place()?;
         let private: Vec<PrivateFile> = files
             .iter()
             .filter(|path| path.is_private())
@@ -144,54 +159,45 @@ impl RepositoryChanges {
         if !private.is_empty() {
             return Err(ChangesError::PrivateFiles(private));
         }
-        let staged = self.staged(&place)?;
-        refuse_conflicts(files, &staged)?;
-        let index = place
-            .repository
-            .index_or_empty()
-            .map_err(unreadable(Part::Index))?;
-        let mut disk = Reader::of(&place, &index)?;
+        let work = self.start_work(stop, PATIENCE_WITH_A_LOCK)?;
+        let place = &work.place;
+        refuse_conflicts(files, &work.staged()?)?;
+        let index = work.index_of_the_work()?;
+        let mut disk = Reader::of(place, &index)?;
         let files: BTreeSet<BString> = files.iter().map(|path| place.full(path)).collect();
-        let (hidden, files): (Vec<_>, Vec<_>) = files
-            .iter()
+        let (hidden, files): (Vec<BString>, Vec<BString>) = files
+            .into_iter()
             .partition(|path| disk.is_hidden_by_another_kind(path.as_bstr()));
-        let mut arguments: Vec<OsString> = [
+        let gone = hidden.into_iter().map(|path| (path, None)).collect();
+        self.put_in_the_work(&work, &gone, stop)?;
+        let mut paths = Vec::new();
+        for path in files {
+            paths.extend(path.as_slice());
+            paths.push(0);
+        }
+        let arguments = [
             "-c",
             "core.fsyncMethod=batch",
             "update-index",
             "--add",
             "--remove",
             "--replace",
-            "--force-remove",
-        ]
-        .map(OsString::from)
-        .into();
-        let replaced: BTreeSet<&BString> = files.iter().copied().collect();
-        let is_replaced = |path: &BString| {
-            let ends = path.find_iter(b"/");
-            ends.into_iter()
-                .any(|end| replaced.contains(&BString::from(&path[..end])))
-        };
-        for path in hidden.into_iter().filter(|path| !is_replaced(path)) {
-            let named = [b"./", path.as_slice()].concat();
-            arguments.push(OsString::from_vec(named));
+            "-z",
+            "--stdin",
+        ];
+        if !paths.is_empty() {
+            self.change_the_work(&work, &arguments, paths, stop)?;
         }
-        arguments.extend(["--no-force-remove", "-z", "--stdin"].map(OsString::from));
-        let mut paths = Vec::new();
-        for path in files {
-            paths.extend(path.as_slice());
-            paths.push(0);
-        }
-        self.write_index(&place, &arguments, &[], paths, stop, PATIENCE_WITH_A_LOCK)
+        self.finish(work, stop)
     }
 
     pub(super) fn unstage_files(&self, files: &[WorkspacePath], stop: &StopSwitch) -> Written<()> {
-        let place = self.expect_place()?;
-        let staged = self.staged(&place)?;
+        let work = self.start_work(stop, PATIENCE_WITH_A_LOCK)?;
+        let staged = work.staged()?;
         refuse_conflicts(files, &staged)?;
         let mut versions = BTreeMap::new();
         for path in files {
-            let path = place.full(path);
+            let path = work.place.full(path);
             let source = staged.source_of(&path).cloned();
             for path in std::iter::once(path).chain(source) {
                 if let Some(change) = staged.find(&path) {
@@ -199,10 +205,8 @@ impl RepositoryChanges {
                 }
             }
         }
-        if versions.is_empty() {
-            return Ok(());
-        }
-        self.put_in_index(&place, &versions, &[], stop, PATIENCE_WITH_A_LOCK)
+        self.put_in_the_work(&work, &versions, stop)?;
+        self.finish(work, stop)
     }
 
     pub(super) fn commit_checked(
@@ -211,127 +215,166 @@ impl RepositoryChanges {
         checked: &IndexId,
         stop: &StopSwitch,
     ) -> Written<NewCommit> {
-        let place = self.expect_place()?;
-        let repository = &place.repository;
+        let mut work = self.start_work(stop, PATIENCE_WITH_A_LOCK)?;
+        let repository = &work.place.repository;
         if let Some(operation) = operation(repository) {
             return Err(ChangesError::OperationInProgress(operation));
         }
-        let index = repository.index_path();
-        if index.with_extension("lock").symlink_metadata().is_ok() {
-            return Err(ChangesError::IndexLocked);
-        }
-        let bench = Workbench::in_folder(repository.git_dir());
-        fs::copy(&index, &bench.index).map_err(unreadable(Part::Index))?;
         let head = refs::head_commit(repository)?;
-        let copy = read_index(repository, &bench.index)?;
-        let tree_before = place.head_tree()?;
-        let found = differences(repository, tree_before, &copy)?;
-        let staged = Staged::of(&place, found);
-        let private = private_files(&place, &copy, &staged);
-        if staged.id(head.as_ref(), &private) != *checked {
+        let branch = refs::branch_of_the_head(repository)?;
+        let index = work.index_of_the_work()?;
+        let staged = work.staged()?;
+        let private = private_files(&work.place, &index, &staged);
+        if staged.id(&work.place, &private)? != *checked {
             return Err(ChangesError::IndexMoved);
         }
-        let index_for_git = place.named_for_git(&bench.index);
-        let own_index = [("GIT_INDEX_FILE", index_for_git.as_os_str())];
-        let outside: BTreeMap<_, _> = staged
-            .outside
-            .iter()
-            .map(|change| (change.path.clone(), change.before))
-            .collect();
-        if !outside.is_empty() {
-            self.put_in_index(&place, &outside, &own_index, stop, PATIENCE_WITH_A_LOCK)?;
-        }
-        let to_commit = read_index(repository, &bench.index)?;
+        let outside = staged.to_put_back(&work.place, &index);
+        self.put_in_the_work(&work, &outside, stop)?;
+        let to_commit = work.index_of_the_work()?;
 
+        let index_for_git = work.place.named_for_git(&work.bench.index);
         let variables = [
             ("GIT_INDEX_FILE", index_for_git.as_os_str()),
-            ("GIT_TRACE2_EVENT", bench.trace.as_os_str()),
+            ("GIT_TRACE2_EVENT", work.bench.trace.as_os_str()),
         ];
-        self.check_the_repository_of_git(&place, stop)?;
+        let moved = |place: &Place| {
+            let now = refs::head_commit(&place.repository).ok().flatten();
+            let now = now.filter(|now| Some(*now) != head)?;
+            let is_on_the_branch = refs::branch_of_the_head(&place.repository)
+                .is_ok_and(|on_the_way| on_the_way == branch);
+            Some((now, is_on_the_branch))
+        };
+        let mut moved_to = None;
+        let mut traced = 0;
+        let mut look_at_the_head = || {
+            let size = work.bench.trace.metadata().map_or(0, |trace| trace.len());
+            if work.lock.is_held() && size != std::mem::replace(&mut traced, size) {
+                moved_to = moved(&work.place);
+                if moved_to.is_some() {
+                    work.lock.release();
+                }
+            }
+        };
         let ran = self.program.run(
-            &place.worktree,
-            &["commit", "--quiet", "--file=-"],
+            &work.place.worktree,
+            &["commit", "--file=-"],
             &variables,
             message.as_bytes().to_vec(),
             stop,
-        )?;
-        let now = self.expect_place()?;
-        let made = refs::head_commit(&now.repository)?.filter(|made| Some(made) != head.as_ref());
-        let Some(made) = made else {
-            return Err(why_not(&ran, &bench.trace));
+            &mut look_at_the_head,
+        );
+        let moved_to = moved_to.or_else(|| moved(&work.place));
+        work.lock.release();
+        let ran = ran?;
+        let Some((moved_to, is_on_the_branch)) = moved_to else {
+            return Err(why_not(&ran, &work.bench.trace));
         };
-        let (tree, parent) = trees_of(&now.repository, made)?;
-        let by_the_hook = differences(&now.repository, Some(tree), &to_commit)?;
-        let is_ours = ran.status.success() || by_the_hook.is_empty();
-        if !is_ours || parent != tree_before {
-            return Err(why_not(&ran, &bench.trace));
+        let now = self.expect_place()?;
+        let newest = refs::head_commit(&now.repository)?.unwrap_or(moved_to);
+        let commits = commits_since(&now.repository, newest, head)?;
+        let told = told_by_git(&ran.readable(), &commits);
+        let made = told.or_else(|| commits.last()).unwrap_or(&moved_to);
+        if !is_on_the_branch || commits.last() != Some(made) {
+            let commit = commit_id(*made);
+            return Err(ChangesError::HeadMoved { commit });
         }
-        let changed: BTreeMap<BString, (Option<Version>, Option<Version>)> = by_the_hook
+        let (tree, _) = trees_of(&now.repository, *made)?;
+        let changed: Changed = differences(&now.repository, Some(tree), &to_commit)?
             .into_iter()
             .map(|change| (change.path, (change.now, change.before)))
             .collect();
+        let is_followed = changed.is_empty() || self.follow_the_hook(&changed).unwrap_or(false);
         Ok(NewCommit {
-            id: commit_id(made),
+            id: commit_id(*made),
             is_the_checked_index: changed.is_empty(),
-            index_is_behind: !self.follow_the_hook(&now, &changed).unwrap_or(false),
+            index_is_behind: !is_followed,
         })
     }
 
-    fn follow_the_hook(
-        &self,
-        place: &Place,
-        changed: &BTreeMap<BString, (Option<Version>, Option<Version>)>,
-    ) -> Written<bool> {
-        if changed.is_empty() {
-            return Ok(true);
-        }
-        let index = read_index(&place.repository, &place.repository.index_path())?;
+    fn follow_the_hook(&self, changed: &Changed) -> Written<bool> {
+        let stop = StopSwitch::default();
+        let work = self.start_work(&stop, PATIENCE_AFTER_A_COMMIT)?;
+        let index = work.index_of_the_work()?;
         let entry_of = |path: &BString| index.entry_by_path(path.as_bstr()).and_then(Version::of);
         let is_followed = changed.iter().all(|(path, (committed_from, committed))| {
             let entry = entry_of(path);
             entry == *committed_from || entry == *committed
         });
-        let versions: BTreeMap<BString, Option<Version>> = changed
+        let versions = changed
             .iter()
             .filter(|(path, (committed_from, _))| entry_of(path) == *committed_from)
             .map(|(path, (_, committed))| (path.clone(), *committed))
             .collect();
-        if versions.is_empty() {
-            return Ok(is_followed);
-        }
-        let stop = StopSwitch::default();
-        self.put_in_index(place, &versions, &[], &stop, PATIENCE_AFTER_A_COMMIT)?;
+        self.put_in_the_work(&work, &versions, &stop)?;
+        self.finish(work, &stop)?;
         Ok(is_followed)
     }
 
-    fn staged(&self, place: &Place) -> Written<Staged> {
-        let index = place
-            .repository
-            .index_or_empty()
-            .map_err(unreadable(Part::Index))?;
-        let found = differences(&place.repository, place.head_tree()?, &index)?;
-        Ok(Staged::of(place, found))
+    fn start_work(&self, stop: &StopSwitch, patience: Duration) -> Written<Work> {
+        let place = self.place()?.ok_or(ChangesError::NoRepository)?;
+        self.check_the_repository_of_git(&place, stop)?;
+        let bench = Workbench::in_folder(place.repository.git_dir());
+        let lock = IndexLock::take(&place.repository, stop, patience)?;
+        match copy_with_its_time(lock.index(), &bench.index) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            copied => copied.map_err(unreadable(Part::Index))?,
+        }
+        Ok(Work { place, lock, bench })
     }
 
-    fn put_in_index(
+    fn finish(&self, work: Work, stop: &StopSwitch) -> Written<()> {
+        if stop.is_stopped() {
+            return Err(ChangesError::Stopped);
+        }
+        match fs::rename(&work.bench.index, work.lock.index()) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            renamed => renamed.map_err(unreadable(Part::Index))?,
+        }
+        self.own_index.record(&work.place.repository.index_path());
+        Ok(())
+    }
+
+    fn put_in_the_work(
         &self,
-        place: &Place,
+        work: &Work,
         versions: &BTreeMap<BString, Option<Version>>,
-        variables: &[(&str, &OsStr)],
         stop: &StopSwitch,
-        patience: Duration,
     ) -> Written<()> {
-        let zero = place.repository.object_hash().null();
+        if versions.is_empty() {
+            return Ok(());
+        }
+        let zero = work.place.repository.object_hash().null();
         let lines = index_lines(versions, zero);
         let arguments = ["update-index", "--replace", "-z", "--index-info"];
-        self.write_index(place, &arguments, variables, lines, stop, patience)
+        self.change_the_work(work, &arguments, lines, stop)
+    }
+
+    fn change_the_work(
+        &self,
+        work: &Work,
+        arguments: &[&str],
+        input: Vec<u8>,
+        stop: &StopSwitch,
+    ) -> Written<()> {
+        let index = work.place.named_for_git(&work.bench.index);
+        let variables = [("GIT_INDEX_FILE", index.as_os_str())];
+        let worktree = &work.place.worktree;
+        let ran = self
+            .program
+            .run(worktree, arguments, &variables, input, stop, &mut || {})?;
+        if ran.status.success() && !ran.was_stopped {
+            Ok(())
+        } else {
+            Err(failure(&ran))
+        }
     }
 
     fn check_the_repository_of_git(&self, place: &Place, stop: &StopSwitch) -> Written<()> {
         let arguments = ["rev-parse", "--absolute-git-dir"];
+        let worktree = &place.worktree;
         let ran = self
             .program
-            .run(&place.worktree, &arguments, &[], Vec::new(), stop)?;
+            .run(worktree, &arguments, &[], Vec::new(), stop, &mut || {})?;
         if ran.was_stopped || !ran.status.success() {
             return Err(failure(&ran));
         }
@@ -345,39 +388,48 @@ impl RepositoryChanges {
             Err(GitError::from(Part::Repository).into())
         }
     }
+}
 
-    fn write_index(
-        &self,
-        place: &Place,
-        arguments: &[impl AsRef<OsStr>],
-        variables: &[(&str, &OsStr)],
-        input: Vec<u8>,
-        stop: &StopSwitch,
-        patience: Duration,
-    ) -> Written<()> {
-        self.check_the_repository_of_git(place, stop)?;
-        let started = Instant::now();
-        loop {
-            let input = input.clone();
-            let ran = self
-                .program
-                .run(&place.worktree, arguments, variables, input, stop)?;
-            if ran.status.success() {
-                if variables.is_empty() {
-                    self.own_index.record(&place.repository.index_path());
-                }
-                return Ok(());
-            }
-            let error = failure(&ran);
-            let is_worth_waiting = matches!(error, ChangesError::IndexLocked)
-                && started.elapsed() < patience
-                && !stop.is_stopped();
-            if !is_worth_waiting {
-                return Err(error);
-            }
-            std::thread::sleep(RETRY);
-        }
+type Changed = BTreeMap<BString, (Option<Version>, Option<Version>)>;
+
+fn copy_with_its_time(from: &Path, to: &Path) -> io::Result<()> {
+    let written = from.metadata()?.modified()?;
+    fs::copy(from, to)?;
+    File::options().write(true).open(to)?.set_modified(written)
+}
+
+fn commits_since(
+    repository: &Repository,
+    newest: ObjectId,
+    before: Option<ObjectId>,
+) -> Result<Vec<ObjectId>, GitError> {
+    const MOST_COMMITS_OF_A_HOOK: usize = 100;
+
+    let mut commits = Vec::new();
+    let mut next = Some(newest);
+    while next != before {
+        let Some(commit) = next.filter(|_| commits.len() < MOST_COMMITS_OF_A_HOOK) else {
+            return Ok(Vec::new());
+        };
+        commits.push(commit);
+        let found = repository
+            .find_commit(commit)
+            .map_err(unreadable(Part::Commits))?;
+        next = found.parent_ids().next().map(gix::Id::detach);
     }
+    Ok(commits)
+}
+
+fn told_by_git<'a>(output: &str, commits: &'a [ObjectId]) -> Option<&'a ObjectId> {
+    let ids = output.lines().filter_map(|line| {
+        let (place, _) = line.strip_prefix('[')?.split_once("] ")?;
+        place.rsplit(' ').next().filter(|id| id.len() >= 4)
+    });
+    let mut found = ids.filter_map(|id| {
+        let mut commits = commits.iter();
+        commits.find(|commit| commit.to_string().starts_with(id))
+    });
+    found.next_back()
 }
 
 fn is_the_same_folder(a: &Path, b: &Path) -> bool {
@@ -404,11 +456,11 @@ fn refuse_conflicts(files: &[WorkspacePath], staged: &Staged) -> Written<()> {
 }
 
 fn why_not(ran: &Ran, trace: &Path) -> ChangesError<RawText> {
-    let error = failure(ran);
-    let ChangesError::Failed { output } = error else {
-        return error;
-    };
+    if ran.was_stopped {
+        return ChangesError::Stopped;
+    }
     let text = ran.readable();
+    let output = RawText::new(text.clone());
     let says = |parts: &[&str]| parts.iter().any(|part| text.contains(part));
     match culprit(trace) {
         Some(Culprit::Hook(hook)) => ChangesError::HookRefused { hook, output },

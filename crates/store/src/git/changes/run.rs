@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use pirap_application::ports::StopSwitch;
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 
-const POLL: Duration = Duration::from_millis(10);
+const POLL: Duration = Duration::from_millis(2);
 const TIME_TO_END: Duration = Duration::from_secs(3);
 const TIME_TO_READ_THE_REST: Duration = Duration::from_millis(500);
 const MOST_KEPT: usize = 64 * 1024;
@@ -35,6 +35,7 @@ pub(super) fn run(
     input: Vec<u8>,
     stop: &StopSwitch,
     limit: Option<Duration>,
+    meanwhile: &mut dyn FnMut(),
 ) -> io::Result<Ran> {
     let (reader, writer) = io::pipe()?;
     command
@@ -50,7 +51,7 @@ pub(super) fn run(
         });
     }
     let output = Output::follow(reader);
-    let (status, was_stopped) = wait(&mut child, stop, limit)?;
+    let (status, was_stopped) = wait(&mut child, stop, limit, meanwhile)?;
     Ok(Ran {
         status,
         was_stopped,
@@ -62,6 +63,7 @@ fn wait(
     child: &mut Child,
     stop: &StopSwitch,
     limit: Option<Duration>,
+    meanwhile: &mut dyn FnMut(),
 ) -> io::Result<(ExitStatus, bool)> {
     let group = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
     let end = |signal| group.map(|group| kill_process_group(group, signal));
@@ -93,6 +95,7 @@ fn wait(
             }
             Some(_) | None => {}
         }
+        meanwhile();
         thread::sleep(POLL);
     }
 }

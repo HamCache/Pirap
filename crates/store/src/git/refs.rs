@@ -33,6 +33,12 @@ pub(super) fn head(repository: &Repository) -> Result<Head, GitError> {
     Ok(Head { branch, commit })
 }
 
+pub(super) fn branch_of_the_head(
+    repository: &Repository,
+) -> Result<Option<gix::refs::FullName>, GitError> {
+    repository.head_name().map_err(unreadable(Part::Head))
+}
+
 fn branch_name(full: &gix::bstr::BStr) -> Result<BranchName, GitError> {
     let short = full.strip_prefix(BRANCHES).unwrap_or(full);
     BranchName::parse(&short.to_str_lossy()).map_err(unreadable(Part::References))

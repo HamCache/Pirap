@@ -50,6 +50,12 @@ pub struct GitProgram {
     from_the_shell: OnceLock<Vec<(OsString, OsString)>>,
 }
 
+struct Ready<'a> {
+    taken: &'a [(OsString, OsString)],
+    path: OsString,
+    program: PathBuf,
+}
+
 impl Default for GitSurroundings {
     fn default() -> Self {
         let shell = env::var_os("SHELL").map(PathBuf::from);
@@ -80,19 +86,11 @@ impl GitProgram {
         &self.around.user
     }
 
-    pub(super) fn run(
-        &self,
-        folder: &Path,
-        arguments: &[impl AsRef<OsStr>],
-        variables: &[(&str, &OsStr)],
-        input: Vec<u8>,
-        stop: &StopSwitch,
-    ) -> Result<Ran, ChangesError<RawText>> {
-        let asked;
+    fn ready(&self, stop: &StopSwitch) -> Result<Ready<'_>, ChangesError<RawText>> {
         let taken = match self.from_the_shell.get() {
             Some(taken) => taken,
             None => {
-                asked = self.ask_the_shell(stop);
+                let asked = self.ask_the_shell(stop);
                 if stop.is_stopped() {
                     return Err(ChangesError::Stopped);
                 }
@@ -101,6 +99,27 @@ impl GitProgram {
         };
         let path = self.path(taken);
         let program = self.find(&path).ok_or(ChangesError::GitMissing)?;
+        Ok(Ready {
+            taken,
+            path,
+            program,
+        })
+    }
+
+    pub(super) fn run(
+        &self,
+        folder: &Path,
+        arguments: &[&str],
+        variables: &[(&str, &OsStr)],
+        input: Vec<u8>,
+        stop: &StopSwitch,
+        meanwhile: &mut dyn FnMut(),
+    ) -> Result<Ran, ChangesError<RawText>> {
+        let Ready {
+            taken,
+            path,
+            program,
+        } = self.ready(stop)?;
         let mut command = Command::new(program);
         for (name, _) in env::vars_os() {
             let name_bytes = name.as_bytes();
@@ -135,7 +154,7 @@ impl GitProgram {
             let language = env::var_os("LC_ALL").unwrap_or_else(|| "en_US.UTF-8".into());
             command.env("LC_CTYPE", language);
         }
-        run(&mut command, input, stop, None).map_err(|error| match error.kind() {
+        run(&mut command, input, stop, None, meanwhile).map_err(|error| match error.kind() {
             ErrorKind::NotFound | ErrorKind::PermissionDenied => ChangesError::GitMissing,
             _ => ChangesError::Failed {
                 output: RawText::new(error.to_string()),
@@ -200,6 +219,7 @@ impl GitProgram {
             Vec::new(),
             stop,
             Some(LONGEST_START_OF_A_SHELL),
+            &mut || {},
         );
         ran.map_or_else(|_| Vec::new(), |ran| taken_from(ran.bytes()))
     }

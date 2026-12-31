@@ -1085,3 +1085,328 @@ fn git_writes_only_to_the_repository_that_was_checked() {
     assert!(work.try_commit().is_err_and(is_refused));
     assert!(!ran.exists());
 }
+
+fn as_another_tool(repo: &Path) -> String {
+    format!(
+        "cd '{}'; unset GIT_INDEX_FILE\n\
+         export GIT_AUTHOR_NAME=o GIT_AUTHOR_EMAIL=o@example.test\n\
+         export GIT_COMMITTER_NAME=o GIT_COMMITTER_EMAIL=o@example.test",
+        repo.display()
+    )
+}
+
+fn at_a_shell(shell: &Path) -> GitSurroundings {
+    program(shell, "exit 0");
+    GitSurroundings {
+        search_path: SearchPath::LoginShell(shell.to_owned()),
+        ..surroundings()
+    }
+}
+
+#[test]
+fn a_commit_of_another_tool_while_the_shell_starts_is_kept() {
+    let tools = TestFolder::new("commit-shell");
+    let shell = tools.join("shell");
+    let work = Work::at("", at_a_shell(&shell));
+    work.write(NOTES, "new\n");
+    work.git(&["add", NOTES]);
+    let other = as_another_tool(&work.repo);
+    let commit = "echo theirs > src/main.rs; git commit -q -m 'test: theirs' -- src/main.rs";
+    program(&shell, &format!("{other}\n{commit}"));
+    assert!(is_made(&work.commit("feat: ours")));
+    let log = work.git(&["log", "-2", "--name-only", "--format=%s"]);
+    assert_eq!(
+        log,
+        format!("feat: ours\n\n{NOTES}\ntest: theirs\n\nsrc/main.rs\n")
+    );
+    assert_eq!(work.git(&["show", "HEAD:src/main.rs"]), "theirs\n");
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_branch_switch_while_the_shell_starts_stops_the_commit() {
+    for start in ["main", "main~0"] {
+        let tools = TestFolder::new("commit-shell");
+        let shell = tools.join("shell");
+        let work = Work::at("", at_a_shell(&shell));
+        work.git(&["switch", "-q", "-c", "other", start]);
+        if start == "main" {
+            write(&work.repo, "src/only-there.rs", "x\n");
+            commit_all(&work.repo, "test: other");
+        }
+        work.git(&["switch", "-q", "main"]);
+        work.write(NOTES, "new\n");
+        work.git(&["add", NOTES]);
+        let before = work.git(&["rev-parse", "main", "other"]);
+        let other = as_another_tool(&work.repo);
+        program(&shell, &format!("{other}\ngit switch -q other"));
+        assert_eq!(work.try_commit(), Err(ChangesError::IndexMoved));
+        assert_eq!(work.git(&["rev-parse", "main", "other"]), before);
+        assert_eq!(work.lists().0, [format!("A {NOTES}")]);
+        assert!(!work.repo.join(".git/index.lock").exists());
+    }
+}
+
+fn git_that_first(tools: &TestFolder, script: &str) -> GitSurroundings {
+    let real = real_git();
+    let wrapped = format!(
+        "case \"$1\" in commit) ({script});; esac\nexec '{}' \"$@\"",
+        real.display()
+    );
+    program(&tools.join("bin/git"), &wrapped);
+    let mut path = OsString::from(tools.join("bin"));
+    path.push(":");
+    path.push(env::var_os("PATH").unwrap_or_default());
+    GitSurroundings {
+        search_path: SearchPath::Fixed(path),
+        ..surroundings()
+    }
+}
+
+#[test]
+fn no_other_git_can_commit_or_switch_between_the_check_and_the_commit() {
+    let tools = TestFolder::new("commit-tools");
+    let real = real_git();
+    let script = format!(
+        "unset GIT_INDEX_FILE; echo theirs > theirs.txt; '{0}' add theirs.txt; \
+         '{0}' commit -q -m theirs -- theirs.txt; '{0}' switch -q elsewhere",
+        real.display()
+    );
+    let work = Work::at("", git_that_first(&tools, &script));
+    work.git(&["branch", "elsewhere"]);
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    assert!(is_made(&work.commit("feat: ours")));
+    let log = work.git(&["log", "--name-only", "--format=%s", "-1"]);
+    assert_eq!(log, format!("feat: ours\n\n{NOTES}\n"));
+    assert_eq!(work.git(&["rev-list", "--count", "main"]), "2\n");
+    assert_eq!(work.git(&["rev-list", "--count", "elsewhere"]), "1\n");
+    assert_eq!(work.git(&["status", "--porcelain"]), "?? theirs.txt\n");
+}
+
+#[test]
+fn a_head_that_moved_without_a_lock_is_told_with_the_commit() {
+    for (script, log) in [
+        (
+            "git update-ref HEAD \
+             \"$(git commit-tree -m theirs -p HEAD 'HEAD^{tree}' < /dev/null)\"",
+            "test: try it\ntheirs\ntest: first\n",
+        ),
+        ("git switch -q -c moved", "test: try it\ntest: first\n"),
+    ] {
+        let tools = TestFolder::new("commit-tools");
+        let real = real_git();
+        let of_git = real.parent().expect("a program is in a folder");
+        let script = format!(
+            "unset GIT_INDEX_FILE GIT_TRACE2_EVENT; PATH='{}':$PATH; {script}",
+            of_git.display()
+        );
+        let work = Work::at("", git_that_first(&tools, &script));
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        let told = work.try_commit();
+        let Err(ChangesError::HeadMoved { commit }) = told else {
+            panic!("{told:?}");
+        };
+        assert_eq!(work.git(&["rev-parse", "HEAD"]).trim(), commit.as_str());
+        assert_eq!(work.git(&["log", "--format=%s"]), log);
+        assert!(!work.repo.join(".git/index.lock").exists());
+    }
+}
+
+#[test]
+fn a_lock_of_a_pirap_that_is_gone_does_not_stay() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    let lock = work.repo.join(".git/index.lock");
+    work.hook("pre-commit", "cp .git/index.lock .git/seen");
+    work.stage(&[NOTES]);
+    assert!(is_made(&work.commit("feat: ours")));
+    fs::copy(work.repo.join(".git/seen"), &lock).expect("the lock was there");
+    let held = fs::File::open(&lock).expect("it was just made");
+    held.lock().expect("nobody else holds it");
+    work.write(NOTES, "newer\n");
+    assert_eq!(work.try_stage(&[NOTES]), Err(ChangesError::IndexLocked));
+    drop(held);
+    work.stage(&[NOTES]);
+    assert!(!lock.exists());
+}
+
+#[test]
+fn a_file_that_became_a_folder_above_the_documents_goes_with_them() {
+    for (prefix, old) in [
+        ("", "pirap"),
+        ("services/shop/", "services"),
+        ("services/shop/", "services/shop"),
+        ("services/shop/", "services/shop/pirap"),
+    ] {
+        let work = Work::at(prefix, surroundings());
+        work.git(&["rm", "-q", "-r", "--cached", "."]);
+        let blob = work.git(&["hash-object", "-w", "src/main.rs"]);
+        let entry = format!("100644,{},{old}", blob.trim());
+        work.git(&["update-index", "--add", "--cacheinfo", &entry]);
+        work.git(&["commit", "-q", "-m", "test: a file"]);
+        write(&work.repo, "src/outside.rs", "x\n");
+        work.git(&["add", "src/outside.rs"]);
+        work.stage(&[DEV]);
+        let made = work.commit("feat: a folder now");
+        assert!(
+            matches!(made, CommitOutcome::Committed { files: 2, .. }),
+            "{made:?}"
+        );
+        let shown = work.git(&["show", "--no-renames", "--format=", "--name-status"]);
+        assert_eq!(shown, format!("D\t{old}\nA\t{prefix}{DEV}\n"));
+        let left = work.git(&["diff", "--cached", "--name-status"]);
+        assert_eq!(left, "A\tsrc/outside.rs\n");
+    }
+}
+
+#[test]
+fn a_file_removed_by_another_tool_stays_out_when_nothing_takes_its_place() {
+    let work = Work::new();
+    work.git(&["rm", "-q", "-r", "--cached", "pirap"]);
+    let blob = work.git(&["hash-object", "-w", "src/main.rs"]);
+    let entry = format!("100644,{},pirap", blob.trim());
+    work.git(&["update-index", "--add", "--cacheinfo", &entry]);
+    work.git(&["commit", "-q", "-m", "test: a file"]);
+    work.git(&["update-index", "--force-remove", "pirap"]);
+    write(&work.repo, ".gitignore", "/target\n");
+    work.stage(&[".gitignore"]);
+    assert!(is_made(&work.commit("chore: ignore")));
+    let shown = work.git(&["show", "--format=", "--name-only", "HEAD"]);
+    assert_eq!(shown, ".gitignore\n");
+    let left = work.git(&["diff", "--cached", "--name-status"]);
+    assert_eq!(left, "D\tpirap\n");
+}
+
+#[test]
+fn a_folder_that_a_sparse_index_does_not_list_stays_out() {
+    let work = Work::new();
+    let versions = ["1\n", "2\n"];
+    for (number, text) in versions.into_iter().enumerate() {
+        write(&work.repo, "deep/a/x.txt", text);
+        write(&work.repo, &format!("deep/b/{number}.txt"), text);
+        commit_all(&work.repo, "test: deep");
+    }
+    let sparse = [
+        "sparse-checkout",
+        "set",
+        "--cone",
+        "--sparse-index",
+        "pirap",
+    ];
+    work.git(&sparse);
+    work.git(&["reset", "-q", "--soft", "HEAD~1"]);
+    let listed = work.git(&["ls-files", "--sparse"]);
+    assert!(listed.lines().any(|line| line == "deep/"), "{listed}");
+    let before = work.git(&["diff", "--cached", "--name-status"]);
+    assert_eq!(before, "M\tdeep/a/x.txt\nA\tdeep/b/1.txt\n");
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let changes = work.session.changes().expect("it is readable");
+    assert_eq!(changes.expect("there is one").staged_outside, 2);
+    assert!(is_made(&work.commit("feat: notes")));
+    let shown = work.git(&["show", "--format=", "--name-only", "HEAD"]);
+    assert_eq!(shown, format!("{NOTES}\n"));
+    assert_eq!(work.git(&["diff", "--cached", "--name-status"]), before);
+}
+
+#[test]
+fn a_stop_after_the_commit_was_made_tells_the_commit() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let started = work.folder.join("started");
+    let change = format!("echo formatted >> {NOTES}; git add {NOTES}");
+    work.hook("pre-commit", &change);
+    let wait = format!("echo > '{}'; sleep 100", started.display());
+    work.hook("post-commit", &wait);
+    let stop = StopSwitch::default();
+    let made = thread::scope(|scope| {
+        let commit = scope.spawn(|| work.session.commit("feat: x", None, &stop));
+        wait_until("the hook", LONG, || started.exists());
+        stop.stop();
+        commit.join().expect("nobody panics")
+    });
+    let made = made.expect("the commit was made");
+    assert!(!by_the_hook(&made).index_is_behind);
+    assert_eq!(
+        work.git(&["show", &format!("HEAD:{NOTES}")]),
+        "new\nformatted\n"
+    );
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_hook_that_commits_after_the_commit_leaves_ours_found() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    work.hook(
+        "post-commit",
+        "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; unset GIT_INDEX_FILE\n\
+         echo 2 > VERSION; git add VERSION; git commit -q -m 'test: bump' -- VERSION",
+    );
+    let made = work.commit("feat: ours");
+    let CommitOutcome::Committed { commit, .. } = &made else {
+        panic!("{made:?}");
+    };
+    assert!(is_made(&made), "{made:?}");
+    assert_eq!(work.git(&["rev-parse", "HEAD~1"]).trim(), commit.as_str());
+    let log = work.git(&["log", "-2", "--name-only", "--format=%s"]);
+    assert_eq!(
+        log,
+        format!("test: bump\n\nVERSION\nfeat: ours\n\n{NOTES}\n")
+    );
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn an_edit_in_the_moment_of_the_last_index_write_is_not_lost() {
+    let work = Work::new();
+    work.write(NOTES, "one\n");
+    work.stage(&[NOTES]);
+    let index = work.repo.join(".git/index");
+    let notes = work.repo.join(NOTES);
+    let moment = notes
+        .metadata()
+        .and_then(|m| m.modified())
+        .expect("it is there");
+    let set_time = |file: &Path| {
+        let file = fs::File::options().write(true).open(file);
+        let set = file.and_then(|file| file.set_modified(moment));
+        set.expect("the file is ours");
+    };
+    work.git(&["update-index", "--refresh"]);
+    fs::write(&notes, "two\n").expect("the file is ours");
+    set_time(&notes);
+    set_time(&index);
+    let edited = vec![format!("M {NOTES}")];
+    assert_eq!(work.lists().1, edited);
+    work.stage(&[DEV]);
+    assert_eq!(work.lists().1, edited);
+    work.write("pirap/more.txt", "more\n");
+    work.stage(&["pirap/more.txt"]);
+    assert_eq!(work.lists().1, edited);
+    assert!(
+        work.git(&["status", "--porcelain"])
+            .contains(&format!("AM {NOTES}"))
+    );
+}
+
+#[test]
+fn a_hook_that_amends_the_commit_leaves_it_reported() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    work.hook(
+        "post-commit",
+        "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; unset GIT_INDEX_FILE\n\
+         git commit -q --amend -m 'feat: amended'",
+    );
+    let made = work.commit("feat: ours");
+    assert!(is_made(&made), "{made:?}");
+    let log = work.git(&["log", "--format=%s"]);
+    assert_eq!(log, "feat: amended\ntest: first\n");
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}

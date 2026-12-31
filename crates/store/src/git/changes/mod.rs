@@ -1,5 +1,6 @@
 mod content;
 mod filters;
+mod index_lock;
 mod lines;
 mod place;
 mod program;
@@ -131,9 +132,30 @@ impl Staged {
         ChangeList::of(files.collect())
     }
 
-    fn id(&self, head: Option<&ObjectId>, private: &[PrivateFile]) -> IndexId {
+    fn to_put_back(
+        &self,
+        place: &Place,
+        index: &gix::index::State,
+    ) -> BTreeMap<BString, Option<Version>> {
+        let outside = self.outside.iter();
+        outside
+            .filter(|change| !change.gives_way_to_the_workspace(place, index))
+            .map(|change| (change.path.clone(), change.before))
+            .collect()
+    }
+
+    fn count(&self, place: &Place, index: &gix::index::State) -> usize {
+        let outside = self.outside.iter();
+        let given_way = outside.filter(|change| change.gives_way_to_the_workspace(place, index));
+        self.rows().count() + given_way.count()
+    }
+
+    fn id(&self, place: &Place, private: &[PrivateFile]) -> Result<IndexId, GitError> {
         let mut hasher = ContentHasher::default();
-        hasher.add(head.map_or(b"".as_slice(), |head| head.as_bytes()));
+        let branch = refs::branch_of_the_head(&place.repository)?;
+        hasher.add(branch.as_ref().map_or(b"", |name| name.as_bstr()));
+        let commit = refs::head_commit(&place.repository)?;
+        hasher.add(commit.as_ref().map_or(b"", |commit| commit.as_bytes()));
         for (_, difference) in &self.in_workspace {
             hasher.add(&[0, 1]);
             hasher.add(&difference.path);
@@ -148,7 +170,19 @@ impl Staged {
             hasher.add(&[0, 2]);
             hasher.add(file.path.as_bytes());
         }
-        IndexId::new(hasher.finish())
+        Ok(IndexId::new(hasher.finish()))
+    }
+}
+
+impl Difference {
+    fn gives_way_to_the_workspace(&self, place: &Place, index: &gix::index::State) -> bool {
+        let below: BString = [self.path.as_slice(), b"/"].concat().into();
+        self.now.is_none()
+            && [&b"pirap/"[..], b".gitignore"].iter().any(|inside| {
+                let inside = place.under(inside);
+                inside.starts_with(&below)
+                    && index.prefixed_entries_range(inside.as_bstr()).is_some()
+            })
     }
 }
 
@@ -439,7 +473,6 @@ impl GitChanges for RepositoryChanges {
     ) -> Result<CommitContent, ChangesError<RawText>> {
         let place = self.expect_place()?;
         let repository = &place.repository;
-        let head = refs::head_commit(repository)?;
         match source {
             CommitSource::Index => {
                 let index = repository
@@ -449,8 +482,11 @@ impl GitChanges for RepositoryChanges {
                 let staged = Staged::of(&place, found);
                 let private = private_files(&place, &index, &staged);
                 let content = CommitContent {
-                    index: staged.id(head.as_ref(), &private),
-                    files: staged.rows().count(),
+                    index: staged.id(&place, &private)?,
+                    files: match staged.rows().count() {
+                        0 => 0,
+                        _ => staged.count(&place, &index),
+                    },
                     private,
                     operation: operation(repository),
                 };
@@ -474,7 +510,7 @@ impl GitChanges for RepositoryChanges {
                 let private = private_files(&place, &index, &staged);
                 self.visit(&place, &staged, visit)?;
                 Ok(CommitContent {
-                    index: staged.id(head.as_ref(), &private),
+                    index: staged.id(&place, &private)?,
                     files: staged.rows().count() + staged.outside.len(),
                     private,
                     operation: None,

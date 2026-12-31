@@ -43,6 +43,8 @@ pub enum ChangesError<Output = RedactedText> {
     IndexMoved,
     #[error("which values are secret is unknown: {0}")]
     SecretsUnread(#[source] StoreError),
+    #[error("the commit {commit} was made, but not on the last commit that was checked")]
+    HeadMoved { commit: CommitId },
     #[error("git knows no name or email for the commit")]
     NoIdentity,
     #[error("the commit could not be signed")]
@@ -69,6 +71,7 @@ impl<Before> ChangesError<Before> {
             Self::OperationInProgress(operation) => ChangesError::OperationInProgress(operation),
             Self::IndexMoved => ChangesError::IndexMoved,
             Self::SecretsUnread(error) => ChangesError::SecretsUnread(error),
+            Self::HeadMoved { commit } => ChangesError::HeadMoved { commit },
             Self::NoIdentity => ChangesError::NoIdentity,
             Self::SigningFailed { output } => ChangesError::SigningFailed {
                 output: change(output),

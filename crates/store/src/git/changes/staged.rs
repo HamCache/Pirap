@@ -46,40 +46,117 @@ pub(super) fn differences(
         repository,
         index,
         found: Vec::new(),
+        folders: vec![Folder {
+            path: BString::default(),
+            before: tree,
+            now: Now::Entries(index.entries(), index.tree()),
+        }],
     };
-    comparison.compare(b"".as_bstr(), index.entries(), tree, index.tree())?;
+    while let Some(folder) = comparison.folders.pop() {
+        comparison.compare(folder)?;
+    }
     comparison.found.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(comparison.found)
+}
+
+struct Folder<'a> {
+    path: BString,
+    before: Option<ObjectId>,
+    now: Now<'a>,
+}
+
+enum Now<'a> {
+    Entries(&'a [Entry], Option<&'a CachedTree>),
+    Unexpanded(ObjectId),
+}
+
+impl Now<'_> {
+    fn is_known_as(&self, tree: Option<ObjectId>) -> bool {
+        match self {
+            Self::Entries(entries, cached) => cached.is_some_and(|cached| {
+                let count = cached.num_entries.and_then(|n| usize::try_from(n).ok());
+                count == Some(entries.len()) && Some(cached.id) == tree
+            }),
+            Self::Unexpanded(now) => Some(*now) == tree,
+        }
+    }
 }
 
 struct Comparison<'a> {
     repository: &'a Repository,
     index: &'a State,
     found: Vec<Difference>,
+    folders: Vec<Folder<'a>>,
 }
 
-impl Comparison<'_> {
-    fn compare(
-        &mut self,
-        folder: &BStr,
-        entries: &[Entry],
-        tree: Option<ObjectId>,
-        cached: Option<&CachedTree>,
-    ) -> Result<(), GitError> {
-        let is_known_same = cached.is_some_and(|cached| {
-            let count = cached.num_entries.and_then(|n| usize::try_from(n).ok());
-            count == Some(entries.len()) && Some(cached.id) == tree
-        });
-        if is_known_same {
+impl<'a> Comparison<'a> {
+    fn compare(&mut self, folder: Folder<'a>) -> Result<(), GitError> {
+        let Folder { path, before, now } = folder;
+        if now.is_known_as(before) {
             return Ok(());
         }
-        let mut left = self.children(tree)?;
+        let left = self.children(before)?;
+        match now {
+            Now::Entries(entries, cached) => {
+                self.compare_entries(&path, entries, left, cached);
+            }
+            Now::Unexpanded(tree) => {
+                let now = self.children(Some(tree))?;
+                self.compare_children(&path, left, now);
+            }
+        }
+        Ok(())
+    }
+
+    fn compare_children(&mut self, folder: &BString, mut before: Children, now: Children) {
+        for ((name, is_folder), now) in now {
+            let before = before.remove(&(name.clone(), is_folder));
+            if before == Some(now) {
+                continue;
+            }
+            let path: BString = [folder.as_slice(), &name].concat().into();
+            if is_folder {
+                self.folders.push(Folder {
+                    path: [path.as_slice(), b"/"].concat().into(),
+                    before: before.map(|before| before.id),
+                    now: Now::Unexpanded(now.id),
+                });
+            } else {
+                self.add(path.as_bstr(), before, Some(now), false);
+            }
+        }
+        self.add_what_is_gone(folder, before);
+    }
+
+    fn add_what_is_gone(&mut self, folder: &BString, gone: Children) {
+        for ((name, is_folder), version) in gone {
+            let path: BString = [folder.as_slice(), &name].concat().into();
+            if is_folder {
+                self.folders.push(Folder {
+                    path: [path.as_slice(), b"/"].concat().into(),
+                    before: Some(version.id),
+                    now: Now::Entries(&[], None),
+                });
+            } else {
+                self.add(path.as_bstr(), Some(version), None, false);
+            }
+        }
+    }
+
+    fn compare_entries(
+        &mut self,
+        folder: &BString,
+        entries: &'a [Entry],
+        mut left: Children,
+        cached: Option<&'a CachedTree>,
+    ) {
+        let index = self.index;
         let mut rest = entries;
         while let Some(first) = rest.first() {
-            let path = first.path(self.index);
+            let path = first.path(index);
             let inside = &path[folder.len()..];
             let Some(end) = inside.find_byte(b'/') else {
-                let same = rest.partition_point(|entry| entry.path(self.index) == path);
+                let same = rest.partition_point(|entry| entry.path(index) == path);
                 let (group, after) = rest.split_at(same);
                 rest = after;
                 let before = left.remove(&(inside.into(), false));
@@ -88,33 +165,26 @@ impl Comparison<'_> {
             };
             let name = &inside[..end];
             let start = &path[..=folder.len() + end];
-            let inside_it = rest.partition_point(|entry| entry.path(self.index).starts_with(start));
+            let inside_it = rest.partition_point(|entry| entry.path(index).starts_with(start));
             let (group, after) = rest.split_at(inside_it);
             rest = after;
             let before = left.remove(&(name.into(), true)).map(|tree| tree.id);
             let is_unexpanded = first.mode.is_sparse() && start == path;
-            if is_unexpanded {
-                if before != Some(first.id) {
-                    self.add(path, None, Version::of(first), false);
-                }
-                continue;
-            }
             let cached = cached.and_then(|cached| {
                 let mut children = cached.children.iter();
-                children.find(|child| child.name.as_slice() == name.as_bytes())
+                children.find(|child| child.name.as_slice() == name)
             });
-            self.compare(start.as_bstr(), group, before, cached)?;
+            self.folders.push(Folder {
+                path: start.into(),
+                before,
+                now: if is_unexpanded {
+                    Now::Unexpanded(first.id)
+                } else {
+                    Now::Entries(group, cached)
+                },
+            });
         }
-        for ((name, is_folder), version) in left {
-            let path: BString = [folder.as_bytes(), &name].concat().into();
-            if is_folder {
-                let start: BString = [path.as_slice(), b"/"].concat().into();
-                self.compare(start.as_bstr(), &[], Some(version.id), None)?;
-            } else {
-                self.add(path.as_bstr(), Some(version), None, false);
-            }
-        }
-        Ok(())
+        self.add_what_is_gone(folder, left);
     }
 
     fn compare_file(&mut self, path: &BStr, group: &[Entry], before: Option<Version>) {
@@ -143,10 +213,7 @@ impl Comparison<'_> {
         });
     }
 
-    fn children(
-        &self,
-        tree: Option<ObjectId>,
-    ) -> Result<BTreeMap<(BString, bool), Version>, GitError> {
+    fn children(&self, tree: Option<ObjectId>) -> Result<Children, GitError> {
         let Some(tree) = tree else {
             return Ok(BTreeMap::new());
         };
@@ -168,6 +235,8 @@ impl Comparison<'_> {
             .collect()
     }
 }
+
+type Children = BTreeMap<(BString, bool), Version>;
 
 fn mode_of(kind: EntryKind) -> Mode {
     match kind {
