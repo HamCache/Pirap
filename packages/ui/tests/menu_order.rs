@@ -6,7 +6,7 @@ use gpui_kit::{MouseButton, OwnedMenuItem, Pixels, Point, TestAppContext, point,
 use pirap_domain::{LanguageCode, MenuOrder, RailMenu, Settings};
 use pirap_text::Msg;
 use pirap_ui::screens::leaving::model::{Leaving, Loss};
-use pirap_ui::shared::Menu;
+use pirap_ui::shared::{Command, Menu};
 
 use RailMenu::{Environment, Flows, Git, History, LoadTest, Mcp, Nfts, Request};
 
@@ -515,6 +515,18 @@ fn a_question_stops_a_drag_and_closes_the_right_click_menu(cx: &mut TestAppConte
     let_go(&mut app, top);
     ask_to_leave(&mut app, None);
     check(&mut app, &fakes, FIRST);
+}
+
+#[gpui_kit::test]
+fn an_order_that_is_read_again_replaces_the_one_on_screen(cx: &mut TestAppContext) {
+    let fakes = Fakes::default();
+    let mut app = start(&fakes, cx);
+    fakes.save(&Settings {
+        menu_order: MenuOrder::FIRST.moved(Git, 0),
+        ..Settings::default()
+    });
+    app.send(Command::ReadSettingsAgain);
+    check(&mut app, &fakes, GIT_ON_TOP);
 }
 
 #[gpui_kit::test]
