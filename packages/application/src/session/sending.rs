@@ -208,7 +208,7 @@ impl WorkspaceSession {
         })
     }
 
-    fn prepare_to_send(&self, on_screen: &OnScreen) -> Result<Prepared, SendProblem> {
+    pub(super) fn prepare_to_send(&self, on_screen: &OnScreen) -> Result<Prepared, SendProblem> {
         let finder = self.state().finder.clone();
         prepare(on_screen, &finder, &|purpose, file| {
             self.chosen_file(purpose, file)

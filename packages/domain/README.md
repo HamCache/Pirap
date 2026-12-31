@@ -12,6 +12,8 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `SecretMap`, `LocalMap` | The contents of `*.secret` and `*.local`. `SecretValue` prints `***`; only `expose()` gives the value. |
 | `Request` | What a `<request>.yaml` holds. `Auth::read` makes the typed form of an `AuthData`. |
 | `Document::secret_fields` | The fields of Auth, the proxy and the client certificate that must not stay in YAML, with the slot each has in `*.secret`. A text that is only `{{name}}` may stay. |
+| `tree_order` | The `order` list of a workspace, Collection or folder. A request is listed as `create.yaml`, a folder or Collection by its folder name. Reading never fails: an unknown or repeated name is passed over, and what is not listed comes last by name. |
+| `script_names` | The names that a script writes out in `pm.variables` and `pm.collectionVariables`, and whether it makes a name itself. |
 | `template::placeholders` | The one place that reads `{{name}}`. |
 | `Address` | The scheme, host and port that a URL leads to. It refuses a URL that two clients could read in two ways, such as one with `\` or `%` in the host. |
 | `Cookies` | The jar of a workspace, after RFC 6265bis. `take` reads a `Set-Cookie`, `header_for` gives what goes to an `Address`. `psl` holds the domains that many sites share. |

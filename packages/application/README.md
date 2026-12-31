@@ -36,8 +36,8 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 These calls only touch memory, so the UI thread can make them. `is_at_rest` tells whether every draft is written and no other disk work runs, such as a switch of branch. When it says no, call `flush` from a background thread before you leave the workspace, and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
-- Read: `overview`, `document`, `variable_card`, `variables_as_text`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
-- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `edit_document_at`, `set_secret_field`, `set_secret_field_at`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Read: `overview`, `tree`, `search`, `document`, `variable_card`, `variables_as_text`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
+- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `edit_document_at`, `set_secret_field`, `set_secret_field_at`, `open_tab`, `close_tab`, `set_folder_open`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
@@ -55,6 +55,8 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | Show or change cookies | `cookies` and `change_cookies`. |
 | Show the Git menu | `changes` gives both lists, `diff` one file. See below. |
 | Stage, unstage, commit | `stage` and `unstage` take many files, `commit` takes the message. See below. |
+| Change the tree of Collections | `create_collection`, `create_folder`, `create_request`, `rename_in_tree`, `duplicate_in_tree`, `move_in_tree`, `step_in_tree`, `delete_in_tree`. See below. |
+| Find a request or an Environment | `search`. With no text, what was opened last comes first. |
 | Search history | Pass the text to `history` and `history_counts`. |
 | Delete old history | `preview_removal`, ask, then `remove_history`. |
 | Close a workspace or quit | `close` writes the drafts and the history that waits. |
@@ -111,6 +113,17 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - `undo_variable` answers `ChangedElsewhere` when the file changed since, also by a later save in this window. Undo the latest save first. An answer "not a secret" stays remembered.
 - An empty text in an empty slot is not saved.
 - `edit_variables_as_text` fails with `ChangedMeanwhile` when the variables are no longer those the text was made from. A new name is labelled when the line of a secret is gone in the same edit.
+
+### The tree of Collections
+
+- `tree` gives a flat list in the order on screen. `is_shown` is false inside a closed folder. A request that was never saved is a draft and not in the tree. An item whose file cannot be read has a `problem`.
+- A drop, "Move to…" and the ⌥ arrows are one command: a `Place` is the group to go into and the item to stand before. A `Moved` without `undo` changed nothing.
+- `rename_in_tree` changes the name in the YAML. The file keeps its name, so tabs, drafts, tokens and other branches need no change.
+- Everything of a move is one `DocumentStore::change_many`: all files or none. `undo_move` puts every byte back, and refuses when one of those files or the branch changed since.
+- A move or a copy takes along the variables it uses, into the Collection it goes to. A name with another value there gets a number, and the request, its scripts and its draft use the new name. The old Collection keeps its variables. Values come from the files; an unsaved one stays in its draft.
+- Show the `MovePreview` before or after: what was carried, which Auth and scripts of the groups around it change, and the names that Pirap could not settle: one that an Environment decides, one that has another value there, and a script that makes a name itself.
+- Ask with `preview_tree_deletion` first, then call `delete_in_tree`. It drops the drafts of what it deletes. A copy gets no token of a login, and asks again before a secret goes to a host.
+- `search` looks at names and URLs with every known secret hidden, and never at values.
 
 ### Git menu
 

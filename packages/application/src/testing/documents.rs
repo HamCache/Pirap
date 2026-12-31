@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
@@ -9,14 +9,15 @@ use pirap_domain::{
 
 use super::lock;
 use crate::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesOfADocument,
-    KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues,
-    SaveRequest, SecretChanges, StoreError, UndoableSave,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesBefore,
+    FilesOfADocument, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges,
+    NewText, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore,
+    StoreError, UndoableSave,
 };
 
 #[derive(Default)]
 pub struct MemoryDocuments {
-    inner: Mutex<Inner>,
+    inner: Arc<Mutex<Inner>>,
 }
 
 #[derive(Default)]
@@ -35,6 +36,7 @@ struct Inner {
     exposed: Option<Result<Vec<ExposedFile>, StoreError>>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
+    refuses_new_drafts: Option<StoreError>,
     refuses_local_changes: Option<StoreError>,
     another_draft: Option<KeptDraft>,
     kept_beside: Vec<LoadedDraft>,
@@ -92,6 +94,10 @@ impl MemoryDocuments {
 
     pub fn refuse_cookies(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_cookies = error;
+    }
+
+    pub fn refuse_new_drafts(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_new_drafts = error;
     }
 
     pub fn refuse_drafts(&self, error: Option<StoreError>) {
@@ -261,6 +267,104 @@ impl Inner {
     }
 }
 
+#[derive(Clone, PartialEq)]
+struct Kept {
+    document: Option<LoadedDocument>,
+    private: Option<(SecretMap, LocalMap)>,
+}
+
+struct MemoryBefore {
+    inner: Arc<Mutex<Inner>>,
+    files: Vec<(DocPath, Kept, Kept)>,
+}
+
+impl FilesBefore for MemoryBefore {
+    fn put_back(&self) -> Result<(), StoreError> {
+        let mut inner = lock(&self.inner);
+        inner.take_failure()?;
+        for (path, _, after) in &self.files {
+            if inner.kept_of(path) != *after {
+                return Err(inner.conflict(path));
+            }
+        }
+        for (path, before, _) in &self.files {
+            inner.keep(path, before.clone());
+        }
+        Ok(())
+    }
+}
+
+impl Inner {
+    fn kept_of(&self, path: &DocPath) -> Kept {
+        Kept {
+            document: self.documents.get(path).cloned(),
+            private: self.kept.get(path).cloned(),
+        }
+    }
+
+    fn keep(&mut self, path: &DocPath, kept: Kept) {
+        self.documents.remove(path);
+        self.kept.remove(path);
+        if let Some(document) = kept.document {
+            self.documents.insert(path.clone(), document);
+        }
+        if let Some(private) = kept.private {
+            self.kept.insert(path.clone(), private);
+        }
+    }
+
+    fn conflict(&self, path: &DocPath) -> StoreError {
+        StoreError::Conflict {
+            path: path.clone(),
+            on_disk: self.documents.get(path).map(|loaded| loaded.hash),
+        }
+    }
+
+    fn check_many(&self, changes: &ManyChanges) -> Result<(), StoreError> {
+        for read in &changes.as_read {
+            let is_the_same = self.documents.get(&read.path).is_some_and(|loaded| {
+                loaded.hash == read.hash
+                    && loaded.secrets == read.private.secrets
+                    && loaded.locals == read.private.locals
+            });
+            if !is_the_same {
+                return Err(self.conflict(&read.path));
+            }
+        }
+        for new in &changes.writes {
+            let was_read = changes.as_read.iter().any(|read| read.path == new.path);
+            let is_there =
+                self.documents.contains_key(&new.path) || self.kept.contains_key(&new.path);
+            if is_there && !was_read {
+                return Err(self.conflict(&new.path));
+            }
+        }
+        Ok(())
+    }
+
+    fn write_many(&mut self, changes: ManyChanges) -> Result<(), StoreError> {
+        for new in changes.writes {
+            let document = match new.text {
+                NewText::Written(document) => document.into_inner(),
+                NewText::CopyOf(source) => self.existing(&source)?.document.clone(),
+            };
+            put(self, new.path.clone(), document);
+            let written = self.existing(&new.path)?;
+            written.secrets.extend(new.secrets);
+            written.locals.extend(new.locals);
+        }
+        for (path, private) in changes.removals {
+            if let Some(removed) = self.documents.remove(&path)
+                && private == PrivateFiles::Keep
+                && !(removed.secrets.is_empty() && removed.locals.is_empty())
+            {
+                self.kept.insert(path, (removed.secrets, removed.locals));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl DocumentStore for MemoryDocuments {
     fn list(&self) -> Result<Listing, StoreError> {
         let mut inner = lock(&self.inner);
@@ -380,6 +484,26 @@ impl DocumentStore for MemoryDocuments {
         Ok(())
     }
 
+    fn change_many(&self, changes: ManyChanges) -> Result<SharedFilesBefore, StoreError> {
+        self.interrupt();
+        let mut inner = lock(&self.inner);
+        inner.take_failure()?;
+        inner.check_many(&changes)?;
+        let written = changes.writes.iter().map(|new| new.path.clone());
+        let removed = changes.removals.iter().map(|(path, _)| path.clone());
+        let touched: Vec<DocPath> = written.chain(removed).collect();
+        let before: Vec<Kept> = touched.iter().map(|path| inner.kept_of(path)).collect();
+        inner.write_many(changes)?;
+        let files = touched.into_iter().zip(before).map(|(path, before)| {
+            let after = inner.kept_of(&path);
+            (path, before, after)
+        });
+        Ok(Arc::new(MemoryBefore {
+            files: files.collect(),
+            inner: self.inner.clone(),
+        }))
+    }
+
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
@@ -446,6 +570,7 @@ impl DocumentStore for MemoryDocuments {
         let mut inner = lock(&self.inner);
         inner.draft_writes += 1;
         inner.check_drafts()?;
+        inner.refuses_new_drafts.clone().map_or(Ok(()), Err)?;
         inner.drafts.insert(
             (draft.branch.clone(), draft.path.clone()),
             LoadedDraft {

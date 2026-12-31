@@ -15,8 +15,6 @@ use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
 use crate::variables::{Sheet, differences_in_effect};
 
-const ROOM_FOR_A_NUMBER: usize = 12;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewName(String);
 
@@ -122,36 +120,46 @@ impl WorkspaceSession {
                 return Err(SessionError::BranchMoved);
             }
             self.check_title_is_free(name, Some(path))?;
-            let ready = self.state().expect_ready(path)?;
-            let mut document = ready.loaded.document.clone();
-            set_title(&mut document, name)?;
-            let base = Some(ready.loaded.hash);
-            self.put_unasked(
-                Job {
-                    path: path.clone(),
-                    document,
-                    edited: SecretMap::new(),
-                    typed_over_scripts: BTreeSet::new(),
-                    base,
-                    answers: Answers::default(),
-                },
-                Some(&ready.loaded.document),
-                notices,
-            )?;
-            let mut state = self.state();
-            let renamed = state.ready(path).map(|ready| ready.loaded.hash);
-            state.change_draft(path, |open| {
-                if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
-                    open.draft.base = renamed;
-                }
-            });
-            drop(state);
-            self.record_save(path, Some(&ready), actor, notices);
-            self.write_what_waits(notices)
+            self.rename_document(path, name, actor, notices)
         })
     }
 
-    fn put_unasked(
+    pub(super) fn rename_document(
+        &self,
+        path: &DocPath,
+        name: &NewName,
+        actor: &Actor,
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), SessionError> {
+        let ready = self.state().expect_ready(path)?;
+        let mut document = ready.loaded.document.clone();
+        set_title(&mut document, name)?;
+        let base = Some(ready.loaded.hash);
+        self.put_unasked(
+            Job {
+                path: path.clone(),
+                document,
+                edited: SecretMap::new(),
+                typed_over_scripts: BTreeSet::new(),
+                base,
+                answers: Answers::default(),
+            },
+            Some(&ready.loaded.document),
+            notices,
+        )?;
+        let mut state = self.state();
+        let renamed = state.ready(path).map(|ready| ready.loaded.hash);
+        state.change_draft(path, |open| {
+            if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
+                open.draft.base = renamed;
+            }
+        });
+        drop(state);
+        self.record_save(path, Some(&ready), actor, notices);
+        self.write_what_waits(notices)
+    }
+
+    pub(super) fn put_unasked(
         &self,
         job: Job,
         saved_before: Option<&Document>,
@@ -223,14 +231,7 @@ impl WorkspaceSession {
                 .chain(skipped)
                 .collect()
         };
-        let first = FileStem::from_name(&name.0)?;
-        let mut start = first.to_string();
-        while start.len() > FileStem::MAX_BYTES - ROOM_FOR_A_NUMBER {
-            start.pop();
-        }
-        let numbered = (2_u32..).filter_map(|n| FileStem::from_name(&format!("{start}-{n}")).ok());
-        let path = std::iter::once(first)
-            .chain(numbered)
+        let path = FileStem::numbered(&name.0)?
             .map(|stem| DocPath::environment(&stem))
             .find(|path| !taken.contains(&clash_key(path.as_str())));
         Ok(path.expect("numbers never run out before file names do"))
@@ -429,7 +430,7 @@ impl WorkspaceSession {
     }
 }
 
-fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError> {
+pub(super) fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError> {
     match document {
         Document::Workspace(workspace) => name.0.clone_into(&mut workspace.name),
         Document::Collection(group) | Document::Folder(group) => {

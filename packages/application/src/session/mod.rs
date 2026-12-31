@@ -9,11 +9,13 @@ mod place;
 mod records;
 mod requests;
 mod saving;
+mod search;
 mod secret_sources;
 mod secrets_in_drafts;
 mod sending;
 mod sources;
 mod tokens;
+mod tree;
 mod variable_card;
 mod variables_as_text;
 mod views;
@@ -40,10 +42,15 @@ pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
 pub use requests::{FieldState, SecretFieldView};
 pub use saving::SaveOutcome;
+pub use search::{Found, FoundKind};
 pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
 };
 pub use tokens::TokenView;
+pub use tree::{
+    CarriedVariable, InheritedAuth, MovePreview, MoveUndo, Moved, Place, Step, TreeDeletion,
+    TreeError, TreeItem, TreeKind,
+};
 pub use variable_card::{
     CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,
 };
@@ -164,6 +171,7 @@ pub struct WorkspaceSession {
     notify: NoticeSink,
     disk_work: Mutex<()>,
     logins: Logins,
+    search_index: search::SearchIndex,
     git_writes: Mutex<()>,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
@@ -578,6 +586,7 @@ impl WorkspaceSession {
             notify,
             disk_work: Mutex::new(()),
             logins: Logins::default(),
+            search_index: search::SearchIndex::default(),
             git_writes: Mutex::new(()),
             state: Mutex::new(State {
                 head: Head {
@@ -661,10 +670,10 @@ impl WorkspaceSession {
         task()
     }
 
-    fn work_on_this_branch<T>(
+    fn work_on_this_branch<T, E: From<SessionError>>(
         &self,
-        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, SessionError>,
-    ) -> Result<T, SessionError> {
+        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
+    ) -> Result<T, E> {
         let asked_on = self.state().head.branch.clone();
         self.work(|notices| {
             let is_still_here = {
@@ -674,7 +683,7 @@ impl WorkspaceSession {
             if is_still_here {
                 task(notices)
             } else {
-                Err(SessionError::BranchMoved)
+                Err(SessionError::BranchMoved.into())
             }
         })
     }
@@ -750,7 +759,10 @@ impl WorkspaceSession {
     }
 
     pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
-        self.change_tabs(|workspace| tabs::open(workspace, menu, path));
+        self.change_tabs(|workspace| {
+            tabs::open(workspace, menu, path);
+            workspace.was_opened(path);
+        });
     }
 
     pub fn close_tab(&self, menu: TabMenu, path: &DocPath) {

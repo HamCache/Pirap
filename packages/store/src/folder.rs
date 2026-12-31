@@ -239,7 +239,11 @@ impl WorkspaceFolder {
             .record(relative, Some(bytes), || prepared.finish().at(&target))
     }
 
-    fn place_for(&self, relative: &str, readers: FileReaders) -> Result<PathBuf, StoreError> {
+    pub(crate) fn place_for(
+        &self,
+        relative: &str,
+        readers: FileReaders,
+    ) -> Result<PathBuf, StoreError> {
         self.private_directory(STATE)?;
         self.locate(&format!("{STATE}/{TEMPORARY}"))?;
         if relative.starts_with(&format!("{DRAFTS}/")) {
@@ -253,6 +257,21 @@ impl WorkspaceFolder {
             fs::create_dir_all(folder).at(folder)?;
         }
         Ok(target)
+    }
+
+    pub(crate) fn hold_temporary(&self) -> Result<(PathBuf, FileLock), StoreError> {
+        let folder = self.locate(&format!("{STATE}/{TEMPORARY}"))?;
+        self.replacer.hold().at(&folder)
+    }
+
+    pub(crate) fn rename_as_own(
+        &self,
+        relative: &str,
+        content: Option<&[u8]>,
+        (from, to): (&Path, &Path),
+    ) -> Result<(), StoreError> {
+        self.own_writes
+            .record(relative, content, || fs::rename(from, to).at(to))
     }
 
     pub(crate) fn remove(&self, relative: &str) -> Result<(), StoreError> {

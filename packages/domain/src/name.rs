@@ -3,6 +3,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::text::text_value;
 
+const ROOM_FOR_A_NUMBER: usize = 12;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NameError {
     #[error("the name is empty")]
@@ -47,6 +49,12 @@ impl VarName {
             Some(character) => Err(NameError::Character(character)),
             None => Ok(Self(raw.to_owned())),
         }
+    }
+
+    pub fn numbered(&self) -> impl Iterator<Item = Self> + use<> {
+        let longest = Self::MAX_BYTES - ROOM_FOR_A_NUMBER;
+        let start = cut_to_bytes(&self.0, longest).to_owned();
+        (2_u32..).filter_map(move |n| Self::parse(&format!("{start}_{n}")).ok())
     }
 }
 
@@ -100,12 +108,23 @@ impl FileStem {
         Self::parse(&stem)
     }
 
+    pub fn numbered(name: &str) -> Result<impl Iterator<Item = Self> + use<>, NameError> {
+        let first = Self::from_name(name)?;
+        let longest = Self::MAX_BYTES - ROOM_FOR_A_NUMBER;
+        let start = cut_to_bytes(first.as_str(), longest).to_owned();
+        let numbered = (2_u32..).filter_map(move |n| Self::from_name(&format!("{start}-{n}")).ok());
+        Ok(std::iter::once(first).chain(numbered))
+    }
+
     pub fn clash_key(&self) -> String {
         clash_key(&self.0)
     }
 }
 
 pub fn clash_key(file: &str) -> String {
+    if file.is_ascii() {
+        return file.to_ascii_lowercase();
+    }
     file.nfd().flat_map(folded_as_on_a_mac).nfc().collect()
 }
 
@@ -170,6 +189,19 @@ mod tests {
     }
 
     #[test]
+    fn a_taken_variable_name_gets_a_number_that_still_fits() {
+        let choices = |name: &str| -> Vec<String> {
+            let choices = VarName::parse(name).unwrap().numbered().take(2);
+            choices.map(|name| name.to_string()).collect()
+        };
+        assert_eq!(choices("key"), ["key_2", "key_3"]);
+        assert_eq!(
+            choices(&"a".repeat(255))[0],
+            format!("{}_2", "a".repeat(243))
+        );
+    }
+
+    #[test]
     fn a_readable_name_stays_readable_as_a_file() {
         for (name, stem) in [
             ("Create order", "Create order"),
@@ -191,6 +223,17 @@ mod tests {
     fn a_long_name_is_cut_between_characters() {
         let stem = FileStem::from_name(&"ก".repeat(100)).unwrap();
         assert_eq!(stem.as_str(), "ก".repeat(66));
+    }
+
+    #[test]
+    fn a_name_that_is_taken_gets_a_number_that_still_fits() {
+        let choices = |name: &str| -> Vec<String> {
+            let choices = FileStem::numbered(name).unwrap().take(3);
+            choices.map(|stem| stem.to_string()).collect()
+        };
+        assert_eq!(choices("a/b"), ["a-b", "a-b-2", "a-b-3"]);
+        assert_eq!(choices(&"ก".repeat(66))[1], format!("{}-2", "ก".repeat(62)));
+        assert!(FileStem::numbered("..").is_err());
     }
 
     #[test]

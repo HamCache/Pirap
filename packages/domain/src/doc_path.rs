@@ -152,6 +152,36 @@ impl DocPath {
         format!("{above}/{file}").parse().ok()
     }
 
+    pub fn is_of_a_collection(&self) -> bool {
+        self.text.starts_with(COLLECTIONS)
+    }
+
+    pub fn groups_around(&self) -> Vec<Self> {
+        std::iter::successors(self.enclosing_group(), Self::enclosing_group).collect()
+    }
+
+    pub fn holds(&self, other: &Self) -> bool {
+        self != other
+            && self
+                .group_directory()
+                .is_ok_and(|directory| other.is_below(directory))
+    }
+
+    pub fn moved_with(&self, item: &Self, to: &Self) -> Option<Self> {
+        if self == item {
+            return Some(to.clone());
+        }
+        let from = item.group_directory().ok()?;
+        let into = to.group_directory().ok()?;
+        let below = self.is_below(from).then(|| &self.text[from.len()..])?;
+        format!("{into}{below}").parse().ok()
+    }
+
+    fn is_below(&self, directory: &str) -> bool {
+        let below = self.text.strip_prefix(directory);
+        below.is_some_and(|below| below.starts_with('/'))
+    }
+
     pub fn secret_file(&self) -> String {
         format!("{}{SECRET}", self.without_extension())
     }
@@ -171,7 +201,7 @@ impl DocPath {
         self.text.strip_suffix(YAML).unwrap_or(&self.text)
     }
 
-    fn directory(&self) -> &str {
+    pub fn directory(&self) -> &str {
         self.text.rsplit_once('/').map_or("", |(above, _)| above)
     }
 }
@@ -352,6 +382,32 @@ mod tests {
         assert_eq!(orders.enclosing_group(), None);
         assert_eq!(path("flows/checkout/pay.yaml").enclosing_group(), None);
         assert_eq!(request.folder_in(&stem("x")), Err(PathError::UnknownPlace));
+    }
+
+    #[test]
+    fn a_document_moves_with_the_group_around_it() {
+        let orders = path("collections/orders/collection.yaml");
+        let refunds = path("collections/orders/refunds/folder.yaml");
+        let deep = path("collections/orders/refunds/old/create.yaml");
+        let beside = path("collections/orders/refunds2/create.yaml");
+        let old = path("collections/orders/refunds/old/folder.yaml");
+        assert_eq!(deep.groups_around(), [old, refunds.clone(), orders.clone()]);
+        assert!(orders.holds(&refunds) && refunds.holds(&deep));
+        assert!(!refunds.holds(&refunds) && !refunds.holds(&beside));
+        assert!(!deep.holds(&deep));
+
+        let to = path("collections/users/back/folder.yaml");
+        let moved = |document: &DocPath| document.moved_with(&refunds, &to);
+        assert_eq!(moved(&refunds), Some(to.clone()));
+        assert_eq!(
+            moved(&deep),
+            Some(path("collections/users/back/old/create.yaml"))
+        );
+        assert_eq!(moved(&beside), None);
+        assert_eq!(moved(&orders), None);
+        let request = path("collections/users/create.yaml");
+        assert_eq!(deep.moved_with(&deep, &request), Some(request.clone()));
+        assert_eq!(beside.moved_with(&deep, &request), None);
     }
 
     #[test]
