@@ -207,6 +207,23 @@ fn each_name_is_exported_once_with_the_value_in_use() {
 }
 
 #[test]
+fn a_secret_that_a_script_set_is_exported_as_a_secret() {
+    let variables = [Variable::plain(name("session"), "from-the-file")];
+    let by_a_script = |text: &str| SecretSlot::set_by_a_script(&name(text));
+    let secrets = SecretMap::from([
+        (by_a_script("session"), SecretValue::new("blue")),
+        (by_a_script("login"), SecretValue::new("horse")),
+    ]);
+    let rows = exported(&variables, &LocalMap::new(), &secrets);
+    for (row, value) in rows.iter().zip(["blue", "horse"]) {
+        assert_eq!(row.sensitivity, Sensitivity::Secret);
+        assert_eq!(row.text_in_file(SecretsInExport::LeaveEmpty), "");
+        assert_eq!(row.text_in_file(SecretsInExport::Write), value);
+    }
+    assert_eq!(rows.len(), 2);
+}
+
+#[test]
 fn a_short_secret_does_not_empty_every_value_that_has_its_letters() {
     let variables = [
         Variable::plain(name("stage"), "development"),

@@ -730,6 +730,7 @@ fn history_tells_what_was_sent_and_hides_every_secret() {
             body_bytes,
             millis,
             result,
+            tests: None,
         },
     ] = &events[..]
     else {

@@ -49,6 +49,7 @@ impl SecretSlot {
     const PROXY: &'static str = "proxy";
     const CERTIFICATE: &'static str = "certificate";
     const OAUTH2: &'static str = "oauth2";
+    const SCRIPT: &'static str = "script";
     const FACTS_ABOUT_A_TOKEN: [&'static str; 2] = ["oauth2/expires_at", "oauth2/made_for"];
 
     pub fn parse(raw: &str) -> Result<Self, SlotError> {
@@ -86,6 +87,10 @@ impl SecretSlot {
         Self(format!("{}/{}", Self::OAUTH2, name.key()))
     }
 
+    pub fn set_by_a_script(name: &VarName) -> Self {
+        Self(format!("{}/{name}", Self::SCRIPT))
+    }
+
     fn area(&self) -> &str {
         self.0.split_once('/').map_or("", |(area, _)| area)
     }
@@ -103,8 +108,16 @@ impl SecretSlot {
     }
 
     pub fn as_variable(&self) -> Option<VarName> {
+        self.name_in(Self::VARIABLES)
+    }
+
+    pub fn as_set_by_a_script(&self) -> Option<VarName> {
+        self.name_in(Self::SCRIPT)
+    }
+
+    fn name_in(&self, wanted: &str) -> Option<VarName> {
         let (area, name) = self.0.split_once('/')?;
-        (area == Self::VARIABLES)
+        (area == wanted)
             .then(|| VarName::parse(name).ok())
             .flatten()
     }
@@ -168,6 +181,11 @@ mod tests {
         let password = VarName::parse("password").unwrap();
         assert_eq!(SecretSlot::auth(&password).as_str(), "auth/password");
         assert_eq!(SecretSlot::auth(&password).as_variable(), None);
+        let from_a_script = SecretSlot::set_by_a_script(&password);
+        assert_eq!(from_a_script.as_str(), "script/password");
+        assert_eq!(from_a_script.as_variable(), None);
+        assert_eq!(from_a_script.as_set_by_a_script(), Some(password));
+        assert!(from_a_script.holds_a_secret());
     }
 
     #[test]

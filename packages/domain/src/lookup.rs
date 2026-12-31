@@ -97,12 +97,31 @@ impl LookupScope<'_> {
 }
 
 impl LevelValues<'_> {
+    pub fn all(&self) -> BTreeMap<VarName, ResolvedValue> {
+        let from_scripts = self.secrets.keys();
+        let from_scripts = from_scripts.filter_map(SecretSlot::as_set_by_a_script);
+        let declared = self.variables.iter().map(|variable| variable.name.clone());
+        let names = declared
+            .chain(self.locals.keys().cloned())
+            .chain(from_scripts);
+        names
+            .filter_map(|name| {
+                let (value, _) = self.resolve(&name)?;
+                Some((name, value))
+            })
+            .collect()
+    }
+
     fn resolve(&self, name: &VarName) -> Option<(ResolvedValue, ValueSource)> {
         let declared = self.variables.iter().filter(|v| v.name == *name);
         let enabled = declared.clone().rfind(|variable| variable.enabled);
         let is_switched_off = enabled.is_none() && declared.count() > 0;
         if is_switched_off {
             return None;
+        }
+        if let Some(secret) = self.secrets.get(&SecretSlot::set_by_a_script(name)) {
+            let value = ResolvedValue::Secret(secret.clone());
+            return Some((value, ValueSource::SecretFile));
         }
         if let Some(local) = self.locals.get(name) {
             let value = if enabled.is_some_and(Variable::is_secret) {
@@ -293,6 +312,41 @@ mod tests {
             .secrets
             .insert(SecretSlot::variable(&token()), SecretValue::new("s"));
         assert_eq!(resolve_in(&values), Some(expected));
+    }
+
+    #[test]
+    fn a_secret_that_a_script_set_comes_before_the_document_and_stays_secret() {
+        let mut values = Values::plain("yaml");
+        values.locals.insert(token(), "local".to_owned());
+        let slot = SecretSlot::set_by_a_script(&token());
+        values.secrets.insert(slot, SecretValue::new("s"));
+        let secret = ResolvedValue::Secret(SecretValue::new("s"));
+        let expected = Resolved {
+            value: secret.clone(),
+            level: Level::Environment,
+            source: ValueSource::SecretFile,
+        };
+        assert_eq!(resolve_in(&values), Some(expected.clone()));
+        values.variables.clear();
+        assert_eq!(resolve_in(&values), Some(expected), "no document names it");
+
+        let order_id = VarName::parse("order_id").unwrap();
+        values.locals.insert(order_id.clone(), "7".to_owned());
+        let host = VarName::parse("host").unwrap();
+        values
+            .variables
+            .push(Variable::plain(host.clone(), "a.test"));
+        values.variables.push(Variable {
+            enabled: false,
+            ..Variable::plain(VarName::parse("off").unwrap(), "1")
+        });
+        let plain = |text: &str| ResolvedValue::Plain(text.to_owned());
+        let all = [
+            (host, plain("a.test")),
+            (order_id, plain("7")),
+            (token(), secret),
+        ];
+        assert_eq!(values.view().all(), all.into());
     }
 
     #[test]

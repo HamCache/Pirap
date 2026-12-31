@@ -23,8 +23,14 @@ pub struct RequestSettings {
     pub server_cipher_order: bool,
     pub tls_versions_off: BTreeSet<TlsVersion>,
     pub ciphers: Vec<String>,
+    #[serde(skip_serializing_if = "is_on")]
+    pub run_scripts: bool,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+fn is_on(switch: &bool) -> bool {
+    *switch
 }
 
 impl Default for RequestSettings {
@@ -46,6 +52,7 @@ impl Default for RequestSettings {
             server_cipher_order: false,
             tls_versions_off: BTreeSet::from([TlsVersion::V1_0, TlsVersion::V1_1]),
             ciphers: Vec::new(),
+            run_scripts: true,
             extra: Extra::new(),
         }
     }

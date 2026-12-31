@@ -320,10 +320,12 @@ impl WorkspaceSession {
         let sheet = page
             .sheet()
             .ok_or_else(|| SessionError::NotOpen(path.clone()))?;
+        let mut secrets_in_use = sheet.secrets_in_use();
+        secrets_in_use.extend(sheet.secrets_from_scripts_in_use());
         let values = LevelValues {
             variables: sheet.document.variables(),
             locals: &sheet.locals_in_use(),
-            secrets: &sheet.secrets_in_use(),
+            secrets: &secrets_in_use,
         };
         let rows = export_rows(values, &holders.secrets(&finder), is_not_secret(&finder));
         let title = sheet.document.title(path).to_owned();

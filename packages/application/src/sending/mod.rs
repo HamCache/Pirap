@@ -156,11 +156,13 @@ pub(crate) struct Level {
 
 impl Level {
     pub fn of(path: &DocPath, sheet: Sheet<'_>) -> Self {
+        let mut secrets = sheet.secrets_in_use();
+        secrets.extend(sheet.secrets_from_scripts_in_use());
         Self {
             path: path.clone(),
             variables: sheet.document.variables().to_vec(),
             locals: sheet.locals_in_use(),
-            secrets: sheet.secrets_in_use(),
+            secrets,
             auth: sheet.document.auth().cloned(),
             fields: sheet.field_secrets_in_use(),
             token: sheet.token(),

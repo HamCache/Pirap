@@ -81,10 +81,12 @@ impl SecretSources {
                 .field_secrets_in_use()
                 .into_iter()
                 .chain(sheet.token())
-                .chain(typed_in(sheet.document));
+                .chain(typed_in(sheet.document))
+                .chain(sheet.secrets_from_scripts_in_use());
             let secret = in_use.filter(|(slot, _)| slot.holds_a_secret());
             found.extend(secret.map(|(slot, value)| {
-                let name = variable_name_from(slot.as_str());
+                let from_a_script = slot.as_set_by_a_script();
+                let name = from_a_script.unwrap_or_else(|| variable_name_from(slot.as_str()));
                 (value, holder(document, name))
             }));
         }

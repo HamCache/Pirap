@@ -27,6 +27,7 @@ mod private_values;
 mod requests;
 #[cfg(test)]
 mod saving;
+mod script_secrets;
 #[cfg(test)]
 mod sending;
 #[cfg(test)]

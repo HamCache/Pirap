@@ -200,6 +200,53 @@ pub enum SendResult<T> {
     Failed {
         error: T,
     },
+    NotSent {
+        because: NotSentBecause<T>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum NotSentBecause<T> {
+    NobodyAgreed {
+        hosts: Vec<T>,
+    },
+    ScriptFailed {
+        script: T,
+        line: Option<u32>,
+        error: T,
+    },
+    ScriptSkippedIt {
+        script: T,
+    },
+}
+
+impl<T> NotSentBecause<T> {
+    fn map_text<U>(self, text: &mut dyn FnMut(T) -> U) -> NotSentBecause<U> {
+        match self {
+            Self::NobodyAgreed { hosts } => NotSentBecause::NobodyAgreed {
+                hosts: hosts.into_iter().map(text).collect(),
+            },
+            Self::ScriptFailed {
+                script,
+                line,
+                error,
+            } => NotSentBecause::ScriptFailed {
+                script: text(script),
+                line,
+                error: text(error),
+            },
+            Self::ScriptSkippedIt { script } => NotSentBecause::ScriptSkippedIt {
+                script: text(script),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TestCount {
+    pub passed: u32,
+    pub all: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +261,8 @@ pub enum Event<T = RedactedText> {
         body_bytes: u64,
         millis: u64,
         result: SendResult<T>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tests: Option<TestCount>,
     },
     EnvironmentSwitched {
         from: Option<DocPath>,
@@ -319,6 +368,7 @@ impl<T> Event<T> {
                 body_bytes,
                 millis,
                 result,
+                tests,
             } => Event::RequestSent {
                 document,
                 environment,
@@ -341,7 +391,11 @@ impl<T> Event<T> {
                     },
                     SendResult::Stopped => SendResult::Stopped,
                     SendResult::Failed { error } => SendResult::Failed { error: text(error) },
+                    SendResult::NotSent { because } => SendResult::NotSent {
+                        because: because.map_text(&mut text),
+                    },
                 },
+                tests,
             },
             Self::EnvironmentSwitched {
                 from,
@@ -577,7 +631,9 @@ mod tests {
             body_bytes: 7,
             millis: 84,
             result,
+            tests: Some(TestCount { passed: 1, all: 2 }),
         };
+        let not_sent = |because| sent(SendResult::NotSent { because });
         vec![
             sent(SendResult::Answered {
                 status: 201,
@@ -586,6 +642,17 @@ mod tests {
                 body_bytes: 9,
             }),
             sent(SendResult::Stopped),
+            not_sent(NotSentBecause::NobodyAgreed {
+                hosts: vec![text("a.test:443")],
+            }),
+            not_sent(NotSentBecause::ScriptFailed {
+                script: text("Orders"),
+                line: Some(3),
+                error: text("TypeError"),
+            }),
+            not_sent(NotSentBecause::ScriptSkippedIt {
+                script: text("Orders"),
+            }),
             sent(SendResult::Failed {
                 error: text("no address"),
             }),

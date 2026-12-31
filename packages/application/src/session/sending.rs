@@ -120,6 +120,7 @@ impl Told<'_> {
                     error: hide(None, &problem.to_string()),
                 },
             },
+            tests: None,
         }
     }
 }
