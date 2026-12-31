@@ -152,6 +152,10 @@ impl DocPath {
         format!("{above}/{file}").parse().ok()
     }
 
+    pub fn is_of_a_collection(&self) -> bool {
+        self.text.starts_with(COLLECTIONS)
+    }
+
     pub fn groups_around(&self) -> Vec<Self> {
         std::iter::successors(self.enclosing_group(), Self::enclosing_group).collect()
     }

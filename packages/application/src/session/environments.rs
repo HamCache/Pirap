@@ -120,36 +120,46 @@ impl WorkspaceSession {
                 return Err(SessionError::BranchMoved);
             }
             self.check_title_is_free(name, Some(path))?;
-            let ready = self.state().expect_ready(path)?;
-            let mut document = ready.loaded.document.clone();
-            set_title(&mut document, name)?;
-            let base = Some(ready.loaded.hash);
-            self.put_unasked(
-                Job {
-                    path: path.clone(),
-                    document,
-                    edited: SecretMap::new(),
-                    typed_over_scripts: BTreeSet::new(),
-                    base,
-                    answers: Answers::default(),
-                },
-                Some(&ready.loaded.document),
-                notices,
-            )?;
-            let mut state = self.state();
-            let renamed = state.ready(path).map(|ready| ready.loaded.hash);
-            state.change_draft(path, |open| {
-                if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
-                    open.draft.base = renamed;
-                }
-            });
-            drop(state);
-            self.record_save(path, Some(&ready), actor, notices);
-            self.write_what_waits(notices)
+            self.rename_document(path, name, actor, notices)
         })
     }
 
-    fn put_unasked(
+    pub(super) fn rename_document(
+        &self,
+        path: &DocPath,
+        name: &NewName,
+        actor: &Actor,
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), SessionError> {
+        let ready = self.state().expect_ready(path)?;
+        let mut document = ready.loaded.document.clone();
+        set_title(&mut document, name)?;
+        let base = Some(ready.loaded.hash);
+        self.put_unasked(
+            Job {
+                path: path.clone(),
+                document,
+                edited: SecretMap::new(),
+                typed_over_scripts: BTreeSet::new(),
+                base,
+                answers: Answers::default(),
+            },
+            Some(&ready.loaded.document),
+            notices,
+        )?;
+        let mut state = self.state();
+        let renamed = state.ready(path).map(|ready| ready.loaded.hash);
+        state.change_draft(path, |open| {
+            if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
+                open.draft.base = renamed;
+            }
+        });
+        drop(state);
+        self.record_save(path, Some(&ready), actor, notices);
+        self.write_what_waits(notices)
+    }
+
+    pub(super) fn put_unasked(
         &self,
         job: Job,
         saved_before: Option<&Document>,
@@ -420,7 +430,7 @@ impl WorkspaceSession {
     }
 }
 
-fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError> {
+pub(super) fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError> {
     match document {
         Document::Workspace(workspace) => name.0.clone_into(&mut workspace.name),
         Document::Collection(group) | Document::Folder(group) => {

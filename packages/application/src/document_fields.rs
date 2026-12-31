@@ -1,3 +1,8 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+use pirap_domain::script_names::names_in_a_script;
+use pirap_domain::template::placeholders;
 use pirap_domain::{DocKind, Document, VarName};
 use serde_json::Value;
 
@@ -66,6 +71,88 @@ pub fn text_leaves_outside_variables(document: &Document) -> Vec<TextField> {
     let mut fields = text_fields(document);
     fields.retain(|field| !field.pointer.starts_with("/variables/"));
     fields
+}
+
+pub struct NamesUsed {
+    pub names: BTreeSet<VarName>,
+    pub has_computed_names: bool,
+}
+
+pub fn names_used(document: &Document) -> NamesUsed {
+    let mut used = NamesUsed {
+        names: BTreeSet::new(),
+        has_computed_names: false,
+    };
+    for field in text_fields(document) {
+        let uses = field.uses();
+        used.names
+            .extend(uses.names.into_iter().map(|(_, name)| name));
+        used.has_computed_names |= uses.has_computed_names;
+    }
+    used
+}
+
+pub type Renames = BTreeMap<VarName, VarName>;
+
+pub fn with_other_names(document: &Document, renames: &Renames) -> Document {
+    with_changed_text(document, |field| {
+        replaced(&field.text, field.uses().names, renames)
+    })
+}
+
+pub fn with_other_names_in(text: &str, renames: &Renames) -> Option<String> {
+    replaced(text, names_between_braces(text), renames)
+}
+
+struct Uses {
+    names: Vec<(Range<usize>, VarName)>,
+    has_computed_names: bool,
+}
+
+impl TextField {
+    fn uses(&self) -> Uses {
+        let is_in_a_script = matches!(self.place, FieldPlace::Script { .. });
+        let may_use_names = is_in_a_script
+            || self.pointer.starts_with("/auth/")
+            || matches!(
+                self.kind,
+                FieldKind::VariableValue | FieldKind::AcceptsVariables
+            );
+        let mut uses = Uses {
+            names: Vec::new(),
+            has_computed_names: false,
+        };
+        if may_use_names {
+            uses.names = names_between_braces(&self.text);
+        }
+        if is_in_a_script {
+            let in_calls = names_in_a_script(&self.text);
+            let written = in_calls.written.into_iter();
+            uses.names.extend(written.map(|one| (one.range, one.name)));
+            uses.names.sort_by_key(|(range, _)| range.start);
+            uses.has_computed_names = in_calls.has_computed_names;
+        }
+        uses
+    }
+}
+
+fn names_between_braces(text: &str) -> Vec<(Range<usize>, VarName)> {
+    let found = placeholders(text).into_iter();
+    found
+        .map(|one| (one.range.start + 2..one.range.end - 2, one.name))
+        .collect()
+}
+
+fn replaced(text: &str, names: Vec<(Range<usize>, VarName)>, renames: &Renames) -> Option<String> {
+    let mut changed = text.to_owned();
+    let mut is_changed = false;
+    for (range, name) in names.into_iter().rev() {
+        if let Some(new) = renames.get(&name) {
+            changed.replace_range(range, new.as_str());
+            is_changed = true;
+        }
+    }
+    is_changed.then_some(changed)
 }
 
 pub fn with_changed_text(

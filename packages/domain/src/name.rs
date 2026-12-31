@@ -3,6 +3,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::text::text_value;
 
+const ROOM_FOR_A_NUMBER: usize = 12;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NameError {
     #[error("the name is empty")]
@@ -48,6 +50,12 @@ impl VarName {
             None => Ok(Self(raw.to_owned())),
         }
     }
+
+    pub fn numbered(&self) -> impl Iterator<Item = Self> + use<> {
+        let longest = Self::MAX_BYTES - ROOM_FOR_A_NUMBER;
+        let start = cut_to_bytes(&self.0, longest).to_owned();
+        (2_u32..).filter_map(move |n| Self::parse(&format!("{start}_{n}")).ok())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -58,8 +66,6 @@ text_value!(FileStem, NameError);
 
 impl FileStem {
     pub const MAX_BYTES: usize = 200;
-
-    const ROOM_FOR_A_NUMBER: usize = 12;
 
     const RESERVED_ENDINGS: [&'static str; 3] = [".secret", ".local", ".yaml"];
 
@@ -102,9 +108,9 @@ impl FileStem {
         Self::parse(&stem)
     }
 
-    pub fn numbered(name: &str) -> Result<impl Iterator<Item = Self>, NameError> {
+    pub fn numbered(name: &str) -> Result<impl Iterator<Item = Self> + use<>, NameError> {
         let first = Self::from_name(name)?;
-        let longest = Self::MAX_BYTES - Self::ROOM_FOR_A_NUMBER;
+        let longest = Self::MAX_BYTES - ROOM_FOR_A_NUMBER;
         let start = cut_to_bytes(first.as_str(), longest).to_owned();
         let numbered = (2_u32..).filter_map(move |n| Self::from_name(&format!("{start}-{n}")).ok());
         Ok(std::iter::once(first).chain(numbered))
@@ -176,6 +182,19 @@ mod tests {
         assert_eq!(
             VarName::parse(&"a".repeat(256)),
             Err(NameError::TooLong { limit: 255 })
+        );
+    }
+
+    #[test]
+    fn a_taken_variable_name_gets_a_number_that_still_fits() {
+        let choices = |name: &str| -> Vec<String> {
+            let choices = VarName::parse(name).unwrap().numbered().take(2);
+            choices.map(|name| name.to_string()).collect()
+        };
+        assert_eq!(choices("key"), ["key_2", "key_3"]);
+        assert_eq!(
+            choices(&"a".repeat(255))[0],
+            format!("{}_2", "a".repeat(243))
         );
     }
 

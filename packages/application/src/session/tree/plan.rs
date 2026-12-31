@@ -1,0 +1,599 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use pirap_domain::tree_order::{is_listed, order_entry, with_placed};
+use pirap_domain::{
+    AuthData, DocKind, DocPath, Document, FileStem, Group, LocalMap, SecretMap, SecretSlot,
+    SecretValue, VarName, Workspace, clash_key,
+};
+
+use super::super::environments::set_title;
+use super::super::{Entry, NewName, ReadyDocument, SessionError, State};
+use super::carry::{Addition, Carrying, Holder, Reading, Surroundings};
+use super::{InheritedAuth, MovePreview, Place, TreeError, check_goes_into, check_is_in_the_tree};
+use crate::document_fields::{Renames, with_other_names, with_other_names_in};
+use crate::ports::{AsRead, ManyChanges, NewContent, NewText, PrivateFiles, PrivateValues};
+use crate::save_guard::{Answer, Answers, Cleared, SaveGuard, VariableHome};
+use crate::secret_finder::SecretFinder;
+use crate::sending::Level;
+use crate::variables::Sheet;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Task<'a> {
+    Move,
+    Copy(&'a NewName),
+}
+
+#[derive(Clone)]
+pub(super) struct Regrouped {
+    pub before: Option<Document>,
+    pub after: Option<Document>,
+}
+
+#[derive(Clone)]
+pub(super) struct Relocation {
+    pub item: DocPath,
+    pub to: DocPath,
+    pub renames: BTreeMap<DocPath, Renames>,
+    pub groups: BTreeMap<DocPath, Regrouped>,
+}
+
+pub(super) struct Plan {
+    pub relocation: Relocation,
+    pub documents: Vec<DocPath>,
+    pub changes: ManyChanges,
+    pub told: MovePreview,
+    pub holders: BTreeMap<Holder, Holder>,
+    pub order_changed: Option<(usize, usize)>,
+}
+
+#[derive(Default)]
+pub(super) struct Groups {
+    before: BTreeMap<DocPath, Option<Arc<ReadyDocument>>>,
+    after: BTreeMap<DocPath, Document>,
+    secrets: BTreeMap<DocPath, SecretMap>,
+    locals: BTreeMap<DocPath, LocalMap>,
+}
+
+impl Groups {
+    fn change(
+        &mut self,
+        state: &State,
+        path: &DocPath,
+        change: impl FnOnce(&mut Document),
+    ) -> Result<(), TreeError> {
+        if !self.after.contains_key(path) {
+            let ready = match state.documents.get(path) {
+                Some(Entry::Ready(ready)) => Some(ready.clone()),
+                Some(Entry::Broken(error)) => return Err(error.clone().into()),
+                None => None,
+            };
+            let document = ready
+                .as_ref()
+                .map_or_else(|| new_group(path), |ready| ready.loaded.document.clone());
+            self.before.insert(path.clone(), ready);
+            self.after.insert(path.clone(), document);
+        }
+        if let Some(document) = self.after.get_mut(path) {
+            change(document);
+        }
+        Ok(())
+    }
+
+    fn set_order(
+        &mut self,
+        state: &State,
+        group: Option<&DocPath>,
+        children: &[DocPath],
+    ) -> Result<(), TreeError> {
+        let workspace = DocPath::workspace();
+        self.change(state, group.unwrap_or(&workspace), |document| {
+            if let Some(order) = order_in(document) {
+                *order = children.iter().map(order_entry).collect();
+            }
+        })
+    }
+
+    pub(super) fn take_out(
+        &mut self,
+        state: &State,
+        group: Option<&DocPath>,
+        item: &DocPath,
+    ) -> Result<(), TreeError> {
+        if !is_listed(&state.order_of(group), item) {
+            return Ok(());
+        }
+        let gone = clash_key(&order_entry(item));
+        let workspace = DocPath::workspace();
+        self.change(state, group.unwrap_or(&workspace), |document| {
+            if let Some(order) = order_in(document) {
+                order.retain(|entry| clash_key(entry) != gone);
+            }
+        })
+    }
+
+    fn add_variables(
+        &mut self,
+        state: &State,
+        home: &DocPath,
+        additions: Vec<Addition>,
+    ) -> Result<(), TreeError> {
+        if additions.is_empty() {
+            return Ok(());
+        }
+        let mut variables = Vec::new();
+        for addition in additions {
+            let slot = SecretSlot::variable(&addition.name);
+            let secret = addition.secret.map(|secret| (slot, secret));
+            let local = addition.local.map(|local| (addition.name, local));
+            let secrets = self.secrets.entry(home.clone()).or_default();
+            secrets.extend(secret);
+            let locals = self.locals.entry(home.clone()).or_default();
+            locals.extend(local);
+            variables.extend(addition.variable);
+        }
+        self.change(state, home, |document| {
+            if let Some(there) = document.variables_mut() {
+                there.extend(variables);
+            }
+        })
+    }
+
+    pub(super) fn write_into(
+        self,
+        changes: &mut ManyChanges,
+        finder: &SecretFinder,
+    ) -> Result<BTreeMap<DocPath, Regrouped>, TreeError> {
+        let Self {
+            mut before,
+            after,
+            mut secrets,
+            mut locals,
+        } = self;
+        let mut regrouped = BTreeMap::new();
+        for (path, document) in after {
+            let ready = before.remove(&path).flatten();
+            changes
+                .as_read
+                .extend(ready.as_ref().map(|ready| as_read(&path, ready)));
+            changes.writes.push(NewContent {
+                path: path.clone(),
+                text: written(document.clone(), finder)?,
+                secrets: secrets.remove(&path).unwrap_or_default(),
+                locals: locals.remove(&path).unwrap_or_default(),
+            });
+            let change = Regrouped {
+                before: ready.map(|ready| ready.loaded.document.clone()),
+                after: Some(document),
+            };
+            regrouped.insert(path, change);
+        }
+        Ok(regrouped)
+    }
+}
+
+fn new_group(path: &DocPath) -> Document {
+    match path.kind() {
+        DocKind::Workspace => Document::Workspace(Workspace::default()),
+        DocKind::Collection => Document::Collection(Group::default()),
+        _ => Document::Folder(Group::default()),
+    }
+}
+
+pub(super) fn order_in(document: &mut Document) -> Option<&mut Vec<String>> {
+    match document {
+        Document::Workspace(workspace) => Some(&mut workspace.order),
+        Document::Collection(group) | Document::Folder(group) => Some(&mut group.order),
+        Document::Globals(_) | Document::Request(_) | Document::Environment(_) => None,
+    }
+}
+
+pub(super) fn as_read(path: &DocPath, ready: &ReadyDocument) -> AsRead {
+    AsRead {
+        path: path.clone(),
+        hash: ready.loaded.hash,
+        private: PrivateValues {
+            secrets: ready.loaded.secrets.clone(),
+            locals: ready.loaded.locals.clone(),
+        },
+    }
+}
+
+fn written(document: Document, finder: &SecretFinder) -> Result<NewText, TreeError> {
+    let cleared = as_it_was_saved(document, finder)?;
+    Ok(NewText::Written(Box::new(cleared)))
+}
+
+fn as_it_was_saved(
+    document: Document,
+    finder: &SecretFinder,
+) -> Result<Cleared<Document>, TreeError> {
+    let guard = SaveGuard::new(finder);
+    let answers = Answers::the_same_for(&guard.inspect(&document), Answer::SaveAsItIs);
+    let nothing = SecretMap::new();
+    let home = VariableHome {
+        is_this_document: true,
+        names_in_use: BTreeSet::new(),
+        secrets: &nothing,
+    };
+    let passed = guard.pass(document, &answers, &home);
+    let passed = passed.map_err(|_| SessionError::NameLooksSecret)?;
+    Ok(passed.document)
+}
+
+impl Relocation {
+    pub fn target_of(&self, path: &DocPath) -> Option<DocPath> {
+        path.moved_with(&self.item, &self.to)
+    }
+
+    pub fn is_only_the_order(&self) -> bool {
+        self.item == self.to
+    }
+
+    pub fn reversed(&self) -> Self {
+        let groups = self.groups.iter().map(|(path, change)| {
+            let change = Regrouped {
+                before: change.after.clone(),
+                after: change.before.clone(),
+            };
+            (path.clone(), change)
+        });
+        let renames = self.renames.iter().filter_map(|(path, renames)| {
+            let back = renames.iter().map(|(old, new)| (new.clone(), old.clone()));
+            Some((self.target_of(path)?, back.collect()))
+        });
+        Self {
+            item: self.to.clone(),
+            to: self.item.clone(),
+            groups: groups.collect(),
+            renames: renames.collect(),
+        }
+    }
+}
+
+impl State {
+    pub(super) fn documents_of(&self, item: &DocPath) -> Vec<DocPath> {
+        let known = self.documents.keys();
+        let below = known.filter(|path| *path == item || item.holds(path));
+        below.cloned().collect()
+    }
+
+    pub(super) fn plan(
+        &self,
+        task: Task<'_>,
+        item: &DocPath,
+        place: Option<&Place>,
+    ) -> Result<Option<Plan>, TreeError> {
+        check_is_in_the_tree(item)?;
+        self.check_is_known(item)?;
+        let from = item.enclosing_group();
+        let into = place.map_or(from.as_ref(), |place| place.into.as_ref());
+        check_goes_into(item, into)?;
+        if let Some(into) = into {
+            self.check_is_known(into)?;
+        }
+        let siblings = self.children_of(into);
+        let before = place.and_then(|place| place.before.as_ref());
+        if let Some(before) = before.filter(|before| !siblings.contains(before)) {
+            return Err(SessionError::NotOpen(before.clone()).into());
+        }
+        let to = self.target(task, item, into)?;
+        let is_listed_here = is_listed(&self.order_of(from.as_ref()), item);
+        let after_the_original = || {
+            let at = siblings.iter().position(|one| one == item)?;
+            siblings.get(at + 1)
+        };
+        let before = if place.is_none() {
+            after_the_original()
+        } else {
+            before
+        };
+        let placed = with_placed(siblings.clone(), &to, before);
+        let is_the_same_place = before == Some(item) || placed == siblings;
+        if to == *item && is_the_same_place {
+            return Ok(None);
+        }
+        let mut groups = Groups::default();
+        if place.is_some() || is_listed_here {
+            groups.set_order(self, into, &placed)?;
+        }
+        if task == Task::Move && to != *item {
+            groups.take_out(self, from.as_ref(), item)?;
+        }
+        let place_in = |list: &[DocPath], path: &DocPath| list.iter().position(|one| one == path);
+        let order_changed = place_in(&siblings, item).zip(place_in(&placed, &to));
+        self.finish_the_plan(task, (item, &to), groups, order_changed)
+            .map(Some)
+    }
+
+    fn check_is_known(&self, path: &DocPath) -> Result<(), TreeError> {
+        if self.knows_in_the_tree(path) {
+            Ok(())
+        } else {
+            Err(SessionError::NotOpen(path.clone()).into())
+        }
+    }
+
+    fn target(
+        &self,
+        task: Task<'_>,
+        item: &DocPath,
+        into: Option<&DocPath>,
+    ) -> Result<DocPath, TreeError> {
+        if task == Task::Move && into == item.enclosing_group().as_ref() {
+            return Ok(item.clone());
+        }
+        let kind = item.kind();
+        match task {
+            Task::Copy(name) => {
+                self.check_name_is_free(kind, into, name.as_str(), None)?;
+                self.free_path(kind, into, FileStem::numbered(name.as_str())?)
+            }
+            Task::Move => {
+                self.check_name_is_free(kind, into, &self.title_in_the_file(item), None)?;
+                let stem = FileStem::parse(item.file_stem())?;
+                let numbered = FileStem::numbered(stem.as_str())?;
+                self.free_path(kind, into, std::iter::once(stem).chain(numbered))
+            }
+        }
+    }
+
+    fn finish_the_plan(
+        &self,
+        task: Task<'_>,
+        (item, to): (&DocPath, &DocPath),
+        mut groups: Groups,
+        order_changed: Option<(usize, usize)>,
+    ) -> Result<Plan, TreeError> {
+        let mut told = MovePreview::default();
+        let mut renames = BTreeMap::new();
+        let mut holders = BTreeMap::new();
+        let mut documents = Vec::new();
+        if to != item {
+            documents = self.documents_of(item);
+            for path in &documents {
+                self.expect_ready(path)?;
+            }
+        }
+        let (old, new) = (item.enclosing_group(), to.enclosing_group());
+        if let (Some(old), Some(new)) = (&old, &new)
+            && old != new
+        {
+            let uses = self.outside_names(task, item, &documents)?;
+            let used = uses.values().flatten().cloned().collect();
+            let mut carrying = self.carrying(old, new, &used)?;
+            renames = settle_all(&mut carrying, &uses, &mut told);
+            self.tell_of_names_used_deeper(&documents, &renames, &mut told);
+            holders = std::mem::take(&mut carrying.holders);
+            let home = std::iter::once(new.clone()).chain(new.groups_around());
+            let home = home.last().unwrap_or_else(|| new.clone());
+            let additions = std::mem::take(&mut carrying.additions);
+            groups.add_variables(self, &home, additions)?;
+            told.into = Some(home);
+            self.tell_what_is_inherited(item, (old, new), &documents, &mut told)?;
+        }
+        let mut changes = ManyChanges::default();
+        let groups = groups.write_into(&mut changes, &self.finder)?;
+        let relocation = Relocation {
+            item: item.clone(),
+            to: to.clone(),
+            renames,
+            groups,
+        };
+        for path in &documents {
+            let ready = self.expect_ready(path)?;
+            if !relocation.groups.contains_key(path) {
+                changes.as_read.push(as_read(path, &ready));
+            }
+            changes
+                .writes
+                .push(self.content(task, &relocation, path, &ready)?);
+        }
+        Ok(Plan {
+            relocation,
+            documents,
+            changes,
+            told,
+            holders,
+            order_changed,
+        })
+    }
+
+    fn content(
+        &self,
+        task: Task<'_>,
+        relocation: &Relocation,
+        path: &DocPath,
+        ready: &ReadyDocument,
+    ) -> Result<NewContent, TreeError> {
+        let to = relocation.target_of(path);
+        let to = to.ok_or_else(|| TreeError::NotInTheTree(path.clone()))?;
+        let nothing = Renames::new();
+        let renames = relocation.renames.get(path).unwrap_or(&nothing);
+        let saved = &ready.loaded.document;
+        let mut document = with_other_names(saved, renames);
+        if *path == relocation.item {
+            match task {
+                Task::Copy(name) => set_title(&mut document, name)?,
+                Task::Move if saved.title(path) != document.title(&to) => {
+                    set_title(&mut document, &NewName::parse(saved.title(path))?)?;
+                }
+                Task::Move => {}
+            }
+        }
+        let (secrets, locals) = private_values(task, ready.sheet(), ready);
+        let renamed = |text: &str| with_other_names_in(text, renames);
+        let secrets = secrets.into_iter().map(|(slot, value)| {
+            let changed = slot.is_of_a_field().then(|| renamed(value.expose()));
+            let changed = changed.flatten().map(SecretValue::new);
+            (slot, changed.unwrap_or(value))
+        });
+        let locals = locals.into_iter().map(|(name, text)| {
+            let changed = renamed(&text);
+            (name, changed.unwrap_or(text))
+        });
+        Ok(NewContent {
+            path: to,
+            text: if document == *saved {
+                NewText::CopyOf(path.clone())
+            } else {
+                written(document, &self.finder)?
+            },
+            secrets: secrets.collect(),
+            locals: locals.collect(),
+        })
+    }
+
+    fn outside_names(
+        &self,
+        task: Task<'_>,
+        item: &DocPath,
+        documents: &[DocPath],
+    ) -> Result<BTreeMap<DocPath, BTreeSet<VarName>>, TreeError> {
+        let readings: &[Reading] = match task {
+            Task::Move => &[Reading::TheFiles, Reading::TheScreen],
+            Task::Copy(_) => &[Reading::TheFiles],
+        };
+        let drafts = self.drafts.keys().filter(|path| item.holds(path));
+        let drafts = drafts.filter(|_| task == Task::Move);
+        let all: BTreeSet<&DocPath> = documents.iter().chain(drafts).collect();
+        let mut uses = BTreeMap::new();
+        for path in all {
+            let own = (path.kind() != DocKind::Request).then(|| path.clone());
+            let around = own.into_iter().chain(path.groups_around());
+            let inside: Vec<DocPath> = around
+                .filter(|group| group == item || item.holds(group))
+                .collect();
+            let mut outside = BTreeSet::new();
+            for reading in readings {
+                let levels = inside
+                    .iter()
+                    .filter_map(|group| Some(Level::of(group, self.sheet_of(group, *reading)?)));
+                let inner = Surroundings::of_levels(levels.collect());
+                let (mut names, _) = self.names_used_in(path, *reading);
+                names.extend(self.names_used_through_environments(&names));
+                names.retain(|name| !inner.has(name));
+                outside.extend(names);
+            }
+            uses.insert(path.clone(), outside);
+        }
+        Ok(uses)
+    }
+
+    fn tell_of_names_used_deeper(
+        &self,
+        documents: &[DocPath],
+        renames: &BTreeMap<DocPath, Renames>,
+        told: &mut MovePreview,
+    ) {
+        for (group, renames) in renames {
+            for deeper in documents.iter().filter(|path| group.holds(path)) {
+                let declared = self.ready(deeper).into_iter();
+                let declared = declared.flat_map(|ready| ready.loaded.document.variables());
+                for variable in declared.filter(|one| renames.contains_key(&one.name)) {
+                    if !told.with_another_value_there.contains(&variable.name) {
+                        told.with_another_value_there.push(variable.name.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    fn tell_what_is_inherited(
+        &self,
+        item: &DocPath,
+        (old, new): (&DocPath, &DocPath),
+        documents: &[DocPath],
+        told: &mut MovePreview,
+    ) -> Result<(), TreeError> {
+        let around = |group: &DocPath| {
+            let groups = std::iter::once(group.clone()).chain(group.groups_around());
+            groups.collect::<Vec<_>>()
+        };
+        let (old, new) = (around(old), around(new));
+        let auth_of = |path: &DocPath| -> Option<&AuthData> { self.sheet(path)?.document.auth() };
+        let holder = |groups: &[DocPath]| {
+            let mut groups = groups.iter();
+            groups.find(|group| auth_of(group).is_some()).cloned()
+        };
+        let inherits = |path: &DocPath| {
+            let around = path.groups_around().into_iter();
+            let inside = around.filter(|group| group == item || item.holds(group));
+            path.kind() == DocKind::Request
+                && std::iter::once(path.clone())
+                    .chain(inside)
+                    .all(|path| auth_of(&path).is_none())
+        };
+        let (from, to) = (holder(&old), holder(&new));
+        if from != to && documents.iter().any(inherits) {
+            told.auth = Some(InheritedAuth { from, to });
+        }
+        let has_scripts = |path: &&DocPath| {
+            let document = self.sheet(path).map(|sheet| sheet.document);
+            matches!(document, Some(Document::Collection(group) | Document::Folder(group))
+                if !group.scripts.is_empty())
+        };
+        let only_in = |one: &[DocPath], other: &[DocPath]| {
+            let groups = one.iter().filter(|group| !other.contains(group));
+            groups.filter(has_scripts).cloned().collect()
+        };
+        told.scripts_that_stop = only_in(&old, &new);
+        told.scripts_that_start = only_in(&new, &old);
+        let computes = |path: &&DocPath| self.names_used_in(path, Reading::TheScreen).1;
+        told.scripts_with_computed_names = documents.iter().filter(computes).cloned().collect();
+        Ok(())
+    }
+}
+
+fn private_values(
+    task: Task<'_>,
+    sheet: Sheet<'_>,
+    ready: &ReadyDocument,
+) -> (SecretMap, LocalMap) {
+    match task {
+        Task::Move => (ready.loaded.secrets.clone(), ready.loaded.locals.clone()),
+        Task::Copy(_) => {
+            let mut secrets = sheet.secrets_in_use();
+            secrets.extend(sheet.field_secrets_in_use());
+            (secrets, sheet.locals_in_use())
+        }
+    }
+}
+
+fn settle_all(
+    carrying: &mut Carrying<'_>,
+    uses: &BTreeMap<DocPath, BTreeSet<VarName>>,
+    told: &mut MovePreview,
+) -> BTreeMap<DocPath, Renames> {
+    let mut all = BTreeMap::new();
+    for (path, names) in uses {
+        let renames: Renames = names
+            .iter()
+            .map(|name| (name.clone(), carrying.settle(name, told)))
+            .filter(|(old, new)| old != new)
+            .collect();
+        if !renames.is_empty() {
+            all.insert(path.clone(), renames);
+        }
+    }
+    all
+}
+
+pub(super) fn with_removals(
+    changes: ManyChanges,
+    documents: &[DocPath],
+    stay: &BTreeSet<DocPath>,
+) -> ManyChanges {
+    let removals = documents.iter().map(|path| {
+        let private = if stay.contains(path) {
+            PrivateFiles::Keep
+        } else {
+            PrivateFiles::Remove
+        };
+        (path.clone(), private)
+    });
+    ManyChanges {
+        removals: removals.collect(),
+        ..changes
+    }
+}
