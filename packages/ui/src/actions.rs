@@ -1,6 +1,7 @@
 use gpui_kit::base::input;
 use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, actions};
 use pirap_components::{LeavePopup, POPUP_CONTEXT};
+use pirap_domain::Settings;
 use pirap_text::{Msg, without_word_ends};
 
 use crate::screens::GIT_CONTEXT;
@@ -26,7 +27,7 @@ actions!(
 
 #[derive(Debug, Clone, PartialEq, Action)]
 #[action(namespace = pirap, no_json)]
-pub struct ShowMenu(pub Menu);
+pub struct ShowMenuAt(pub usize);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -47,12 +48,12 @@ pub fn bind_keys(cx: &mut App) {
     ];
     cx.bind_keys(
         keys.into_iter()
-            .zip(Menu::ALL)
-            .map(|(keys, menu)| KeyBinding::new(keys, ShowMenu(menu), None)),
+            .enumerate()
+            .map(|(place, keys)| KeyBinding::new(keys, ShowMenuAt(place), None)),
     );
 }
 
-pub fn set_menu_bar(is_sidebar_hidden: bool, cx: &mut App) {
+pub fn set_menu_bar(settings: &Settings, cx: &mut App) {
     let item = |message: Msg, action: Box<dyn Action>, cx: &App| MenuItem::Action {
         name: without_word_ends(&message.text(cx)),
         action,
@@ -68,11 +69,10 @@ pub fn set_menu_bar(is_sidebar_hidden: bool, cx: &mut App) {
             checked: false,
             disabled: false,
         };
-    let screens = Menu::ALL
-        .into_iter()
-        .filter(|menu| *menu != Menu::Settings)
-        .map(|menu| item(menu.name(), Box::new(ShowMenu(menu)), cx));
-    let sidebar = if is_sidebar_hidden {
+    let screens = settings.menu_order.into_iter().enumerate();
+    let screens =
+        screens.map(|(place, menu)| item(Menu::from(menu).name(), Box::new(ShowMenuAt(place)), cx));
+    let sidebar = if settings.sidebar_is_hidden {
         Msg::SidebarShow
     } else {
         Msg::SidebarHide

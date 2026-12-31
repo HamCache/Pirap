@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 29] = [
+const SAME_IN_BOTH: [&str; 31] = [
     "Branch",
     "Cargo",
     "Changes",
@@ -42,6 +42,8 @@ const SAME_IN_BOTH: [&str; 29] = [
     "git",
     "git graph",
     "script",
+    "⌥↑",
+    "⌥↓",
 ];
 
 const IN_GIT: [&str; 18] = [
