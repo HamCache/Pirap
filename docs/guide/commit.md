@@ -3,7 +3,7 @@ title: Stage and commit
 description: The Git menu lists the changed files of your workspace, shows their lines, and commits the ones you stage. Pirap asks before it commits a value that looks like a secret.
 faq:
   - q: Can Pirap push, or switch branch?
-    a: It never pushes. It switches branch when you press the button in the branch panel. Use your own git tool for everything else.
+    a: It never pushes. It switches branch when you press the button in the branch window. Use your own git tool for everything else.
   - q: Do my git hooks run?
     a: Yes. Pirap commits with the git program on your Mac, so your hooks, your name and your signing key work as usual. It has no way to skip a hook.
   - q: Why is my source code not in the list?

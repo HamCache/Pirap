@@ -18,7 +18,7 @@ use gpui_kit::{
 use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
     CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
-    MemoryWorkspace, MemoryWorkspaces, RecordingClipboard, RecordingEditor,
+    MemoryWorkspace, MemoryWorkspaces, RecordingBrowser, RecordingClipboard, RecordingEditor,
 };
 use pirap_application::{App as Pirap, AppPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
@@ -38,6 +38,7 @@ pub struct Fakes {
     pub clock: Arc<ManualClock>,
     pub files: Arc<MemoryFiles>,
     pub clipboard: Arc<RecordingClipboard>,
+    pub browser: Arc<RecordingBrowser>,
 }
 
 impl Default for Fakes {
@@ -49,6 +50,7 @@ impl Default for Fakes {
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             files: Arc::new(MemoryFiles::default()),
             clipboard: Arc::new(RecordingClipboard::default()),
+            browser: Arc::new(RecordingBrowser::default()),
         }
     }
 }
@@ -106,9 +108,10 @@ impl Fakes {
             app: Arc::new(app),
             clock: self.clock.clone(),
             clipboard: self.clipboard.clone(),
+            browser: self.browser.clone(),
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
-            version: "0.1.0".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
         }
     }
 }

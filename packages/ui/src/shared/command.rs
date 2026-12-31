@@ -38,6 +38,7 @@ pub enum Command {
     },
     LeaveSwitchTrouble,
     OpenEditor,
+    OpenRepository,
     ChangeFilesLayout(FilesLayout),
     OpenChanges,
     OpenDraft,

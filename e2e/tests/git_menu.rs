@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestEventExt as _;
-use pirap_application::testing::{ManualClock, RecordingClipboard};
+use pirap_application::testing::{ManualClock, RecordingBrowser, RecordingClipboard};
 use pirap_domain::{BranchKey, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
 use pirap_ui::screens::git::model::GitPlace;
@@ -69,6 +69,7 @@ impl Repository {
             app: Arc::new(start(self.app.path())),
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             clipboard: Arc::new(RecordingClipboard::default()),
+            browser: Arc::new(RecordingBrowser::default()),
             settings_file: self.app.join("settings.yaml"),
             licences: None,
             version: "0.1.0".into(),
@@ -509,7 +510,7 @@ fn the_button_switches_the_branch_and_overwrites_nothing(cx: &mut TestAppContext
     assert_eq!(made.answer(&["branch", "--show-current"]).trim(), "main");
 
     fs::remove_file(root.join(SECRET)).expect("the test may delete it");
-    app.click("branch");
+    app.click("close-branches");
     switch(&mut app);
     app.wait_until("the screen follows", |app| {
         app.settle();

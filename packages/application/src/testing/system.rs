@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
 use super::lock;
-use crate::ports::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
+use crate::ports::{
+    BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
+};
 
 pub struct ManualClock(AtomicI64);
 
@@ -61,6 +63,32 @@ impl EditorOpener for RecordingEditor {
                 Ok(())
             }
         }
+    }
+}
+
+#[derive(Default)]
+pub struct RecordingBrowser {
+    opened: Mutex<Vec<String>>,
+    failure: Option<BrowserError>,
+}
+
+impl RecordingBrowser {
+    pub fn that_fails(error: BrowserError) -> Self {
+        Self {
+            opened: Mutex::default(),
+            failure: Some(error),
+        }
+    }
+
+    pub fn opened(&self) -> Vec<String> {
+        lock(&self.opened).clone()
+    }
+}
+
+impl BrowserOpener for RecordingBrowser {
+    fn open_page(&self, address: &str) -> Result<(), BrowserError> {
+        lock(&self.opened).push(address.to_owned());
+        self.failure.clone().map_or(Ok(()), Err)
     }
 }
 

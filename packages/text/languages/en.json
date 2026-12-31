@@ -94,6 +94,12 @@
       "open_other_about": "Choose a folder on this Mac",
       "no_git": "No git"
     },
+    "footer": {
+      "label": "Footer bar",
+      "github": "Open Pirap on GitHub",
+      "version": "Open version details",
+      "no_browser": "The browser did not open"
+    },
     "rail": {
       "label": "Main menu",
       "request": "Request",
@@ -146,6 +152,7 @@
     },
     "branch": {
       "panel": "Branches and git graph",
+      "close": "Close branches",
       "list": "Branch",
       "search": "Search branches",
       "none": "No branch with this name",

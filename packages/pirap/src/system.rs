@@ -1,5 +1,6 @@
+use std::ffi::OsStr;
 use std::hash::{BuildHasher as _, RandomState};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
@@ -8,7 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSWorkspace};
 use objc2_foundation::{NSArray, NSString};
-use pirap_application::ports::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
+use pirap_application::ports::{
+    BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
+};
 use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
 pub struct SystemClock;
@@ -83,6 +86,49 @@ fn put_on(board: &NSPasteboard, secret: &SecretValue) -> bool {
         ]))
 }
 
+const OPEN: &str = "/usr/bin/open";
+
+fn run(open: &Path, arguments: impl IntoIterator<Item = impl AsRef<OsStr>>) -> io::Result<bool> {
+    let status = Command::new(open)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    Ok(status.success())
+}
+
+pub struct DefaultBrowser {
+    open: PathBuf,
+}
+
+impl DefaultBrowser {
+    const SCHEME: &str = "https://";
+
+    pub fn opened_by(open: impl Into<PathBuf>) -> Self {
+        Self { open: open.into() }
+    }
+}
+
+impl Default for DefaultBrowser {
+    fn default() -> Self {
+        Self::opened_by(OPEN)
+    }
+}
+
+impl BrowserOpener for DefaultBrowser {
+    fn open_page(&self, address: &str) -> Result<(), BrowserError> {
+        if !address.starts_with(Self::SCHEME) {
+            return Err(BrowserError(ErrorKind::InvalidInput));
+        }
+        match run(&self.open, [address]) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(BrowserError(ErrorKind::Other)),
+            Err(error) => Err(BrowserError(error.kind())),
+        }
+    }
+}
+
 pub struct VsCode {
     open: PathBuf,
 }
@@ -97,7 +143,7 @@ impl VsCode {
 
 impl Default for VsCode {
     fn default() -> Self {
-        Self::opened_by("/usr/bin/open")
+        Self::opened_by(OPEN)
     }
 }
 
@@ -106,18 +152,11 @@ impl EditorOpener for VsCode {
         if !root.as_path().is_dir() {
             return Err(EditorError::DidNotStart(ErrorKind::NotFound));
         }
-        let status = Command::new(&self.open)
-            .args(["-b", Self::BUNDLE])
-            .arg(root.as_path())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|error| EditorError::DidNotStart(error.kind()))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(EditorError::NotInstalled)
+        let arguments = ["-b".as_ref(), Self::BUNDLE.as_ref(), root.as_path()];
+        match run(&self.open, arguments) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(EditorError::NotInstalled),
+            Err(error) => Err(EditorError::DidNotStart(error.kind())),
         }
     }
 }
@@ -213,6 +252,32 @@ mod tests {
             let lines: Vec<&str> = seen.lines().collect();
             assert_eq!(lines, ["3", "-b", VsCode::BUNDLE, shop.to_str().unwrap()]);
         }
+    }
+
+    #[test]
+    fn a_page_is_opened_once_and_only_when_it_is_on_the_web() {
+        let folder = Folder::new("browser");
+        let seen = folder.0.join("seen");
+        let program = folder.program(r#"printf '%s\n' "$#" "$@" >> "$(dirname "$0")/seen""#);
+        let browser = DefaultBrowser::opened_by(&program);
+        for refused in ["-a Calculator", "/etc/hosts", "file:///etc/hosts", ""] {
+            let invalid = Err(BrowserError(ErrorKind::InvalidInput));
+            assert_eq!(browser.open_page(refused), invalid);
+        }
+        assert!(!seen.exists());
+        let page = "https://pirap.test/a?b=c&d=$(e)";
+        assert_eq!(browser.open_page(page), Ok(()));
+        assert_eq!(fs::read_to_string(seen).unwrap(), format!("1\n{page}\n"));
+    }
+
+    #[test]
+    fn a_browser_that_does_not_open_is_an_error() {
+        let folder = Folder::new("no-browser");
+        let page = "https://pirap.test";
+        let refused = DefaultBrowser::opened_by(folder.program("exit 1"));
+        assert_eq!(refused.open_page(page), Err(BrowserError(ErrorKind::Other)));
+        let gone = DefaultBrowser::opened_by(folder.0.join("nothing-here"));
+        assert_eq!(gone.open_page(page), Err(BrowserError(ErrorKind::NotFound)));
     }
 
     #[test]

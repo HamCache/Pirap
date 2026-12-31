@@ -469,7 +469,11 @@ impl Desk {
         if model.guard.is_some() {
             self.withdraw(|message| matches!(message, Msg::ToastSaveWaits { .. }), cx);
         }
-        let screen = self.shell.read(cx).environment.clone();
+        let shell = self.shell.read(cx);
+        let (screen, branches) = (shell.environment.clone(), shell.branches.clone());
+        if model.asks_something() {
+            branches.update(cx, |branches, cx| branches.close(window, cx));
+        }
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
         self.show_git(window, cx);
     }

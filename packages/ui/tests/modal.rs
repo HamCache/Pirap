@@ -8,13 +8,14 @@ use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::screens::environment::model::Kept;
 use pirap_ui::shared::{Command, Menu};
 
-const MODALS: [(&str, &str); 6] = [
+const MODALS: [(&str, &str); 7] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
     ("env-delete", "leave-delete"),
     ("set-confirm", "leave-question"),
     ("env-unwritten", "stay-here"),
+    ("branch", "search-branches"),
 ];
 
 fn is_open(app: &mut Opened<'_>) -> bool {
@@ -54,14 +55,16 @@ fn nothing_outside_a_modal_can_be_reached(cx: &mut gpui_kit::TestAppContext) {
         let sent = app.sent();
         let targets = [
             ("rail", 42., 80.),
-            ("rail settings", 42., 765.),
+            ("rail settings", 42., 735.),
             ("workspace", 150., 26.),
-            ("branch", 320., 26.),
+            ("branch", 60., 785.),
+            ("github", 140., 785.),
+            ("version", 1250., 785.),
             ("language", 1180., 26.),
             ("theme", 1248., 26.),
             ("sidebar", 200., 200.),
             ("sidebar handle", 322., 500.),
-            ("backdrop", 1200., 780.),
+            ("backdrop", 1200., 740.),
         ];
         for (name, x, y) in targets {
             press_at(&mut app, x, y);
@@ -193,11 +196,6 @@ fn escape_still_closes_menus_and_cards(cx: &mut gpui_kit::TestAppContext) {
         press_at(&mut app, 900., 700.);
         assert!(!app.has("choices"), "{dropdown}");
     }
-    app.click("branch");
-    assert!(app.has("branch-panel"));
-    app.press("escape");
-    assert!(!app.has("branch-panel"));
-    assert!(app.is_focused("branch"));
 }
 
 #[gpui_kit::test]

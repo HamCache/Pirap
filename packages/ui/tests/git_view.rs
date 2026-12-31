@@ -171,7 +171,7 @@ fn the_branch_panel_opens_at_its_first_branch(cx: &mut TestAppContext) {
         app.press("tab");
     }
     assert!(!shows(&mut app, "work-00") && shows(&mut app, "work-40"));
-    app.press("escape");
+    app.click("close-branches");
     app.click("branch");
     show_branches(&mut app, with_many_branches());
     assert!(shows(&mut app, "work-00") && !shows(&mut app, "work-40"));

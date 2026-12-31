@@ -310,6 +310,10 @@ pub struct EnvironmentModel {
 }
 
 impl EnvironmentModel {
+    pub fn asks_something(&self) -> bool {
+        self.guard.is_some() || self.export.is_some() || self.deleting.is_some()
+    }
+
     pub fn is_read_only(&self) -> bool {
         self.notice == Some(EnvironmentNotice::DraftIsNewer)
     }

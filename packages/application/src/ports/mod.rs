@@ -35,6 +35,8 @@ pub use send::{
     Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,
     SendOrder, SendSettings, Sender, Sent, Timings, TlsFacts,
 };
-pub use system::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
+pub use system::{
+    BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
+};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
 pub use workspaces::{FoundFile, Inspection, OpenWorkspace, Workspaces};

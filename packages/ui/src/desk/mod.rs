@@ -11,7 +11,7 @@ use gpui_kit::{
     AppContext as _, Context, Entity, SharedString, Subscription, Task, Window, WindowAppearance,
 };
 use pirap_application::SettingChange;
-use pirap_application::ports::{Clock, EditorError, SecretClipboard};
+use pirap_application::ports::{BrowserOpener, Clock, EditorError, SecretClipboard};
 use pirap_components::Toast;
 use pirap_domain::{Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
 use pirap_text::{Language, Moment, Msg, speak};
@@ -32,11 +32,13 @@ pub struct Backend {
     pub app: Arc<pirap_application::App>,
     pub clock: Arc<dyn Clock>,
     pub clipboard: Arc<dyn SecretClipboard>,
+    pub browser: Arc<dyn BrowserOpener>,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,
 }
 
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const TIME_TO_END_GIT: Duration = Duration::from_secs(60);
 
 pub struct Desk {
@@ -70,7 +72,8 @@ impl Desk {
             cx,
         );
         set_menu_bar(settings.sidebar_is_hidden, cx);
-        let shell = cx.new(|cx| Shell::new(outbox.clone(), &settings, window, cx));
+        let version = backend.version.clone();
+        let shell = cx.new(|cx| Shell::new(outbox.clone(), version, &settings, window, cx));
         let requests =
             cx.subscribe_in(outbox.requests(), window, |desk, _, command, window, cx| {
                 desk.obey(command.clone(), window, cx);
@@ -360,6 +363,19 @@ impl Desk {
         .detach();
     }
 
+    fn open_repository(&self, cx: &mut Context<Self>) {
+        let browser = self.backend.browser.clone();
+        let opening = cx.background_spawn(async move { browser.open_page(REPOSITORY) });
+        cx.spawn(async move |desk, cx| {
+            if opening.await.is_err() {
+                let _ = desk.update(cx, |desk, cx| {
+                    desk.toast(Toast::Problem(Msg::FooterNoBrowser), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
     fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::OpenedMenu(menu) => {
@@ -407,6 +423,7 @@ impl Desk {
             Command::StayHere => self.stay_here(window, cx),
             Command::LeaveAnyway => self.leave_anyway(window, cx),
             Command::OpenEditor => self.open_editor(cx),
+            Command::OpenRepository => self.open_repository(cx),
             Command::ChangeFilesLayout(layout) => {
                 self.change_settings(SettingChange::ChangedFiles(layout), window, cx);
             }
