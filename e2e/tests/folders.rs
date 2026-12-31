@@ -45,7 +45,7 @@ const LAYER_TABLE: &str = "packages/README.md";
 const OLD_FOLDERS: [(&str, &str); 2] = [("crates/", "packages/"), ("scripts/", "tasks/")];
 const OLD_NAMES_ARE_FINE_IN: [&str; 3] =
     ["CHANGELOG.md", ".hamcache/history/", "e2e/tests/folders.rs"];
-const NOT_AN_OLD_FOLDER: [&str; 2] = ["crates.io/crates/", "typed/field/scripts/"];
+const SCRIPTS_ARE_FINE_IN: [&str; 4] = ["tasks/", "prototype/", ".hamcache/", ".claude/"];
 const UNTIL_MAIN_HAS_TASKS: (&str, &str) = (
     ".github/workflows/pr.yml",
     "origin/main:scripts/branch-check.sh",
@@ -108,10 +108,18 @@ fn misplaced(files: &[File]) -> Vec<String> {
 }
 
 fn foreign_script(path: &str) -> Option<String> {
-    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let is_ours = folder.is_empty() || folder.starts_with("packages/") || folder.starts_with("e2e");
-    (name.ends_with(".sh") && is_ours && !is_of_a_test(path))
+    let name = path.rsplit('/').next()?;
+    let is_fine = is_of_a_test(path)
+        || SCRIPTS_ARE_FINE_IN
+            .iter()
+            .any(|folder| path.starts_with(folder));
+    (matches!(kind(name).as_str(), "sh" | "py") && !is_fine)
         .then(|| format!("{path}: move it to tasks/{name}"))
+}
+
+fn kind(name: &str) -> String {
+    name.rsplit_once('.')
+        .map_or_else(String::new, |(_, kind)| kind.to_ascii_lowercase())
 }
 
 fn is_of_a_test(path: &str) -> bool {
@@ -149,25 +157,32 @@ fn loose_module(path: &str) -> Option<String> {
 }
 
 fn foreign_asset(path: &str) -> Option<String> {
-    let inside = path.strip_prefix("packages/")?;
-    let (folder, name) = inside.rsplit_once('/')?;
-    if name.ends_with(".svg") && !inside.starts_with("icons/assets/") {
-        return Some(format!(
-            "{path}: move it to packages/icons/assets/icons/{name}"
-        ));
+    let is_of_the_app = path.starts_with("packages/") || path.starts_with("e2e/");
+    if !is_of_the_app || is_of_a_test(path) {
+        return None;
     }
-    let is_a_picture = name
-        .rsplit_once('.')
-        .is_some_and(|(_, kind)| PICTURES.contains(&kind));
-    if is_a_picture && !inside.starts_with("icons/assets/") && !is_of_a_test(path) {
-        return Some(format!("{path}: move it to packages/icons/assets/{name}"));
-    }
-    let is_a_language = name.strip_suffix(".json").is_some_and(|code| {
-        folder.ends_with("languages")
-            || (code.len() == 2 && code.bytes().all(|letter| letter.is_ascii_lowercase()))
-    });
-    (is_a_language && folder != "text/languages")
-        .then(|| format!("{path}: move it to packages/text/languages/{name}"))
+    let (folder, name) = path.rsplit_once('/')?;
+    let kind = kind(name);
+    let home = if kind == "svg" {
+        "packages/icons/assets/icons"
+    } else if PICTURES.contains(&kind.as_str()) {
+        "packages/icons/assets"
+    } else if kind == "json" && (folder.ends_with("languages") || is_a_language(name)) {
+        "packages/text/languages"
+    } else {
+        return None;
+    };
+    (folder != home).then(|| format!("{path}: move it to {home}/{name}"))
+}
+
+fn is_a_language(name: &str) -> bool {
+    let code = name.split('.').next().unwrap_or_default();
+    let mut parts = code.split('-');
+    let is_short =
+        |part: &str| part.len() == 2 && part.bytes().all(|letter| letter.is_ascii_alphabetic());
+    parts.next().is_some_and(is_short)
+        && parts.next().is_none_or(is_short)
+        && parts.next().is_none()
 }
 
 fn old_names(file: &File) -> Vec<String> {
@@ -178,12 +193,12 @@ fn old_names(file: &File) -> Vec<String> {
     {
         return Vec::new();
     }
+    if is_of_a_test(path) && kind(path) != "rs" {
+        return Vec::new();
+    }
     let mut wrong = Vec::new();
     for (index, line) in file.text.lines().enumerate() {
         let mut line = line.to_owned();
-        for fine in NOT_AN_OLD_FOLDER {
-            line = line.replace(fine, "");
-        }
         if path == UNTIL_MAIN_HAS_TASKS.0 {
             line = line.replace(UNTIL_MAIN_HAS_TASKS.1, "");
         }
@@ -198,7 +213,9 @@ fn old_names(file: &File) -> Vec<String> {
 
 fn names_the_folder(line: &str, folder: &str) -> bool {
     line.match_indices(folder).any(|(at, _)| {
-        !line[..at].ends_with(|before: char| before.is_alphanumeric() || "_-".contains(before))
+        let before = &line[..at];
+        before.ends_with("./")
+            || !before.ends_with(|last: char| last.is_alphanumeric() || "_-/".contains(last))
     })
 }
 
@@ -210,6 +227,7 @@ fn incomplete_packages(files: &[File]) -> Vec<String> {
         .map_or("", |file| file.text.as_str());
     files
         .iter()
+        .filter(|file| !is_of_a_test(&file.path))
         .filter_map(|file| {
             let name = file
                 .path
@@ -229,7 +247,7 @@ fn incomplete_packages(files: &[File]) -> Vec<String> {
             }
             if !table
                 .lines()
-                .any(|line| line.starts_with(&format!("| `{name}` |")))
+                .any(|line| line.starts_with(&format!("| `{name}` ")))
             {
                 wrong.push(format!(
                     "packages/{name}: add its row to the table in {LAYER_TABLE}"
@@ -286,6 +304,22 @@ fn a_file_in_the_wrong_place_is_named_with_the_right_one() {
         (file("notes.md", ""), "use one of"),
         (file("packages/ui/release.sh", ""), "tasks/release.sh"),
         (file("e2e/run.sh", ""), "tasks/run.sh"),
+        (file("packages/net/gen.py", ""), "tasks/gen.py"),
+        (file("new.py", ""), "tasks/new.py"),
+        (file("docs/deploy.sh", ""), "tasks/deploy.sh"),
+        (
+            file("packages/icons/assets/send.svg", ""),
+            "packages/icons/assets/icons/send.svg",
+        ),
+        (
+            file("packages/ui/logo.PNG", ""),
+            "packages/icons/assets/logo.PNG",
+        ),
+        (file("e2e/logo.png", ""), "packages/icons/assets/logo.png"),
+        (
+            file("packages/ui/src/screens/git/pt-br.json", ""),
+            "packages/text/languages/pt-br.json",
+        ),
         (file("packages/ui/src/newthing/mod.rs", ""), "use one of"),
         (file("packages/ui/src/newthing.rs", ""), "use one of"),
         (
@@ -342,7 +376,24 @@ fn a_file_in_its_place_is_left_alone() {
         ),
         file("pirap/environments/dev.yaml", ""),
         file("packages/net/tests/files/photo.png", ""),
+        file("packages/net/tests/files/logo.svg", ""),
+        file("packages/script/tests/files/ok.json", ""),
+        file("packages/codec/tests/files/Cargo.toml", ""),
+        file(
+            "packages/codec/tests/files/compose.yaml",
+            "- ./scripts/init.sql:/init.sql",
+        ),
+        file(
+            "packages/domain/src/document.rs",
+            "requests/{id}/scripts/before_request",
+        ),
+        file(
+            "packages/net/src/lib.rs",
+            "https://crates.io/api/v1/crates/serde",
+        ),
         file("packages/codec/tests/files/run.sh", ""),
+        file("tasks/licences_test.py", ""),
+        file("prototype/glass-lab/bundle.sh", ""),
         file("packages/icons/assets/pirap.png", ""),
         file("packages/ui/src/window.rs", ""),
         file("packages/ui/src/shared/graph.rs", ""),
