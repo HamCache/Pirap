@@ -222,6 +222,9 @@ impl EnvironmentScreen {
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
+        if let Some(command) = self.finished_edit(cx) {
+            self.outbox.send(command, cx);
+        }
         self.visit += 1;
         for row in &mut self.model.rows {
             if matches!(row.value, Shown::Revealed(_)) {
@@ -230,6 +233,12 @@ impl EnvironmentScreen {
         }
         self.strays = Strays::default();
         cx.notify();
+    }
+
+    pub fn leave_the_workspace(&mut self, cx: &mut Context<Self>) {
+        self.editing = None;
+        self.naming = None;
+        self.leave(cx);
     }
 
     fn free_title(&self, title: &str) -> String {

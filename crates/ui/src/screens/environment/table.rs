@@ -129,7 +129,7 @@ impl EnvironmentScreen {
                         window: &mut Window,
                         cx: &mut Context<Self>| {
             match event {
-                InputEvent::PressEnter { .. } => screen.finish_edit(window, cx),
+                InputEvent::PressEnter { .. } => screen.finish_edit(cx),
                 InputEvent::Change => {
                     if let Some(editing) = &mut screen.editing {
                         editing.is_wrong = false;
@@ -142,7 +142,7 @@ impl EnvironmentScreen {
                         })
                     });
                     if !is_inside {
-                        screen.finish_edit(window, cx);
+                        screen.finish_edit(cx);
                     }
                 }),
                 InputEvent::Focus => {}
@@ -167,10 +167,14 @@ impl EnvironmentScreen {
         cx.notify();
     }
 
-    fn finish_edit(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(editing) = &mut self.editing else {
-            return;
-        };
+    fn finish_edit(&mut self, cx: &mut Context<Self>) {
+        if let Some(command) = self.finished_edit(cx) {
+            self.outbox.send(command, cx);
+        }
+    }
+
+    pub fn finished_edit(&mut self, cx: &mut Context<Self>) -> Option<Command> {
+        let editing = self.editing.as_mut()?;
         let typed_name = editing.name.read(cx).value().trim().to_owned();
         let typed_value = editing.value.read(cx).value().to_string();
         let document = editing.document.clone();
@@ -186,7 +190,7 @@ impl EnvironmentScreen {
                 Ok(_) | Err(_) => {
                     editing.is_wrong = true;
                     cx.notify();
-                    return;
+                    return None;
                 }
             },
             Cell::Value(name) => {
@@ -214,15 +218,13 @@ impl EnvironmentScreen {
                 Ok(_) | Err(_) => {
                     editing.is_wrong = true;
                     cx.notify();
-                    return;
+                    return None;
                 }
             },
         };
         self.editing = None;
-        if let Some(command) = command {
-            self.outbox.send(command, cx);
-        }
         cx.notify();
+        command
     }
 
     fn leave_edit(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {

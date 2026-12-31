@@ -2,15 +2,18 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::shop::{Shop, dev};
+use common::shop::{SHOP, Shop, dev, dev_document, pairs};
 use common::{Fakes, Opened, open, root};
 use gpui_kit::TestAppContext;
+use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
 use pirap_ui::model::{Chooser, Command, EnvironmentModel, Menu, Shown};
 
 const TOKEN: &str = "demo-token-not-real";
+const BASE_URL: usize = 0;
 const API_TOKEN: usize = 2;
+const TYPED: &str = "http://localhost:4000";
 
 fn set(app: &mut Opened<'_>, model: EnvironmentModel) {
     let screen = environment(app);
@@ -147,4 +150,82 @@ fn the_chooser_and_another_workspace_hide_a_shown_text(cx: &mut TestAppContext) 
         assert!(!app.says("demo-stray-not-real"));
         assert!(!app.says(TOKEN));
     }
+}
+
+#[gpui_kit::test]
+fn an_input_with_a_shown_secret_closes_and_changes_nothing(cx: &mut TestAppContext) {
+    for leave in WAYS_OUT {
+        let shop = Shop::usual();
+        shop.fakes.add_workspace("/work/other");
+        let mut app = shop.open(Menu::Environment, cx);
+        app.click(("reveal", API_TOKEN));
+        app.click(("variable-value", API_TOKEN));
+        let input = format!("edit-value-{API_TOKEN}");
+        assert!(app.has(input.clone()));
+        let sent = app.sent();
+        leave(&mut app);
+        let mut sent = sent.take().into_iter();
+        assert!(!sent.any(|command| matches!(command, Command::EditVariable { .. })));
+        assert!(!app.has(input));
+        assert!(!app.says(TOKEN));
+        assert!(!app.says("Draft, 1 edit"));
+        assert!(!shop.has_draft("main", &dev()));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_half_typed_value_is_kept_on_every_way_out(cx: &mut TestAppContext) {
+    for leave in WAYS_OUT {
+        let shop = Shop::usual();
+        shop.fakes.add_workspace("/work/other");
+        let mut app = shop.open(Menu::Environment, cx);
+        app.click(("variable-value", BASE_URL));
+        app.replace(TYPED);
+        leave(&mut app);
+        assert!(app.says(TYPED));
+        assert!(app.says("Draft, 1 edit"));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_half_typed_value_never_reaches_another_workspace(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let documents = MemoryDocuments::with([(dev(), dev_document())]);
+    let other = MemoryWorkspace::new(documents, MemoryGit::without_repository());
+    shop.fakes.workspaces.add(root("/work/other"), other);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-value", BASE_URL));
+    app.replace(TYPED);
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert_eq!(app.label("workspace"), "Workspace: other");
+    assert!(app.says("http://localhost:3000"));
+    assert!(!app.says(TYPED));
+    app.send(Command::OpenWorkspace(root(SHOP)));
+    assert!(app.says(TYPED));
+    assert_eq!(
+        shop.on_disk(&dev())[..1],
+        pairs(&[("base_url", "http://localhost:3000")])
+    );
+}
+
+#[gpui_kit::test]
+fn an_input_that_waits_for_a_good_name_stays_with_its_workspace(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let documents = MemoryDocuments::with([(dev(), dev_document())]);
+    let other = MemoryWorkspace::new(documents, MemoryGit::without_repository());
+    shop.fakes.workspaces.add(root("/work/other"), other);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-name", BASE_URL));
+    app.replace("LOG");
+    look_at_history_and_back(&mut app);
+    let input = format!("edit-name-{BASE_URL}");
+    assert!(app.has(input.clone()));
+    app.click("new-environment");
+    assert!(app.has("environment-name"));
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert_eq!(app.label("workspace"), "Workspace: other");
+    assert!(!app.has(input));
+    assert!(!app.has("environment-name"));
 }
