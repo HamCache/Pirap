@@ -9,6 +9,10 @@ use crate::ports::{CommitPage, EditorError, WatchEvent};
 use crate::tabs;
 
 impl WorkspaceSession {
+    pub fn current_branch(&self) -> BranchKey {
+        self.state().head.branch.clone()
+    }
+
     pub(super) fn on_watch_event(&self, event: WatchEvent) {
         self.work(|notices| match event {
             WatchEvent::HeadMoved(head) => self.follow(self.git.head().unwrap_or(head), notices),

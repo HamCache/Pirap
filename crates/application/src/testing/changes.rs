@@ -35,6 +35,7 @@ struct Inner {
     is_in_a_long_hook: bool,
     waits_for_the_hook: bool,
     after_next_commit: Option<Hook>,
+    leaves_the_index_behind: bool,
     commits: Vec<String>,
     inits: usize,
     switches: Vec<BranchName>,
@@ -138,6 +139,10 @@ impl MemoryChanges {
 
     pub fn start_a_long_hook(&self) {
         lock(&self.inner).is_in_a_long_hook = true;
+    }
+
+    pub fn leave_the_index_behind(&self) {
+        lock(&self.inner).leaves_the_index_behind = true;
     }
 
     pub fn waits_for_the_hook(&self) -> bool {
@@ -456,6 +461,7 @@ impl GitChanges for MemoryChanges {
             summary: message.lines().next().unwrap_or_default().to_owned(),
             refs: Vec::new(),
         });
+        let index_is_behind = inner.leaves_the_index_behind;
         let hook = inner.after_next_commit.take();
         drop(inner);
         if let Some(hook) = hook {
@@ -469,8 +475,8 @@ impl GitChanges for MemoryChanges {
         }
         Ok(NewCommit {
             id,
-            is_the_checked_index: true,
-            index_is_behind: false,
+            is_the_checked_index: !index_is_behind,
+            index_is_behind,
         })
     }
 }

@@ -57,6 +57,10 @@ impl Job {
     fn is_a_commit(&self) -> bool {
         matches!(self.kind, JobKind::Commit { .. })
     }
+
+    fn is_a_move(&self) -> bool {
+        matches!(self.kind, JobKind::Move { .. })
+    }
 }
 
 enum JobKind {
@@ -74,7 +78,10 @@ enum JobKind {
 
 enum Done {
     Moved(Result<(), ChangesError>),
-    Committed(Result<CommitOutcome, ChangesError>),
+    Committed {
+        outcome: Result<CommitOutcome, ChangesError>,
+        now_at: BranchKey,
+    },
     BranchMoved(BranchKey),
     Initialized(Result<(), ChangesError>),
     Switched(BranchName, Result<(), ChangesError>),
@@ -106,6 +113,7 @@ pub(super) struct GitDesk {
     works: u64,
     waiting: VecDeque<Job>,
     trouble: Option<CommitTrouble>,
+    holds_the_trouble: bool,
     question: Option<IndexId>,
     pub switch_trouble: Option<SwitchTrouble>,
 }
@@ -229,7 +237,10 @@ fn run(session: &WorkspaceSession, job: &Job, stop: &StopSwitch) -> Done {
             {
                 return Done::BranchMoved(changes.head.branch);
             }
-            Done::Committed(session.commit(message, confirmed.as_ref(), stop))
+            Done::Committed {
+                outcome: session.commit(message, confirmed.as_ref(), stop),
+                now_at: session.current_branch(),
+            }
         }
         JobKind::Init => Done::Initialized(session.init_git(stop)),
         JobKind::Switch(branch) => Done::Switched(branch.clone(), session.switch_to(branch, stop)),
@@ -293,6 +304,7 @@ impl GitDesk {
     pub fn follow(&mut self, branch: &BranchKey) {
         if self.seen().is_some_and(|seen| seen.branch != *branch) {
             self.seen = None;
+            self.reading = Reading::Nothing;
             self.leave_the_place();
         }
     }
@@ -629,7 +641,10 @@ impl Desk {
         let running = self.git_runs.add(is_a_commit);
         let git = &mut open.git;
         git.works += 1;
-        git.trouble = None;
+        git.holds_the_trouble &= job.is_a_move();
+        if !git.holds_the_trouble {
+            git.trouble = None;
+        }
         git.question = None;
         git.switch_trouble = None;
         let number = git.works;
@@ -711,14 +726,17 @@ impl Desk {
         let mut committed = None;
         let is_made = matches!(
             done,
-            Done::Committed(
-                Ok(CommitOutcome::Committed { .. }) | Err(ChangesError::HeadMoved { .. })
-            )
+            Done::Committed {
+                outcome: Ok(CommitOutcome::Committed { .. }) | Err(ChangesError::HeadMoved { .. }),
+                ..
+            }
         );
         if is_made {
             let git = self.shell.read(cx).git.clone();
             git.update(cx, |git, cx| git.committed(place, window, cx));
         }
+        let place = &self.follow_the_commit(session, place, &done);
+        let has_not_moved = matches!(done, Done::Moved(Err(_)));
         let trouble = match done {
             Done::Moved(Ok(())) | Done::Initialized(Ok(())) => None,
             Done::Initialized(Err(error)) => Some(of_an_init(error)),
@@ -726,22 +744,33 @@ impl Desk {
                 self.switch_is_done(session, place, branch, done, window, cx);
                 None
             }
-            Done::Moved(Err(error)) | Done::Committed(Err(error)) => Some(of_git(error)),
+            Done::Moved(Err(error))
+            | Done::Committed {
+                outcome: Err(error),
+                ..
+            } => Some(of_git(error)),
             Done::BranchMoved(branch) => {
                 let branch = branch_name(&branch, cx).to_string();
                 self.tell_of_git(Toast::Problem, Msg::GitBranchMoved { branch }, place, cx);
                 self.read_changes(window, cx);
                 None
             }
-            Done::Committed(Ok(CommitOutcome::NeedsAnswer { index, secrets })) => {
+            Done::Committed {
+                outcome: Ok(CommitOutcome::NeedsAnswer { index, secrets }),
+                ..
+            } => {
                 question_asked = Some(index);
                 Some(question(&secrets, cx))
             }
-            Done::Committed(Ok(CommitOutcome::Committed {
-                commit,
-                files,
-                changed_by_hook,
-            })) => {
+            Done::Committed {
+                outcome:
+                    Ok(CommitOutcome::Committed {
+                        commit,
+                        files,
+                        changed_by_hook,
+                    }),
+                ..
+            } => {
                 committed = Some(Msg::GitCommitted {
                     count: digits(files as u64),
                     commit: commit.short().to_owned(),
@@ -770,16 +799,48 @@ impl Desk {
         }
         let open = self.open.as_mut();
         if let Some(open) = open.filter(|open| Arc::ptr_eq(&open.session, session)) {
-            open.git.work = None;
-            if open.git_place() == *place {
-                open.git.trouble = trouble;
-                open.git.question = question_asked;
+            let is_here = open.git_place() == *place;
+            let git = &mut open.git;
+            git.work = None;
+            if is_here {
+                let held = git.trouble.take().filter(|_| git.holds_the_trouble);
+                git.trouble = held.or(trouble);
+                git.holds_the_trouble |= has_not_moved;
+                git.question = question_asked;
+            }
+            let dropped = has_not_moved.then(|| self.drop_the_waiting_commit());
+            if let Some(open) = &mut self.open {
+                open.git.holds_the_trouble &= !open.git.waiting.is_empty();
             }
             self.show_git(window, cx);
             self.show_branches(cx);
             self.work_on_git(window, cx);
+            if let Some(place) = dropped.flatten() {
+                self.leave_after_the_commit(&place, CommitEnd::NotMade, window, cx);
+            }
         }
         end
+    }
+
+    fn follow_the_commit(
+        &mut self,
+        session: &Arc<WorkspaceSession>,
+        place: &GitPlace,
+        done: &Done,
+    ) -> GitPlace {
+        let open = self.open.as_mut();
+        if let Some(open) = open.filter(|open| Arc::ptr_eq(&open.session, session))
+            && let Done::Committed { now_at, .. } = done
+            && let (BranchKey::Detached(_), BranchKey::Detached(_)) = (&place.branch, now_at)
+        {
+            let now = open.git_place().branch;
+            if now == place.branch || now == *now_at {
+                open.git.follow(now_at);
+                open.branch = now_at.clone();
+                return open.git_place();
+            }
+        }
+        place.clone()
     }
 
     fn switch_is_done(
