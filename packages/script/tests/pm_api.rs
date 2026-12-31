@@ -15,7 +15,9 @@ use pirap_domain::{Extra, HeaderEntry, Level};
 use serde_json::{Map, Value, json};
 
 const HOST: &str = "api.test";
-const LEVELS: [(Level, &str, &[(&str, &str)]); 3] = [
+type Values = &'static [(&'static str, &'static str)];
+
+const LEVELS: [(Level, &str, Values); 3] = [
     (
         Level::Environment,
         "environment",
