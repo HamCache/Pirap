@@ -156,6 +156,10 @@ impl Shop {
         self
     }
 
+    pub fn files_changed(&self) {
+        self.watch(&WatchEvent::WorktreeChanged);
+    }
+
     fn watch(&self, event: &WatchEvent) {
         assert_eq!(self.workspace.watcher.send(event), 1);
     }

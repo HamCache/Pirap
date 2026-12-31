@@ -43,9 +43,25 @@ fn summary(file: Option<&ChangedFile>, diff: &Diff) -> Vec<Msg> {
     });
     let lines = match diff {
         Diff::Lines(lines) => lines_of(lines),
-        Diff::Loading | Diff::Binary | Diff::TooLarge | Diff::Unreadable => None,
+        Diff::Loading
+        | Diff::Binary
+        | Diff::TooLarge
+        | Diff::NeedsFilter(_)
+        | Diff::Repository
+        | Diff::Private
+        | Diff::Unreadable => None,
     };
-    from.into_iter().chain(lines).collect()
+    let mode = match diff {
+        Diff::Lines(lines) => lines.executable.map(|is_executable| {
+            if is_executable {
+                Msg::GitMadeExecutable
+            } else {
+                Msg::GitMadePlain
+            }
+        }),
+        _ => None,
+    };
+    from.into_iter().chain(lines).chain(mode).collect()
 }
 
 fn lines_of(lines: &Lines) -> Option<Msg> {
@@ -67,9 +83,12 @@ fn line(row: &DiffRow, cx: &App) -> AnyElement {
         DiffRow::Same { old, new, text } => (Some(old), Some(new), "", text),
         DiffRow::Added { new, text } => (None, Some(new), "+", text),
         DiffRow::Removed { old, text } => (Some(old), None, MINUS, text),
-        DiffRow::Skipped { lines } => {
-            let text = Msg::GitSkipped {
-                count: digits(*lines),
+        DiffRow::Skipped { .. } | DiffRow::NoLineEnd => {
+            let text = match row {
+                DiffRow::Skipped { lines } => Msg::GitSkipped {
+                    count: digits(*lines),
+                },
+                _ => Msg::GitNoNewline,
             };
             return div()
                 .flex()
@@ -96,7 +115,7 @@ fn line(row: &DiffRow, cx: &App) -> AnyElement {
     let (ink, background) = match row {
         DiffRow::Added { .. } => (tokens.accent, Some(tokens.tint)),
         DiffRow::Removed { .. } => (tokens.red, Some(tokens.red_bg)),
-        DiffRow::Same { .. } | DiffRow::Skipped { .. } => (tokens.ink, None),
+        DiffRow::Same { .. } | DiffRow::Skipped { .. } | DiffRow::NoLineEnd => (tokens.ink, None),
     };
     div()
         .flex()
@@ -143,6 +162,19 @@ impl GitScreen {
             }
             Diff::TooLarge => {
                 Notice::new(Msg::GitTooLarge.text(cx), Msg::GitTooLargeAbout).into_any_element()
+            }
+            Diff::NeedsFilter(filter) => {
+                let about = Msg::GitNeedsFilterAbout {
+                    filter: as_written(&filter).to_string(),
+                };
+                Notice::new(Msg::GitNeedsFilter.text(cx), about).into_any_element()
+            }
+            Diff::Repository => {
+                let title = Msg::GitInnerRepository.text(cx);
+                Notice::new(title, Msg::GitInnerRepositoryAbout).into_any_element()
+            }
+            Diff::Private => {
+                Notice::new(Msg::GitPrivate.text(cx), Msg::GitPrivateAbout).into_any_element()
             }
             Diff::Unreadable => {
                 Notice::new(Msg::GitDiffUnreadable.text(cx), Msg::GitDiffUnreadableAbout)

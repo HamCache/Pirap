@@ -2,11 +2,16 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{Fakes, Opened, open, open_as_saved, thai};
+use common::shop::{SHOP, Shop, head};
+use common::{Fakes, NOW, Opened, open, open_as_saved, thai};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestEventExt as _;
-use pirap_domain::{BranchKey, FilesLayout, LanguageCode, Settings};
-use pirap_ui::dev::states::{branch_name, root};
+use pirap_application::ports::ChangesError;
+use pirap_application::testing::{MemoryChanges, MemoryDocuments, MemoryGit, MemoryWorkspace};
+use pirap_domain::{
+    BranchKey, CommitInfo, FilesLayout, LanguageCode, RawText, Settings, Timestamp,
+};
+use pirap_ui::dev::states::{branch_name, commit, root};
 use pirap_ui::model::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, Command, FileChoice, FilePath, GitModel,
     GitPlace, Menu, Side,
@@ -269,7 +274,10 @@ fn a_commit_needs_a_staged_file(cx: &mut TestAppContext) {
     app.show("git-done");
     type_a_message(&mut app, "feat: nothing");
     assert_eq!(commits(&mut app, |app| app.press("cmd-enter")), []);
-    assert_eq!(app.label("commit-missing"), "Stage a file first");
+    assert_eq!(
+        app.label("commit-missing"),
+        "Nothing is staged. Stage a file first"
+    );
 }
 
 #[gpui_kit::test]
@@ -380,4 +388,275 @@ fn every_state_speaks_thai(cx: &mut TestAppContext) {
         assert!(app.texts().iter().any(|text| thai(text)), "{state}");
         assert!(!app.says("Commit message"), "{state}");
     }
+}
+
+const DEV: &str = "pirap/environments/dev.yaml";
+const STAGING: &str = "pirap/environments/staging.yaml";
+const MESSAGE: &str = "feat(env): move dev";
+
+fn shop() -> Shop {
+    let shop = Shop::usual();
+    let changes = &shop.workspace.changes;
+    changes.put_committed(DEV, "name: dev\nport: 3000");
+    changes.put_on_disk(DEV, Some("name: dev\nport: 8080"));
+    changes.put_on_disk(STAGING, Some("name: staging"));
+    shop
+}
+
+fn first_commit() -> Vec<CommitInfo> {
+    vec![CommitInfo {
+        id: commit("a41c9e2"),
+        parents: Vec::new(),
+        author: "Nok".to_owned(),
+        committed_at: Timestamp::from_millis(NOW),
+        summary: "Start".to_owned(),
+        refs: Vec::new(),
+    }]
+}
+
+fn at_main() -> GitPlace {
+    place(SHOP, "main")
+}
+
+fn write_a_message(app: &mut Opened<'_>) {
+    type_a_message(app, MESSAGE);
+}
+
+fn send_at_once(app: &mut Opened<'_>, commands: impl IntoIterator<Item = Command>) {
+    let shell = app.shell.clone();
+    let outbox = shell.read_with(app.cx, |shell, _| shell.outbox.clone());
+    for command in commands {
+        app.cx.update(|_, cx| outbox.send(command, cx));
+    }
+}
+
+fn commit_command(place: GitPlace) -> Command {
+    Command::Commit {
+        place,
+        message: MESSAGE.to_owned(),
+        is_confirmed: false,
+    }
+}
+
+fn stage(place: GitPlace, path: &'static str) -> Command {
+    Command::MoveFiles {
+        place,
+        from: Side::Unstaged,
+        files: vec![FilePath::new(path)],
+    }
+}
+
+fn staged_dev(changes: &MemoryChanges) {
+    changes.put_staged(DEV, Some("name: dev\nport: 8080"));
+}
+
+#[gpui_kit::test]
+fn the_menu_shows_the_files_and_the_lines_of_the_one_that_is_picked(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    assert_eq!(
+        rows(&mut app),
+        [
+            "Changes, 2 files",
+            "dev.yaml, pirap/environments, Modified",
+            "staging.yaml, pirap/environments, New",
+        ]
+    );
+    assert!(app.says("Select a file to see its changes"));
+    app.click(("file-row", 1_usize));
+    assert!(app.says(DEV));
+    assert!(app.says("port: 3000") && app.says("port: 8080"));
+    assert!(app.says("2 lines added, 2 removed"));
+}
+
+#[gpui_kit::test]
+fn a_staged_file_changes_side_and_stays_open(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    app.click(("file-row", 1_usize));
+    press_the_mover(&mut app, 1);
+    let after = [
+        "Staged Changes, 1 file",
+        "dev.yaml, pirap/environments, Modified",
+        "Changes, 1 file",
+        "staging.yaml, pirap/environments, New",
+    ];
+    assert_eq!(rows(&mut app), after);
+    assert!(app.says("port: 8080"));
+    press_the_mover(&mut app, 1);
+    assert_eq!(rows(&mut app).len(), 3);
+    assert_eq!(rows(&mut app)[0], "Changes, 2 files");
+}
+
+#[gpui_kit::test]
+fn a_commit_is_made_once_and_empties_the_message(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    press_the_mover(&mut app, 0);
+    write_a_message(&mut app);
+    app.press("cmd-enter");
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+    assert!(app.label("toast").starts_with("Committed 2 files as "));
+    assert!(app.says("Nothing to commit"));
+
+    shop.workspace
+        .changes
+        .put_on_disk(DEV, Some("name: dev\nport: 1"));
+    shop.files_changed();
+    app.settle();
+    press_the_mover(&mut app, 0);
+    app.click("commit-changes");
+    assert_eq!(app.label("commit-missing"), "Type a commit message first");
+    assert_eq!(shop.workspace.changes.commit_messages().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_commit_that_fails_keeps_the_message_and_the_files(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    press_the_mover(&mut app, 0);
+    write_a_message(&mut app);
+    let refused = ChangesError::HookRefused {
+        hook: "pre-commit".to_owned(),
+        output: RawText::new("dev.yaml: trailing spaces"),
+    };
+    shop.workspace.changes.fail_next_write(refused);
+    app.click("commit-changes");
+    let title = "git refused this commit because the hook pre-commit did not pass";
+    assert_eq!(app.label("hook"), title);
+    assert!(app.says("dev.yaml: trailing spaces"));
+    assert!(shop.workspace.changes.commit_messages().is_empty());
+    assert_eq!(rows(&mut app)[0], "Staged Changes, 2 files");
+
+    app.press("cmd-1");
+    app.press("cmd-7");
+    app.click("commit-changes");
+    assert!(!app.has("hook"));
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn what_another_tool_changes_is_shown_and_read_only_when_it_is_on_screen(cx: &mut TestAppContext) {
+    let shop = shop();
+    shop.workspace.git.set_history(Vec::new(), first_commit());
+    let changes = &shop.workspace.changes;
+    let mut app = shop.open(Menu::Git, cx);
+    app.click(("file-row", 1_usize));
+    changes.put_on_disk(DEV, Some("name: dev\nport: 9999"));
+    shop.files_changed();
+    app.settle();
+    assert!(app.says("port: 9999"));
+
+    app.press("cmd-6");
+    changes.put_on_disk(DEV, Some("name: dev\nport: 3000"));
+    shop.files_changed();
+    app.settle();
+    app.click("branch");
+    assert!(app.says("1 file not committed"));
+    app.click("open-git");
+    assert_eq!(rows(&mut app).len(), 2);
+    assert!(app.says("Select a file to see its changes"));
+}
+
+#[gpui_kit::test]
+fn a_change_during_a_read_is_read_after_it(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    let mut app = shop.open(Menu::Git, cx);
+    send_at_once(&mut app, [Command::ReadChangesAgain]);
+    changes.put_on_disk(STAGING, None);
+    send_at_once(
+        &mut app,
+        [Command::ReadChangesAgain, Command::ReadChangesAgain],
+    );
+    app.settle();
+    assert_eq!(rows(&mut app).len(), 2);
+}
+
+#[gpui_kit::test]
+fn quick_presses_stage_every_file_and_commit_once(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    let place = at_main();
+    send_at_once(
+        &mut app,
+        [
+            stage(place.clone(), DEV),
+            stage(place.clone(), STAGING),
+            commit_command(place.clone()),
+            commit_command(place),
+        ],
+    );
+    app.settle();
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+    assert!(app.says("Nothing to commit"));
+}
+
+#[gpui_kit::test]
+fn a_branch_that_changed_unseen_gets_no_commit(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    shop.workspace.git.switch_to(head("work"));
+    app.press("cmd-enter");
+    let told = "Nothing was committed, because the branch is now work";
+    assert_eq!(app.label("toast"), told);
+    assert!(shop.workspace.changes.commit_messages().is_empty());
+
+    app.click("commit-changes");
+    assert_eq!(app.label("commit-missing"), "Type a commit message first");
+    shop.switch_git_to("main");
+    app.settle();
+    app.click("commit-changes");
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_switched_branch_takes_nothing_that_was_meant_for_the_other(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    shop.switch_git_to("work");
+    app.settle();
+    for command in [stage(at_main(), STAGING), commit_command(at_main())] {
+        app.send(command);
+    }
+    assert!(shop.workspace.changes.commit_messages().is_empty());
+    assert_eq!(rows(&mut app)[0], "Staged Changes, 1 file");
+    app.click("commit-changes");
+    assert_eq!(app.label("commit-missing"), "Type a commit message first");
+}
+
+#[gpui_kit::test]
+fn a_workspace_that_opens_during_a_commit_gets_none_of_it(cx: &mut TestAppContext) {
+    let shop = shop();
+    staged_dev(&shop.workspace.changes);
+    let bank = MemoryWorkspace::new(MemoryDocuments::default(), MemoryGit::at(head("main")));
+    bank.changes.put_staged(DEV, Some("name: bank"));
+    shop.fakes.workspaces.add(root("/work/bank"), bank.clone());
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    send_at_once(
+        &mut app,
+        [
+            commit_command(at_main()),
+            Command::OpenWorkspace(root("/work/bank")),
+        ],
+    );
+    app.settle();
+    app.send(commit_command(at_main()));
+    assert!(bank.changes.commit_messages().is_empty());
+    assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
+    app.press("cmd-7");
+    assert_eq!(rows(&mut app)[0], "Staged Changes, 1 file");
+    app.click("commit-changes");
+    assert_eq!(app.label("commit-missing"), "Type a commit message first");
+
+    app.send(Command::OpenWorkspace(root(SHOP)));
+    app.press("cmd-7");
+    press_the_mover(&mut app, 0);
+    app.click("commit-changes");
+    assert_eq!(app.label("commit-missing"), "Type a commit message first");
 }

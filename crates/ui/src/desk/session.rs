@@ -10,6 +10,7 @@ use pirap_domain::{BranchKey, DocKind};
 
 use super::branches::BranchDesk;
 use super::environment::EnvironmentDesk;
+use super::git::GitDesk;
 use super::history::HistoryDesk;
 use super::sight::Sight;
 use super::{Desk, trouble};
@@ -26,6 +27,7 @@ pub(super) struct Open {
     pub environment: EnvironmentDesk,
     pub branches: BranchDesk,
     pub history: HistoryDesk,
+    pub git: GitDesk,
     needs_flush: bool,
     flushing: bool,
     _listening: Task<()>,
@@ -89,6 +91,7 @@ impl Desk {
             environment: EnvironmentDesk::new(sight, found, &root),
             branches: BranchDesk::default(),
             history: HistoryDesk::default(),
+            git: GitDesk::default(),
             session,
             needs_flush: false,
             flushing: false,
@@ -104,6 +107,7 @@ impl Desk {
         self.shell.update(cx, |shell, cx| shell.enter(root, cx));
         self.show_settings(window, cx);
         self.show_environments(window, cx);
+        self.show_git(window, cx);
         self.load_branches(window, cx);
         let menu = self.shell.read(cx).menu();
         self.opened_menu(menu, window, cx);
@@ -187,12 +191,12 @@ impl Desk {
         match menu {
             Menu::History => self.load_history(window, cx),
             Menu::Settings => self.measure_history(window, cx),
+            Menu::Git => self.read_changes(window, cx),
             Menu::Request
             | Menu::Flows
             | Menu::Nfts
             | Menu::LoadTest
             | Menu::Environment
-            | Menu::Git
             | Menu::Mcp => {}
         }
     }
@@ -211,7 +215,7 @@ impl Desk {
     }
 
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
-        let (mut documents, mut branches, mut history) = (false, false, false);
+        let (mut documents, mut branches, mut history, mut changes) = (false, false, false, false);
         for notice in notices {
             match notice {
                 Notice::DocumentsChanged(_)
@@ -255,11 +259,15 @@ impl Desk {
                         },
                     };
                     self.toast(Toast::Done(message), cx);
+                    if let Some(open) = &mut self.open {
+                        open.git.follow(&to);
+                    }
                     self.follow_branch(to, window, cx);
-                    (documents, branches) = (true, true);
+                    self.show_git(window, cx);
+                    (documents, branches, changes) = (true, true, true);
                 }
-                Notice::BranchesChanged => branches = true,
-                Notice::WorktreeChanged => {}
+                Notice::BranchesChanged => (branches, changes) = (true, true),
+                Notice::WorktreeChanged => changes = true,
                 Notice::HistoryAdded => {
                     history = true;
                     self.history_leaks(None, window, cx);
@@ -296,6 +304,9 @@ impl Desk {
         }
         if history {
             self.history_changed(window, cx);
+        }
+        if changes {
+            self.read_changes(window, cx);
         }
     }
 }

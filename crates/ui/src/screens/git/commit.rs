@@ -1,13 +1,17 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, px,
+    AnyElement, App, Context, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window,
+    div, px,
 };
 use pirap_domain::BranchKey;
 
 use super::{GitScreen, Missing};
 use crate::icons::Icon;
-use crate::model::{Command, CommitTrouble, GitWork, LooksSecret, Side, Unfinished, as_written};
+use crate::model::{
+    Command, CommitTrouble, FilePath, GitProblem, GitWork, LooksSecret, SecretPlace, Side,
+    Unfinished, as_written,
+};
 use crate::parts::{Button, TextArea, code, rich, rich_on_muted, words};
 use crate::screens::branch_name;
 use crate::text::{Msg, digits};
@@ -23,7 +27,7 @@ enum Tone {
 }
 
 fn band(
-    id: &'static str,
+    id: impl Into<ElementId>,
     tone: Tone,
     title: &Msg,
     about: impl IntoElement,
@@ -73,7 +77,7 @@ fn about(text: &Msg, cx: &App) -> Div {
         .child(rich(text, cx))
 }
 
-fn output(id: &'static str, text: &str, cx: &App) -> Stateful<Div> {
+fn output(id: impl Into<ElementId>, text: &str, cx: &App) -> Stateful<Div> {
     let tokens = tokens(cx);
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let first = lines.len().saturating_sub(LINES_SHOWN);
@@ -98,18 +102,47 @@ fn output(id: &'static str, text: &str, cx: &App) -> Stateful<Div> {
 
 fn title_of_the_secrets(values: &[LooksSecret]) -> Option<Msg> {
     let (first, rest) = values.split_first()?;
-    let place = first.place.to_string();
     let file = as_written(first.file.name()).to_string();
-    let title = if rest.is_empty() {
-        Msg::GitLooksSecret { place, file }
-    } else {
-        Msg::GitLooksSecretMany {
-            place,
-            file,
-            count: digits(rest.len() as u64),
+    let count = digits(rest.len() as u64);
+    let title = match (&first.place, rest.is_empty()) {
+        (SecretPlace::Name(name), is_alone) => {
+            let place = as_written(name).to_string();
+            if is_alone {
+                Msg::GitLooksSecret { place, file }
+            } else {
+                Msg::GitLooksSecretMany { place, file, count }
+            }
         }
+        (SecretPlace::Line(line), true) => Msg::GitLineLooksSecret {
+            line: digits(*line as u64),
+            file,
+        },
+        (SecretPlace::Line(line), false) => Msg::GitLineLooksSecretMany {
+            line: digits(*line as u64),
+            file,
+            count,
+        },
     };
     Some(title)
+}
+
+fn title_of_the_large_files(files: &[FilePath]) -> Option<Msg> {
+    let first = files.first()?;
+    Some(Msg::GitTooLargeToCheck {
+        file: as_written(first.name()).to_string(),
+        count: digits(files.len() as u64),
+    })
+}
+
+pub(crate) fn place_line(value: &LooksSecret, cx: &App) -> String {
+    let place = match &value.place {
+        SecretPlace::Name(name) => as_written(name),
+        SecretPlace::Line(line) => {
+            let line = digits(*line as u64);
+            Msg::GitLine { line }.text(cx)
+        }
+    };
+    format!("{}: {place}", value.file.as_str())
 }
 
 fn unfinished(what: Unfinished) -> (Msg, Msg) {
@@ -118,6 +151,7 @@ fn unfinished(what: Unfinished) -> (Msg, Msg) {
         Unfinished::Rebase => (Msg::GitRebasing, Msg::GitUnfinishedAbout),
         Unfinished::CherryPick => (Msg::GitCherryPicking, Msg::GitUnfinishedAbout),
         Unfinished::Revert => (Msg::GitReverting, Msg::GitUnfinishedAbout),
+        Unfinished::Bisect => (Msg::GitBisecting, Msg::GitUnfinishedAbout),
     }
 }
 
@@ -133,17 +167,18 @@ impl GitScreen {
             return;
         };
         let message = self.message.read(cx).value().to_string();
-        self.missing = if message.trim().is_empty() {
-            Some(Missing::Message)
-        } else if self.model.files.of(Side::Staged).is_empty() {
+        self.missing = if self.model.files.of(Side::Staged).is_empty() {
             Some(Missing::StagedFile)
+        } else if message.trim().is_empty() {
+            Some(Missing::Message)
         } else {
             None
         };
-        if self.missing.is_some() {
+        if self.missing == Some(Missing::Message) {
             self.message
                 .update(cx, |message, cx| message.focus(window, cx));
-        } else {
+        }
+        if self.missing.is_none() {
             let command = Command::Commit {
                 place,
                 message,
@@ -155,14 +190,19 @@ impl GitScreen {
     }
 
     pub(super) fn bands(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let trouble = self
-            .model
-            .trouble
-            .as_ref()
-            .and_then(|trouble| match trouble {
-                CommitTrouble::LooksSecret { values } => self.secrets(values, cx),
-                CommitTrouble::Hook { name, output } => Some(Self::hook(name, output, cx)),
-            });
+        let trouble = match &self.model.trouble {
+            None => Vec::new(),
+            Some(CommitTrouble::LooksSecret { values, too_large }) => {
+                self.secrets(values, too_large, cx).into_iter().collect()
+            }
+            Some(CommitTrouble::Hook { name, output }) => vec![Self::hook(name, output, cx)],
+            Some(CommitTrouble::Problems(problems)) => {
+                let problems = problems.iter().enumerate();
+                problems
+                    .map(|(index, problem)| Self::problem(index, problem, cx))
+                    .collect()
+            }
+        };
         let waiting = self.model.unfinished.map(|what| {
             let (title, text) = unfinished(what);
             let about = about(&text, cx);
@@ -171,9 +211,21 @@ impl GitScreen {
         trouble.into_iter().chain(waiting).collect()
     }
 
-    fn secrets(&self, values: &[LooksSecret], cx: &mut Context<Self>) -> Option<AnyElement> {
-        let title = title_of_the_secrets(values)?;
-        let anyway = Button::new("commit-anyway", Msg::GitCommitAnyway.text(cx))
+    fn secrets(
+        &self,
+        values: &[LooksSecret],
+        too_large: &[FilePath],
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let (title, text, go) = match title_of_the_secrets(values) {
+            Some(title) => (title, Msg::GitLooksSecretAbout, Msg::GitCommitAnyway),
+            None => (
+                title_of_the_large_files(too_large)?,
+                Msg::GitTooLargeToCheckAbout,
+                Msg::GitCommitUnchecked,
+            ),
+        };
+        let anyway = Button::new("commit-anyway", go.text(cx))
             .on_click(cx.listener(|screen, _, window, cx| screen.commit(true, window, cx)));
         let file = values
             .iter()
@@ -189,14 +241,16 @@ impl GitScreen {
                 },
             ))
         });
-        let list = (values.len() > 1).then(|| {
-            let line = |value: &LooksSecret| format!("{}: {}", value.file.as_str(), value.place);
-            let lines: Vec<String> = values.iter().map(line).collect();
+        let list = (values.len() + too_large.len() > 1).then(|| {
+            let not_checked = Msg::GitNotChecked.text(cx);
+            let values = values.iter().map(|value| place_line(value, cx));
+            let files = too_large
+                .iter()
+                .map(|file| format!("{}: {not_checked}", file.as_str()));
+            let lines: Vec<String> = values.chain(files).collect();
             output("secret-places", &lines.join("\n"), cx)
         });
-        let about = div()
-            .children(list)
-            .child(about(&Msg::GitLooksSecretAbout, cx));
+        let about = div().children(list).child(about(&text, cx));
         let actions = open.into_iter().chain([anyway]).collect();
         let band = band("looks-secret", Tone::Look, &title, about, actions, cx);
         Some(band)
@@ -213,6 +267,14 @@ impl GitScreen {
         band("hook", Tone::Stop, &title, about, Vec::new(), cx)
     }
 
+    fn problem(index: usize, problem: &GitProblem, cx: &App) -> AnyElement {
+        let has_text = !problem.output.trim().is_empty();
+        let text = has_text.then(|| output(("git-output", index), &problem.output, cx));
+        let about = div().children(text).child(about(&problem.about, cx));
+        let id = ("git-problem", index);
+        band(id, Tone::Stop, &problem.title, about, Vec::new(), cx)
+    }
+
     pub(super) fn commit_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let model = &self.model;
@@ -222,7 +284,7 @@ impl GitScreen {
             None => branch_name(&BranchKey::NoGit, cx),
         };
         let to = Msg::GitToBranch {
-            count: digits(model.files.of(Side::Staged).len() as u64),
+            count: digits(model.files.total(Side::Staged) as u64),
             branch: branch.to_string(),
         };
         let left_out = (model.left_out > 0).then(|| Msg::GitLeftOut {
@@ -233,13 +295,11 @@ impl GitScreen {
             Missing::StagedFile => Msg::GitNothingStaged,
         });
         let label = Msg::GitMessage.text(cx);
-        let place = model.place.clone();
-        let stop = matches!(model.work, Some(GitWork::Committing { is_slow: true }));
-        let stop = place.filter(|_| stop).map(|place| {
+        let is_slow = matches!(model.work, Some(GitWork::Committing { is_slow: true }));
+        let stop = is_slow.then(|| {
             Button::new("stop-commit", Msg::GitStop.text(cx)).on_click(cx.listener(
-                move |screen, _, _, cx| {
-                    let place = place.clone();
-                    screen.outbox.send(Command::StopCommit(place), cx);
+                |screen, _, _, cx| {
+                    screen.outbox.send(Command::StopCommit, cx);
                 },
             ))
         });

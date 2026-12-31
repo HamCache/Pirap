@@ -5,7 +5,7 @@ use super::states::{self, NOW, commit, named};
 use crate::model::{
     BranchModel, ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow,
     FileChoice, FilePath, GitModel, GitPlace, GitView, GitWork, LastCommit, Lines, LooksSecret,
-    Menu, OpenedFile, Side, Unfinished,
+    Menu, OpenedFile, SecretPlace, Side, Unfinished,
 };
 use crate::parts::Toast;
 use crate::screens::GitTab;
@@ -120,10 +120,11 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
         "secret" => GitModel {
             trouble: Some(CommitTrouble::LooksSecret {
                 values: vec![LooksSecret {
-                    place: "currency_api_key".into(),
+                    place: SecretPlace::Name("currency_api_key".into()),
                     file: FilePath::new(STAGING),
                     can_be_opened: true,
                 }],
+                too_large: Vec::new(),
             }),
             ..model
         },

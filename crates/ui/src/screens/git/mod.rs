@@ -20,6 +20,7 @@ use crate::model::{BranchModel, ChangesView, Command, Diff, GitModel, GitPlace, 
 use crate::parts::{Button, EnterKey, Notice, Press, Switch, SwitchChoice, tip, words};
 use crate::text::{Language, Msg, digits, language};
 use crate::theme::tokens;
+pub(crate) use commit::place_line;
 use files::FileList;
 
 pub const GIT_CONTEXT: &str = "PirapGit";
@@ -105,6 +106,9 @@ impl GitScreen {
     }
 
     pub fn set(&mut self, model: GitModel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model == model {
+            return;
+        }
         if self.model.place != model.place {
             self.change_the_place(model.place.as_ref(), window, cx);
         }

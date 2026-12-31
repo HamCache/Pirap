@@ -1,32 +1,55 @@
 use std::sync::Arc;
 
 use gpui_kit::SharedString;
-use pirap_domain::{BranchKey, CommitId, WorkspaceRoot};
+use pirap_domain::{BranchKey, CommitId, WorkspacePath, WorkspaceRoot};
 
 use crate::text::Msg;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct FilePath(SharedString);
+pub struct FilePath {
+    shown: SharedString,
+    not_utf8: Option<WorkspacePath>,
+}
+
+impl From<&WorkspacePath> for FilePath {
+    fn from(path: &WorkspacePath) -> Self {
+        let is_text = std::str::from_utf8(path.as_bytes()).is_ok();
+        Self {
+            shown: path.to_string().into(),
+            not_utf8: (!is_text).then(|| path.clone()),
+        }
+    }
+}
 
 impl FilePath {
     pub fn new(path: impl Into<SharedString>) -> Self {
-        Self(path.into())
+        Self {
+            shown: path.into(),
+            not_utf8: None,
+        }
+    }
+
+    pub fn in_the_workspace(&self) -> Option<WorkspacePath> {
+        let known = self.not_utf8.clone();
+        known.or_else(|| self.shown.parse().ok())
     }
 
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.shown
     }
 
     pub fn name(&self) -> &str {
-        self.0.rsplit_once('/').map_or(&self.0, |(_, name)| name)
+        let name = self.shown.rsplit_once('/');
+        name.map_or(&self.shown, |(_, name)| name)
     }
 
     pub fn folder(&self) -> &str {
-        self.0.rsplit_once('/').map_or("", |(folder, _)| folder)
+        let folder = self.shown.rsplit_once('/');
+        folder.map_or("", |(folder, _)| folder)
     }
 
     pub fn is_in(&self, folder: &str) -> bool {
-        self.0
+        self.shown
             .strip_prefix(folder)
             .is_some_and(|rest| rest.starts_with('/'))
     }
@@ -58,7 +81,7 @@ impl Side {
 pub enum ChangeKind {
     Modified,
     Added,
-    Untracked,
+    MaybeModified,
     Deleted,
     Renamed,
     TypeChanged,
@@ -68,9 +91,8 @@ pub enum ChangeKind {
 impl ChangeKind {
     pub fn letter(self) -> &'static str {
         match self {
-            Self::Modified => "M",
+            Self::Modified | Self::MaybeModified => "M",
             Self::Added => "A",
-            Self::Untracked => "U",
             Self::Deleted => "D",
             Self::Renamed => "R",
             Self::TypeChanged => "T",
@@ -82,7 +104,7 @@ impl ChangeKind {
         match self {
             Self::Modified => Msg::GitModified,
             Self::Added => Msg::GitAdded,
-            Self::Untracked => Msg::GitUntracked,
+            Self::MaybeModified => Msg::GitMaybeModified,
             Self::Deleted => Msg::GitDeleted,
             Self::Renamed => Msg::GitRenamed,
             Self::TypeChanged => Msg::GitTypeChanged,
@@ -102,6 +124,7 @@ pub struct ChangedFile {
 pub struct ChangedFiles {
     staged: Arc<[ChangedFile]>,
     unstaged: Arc<[ChangedFile]>,
+    not_listed: [usize; 2],
 }
 
 impl ChangedFiles {
@@ -112,7 +135,25 @@ impl ChangedFiles {
         Self {
             staged: staged.into(),
             unstaged: unstaged.into(),
+            not_listed: [0, 0],
         }
+    }
+
+    pub fn with_more(mut self, staged: usize, unstaged: usize) -> Self {
+        self.not_listed = [staged, unstaged];
+        self
+    }
+
+    pub fn not_listed(&self, side: Side) -> usize {
+        let [staged, unstaged] = self.not_listed;
+        match side {
+            Side::Staged => staged,
+            Side::Unstaged => unstaged,
+        }
+    }
+
+    pub fn total(&self, side: Side) -> usize {
+        self.of(side).len() + self.not_listed(side)
     }
 
     pub fn of(&self, side: Side) -> &[ChangedFile] {
@@ -128,7 +169,8 @@ impl ChangedFiles {
 
     pub fn count(&self) -> usize {
         let is_only_unstaged = |file: &&ChangedFile| self.find(Side::Staged, &file.path).is_none();
-        self.staged.len() + self.unstaged.iter().filter(is_only_unstaged).count()
+        let only_unstaged = self.unstaged.iter().filter(is_only_unstaged).count();
+        self.total(Side::Staged) + only_unstaged + self.not_listed(Side::Unstaged)
     }
 
     pub fn find(&self, side: Side, path: &FilePath) -> Option<&ChangedFile> {
@@ -175,13 +217,14 @@ pub enum DiffRow {
     Skipped {
         lines: u32,
     },
+    NoLineEnd,
 }
 
 impl DiffRow {
     pub fn text(&self) -> &str {
         match self {
             Self::Same { text, .. } | Self::Added { text, .. } | Self::Removed { text, .. } => text,
-            Self::Skipped { .. } => "",
+            Self::Skipped { .. } | Self::NoLineEnd => "",
         }
     }
 }
@@ -191,6 +234,7 @@ pub struct Lines {
     pub rows: Arc<[DiffRow]>,
     pub added: usize,
     pub removed: usize,
+    pub executable: Option<bool>,
 }
 
 impl Lines {
@@ -200,6 +244,7 @@ impl Lines {
             added: count(|row| matches!(row, DiffRow::Added { .. })).count(),
             removed: count(|row| matches!(row, DiffRow::Removed { .. })).count(),
             rows: rows.into(),
+            executable: None,
         }
     }
 }
@@ -211,6 +256,9 @@ pub enum Diff {
     Lines(Lines),
     Binary,
     TooLarge,
+    NeedsFilter(SharedString),
+    Repository,
+    Private,
     Unreadable,
 }
 
@@ -227,17 +275,32 @@ pub struct GitPlace {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretPlace {
+    Name(SharedString),
+    Line(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LooksSecret {
-    pub place: SharedString,
+    pub place: SecretPlace,
     pub file: FilePath,
     pub can_be_opened: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitProblem {
+    pub title: Msg,
+    pub about: Msg,
+    pub output: SharedString,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommitTrouble {
     LooksSecret {
         values: Vec<LooksSecret>,
+        too_large: Vec<FilePath>,
     },
+    Problems(Vec<GitProblem>),
     Hook {
         name: SharedString,
         output: SharedString,
@@ -262,6 +325,7 @@ pub enum Unfinished {
     Rebase,
     CherryPick,
     Revert,
+    Bisect,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -361,5 +425,24 @@ mod tests {
         let skipped = DiffRow::Skipped { lines: 9 };
         let lines = Lines::new(vec![same, skipped, removed, added(2), added(3)]);
         assert_eq!((lines.added, lines.removed), (2, 1));
+    }
+
+    #[test]
+    fn a_name_that_is_not_text_still_leads_to_its_file() {
+        let real = WorkspacePath::from_bytes(b"pirap/caf\xe9.yaml".to_vec()).unwrap();
+        let path = FilePath::from(&real);
+        assert_eq!(path.name(), "caf\u{fffd}.yaml");
+        assert_eq!(path.in_the_workspace(), Some(real));
+        let plain: WorkspacePath = "pirap/a.yaml".parse().unwrap();
+        assert_eq!(FilePath::from(&plain), FilePath::new("pirap/a.yaml"));
+        assert_eq!(FilePath::new("src/a").in_the_workspace(), None);
+    }
+
+    #[test]
+    fn files_that_are_not_listed_still_count() {
+        let files = ChangedFiles::new(vec![file("a")], vec![file("a"), file("b")]).with_more(2, 3);
+        assert_eq!(files.total(Side::Staged), 3);
+        assert_eq!(files.total(Side::Unstaged), 5);
+        assert_eq!(files.count(), 7);
     }
 }

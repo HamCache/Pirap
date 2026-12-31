@@ -14,8 +14,8 @@ use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
 
 pub use changes::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
-    FilePath, GitModel, GitPlace, GitWork, LastCommit, Lines, LooksSecret, OpenedFile, Side,
-    Unfinished,
+    FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, LooksSecret, OpenedFile,
+    SecretPlace, Side, Unfinished,
 };
 pub use choose::{Chooser, Recent, Trouble, TroubleReason};
 pub use command::{Command, Outbox, Requests};

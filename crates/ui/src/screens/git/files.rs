@@ -150,7 +150,7 @@ impl FileList {
     fn act_on(&mut self, key: &RowKey, cx: &mut Context<Self>) {
         self.cursor = Some(key.clone());
         match key {
-            RowKey::Side(_) => {}
+            RowKey::Side(_) | RowKey::More(_) => {}
             RowKey::Folder(side, folder) => {
                 let folder = (*side, folder.clone());
                 if !self.folded.remove(&folder) {
@@ -175,7 +175,7 @@ impl FileList {
             RowKey::Side(side) => (*side, self.files.paths(*side)),
             RowKey::Folder(side, folder) => (*side, self.files.paths_in(*side, folder)),
             RowKey::File(side, path) => (*side, vec![path.clone()]),
-            RowKey::Drafts => return,
+            RowKey::More(_) | RowKey::Drafts => return,
         };
         if let Some(place) = self.place.clone().filter(|_| !files.is_empty()) {
             let command = Command::MoveFiles { place, from, files };
@@ -199,7 +199,10 @@ impl FileList {
         };
         let is_open = match self.rows[now].kind {
             RowKind::Folder { is_open, .. } => Some(is_open),
-            RowKind::Side { .. } | RowKind::File { .. } | RowKind::Drafts { .. } => None,
+            RowKind::Side { .. }
+            | RowKind::File { .. }
+            | RowKind::More { .. }
+            | RowKind::Drafts { .. } => None,
         };
         match (key, is_open) {
             ("home", _) => Some(0),
@@ -305,12 +308,15 @@ impl FileList {
                     .w(px(1.))
                     .bg(tokens.line)
             }))
-            .when(!matches!(row.key, RowKey::Side(_)), |frame| {
-                let key = row.key.clone();
-                frame
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |list, _, _, cx| list.act_on(&key, cx)))
-            });
+            .when(
+                !matches!(row.key, RowKey::Side(_) | RowKey::More(_)),
+                |frame| {
+                    let key = row.key.clone();
+                    frame
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |list, _, _, cx| list.act_on(&key, cx)))
+                },
+            );
         let frame = match (&row.kind, &row.key) {
             (RowKind::Side { files }, RowKey::Side(side)) => {
                 self.side_row(frame, index, *side, *files, has_focus, cx)
@@ -330,6 +336,7 @@ impl FileList {
                 self.file_row(frame, index, *side, file, has_focus, cx)
             }
             (RowKind::Drafts { count }, _) => drafts_row(frame, *count, cx),
+            (RowKind::More { files }, _) => more_row(frame, *files, cx),
             (RowKind::Side { .. } | RowKind::Folder { .. } | RowKind::File { .. }, _) => frame,
         };
         div()
@@ -471,6 +478,24 @@ fn folder_row(frame: Frame, row: &FileRow, mover: AnyElement, cx: &App) -> Frame
         .child(last_slot(count, tokens.muted))
 }
 
+fn more_row(frame: Stateful<Div>, count: usize, cx: &App) -> Stateful<Div> {
+    let text = Msg::GitMoreFiles {
+        count: digits(count as u64),
+    };
+    let text = text.text(cx);
+    frame
+        .aria_label(text.clone())
+        .px(px(LEFT))
+        .tooltip(tip(text.clone()))
+        .child(
+            words(text)
+                .min_w_0()
+                .truncate()
+                .text_size(px(12.))
+                .text_color(tokens(cx).muted),
+        )
+}
+
 fn drafts_row(frame: Frame, count: usize, cx: &App) -> Frame {
     let tokens = tokens(cx);
     let text = Msg::GitDrafts {
@@ -499,6 +524,7 @@ fn room_above(index: usize, row: &FileRow) -> f32 {
         RowKind::Side { .. }
         | RowKind::Folder { .. }
         | RowKind::File { .. }
+        | RowKind::More { .. }
         | RowKind::Drafts { .. } => 0.,
     }
 }
@@ -525,9 +551,12 @@ fn move_one(side: Side, name: SharedString) -> Msg {
 fn ink_of(kind: ChangeKind, cx: &App) -> Rgba {
     let tokens = tokens(cx);
     match kind {
-        ChangeKind::Added | ChangeKind::Untracked => tokens.accent,
+        ChangeKind::Added => tokens.accent,
         ChangeKind::Deleted | ChangeKind::Conflicted => tokens.red,
-        ChangeKind::Modified | ChangeKind::Renamed | ChangeKind::TypeChanged => tokens.muted,
+        ChangeKind::Modified
+        | ChangeKind::MaybeModified
+        | ChangeKind::Renamed
+        | ChangeKind::TypeChanged => tokens.muted,
     }
 }
 

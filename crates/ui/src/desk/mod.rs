@@ -1,5 +1,7 @@
 mod branches;
 mod environment;
+mod git;
+mod git_trouble;
 mod history;
 mod import;
 mod session;
@@ -345,14 +347,25 @@ impl Desk {
                 self.change_settings(SettingChange::ChangedFiles(layout), window, cx);
             }
             Command::OpenChanges => self.shell.update(cx, Shell::show_changes),
-            Command::OpenDraft
-            | Command::OpenChangedEnvironment(_)
-            | Command::ReadChangesAgain
-            | Command::ShowChange { .. }
-            | Command::MoveFiles { .. }
-            | Command::Commit { .. }
-            | Command::StopCommit(_) => {}
-            Command::LoadBranches => self.load_branches(window, cx),
+            Command::OpenDraft => self.open_draft(window, cx),
+            Command::OpenChangedEnvironment(file) => {
+                self.open_changed_environment(&file, window, cx);
+            }
+            Command::ReadChangesAgain => self.read_changes(window, cx),
+            Command::ShowChange { place, choice } => self.show_change(&place, choice, window, cx),
+            Command::MoveFiles { place, from, files } => {
+                self.move_files(place, from, &files, window, cx);
+            }
+            Command::Commit {
+                place,
+                message,
+                is_confirmed,
+            } => self.commit(place, message, is_confirmed, window, cx),
+            Command::StopCommit => self.stop_commit(),
+            Command::LoadBranches => {
+                self.load_branches(window, cx);
+                self.read_changes(window, cx);
+            }
             Command::LoadMoreCommits => self.load_more_commits(window, cx),
             Command::UseEnvironment(document) => self.use_environment(document, window, cx),
             Command::ShowEnvironment(document) => self.show_environment(document, window, cx),

@@ -1,0 +1,217 @@
+use gpui_kit::{App, SharedString};
+use pirap_application::ports::{ChangesError, PrivateFile};
+use pirap_application::session::{ChangedByHook, FindingPlace, SecretsInCommit};
+use pirap_domain::{DocKind, DocPath, Operation, WorkspacePath};
+
+use super::environment::place_name;
+use crate::model::{
+    CommitTrouble, FilePath, GitProblem, LooksSecret, SecretPlace, Unfinished, as_written,
+};
+use crate::screens::place_line;
+use crate::text::{Msg, digits};
+
+fn problem(title: Msg, about: Msg) -> GitProblem {
+    GitProblem {
+        title,
+        about,
+        output: SharedString::default(),
+    }
+}
+
+fn lines<T: ToString>(items: impl Iterator<Item = T>) -> SharedString {
+    let lines: Vec<String> = items.map(|item| item.to_string()).collect();
+    if lines.len() > 1 {
+        lines.join("\n").into()
+    } else {
+        SharedString::default()
+    }
+}
+
+fn name_of(path: &WorkspacePath) -> String {
+    as_written(&path.name()).to_string()
+}
+
+pub(super) fn unfinished(operation: Operation) -> Unfinished {
+    match operation {
+        Operation::Merge => Unfinished::Merge,
+        Operation::Rebase => Unfinished::Rebase,
+        Operation::CherryPick => Unfinished::CherryPick,
+        Operation::Revert => Unfinished::Revert,
+        Operation::Bisect => Unfinished::Bisect,
+    }
+}
+
+fn unfinished_title(operation: Operation) -> Msg {
+    match operation {
+        Operation::Merge => Msg::GitMerging,
+        Operation::Rebase => Msg::GitRebasing,
+        Operation::CherryPick => Msg::GitCherryPicking,
+        Operation::Revert => Msg::GitReverting,
+        Operation::Bisect => Msg::GitBisecting,
+    }
+}
+
+pub(super) fn busy() -> CommitTrouble {
+    CommitTrouble::Problems(vec![problem(Msg::GitBusy, Msg::GitBusyAbout)])
+}
+
+fn command_to_leave_git(path: &WorkspacePath) -> String {
+    let path = path.to_string();
+    let is_plain = path
+        .chars()
+        .all(|letter| letter.is_alphanumeric() || "/._-".contains(letter));
+    if is_plain {
+        format!("git rm --cached {path}")
+    } else {
+        let quoted = path.replace('\'', r"'\''");
+        format!("git rm --cached '{}'", as_written(&quoted))
+    }
+}
+
+fn private(files: &[PrivateFile]) -> Option<GitProblem> {
+    let tracked = files.iter().find(|file| file.is_in_last_commit);
+    let file = tracked.or_else(|| files.first())?;
+    let about = match tracked {
+        Some(file) => Msg::GitPrivateTrackedAbout {
+            command: command_to_leave_git(&file.path),
+        },
+        None => Msg::GitPrivateStagedAbout,
+    };
+    let title = Msg::GitPrivateStaged {
+        file: name_of(&file.path),
+        count: digits(files.len() as u64),
+    };
+    Some(GitProblem {
+        output: lines(files.iter().map(|file| &file.path)),
+        ..problem(title, about)
+    })
+}
+
+pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
+    let told = |title, about, output: String| GitProblem {
+        output: output.into(),
+        ..problem(title, about)
+    };
+    let problem = match error {
+        ChangesError::HookRefused { hook, output } => {
+            return CommitTrouble::Hook {
+                name: hook.into(),
+                output: output.as_str().to_owned().into(),
+            };
+        }
+        ChangesError::Git(_) => problem(Msg::BranchUnreadable, Msg::GitUnreadableAbout),
+        ChangesError::NoRepository => problem(Msg::GitNoRepository, Msg::GitNoRepositoryAbout),
+        ChangesError::GitMissing => problem(Msg::GitGitMissing, Msg::GitGitMissingAbout),
+        ChangesError::IndexLocked => problem(Msg::GitLocked, Msg::GitLockedAbout),
+        ChangesError::Busy => problem(Msg::GitBusy, Msg::GitBusyAbout),
+        ChangesError::Stopped => problem(Msg::GitStopped, Msg::GitStoppedAbout),
+        ChangesError::PrivateFiles(files) => match private(&files) {
+            Some(problem) => problem,
+            None => problem(Msg::GitFailed, Msg::GitPrivateStagedAbout),
+        },
+        ChangesError::Conflicted(files) => {
+            let file = files.first().map(name_of).unwrap_or_default();
+            GitProblem {
+                output: lines(files.iter()),
+                ..problem(Msg::GitConflict { file }, Msg::GitConflictAbout)
+            }
+        }
+        ChangesError::NothingStaged => problem(Msg::GitNothingStaged, Msg::GitNothingStagedAbout),
+        ChangesError::EmptyMessage => problem(Msg::GitMessageMissing, Msg::GitHookAbout),
+        ChangesError::OperationInProgress(operation) => {
+            problem(unfinished_title(operation), Msg::GitUnfinishedAbout)
+        }
+        ChangesError::IndexMoved => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),
+        ChangesError::SecretsUnread(_) => {
+            problem(Msg::GitSecretsUnread, Msg::GitSecretsUnreadAbout)
+        }
+        ChangesError::NoIdentity => problem(Msg::GitNoIdentity, Msg::GitNoIdentityAbout),
+        ChangesError::SigningFailed { output } => told(
+            Msg::GitSigning,
+            Msg::GitSigningAbout,
+            output.as_str().to_owned(),
+        ),
+        ChangesError::Failed { output } => told(
+            Msg::GitFailed,
+            Msg::GitFailedAbout,
+            output.as_str().to_owned(),
+        ),
+    };
+    CommitTrouble::Problems(vec![problem])
+}
+
+pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {
+    match trouble {
+        CommitTrouble::LooksSecret { .. } => None,
+        CommitTrouble::Hook { name, .. } => Some(Msg::GitHook {
+            name: name.to_string(),
+        }),
+        CommitTrouble::Problems(problems) => problems.first().map(|first| first.title.clone()),
+    }
+}
+
+pub(super) fn environment_of(path: &WorkspacePath) -> Option<DocPath> {
+    path.document()
+        .filter(|document| document.kind() == DocKind::Environment)
+}
+
+fn found(secrets: &SecretsInCommit) -> Vec<LooksSecret> {
+    let secret = |found: &pirap_application::session::SecretInCommit| LooksSecret {
+        place: match &found.place {
+            FindingPlace::Field { place, .. } => SecretPlace::Name(place_name(place)),
+            FindingPlace::Line(line) => SecretPlace::Line(*line),
+        },
+        file: FilePath::from(&found.file),
+        can_be_opened: environment_of(&found.file).is_some(),
+    };
+    secrets.found.iter().map(secret).collect()
+}
+
+pub(super) fn question(secrets: &SecretsInCommit) -> CommitTrouble {
+    CommitTrouble::LooksSecret {
+        values: found(secrets),
+        too_large: (secrets.too_large_to_search.iter())
+            .map(FilePath::from)
+            .collect(),
+    }
+}
+
+pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
+    let mut problems = Vec::new();
+    match &hook.secrets {
+        Some(secrets) => {
+            let places: Vec<String> = found(secrets)
+                .iter()
+                .map(|value| place_line(value, cx))
+                .collect();
+            if !places.is_empty() {
+                problems.push(GitProblem {
+                    output: places.join("\n").into(),
+                    ..problem(Msg::GitHookAddedSecrets, Msg::GitHookAddedAbout)
+                });
+            }
+            let not_checked = &secrets.too_large_to_search;
+            if !not_checked.is_empty() {
+                let files: Vec<String> = not_checked.iter().map(ToString::to_string).collect();
+                problems.push(GitProblem {
+                    output: files.join("\n").into(),
+                    ..problem(Msg::GitHookNotChecked, Msg::GitHookNotCheckedAbout)
+                });
+            }
+        }
+        None => problems.push(problem(Msg::GitHookNotChecked, Msg::GitHookNotCheckedAbout)),
+    }
+    if !hook.private.is_empty() {
+        let files: Vec<String> = (hook.private.iter())
+            .map(|file| file.path.to_string())
+            .collect();
+        problems.push(GitProblem {
+            output: files.join("\n").into(),
+            ..problem(Msg::GitHookAddedPrivate, Msg::GitHookAddedAbout)
+        });
+    }
+    if hook.index_is_behind {
+        problems.push(problem(Msg::GitIndexBehind, Msg::GitIndexBehindAbout));
+    }
+    CommitTrouble::Problems(problems)
+}

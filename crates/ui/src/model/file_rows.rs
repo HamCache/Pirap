@@ -11,13 +11,16 @@ pub enum RowKey {
     Side(Side),
     Folder(Side, SharedString),
     File(Side, FilePath),
+    More(Side),
     Drafts,
 }
 
 impl RowKey {
     fn side(&self) -> Option<Side> {
         match self {
-            Self::Side(side) | Self::Folder(side, _) | Self::File(side, _) => Some(*side),
+            Self::Side(side) | Self::Folder(side, _) | Self::File(side, _) | Self::More(side) => {
+                Some(*side)
+            }
             Self::Drafts => None,
         }
     }
@@ -35,6 +38,9 @@ pub enum RowKind {
     },
     File {
         index: usize,
+    },
+    More {
+        files: usize,
     },
     Drafts {
         count: usize,
@@ -80,12 +86,15 @@ fn add_side(
     folded: &Folded,
     rows: &mut Vec<FileRow>,
 ) {
-    let files = files.of(side);
+    let not_listed = files.not_listed(side);
     rows.push(FileRow {
         key: RowKey::Side(side),
         level: 0,
-        kind: RowKind::Side { files: files.len() },
+        kind: RowKind::Side {
+            files: files.total(side),
+        },
     });
+    let files = files.of(side);
     match layout {
         FilesLayout::List => {
             let all = files.iter().enumerate();
@@ -102,6 +111,13 @@ fn add_side(
             };
             tree.add(&order, 0, 0);
         }
+    }
+    if not_listed > 0 {
+        rows.push(FileRow {
+            key: RowKey::More(side),
+            level: 0,
+            kind: RowKind::More { files: not_listed },
+        });
     }
 }
 
@@ -374,6 +390,13 @@ mod tests {
         let staged = ChangedFiles::new(changed(&["a"]), Vec::new());
         let rows = file_rows(&staged, 0, FilesLayout::List, &Folded::new());
         assert_eq!(drawn(&rows), ["Staged 1", "a", "Unstaged 0"]);
+    }
+
+    #[test]
+    fn a_side_that_is_cut_says_how_many_files_are_missing() {
+        let files = ChangedFiles::new(Vec::new(), changed(&["a", "b"])).with_more(0, 7);
+        let rows = file_rows(&files, 0, FilesLayout::Tree, &Folded::new());
+        assert_eq!(drawn(&rows), ["Unstaged 9", "a", "b", "More { files: 7 }"]);
     }
 
     #[test]

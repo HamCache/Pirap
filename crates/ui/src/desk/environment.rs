@@ -64,7 +64,7 @@ enum Answered {
     Labelled,
 }
 
-fn place_name(place: &FieldPlace) -> SharedString {
+pub(super) fn place_name(place: &FieldPlace) -> SharedString {
     match place {
         FieldPlace::Variable(name) => name.clone(),
         FieldPlace::Header { header, .. } => header.clone(),
@@ -167,6 +167,12 @@ impl EnvironmentDesk {
                 edits: summary.draft.as_ref().map_or(0, |draft| draft.changes),
                 files,
             });
+    }
+
+    pub fn drafts(&self) -> impl Iterator<Item = DocPath> {
+        let all = self.sight.overview.environments.iter();
+        all.filter(|summary| summary.draft.is_some())
+            .map(|summary| summary.path.clone())
     }
 
     pub fn title(&self, document: &DocPath) -> SharedString {
@@ -406,6 +412,7 @@ impl Desk {
         let model = open.environment.model(open.session.root());
         let screen = self.shell.read(cx).environment.clone();
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
+        self.show_git(window, cx);
     }
 
     fn view_of(&self, document: &DocPath) -> Option<&DocumentView> {
