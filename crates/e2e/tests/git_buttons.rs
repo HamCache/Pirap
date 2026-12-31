@@ -149,6 +149,18 @@ fn switch(session: &WorkspaceSession, branch: &str) -> Told {
     session.switch_to(&branch, &StopSwitch::default())
 }
 
+fn stop_when(file: &Path, press: impl FnOnce(&StopSwitch) -> Told + Send) -> Told {
+    let stop = StopSwitch::default();
+    std::thread::scope(|scope| {
+        let pressed = scope.spawn(|| press(&stop));
+        while !file.exists() && !pressed.is_finished() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stop.stop();
+        pressed.join().expect("git does not panic")
+    })
+}
+
 fn words(told: Told) -> String {
     let Err(ChangesError::Failed { output }) = told else {
         panic!("{told:?}");
@@ -302,6 +314,16 @@ fn git_never_starts_where_a_repository_or_its_rest_already_is() {
 }
 
 #[test]
+fn git_never_starts_inside_a_bare_repository() {
+    let made = Place::without_git("shop");
+    git(made.repo.path(), &["init", "-q", "--bare"]);
+    let session = made.open();
+    let told = init(&session);
+    assert!(matches!(told, Err(ChangesError::GitIsThere(_))), "{told:?}");
+    assert!(!made.root.join(".git").exists());
+}
+
+#[test]
 fn a_repository_that_comes_while_git_is_asked_is_left_alone() {
     let made = Place::without_git("");
     let session = made.open_with_git_that(
@@ -336,6 +358,16 @@ fn a_start_that_fails_leaves_nothing_or_tells_what_is_left() {
     assert_eq!((&left, output.as_str()), (&git, "no room"));
     assert!(git.join("objects/ab/cd").exists());
     fs::remove_dir_all(&git).expect("the test may delete it");
+
+    let at = made.app.join("at");
+    let script = format!(
+        "case \"$1\" in init) echo > '{}'; sleep 60;; esac",
+        at.display()
+    );
+    let session = made.open_with_git_that(&script);
+    let told = stop_when(&at, |stop| session.init_git(stop));
+    assert_eq!(told, Err(ChangesError::Stopped));
+    assert!(!git.exists());
 
     let session = made.open();
     set_mode(&made.root, 0o555);
@@ -491,11 +523,28 @@ fn a_branch_name_is_never_read_as_an_option() {
     let made = Place::with_two_branches("");
     git(&made.root, &["switch", "-q", "work"]);
     let session = made.open();
+    let branches = made.root.join(".git/refs/heads");
+    fs::copy(branches.join("main"), branches.join("-")).expect("the folder is writable");
+    assert!(words(switch(&session, "-")).contains("invalid reference"));
+    fs::remove_file(branches.join("-")).expect("the file is there");
     for name in ["-", "nowhere", "HEAD~1", "@{-1}", "main~0"] {
         assert!(words(switch(&session, name)).contains("invalid reference"));
         assert_eq!(made.head(), "refs/heads/work");
     }
     assert_eq!(made.answer(&["for-each-ref"]).lines().count(), 2);
+}
+
+#[test]
+fn a_switch_to_the_branch_it_is_on_runs_no_hook() {
+    let made = Place::with_two_branches("");
+    let at = made.app.join("at");
+    let hook = made.root.join(".git/hooks/post-checkout");
+    program(&hook, &format!("echo > '{}'", at.display()));
+    let session = made.open();
+    assert_eq!(switch(&session, "main"), Ok(()));
+    assert!(!at.exists());
+    assert_eq!(switch(&session, "work"), Ok(()));
+    assert!(at.exists());
 }
 
 #[test]
@@ -524,17 +573,6 @@ fn a_stop_ends_the_hook_and_never_cuts_the_switch_in_half() {
     assert_eq!(told, Err(ChangesError::Stopped));
     assert_eq!(made.head(), "refs/heads/main");
 
-    let stop_once = |session: &WorkspaceSession, is_time: &dyn Fn() -> bool| {
-        let stop = StopSwitch::default();
-        std::thread::scope(|scope| {
-            let switching = scope.spawn(|| session.switch_to(&work, &stop));
-            while !is_time() && !switching.is_finished() {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            stop.stop();
-            switching.join().expect("the switch does not panic")
-        })
-    };
     let at = made.app.join("at");
     let script = format!(
         "case \"$1\" in switch) echo > '{}'; sleep 1;; esac",
@@ -546,7 +584,7 @@ fn a_stop_ends_the_hook_and_never_cuts_the_switch_in_half() {
     );
     for script in [script, slow_end] {
         let session = made.open_with_git_that(&script);
-        let told = stop_once(&session, &|| at.exists());
+        let told = stop_when(&at, |stop| session.switch_to(&work, stop));
         assert_eq!(told, Ok(()), "{script}");
         assert_eq!(made.head(), "refs/heads/work");
         assert_eq!(made.answer(&["status", "--porcelain"]), "");
@@ -559,7 +597,7 @@ fn a_stop_ends_the_hook_and_never_cuts_the_switch_in_half() {
     program(&hook, &format!("echo > '{}'; sleep 60", in_hook.display()));
     let session = made.open();
     let started = Instant::now();
-    let told = stop_once(&session, &|| in_hook.exists());
+    let told = stop_when(&in_hook, |stop| session.switch_to(&work, stop));
     assert_eq!(told, Err(ChangesError::HookStoppedAfterSwitch));
     assert!(started.elapsed() < Duration::from_secs(30));
     assert_eq!(made.head(), "refs/heads/work");

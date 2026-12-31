@@ -814,9 +814,15 @@ fn a_slow_switch_turns_and_can_be_stopped(cx: &mut TestAppContext) {
     app.click("branch");
     app.click(("branch", 1_usize));
     let work = WorkInBackground::start(app.cx);
-    let (root, branch) = (shop.root.clone(), branch_name("work"));
-    send_at_once(&mut app, [Command::SwitchBranch { root, branch }]);
+    let switch = || Command::SwitchBranch {
+        root: shop.root.clone(),
+        branch: branch_name("work"),
+    };
+    send_at_once(&mut app, [switch()]);
     app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+    send_at_once(&mut app, [switch()]);
+    app.cx.update(|window, cx| window.render_frame(cx));
+    assert!(!app.has("switch-problem"));
     app.cx.update(|window, cx| window.render_frame(cx));
     assert_eq!(app.label("switch-branch"), "Switch to this branch");
     assert!(!app.has("stop-switch"));
@@ -832,8 +838,48 @@ fn a_slow_switch_turns_and_can_be_stopped(cx: &mut TestAppContext) {
     });
     drop(work);
     assert_eq!(app.label("switch-problem"), "git did not switch to work");
+    assert!(app.says("You stopped it before anything changed."));
     assert!(!app.has("stop-switch"));
     assert_eq!(changes.switches().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_switch_during_a_commit_says_that_git_is_busy(cx: &mut TestAppContext) {
+    let shop = shop();
+    let branches = ["main", "work"].map(|name| BranchInfo {
+        name: branch_name(name),
+        tip: commit("a41c9e2"),
+    });
+    shop.workspace.git.set_history(branches.into(), Vec::new());
+    staged_dev(&shop.workspace.changes);
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    app.click("branch");
+    app.click(("branch", 1_usize));
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [commit_command(at_main())]);
+    app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+    let (root, branch) = (shop.root.clone(), branch_name("work"));
+    send_at_once(&mut app, [Command::SwitchBranch { root, branch }]);
+    app.cx.update(|window, cx| window.render_frame(cx));
+    assert!(app.has("switch-problem"));
+    assert!(app.says("Nothing was switched. Wait until it is done, then try again."));
+    changes.end_the_long_hook();
+    drop(work);
+    app.settle();
+    assert_eq!(changes.commit_messages(), [MESSAGE]);
+    assert_eq!(changes.switches(), []);
+}
+
+#[gpui_kit::test]
+fn a_refusal_is_shown_only_at_its_branch(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("branch-refused");
+    let _sent = app.sent();
+    assert!(app.has("switch-problem"));
+    app.click(("branch", 2_usize));
+    assert!(!app.has("switch-problem"));
 }
 
 #[gpui_kit::test]
@@ -847,9 +893,11 @@ fn a_slow_start_of_git_turns(cx: &mut TestAppContext) {
     app.wait_until("git starts", |_| changes.waits_for_the_hook());
     app.cx.update(|window, cx| window.render_frame(cx));
     assert_eq!(app.label("git-init"), "Initialize Git");
+    assert_eq!(app.find("git-init").disabled(), Some(true));
     app.cx.executor().advance_clock(Duration::from_millis(1100));
     app.settle();
     assert_eq!(app.label("git-init"), "Initializing Git…");
+    assert_eq!(app.find("git-init").disabled(), Some(true));
     changes.end_the_long_hook();
     app.wait_until("git started", |app| {
         app.settle();

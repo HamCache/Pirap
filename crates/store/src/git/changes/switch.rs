@@ -21,8 +21,7 @@ fn folder_with(place: &Place, branch: &BranchName) -> Option<PathBuf> {
     let mut others = worktrees.filter_map(Result::ok).filter_map(|worktree| {
         let folder = worktree.workdir()?.canonicalize().ok()?;
         let head = refs::head(&worktree).ok()?;
-        let is_there = head.branch == BranchKey::Named(branch.clone());
-        (is_there && folder != place.worktree).then_some(folder)
+        (head.branch == BranchKey::Named(branch.clone())).then_some(folder)
     });
     others.next()
 }

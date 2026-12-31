@@ -498,7 +498,10 @@ fn the_button_switches_the_branch_and_overwrites_nothing(cx: &mut TestAppContext
         app.settle();
         app.has("switch-problem")
     });
-    assert_eq!(app.label("switch-problem"), "git did not switch to work");
+    assert_eq!(
+        app.label("switch-problem"),
+        "git did not switch, because files that git does not keep are in the way"
+    );
     assert!(app.says(&format!("\t{SECRET}").replace('\t', "    ")));
     let on_disk = || fs::read_to_string(root.join(SECRET)).expect("the secrets are there");
     assert_eq!(on_disk(), mine);
