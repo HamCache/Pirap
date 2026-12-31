@@ -1,4 +1,6 @@
-use pirap_application::ports::{Answer, ScriptFault, ScriptMoment, ScriptOrder};
+use std::collections::BTreeMap;
+
+use pirap_application::ports::{Answer, ScriptFault, ScriptMoment, ScriptOrder, ScriptValue};
 use pirap_domain::request::{AuthKind, Body, FormRow, FormValue, GraphQl, RawLanguage, Request};
 use pirap_domain::{AuthData, Extra, HeaderEntry, Level};
 use serde::Deserialize;
@@ -13,7 +15,7 @@ pub(crate) fn facts(order: &ScriptOrder) -> String {
             .levels_nearest_first
             .iter()
             .find(|level| wanted(&level.level))
-            .map_or_else(|| json!({}), |level| json!(level.values))
+            .map_or_else(|| json!({}), |level| value_facts(&level.values))
     };
     let layers: Vec<Value> = order
         .levels_nearest_first
@@ -23,7 +25,9 @@ pub(crate) fn facts(order: &ScriptOrder) -> String {
             Level::Environment => json!({ "level": "environment" }),
             Level::Collection => json!({ "level": "collection" }),
             Level::Global => json!({ "level": "global" }),
-            Level::Run | Level::Flow | Level::Folder { .. } => json!({ "values": level.values }),
+            Level::Run | Level::Flow | Level::Folder { .. } => {
+                json!({ "values": value_facts(&level.values) })
+            }
         })
         .collect();
     json!({
@@ -46,6 +50,19 @@ pub(crate) fn facts(order: &ScriptOrder) -> String {
         "response": order.answer.as_deref().map(|answer| answer_facts(0, answer)),
     })
     .to_string()
+}
+
+fn value_facts(values: &BTreeMap<String, ScriptValue>) -> Value {
+    values
+        .iter()
+        .map(|(name, value)| {
+            let fact = match value {
+                ScriptValue::Text(text) => json!(text),
+                ScriptValue::Json(json) => json!({ "json": json }),
+            };
+            (name.clone(), fact)
+        })
+        .collect()
 }
 
 pub(crate) fn answer_facts(id: usize, answer: &Answer) -> Value {

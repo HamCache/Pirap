@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use common::{Host, Jar, after, answer, files, level, order, run};
 use pirap_application::ports::{
-    Answer, CookieJar, LineKind, NextRequest, ScriptOrder, ScriptOutcome, TestVerdict,
+    Answer, CookieJar, LineKind, NextRequest, ScriptOrder, ScriptOutcome, ScriptValue, TestVerdict,
 };
 use pirap_domain::request::{Body, FormRow, FormValue, GraphQl, RawLanguage, Request};
 use pirap_domain::{Extra, HeaderEntry, Level};
@@ -215,7 +215,11 @@ fn sent(outcome: &ScriptOutcome) -> Value {
     for change in &outcome.changes {
         values.insert(
             change.name.clone(),
-            change.value.clone().unwrap_or_default(),
+            change
+                .value
+                .clone()
+                .map(ScriptValue::into_text)
+                .unwrap_or_default(),
         );
     }
     let request = &outcome.request;
@@ -300,11 +304,11 @@ fn observed(name: &str, outcome: &ScriptOutcome, host: &Host) -> Value {
             continue;
         };
         let before = held.iter().find(|(name, _)| *name == change.name);
-        if before.map(|(_, value)| *value) != change.value.as_deref() {
-            changes
-                .entry(level)
-                .or_default()
-                .insert(&change.name, json!(change.value));
+        if before.map(|(_, value)| *value) != change.value.as_ref().map(ScriptValue::text) {
+            changes.entry(level).or_default().insert(
+                &change.name,
+                json!(change.value.as_ref().map(ScriptValue::text)),
+            );
         }
     }
     let mut seen = json!({

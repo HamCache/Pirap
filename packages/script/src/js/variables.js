@@ -35,25 +35,35 @@ const fill = (template, find) => {
   if (isPlain(template)) return Object.fromEntries(entries(template).map(([key, item]) => [key, fill(item, find)]));
   return template;
 };
-const kept = (value) => {
-  if (isString(value)) return text(value);
-  if (value === undefined) return '';
-  if (isObject(value)) return text(stringify(value) ?? value);
-  return text(value);
+const keptAsJson = (value) => (typeof value === 'bigint' ? undefined : text(stringify(value) ?? 'null'));
+const readKept = (fact) => {
+  if (isString(fact)) return fact;
+  try {
+    return parse(fact.json);
+  } catch {
+    return fact.json;
+  }
 };
+const readAll = (facts) => entries(facts).map(([name, fact]) => [name, readKept(fact)]);
 
 class Scope {
   #values;
   #level;
 
   constructor(values, level, name) {
-    this.#values = new Map(entries(values));
+    this.#values = new Map(readAll(values));
     this.#level = level;
     if (name !== undefined) this.name = name;
   }
 
   #change(name, value) {
-    if (this.#level !== undefined) native.change(this.#level, text(name), value);
+    if (this.#level === undefined) return;
+    const json = isString(value) ? undefined : keptAsJson(value);
+    native.change(this.#level, text(name), json ?? text(value), json !== undefined);
+  }
+
+  #forget(name) {
+    if (this.#level !== undefined) native.change(this.#level, text(name), undefined, false);
   }
 
   get(name) {
@@ -67,18 +77,18 @@ class Scope {
   set(name, value, type) {
     if (isMissing(name)) return;
     const cast = hasOwn(CASTS, String(type)) ? CASTS[type](value) : value;
-    this.#change(name, kept(cast));
+    this.#change(name, cast);
     this.#values.set(String(name), cast);
   }
 
   unset(name) {
     if (isMissing(name)) return;
-    this.#change(name, undefined);
+    this.#forget(name);
     this.#values.delete(String(name));
   }
 
   clear() {
-    for (const name of this.#values.keys()) this.#change(name, undefined);
+    for (const name of this.#values.keys()) this.#forget(name);
     this.#values.clear();
   }
 

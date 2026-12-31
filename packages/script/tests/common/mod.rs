@@ -131,7 +131,7 @@ pub fn level(level: Level, values: &[(&str, &str)]) -> ScriptLevel {
         level,
         values: values
             .iter()
-            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .map(|(name, value)| ((*name).to_owned(), (*value).into()))
             .collect::<BTreeMap<_, _>>(),
     }
 }

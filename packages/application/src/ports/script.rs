@@ -47,7 +47,7 @@ pub enum ScriptMoment {
 #[derive(Clone, PartialEq, Eq)]
 pub struct ScriptLevel {
     pub level: Level,
-    pub values: BTreeMap<String, String>,
+    pub values: BTreeMap<String, ScriptValue>,
 }
 
 impl fmt::Debug for ScriptLevel {
@@ -56,6 +56,48 @@ impl fmt::Debug for ScriptLevel {
             .field("level", &self.level)
             .field("names", &self.values.keys())
             .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum ScriptValue {
+    Text(String),
+    Json(String),
+}
+
+impl ScriptValue {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Text(text) | Self::Json(text) => text,
+        }
+    }
+
+    pub fn into_text(self) -> String {
+        match self {
+            Self::Text(text) | Self::Json(text) => text,
+        }
+    }
+}
+
+impl From<String> for ScriptValue {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+impl From<&str> for ScriptValue {
+    fn from(text: &str) -> Self {
+        Self::Text(text.to_owned())
+    }
+}
+
+impl fmt::Debug for ScriptValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match self {
+            Self::Text(_) => "Text",
+            Self::Json(_) => "Json",
+        };
+        write!(f, "{kind}({} bytes)", self.text().len())
     }
 }
 
@@ -113,7 +155,7 @@ impl fmt::Debug for ScriptOutcome {
 pub struct ValueChange {
     pub level: Level,
     pub name: String,
-    pub value: Option<String>,
+    pub value: Option<ScriptValue>,
 }
 
 impl fmt::Debug for ValueChange {
@@ -121,7 +163,7 @@ impl fmt::Debug for ValueChange {
         f.debug_struct("ValueChange")
             .field("level", &self.level)
             .field("name", &self.name)
-            .field("value_bytes", &self.value.as_ref().map(String::len))
+            .field("value", &self.value)
             .finish()
     }
 }
@@ -259,7 +301,7 @@ mod tests {
             answer: Some(Arc::new(answer())),
             levels_nearest_first: vec![ScriptLevel {
                 level: Level::Environment,
-                values: BTreeMap::from([("api_key".to_owned(), SECRET.to_owned())]),
+                values: BTreeMap::from([("api_key".to_owned(), SECRET.into())]),
             }],
             info: ScriptInfo::default(),
             limits: ScriptLimits::default(),
@@ -269,7 +311,7 @@ mod tests {
             changes: vec![ValueChange {
                 level: Level::Global,
                 name: "token".to_owned(),
-                value: Some(SECRET.to_owned()),
+                value: Some(ScriptValue::Json(SECRET.to_owned())),
             }],
             tests: vec![TestResult {
                 name: SECRET.to_owned(),

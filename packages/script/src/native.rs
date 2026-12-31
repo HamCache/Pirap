@@ -3,7 +3,8 @@ use std::rc::Rc;
 
 use encoding_rs::{Encoding, UTF_8};
 use pirap_application::ports::{
-    LineKind, NextRequest, ScriptFault, ScriptLine, TestResult, TestVerdict, ValueChange,
+    LineKind, NextRequest, ScriptFault, ScriptLine, ScriptValue, TestResult, TestVerdict,
+    ValueChange,
 };
 use pirap_domain::Level;
 use rquickjs::function::Opt;
@@ -84,11 +85,15 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
         "change",
         Function::new(
             ctx.clone(),
-            move |level: usize, name: String, value: Option<String>| {
+            move |level: usize, name: String, value: Option<String>, is_json: bool| {
                 let Some(&level) = LEVELS.get(level) else {
                     return;
                 };
-                with.hold(name.len() + value.as_ref().map_or(0, String::len));
+                let value = value.map(|text| match is_json {
+                    true => ScriptValue::Json(text),
+                    false => ScriptValue::Text(text),
+                });
+                with.hold(name.len() + value.as_ref().map_or(0, |value| value.text().len()));
                 with.record(|record| {
                     let known = record
                         .changes

@@ -91,7 +91,7 @@ fn main() -> ExitCode {
             answer: Some(Arc::clone(&answer)),
             levels_nearest_first: vec![ScriptLevel {
                 level: Level::Environment,
-                values: BTreeMap::from([("host".to_owned(), "a.test".to_owned())]),
+                values: BTreeMap::from([("host".to_owned(), "a.test".into())]),
             }],
             info: ScriptInfo::default(),
             limits: ScriptLimits::default(),
