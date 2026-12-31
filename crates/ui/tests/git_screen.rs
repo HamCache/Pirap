@@ -1235,3 +1235,20 @@ fn a_first_read_that_is_late_still_fills_the_list(cx: &mut TestAppContext) {
     drop(work);
     assert!(!app.has("read-changes-again"));
 }
+
+#[gpui_kit::test]
+fn the_list_of_another_branch_is_gone_before_the_new_one_is_read(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    app.press("cmd-6");
+    shop.switch_git_to("work");
+    app.settle();
+    app.cx.update(|window, cx| {
+        window.click(("menu", Menu::Git as usize), cx);
+        window.render_frame(cx);
+    });
+    assert_eq!(app.menu(), Menu::Git);
+    assert_eq!(rows(&mut app), Vec::<String>::new());
+    app.settle();
+    assert_eq!(rows(&mut app).len(), 3);
+}
