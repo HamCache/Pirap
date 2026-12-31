@@ -352,7 +352,7 @@ impl EnvironmentScreen {
         );
         let screen = cx.entity();
         let total = rows.len();
-        let reach = self.reach.clone();
+        let reach = self.import_reach.clone();
         let list = uniform_list("imported", total, move |range: Range<usize>, _, cx| {
             reach.rows(range, cx, |index, cx| {
                 screen.update(cx, |screen, cx| {
@@ -365,7 +365,7 @@ impl EnvironmentScreen {
                 })
             })
         })
-        .track_scroll(&self.scroll)
+        .track_scroll(&self.import_scroll)
         .with_sizing_behavior(ListSizingBehavior::Infer)
         .flex_shrink(1.)
         .min_h_0();

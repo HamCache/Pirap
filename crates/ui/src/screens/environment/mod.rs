@@ -81,6 +81,8 @@ pub struct EnvironmentScreen {
     copied_until: Option<Task<()>>,
     scroll: UniformListScrollHandle,
     reach: Reach,
+    import_scroll: UniformListScrollHandle,
+    import_reach: Reach,
     side_reach: Reach,
     side_scroll: UniformListScrollHandle,
     has_copied_command: bool,
@@ -108,6 +110,8 @@ impl EnvironmentScreen {
             copied_until: None,
             scroll: UniformListScrollHandle::new(),
             reach: Reach::default(),
+            import_scroll: UniformListScrollHandle::new(),
+            import_reach: Reach::default(),
             side_reach: Reach::default(),
             side_scroll: UniformListScrollHandle::new(),
             has_copied_command: false,
@@ -157,6 +161,10 @@ impl EnvironmentScreen {
                 self.side_scroll
                     .scroll_to_item(shown, ScrollStrategy::Nearest);
             }
+        }
+        if self.model.import.is_none() && model.import.is_some() {
+            self.import_scroll = UniformListScrollHandle::new();
+            self.import_reach = Reach::default();
         }
         self.has_copied_command &=
             self.model.leak == model.leak && self.model.exposed == model.exposed;
@@ -867,12 +875,17 @@ impl EnvironmentScreen {
     }
 
     pub fn main(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let rows = match self.model.import.as_ref().map(|import| &import.result) {
-            Some(Imported::Rows { rows, .. }) => rows.len(),
-            Some(_) => 0,
-            None => self.model.rows.len(),
-        };
-        self.reach.follow(rows, &self.scroll, window, cx);
+        match self.model.import.as_ref().map(|import| &import.result) {
+            Some(Imported::Rows { rows, .. }) => {
+                self.import_reach
+                    .follow(rows.len(), &self.import_scroll, window, cx);
+            }
+            Some(_) => {}
+            None => {
+                let rows = self.model.rows.len();
+                self.reach.follow(rows, &self.scroll, window, cx);
+            }
+        }
         let frame = div().flex().flex_col().size_full().min_w_0();
         if self.model.is_loading {
             return frame

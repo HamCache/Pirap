@@ -14,6 +14,7 @@ pub struct Reach(Rc<RefCell<Drawn>>);
 #[derive(Default)]
 struct Drawn {
     rows: BTreeMap<usize, FocusHandle>,
+    range: Range<usize>,
     focused: Option<FocusHandle>,
 }
 
@@ -24,10 +25,7 @@ impl Reach {
         cx: &mut App,
         mut row: impl FnMut(usize, &mut App) -> Option<AnyElement>,
     ) -> Vec<AnyElement> {
-        self.0
-            .borrow_mut()
-            .rows
-            .retain(|index, _| range.contains(index));
+        self.0.borrow_mut().range = range.clone();
         range
             .filter_map(|index| {
                 let content = row(index, cx)?;
@@ -49,18 +47,14 @@ impl Reach {
         if !window.last_input_was_keyboard() {
             return;
         }
-        let mut rows = drawn.rows.iter();
-        let row = rows.find(|(_, row)| row.contains_focused(window, cx));
-        let (Some((&row, _)), Some((&first, _)), Some((&last, _))) = (
-            row,
-            drawn.rows.first_key_value(),
-            drawn.rows.last_key_value(),
-        ) else {
+        let Range { start, end } = drawn.range;
+        let mut rows = drawn.rows.range(start..end);
+        let Some((&row, _)) = rows.find(|(_, row)| row.contains_focused(window, cx)) else {
             return;
         };
-        let next = if row + 1 >= last && row + 1 < total {
+        let next = if row + 2 >= end && row + 1 < total {
             row + 1
-        } else if row <= first + 1 && row > 0 {
+        } else if row <= start + 1 && row > 0 {
             row - 1
         } else {
             return;

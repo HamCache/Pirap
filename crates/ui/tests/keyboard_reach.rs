@@ -94,6 +94,28 @@ fn every_imported_row_can_be_reached_with_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_import_does_not_move_the_table_below_it(cx: &mut TestAppContext) {
+    let shop = with_many_variables();
+    let lines: Vec<String> = (0..ROWS).map(|row| format!("NAME_{row}=v")).collect();
+    shop.fakes.files.put(env_file(), lines.join("\n"));
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-name", 0_usize));
+    app.press("escape");
+    let further = ("variable-name", 30_usize);
+    for _ in 0..4 * ROWS {
+        if app.has(further) {
+            break;
+        }
+        app.press("tab");
+    }
+    assert!(app.has(further) && !app.has(("variable-name", 0_usize)));
+    app.click("import");
+    assert!(app.has(("choose-imported", 0_usize)));
+    app.click("leave-import");
+    assert!(app.has(further));
+}
+
+#[gpui_kit::test]
 fn the_highlight_of_a_long_list_stays_in_view(cx: &mut TestAppContext) {
     let shop = with_many_environments();
     let mut app = shop.open(Menu::Environment, cx);
