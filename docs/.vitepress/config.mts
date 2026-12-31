@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineConfig, type HeadConfig, type PageData } from "vitepress";
 import { isFaqItem, type FaqItem } from "./theme/faq";
-import { releaseNote } from "./theme/release";
+import { releaseNote, sectionNote } from "./theme/release";
 import { isTerm, type Term } from "./theme/terms";
 
 const changelog = await readFile(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
@@ -21,10 +21,11 @@ const autodocUrl = "https://axum-autodoc.hamcache.work/";
 const licenses = ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"];
 const shareImage = `${siteUrl}/social-preview.png`;
 const inDevelopment = releasedVersion === undefined;
-const description = `Pirap is an API client for macOS, ${inDevelopment ? "planned in Rust and still in development" : "written in Rust"}. It sends requests, chains them into flows, load tests them and keeps everything as files in a folder you choose.`;
+const description =
+  "Pirap is an API client for macOS, written in Rust. It keeps environments, secrets and history as files in a folder you choose, and follows your git branch. Sending requests is planned for version 0.2.0.";
 const availability = inDevelopment
-  ? "Pirap is not released yet and has no download. These pages describe the agreed design, phase by phase."
-  : `The latest release of Pirap is ${releasedVersion}, from ${downloadUrl}. A page about a feature that is not released yet says so at the top.`;
+  ? "Pirap 0.1.0 is built and not released yet, so it has no download."
+  : `The latest release of Pirap is ${releasedVersion}, from ${downloadUrl}. A page or section about a feature that is not released yet says so at its start.`;
 const softwareId = `${siteUrl}/#software`;
 const websiteId = `${siteUrl}/#website`;
 const publisherId = `${siteUrl}/#publisher`;
@@ -48,6 +49,7 @@ const sidebar = [
       { text: "Requests", link: "/guide/requests" },
       { text: "Environments", link: "/guide/environments" },
       { text: "Secrets", link: "/guide/secrets" },
+      { text: "Settings", link: "/guide/settings" },
       { text: "Scripts", link: "/guide/scripts" },
     ],
   },
@@ -145,7 +147,7 @@ const softwareNode = {
   url: `${siteUrl}/`,
   image: shareImage,
   applicationCategory: "DeveloperApplication",
-  operatingSystem: "macOS",
+  operatingSystem: "macOS 13.0 or later",
   license: licenses,
   ...(inDevelopment
     ? { creativeWorkStatus: "In development" }
@@ -237,6 +239,7 @@ const markdownBody = (source: string, info: PageInfo, pageUrlValue: string): str
       (tag) =>
         `![${attribute(tag, "alt")}](${siteUrl}/screens/${attribute(tag, "name")}-light.webp)\n\n${attribute(tag, "caption")}`,
     )
+    .replace(/<Planned :phase="(\d)" \/>/g, (_, phase: string) => `> Not released yet. ${sectionNote(Number(phase))}`)
     .trim();
   return info.note === undefined ? body : `> Not released yet. ${info.note}\n\n${body}`;
 };
@@ -295,7 +298,7 @@ export default defineConfig({
       "",
       `> ${description}`,
       "",
-      `${availability} Its sister project axum-autodoc, a published Rust crate, writes the OpenAPI documents Pirap is designed to import.`,
+      `${availability} Its sister project axum-autodoc, a published Rust crate, writes the OpenAPI documents that Pirap is planned to import in version 0.3.0.`,
       "",
     ];
     const index = [...summary];
@@ -371,7 +374,7 @@ export default defineConfig({
     },
     outline: { level: [2, 3] },
     footer: {
-      message: `${inDevelopment ? "In development, not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} MIT or Apache-2.0 license. Sister project: <a href="${autodocUrl}">axum-autodoc</a>.`,
+      message: `${inDevelopment ? "Version 0.1.0 is built and not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} MIT or Apache-2.0 license. Sister project: <a href="${autodocUrl}">axum-autodoc</a>.`,
       copyright: "Copyright © 2026 Jirapat Sukhonthapong. Pirap (พิราบ) is Thai for pigeon, the bird that carries messages.",
     },
   },

@@ -43,12 +43,24 @@ You turn permissions on or off for each workspace. A workspace you have not allo
 - Send a secret to a host you have not used it with. Pirap stops and waits for you.
 - Run a script it wrote or edited before you approve it.
 - Attach a file from your computer, or remove a secret label.
-- Save a value that Pirap recognises as a credential to a YAML file. Pirap [moves it to a secret variable](./secrets#when-an-ai-edits-a-request) or refuses the save, and tells the AI.
+- Save a value that Pirap recognises as a credential to a YAML file. Pirap [moves it to a secret variable](#when-an-ai-edits-a-request) or refuses the save, and tells the AI.
 - Change its own permissions or approve anything.
 
 When an edit or a send waits for your approval, the MCP icon in the side menu shows how many are waiting. You see the number from every screen. Open **Waiting for you** in the MCP menu to look at each one and decide.
 
 [History](./history) marks what came from MCP.
+
+## When an AI edits a request
+
+Pirap remembers which host you have sent each secret to. If an AI program changes a request so that a secret would go somewhere new, Pirap stops and asks first, even when you select **Send** yourself. It also asks when an AI sends a secret to a host you have never sent it to, even if nobody changed the request.
+
+<Shot name="secret-host" alt="A question that names the secret and the new host, with Don't send as the safe choice" caption="Design draft: the question before a secret goes to a new host." />
+
+A script that an AI edited does not run until you have read and approved it.
+
+When an AI saves a value that looks like a credential, nobody is there to answer [the warning](./secrets#when-you-save-a-credential). Pirap moves the value to a `*.secret` file and tells the AI the name of the variable. If the value is in a script or in text, where it cannot be moved, Pirap refuses the save and tells the AI the line.
+
+These checks cover changes made through MCP. A program that edits the files directly is outside them.
 
 ## Common questions
 

@@ -6,6 +6,7 @@ import AlsoPlanned from "./components/AlsoPlanned.vue";
 import CallToAction from "./components/CallToAction.vue";
 import Faq from "./components/Faq.vue";
 import FormatChips from "./components/FormatChips.vue";
+import Planned from "./components/Planned.vue";
 import ReleaseNote from "./components/ReleaseNote.vue";
 import SectionHead from "./components/SectionHead.vue";
 import Shot from "./components/Shot.vue";
@@ -29,6 +30,7 @@ export default {
     app.component("CallToAction", CallToAction);
     app.component("Faq", Faq);
     app.component("FormatChips", FormatChips);
+    app.component("Planned", Planned);
     app.component("SectionHead", SectionHead);
     app.component("Shot", Shot);
     app.component("Split", Split);

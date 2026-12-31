@@ -47,6 +47,12 @@ Select **Send**, or press <kbd>⌘</kbd><kbd>↩</kbd>. While Pirap waits for th
 
 Stopping cancels the request at once and skips the post-response script. On HTTP/1.1 the connection closes, and on HTTP/2 only that request's stream ends. The server may already have received the request, so check before you send a `POST` again.
 
+## See the current value
+
+Point at a <code v-pre>{{variable}}</code> in any field to see its value in the active [environment](./environments) and where it comes from. A variable with no value is shown in red. Secret values stay hidden until you select the eye button.
+
+<Shot name="variable" alt="A card over the base_url variable that shows its current value and where the value comes from" caption="Design draft: the card that opens when you point at a variable." />
+
 ## Params
 
 The Params tab lists the query parameters in a table. Clear a row's checkbox to leave it out without deleting it. Path variables such as `:id` get rows of their own. **Bulk edit** shows the same rows as text.

@@ -1,52 +1,110 @@
 ---
 title: Environments
-description: An environment is a named set of variables. Pirap imports them from .env, .envrc, Cargo, Docker Compose, Postman, Insomnia, Bruno, JSON and YAML.
-planned: 1
+description: An environment is a named set of variables. Pirap imports them from .env, .envrc, Cargo, Docker Compose, JSON and YAML, and exports them to .env, JSON and Postman.
 faq:
   - q: Does importing .envrc run its commands?
-    a: No. Pirap only reads plain assignments. It never runs a command found in a file.
+    a: No. Pirap only reads plain assignments. It skips a command and lists its line, so you can see what was left out.
   - q: What happens when the .env file changes after an import?
-    a: Pirap remembers the source file and shows a badge. You compare the two and choose which values to take.
+    a: Pirap shows how many variables changed. You compare the two and choose which values to take. Nothing changes until you do.
+  - q: Does Pirap read a source file that a teammate imported?
+    a: Not until you agree to it on your computer. Importing the file yourself counts as agreeing.
   - q: Which value wins when a variable is set in several places?
-    a: A value a script sets for one run comes first, then the environment, the flow, the folder, the collection and last the global value. At each level, a local value on this computer comes before the value in the YAML file.
+    a: Version 0.1.0 has environments only, so there is one place. From version 0.2.0, a value a script sets for one run comes first, then the environment, the folder, the collection and last the global value. Flows add a level of their own in version 0.4.0.
 ---
 
 # Environments
 
-An environment is a named set of variables, such as `dev` or `staging`. One is active at a time, and requests use its values wherever they contain <code v-pre>{{name}}</code>.
+An environment is a named set of variables, such as `dev` or `staging`. One is active at a time, and you choose it at the top right of the window. Requests will use the active one from version `0.2.0`.
 
-<Shot name="environment" alt="The Environment screen: variables with values, types and secret labels" caption="Design draft of the Environment screen." />
+<Shot name="environment" alt="The Environment screen: a list of environments, and the variables of dev with their values, types and sources" caption="The Environment screen, with sample data." />
 
-## See the current value
+## Make an environment
 
-Point at a variable in any field to see its value in the active environment and where it comes from. A variable with no value is shown in red. Secret values stay hidden until you select the eye button.
+1. Open **Environment** in the menu on the left.
+2. Select **New environment**, type a name and press <kbd>↩</kbd>.
+3. Select **Add variable**, then type a name and a value.
+4. Select **Save**.
+
+Select a name or a value in the table to change it. Press <kbd>↩</kbd> to keep the edit or <kbd>esc</kbd> to leave it.
+
+Select **Use this environment** to make the one on the screen active.
+
+## Save your changes
+
+An edited environment is a [draft](./git#drafts) until you select **Save**. The header shows how many edits it has. If you change every value back, the draft is gone.
+
+If a value looks like a credential and has no secret label, Pirap [asks before it saves](./secrets#when-you-save-a-credential).
 
 ## Import variables
+
+Select **Import**, choose the kind of file and check the list. Pirap fills in the file when it finds one in the workspace folder.
 
 | Source | What Pirap reads |
 | --- | --- |
 | `.env` files, any name | Every variable |
 | `.envrc` | Plain assignments |
-| `.cargo/config.toml` | The `[env]` table, with relative paths resolved |
-| Docker Compose | The `environment` values |
-| Postman, Insomnia, Bruno | Their environments, from phase 3 |
-| JSON and YAML | Keys and values |
+| `.cargo/config.toml` | The `[env]` table. A `relative` path becomes a full path |
+| Docker Compose | The `environment` of one service, which you choose |
+| JSON and YAML | Names and values at the top level |
 
-<Shot name="env-import" alt="The import window with a list of variables found in a file and the ones that look secret already labelled" caption="Design draft of the variable import." />
+<Shot name="env-import" alt="The import screen: four variables from a .env file, each marked as new, changed or the same, and two of them already labelled secret" caption="Importing a .env file, with sample data." />
 
-Values that look like credentials are labelled as [secret](./secrets) before they are saved. You can change the label in the import window.
+- Each variable is marked **New**, **Changed** or **Same**. Clear a checkbox to leave one out.
+- Values that look like credentials are already labelled [secret](./secrets). You can change the label here.
+- A reference such as `${HOST}` stays as text. Pirap does not fill it in.
+- Lines that Pirap skipped are listed with their numbers.
+- A file can be up to 5 MB.
+
+The import goes into the draft, so select **Save** to keep it.
+
+## When the source file changes
+
+Pirap remembers the file an environment came from and watches it. When the file changes, a message says how many variables differ. Select **Review and choose** to compare, or **Later** to hide the message. A variable that is no longer in the file keeps its value.
+
+The environment's YAML file names its source, so a file you get through git can name a path you never chose. Pirap does not read or watch that path until you agree to it on your computer. Your own imports count, and Pirap remembers them for each workspace.
 
 ## Export variables
 
-Export to `.env` or JSON, and to Postman from phase 3. If the environment has secrets, Pirap asks whether to include them.
+Select **Export** and choose `.env`, JSON or a Postman environment. You see every name and what the file will hold before you choose where to save it.
 
-## Save your changes
+<Shot name="env-export" alt="The export window: eight variables, five of them written with an empty value because they are secrets or likely credentials" caption="Exporting without secrets, with sample data." />
 
-An edited environment is a draft until you select **Save**, as with a request. If a value looks like a credential and has no secret label, Pirap [asks before it saves](./secrets#when-you-save-a-credential).
+- **Leave secrets out** is the first choice. The file has every name, and secrets have an empty value. The same goes for values that look like credentials.
+- **Include secrets** writes the real values, unencrypted. Only your account can read that file. Do not commit it.
+- A variable that is off is left out of `.env` and JSON files. A name that `.env` cannot hold is left out too. The window lists both.
 
-## Local values
+## Edit the YAML file
 
-When a script sets a variable, the value goes to a `*.local` file on this computer. It reaches the YAML file, and so git, only when you save it to the environment.
+Some changes have no button in version `0.1.0`: removing a variable, turning one off, labelling one as secret after it is saved, and renaming or deleting an environment. Make them in the file, and Pirap shows the result at once.
+
+```yaml
+pirap: 1
+name: dev
+variables:
+- name: base_url
+  value: http://localhost:3000
+- name: old_host
+  value: http://localhost:2999
+  enabled: false
+- name: api_token
+  secret: true
+```
+
+To label a variable as secret, replace its `value` line with `secret: true`. Pirap then shows **No value on this Mac**. Type the value in the app, and it goes to the `*.secret` file.
+
+If Pirap cannot read the file, it names the line and leaves the file alone.
+
+## Values from scripts
+
+<Planned :phase="2" />
+
+When a [script](./scripts) sets a variable, the value goes to a `*.local` file on this computer and its type is **This Mac only**. It reaches the YAML file, and so git, only when you select **Save to environment**.
+
+## More formats
+
+<Planned :phase="3" />
+
+Pirap will also import environments from Postman, Insomnia and Bruno. See [Import and export](./import-export).
 
 ## Common questions
 

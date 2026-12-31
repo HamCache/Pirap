@@ -15,6 +15,8 @@ faq:
 
 Pirap reads and writes the common API formats. Each import and export ends with a report of what could not be converted.
 
+Version `0.1.0` already imports and exports [environments](./environments#import-variables), with a Postman environment as one of the export formats.
+
 ## Formats
 
 | Format | Import | Export |
@@ -28,7 +30,7 @@ Pirap reads and writes the common API formats. Each import and export ends with 
 | HAR | Yes | Yes |
 | cURL | Yes, also pasted into the URL field | Yes |
 
-Variables have [more sources](./environments#import-variables), such as `.env` files and Docker Compose. A [load test](./load-tests#k6-scripts) imports from and exports to a k6 script.
+Variables have [other sources](./environments#import-variables), such as `.env` files and Docker Compose. A [load test](./load-tests#k6-scripts) imports from and exports to a k6 script.
 
 ## Safe imports
 

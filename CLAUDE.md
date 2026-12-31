@@ -2,7 +2,7 @@
 
 A Postman-like desktop app for calling and testing APIs, written in Rust with gpui-kit on macOS. The user picks a workspace folder, and everything is stored as files in that folder.
 
-Status: Phase 0 (a throwaway prototype) is merged, and Phase 1 is next. There is no app code yet. Write app code only after the owner says to start.
+Status: Phase 1 (workspace, git, Environment, secrets, History) is version 0.1.0. Phase 2 (requests and scripts) is next. Start a phase only after the owner says so.
 
 ## Where things are
 
@@ -11,6 +11,8 @@ Status: Phase 0 (a throwaway prototype) is merged, and Phase 1 is next. There is
 - `.hamcache/history/pirap-api-client/drafts/`: screen drafts (HTML), the reference for the UI
 - `.hamcache/design/`: color system and app icon
 - `.hamcache/memory/GLOSSARY.md`: terms used in this project
+- `crates/`: the app. Read `crates/README.md` before you change a crate
+- `packaging/`: `Info.plist`, the icon and licence texts for the app bundle
 - `prototype/glass-lab/`: throwaway Phase 0 prototype (glass, editor, Flow canvas, isolated webview)
 - `docs/`: the English documentation site (VitePress, Bun), published at pirap.hamcache.work
 - `README.md` (English, default) and `README.th.md` (Thai): change both together
@@ -18,6 +20,10 @@ Status: Phase 0 (a throwaway prototype) is merged, and Phase 1 is next. There is
 
 ## Commands
 
+- Everything CI checks: `./scripts/check.sh` (fmt, clippy, tests, licences)
+- Performance gate: `./scripts/perf.sh` with nothing else running; budgets are in `scripts/perf-budgets.json`
+- App to look at: `./scripts/dev-app.sh` builds `target/Pirap Dev.app` and prints how to open it behind other windows
+- Pictures of the docs and READMEs: `./scripts/doc-shots.sh` draws them from the app, off screen. It needs `cwebp`. Run it after a screen changes
 - Prototype: `cd prototype/glass-lab && cargo test`, then `cargo run --release -p glass-lab -- --backdrop`; its gates are T1 to T5 in `phases/00-glass-lab.html`
 - Docs: `cd docs && bun install && bun run build` (a dead link fails the build), then `bun run preview`
 - Release check: `./scripts/release-check.sh <version>` fails until `Cargo.toml` and `CHANGELOG.md` agree
@@ -32,7 +38,7 @@ Status: Phase 0 (a throwaway prototype) is merged, and Phase 1 is next. There is
 - NFT in this project means Non-Functional Test.
 - Start the next phase only when every test gate of the previous phase has passed.
 - Change the UI draft before changing the UI.
-- The images in `docs/` and the READMEs are design drafts. When a phase is built, replace its images and captions with screenshots of the real app, and remove `planned` from its pages.
+- Pictures of released features come from `./scripts/doc-shots.sh`; the others in `docs/` are design drafts. When a phase is built, add its pictures to that script, and replace the captions, the `planned` lines and the `<Planned>` notes of its pages.
 - Commit or push only when the owner asks.
 
 ## Git
