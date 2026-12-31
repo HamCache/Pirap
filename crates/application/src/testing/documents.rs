@@ -9,8 +9,8 @@ use pirap_domain::{
 
 use super::lock;
 use crate::ports::{
-    DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles,
-    PrivateValues, SaveRequest, SecretChanges, StoreError,
+    DocumentStore, DraftSecrets, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges,
+    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, StoreError,
 };
 
 #[derive(Default)]
@@ -255,6 +255,18 @@ impl DocumentStore for MemoryDocuments {
                 path: loaded.draft.path.clone(),
                 branch: loaded.draft.branch.clone(),
                 changed_at: loaded.draft.changed_at,
+            })
+            .collect())
+    }
+
+    fn list_draft_secrets(&self) -> Result<Vec<DraftSecrets>, StoreError> {
+        let inner = lock(&self.inner);
+        let with_secrets = (inner.drafts.values()).filter(|loaded| !loaded.secrets.is_empty());
+        Ok(with_secrets
+            .map(|loaded| DraftSecrets {
+                document: loaded.draft.path.clone(),
+                branch: Some(loaded.draft.branch.clone()),
+                secrets: Ok(loaded.secrets.clone()),
             })
             .collect())
     }

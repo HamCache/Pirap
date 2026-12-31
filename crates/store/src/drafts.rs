@@ -1,7 +1,7 @@
 use std::fs;
 use std::time::UNIX_EPOCH;
 
-use pirap_application::ports::{DraftSummary, FileReaders, LoadedDraft, StoreError};
+use pirap_application::ports::{DraftSecrets, DraftSummary, FileReaders, LoadedDraft, StoreError};
 use pirap_domain::{BranchKey, DocPath, Draft, FormatVersion, SecretMap, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,8 @@ struct DraftFile<'a> {
 struct ReadDraftFile {
     draft: Draft,
 }
+
+const SECRET: &str = ".secret";
 
 fn file_in(branch: &BranchKey, file: &str) -> String {
     format!("{DRAFTS}/{}/{file}", branch.directory_name())
@@ -140,8 +142,8 @@ pub(crate) fn list(
         if entry == Entry::Folder {
             let branch = BranchKey::from_directory_name(&branch_directory).ok();
             let mut files = Vec::new();
-            collect_drafts(folder, &branch_directory, "", &mut files)?;
-            for path in files {
+            collect_files(folder, &branch_directory, "", &mut files)?;
+            for path in files.iter().filter_map(|file| file.parse::<DocPath>().ok()) {
                 let file = format!("{DRAFTS}/{branch_directory}/{path}");
                 found.extend(summary(folder, formats, branch.clone(), path, &file)?);
             }
@@ -150,20 +152,55 @@ pub(crate) fn list(
     Ok(found)
 }
 
-fn collect_drafts(
+pub(crate) fn list_secrets(folder: &WorkspaceFolder) -> Result<Vec<DraftSecrets>, StoreError> {
+    let mut found = Vec::new();
+    for (branch_directory, entry) in entries(&folder.locate(DRAFTS)?)? {
+        if entry != Entry::Folder {
+            continue;
+        }
+        let branch = BranchKey::from_directory_name(&branch_directory).ok();
+        let mut files = Vec::new();
+        collect_files(folder, &branch_directory, "", &mut files)?;
+        for file in files.iter().filter(|file| file.ends_with(SECRET)) {
+            let Some((document, is_a_copy)) = document_of(file) else {
+                continue;
+            };
+            let secrets =
+                sidecar::load_secrets(folder, &format!("{DRAFTS}/{branch_directory}/{file}"));
+            if is_a_copy && matches!(secrets, Err(StoreError::Parse { .. })) {
+                continue;
+            }
+            found.push(DraftSecrets {
+                document,
+                branch: branch.clone().filter(|_| !is_a_copy),
+                secrets,
+            });
+        }
+    }
+    Ok(found)
+}
+
+fn document_of(secret_file: &str) -> Option<(DocPath, bool)> {
+    match secret_file.split_once(".yaml.") {
+        Some((document, _)) => Some((format!("{document}.yaml").parse().ok()?, true)),
+        None => Some((DocPath::from_any_file(secret_file).ok()?, false)),
+    }
+}
+
+fn collect_files(
     folder: &WorkspaceFolder,
     branch_directory: &str,
     below: &str,
-    found: &mut Vec<DocPath>,
+    found: &mut Vec<String>,
 ) -> Result<(), StoreError> {
     let directory = format!("{DRAFTS}/{branch_directory}/{below}");
     for (name, entry) in entries(&folder.locate(&directory)?)? {
         let file = format!("{below}{name}");
         match entry {
             Entry::Folder => {
-                collect_drafts(folder, branch_directory, &format!("{file}/"), found)?;
+                collect_files(folder, branch_directory, &format!("{file}/"), found)?;
             }
-            Entry::File => found.extend(file.parse::<DocPath>()),
+            Entry::File => found.push(file),
             Entry::Link => {}
         }
     }

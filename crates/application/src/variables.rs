@@ -133,6 +133,18 @@ impl<'a> Sheet<'a> {
             .collect()
     }
 
+    pub fn secrets_labelled_elsewhere(self) -> impl Iterator<Item = (VarName, SecretValue)> + 'a {
+        let kept = self.stored_secrets().iter();
+        kept.filter_map(move |(slot, value)| {
+            let variable = slot.as_variable()?;
+            let here = self.effective(&variable).map(|here| self.seen(here));
+            let is_seen_here = here
+                .and_then(SeenValue::text)
+                .is_some_and(|text| text.contains(value.expose()));
+            (!is_seen_here).then(|| (variable, value.clone()))
+        })
+    }
+
     pub fn locals_in_use(self) -> LocalMap {
         let in_use = |name: &VarName| Some((name.clone(), self.script_value(name)?.to_owned()));
         self.locals().keys().filter_map(in_use).collect()

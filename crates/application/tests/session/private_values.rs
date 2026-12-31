@@ -122,3 +122,34 @@ fn nothing_readable_is_written_until_every_secret_file_is_read() {
     let saved = save(&session).unwrap();
     assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
 }
+
+#[test]
+fn a_secret_of_a_draft_is_known_until_the_draft_is_gone() {
+    let mut labelled = environment(&[("note", "x"), ("pin", "")]);
+    labelled.variables_mut().unwrap()[1].value = pirap_domain::VariableValue::Secret;
+    let lab = Lab::new([
+        (dev(), labelled),
+        (staging(), environment(&[("note", "x")])),
+    ]);
+    let session = lab.open();
+    session
+        .edit_variable(&dev(), set("pin", "blue-horse-7"))
+        .unwrap();
+    lab.workspace.documents.fail_next(StoreError::DiskFull);
+    lab.switch_git_to("feature");
+    assert!(lab.draft_on_disk("main", &dev()).is_some());
+    let copy = "a blue-horse-7";
+    assert_eq!(holder_of_the_copy(&session, copy), in_dev("pin"));
+    session.discard_draft(&staging(), &Actor::User).unwrap();
+
+    lab.switch_git_to("main");
+    assert_eq!(holder_of_the_copy(&session, copy), in_dev("pin"));
+    session
+        .edit_variable(&dev(), set("pin", "green-owl-99"))
+        .unwrap();
+    assert_eq!(holder_of_the_copy(&session, copy), None);
+    let copy = "a green-owl-99";
+    assert_eq!(holder_of_the_copy(&session, copy), in_dev("pin"));
+    session.discard_draft(&dev(), &Actor::User).unwrap();
+    assert_eq!(holder_of_the_copy(&session, copy), None);
+}

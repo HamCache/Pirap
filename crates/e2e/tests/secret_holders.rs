@@ -3,13 +3,17 @@ mod support;
 use std::fs;
 use std::path::Path;
 
+use pirap_application::VariableEdit;
 use pirap_application::ports::StoreError;
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
 use pirap_domain::{Actor, DocPath};
 
-use support::{TestFolder, assert_only_in_secret_files, environment, open, set, start, write};
+use support::{
+    TestFolder, assert_only_in_secret_files, commit_all, environment, files_that_hold, git, name,
+    open, save_now, set, start, write,
+};
 
 const VALUE: &str = "blue-horse-7";
 const DEV: &str = "pirap: 1\nvariables:\n- name: pin\n  secret: true\n";
@@ -162,4 +166,115 @@ fn nothing_is_saved_or_exported_while_a_secret_file_cannot_be_read() {
         let note = pirap_application::RowValue::Plain("my blue-horse-7".to_owned());
         assert_eq!(rows[0].value, note);
     }
+}
+
+const PLAIN: &str = "pirap: 1\nvariables:\n- name: note\n  value: x\n- name: pin\n  value: y\n";
+
+fn on_two_branches(root: &Path, app: &pirap_application::App) {
+    git(root, &["init", "-q", "-b", "main"]);
+    write(root, "pirap/environments/staging.yaml", PLAIN);
+    write(root, "pirap/environments/dev.yaml", PLAIN);
+    drop(open(app, root));
+    commit_all(root, "main");
+    git(root, &["switch", "-q", "-c", "feature"]);
+}
+
+fn asks_for(session: &WorkspaceSession, copy: &str, holder: Option<(&str, &str)>) {
+    set(session, &staging(), "note", copy);
+    let saved = session.save(&staging(), &Answers::default(), &Actor::User);
+    let found = match &saved {
+        Ok(SaveOutcome::NeedsAnswer(findings)) => findings[0].copy_of.as_ref(),
+        _ => None,
+    };
+    let found = found.map(|holder| (holder.document.as_str(), holder.variable.as_str()));
+    assert_eq!(found, holder, "{copy}: {saved:?}");
+}
+
+#[test]
+fn a_secret_of_another_branch_is_still_a_secret() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("other-branch");
+    let root = folder.path();
+    let app = start(app_folder.path());
+    on_two_branches(root, &app);
+    let (dev, only_there) = (environment("dev"), environment("only-there"));
+    write(root, "pirap/environments/only-there.yaml", DEV);
+    let session = open(&app, root);
+    let label = |path: &DocPath, variable: &str, value: &str| {
+        let label = VariableEdit::LabelSecret(name(variable));
+        session.edit_variable(path, label).expect("it is there");
+        set(&session, path, variable, value);
+    };
+    set(&session, &only_there, "pin", "blue-horse-7");
+    save_now(&session, &only_there);
+    label(&dev, "pin", "green-owl-99");
+    save_now(&session, &dev);
+    label(&staging(), "pin", "white-crow-5");
+    set(
+        &session,
+        &staging(),
+        "note",
+        "token=sk_test_abcdefghij0123456789",
+    );
+    session.flush().expect("the draft is written");
+    commit_all(root, "feature");
+    git(root, &["switch", "-q", "main"]);
+
+    let restarted = open(&start(app_folder.path()), root);
+    session.refresh();
+    for session in [&session, &restarted] {
+        let of = |document, variable| Some((document, variable));
+        let from_the_draft = of("environments/staging.yaml", "pin");
+        asks_for(
+            session,
+            "a blue-horse-7",
+            of("environments/only-there.yaml", "pin"),
+        );
+        asks_for(
+            session,
+            "a green-owl-99",
+            of("environments/dev.yaml", "pin"),
+        );
+        asks_for(session, "a white-crow-5", from_the_draft);
+        set(session, &staging(), "note", "x");
+        set(session, &dev, "note", "green-owl-99");
+        let own = session.save(&dev, &Answers::default(), &Actor::User);
+        assert!(matches!(own, Ok(SaveOutcome::NeedsAnswer(_))), "{own:?}");
+        session.discard_draft(&dev, &Actor::User).expect("it goes");
+    }
+    for value in ["blue-horse-7", "green-owl-99", "white-crow-5"] {
+        assert_only_in_secret_files(&root.join("pirap"), value);
+    }
+}
+
+#[test]
+fn a_draft_with_secrets_that_cannot_be_read_stops_a_save_on_every_branch() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("other-draft");
+    let root = folder.path();
+    let app = start(app_folder.path());
+    on_two_branches(root, &app);
+    let session = open(&app, root);
+    let label = VariableEdit::LabelSecret(name("pin"));
+    session
+        .edit_variable(&staging(), label)
+        .expect("it is there");
+    set(&session, &staging(), "pin", VALUE);
+    session.close().expect("everything is written");
+    drop(session);
+    git(root, &["switch", "-q", "main"]);
+    let kept = files_that_hold(root, VALUE);
+    let [secret_file] = &kept[..] else {
+        panic!("{kept:?}");
+    };
+    let whole = fs::read_to_string(secret_file).expect("it was just found");
+    fs::write(secret_file, format!("{whole}  \"cut")).expect("it is writable");
+    let session = open(&app, root);
+    let refused = type_a_copy(&session);
+    assert!(
+        matches!(&refused, Err(SessionError::Store(StoreError::Parse { file, .. })) if file.contains("drafts/")),
+        "{refused:?}"
+    );
+    fs::write(secret_file, whole).expect("it is writable");
+    asks_for(&session, VALUE, Some(("environments/staging.yaml", "pin")));
 }

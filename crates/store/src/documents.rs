@@ -3,8 +3,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use pirap_application::ports::{
-    DocumentStore, DraftSummary, FileReaders, Listing, LoadedDocument, LoadedDraft, LocalChanges,
-    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SkippedFile, StoreError,
+    DocumentStore, DraftSecrets, DraftSummary, FileReaders, Listing, LoadedDocument, LoadedDraft,
+    LocalChanges, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SkippedFile, StoreError,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -307,6 +307,11 @@ impl DocumentStore for FileDocuments {
 
     fn list_drafts(&self) -> Result<Vec<DraftSummary>, StoreError> {
         drafts::list(&self.folder, &self.formats)
+    }
+
+    fn list_draft_secrets(&self) -> Result<Vec<DraftSecrets>, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        drafts::list_secrets(&self.folder)
     }
 
     fn load_draft(

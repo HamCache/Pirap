@@ -7,6 +7,7 @@ use pirap_domain::{
     SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
+use super::secrets_in_drafts::labelled_in_a_draft;
 use super::{Entry, Notice, OpenDraft, Page, ReadyDocument, SessionError, State, WorkspaceSession};
 use crate::document_fields::{TextField, text_leaves_outside_variables, variable_name_from};
 use crate::ports::{LocalChanges, PrivateValues, SaveRequest, StoreError};
@@ -234,6 +235,23 @@ impl WorkspaceSession {
                 .iter()
                 .filter_map(|(other, read)| Some((other, read.as_ref().ok()?)))
                 .flat_map(|(other, private)| labelled_without_a_document(other, private));
+            let labelled_elsewhere = state.documents.keys().flat_map(|other| {
+                let ready = state.ready(other).map(|ready| ready.sheet());
+                let sheet = if *other == *path { Some(saving) } else { ready };
+                sheet.into_iter().flat_map(|sheet| {
+                    sheet.secrets_labelled_elsewhere().map(|(variable, value)| {
+                        (
+                            value,
+                            SecretHolder {
+                                document: other.clone(),
+                                variable,
+                            },
+                        )
+                    })
+                })
+            });
+            let in_closed_drafts = state.secrets_in_closed_drafts();
+            let in_closed_drafts = in_closed_drafts.flat_map(|file| labelled_in_a_draft(file));
             first
                 .into_iter()
                 .chain(others)
@@ -253,7 +271,9 @@ impl WorkspaceSession {
                             (value, holder)
                         })
                 })
+                .chain(labelled_elsewhere)
                 .chain(without_a_document)
+                .chain(in_closed_drafts)
                 .collect()
         };
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)

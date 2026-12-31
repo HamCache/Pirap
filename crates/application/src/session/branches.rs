@@ -105,6 +105,7 @@ impl WorkspaceSession {
     }
 
     fn reload_all(&self, notices: &mut Vec<Notice>) {
+        self.reload_secrets_in_drafts();
         match self.documents.list() {
             Ok(listing) => {
                 let found = listing.documents.into_iter().chain(listing.without_yaml);
@@ -163,13 +164,17 @@ impl WorkspaceSession {
     }
 
     pub(super) fn reload_unread_secrets(&self, notices: &mut Vec<Notice>) {
-        let (is_unlisted, unread) = {
+        let (is_unlisted, unread, are_drafts_unread) = {
             let state = self.state();
             let private = state.values_without_a_document.iter();
             let unread = private.filter(|(_, read)| read.is_err());
             let unread: Vec<DocPath> = unread.map(|(path, _)| path.clone()).collect();
-            (state.unlisted.is_some(), unread)
+            let are_drafts_unread = state.unread_secrets_in_drafts().is_some();
+            (state.unlisted.is_some(), unread, are_drafts_unread)
         };
+        if are_drafts_unread && !is_unlisted {
+            self.reload_secrets_in_drafts();
+        }
         if is_unlisted {
             self.reload_all(notices);
         } else if !unread.is_empty() {
@@ -256,6 +261,7 @@ impl super::State {
         self.values_without_a_document = loaded.values_without_a_document;
         let is_complete = loaded.unlisted.is_none();
         self.unlisted = loaded.unlisted;
+        self.secrets_in_drafts = loaded.secrets_in_drafts;
         self.skipped = loaded.skipped;
         self.drafts = loaded.drafts;
         for (draft_branch, path) in self.drafts_to_discard.clone() {

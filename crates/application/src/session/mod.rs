@@ -2,6 +2,7 @@ mod branches;
 mod environments;
 mod records;
 mod saving;
+mod secrets_in_drafts;
 mod sources;
 mod views;
 
@@ -29,12 +30,14 @@ pub use views::{
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
+use secrets_in_drafts::{SecretsInDrafts, known_in_a_draft};
+
 use crate::draft_secrets::{Restored, put_secrets_back, take_secrets_out};
 use crate::lock;
 use crate::ports::{
-    AppStoreError, DocumentStore, DraftSummary, ExternalFileError, GitError, GitReader,
-    HistoryError, HistoryStore, LoadedDocument, OpenWorkspace, PrivateValues, SkippedFile,
-    StoreError, WatchError, WatchEvent, WatchHandle,
+    AppStoreError, DocumentStore, DraftSecrets, DraftSummary, ExternalFileError, GitError,
+    GitReader, HistoryError, HistoryStore, LoadedDocument, OpenWorkspace, PrivateValues,
+    SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
@@ -119,6 +122,7 @@ struct State {
     documents: BTreeMap<DocPath, Entry>,
     values_without_a_document: BTreeMap<DocPath, PrivateRead>,
     unlisted: Option<StoreError>,
+    secrets_in_drafts: SecretsInDrafts,
     skipped: Vec<SkippedFile>,
     drafts: BTreeMap<DocPath, OpenDraft>,
     unsaved_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
@@ -228,6 +232,7 @@ impl Page {
 struct SecretHolders {
     ready: Vec<Arc<ReadyDocument>>,
     without_a_document: Vec<Arc<PrivateValues>>,
+    in_closed_drafts: Vec<Arc<DraftSecrets>>,
     drafts: Vec<Page>,
 }
 
@@ -261,6 +266,7 @@ impl SecretHolders {
         in_files
             .chain(in_drafts)
             .chain(without_a_document)
+            .chain((self.in_closed_drafts.iter()).flat_map(|file| known_in_a_draft(file, finder)))
             .collect()
     }
 }
@@ -361,7 +367,8 @@ impl State {
     fn unread_secrets(&self) -> Option<&StoreError> {
         let private = self.values_without_a_document.values();
         let unread = private.filter_map(|read| read.as_ref().err());
-        self.unlisted.as_ref().into_iter().chain(unread).next()
+        let unlisted = self.unlisted.as_ref().into_iter();
+        (unlisted.chain(unread).next()).or_else(|| self.unread_secrets_in_drafts())
     }
 
     fn put_values_without_a_document(&mut self, path: &DocPath, read: Option<PrivateRead>) {
@@ -390,6 +397,7 @@ impl State {
             without_a_document: (self.values_without_a_document.values())
                 .filter_map(|read| read.clone().ok())
                 .collect(),
+            in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
             drafts: here.chain(elsewhere).collect(),
         }
     }
@@ -440,6 +448,7 @@ struct LoadedBranch {
     documents: BTreeMap<DocPath, Entry>,
     values_without_a_document: BTreeMap<DocPath, PrivateRead>,
     unlisted: Option<StoreError>,
+    secrets_in_drafts: SecretsInDrafts,
     skipped: Vec<SkippedFile>,
     drafts: BTreeMap<DocPath, OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
@@ -483,6 +492,7 @@ impl WorkspaceSession {
                 documents: BTreeMap::new(),
                 values_without_a_document: BTreeMap::new(),
                 unlisted: None,
+                secrets_in_drafts: SecretsInDrafts::default(),
                 skipped: Vec::new(),
                 drafts: BTreeMap::new(),
                 unsaved_elsewhere: BTreeMap::new(),
@@ -666,6 +676,7 @@ impl WorkspaceSession {
             let mut state = self.state();
             match &discarded {
                 Ok(()) => {
+                    state.draft_was_removed(&branch, &path);
                     state.drafts_on_disk.remove(&(branch, path));
                 }
                 Err(StoreError::NewerFormat { .. }) => {}
@@ -717,6 +728,7 @@ impl WorkspaceSession {
         let key = (draft.branch, draft.path);
         let mut state = self.state();
         state.drafts_on_disk.insert(key.clone(), draft.changed_at);
+        state.draft_was_written(&key.0, &key.1, secrets);
         let is_this_revision = |waiting: &OpenDraft| waiting.revision == open.revision;
         if state
             .unsaved_elsewhere
@@ -799,6 +811,7 @@ impl WorkspaceSession {
             documents,
             values_without_a_document,
             unlisted,
+            secrets_in_drafts: SecretsInDrafts::read(self.documents.list_draft_secrets()),
             skipped: listing.skipped,
             drafts,
             drafts_on_disk: summaries

@@ -1344,3 +1344,57 @@ fn private_values_without_a_usable_document_are_listed_and_read() {
     let linked = documents.load_private_values(&path("environments/link.yaml"));
     assert!(matches!(linked, Err(StoreError::Symlink(_))), "{linked:?}");
 }
+
+#[test]
+fn the_secrets_of_every_draft_are_listed() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    for (on, value) in [
+        ("branch:main", "blue-horse-7"),
+        ("branch:a/b", "green-owl-99"),
+    ] {
+        documents
+            .save_draft(&draft(on, "x"), &secret(value))
+            .unwrap();
+    }
+    documents
+        .save_draft(&draft("branch:plain", "x"), &SecretMap::new())
+        .unwrap();
+    let broken = folder.path().join("pirap/drafts");
+    let broken = snapshot(&broken).into_keys().find(|file| {
+        file.extension().is_some_and(|ending| ending == "secret")
+            && !file.to_string_lossy().contains("main")
+    });
+    let broken = folder.path().join("pirap/drafts").join(broken.unwrap());
+    let listed = |documents: &dyn DocumentStore| {
+        let listed = documents.list_draft_secrets().unwrap();
+        let mut listed: Vec<_> = listed
+            .into_iter()
+            .map(|file| {
+                assert_eq!(file.document, dev());
+                (file.branch, file.secrets.ok())
+            })
+            .collect();
+        listed.sort_by_key(|(branch, _)| branch.clone());
+        listed
+    };
+    let (main, other) = (Some(branch("branch:main")), Some(branch("branch:a/b")));
+    let known = |value: &str| Some(secret(value));
+    let both = [
+        (other.clone(), known("green-owl-99")),
+        (main.clone(), known("blue-horse-7")),
+    ];
+    assert_eq!(listed(&documents), both);
+
+    let copy = broken.with_file_name("dev.yaml.unreadable-1.secret");
+    fs::copy(&broken, &copy).unwrap();
+    write(&broken, "pirap: 1\nsecrets: \"cut");
+    let with_a_copy = [
+        (None, known("green-owl-99")),
+        (other.clone(), None),
+        (main.clone(), known("blue-horse-7")),
+    ];
+    assert_eq!(listed(&documents), with_a_copy);
+    write(&copy, "pirap: 1\nsecrets: \"cut");
+    assert_eq!(listed(&documents), with_a_copy[1..]);
+}

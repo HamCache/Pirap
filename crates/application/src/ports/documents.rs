@@ -67,6 +67,13 @@ pub struct LoadedDocument {
     pub locals: LocalMap,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftSecrets {
+    pub document: DocPath,
+    pub branch: Option<BranchKey>,
+    pub secrets: Result<SecretMap, StoreError>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PrivateValues {
     pub secrets: SecretMap,
@@ -133,6 +140,8 @@ pub trait DocumentStore: Send + Sync {
     fn change_locals(&self, path: &DocPath, changes: LocalChanges) -> Result<(), StoreError>;
 
     fn list_drafts(&self) -> Result<Vec<DraftSummary>, StoreError>;
+
+    fn list_draft_secrets(&self) -> Result<Vec<DraftSecrets>, StoreError>;
 
     fn load_draft(
         &self,
