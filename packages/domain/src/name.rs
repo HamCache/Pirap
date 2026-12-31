@@ -59,6 +59,8 @@ text_value!(FileStem, NameError);
 impl FileStem {
     pub const MAX_BYTES: usize = 200;
 
+    const ROOM_FOR_A_NUMBER: usize = 12;
+
     const RESERVED_ENDINGS: [&'static str; 3] = [".secret", ".local", ".yaml"];
 
     pub fn parse(raw: &str) -> Result<Self, NameError> {
@@ -98,6 +100,14 @@ impl FileStem {
             stem.replace_range(dot..=dot, "-");
         }
         Self::parse(&stem)
+    }
+
+    pub fn numbered(name: &str) -> Result<impl Iterator<Item = Self>, NameError> {
+        let first = Self::from_name(name)?;
+        let longest = Self::MAX_BYTES - Self::ROOM_FOR_A_NUMBER;
+        let start = cut_to_bytes(first.as_str(), longest).to_owned();
+        let numbered = (2_u32..).filter_map(move |n| Self::from_name(&format!("{start}-{n}")).ok());
+        Ok(std::iter::once(first).chain(numbered))
     }
 
     pub fn clash_key(&self) -> String {
@@ -191,6 +201,17 @@ mod tests {
     fn a_long_name_is_cut_between_characters() {
         let stem = FileStem::from_name(&"ก".repeat(100)).unwrap();
         assert_eq!(stem.as_str(), "ก".repeat(66));
+    }
+
+    #[test]
+    fn a_name_that_is_taken_gets_a_number_that_still_fits() {
+        let choices = |name: &str| -> Vec<String> {
+            let choices = FileStem::numbered(name).unwrap().take(3);
+            choices.map(|stem| stem.to_string()).collect()
+        };
+        assert_eq!(choices("a/b"), ["a-b", "a-b-2", "a-b-3"]);
+        assert_eq!(choices(&"ก".repeat(66))[1], format!("{}-2", "ก".repeat(62)));
+        assert!(FileStem::numbered("..").is_err());
     }
 
     #[test]

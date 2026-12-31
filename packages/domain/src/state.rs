@@ -91,10 +91,22 @@ pub struct WorkspaceState {
     pub active_draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, DocPath>>,
     #[serde(default)]
     pub open_folders: Vec<DocPath>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened_last_first: Vec<DocPath>,
     #[serde(default)]
     pub seen_sources: BTreeMap<DocPath, SourceHashes>,
     #[serde(default)]
     pub sources_read_in_drafts: BTreeMap<BranchKey, BTreeMap<DocPath, SourceHashes>>,
+}
+
+impl WorkspaceState {
+    pub const MOST_OPENED: usize = 50;
+
+    pub fn was_opened(&mut self, path: &DocPath) {
+        self.opened_last_first.retain(|other| other != path);
+        self.opened_last_first.insert(0, path.clone());
+        self.opened_last_first.truncate(Self::MOST_OPENED);
+    }
 }
 
 pub type SourceHashes = BTreeMap<String, ContentHash>;
@@ -111,6 +123,20 @@ mod tests {
             assert_eq!(root.folder_name(), name);
         }
         assert!(serde_json::from_str::<WorkspaceRoot>(r#""relative""#).is_err());
+    }
+
+    #[test]
+    fn what_was_opened_last_comes_first_and_the_oldest_falls_off() {
+        let path =
+            |number: usize| -> DocPath { format!("environments/{number}.yaml").parse().unwrap() };
+        let mut state = WorkspaceState::default();
+        for number in 0..=WorkspaceState::MOST_OPENED {
+            state.was_opened(&path(number));
+        }
+        state.was_opened(&path(3));
+        assert_eq!(state.opened_last_first.len(), WorkspaceState::MOST_OPENED);
+        assert_eq!(state.opened_last_first[..2], [path(3), path(50)]);
+        assert!(!state.opened_last_first.contains(&path(0)));
     }
 
     #[test]
@@ -141,6 +167,7 @@ mod tests {
                 BTreeMap::from([(TabMenu::Environment, dev.clone())]),
             )]),
             open_folders: Vec::new(),
+            opened_last_first: vec![dev.clone()],
             seen_sources: BTreeMap::from([(dev.clone(), hashes.clone())]),
             sources_read_in_drafts: BTreeMap::from([(main, BTreeMap::from([(dev, hashes)]))]),
         };

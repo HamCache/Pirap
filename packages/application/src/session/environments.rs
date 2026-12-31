@@ -15,8 +15,6 @@ use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
 use crate::variables::{Sheet, differences_in_effect};
 
-const ROOM_FOR_A_NUMBER: usize = 12;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewName(String);
 
@@ -223,14 +221,7 @@ impl WorkspaceSession {
                 .chain(skipped)
                 .collect()
         };
-        let first = FileStem::from_name(&name.0)?;
-        let mut start = first.to_string();
-        while start.len() > FileStem::MAX_BYTES - ROOM_FOR_A_NUMBER {
-            start.pop();
-        }
-        let numbered = (2_u32..).filter_map(|n| FileStem::from_name(&format!("{start}-{n}")).ok());
-        let path = std::iter::once(first)
-            .chain(numbered)
+        let path = FileStem::numbered(&name.0)?
             .map(|stem| DocPath::environment(&stem))
             .find(|path| !taken.contains(&clash_key(path.as_str())));
         Ok(path.expect("numbers never run out before file names do"))
