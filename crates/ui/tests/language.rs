@@ -3,10 +3,11 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::{Fakes, open, thai};
+use gpui_kit::{IndentAdjustment, LineFragment, font, px};
 use pirap_domain::{LanguageCode, Settings};
 use pirap_ui::dev::states::{STATES, git, is_chooser};
 use pirap_ui::model::GitView;
-use pirap_ui::text::{LANGUAGES, Language};
+use pirap_ui::text::{LANGUAGES, Language, Msg};
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
@@ -184,4 +185,56 @@ fn every_language_introduces_itself() {
         assert!(!language.name.is_empty() && !language.short.is_empty());
         assert_eq!(Language::of(&language.to_code()), language);
     }
+}
+
+#[gpui_kit::test]
+fn thai_lines_break_between_words(cx: &mut gpui_kit::TestAppContext) {
+    let app = open(&Fakes::default(), Settings::default(), cx);
+    let language = Language::of(&LanguageCode::parse("th").expect("the code is valid"));
+    let messages = [
+        Msg::StrayAbout,
+        Msg::StrayAboutMany,
+        Msg::ToastNewerAnswers,
+        Msg::EnvironmentSourceAsks {
+            file: "dev.yaml".to_owned(),
+            path: "../shared/.env".to_owned(),
+        },
+    ];
+    app.cx.update(|window, _| {
+        let system = window.text_system().clone();
+        for message in messages {
+            let text = message.in_language(language);
+            for width in 120..400 {
+                let mut wrapper = system.line_wrapper(font("Helvetica"), px(14.));
+                let line = [LineFragment::text(&text)];
+                let breaks: Vec<usize> = wrapper
+                    .wrap_line(&line, px(width as f32), IndentAdjustment::NoIndent)
+                    .map(|end| end.ix)
+                    .collect();
+                assert!(!breaks.is_empty());
+                for end in breaks {
+                    let (before, after) = text.split_at(end);
+                    let is_thai = |letter: Option<char>| {
+                        letter.is_some_and(|letter| thai(letter.encode_utf8(&mut [0; 4])))
+                    };
+                    let splits_a_word =
+                        is_thai(before.chars().next_back()) && is_thai(after.chars().next());
+                    assert!(!splits_a_word, "{width}: {before} | {after}");
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn thai_words_stay_whole() {
+    let thai = Language::of(&LanguageCode::parse("th").expect("the code is valid"));
+    let marked = |message: Msg| message.in_language(thai).replace('\u{200b}', "|");
+    assert_eq!(marked(Msg::MenuLabelAbout), "ย้าย|ค่า|ไป|ไฟล์|ลับ|เมื่อ|บันทึก");
+    assert_eq!(marked(Msg::GuardLabelAndSave), "ติด|ป้าย|ลับและ|บันทึก");
+    let name = "TOKEN".to_owned();
+    assert_eq!(
+        marked(Msg::HistoryVariableChanged { name }),
+        "แก้ตัวแปร TOKEN"
+    );
 }

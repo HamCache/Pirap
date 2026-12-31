@@ -41,6 +41,16 @@ struct Spoken(&'static Language);
 
 impl Global for Spoken {}
 
+const WORD_END: char = '\u{200b}';
+
+pub fn without_word_ends(text: &SharedString) -> SharedString {
+    if text.contains(WORD_END) {
+        text.replace(WORD_END, "").into()
+    } else {
+        text.clone()
+    }
+}
+
 pub fn language(cx: &App) -> &'static Language {
     cx.try_global::<Spoken>()
         .map_or_else(Language::english, |spoken| spoken.0)

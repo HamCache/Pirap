@@ -2,7 +2,7 @@ use gpui_kit::base::input;
 use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, actions};
 
 use crate::model::Menu;
-use crate::text::Msg;
+use crate::text::{Msg, without_word_ends};
 
 actions!(
     pirap,
@@ -46,7 +46,7 @@ pub fn bind_keys(cx: &mut App) {
 
 pub fn set_menu_bar(cx: &mut App) {
     let item = |message: Msg, action: Box<dyn Action>, cx: &App| MenuItem::Action {
-        name: message.text(cx),
+        name: without_word_ends(&message.text(cx)),
         action,
         os_action: None,
         checked: false,
@@ -54,7 +54,7 @@ pub fn set_menu_bar(cx: &mut App) {
     };
     let edit =
         |message: Msg, action: Box<dyn Action>, os_action: OsAction, cx: &App| MenuItem::Action {
-            name: message.text(cx),
+            name: without_word_ends(&message.text(cx)),
             action,
             os_action: Some(os_action),
             checked: false,

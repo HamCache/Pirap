@@ -2,12 +2,13 @@ use gpui_kit::base::{ObservedTextElement, TestTextExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, HighlightStyle, SharedString, StyledText, div};
 
-use crate::text::{Emphasis, Msg, language};
+use crate::text::{Emphasis, Msg, language, without_word_ends};
 use crate::theme::{CODE_FAMILY, code_font};
 
 pub fn words(text: impl Into<SharedString>) -> ObservedTextElement<Div> {
     let text = text.into();
-    div().child(text.clone()).test_text(text)
+    let plain = without_word_ends(&text);
+    div().child(text).test_text(plain)
 }
 
 pub fn code(text: impl Into<SharedString>) -> ObservedTextElement<Div> {
@@ -39,5 +40,5 @@ pub fn rich_in(message: &Msg, code_style: HighlightStyle, cx: &App) -> ObservedT
     let text = StyledText::new(whole.clone())
         .with_highlights(styled)
         .with_font_family_overrides(code);
-    div().child(text).test_text(whole)
+    div().child(text).test_text(without_word_ends(&whole))
 }

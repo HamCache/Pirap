@@ -12,6 +12,7 @@ repository = "https://github.com/HamCache/Pirap"
 publish = false
 
 [workspace.dependencies]
+icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data", "lstm"] }
 pirap-application = { path = "crates/application" }
 pirap-codec = { path = "crates/codec" }
 pirap-domain = { path = "crates/domain" }

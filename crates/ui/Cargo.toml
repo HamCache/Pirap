@@ -25,6 +25,7 @@ pirap-domain.workspace = true
 thiserror = { workspace = true, optional = true }
 
 [build-dependencies]
+icu_segmenter.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

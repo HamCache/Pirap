@@ -3,10 +3,13 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+use icu_segmenter::{LineSegmenter, LineSegmenterBorrowed};
 use serde_json::{Map, Value};
 
 const SOURCE_LANGUAGE: &str = "en";
 const COUNT: &str = "count";
+const WORD_END: char = '\u{200b}';
+const WHOLE_WORDS: [&str; 1] = ["ตัวแปร"];
 
 struct Language {
     code: String,
@@ -96,10 +99,43 @@ fn read(path: &Path) -> Language {
     }
 }
 
+fn is_thai(letter: char) -> bool {
+    matches!(letter, '\u{0e00}'..='\u{0e7f}')
+}
+
+fn with_word_ends(text: &str) -> String {
+    let ends = |words: LineSegmenterBorrowed<'static>| -> BTreeSet<usize> {
+        words.segment_str(text).collect()
+    };
+    let known = ends(LineSegmenter::new_dictionary(Default::default()));
+    let learned = ends(LineSegmenter::new_lstm(Default::default()));
+    let is_inside_a_word = |end: usize| {
+        WHOLE_WORDS.iter().any(|word| {
+            let mut places = text.match_indices(word);
+            places.any(|(start, word)| start < end && end < start + word.len())
+        })
+    };
+    let mut marked = String::with_capacity(text.len());
+    let mut start = 0;
+    for end in known.intersection(&learned).copied() {
+        let (before, after) = text.split_at(end);
+        marked.push_str(&text[start..end]);
+        start = end;
+        if before.ends_with(is_thai) && after.starts_with(is_thai) && !is_inside_a_word(end) {
+            marked.push(WORD_END);
+        }
+    }
+    marked.push_str(&text[start..]);
+    marked
+}
+
 fn wording(value: &Value) -> Option<Wording> {
-    let form = |forms: &Map<String, Value>, key: &str| forms.get(key)?.as_str().map(str::to_owned);
+    let form = |forms: &Map<String, Value>, key: &str| {
+        let text = forms.get(key)?.as_str()?;
+        Some(with_word_ends(text))
+    };
     match value {
-        Value::String(text) => Some(Wording::Same(text.clone())),
+        Value::String(text) => Some(Wording::Same(with_word_ends(text))),
         Value::Object(forms) => Some(Wording::ByCount {
             one: form(forms, "one")?,
             other: form(forms, "other")?,

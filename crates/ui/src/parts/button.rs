@@ -8,6 +8,7 @@ use gpui_kit::{
 use super::focus::ring;
 use super::{ModalFocus, focus_ring, words};
 use crate::icons::Icon;
+use crate::text::without_word_ends;
 use crate::theme::{LINE_HEIGHT, look, painted, tokens};
 
 #[derive(IntoElement)]
@@ -25,6 +26,7 @@ pub struct Press {
 impl Press {
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         let id = id.into();
+        let label = without_word_ends(&label.into());
         Self {
             base: BaseButton::new(id.clone())
                 .accessibility_label(label)
