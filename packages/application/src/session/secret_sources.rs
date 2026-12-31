@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pirap_domain::{
-    BranchKey, Cookies, DocPath, LabelsOfBranches, LocalMap, SecretMap, SecretValue, VarName,
+    BranchKey, Cookies, DocPath, LabelsOfBranches, LocalMap, SecretMap, SecretSlot, SecretValue,
+    VarName,
 };
 
 use super::secrets_in_drafts::known_in_a_draft;
@@ -103,6 +104,18 @@ impl SecretSources {
         let kept = self.kept_for_others(saving);
         found.extend(kept.map(|(document, variable, value)| (value, holder(document, variable))));
         found
+    }
+
+    pub(super) fn documents_where_it_is_secret(&self, name: &VarName) -> BTreeSet<DocPath> {
+        let labels = self.labels(None).into_iter();
+        let labelled = labels.filter(|label| label.variable == *name);
+        let labelled = labelled.map(|label| label.document.clone());
+        let slot = SecretSlot::variable(name);
+        let ready = self.ready.iter();
+        let kept = ready.filter(|(_, ready)| ready.loaded.secrets.contains_key(&slot));
+        labelled
+            .chain(kept.map(|(document, _)| document.clone()))
+            .collect()
     }
 
     pub(super) fn secrets(&self, finder: &SecretFinder) -> Vec<SecretValue> {

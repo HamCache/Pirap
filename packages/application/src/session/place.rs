@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use pirap_domain::{BranchKey, ContentHash, DocPath, Document, SecretSlot, SecretValue, Timestamp};
+use pirap_domain::{BranchKey, ContentHash, DocPath, Timestamp, VarName};
 
 use super::{Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
 use crate::variables::VariableEdit;
@@ -36,6 +36,19 @@ impl EditPlace {
         &self.path
     }
 
+    pub(super) fn saw_the_same(
+        &self,
+        name: &VarName,
+        now: &OpenDraft,
+        ready: Option<&ReadyDocument>,
+    ) -> bool {
+        let now = now.sheet(ready);
+        match &self.ready {
+            Some(seen) => seen.sheet().holds_the_same_as(now, name),
+            None => now.shown(name).is_none(),
+        }
+    }
+
     fn file(&self) -> Option<ContentHash> {
         self.ready.as_ref().map(|ready| ready.loaded.hash)
     }
@@ -68,32 +81,10 @@ impl WorkspaceSession {
         self.edit_at(place, |open, ready| open.edit_variable(ready, change))
     }
 
-    pub fn edit_document_at(
+    pub(super) fn edit_at(
         &self,
         place: &EditPlace,
-        change: impl FnOnce(&mut Document),
-    ) -> Result<Landed, SessionError> {
-        self.edit_at(place, |open, ready| {
-            open.edit_document(ready, change);
-            Ok::<_, SessionError>(())
-        })
-    }
-
-    pub fn set_secret_field_at(
-        &self,
-        place: &EditPlace,
-        slot: &SecretSlot,
-        value: SecretValue,
-    ) -> Result<Landed, SessionError> {
-        self.edit_at(place, |open, ready| {
-            open.set_secret_field(ready, slot, value)
-        })
-    }
-
-    fn edit_at<E: Into<SessionError>>(
-        &self,
-        place: &EditPlace,
-        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
     ) -> Result<Landed, SessionError> {
         let now = self.app.clock.now();
         let landed = {

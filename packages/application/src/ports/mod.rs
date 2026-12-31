@@ -17,9 +17,9 @@ pub use changes::{
     PrivateFile, StopSwitch, SwitchRefusal,
 };
 pub use documents::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, KeptDraft, Listing,
-    LoadedDocument, LoadedDraft, LocalChanges, NotPrivate, PrivateFiles, PrivateValues,
-    SaveRequest, SecretChanges, SkippedFile, StoreError,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesOfADocument,
+    KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, NotPrivate, PrivateFiles,
+    PrivateValues, SaveRequest, SecretChanges, SkippedFile, StoreError, UndoableSave,
 };
 pub use environment_files::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReaders};
 pub use git::{CommitPage, GitError, GitReader};

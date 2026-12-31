@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::path::PathBuf;
 
 use pirap_domain::{
@@ -118,6 +119,27 @@ pub struct SaveRequest {
     pub base: Option<ContentHash>,
 }
 
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct FilesOfADocument {
+    pub yaml: Option<Vec<u8>>,
+    pub secret: Option<Vec<u8>>,
+    pub local: Option<Vec<u8>>,
+}
+
+impl fmt::Debug for FilesOfADocument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilesOfADocument").finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub struct UndoableSave {
+    pub path: DocPath,
+    pub before: FilesOfADocument,
+    pub after: FilesOfADocument,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadedDraft {
     pub draft: Draft,
@@ -145,6 +167,14 @@ pub trait DocumentStore: Send + Sync {
     fn load_private_values(&self, path: &DocPath) -> Result<PrivateValues, StoreError>;
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError>;
+
+    fn save_undoable(
+        &self,
+        request: SaveRequest,
+        locals: LocalChanges,
+    ) -> Result<UndoableSave, StoreError>;
+
+    fn undo(&self, saved: &UndoableSave) -> Result<(), StoreError>;
 
     fn delete(
         &self,

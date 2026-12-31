@@ -4,6 +4,7 @@ mod cookies;
 mod environments;
 mod following;
 mod labels;
+mod one_variable;
 mod place;
 mod records;
 mod requests;
@@ -13,6 +14,8 @@ mod secrets_in_drafts;
 mod sending;
 mod sources;
 mod tokens;
+mod variable_card;
+mod variables_as_text;
 mod views;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +35,7 @@ pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
 pub use environments::{Deletion, NewName};
+pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
 pub use requests::{FieldState, SecretFieldView};
@@ -40,6 +44,10 @@ pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
 };
 pub use tokens::TokenView;
+pub use variable_card::{
+    CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,
+};
+pub use variables_as_text::VariablesText;
 pub use views::{
     BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
 };

@@ -43,11 +43,15 @@ pub(crate) fn refuse_newer(folder: &WorkspaceFolder, file: &str) -> Result<(), S
 }
 
 pub(crate) fn load_secrets(folder: &WorkspaceFolder, file: &str) -> Result<SecretMap, StoreError> {
-    let Some(bytes) = folder.read_private(file)? else {
+    secrets_in(file, folder.read_private(file)?.as_deref())
+}
+
+pub(crate) fn secrets_in(file: &str, bytes: Option<&[u8]>) -> Result<SecretMap, StoreError> {
+    let Some(bytes) = bytes else {
         return Ok(SecretMap::new());
     };
     let read: ReadSecretFile =
-        yaml::read(current_text(file, &bytes)?).map_err(|error| unreadable(file, error))?;
+        yaml::read(current_text(file, bytes)?).map_err(|error| unreadable(file, error))?;
     Ok(read
         .secrets
         .into_iter()
@@ -60,8 +64,22 @@ fn write_secrets(
     file: &str,
     secrets: &SecretMap,
 ) -> Result<(), StoreError> {
+    put(folder, file, bytes_of_secrets(file, secrets)?)
+}
+
+fn put(folder: &WorkspaceFolder, file: &str, bytes: Option<Vec<u8>>) -> Result<(), StoreError> {
+    match bytes {
+        Some(bytes) => folder.replace(file, &bytes, FileReaders::OnlyTheOwner),
+        None => folder.remove(file),
+    }
+}
+
+pub(crate) fn bytes_of_secrets(
+    file: &str,
+    secrets: &SecretMap,
+) -> Result<Option<Vec<u8>>, StoreError> {
     if secrets.is_empty() {
-        return folder.remove(file);
+        return Ok(None);
     }
     let text = yaml::write(&SecretFile {
         pirap: FormatVersion::CURRENT,
@@ -69,9 +87,9 @@ fn write_secrets(
             .iter()
             .map(|(slot, value)| (slot, value.expose()))
             .collect(),
-    })
-    .map_err(|error| unreadable(file, error))?;
-    folder.replace(file, text.as_bytes(), FileReaders::OnlyTheOwner)
+    });
+    let text = text.map_err(|error| unreadable(file, error))?;
+    Ok(Some(text.into_bytes()))
 }
 
 pub(crate) fn add_secrets(
@@ -109,12 +127,31 @@ pub(crate) fn remove_secrets(
 }
 
 pub(crate) fn load_locals(folder: &WorkspaceFolder, file: &str) -> Result<LocalMap, StoreError> {
-    let Some(bytes) = folder.read_private(file)? else {
+    locals_in(file, folder.read_private(file)?.as_deref())
+}
+
+pub(crate) fn locals_in(file: &str, bytes: Option<&[u8]>) -> Result<LocalMap, StoreError> {
+    let Some(bytes) = bytes else {
         return Ok(LocalMap::new());
     };
     let read: ReadLocalFile =
-        yaml::read(current_text(file, &bytes)?).map_err(|error| unreadable(file, error))?;
+        yaml::read(current_text(file, bytes)?).map_err(|error| unreadable(file, error))?;
     Ok(read.values)
+}
+
+pub(crate) fn bytes_of_locals(
+    file: &str,
+    locals: &LocalMap,
+) -> Result<Option<Vec<u8>>, StoreError> {
+    if locals.is_empty() {
+        return Ok(None);
+    }
+    let text = yaml::write(&LocalFile {
+        pirap: FormatVersion::CURRENT,
+        values: locals,
+    });
+    let text = text.map_err(|error| unreadable(file, error))?;
+    Ok(Some(text.into_bytes()))
 }
 
 pub(crate) fn change_locals(
@@ -130,13 +167,5 @@ pub(crate) fn change_locals(
     if after == before {
         return Ok(());
     }
-    if after.is_empty() {
-        return folder.remove(file);
-    }
-    let text = yaml::write(&LocalFile {
-        pirap: FormatVersion::CURRENT,
-        values: &after,
-    })
-    .map_err(|error| unreadable(file, error))?;
-    folder.replace(file, text.as_bytes(), FileReaders::OnlyTheOwner)
+    put(folder, file, bytes_of_locals(file, &after)?)
 }

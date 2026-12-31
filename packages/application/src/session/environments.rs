@@ -337,14 +337,40 @@ impl WorkspaceSession {
         path: &DocPath,
         name: &VarName,
     ) -> Result<SecretValue, SessionError> {
-        self.hand_out(path, name, |document, slot| Event::SecretViewed {
+        let read = |sheet: Sheet<'_>| sheet.secret_in_effect(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretViewed {
+            document,
+            slot,
+        })
+    }
+
+    pub fn reveal_written_secret(
+        &self,
+        path: &DocPath,
+        name: &VarName,
+    ) -> Result<SecretValue, SessionError> {
+        let read = |sheet: Sheet<'_>| sheet.written_secret(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretViewed {
+            document,
+            slot,
+        })
+    }
+
+    pub fn copy_written_secret(
+        &self,
+        path: &DocPath,
+        name: &VarName,
+    ) -> Result<SecretValue, SessionError> {
+        let read = |sheet: Sheet<'_>| sheet.written_secret(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretCopied {
             document,
             slot,
         })
     }
 
     pub fn copy_secret(&self, path: &DocPath, name: &VarName) -> Result<SecretValue, SessionError> {
-        self.hand_out(path, name, |document, slot| Event::SecretCopied {
+        let read = |sheet: Sheet<'_>| sheet.secret_in_effect(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretCopied {
             document,
             slot,
         })
@@ -354,15 +380,16 @@ impl WorkspaceSession {
         &self,
         path: &DocPath,
         name: &VarName,
+        read: impl FnOnce(Sheet<'_>) -> Option<SecretValue>,
         event: impl FnOnce(DocPath, SecretSlot) -> Event,
     ) -> Result<SecretValue, SessionError> {
         self.work_on_this_branch(|notices| {
-            let value = self
-                .state()
-                .sheet(path)
-                .ok_or_else(|| SessionError::NotOpen(path.clone()))?
-                .secret_in_effect(name)
-                .ok_or_else(|| SessionError::NoValue(name.clone()))?;
+            let value = {
+                let state = self.state();
+                let sheet = state.sheet(path);
+                let sheet = sheet.ok_or_else(|| SessionError::NotOpen(path.clone()))?;
+                read(sheet).ok_or_else(|| SessionError::NoValue(name.clone()))?
+            };
             let slot = |privacy: &Privacy| SecretSlot::variable(&privacy.hide_name(name));
             let event = |privacy: &Privacy| event(path.clone(), slot(privacy));
             self.record_now(&Actor::User, event, notices);

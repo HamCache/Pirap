@@ -3,7 +3,7 @@ use std::fmt;
 
 use pirap_domain::{
     ContentHash, Document, ImportSource, LocalMap, NameError, Origin, SecretField, SecretMap,
-    SecretSlot, SecretValue, VarName, Variable, VariableValue,
+    SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
 };
 
 use crate::ports::{LoadedDocument, LocalChanges, SecretChanges};
@@ -20,6 +20,10 @@ pub enum EditError {
     NameTaken(VarName),
     #[error(transparent)]
     Name(#[from] NameError),
+    #[error(transparent)]
+    Text(#[from] TextProblem),
+    #[error("the variables changed after they were written as text")]
+    ChangedMeanwhile,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +80,10 @@ impl<'a> SeenValue<'a> {
             Self::Plain(text) => Some(text),
             Self::Secret(secret) => secret,
         }
+    }
+
+    pub fn is_secret(self) -> bool {
+        matches!(self, Self::Secret(_))
     }
 }
 
@@ -193,7 +201,7 @@ impl<'a> Sheet<'a> {
             .is_some_and(|here| self.seen(here).text() != before)
     }
 
-    fn seen(self, variable: &'a Variable) -> SeenValue<'a> {
+    pub fn seen(self, variable: &'a Variable) -> SeenValue<'a> {
         match &variable.value {
             VariableValue::Plain(text) => SeenValue::Plain(text),
             VariableValue::Secret => {
@@ -202,7 +210,7 @@ impl<'a> Sheet<'a> {
         }
     }
 
-    fn script_value_in_effect(self, name: &VarName) -> Option<SeenValue<'a>> {
+    pub fn script_value_in_effect(self, name: &VarName) -> Option<SeenValue<'a>> {
         let text = self.script_value(name)?;
         let is_labelled = self.effective(name).is_some_and(Variable::is_secret);
         Some(if is_labelled {
@@ -222,11 +230,11 @@ impl<'a> Sheet<'a> {
         from_script.or_else(|| self.secret(name).cloned())
     }
 
-    fn effective(self, name: &VarName) -> Option<&'a Variable> {
+    pub fn effective(self, name: &VarName) -> Option<&'a Variable> {
         effective_index(self.variables(), name).map(|index| &self.variables()[index])
     }
 
-    fn script_value(self, name: &VarName) -> Option<&'a str> {
+    pub fn script_value(self, name: &VarName) -> Option<&'a str> {
         let local = self.locals().get(name)?;
         if self.typed_over_scripts.contains(name) {
             return None;
@@ -442,7 +450,7 @@ fn value_of_secret<'a>(
     edited.get(&slot).or_else(in_the_file)
 }
 
-fn forget_unused(edited: &mut SecretMap, variables: &[Variable]) {
+pub fn forget_unused(edited: &mut SecretMap, variables: &[Variable]) {
     let secret_names = variables.iter().filter(|v| v.is_secret()).map(|v| &v.name);
     let in_use: BTreeSet<SecretSlot> = secret_names
         .flat_map(|name| {
@@ -520,7 +528,7 @@ fn compare<'a>(
         .collect()
 }
 
-fn type_over_a_script(
+pub fn type_over_a_script(
     typed_over_scripts: &mut BTreeSet<VarName>,
     stored: Option<&LoadedDocument>,
     name: &VarName,
