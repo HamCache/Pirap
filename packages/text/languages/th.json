@@ -117,6 +117,40 @@
       "hide": "ซ่อนแถบข้าง",
       "show": "แสดงแถบข้าง"
     },
+    "variable": {
+      "missing": "ไม่มีค่า",
+      "missing_in": "{label}, ไม่มีค่าของ {names}"
+    },
+    "split": {
+      "left_and_right": "{label} ความกว้าง ใช้ลูกศรซ้ายขวา ดับเบิลคลิกเพื่อคืนค่าเดิม",
+      "up_and_down": "{label} ความสูง ใช้ลูกศรขึ้นลง ดับเบิลคลิกเพื่อคืนค่าเดิม"
+    },
+    "table": {
+      "key": "Key",
+      "value": "Value",
+      "about": "คำอธิบาย",
+      "kind": "ชนิด",
+      "content_type": "Content-Type",
+      "add_key": "เพิ่ม key",
+      "type_value": "ค่า",
+      "automatic": "อัตโนมัติ",
+      "key_of": "Key แถวที่ {row}",
+      "value_of": "ค่า แถวที่ {row}",
+      "about_of": "คำอธิบาย แถวที่ {row}",
+      "content_type_of": "Content-Type แถวที่ {row}",
+      "kind_of": "ชนิด แถวที่ {row}",
+      "use_row_of": "ใช้แถวที่ {row}",
+      "delete_row_of": "ลบแถวที่ {row}",
+      "text": "Text",
+      "text_about": "พิมพ์ค่าเอง",
+      "attached": "ไฟล์",
+      "attached_about": "เลือกไฟล์จากเครื่อง",
+      "choose_file": "เลือกไฟล์",
+      "other_file": "{file}, เลือกไฟล์อื่น",
+      "as_text": "แก้แบบข้อความ",
+      "as_table": "กลับไปตาราง",
+      "text_label": "{label} แบบข้อความ"
+    },
     "choose": {
       "title": "พิราบ",
       "about": "เลือกโฟลเดอร์งานเพื่อเริ่ม ทุกอย่างจะเก็บในโฟลเดอร์นั้น",

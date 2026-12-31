@@ -17,6 +17,8 @@ pirap-domain.workspace = true
 pirap-icons.workspace = true
 pirap-text.workspace = true
 pirap-themes.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+image = { workspace = true, features = ["png"] }

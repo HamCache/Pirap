@@ -6,6 +6,7 @@ mod button;
 mod dropdown;
 mod empty;
 mod field;
+mod key_values;
 mod menu;
 mod modal;
 mod sidebar;
@@ -16,6 +17,7 @@ mod text_area;
 mod tip;
 mod toast;
 mod utilities;
+mod variable_field;
 
 pub use badge::{chip, count_badge, dot, menu_badge};
 pub use banner::{Note, Tone, banner, notes, problem, problem_with};
@@ -23,6 +25,9 @@ pub use button::{Button, ButtonKind, IconButton, Press};
 pub use dropdown::{Choice, Dropdown, DropdownLook};
 pub use empty::Notice;
 pub use field::{Check, Field};
+pub use key_values::{
+    KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, RowId, RowValue, text_switch,
+};
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
 pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
@@ -36,3 +41,4 @@ pub use utilities::{
     KeyScroll, LeavePopup, Named, POPUP_CONTEXT, PopupSide, Reach, code, focus_ring, popup, rich,
     rich_on_muted, spoken, styled, words,
 };
+pub use variable_field::{KnownNames, VariableEvent, VariableField, VariablePlace, VariableText};

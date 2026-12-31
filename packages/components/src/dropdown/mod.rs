@@ -50,6 +50,7 @@ impl<T> Choice<T> {
 pub enum DropdownLook {
     Pill,
     Field,
+    Compact,
 }
 
 type OnPick<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
@@ -94,6 +95,11 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
     pub fn pill(mut self, icon: Icon) -> Self {
         self.look = DropdownLook::Pill;
         self.icon = Some(icon);
+        self
+    }
+
+    pub fn compact(mut self) -> Self {
+        self.look = DropdownLook::Compact;
         self
     }
 
@@ -166,7 +172,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Dropdown<T> {
         let button = self.button(&state, is_open, &trigger, cx);
         let measured = state.clone();
         div()
-            .when(self.look == DropdownLook::Field, |frame| frame.w_full())
+            .when(self.look != DropdownLook::Pill, |frame| frame.w_full())
             .child(button)
             .children(menu)
             .on_prepaint(move |bounds, _, cx| {
@@ -245,6 +251,20 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
         };
         let arrow = turned.sized(16.).text_color(tokens.ink);
         match self.look {
+            DropdownLook::Compact => press
+                .w_full()
+                .h(px(26.))
+                .px(px(6.))
+                .gap(px(4.))
+                .radius(5.)
+                .border_color(if is_open {
+                    tokens.accent.into()
+                } else {
+                    gpui_kit::transparent_black()
+                })
+                .justify_start()
+                .child(title.flex_1().min_w_0().text_left().truncate())
+                .child(arrow),
             DropdownLook::Pill => press
                 .min_h(px(30.))
                 .px(px(11.))

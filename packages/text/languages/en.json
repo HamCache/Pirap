@@ -129,6 +129,40 @@
       "hide": "Hide sidebar",
       "show": "Show sidebar"
     },
+    "variable": {
+      "missing": "No value",
+      "missing_in": "{label}, no value for {names}"
+    },
+    "split": {
+      "left_and_right": "{label}, width. Use the left and right arrow keys. Double-click to reset.",
+      "up_and_down": "{label}, height. Use the up and down arrow keys. Double-click to reset."
+    },
+    "table": {
+      "key": "Key",
+      "value": "Value",
+      "about": "Description",
+      "kind": "Type",
+      "content_type": "Content-Type",
+      "add_key": "Add key",
+      "type_value": "Value",
+      "automatic": "Automatic",
+      "key_of": "Key, row {row}",
+      "value_of": "Value, row {row}",
+      "about_of": "Description, row {row}",
+      "content_type_of": "Content-Type, row {row}",
+      "kind_of": "Type, row {row}",
+      "use_row_of": "Use row {row}",
+      "delete_row_of": "Delete row {row}",
+      "text": "Text",
+      "text_about": "Type the value",
+      "attached": "File",
+      "attached_about": "Choose a file on this Mac",
+      "choose_file": "Choose file",
+      "other_file": "{file}, choose another file",
+      "as_text": "Bulk edit",
+      "as_table": "Back to the table",
+      "text_label": "{label} as text"
+    },
     "choose": {
       "title": "Pirap",
       "about": "Choose a workspace folder to start. Everything is stored there.",

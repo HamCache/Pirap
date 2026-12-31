@@ -6475,10 +6475,12 @@ name = "pirap-components"
 version = "0.1.1"
 dependencies = [
  "gpui-kit",
+ "image",
  "pirap-domain",
  "pirap-icons",
  "pirap-text",
  "pirap-themes",
+ "serde_json",
 ]
 
 [[package]]
