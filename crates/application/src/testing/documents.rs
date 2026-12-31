@@ -9,8 +9,8 @@ use pirap_domain::{
 
 use super::lock;
 use crate::ports::{
-    DocumentStore, DraftSecrets, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges,
-    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, StoreError,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, KeptDraft, Listing, LoadedDocument,
+    LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, StoreError,
 };
 
 #[derive(Default)]
@@ -281,7 +281,11 @@ impl DocumentStore for MemoryDocuments {
         Ok(inner.drafts.get(&(branch.clone(), path.clone())).cloned())
     }
 
-    fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError> {
+    fn save_draft(
+        &self,
+        draft: &Draft,
+        secrets: &SecretMap,
+    ) -> Result<Option<KeptDraft>, StoreError> {
         self.interrupt();
         let mut inner = lock(&self.inner);
         inner.check_drafts()?;
@@ -292,14 +296,18 @@ impl DocumentStore for MemoryDocuments {
                 secrets: secrets.clone(),
             },
         );
-        Ok(())
+        Ok(None)
     }
 
-    fn discard_draft(&self, branch: &BranchKey, path: &DocPath) -> Result<(), StoreError> {
+    fn discard_draft(
+        &self,
+        branch: &BranchKey,
+        path: &DocPath,
+    ) -> Result<DiscardedDraft, StoreError> {
         let mut inner = lock(&self.inner);
         inner.check_drafts()?;
         inner.drafts.remove(&(branch.clone(), path.clone()));
-        Ok(())
+        Ok(DiscardedDraft::Removed)
     }
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError> {

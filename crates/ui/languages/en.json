@@ -592,6 +592,7 @@
     },
     "toast": {
       "branch_switched": "Now on {branch}",
+      "draft_kept": "Another window has its own draft of this document. It is kept in `{file}`",
       "kept_drafts": {
         "one": "Now on {branch}. {count} draft of the last branch is kept there.",
         "other": "Now on {branch}. {count} drafts of the last branch are kept there."

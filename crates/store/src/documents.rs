@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pirap_application::ports::{
-    DocumentStore, DraftSecrets, DraftSummary, FileReaders, Listing, LoadedDocument, LoadedDraft,
-    LocalChanges, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SkippedFile, StoreError,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, FileReaders, KeptDraft, Listing,
+    LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
+    SecretChanges, SkippedFile, StoreError,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -13,9 +15,10 @@ use pirap_domain::{
 use serde::{Serialize, Serializer};
 
 use crate::disk::{At, if_present};
+use crate::drafts::{self, OwnDrafts};
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{drafts, sidecar, state, yaml};
+use crate::{sidecar, state, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -24,6 +27,7 @@ const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", 
 pub struct FileDocuments {
     folder: WorkspaceFolder,
     formats: Formats,
+    own_drafts: Mutex<OwnDrafts>,
 }
 
 struct ClearedFile<'a>(&'a Cleared<Document>);
@@ -36,7 +40,17 @@ impl Serialize for ClearedFile<'_> {
 
 impl FileDocuments {
     pub(crate) fn new(folder: WorkspaceFolder, formats: Formats) -> Self {
-        Self { folder, formats }
+        Self {
+            folder,
+            formats,
+            own_drafts: Mutex::new(OwnDrafts::new()),
+        }
+    }
+
+    fn own_drafts(&self) -> MutexGuard<'_, OwnDrafts> {
+        self.own_drafts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn check_base(&self, path: &DocPath, base: Option<&ContentHash>) -> Result<(), StoreError> {
@@ -320,17 +334,26 @@ impl DocumentStore for FileDocuments {
         path: &DocPath,
     ) -> Result<Option<LoadedDraft>, StoreError> {
         let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        self.own_drafts().see(&self.folder, branch, path);
         drafts::load(&self.folder, &self.formats, branch, path)
     }
 
-    fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError> {
+    fn save_draft(
+        &self,
+        draft: &Draft,
+        secrets: &SecretMap,
+    ) -> Result<Option<KeptDraft>, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        drafts::save(&self.folder, draft, secrets)
+        drafts::save(&self.folder, &mut self.own_drafts(), draft, secrets)
     }
 
-    fn discard_draft(&self, branch: &BranchKey, path: &DocPath) -> Result<(), StoreError> {
+    fn discard_draft(
+        &self,
+        branch: &BranchKey,
+        path: &DocPath,
+    ) -> Result<DiscardedDraft, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        drafts::discard(&self.folder, branch, path)
+        drafts::discard(&self.folder, &mut self.own_drafts(), branch, path)
     }
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError> {

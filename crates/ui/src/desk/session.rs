@@ -205,6 +205,10 @@ impl Desk {
                 | Notice::DraftHasTextWithoutAPlace(_)
                 | Notice::EnvironmentSwitched(_)
                 | Notice::TabsChanged => documents = true,
+                Notice::DraftOfAnotherWindowKept { file, .. } => {
+                    documents = true;
+                    self.toast(Toast::Problem(Msg::ToastDraftKept { file }), cx);
+                }
                 Notice::SourcesChanged => {
                     documents = true;
                     if let Some(open) = &mut self.open {

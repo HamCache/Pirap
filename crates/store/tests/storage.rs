@@ -20,8 +20,8 @@ use files::{
     save, save_with_secret, say, secret, snapshot, temporary, token, write,
 };
 use pirap_application::ports::{
-    AppStore, AppStoreError, DocumentStore, FoundFile, LocalChanges, PrivateFiles, SaveRequest,
-    SecretChanges, SettingsProblem, StoreError, WatchEvent, Workspaces,
+    AppStore, AppStoreError, DiscardedDraft, DocumentStore, FoundFile, LocalChanges, PrivateFiles,
+    SaveRequest, SecretChanges, SettingsProblem, StoreError, WatchEvent, Workspaces,
 };
 use pirap_application::save_guard;
 use pirap_domain::{
@@ -1397,4 +1397,93 @@ fn the_secrets_of_every_draft_are_listed() {
     assert_eq!(listed(&documents), with_a_copy);
     write(&copy, "pirap: 1\nsecrets: \"cut");
     assert_eq!(listed(&documents), with_a_copy[1..]);
+}
+
+#[derive(Debug)]
+struct FullAtWrite(AtomicUsize);
+
+impl Disk for FullAtWrite {
+    fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        if self.0.fetch_sub(1, Ordering::SeqCst) == 1 {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        RealDisk.write_all(file, bytes)
+    }
+}
+
+#[test]
+fn a_draft_of_another_session_survives_a_full_disk_at_every_write() {
+    let mut failed = 0;
+    for number in 1..=4 {
+        let folder = temporary();
+        let theirs = open(folder.path()).documents;
+        let ours = open_on(
+            folder.path(),
+            Arc::new(FullAtWrite(AtomicUsize::new(number))),
+        )
+        .documents;
+        theirs
+            .save_draft(&draft("branch:main", "theirs"), &secret("blue-horse-7"))
+            .unwrap();
+        let save = || ours.save_draft(&draft("branch:main", "ours"), &secret("green-owl-99"));
+        let kept = save().or_else(|_| {
+            failed += 1;
+            save()
+        });
+        let kept = kept.unwrap().expect("the caller hears of it");
+        assert_eq!(save(), Ok(None), "it is told once");
+        let copy = fs::read_to_string(folder.path().join(&kept.file)).unwrap();
+        assert!(copy.contains("theirs"), "{number}: {copy}");
+        let its_secret = fs::read_to_string(folder.path().join(format!("{}.secret", kept.file)));
+        assert!(its_secret.unwrap().contains("blue-horse-7"), "{number}");
+        let here = ours
+            .load_draft(&branch("branch:main"), &dev())
+            .unwrap()
+            .unwrap();
+        assert_eq!(here.secrets, secret("green-owl-99"));
+        assert_eq!(here.draft.document, environment("ours"));
+        let copies = snapshot(&folder.path().join("pirap/drafts")).len();
+        assert_eq!(copies, 4, "{number}");
+    }
+    assert_eq!(failed, 4);
+}
+
+#[test]
+fn only_a_draft_that_differs_is_kept_for_another_session() {
+    let folder = temporary();
+    let (one, two) = (open(folder.path()).documents, open(folder.path()).documents);
+    let on = |value: &str, at: i64| Draft {
+        changed_at: Timestamp::from_millis(at),
+        ..draft("branch:main", value)
+    };
+    let main = branch("branch:main");
+    let nothing = SecretMap::new();
+    one.save_draft(&on("same", 1), &nothing).unwrap();
+    assert_eq!(two.save_draft(&on("same", 2), &nothing), Ok(None));
+    assert_eq!(
+        one.discard_draft(&main, &dev()),
+        Ok(DiscardedDraft::LeftToAnotherSession)
+    );
+    let shown = one.load_draft(&main, &dev()).unwrap().unwrap();
+    assert_eq!(shown.draft, on("same", 2));
+    assert_eq!(
+        one.discard_draft(&main, &dev()),
+        Ok(DiscardedDraft::Removed)
+    );
+    assert_eq!(one.load_draft(&main, &dev()), Ok(None));
+    assert_eq!(two.save_draft(&on("same", 3), &nothing), Ok(None));
+    let kept = one.save_draft(&on("same", 3), &secret("blue-horse-7"));
+    assert!(matches!(kept, Ok(Some(_))), "{kept:?}");
+    two.load_draft(&main, &dev()).unwrap();
+    one.save_draft(&on("same", 3), &secret("green-owl-99"))
+        .unwrap();
+    let kept = two.save_draft(&on("two", 4), &nothing);
+    assert!(matches!(kept, Ok(Some(_))), "{kept:?}");
+    let three = open(folder.path()).documents;
+    let first = kept.unwrap().unwrap();
+    let second = three
+        .save_draft(&on("three", 5), &nothing)
+        .unwrap()
+        .unwrap();
+    assert_ne!(first, second, "two sessions have two copies");
 }

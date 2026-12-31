@@ -68,6 +68,17 @@ pub struct LoadedDocument {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptDraft {
+    pub file: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscardedDraft {
+    Removed,
+    LeftToAnotherSession,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftSecrets {
     pub document: DocPath,
     pub branch: Option<BranchKey>,
@@ -149,9 +160,17 @@ pub trait DocumentStore: Send + Sync {
         path: &DocPath,
     ) -> Result<Option<LoadedDraft>, StoreError>;
 
-    fn save_draft(&self, draft: &Draft, secrets: &SecretMap) -> Result<(), StoreError>;
+    fn save_draft(
+        &self,
+        draft: &Draft,
+        secrets: &SecretMap,
+    ) -> Result<Option<KeptDraft>, StoreError>;
 
-    fn discard_draft(&self, branch: &BranchKey, path: &DocPath) -> Result<(), StoreError>;
+    fn discard_draft(
+        &self,
+        branch: &BranchKey,
+        path: &DocPath,
+    ) -> Result<DiscardedDraft, StoreError>;
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError>;
 

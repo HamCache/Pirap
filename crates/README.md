@@ -68,6 +68,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - The watcher passes over links, folders and pipes, and hashes at most 5 MB of a file.
 - A write or a discard of a draft in a newer format fails with `NewerFormat` and changes nothing. A draft that does not parse is copied to `<draft>.unreadable-<n>`, with its secrets beside it, before it is replaced.
 - `settings.yaml` and `.state/state.yaml` follow the same rule: a newer format is refused and keeps every byte, and a file that does not parse is copied aside before the first write. After `save_state` answers `NewerFormat`, the session tells it once and keeps the tabs in memory.
+- `FileDocuments` keeps the hash of each draft file that this session read or wrote. `save_draft` copies any other file to `<draft>.kept-<n>` first, with its secrets, and gives the name of the copy. A draft file names its writer, so the next draft of the same session replaces its older copy. `discard_draft` leaves such a file and answers `LeftToAnotherSession`.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
@@ -95,6 +96,7 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 
 - The `NoticeSink` runs on the thread that made the change. It must not make a call that uses the disk.
 - `DraftHasTextWithoutAPlace` tells that the draft file was changed by hand and a text from its secret file fits nowhere. `texts_without_a_place` gives the text. It stays with the draft, also after a save, until `discard_draft`.
+- `DraftOfAnotherWindowKept` tells once per copy that another window or process had its own draft of the document. `file` is the path of the copy in the workspace.
 - A text or a variable name that looks secret is empty, or `hidden_name_<n>`, in the draft file. `draft_secrets.rs` puts it back from the draft's `*.secret`.
 - A draft belongs to the name of its branch. After `git branch -m` it stays under the old name: `drafts_by_branch` still counts it there, and a branch with the old name brings it back.
 - Renaming an Environment changes its name and not its file, so every branch still finds its `*.secret`.

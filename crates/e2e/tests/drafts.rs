@@ -4,12 +4,16 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use pirap_application::VariableEdit;
+use std::sync::{Arc, Mutex};
+
 use pirap_application::ports::StoreError;
-use pirap_application::session::{SaveOutcome, SessionError};
+use pirap_application::session::{Notice, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::{RowValue, VariableEdit};
+use pirap_domain::{Actor, WorkspaceRoot};
 
 use support::{
-    TestFolder, commit_all, environment, files_below, git, name, open, save, set, start, write,
+    TestFolder, commit_all, environment, files_below, files_that_hold, git, name, open, save,
+    save_now, set, start, write,
 };
 
 const DEV: &str = "pirap: 1\nvariables:\n- name: a\n  value: one\n";
@@ -139,4 +143,150 @@ fn a_workspace_opens_when_the_app_folder_cannot_be_written() {
     let session = open(&app, folder.path());
     set_mode(0o700).expect("the folder is ours");
     assert!(session.document(&environment("dev")).is_some());
+}
+
+const TWO: &str = "pirap: 1\nvariables:\n- name: a\n  value: one\n- name: b\n  value: two\n- name: pin\n  secret: true\n";
+
+struct Window {
+    session: Arc<WorkspaceSession>,
+    notices: Arc<Mutex<Vec<Notice>>>,
+}
+
+impl Window {
+    fn open(app_folder: &TestFolder, folder: &TestFolder) -> Self {
+        let root = WorkspaceRoot::new(folder.path()).expect("a test folder is absolute");
+        let notices: Arc<Mutex<Vec<Notice>>> = Arc::default();
+        let told = notices.clone();
+        let sink = Arc::new(move |notice| told.lock().expect("no test panics here").push(notice));
+        let session = start(app_folder.path()).open(&root, sink);
+        let session = session.expect("the workspace opens");
+        Self { session, notices }
+    }
+
+    fn types(&self, variable: &str, value: &str) {
+        set(&self.session, &environment("dev"), variable, value);
+        self.session.flush().expect("the draft is written");
+    }
+
+    fn kept_files(&self) -> Vec<String> {
+        let notices = self.notices.lock().expect("no test panics here");
+        let kept = notices.iter().filter_map(|notice| match notice {
+            Notice::DraftOfAnotherWindowKept { document, file } => {
+                assert_eq!(*document, environment("dev"));
+                Some(file.clone())
+            }
+            _ => None,
+        });
+        kept.collect()
+    }
+}
+
+fn two_windows(app_folder: &TestFolder, folder: &TestFolder) -> (Window, Window) {
+    write(folder.path(), "pirap/environments/dev.yaml", TWO);
+    let window = || Window::open(app_folder, folder);
+    (window(), window())
+}
+
+#[test]
+fn a_draft_of_another_window_is_kept_and_named_once() {
+    let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("two-windows"));
+    let (one, two) = two_windows(&app_folder, &folder);
+    let drafts = folder.join("pirap/drafts");
+    one.types("pin", "blue-horse-7");
+    one.types("a", "first in one");
+    two.types("b", "first in two");
+    assert_eq!(files_that_hold(&drafts, "first in one").len(), 1);
+    for round in 0..3 {
+        one.types("a", &format!("{round} in one"));
+        two.types("b", &format!("{round} in two"));
+    }
+    let kept = two.kept_files();
+    let [kept] = &kept[..] else {
+        panic!("one name is told once: {kept:?}");
+    };
+    let text = fs::read_to_string(folder.join(kept)).expect("the notice names a file");
+    assert!(text.contains("2 in one"), "{text}");
+    let secret = fs::read_to_string(folder.join(&format!("{kept}.secret")));
+    assert!(
+        secret
+            .expect("it is beside the copy")
+            .contains("blue-horse-7")
+    );
+    assert_eq!(files_that_hold(&drafts, "in one").len(), 1);
+    one.session.close().expect("everything is written");
+    two.session.close().expect("everything is written");
+    let again = Window::open(&app_folder, &folder);
+    let row = &again
+        .session
+        .document(&environment("dev"))
+        .expect("it is open")
+        .rows[1];
+    assert_eq!(row.value, RowValue::Plain("2 in two".to_owned()));
+}
+
+#[test]
+fn a_save_or_a_discard_leaves_the_draft_of_another_window() {
+    for saves in [true, false] {
+        let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("two-windows"));
+        let staging = "pirap: 1\nvariables:\n- name: note\n  value: x\n";
+        write(folder.path(), "pirap/environments/staging.yaml", staging);
+        let (one, two) = two_windows(&app_folder, &folder);
+        one.types("a", "typed in one");
+        two.types("b", "typed in two");
+        two.types("pin", "blue-horse-7");
+        let dev = environment("dev");
+        if saves {
+            save_now(&one.session, &dev);
+        } else {
+            one.session
+                .discard_draft(&dev, &Actor::User)
+                .expect("it goes");
+        }
+        set(
+            &one.session,
+            &environment("staging"),
+            "note",
+            "blue-horse-7",
+        );
+        let copy = save(&one.session, &environment("staging"));
+        assert!(matches!(copy, SaveOutcome::NeedsAnswer(_)), "{copy:?}");
+        drop((one, two));
+        let again = Window::open(&app_folder, &folder);
+        let row = &again.session.document(&dev).expect("it is open").rows[1];
+        assert_eq!(row.value, RowValue::Plain("typed in two".to_owned()));
+    }
+}
+
+#[test]
+fn a_draft_that_waits_for_the_disk_does_not_replace_one_it_never_showed() {
+    let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("waits"));
+    let root = folder.path();
+    git(root, &["init", "-q", "-b", "main"]);
+    write(root, "pirap/environments/dev.yaml", TWO);
+    let window = Window::open(&app_folder, &folder);
+    commit_all(root, "main");
+    git(root, &["branch", "feature"]);
+    let dev = environment("dev");
+    window.types("a", "first in one");
+    let file = draft_file(root);
+    let directory = file.parent().expect("a file is in a folder");
+    let allow = |mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(directory, mode).expect("it is our folder");
+    };
+    allow(0o500);
+    set(&window.session, &dev, "a", "second in one");
+    assert!(window.session.flush().is_err());
+    git(root, &["switch", "-q", "feature"]);
+    window.session.refresh();
+    let text = fs::read_to_string(&file).expect("the draft is there");
+    let theirs = text.replace("first in one", "typed in two");
+    fs::write(&file, theirs).expect("the file is ours");
+    git(root, &["switch", "-q", "main"]);
+    window.session.refresh();
+    allow(0o700);
+    window.session.flush().expect("the disk works again");
+    let drafts = folder.join("pirap/drafts");
+    assert_eq!(files_that_hold(&drafts, "second in one"), [file]);
+    assert_eq!(files_that_hold(&drafts, "typed in two").len(), 1);
 }

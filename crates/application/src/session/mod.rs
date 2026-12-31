@@ -35,9 +35,9 @@ use secrets_in_drafts::{SecretsInDrafts, known_in_a_draft};
 use crate::draft_secrets::{Restored, put_secrets_back, take_secrets_out};
 use crate::lock;
 use crate::ports::{
-    AppStoreError, DocumentStore, DraftSecrets, DraftSummary, ExternalFileError, GitError,
-    GitReader, HistoryError, HistoryStore, LoadedDocument, OpenWorkspace, PrivateValues,
-    SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
+    AppStoreError, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExternalFileError,
+    GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument, OpenWorkspace,
+    PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
@@ -87,6 +87,10 @@ pub enum Notice {
     DraftChanged(DocPath),
     DraftConflicts(DocPath),
     DraftHasTextWithoutAPlace(DocPath),
+    DraftOfAnotherWindowKept {
+        document: DocPath,
+        file: String,
+    },
     BranchSwitched {
         from: BranchKey,
         to: BranchKey,
@@ -128,6 +132,7 @@ struct State {
     unsaved_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
+    kept_drafts_told: BTreeSet<String>,
     workspace: WorkspaceState,
     workspace_is_changed: bool,
     workspace_stays_in_memory: bool,
@@ -498,6 +503,7 @@ impl WorkspaceSession {
                 unsaved_elsewhere: BTreeMap::new(),
                 drafts_on_disk: BTreeMap::new(),
                 drafts_to_discard: BTreeSet::new(),
+                kept_drafts_told: BTreeSet::new(),
                 workspace,
                 workspace_is_changed: false,
                 workspace_stays_in_memory: false,
@@ -650,6 +656,7 @@ impl WorkspaceSession {
 
     fn write_what_waits(&self, notices: &mut Vec<Notice>) -> Result<(), SessionError> {
         let mut first_error = Ok(());
+        let mut told = Vec::new();
         let mut check = |result: Result<(), StoreError>| {
             if let Err(error) = result {
                 notices.push(Notice::Trouble(error.clone().into()));
@@ -671,11 +678,13 @@ impl WorkspaceSession {
             let source = (!waiting.is_empty()).then(|| state.privacy_source());
             (discards, waiting, source)
         };
+        let mut is_left = false;
         for (branch, path) in discards {
             let discarded = self.documents.discard_draft(&branch, &path);
             let mut state = self.state();
             match &discarded {
-                Ok(()) => {
+                Ok(DiscardedDraft::LeftToAnotherSession) => is_left = true,
+                Ok(DiscardedDraft::Removed) => {
                     state.draft_was_removed(&branch, &path);
                     state.drafts_on_disk.remove(&(branch, path));
                 }
@@ -685,12 +694,19 @@ impl WorkspaceSession {
                 }
             }
             drop(state);
-            check(discarded);
+            check(discarded.map(|_| ()));
+        }
+        if is_left {
+            self.reload_secrets_in_drafts();
         }
         if let Some(source) = source {
             let privacy = self.privacy_from(source);
             for open in waiting {
-                check(self.write_draft(&open, &privacy));
+                let kept = self.write_draft(&open, &privacy);
+                if let Ok(Some(kept)) = &kept {
+                    told.extend(self.tell_of_a_kept_draft(&open.draft.path, kept));
+                }
+                check(kept.map(|_| ()));
             }
         }
         let workspace = {
@@ -714,17 +730,31 @@ impl WorkspaceSession {
                 }
             }
         }
+        notices.extend(told);
         first_error
     }
 
-    fn write_draft(&self, open: &OpenDraft, privacy: &Privacy) -> Result<(), StoreError> {
+    fn tell_of_a_kept_draft(&self, document: &DocPath, kept: &KeptDraft) -> Option<Notice> {
+        self.reload_secrets_in_drafts();
+        let is_new = self.state().kept_drafts_told.insert(kept.file.clone());
+        is_new.then(|| Notice::DraftOfAnotherWindowKept {
+            document: document.clone(),
+            file: kept.file.clone(),
+        })
+    }
+
+    fn write_draft(
+        &self,
+        open: &OpenDraft,
+        privacy: &Privacy,
+    ) -> Result<Option<KeptDraft>, StoreError> {
         let (document, mut secrets) = take_secrets_out(&open.draft.document, &open.edited, privacy);
         secrets.extend(open.without_a_place.clone());
         let draft = Draft {
             document,
             ..open.draft.clone()
         };
-        self.documents.save_draft(&draft, &secrets)?;
+        let kept = self.documents.save_draft(&draft, &secrets)?;
         let key = (draft.branch, draft.path);
         let mut state = self.state();
         state.drafts_on_disk.insert(key.clone(), draft.changed_at);
@@ -745,7 +775,7 @@ impl WorkspaceSession {
                 }
             }
         }
-        Ok(())
+        Ok(kept)
     }
 
     fn load_branch(&self, branch: &BranchKey, notices: &mut Vec<Notice>) -> LoadedBranch {
@@ -774,7 +804,18 @@ impl WorkspaceSession {
         });
         let mut drafts = BTreeMap::new();
         let mut not_placed = Vec::new();
+        let is_newer_in_memory = {
+            let state = self.state();
+            let waiting = state.unsaved_elsewhere.keys();
+            waiting
+                .chain(&state.drafts_to_discard)
+                .cloned()
+                .collect::<BTreeSet<_>>()
+        };
         for DraftSummary { path, .. } in summaries.iter().filter(|draft| draft.branch == *branch) {
+            if is_newer_in_memory.contains(&(branch.clone(), path.clone())) {
+                continue;
+            }
             match self.documents.load_draft(branch, path) {
                 Ok(Some(loaded)) => {
                     let Restored {
