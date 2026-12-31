@@ -174,7 +174,8 @@ fn number(bytes: &[u8], at: usize) -> Option<u32> {
 fn user_and_domain(login: &NtlmLogin) -> (&str, &str) {
     match login.username.split_once('\\') {
         Some((domain, user)) if login.domain.is_empty() => (user, domain),
-        Some(_) | None => (&login.username, &login.domain),
+        Some((_, user)) => (user, &login.domain),
+        None => (&login.username, &login.domain),
     }
 }
 

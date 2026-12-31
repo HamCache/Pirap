@@ -63,6 +63,7 @@ fn three_messages_sign_in_on_one_connection() {
         for (typed, domain) in [
             (login("Ångström", "Shop"), "Shop"),
             (login("Shop\\Ångström", ""), "Shop"),
+            (login("CORP\\Ångström", "Shop"), "Shop"),
             (login("Ångström", ""), ""),
         ] {
             let mut request = request("POST", "http://api.test/a", &[], &body);
