@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, Role, SharedString, div, px, uniform_list};
 use pirap_domain::DocPath;
@@ -148,6 +149,7 @@ impl EnvironmentScreen {
                 Vec::new(),
                 cx,
             )
+            .test_support()
             .px(px(14.))
             .py(px(11.))
             .mb(px(16.))

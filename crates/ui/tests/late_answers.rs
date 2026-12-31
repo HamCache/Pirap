@@ -213,6 +213,8 @@ fn a_late_export_leaves_the_next_one_open(cx: &mut TestAppContext) {
         click_before_the_answers(&mut app, "export");
         app.settle();
         assert!(app.has("choose-destination"), "fails: {fails}");
+        assert!(!app.has("export-problem"), "fails: {fails}");
+        assert_eq!(app.has("toast"), fails);
         app.close();
     }
 }
@@ -340,4 +342,15 @@ fn a_save_that_fails_elsewhere_is_told(cx: &mut TestAppContext) {
     app.settle();
     assert!(app.says(STAGING));
     assert!(app.has("toast"));
+}
+
+#[gpui_kit::test(iterations = 60)]
+fn a_save_of_another_branch_is_not_told_here(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(LOG, "debug");
+    send(&mut app, Command::SaveEnvironment(dev()));
+    shop.switch_git_to("feature");
+    app.settle();
+    assert_eq!(notice(&mut app), None);
 }
