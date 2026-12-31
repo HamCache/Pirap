@@ -1,0 +1,29 @@
+[package]
+name = "pirap"
+description = "The Pirap app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+dev = ["pirap-ui/dev"]
+perf = ["pirap-ui/perf", "dep:rustix", "dep:serde_json"]
+
+[dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+pirap-application.workspace = true
+pirap-codec.workspace = true
+pirap-domain.workspace = true
+pirap-store.workspace = true
+pirap-ui.workspace = true
+rustix = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror.workspace = true

@@ -6,26 +6,45 @@
 
 [English](README.md) · **ภาษาไทย**
 
-พิราบเป็นแอปเรียก API บน macOS ที่วางแผนเขียนด้วย Rust ใช้ส่ง request ต่อเป็น Flow ตรวจ Flow ด้วย NFT และยิง load test โดยเก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์ที่คุณเลือก
+พิราบเป็นแอปเรียก API บน macOS เขียนด้วย Rust เก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์ที่คุณเลือก และเปลี่ยนหน้าจอตาม git branch
 
 > [!NOTE]
-> พิราบอยู่ระหว่างพัฒนา ตกลงแบบแล้วแต่ยังไม่ได้สร้างแอป จึงยังไม่มีอะไรให้ติดตั้ง แต่ละรุ่นจะเป็นไฟล์ DMG ที่ [GitHub Releases](https://github.com/HamCache/Pirap/releases) ตามที่[หน้าติดตั้ง](https://pirap.hamcache.work/guide/install)อธิบาย ดูลำดับการสร้างได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
+> รุ่น 0.1.0 เป็นก้าวแรกจากเจ็ดก้าวไปถึง 1.0 ตอนนี้จัดการ Environment ค่าลับ และ History ได้ แต่ยังส่ง request ไม่ได้ ส่วนนั้นจะมาในรุ่น 0.2.0 ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
-  <img src="docs/public/screens/request-light.webp" alt="แบบร่างหน้า Request มีช่องเขียน script และคำตอบ 201 Created">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/environment-dark.webp">
+  <img src="docs/public/screens/environment-light.webp" alt="หน้า Environment มีรายชื่อ Environment และตัวแปรของ dev พร้อมค่า ชนิด และที่มา">
 </picture>
 
-*แบบร่างหน้า Request*
+*หน้า Environment กับข้อมูลตัวอย่าง*
 
-## ออกแบบให้ทำอะไรได้
+## ตอนนี้ทำอะไรได้
 
-- **เก็บงานไว้ในโฟลเดอร์** Request, Environment, Flow และการทดสอบเป็นไฟล์ YAML หน้าจอเปลี่ยนตาม git branch และค่าลับไม่เข้า git
-- **ส่ง request** HTTP, GraphQL, SSE และ WebSocket เขียน `pm` script ได้พร้อม autocomplete
-- **นำเข้าและส่งออก** OpenAPI, Postman, Insomnia, Bruno, HAR และ cURL พร้อมรายงานส่วนที่แปลงไม่ได้
-- **ทดสอบ** Flow บนผืนงาน, NFT (Non-Functional Test) และ load test ที่ใช้คำและ script แบบ k6
-- **ใช้กับโปรแกรม AI** มี MCP server ในเครื่องที่ไม่ส่งค่าที่ติดป้ายลับออกไป และปิดไว้จนกว่าคุณจะเปิด
-- **เก็บประวัติ** History บอกว่าใครเปลี่ยนอะไร เมื่อไร และบน branch ไหน
+- **งานอยู่ในโฟลเดอร์ของคุณ** Environment แต่ละชุดเป็นไฟล์ YAML ข้างโค้ด ส่วนค่าลับ ประวัติ และร่างอยู่ในไฟล์ที่ git ไม่เก็บ
+- **หน้าจอเปลี่ยนตาม git branch** สิ่งที่แก้ค้างไว้อยู่กับ branch ที่แก้ สลับ branch, stage ไฟล์ และ commit จากพิราบได้ พิราบเขียนลง git เฉพาะตอนคุณกดปุ่ม และไม่ push หรือเขียนทับสิ่งที่คุณแก้
+- **ใช้ตัวแปรที่มีอยู่แล้วได้** นำเข้าจาก `.env`, `.envrc`, Cargo config, Docker Compose, JSON และ YAML แล้วส่งออกเป็น `.env`, JSON หรือ Postman environment
+- **รหัสไม่หลุดลงไฟล์โดยไม่ตั้งใจ** พิราบถามก่อนเขียนค่าที่ดูเหมือนรหัสผ่านหรือ key ลงไฟล์ YAML
+- **มี History** บอกว่าใครเปลี่ยนอะไร เมื่อไร และบน branch ไหน
+- **ใช้ได้ทั้งภาษาอังกฤษและไทย** มีธีมสว่างและมืด
+
+## อะไรจะตามมา
+
+| รุ่น | มีอะไรเพิ่ม |
+| --- | --- |
+| 0.2.0 | ส่ง request แบบ HTTP และ GraphQL พร้อม `pm` script |
+| 0.3.0 | นำเข้าและส่งออก OpenAPI, Postman, Insomnia, Bruno, HAR และ cURL รวมถึง SSE, WebSocket และ webhook |
+| 0.4.0 | Flow บนผืนงาน และ NFT (Non-Functional Test) |
+| 0.5.0 | Load test ที่ใช้คำและ script แบบ k6 |
+| 0.6.0 | MCP server ในเครื่องสำหรับโปรแกรม AI ปิดไว้จนกว่าคุณจะเปิด |
+
+## ติดตั้ง
+
+1. ดาวน์โหลด `Pirap-<version>.dmg` จาก [GitHub Releases](https://github.com/HamCache/Pirap/releases/latest) ใช้ได้กับ Mac ทั้งชิป Apple และ Intel ที่เป็น macOS 13.0 ขึ้นไป
+2. เปิดไฟล์แล้วลาก **Pirap** ไปที่ **Applications**
+3. เปิดพิราบ macOS จะบอกว่าตรวจสอบแอปไม่ได้ เพราะแอปยังไม่ผ่าน notarization ของ Apple ให้ปิดข้อความนั้น
+4. เปิด **System Settings** ไปที่ **Privacy & Security** แล้วกด **Open Anyway**
+
+[หน้าติดตั้ง](https://pirap.hamcache.work/guide/install)มีวิธีตรวจไฟล์ที่ดาวน์โหลดด้วย
 
 ## เอกสาร
 
@@ -39,10 +58,16 @@ bun run dev
 
 terminal จะแสดงที่อยู่ให้เปิดในเบราว์เซอร์
 
+## พัฒนาต่อ
+
+ตัวแอปเป็น Cargo workspace อยู่ใน [`crates/`](crates/README.md) คำสั่ง `./scripts/check.sh` รันการตรวจทุกอย่างที่ CI รัน และต้องมี [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
+
 ## โปรเจ็คพี่น้อง
 
-[axum-autodoc](https://axum-autodoc.hamcache.work/) เป็น Rust crate ที่เผยแพร่แล้ว ใช้สร้างเอกสาร OpenAPI จาก handler ของ axum พิราบออกแบบให้นำเข้าเอกสารนั้นแล้วเรียก API ได้ ดู[วิธีใช้คู่กัน](https://pirap.hamcache.work/guide/axum-autodoc)
+[axum-autodoc](https://axum-autodoc.hamcache.work/) เป็น Rust crate ที่เผยแพร่แล้ว ใช้สร้างเอกสาร OpenAPI จาก handler ของ axum พิราบจะนำเข้าเอกสารนั้นแล้วเรียก API ได้ตั้งแต่รุ่น 0.3.0 ดู[วิธีใช้คู่กัน](https://pirap.hamcache.work/guide/axum-autodoc)
 
 ## สัญญาอนุญาต
+
+Copyright (c) 2026 Jirapat Sukhonthapong
 
 ใช้ได้ภายใต้ [Apache License, Version 2.0](LICENSE-APACHE) หรือ [MIT license](LICENSE-MIT) โดยเลือกอย่างใดอย่างหนึ่ง

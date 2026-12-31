@@ -1,0 +1,231 @@
+mod common;
+
+use std::path::PathBuf;
+
+use common::shop::{SHOP, Shop, dev, dev_document, pairs};
+use common::{Fakes, Opened, open, root};
+use gpui_kit::TestAppContext;
+use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
+use pirap_domain::{SecretValue, Settings};
+use pirap_ui::dev::states::{self, variable};
+use pirap_ui::model::{Chooser, Command, EnvironmentModel, Menu, Shown};
+
+const TOKEN: &str = "demo-token-not-real";
+const BASE_URL: usize = 0;
+const API_TOKEN: usize = 2;
+const TYPED: &str = "http://localhost:4000";
+
+fn set(app: &mut Opened<'_>, model: EnvironmentModel) {
+    let screen = environment(app);
+    app.cx.update(|window, cx| {
+        screen.update(cx, |screen, cx| screen.set(model, window, cx));
+    });
+    app.settle();
+}
+
+fn environment(app: &mut Opened<'_>) -> gpui_kit::Entity<pirap_ui::screens::EnvironmentScreen> {
+    app.shell
+        .read_with(app.cx, |shell, _| shell.environment.clone())
+}
+
+fn choose_a_folder(app: &mut Opened<'_>, folder: &str) {
+    app.press("cmd-o");
+    let folder = PathBuf::from(folder);
+    app.cx
+        .simulate_path_prompt_response(move |_| Some(vec![folder]));
+    app.settle();
+}
+
+fn look_at_history_and_back(app: &mut Opened<'_>) {
+    app.press("cmd-5");
+    assert_eq!(app.menu(), Menu::History);
+    app.press("cmd-6");
+    assert_eq!(app.menu(), Menu::Environment);
+}
+
+fn open_a_folder_and_cancel(app: &mut Opened<'_>) {
+    choose_a_folder(app, "/work/other");
+    assert!(!app.has("rail"));
+    app.click("leave-folder");
+    assert!(app.has("rail"));
+}
+
+const WAYS_OUT: [fn(&mut Opened<'_>); 2] = [look_at_history_and_back, open_a_folder_and_cancel];
+
+#[gpui_kit::test]
+fn a_secret_that_was_asked_for_in_an_older_visit_stays_hidden(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("reveal", API_TOKEN));
+    assert!(app.says(TOKEN));
+    app.click(("reveal", API_TOKEN));
+    assert!(!app.says(TOKEN));
+
+    let shell = app.shell.clone();
+    let outbox = shell.read_with(app.cx, |shell, _| shell.outbox.clone());
+    let ask = Command::RevealSecret {
+        document: dev(),
+        name: variable("api_token"),
+    };
+    app.cx.update(|_, cx| outbox.send(ask, cx));
+    for menu in [Menu::Settings, Menu::Environment] {
+        app.cx
+            .update(|_, cx| shell.update(cx, |shell, cx| shell.show(menu, cx)));
+    }
+    app.settle();
+    assert_eq!(app.menu(), Menu::Environment);
+    assert!(!app.says(TOKEN));
+}
+
+#[gpui_kit::test]
+fn another_environment_ends_the_visit(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("env-list");
+    let screen = environment(&mut app);
+    let ask = screen.read_with(app.cx, |screen, _| screen.visit());
+    let mut other = states::dev();
+    other.shown = Some(states::environment("staging"));
+    set(&mut app, other);
+    set(&mut app, states::dev());
+    let answer = |visit, app: &mut Opened<'_>| {
+        let (document, name) = (states::environment("dev"), variable("api_token"));
+        app.cx.update(|_, cx| {
+            screen.update(cx, |screen, cx| {
+                screen.reveal(&document, &name, SecretValue::new(TOKEN), visit, cx);
+            });
+        });
+        app.settle();
+        app.says(TOKEN)
+    };
+    assert!(!answer(ask, &mut app));
+    let now = screen.read_with(app.cx, |screen, _| screen.visit());
+    assert!(answer(now, &mut app));
+}
+
+#[gpui_kit::test]
+fn a_shown_secret_is_hidden_on_every_way_out(cx: &mut TestAppContext) {
+    for leave in WAYS_OUT {
+        let shop = Shop::usual();
+        shop.fakes.add_workspace("/work/other");
+        let mut app = shop.open(Menu::Environment, cx);
+        app.click(("reveal", API_TOKEN));
+        assert!(app.says(TOKEN));
+        leave(&mut app);
+        assert!(!app.says(TOKEN));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_chooser_and_another_workspace_hide_a_shown_text(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    let to_the_chooser: fn(&mut Opened<'_>) = |app| {
+        let shell = app.shell.clone();
+        app.cx.update(|_, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.choose(Chooser::default(), cx);
+                shell.leave_choosing(Chooser::default(), cx);
+            });
+        });
+        app.settle();
+    };
+    let to_a_workspace: fn(&mut Opened<'_>) = |app| {
+        let shell = app.shell.clone();
+        app.cx
+            .update(|_, cx| shell.update(cx, |shell, cx| shell.enter(root("/work/other"), cx)));
+        app.settle();
+    };
+    for go in [to_the_chooser, to_a_workspace] {
+        app.show("env-stray");
+        let stray = SecretValue::new("demo-stray-not-real");
+        let mut model = states::dev();
+        model.strays = vec![stray];
+        model.rows[3].value = Shown::Revealed(SecretValue::new(TOKEN));
+        set(&mut app, model);
+        app.click(("reveal-stray", 0_usize));
+        assert!(app.says("demo-stray-not-real"));
+        assert!(app.says(TOKEN));
+        go(&mut app);
+        assert!(app.has("strays"));
+        assert!(!app.says("demo-stray-not-real"));
+        assert!(!app.says(TOKEN));
+    }
+}
+
+#[gpui_kit::test]
+fn an_input_with_a_shown_secret_closes_and_changes_nothing(cx: &mut TestAppContext) {
+    for leave in WAYS_OUT {
+        let shop = Shop::usual();
+        shop.fakes.add_workspace("/work/other");
+        let mut app = shop.open(Menu::Environment, cx);
+        app.click(("reveal", API_TOKEN));
+        app.click(("variable-value", API_TOKEN));
+        let input = format!("edit-value-{API_TOKEN}");
+        assert!(app.has(input.clone()));
+        let sent = app.sent();
+        leave(&mut app);
+        let mut sent = sent.take().into_iter();
+        assert!(!sent.any(|command| matches!(command, Command::Edit(_))));
+        assert!(!app.has(input));
+        assert!(!app.says(TOKEN));
+        assert!(!app.says("Draft, 1 edit"));
+        assert!(!shop.has_draft("main", &dev()));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_half_typed_value_is_kept_on_every_way_out(cx: &mut TestAppContext) {
+    for leave in WAYS_OUT {
+        let shop = Shop::usual();
+        shop.fakes.add_workspace("/work/other");
+        let mut app = shop.open(Menu::Environment, cx);
+        app.click(("variable-value", BASE_URL));
+        app.replace(TYPED);
+        leave(&mut app);
+        assert!(app.says(TYPED));
+        assert!(app.says("Draft, 1 edit"));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_half_typed_value_never_reaches_another_workspace(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let documents = MemoryDocuments::with([(dev(), dev_document())]);
+    let other = MemoryWorkspace::new(documents, MemoryGit::without_repository());
+    shop.fakes.workspaces.add(root("/work/other"), other);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-value", BASE_URL));
+    app.replace(TYPED);
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert_eq!(app.label("workspace"), "Workspace: other");
+    assert!(app.says("http://localhost:3000"));
+    assert!(!app.says(TYPED));
+    app.send(Command::OpenWorkspace(root(SHOP)));
+    assert!(app.says(TYPED));
+    assert_eq!(
+        shop.on_disk(&dev())[..1],
+        pairs(&[("base_url", "http://localhost:3000")])
+    );
+}
+
+#[gpui_kit::test]
+fn an_input_that_waits_for_a_good_name_stays_with_its_workspace(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let documents = MemoryDocuments::with([(dev(), dev_document())]);
+    let other = MemoryWorkspace::new(documents, MemoryGit::without_repository());
+    shop.fakes.workspaces.add(root("/work/other"), other);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-name", BASE_URL));
+    app.replace("LOG");
+    look_at_history_and_back(&mut app);
+    let input = format!("edit-name-{BASE_URL}");
+    assert!(app.has(input.clone()));
+    app.click("new-environment");
+    assert!(app.has("environment-name"));
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert_eq!(app.label("workspace"), "Workspace: other");
+    assert!(!app.has(input));
+    assert!(!app.has("environment-name"));
+}

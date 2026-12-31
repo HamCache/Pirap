@@ -1,0 +1,260 @@
+use pirap_domain::{Document, VarName};
+use serde_json::Value;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FieldKind {
+    VariableValue,
+    AcceptsVariables,
+    VariableName,
+    Prose,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FieldPlace {
+    Variable(String),
+    Header { set: String, header: String },
+    Auth { field: String },
+    Script { field: String },
+    Other { field: String },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TextField {
+    pub pointer: String,
+    pub earlier_of_this_name: usize,
+    pub is_a_number: bool,
+    pub place: FieldPlace,
+    pub kind: FieldKind,
+    pub hint: Option<String>,
+    pub text: String,
+}
+
+struct Leaf {
+    steps: Vec<Step>,
+    text: String,
+    is_a_number: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Step {
+    Key(String),
+    Index(usize),
+}
+
+pub fn text_fields(document: &Document) -> Vec<TextField> {
+    let body = body_of(document);
+    let mut leaves = Vec::new();
+    collect_text(&body, &mut Vec::new(), &mut leaves);
+    leaves
+        .into_iter()
+        .map(|leaf| describe(&body, leaf))
+        .collect()
+}
+
+pub fn text_leaves_outside_variables(document: &Document) -> Vec<TextField> {
+    let mut fields = text_fields(document);
+    fields.retain(|field| !field.pointer.starts_with("/variables/"));
+    fields
+}
+
+pub fn with_changed_text(
+    document: &Document,
+    mut change: impl FnMut(&TextField) -> Option<String>,
+) -> Document {
+    let changes: Vec<(String, String)> = text_fields(document)
+        .iter()
+        .filter(|field| field.kind != FieldKind::VariableName)
+        .filter_map(|field| Some((field.pointer.clone(), change(field)?)))
+        .collect();
+    if changes.is_empty() {
+        return document.clone();
+    }
+    let mut whole = whole_value(document);
+    for (pointer, text) in changes {
+        if let Some(field) = body_mut(&mut whole).and_then(|body| body.pointer_mut(&pointer)) {
+            *field = Value::String(text);
+        }
+    }
+    serde_json::from_value(whole).expect("text that is not a variable name can hold any text")
+}
+
+fn whole_value(document: &Document) -> Value {
+    serde_json::to_value(document).expect("a document has text keys and plain values")
+}
+
+pub fn with_body(document: &Document, change: impl FnOnce(&mut Value) -> bool) -> Option<Document> {
+    let mut whole = whole_value(document);
+    let is_changed = change(body_mut(&mut whole)?);
+    is_changed
+        .then(|| serde_json::from_value(whole).ok())
+        .flatten()
+}
+
+pub fn body_of(document: &Document) -> Value {
+    body_mut(&mut whole_value(document))
+        .map(Value::take)
+        .unwrap_or_default()
+}
+
+fn body_mut(whole: &mut Value) -> Option<&mut Value> {
+    whole
+        .as_object_mut()
+        .and_then(|kinds| kinds.values_mut().next())
+}
+
+fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<Leaf>) {
+    let is_in_auth = matches!(steps.first(), Some(Step::Key(key)) if key == "auth");
+    let mut add = |text: String, is_a_number| {
+        leaves.push(Leaf {
+            steps: steps.clone(),
+            text,
+            is_a_number,
+        });
+    };
+    match value {
+        Value::String(text) => add(text.clone(), false),
+        Value::Number(number) if is_in_auth => add(number.to_string(), true),
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                steps.push(Step::Index(index));
+                collect_text(item, steps, leaves);
+                steps.pop();
+            }
+        }
+        Value::Object(fields) => {
+            for (key, item) in fields {
+                steps.push(Step::Key(key.clone()));
+                collect_text(item, steps, leaves);
+                steps.pop();
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+fn describe(body: &Value, leaf: Leaf) -> TextField {
+    let Leaf {
+        steps,
+        text,
+        is_a_number,
+    } = leaf;
+    let steps = steps.as_slice();
+    let pointer = pointer_of(steps);
+    let names: Vec<&str> = steps
+        .iter()
+        .map(|step| match step {
+            Step::Key(key) => key.as_str(),
+            Step::Index(_) => "",
+        })
+        .collect();
+    let field = names
+        .iter()
+        .rfind(|name| !name.is_empty())
+        .map_or_else(String::new, |name| (*name).to_owned());
+    let beside = |key: &str| text_beside(body, steps, key);
+    let named_beside = || (field == "value").then(|| beside("name").or_else(|| beside("key")));
+    let hint = named_beside().flatten().unwrap_or_else(|| field.clone());
+    let (place, kind, hint) = match names[..] {
+        ["variables", _, "value"] => (
+            FieldPlace::Variable(hint.clone()),
+            FieldKind::VariableValue,
+            Some(hint),
+        ),
+        ["variables", _, "name"] => (
+            FieldPlace::Variable(text.clone()),
+            FieldKind::VariableName,
+            None,
+        ),
+        ["header_sets", _, "headers", _, "value"] => (
+            FieldPlace::Header {
+                set: text_at(body, &steps[..2], "name"),
+                header: hint.clone(),
+            },
+            FieldKind::AcceptsVariables,
+            Some(hint),
+        ),
+        [.., "key" | "name"] if beside("value").is_some() => {
+            (FieldPlace::Other { field }, FieldKind::Prose, None)
+        }
+        ["auth", ..] => (
+            FieldPlace::Auth {
+                field: hint.clone(),
+            },
+            FieldKind::AcceptsVariables,
+            Some(hint),
+        ),
+        ["scripts", ..] => (FieldPlace::Script { field }, FieldKind::Prose, None),
+        [.., "name" | "description" | "docs"] => {
+            (FieldPlace::Other { field }, FieldKind::Prose, None)
+        }
+        _ => (FieldPlace::Other { field }, FieldKind::Prose, Some(hint)),
+    };
+    let earlier_of_this_name = match (&place, kind) {
+        (FieldPlace::Variable(name), FieldKind::VariableValue) => {
+            earlier_variables_named(body, steps, name)
+        }
+        _ => 0,
+    };
+    TextField {
+        pointer,
+        earlier_of_this_name,
+        is_a_number,
+        place,
+        kind,
+        hint,
+        text,
+    }
+}
+
+fn earlier_variables_named(body: &Value, steps: &[Step], name: &str) -> usize {
+    let [_, Step::Index(index), ..] = steps else {
+        return 0;
+    };
+    let variables = body.get("variables").and_then(Value::as_array);
+    variables.map_or(0, |variables| {
+        variables
+            .iter()
+            .take(*index)
+            .filter(|variable| variable.get("name").and_then(Value::as_str) == Some(name))
+            .count()
+    })
+}
+
+fn text_beside(body: &Value, steps: &[Step], key: &str) -> Option<String> {
+    let above = &steps[..steps.len().checked_sub(1)?];
+    let text = body.pointer(&pointer_of(above))?.get(key)?.as_str()?;
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+fn text_at(body: &Value, steps: &[Step], key: &str) -> String {
+    body.pointer(&pointer_of(steps))
+        .and_then(|value| value.get(key))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn pointer_of(steps: &[Step]) -> String {
+    steps
+        .iter()
+        .fold(String::new(), |pointer, step| match step {
+            Step::Key(key) => format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1")),
+            Step::Index(index) => format!("{pointer}/{index}"),
+        })
+}
+
+pub fn variable_name_from(hint: &str) -> VarName {
+    let words: Vec<String> = hint
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let longest_with_a_number = VarName::MAX_BYTES - 12;
+    let mut name = words.join("_");
+    while name.len() > longest_with_a_number {
+        name.pop();
+    }
+    VarName::parse(&name)
+        .or_else(|_| VarName::parse("secret"))
+        .expect("the word secret is a variable name")
+}

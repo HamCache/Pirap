@@ -6,26 +6,45 @@
 
 **English** · [ภาษาไทย](README.th.md)
 
-Pirap (พิราบ, Thai for pigeon) is an API client for macOS, planned in Rust. It sends requests, chains them into flows, checks and load tests them, and stores everything as files in a folder you choose.
+Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in Rust. It stores everything as files in a folder you choose and follows your git branch.
 
 > [!NOTE]
-> Pirap is in development. The design is agreed, the app is not built, and there is nothing to install yet. Versions will be DMG files on [GitHub Releases](https://github.com/HamCache/Pirap/releases), as [Install](https://pirap.hamcache.work/guide/install) describes. The [status page](https://pirap.hamcache.work/guide/status) lists the phases.
+> Version 0.1.0 is the first of seven steps to 1.0. It manages environments, secrets and history. It does not send requests yet: that comes in 0.2.0. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
-  <img src="docs/public/screens/request-light.webp" alt="Design draft of the Request screen, with a script editor and a 201 Created response">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/environment-dark.webp">
+  <img src="docs/public/screens/environment-light.webp" alt="The Environment screen: a list of environments, and the variables of dev with their values, types and sources">
 </picture>
 
-*Design draft of the Request screen.*
+*The Environment screen, with sample data.*
 
-## What it is designed to do
+## What works now
 
-- **Keep your work in a folder.** Requests, environments, flows and tests are YAML files. The screen follows your git branch, and secrets stay out of git.
-- **Send requests.** HTTP, GraphQL, SSE and WebSocket, with `pm` scripts and autocomplete.
-- **Import and export.** OpenAPI, Postman, Insomnia, Bruno, HAR and cURL, with a report of what could not be converted.
-- **Test.** Flows on a canvas, non-functional tests, and load tests that use k6 words and scripts.
-- **Work with AI programs.** A local MCP server that never returns a value labelled secret, off until you turn it on.
-- **Keep a record.** History says who changed what, when and on which branch.
+- **Your work stays in a folder.** Each environment is a YAML file beside your code. Secret values, history and drafts are in files that git ignores.
+- **The screen follows your git branch.** Unsaved edits are kept with the branch where you made them. You can switch branch, stage files and commit in Pirap. It writes to git only when you press the button, and it never pushes or overwrites your changes.
+- **Variables come from what you have.** Import `.env`, `.envrc`, Cargo config, Docker Compose, JSON and YAML. Export to `.env`, JSON or a Postman environment.
+- **A credential is not saved by accident.** Pirap asks before it writes a value that looks like a password or key to a YAML file.
+- **History is a record.** It says who changed what, when and on which branch.
+- **English and Thai**, in light and dark.
+
+## What comes later
+
+| Version | Brings |
+| --- | --- |
+| 0.2.0 | HTTP and GraphQL requests, with `pm` scripts |
+| 0.3.0 | Import and export of OpenAPI, Postman, Insomnia, Bruno, HAR and cURL, and SSE, WebSocket and webhooks |
+| 0.4.0 | Flows on a canvas, and non-functional tests |
+| 0.5.0 | Load tests with k6 words and scripts |
+| 0.6.0 | A local MCP server for AI programs, off until you turn it on |
+
+## Install
+
+1. Download `Pirap-<version>.dmg` from [GitHub Releases](https://github.com/HamCache/Pirap/releases/latest). It runs on Apple silicon and Intel Macs with macOS 13.0 or later.
+2. Open it and drag **Pirap** to **Applications**.
+3. Open Pirap. macOS says it cannot verify the app, because the app is not notarized by Apple. Close the message.
+4. Open **System Settings**, then **Privacy & Security**, and select **Open Anyway**.
+
+[Install](https://pirap.hamcache.work/guide/install) also shows how to check the download.
 
 ## Documentation
 
@@ -39,10 +58,16 @@ bun run dev
 
 The terminal prints the address to open.
 
+## Development
+
+The app is a Cargo workspace in [`crates/`](crates/README.md). `./scripts/check.sh` runs every check that CI runs, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny).
+
 ## Sister project
 
-[axum-autodoc](https://axum-autodoc.hamcache.work/) is a published Rust crate that writes an OpenAPI document from plain axum handlers. Pirap is designed to import that document and call the API. See [Use Pirap with axum-autodoc](https://pirap.hamcache.work/guide/axum-autodoc).
+[axum-autodoc](https://axum-autodoc.hamcache.work/) is a published Rust crate that writes an OpenAPI document from plain axum handlers. Pirap is planned to import that document and call the API from version 0.3.0. See [Use Pirap with axum-autodoc](https://pirap.hamcache.work/guide/axum-autodoc).
 
 ## Licence
+
+Copyright (c) 2026 Jirapat Sukhonthapong
 
 Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT), at your option.

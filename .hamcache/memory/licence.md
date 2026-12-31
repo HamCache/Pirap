@@ -4,7 +4,7 @@ description: Open before you add a crate, create Cargo.toml, change the licence,
 type: decision
 ---
 
-**Rule:** Pirap is licensed `MIT OR Apache-2.0`, the same pair as its sister project axum-autodoc. The texts are `LICENSE-MIT` and `LICENSE-APACHE`.
+**Rule:** Pirap is licensed `MIT OR Apache-2.0`, the same pair as its sister project axum-autodoc. The texts are `LICENSE-MIT` and `LICENSE-APACHE`. The copyright holder is Jirapat Sukhonthapong, named in `LICENSE-MIT`, both READMEs, `packaging/Info.plist` and the docs footer (owner, 2026-12-30).
 
 **Means:** The user of Pirap picks either licence. It covers the source, the docs and the app. Every crate in the workspace says `license = "MIT OR Apache-2.0"`, and `scripts/release-check.sh` refuses a release when one does not. The DMG carries both texts.
 
@@ -13,4 +13,5 @@ type: decision
 **How to apply:**
 
 - Do not add a crate under GPL, AGPL or another licence that would bind the whole app without asking the owner.
-- Before the first release, the DMG must also carry the licence texts of the crates built into it. That file does not exist yet, because there is no `Cargo.lock` to make it from.
+- `scripts/licences.py` writes the licence texts of every crate and of the Rust standard library, and `scripts/package-dmg.sh` puts them in the DMG. A crate with no usable licence fails the packaging.
+- `deny.toml` lists the licences a crate may have. BSL-1.0 is allowed because `gpui-kit` needs `xxhash-rust`.

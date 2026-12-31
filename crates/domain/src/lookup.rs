@@ -1,0 +1,328 @@
+use std::collections::BTreeMap;
+
+use crate::name::VarName;
+use crate::secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
+use crate::variable::{Variable, VariableValue};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    Run,
+    Environment,
+    Flow,
+    Folder { depth: usize },
+    Collection,
+    Global,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ValueSource {
+    ThisRun,
+    LocalFile,
+    SecretFile,
+    Document,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunValue {
+    Plain(String),
+    Secret(SecretValue),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolvedValue {
+    Plain(String),
+    Secret(SecretValue),
+    SecretNotOnThisComputer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    pub value: ResolvedValue,
+    pub level: Level,
+    pub source: ValueSource,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct LevelValues<'a> {
+    pub variables: &'a [Variable],
+    pub locals: &'a LocalMap,
+    pub secrets: &'a SecretMap,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LookupScope<'a> {
+    pub run: BTreeMap<VarName, RunValue>,
+    pub environment: Option<LevelValues<'a>>,
+    pub flow: Option<LevelValues<'a>>,
+    pub folders_innermost_first: Vec<LevelValues<'a>>,
+    pub collection: Option<LevelValues<'a>>,
+    pub global: Option<LevelValues<'a>>,
+}
+
+impl LookupScope<'_> {
+    pub fn resolve(&self, name: &VarName) -> Option<Resolved> {
+        let from_run = self.run.get(name).map(|value| Resolved {
+            value: match value {
+                RunValue::Plain(text) => ResolvedValue::Plain(text.clone()),
+                RunValue::Secret(secret) => ResolvedValue::Secret(secret.clone()),
+            },
+            level: Level::Run,
+            source: ValueSource::ThisRun,
+        });
+        from_run.or_else(|| {
+            self.levels().find_map(|(level, values)| {
+                let (value, source) = values.resolve(name)?;
+                Some(Resolved {
+                    value,
+                    level,
+                    source,
+                })
+            })
+        })
+    }
+
+    fn levels(&self) -> impl Iterator<Item = (Level, &LevelValues<'_>)> {
+        let folders = self
+            .folders_innermost_first
+            .iter()
+            .enumerate()
+            .map(|(depth, values)| (Level::Folder { depth }, values));
+        let at = |level: Level| move |values| (level, values);
+        (self.environment.iter().map(at(Level::Environment)))
+            .chain(self.flow.iter().map(at(Level::Flow)))
+            .chain(folders)
+            .chain(self.collection.iter().map(at(Level::Collection)))
+            .chain(self.global.iter().map(at(Level::Global)))
+    }
+}
+
+impl LevelValues<'_> {
+    fn resolve(&self, name: &VarName) -> Option<(ResolvedValue, ValueSource)> {
+        let declared = self.variables.iter().filter(|v| v.name == *name);
+        let enabled = declared.clone().rfind(|variable| variable.enabled);
+        let is_switched_off = enabled.is_none() && declared.count() > 0;
+        if is_switched_off {
+            return None;
+        }
+        if let Some(local) = self.locals.get(name) {
+            let value = if enabled.is_some_and(Variable::is_secret) {
+                ResolvedValue::Secret(SecretValue::new(local))
+            } else {
+                ResolvedValue::Plain(local.clone())
+            };
+            return Some((value, ValueSource::LocalFile));
+        }
+        enabled.map(|variable| match &variable.value {
+            VariableValue::Plain(text) => {
+                (ResolvedValue::Plain(text.clone()), ValueSource::Document)
+            }
+            VariableValue::Secret => {
+                let secret = self.secrets.get(&SecretSlot::variable(name));
+                let value = secret.map_or(ResolvedValue::SecretNotOnThisComputer, |secret| {
+                    ResolvedValue::Secret(secret.clone())
+                });
+                (value, ValueSource::SecretFile)
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Values {
+        variables: Vec<Variable>,
+        locals: LocalMap,
+        secrets: SecretMap,
+    }
+
+    impl Values {
+        fn plain(value: &str) -> Self {
+            Self {
+                variables: vec![Variable::plain(token(), value)],
+                ..Self::default()
+            }
+        }
+
+        fn view(&self) -> LevelValues<'_> {
+            LevelValues {
+                variables: &self.variables,
+                locals: &self.locals,
+                secrets: &self.secrets,
+            }
+        }
+    }
+
+    fn token() -> VarName {
+        VarName::parse("token").unwrap()
+    }
+
+    fn plain(value: &str, level: Level, source: ValueSource) -> Option<Resolved> {
+        Some(Resolved {
+            value: ResolvedValue::Plain(value.to_owned()),
+            level,
+            source,
+        })
+    }
+
+    #[test]
+    fn the_nearest_level_wins_in_the_order_of_the_plan() {
+        let levels: Vec<Values> = ["env", "flow", "inner", "outer", "collection", "global"]
+            .into_iter()
+            .map(Values::plain)
+            .collect();
+        let mut scope = LookupScope {
+            run: BTreeMap::from([(token(), RunValue::Plain("run".to_owned()))]),
+            environment: Some(levels[0].view()),
+            flow: Some(levels[1].view()),
+            folders_innermost_first: vec![levels[2].view(), levels[3].view()],
+            collection: Some(levels[4].view()),
+            global: Some(levels[5].view()),
+        };
+        let document = ValueSource::Document;
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("run", Level::Run, ValueSource::ThisRun)
+        );
+        scope.run.clear();
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("env", Level::Environment, document)
+        );
+        scope.environment = None;
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("flow", Level::Flow, document)
+        );
+        scope.flow = None;
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("inner", Level::Folder { depth: 0 }, document)
+        );
+        scope.folders_innermost_first.remove(0);
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("outer", Level::Folder { depth: 0 }, document)
+        );
+        scope.folders_innermost_first.clear();
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("collection", Level::Collection, document)
+        );
+        scope.collection = None;
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("global", Level::Global, document)
+        );
+        scope.global = None;
+        assert_eq!(scope.resolve(&token()), None);
+    }
+
+    fn resolve_in(values: &Values) -> Option<Resolved> {
+        LookupScope {
+            environment: Some(values.view()),
+            ..LookupScope::default()
+        }
+        .resolve(&token())
+    }
+
+    #[test]
+    fn a_local_value_comes_before_the_document_and_only_at_its_level() {
+        let mut environment = Values::plain("yaml");
+        environment.locals.insert(token(), "local".to_owned());
+        assert_eq!(
+            resolve_in(&environment),
+            plain("local", Level::Environment, ValueSource::LocalFile)
+        );
+
+        let near = Values::plain("near");
+        let scope = LookupScope {
+            environment: Some(near.view()),
+            global: Some(environment.view()),
+            ..LookupScope::default()
+        };
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("near", Level::Environment, ValueSource::Document)
+        );
+    }
+
+    #[test]
+    fn a_secret_comes_from_its_own_file() {
+        let mut values = Values {
+            variables: vec![Variable::secret(token())],
+            ..Values::default()
+        };
+        let resolved = resolve_in(&values).unwrap();
+        assert_eq!(resolved.value, ResolvedValue::SecretNotOnThisComputer);
+
+        let secret = SecretValue::new("s");
+        values
+            .secrets
+            .insert(SecretSlot::variable(&token()), secret.clone());
+        let resolved = resolve_in(&values).unwrap();
+        assert_eq!(resolved.value, ResolvedValue::Secret(secret.clone()));
+        assert_eq!(resolved.source, ValueSource::SecretFile);
+
+        values.variables = vec![Variable::plain(token(), "open")];
+        let unlabelled_here = resolve_in(&values).unwrap();
+        assert_eq!(
+            unlabelled_here.value,
+            ResolvedValue::Plain("open".to_owned())
+        );
+        values.variables.clear();
+        assert_eq!(resolve_in(&values), None, "it belongs to another branch");
+    }
+
+    #[test]
+    fn a_local_value_of_a_labelled_variable_stays_secret() {
+        let mut values = Values {
+            variables: vec![Variable::secret(token())],
+            ..Values::default()
+        };
+        values.locals.insert(token(), "local".to_owned());
+        let expected = Resolved {
+            value: ResolvedValue::Secret(SecretValue::new("local")),
+            level: Level::Environment,
+            source: ValueSource::LocalFile,
+        };
+        assert_eq!(resolve_in(&values), Some(expected.clone()));
+        values
+            .secrets
+            .insert(SecretSlot::variable(&token()), SecretValue::new("s"));
+        assert_eq!(resolve_in(&values), Some(expected));
+    }
+
+    #[test]
+    fn a_variable_that_is_switched_off_lets_the_next_level_answer() {
+        let mut environment = Values::plain("off");
+        environment.variables[0].enabled = false;
+        environment.locals.insert(token(), "local".to_owned());
+        let global = Values::plain("global");
+        let scope = LookupScope {
+            environment: Some(environment.view()),
+            global: Some(global.view()),
+            ..LookupScope::default()
+        };
+        assert_eq!(
+            scope.resolve(&token()),
+            plain("global", Level::Global, ValueSource::Document)
+        );
+    }
+
+    #[test]
+    fn the_last_enabled_line_of_a_repeated_name_wins() {
+        let mut values = Values::plain("first");
+        values.variables.push(Variable::plain(token(), "second"));
+        values.variables.push(Variable {
+            enabled: false,
+            ..Variable::plain(token(), "third")
+        });
+        assert_eq!(
+            resolve_in(&values),
+            plain("second", Level::Environment, ValueSource::Document)
+        );
+    }
+}

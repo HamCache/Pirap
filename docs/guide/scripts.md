@@ -79,7 +79,7 @@ The editor suggests `pm` commands and your variables as you type. The snippet li
 
 ## Where values go
 
-A value set by a script is saved to a `*.local` file, or to `*.secret` when it looks like a credential. Neither is in git. See [Environments](./environments#local-values).
+A value set by a script is saved to a `*.local` file, or to `*.secret` when it looks like a credential. Neither is in git. See [Environments](./environments#values-from-scripts).
 
 ## Common questions
 

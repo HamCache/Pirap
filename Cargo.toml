@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["prototype/glass-lab"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/HamCache/Pirap"
+publish = false
+
+[workspace.dependencies]
+icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data", "lstm"] }
+pirap-application = { path = "crates/application" }
+pirap-codec = { path = "crates/codec" }
+pirap-domain = { path = "crates/domain" }
+pirap-store = { path = "crates/store" }
+pirap-ui = { path = "crates/ui" }
+
+futures-channel = "0.3.34"
+gix = { version = "0.90.0", default-features = false, features = ["blob-diff", "excludes", "sha1", "sha256"] }
+gpui-kit = "=1.2.0"
+granit-parser = { version = "3.1.1", default-features = false, features = ["std"] }
+image = { version = "0.25.6", default-features = false }
+indexmap = { version = "2.15.0", features = ["serde"] }
+jiff = "1.1.1"
+libc = "0.2.192"
+notify = "9.0.1"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
+quote = "1.0.41"
+serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = "3.2.0"
+rustix = { version = "1.1.7", default-features = false, features = ["std", "time"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+syn = { version = "3.0.12", features = ["full"] }
+tempfile = "3.27.0"
+thiserror = "2.0.27"
+toml = { version = "1.2.3", default-features = false, features = ["parse", "std"] }
+unicode-normalization = "0.1.26"
+
+[workspace.lints.rust]
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+
+[profile.dev]
+debug = "line-tables-only"

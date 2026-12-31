@@ -1,0 +1,29 @@
+#![forbid(unsafe_code)]
+
+mod app;
+mod document_fields;
+mod draft_secrets;
+pub mod ports;
+mod privacy;
+pub mod save_guard;
+mod secret_finder;
+pub mod session;
+mod settings;
+mod tabs;
+mod turns;
+mod variables;
+
+#[cfg(feature = "testing")]
+pub mod testing;
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+pub use app::{App, AppPorts, LimitChange};
+pub use document_fields::FieldPlace;
+pub use secret_finder::SecretFinder;
+pub use settings::{SettingChange, SettingsBook};
+pub use variables::{EditError, RowValue, VariableEdit, VariableRow};
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

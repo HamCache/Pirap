@@ -347,10 +347,10 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2026-12-30" data-handoff="2026-12-30-1945-phase-0-done.md">
+<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2026-12-31" data-handoff="2026-12-31-1445-phase-1-review-round.md">
   <div class="top"><a class="back" href="../index.html">← หน้าโปรเจ็ค</a></div>
   <h1>พิราบ: แอปเรียกและทดสอบ API บน desktop</h1>
-  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2026-12-30</p>
+  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2026-12-31</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="plan.html" aria-current="page">แผนหลัก</a>
     <div class="open">
@@ -370,13 +370,13 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
     <p>แบ่งเป็น 7 phase</p>
     <a class="doc" href="phases/00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
-    <a class="doc" href="phases/01-workspace.html"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/01-workspace.html"><span class="no doing">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · กำลังทำ</span></span></a>
     <a class="doc" href="phases/02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="#handoffs">เอกสารส่งต่อ <span class="count plain">11</span></a>
+    <a href="#handoffs">เอกสารส่งต่อ <span class="count plain">20</span></a>
   </nav>
 </header>
 <main>
@@ -385,8 +385,8 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>ภาพรวม</h2>
   <p class="lead">เปิดโฟลเดอร์งานหนึ่งโฟลเดอร์ แล้วเรียก API ต่อเป็น Flow ยิง load test และดูประวัติย้อนหลังได้ในแอปเดียว โดยทุกอย่างเก็บเป็นไฟล์ในโฟลเดอร์นั้น</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1945-phase-0-done.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
-  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no plan">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">วางแผน · การทดสอบ 0/17</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no plan">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/7</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และใช้ SSE, WebSocket กับ webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">ต่อ request เป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/8</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/8</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-31-1445-phase-1-review-round.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no doing">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">กำลังทำ · การทดสอบ 0/21</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no plan">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">วางแผน · การทดสอบ 0/12</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/8</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และใช้ SSE, WebSocket กับ webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/10</span><span class="says">ต่อ request เป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
   <div class="frame">
     <div><b>Goal</b><span>ได้แผนที่ตกลงร่วมกันสำหรับพิราบ แอป desktop สาย Postman ที่เขียนด้วย Rust แบบ Hexagonal และเก็บทุกอย่างใน folder workspace</span></div>
@@ -423,6 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <li>การเลือก branch ในแผงนี้เน้นเส้นของ branch นั้นใน graph และให้คัดลอกคำสั่ง <code>git switch</code> โดยไม่สลับให้ ตาม Q29 ที่ให้พิราบอ่าน git อย่างเดียว โหลด commit ทีละ 200 รายการ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>crates/ui</code> <code>crates/store</code></span></li>
     <li>รหัสที่พิมพ์ตรง ๆ ใน Header, URL, Body หรือตัวแปรที่ไม่ได้ติดป้ายลับ จะลงไฟล์ที่เข้า git ตอนกดบันทึก ให้พิราบทำอย่างไร: เตือนตอนกดบันทึก มีปุ่มเดียวเพื่อย้ายไป <code>*.secret</code> แล้วบันทึก หรือเลือกบันทึกตามเดิม กด "ไม่ใช่รหัส" แล้วพิราบจำไว้และไม่เตือนค่านั้นซ้ำ ถ้า AI บันทึกผ่าน MCP พิราบย้ายให้เองและแจ้ง AI <span class="who">ผู้ใช้</span></li>
     <li>สีและการไล่สีของแอปจริงต้องเหมือนแบบร่างทั้งสองธีม โดยเฉพาะแถบข้างธีมมืด ซึ่งในตัวทดลองของช่วง 0 เข้มกว่าแบบร่าง <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code></span></li>
+    <li>ให้ Claude ทำช่วง 1 ถึง 6 ต่อเนื่องจนจบตามแผน โดย merge ทีละช่วง และต้องตรวจ performance ให้ผ่านก่อน merge ทุกช่วง ผู้ใช้มาดูจอเป็นพัก ๆ จึงไม่ต้องหยุดรอระหว่างทาง <span class="who">ผู้ใช้</span></li>
   </ul>
   <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
   <article class="ask" data-ask="settled">
@@ -609,6 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q29</b> · พิราบสั่ง git ได้แค่ไหน</p>
       <p class="advice"><b>แนะนำ</b> อ่านอย่างเดียว</p>
       <p class="answer"><b>เลือก</b> อ่านอย่างเดียว ปุ่ม branch แสดง branch ปัจจุบันและร่างที่ค้างของแต่ละ branch ผู้ใช้สลับ branch, commit และ push ในเครื่องมือเดิม <span class="who">ผู้ใช้</span></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q88">Q88</a></p>
     </div>
     <div class="q" id="q30">
       <p><b>Q30</b> · ไฟล์เดียวกันถูกแก้จากที่อื่นระหว่างแก้ค้างอยู่แล้วทำอย่างไร</p>
@@ -928,6 +930,50 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="touches"><b>เกี่ยวกับ</b> <code>LICENSE-MIT</code> <code>LICENSE-APACHE</code> <code>Cargo.toml</code> <code>scripts/release-check.sh</code> <code>scripts/package-dmg.sh</code></p>
     </div>
   </div>
+  <div class="round">
+    <h3>รอบ 11 · commit จากในพิราบ และเมนู Git</h3>
+    <div class="q" id="q88">
+      <p><b>Q88</b> · พิราบสั่ง git ได้แค่ไหน เมื่อผู้ใช้ลองแอปแล้วหาทาง commit ไม่เจอ</p>
+      <p class="advice"><b>แนะนำ</b> แค่บอกว่ามีไฟล์ที่ยังไม่ commit</p>
+      <p class="answer"><b>เลือก</b> ให้ commit ได้ และมีช่องพิมพ์ข้อความ commit ผู้ใช้เสนอให้มีเมนู Git <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q29">Q29</a></p>
+    </div>
+    <div class="q" id="q89">
+      <p><b>Q89</b> · commit จากพิราบมีขอบเขตแค่ไหน</p>
+      <p class="answer"><b>เลือก</b> commit เฉพาะไฟล์ที่ผู้ใช้เลือกและเมื่อกดปุ่ม Commit เท่านั้น ไฟล์ของพิราบถูกเลือกไว้ก่อน ไฟล์อื่นเลือกเอง สิ่งที่ stage ไว้ก่อนแล้วและไม่ได้เลือกยังอยู่เหมือนเดิม ใช้โปรแกรม git ในเครื่องและไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history เข้า commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่ง commit ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q91">Q91</a></p>
+    </div>
+    <div class="q" id="q90">
+      <p><b>Q90</b> · รายการไฟล์ในเมนู Git หน้าตาอย่างไร</p>
+      <p class="answer"><b>เลือก</b> เป็นรายการง่าย ๆ เหมือน VS Code <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/git.html</code></p>
+    </div>
+    <div class="q" id="q91">
+      <p><b>Q91</b> · การเลือกไฟล์ลง commit ทำงานอย่างไร เมื่อรายการเป็นแบบ VS Code</p>
+      <p class="answer"><b>เลือก</b> Staged Changes คือ index จริงของ git กด + เพื่อ stage กด − เพื่อเอาออก ไฟล์ที่ stage จากเครื่องมืออื่นขึ้นด้วย และ commit เฉพาะที่ stage ไว้ เปิดหน้า Git เฉย ๆ ไม่รันโปรแกรมใดจาก repository ใช้โปรแกรม git ในเครื่องเมื่อผู้ใช้กดเท่านั้น และไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history stage และ commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q89">Q89</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q94">Q94</a></p>
+    </div>
+    <div class="q" id="q92">
+      <p><b>Q92</b> · รายการไฟล์ในเมนู Git ดูได้กี่แบบ</p>
+      <p class="answer"><b>เลือก</b> สลับได้ระหว่าง list กับ tree ด้วยปุ่มเดียวข้างแท็บ เริ่มที่ list แล้วจำแบบที่เลือกไว้ ใน tree โฟลเดอร์ที่มีลูกเป็นโฟลเดอร์เดียวรวมเป็นแถวเดียว และปุ่ม + หรือ − ของโฟลเดอร์ทำกับทุกไฟล์ข้างใน <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code> <code>crates/ui/src/screens</code></p>
+    </div>
+    <div class="q" id="q93">
+      <p><b>Q93</b> · เมนู Git เห็นไฟล์ที่แก้แค่ไหน</p>
+      <p class="answer"><b>เลือก</b> เห็นเฉพาะ changes ใน workspace <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>drafts/git.html</code></p>
+    </div>
+    <div class="q" id="q94">
+      <p><b>Q94</b> · ไฟล์ใดนับเป็นของ workspace และการ stage กับ commit ทำงานอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ของ workspace คือไฟล์ใต้ <code>pirap/</code> กับ <code>.gitignore</code> ของโฟลเดอร์ workspace ไม่รวมโค้ดของโปรเจกต์ Staged Changes คือ index จริงของ git กด + เพื่อ stage กด − เพื่อเอาออก commit เฉพาะไฟล์ของ workspace ที่ stage ไว้ ไฟล์นอก workspace ที่เครื่องมืออื่น stage ไว้ไม่เข้า commit และยัง stage อยู่เหมือนเดิม โดยหน้าจอบอกจำนวน เปิดหน้า Git เฉย ๆ ไม่รันโปรแกรมใดจาก repository ใช้โปรแกรม git ในเครื่องเมื่อผู้ใช้กดเท่านั้น และไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history stage และ commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q91">Q91</a></p>
+    </div>
+  </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>axum-autodoc 0.4 สร้างเอกสาร OpenAPI 3.2.0 เป็นค่าเริ่มต้น และเลือกออก 3.1.0 หรือ 3.0.3 ได้ พิราบจึงต้องอ่านทั้งสามรุ่น (ที่มา: <code>axum-autodoc/src/domain/primitives.rs</code>, <code>README.md</code>)</li>
@@ -1017,6 +1063,10 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="screen"><iframe src="drafts/history.html" title="หน้า History" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <figure class="draft">
+    <figcaption><a href="drafts/settings.html">หน้าตั้งค่า</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="drafts/settings.html" title="หน้าตั้งค่า" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <figure class="draft">
     <figcaption><a href="drafts/mcp.html">เมนู MCP</a> <span class="badge">รอคุณดู</span></figcaption>
     <div class="screen"><iframe src="drafts/mcp.html" title="เมนู MCP" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
@@ -1034,22 +1084,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="next">
   <h2>ส่งมอบและขั้นต่อไป</h2>
-  <p>แผนพร้อมแล้วและรอคุณสั่งเริ่ม งานแรกคือช่วง 0 ซึ่งตอบว่ากระจกบน gpui-kit ทำได้จริงหรือไม่</p>
+  <p>ช่วง 0 จบและ merge เข้า <code>main</code> แล้ว (<a href="https://github.com/HamCache/Pirap/pull/4">HamCache/Pirap#4</a>) งานถัดไปคือช่วง 1</p>
   <p>เรื่องที่ยังไม่มีใครเห็นทำงานจริง:</p>
   <ul>
-    <li>กระจกและไล่สีบน gpui-kit แบบร่างเป็น HTML จึงยังไม่พิสูจน์ว่า Rust วาดได้เหมือน ช่วง 0 ตอบเรื่องนี้</li>
+    <li>สีและการไล่สีที่เหมือนแบบร่าง ตัวทดลองของช่วง 0 วาดกระจกได้ แต่แถบข้างธีมมืดยังเข้มกว่าแบบร่าง จะรู้ในช่วง 1</li>
     <li>ความเร็วของ load test เทียบกับ k6 จะรู้ในช่วง 5</li>
     <li>pm script ที่ให้ผลตรงกับ Postman จะรู้ในช่วง 2</li>
-    <li>ผืนงานของ Flow บน gpui-kit จะรู้ในช่วง 0 เพราะ <code>jellyflow-gpui-kit</code> ยังใหม่และยังไม่ได้ลอง compile</li>
-    <li>หน้าจอที่ยังไม่มีแบบร่าง และจะร่างให้คุณดูก่อนสร้าง: หน้าตั้งค่า และ export ของ Environment (ช่วง 1), หน้าตั้งค่าของ Collection กับโฟลเดอร์, Cookies, แท็บ Visualize และคำถามของ vault กับ package (ช่วง 2), import, export, SSE, WebSocket และ webhook (ช่วง 3), กรอบทำพร้อมกัน และร่างที่ยังไม่บันทึกของ Flows กับ NFTs (ช่วง 4), ฟอร์มของ executor ที่เหลือ และ import script ของ k6 (ช่วง 5)</li>
+    <li>หน้าจอที่ยังไม่มีแบบร่าง และจะร่างก่อนสร้าง: หน้าตั้งค่าของ Collection กับโฟลเดอร์, Cookies, แท็บ Visualize และคำถามของ vault กับ package (ช่วง 2), import, export, SSE, WebSocket และ webhook (ช่วง 3), กรอบทำพร้อมกัน และร่างที่ยังไม่บันทึกของ Flows กับ NFTs (ช่วง 4), ฟอร์มของ executor ที่เหลือ และ import script ของ k6 (ช่วง 5)</li>
   </ul>
 </section>
 
 <section id="context">
   <h2>บริบท</h2>
-  <p>Repo พิราบยังว่าง ไม่มีโค้ดและไม่มี commit งานนี้เริ่มจากศูนย์</p>
+  <p>ตอนเริ่มวางแผน repo พิราบยังว่าง ตอนนี้มีเว็บ docs และตัวทดลองของช่วง 0 แต่ยังไม่มีโค้ดของแอปจริง</p>
   <p>งานที่ต้องรองรับคือ <code>axum-autodoc</code> ซึ่งเป็น Rust crate ที่สร้างเอกสาร OpenAPI จากโค้ด axum เอกสารของมันมี WebSocket, SSE และ webhook ที่แอปอ่าน OpenAPI ทั่วไปมักข้ามไป โครงของ crate นั้นแบ่งเป็น <code>domain</code>, <code>application</code> และ <code>adapters</code> (inbound และ outbound) อยู่แล้ว พิราบใช้โครงแบบเดียวกันได้</p>
-  <div class="handoffs" id="handoffs" data-handoffs><h3>เอกสารส่งต่อ</h3><p class="meta">บันทึกที่ session หนึ่งเขียนไว้ให้ session ถัดไปทำต่อ ใหม่สุดอยู่บน</p><ul><li><a href="handoffs/2026-12-30-1945-phase-0-done.md">30 ธ.ค. 19:45 · phase 0 done</a></li><li><a href="handoffs/2026-12-30-1844-ready-before-build.md">30 ธ.ค. 18:44 · ready before build</a></li><li><a href="handoffs/2026-12-30-1716-nft-report-html.md">30 ธ.ค. 17:16 · nft report html</a></li><li><a href="handoffs/2026-12-30-1646-docs-review-t5.md">30 ธ.ค. 16:46 · docs review t5</a></li><li><a href="handoffs/2026-12-30-1609-tree-flow-picker-review.md">30 ธ.ค. 16:09 · tree flow picker review</a></li><li><a href="handoffs/2026-12-30-1535-save-warning-review.md">30 ธ.ค. 15:35 · save warning review</a></li><li><a href="handoffs/2026-12-30-1520-secret-warning-decision.md">30 ธ.ค. 15:20 · secret warning decision</a></li><li><a href="handoffs/2026-12-30-1448-docs-site-and-plan-review.md">30 ธ.ค. 14:48 · docs site and plan review</a></li><li><a href="handoffs/2026-12-30-1418-flow-canvas-mcp-language.md">30 ธ.ค. 14:18 · flow canvas mcp language</a></li><li><a href="handoffs/2026-12-30-1356-branch-panel-and-dropdowns.md">30 ธ.ค. 13:56 · branch panel and dropdowns</a></li><li><a href="handoffs/2026-12-30-1335-three-open-decisions.md">30 ธ.ค. 13:35 · three open decisions</a></li></ul></div>
+  <div class="handoffs" id="handoffs" data-handoffs><h3>เอกสารส่งต่อ</h3><p class="meta">บันทึกที่ session หนึ่งเขียนไว้ให้ session ถัดไปทำต่อ ใหม่สุดอยู่บน</p><ul><li><a href="handoffs/2026-12-31-1445-phase-1-review-round.md">31 ธ.ค. 14:45 · phase 1 review round</a></li><li><a href="handoffs/2026-12-31-1400-phase-1-git-buttons.md">31 ธ.ค. 14:00 · phase 1 git buttons</a></li><li><a href="handoffs/2026-12-31-1250-phase-1-review-fixes.md">31 ธ.ค. 12:50 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-31-1135-phase-1-git-connect.md">31 ธ.ค. 11:35 · phase 1 git connect</a></li><li><a href="handoffs/2026-12-31-1055-phase-1-git-menu.md">31 ธ.ค. 10:55 · phase 1 git menu</a></li><li><a href="handoffs/2026-12-31-1020-phase-1-window-review.md">31 ธ.ค. 10:20 · phase 1 window review</a></li><li><a href="handoffs/2026-12-31-0854-phase-1-second-review.md">31 ธ.ค. 08:54 · phase 1 second review</a></li><li><a href="handoffs/2026-12-30-2234-phase-1-fixes-merging.md">30 ธ.ค. 22:34 · phase 1 fixes merging</a></li><li><a href="handoffs/2026-12-30-2137-phase-1-review-fixes.md">30 ธ.ค. 21:37 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-30-1945-phase-0-done.md">30 ธ.ค. 19:45 · phase 0 done</a></li><li><a href="handoffs/2026-12-30-1844-ready-before-build.md">30 ธ.ค. 18:44 · ready before build</a></li><li><a href="handoffs/2026-12-30-1716-nft-report-html.md">30 ธ.ค. 17:16 · nft report html</a></li><li><a href="handoffs/2026-12-30-1646-docs-review-t5.md">30 ธ.ค. 16:46 · docs review t5</a></li><li><a href="handoffs/2026-12-30-1609-tree-flow-picker-review.md">30 ธ.ค. 16:09 · tree flow picker review</a></li><li><a href="handoffs/2026-12-30-1535-save-warning-review.md">30 ธ.ค. 15:35 · save warning review</a></li><li><a href="handoffs/2026-12-30-1520-secret-warning-decision.md">30 ธ.ค. 15:20 · secret warning decision</a></li><li><a href="handoffs/2026-12-30-1448-docs-site-and-plan-review.md">30 ธ.ค. 14:48 · docs site and plan review</a></li><li><a href="handoffs/2026-12-30-1418-flow-canvas-mcp-language.md">30 ธ.ค. 14:18 · flow canvas mcp language</a></li><li><a href="handoffs/2026-12-30-1356-branch-panel-and-dropdowns.md">30 ธ.ค. 13:56 · branch panel and dropdowns</a></li><li><a href="handoffs/2026-12-30-1335-three-open-decisions.md">30 ธ.ค. 13:35 · three open decisions</a></li></ul></div>
 </section>
 
 <section id="glossary">
@@ -1080,7 +1129,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
     <tbody>
       <tr><td>0</td><td><a href="phases/00-glass-lab.html">ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</a></td><td>ไม่มี</td><td><code>prototype/glass-lab/</code></td><td>p95 ต่อเฟรมไม่เกิน 16.7 ms และผู้ใช้รับ</td><td><span class="badge done">done</span></td></tr>
-      <tr><td>1</td><td><a href="phases/01-workspace.html">ช่วง 1: Workspace, git และ Environment</a></td><td>ช่วง 0</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/codec</code>, <code>crates/ui</code>, <code>crates/e2e</code></td><td>สลับ branch แล้วตามใน 1 วินาที ร่างไม่หาย</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td><a href="phases/01-workspace.html">ช่วง 1: Workspace, git และ Environment</a></td><td>ช่วง 0</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/codec</code>, <code>crates/ui</code>, <code>crates/e2e</code></td><td>สลับ branch แล้วตามใน 1 วินาที ร่างไม่หาย</td><td><span class="badge doing">doing</span></td></tr>
       <tr><td>2</td><td><a href="phases/02-request.html">ช่วง 2: Request และ pm script</a></td><td>ช่วง 1</td><td><code>crates/domain, crates/net, crates/script, crates/application, crates/store, crates/ui</code></td><td>pm script กับ server ตัวอย่างถูกทุกข้อ</td><td><span class="badge">todo</span></td></tr>
       <tr><td>3</td><td><a href="phases/03-import-export.html">ช่วง 3: Import, export และ realtime</a></td><td>ช่วง 2</td><td><code>crates/codec</code>, <code>crates/net</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/ui</code></td><td>เอกสาร axum-autodoc สามรุ่นยิงได้จริง</td><td><span class="badge">todo</span></td></tr>
       <tr><td>4</td><td><a href="phases/04-flows-nfts.html">ช่วง 4: Flows และ NFTs</a></td><td>ช่วง 3</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/codec</code>, <code>crates/ui</code></td><td>Flow ตัวอย่างรันถูกลำดับ NFT ตัดสินถูก</td><td><span class="badge">todo</span></td></tr>

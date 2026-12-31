@@ -1,0 +1,29 @@
+mod app;
+mod changes;
+mod documents;
+mod environment_files;
+mod git;
+mod history;
+mod system;
+mod watch;
+mod workspaces;
+
+pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
+pub use changes::{
+    ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitChanges, NewCommit,
+    PrivateFile, StopSwitch, SwitchRefusal,
+};
+pub use documents::{
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, KeptDraft, Listing,
+    LoadedDocument, LoadedDraft, LocalChanges, NotPrivate, PrivateFiles, PrivateValues,
+    SaveRequest, SecretChanges, SkippedFile, StoreError,
+};
+pub use environment_files::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReaders};
+pub use git::{CommitPage, GitError, GitReader};
+pub use history::{
+    Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
+    PruneReport, PruneRule, TextSearch,
+};
+pub use system::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
+pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
+pub use workspaces::{FoundFile, Inspection, OpenWorkspace, Workspaces};

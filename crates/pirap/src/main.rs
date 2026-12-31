@@ -1,0 +1,80 @@
+#[cfg(feature = "dev")]
+mod dev;
+mod launch;
+#[cfg(feature = "perf")]
+mod perf;
+mod system;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use pirap_application::{App, AppPorts};
+use pirap_codec::EnvironmentCodec;
+use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, UserFiles};
+use pirap_ui::desk::Backend;
+
+use launch::{Call, USAGE};
+use system::{MacClipboard, RandomIds, SystemClock, VsCode, licences_beside, wants_less_motion};
+
+const SETTINGS_FILE: &str = "settings.yaml";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn backend(folder: PathBuf) -> Backend {
+    let clock = Arc::new(SystemClock);
+    let app = App::start(AppPorts {
+        workspaces: Arc::new(FolderWorkspaces::new(FileOptions::default())),
+        store: Arc::new(AppFolder::at(&folder)),
+        clock: clock.clone(),
+        ids: Arc::new(RandomIds::default()),
+        editor: Arc::new(VsCode::default()),
+        codec: Arc::new(EnvironmentCodec),
+        files: Arc::new(UserFiles::default()),
+    });
+    Backend {
+        app: Arc::new(app),
+        clock,
+        clipboard: Arc::new(MacClipboard),
+        settings_file: folder.join(SETTINGS_FILE),
+        licences: std::env::current_exe()
+            .ok()
+            .and_then(|program| licences_beside(&program)),
+        version: VERSION.into(),
+    }
+}
+
+fn main() -> ExitCode {
+    let arguments = std::env::args_os().skip(1);
+    match launch::read(arguments, std::env::var_os("PIRAP_BACKGROUND")) {
+        Ok(Call::Version) => {
+            println!("pirap {VERSION}");
+            ExitCode::SUCCESS
+        }
+        Ok(Call::Open(launch)) => {
+            let Some(folder) = AppFolder::default_path() else {
+                eprintln!(
+                    "pirap: there is no home folder, so set {}",
+                    AppFolder::VARIABLE
+                );
+                return ExitCode::FAILURE;
+            };
+            let launch = pirap_ui::window::Launch {
+                wants_less_motion: wants_less_motion(),
+                ..launch
+            };
+            pirap_ui::window::run(backend(folder), launch);
+            ExitCode::SUCCESS
+        }
+        #[cfg(feature = "dev")]
+        Ok(Call::State(picture)) => {
+            pirap_ui::dev::run(backend(dev::folder()), picture);
+            ExitCode::SUCCESS
+        }
+        #[cfg(feature = "perf")]
+        Ok(Call::Perf(call)) => perf::run(call),
+        Err(error) => {
+            eprintln!("pirap: {error}\n{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}

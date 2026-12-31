@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { withBase } from "vitepress";
 
-defineProps<{ name: string; alt: string; caption: string }>();
+withDefaults(defineProps<{ name: string; alt: string; caption: string; height?: number }>(), { height: 800 });
 
 const themes = ["light", "dark"] as const;
 </script>
@@ -15,7 +15,7 @@ const themes = ["light", "dark"] as const;
       :src="withBase(`/screens/${name}-${theme}.webp`)"
       :alt="alt"
       width="1280"
-      height="800"
+      :height="height"
       loading="lazy"
     />
     <figcaption>{{ caption }}</figcaption>

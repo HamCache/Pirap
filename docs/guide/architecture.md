@@ -1,41 +1,49 @@
 ---
 title: Architecture
-description: Pirap is planned as a Rust workspace with a Hexagonal architecture. The domain holds the rules, and the UI, network, files and MCP are adapters around it.
-planned: true
+description: Pirap is a Rust workspace with a Hexagonal architecture. The domain holds the rules, and the UI, the files and the formats are adapters around it.
 faq:
   - q: What is Pirap written in?
-    a: It is planned in Rust, with gpui-kit for the interface.
-  - q: Why does the MCP server follow the same rules as the app?
-    a: Both call the same application layer, which holds the permissions and hides secret values.
+    a: Rust, with gpui-kit for the interface.
+  - q: Does Pirap run the git command?
+    a: Only when you press Initialize Git, switch branch, stage, unstage or commit, so your hooks, name and signing work as usual. It reads the repository with gix, a git library written in Rust.
 ---
 
 # Architecture
 
-Pirap is planned as a Rust workspace with a Hexagonal architecture. The rules are in the middle and have no screen, network or disk code.
+Pirap is a Rust workspace with a Hexagonal architecture. The rules are in the middle and have no screen, network or disk code.
 
 ## Crates
 
 | Crate | Role |
 | --- | --- |
 | `domain` | Rules and types. No UI, network or file code |
-| `application` | Use cases, permissions and hiding of secrets |
-| `ui` | The desktop interface |
-| `mcp` | The MCP server |
-| `store` | Files, git reading and history |
-| `net` | HTTP, GraphQL, SSE and WebSocket |
-| `script` | The `pm` script engine, on QuickJS |
+| `application` | Use cases, the check before a save, hiding of secrets, and the ports that adapters implement |
+| `ui` | The desktop interface, in English and Thai |
+| `store` | Files, git, history and watching for changes |
 | `codec` | Import and export formats |
-| `loadgen` | The load generator |
+| `pirap` | The program, which wires the others together |
+| `e2e` | Tests that cross crates |
 
-`application` does not depend on any adapter. A test will read the code and fail when `domain` uses files, the network or processes.
+`application` does not depend on any adapter. A test reads the code and fails when `domain` uses files, the network or processes, or when a crate depends on one it should not.
 
-## Why two programs
+The crates' own [README](https://github.com/HamCache/Pirap/blob/main/crates/README.md) has the details for contributors.
 
-The app and the MCP service are separate programs that call the same `application` layer. That is how MCP works while the app is closed, with the same permissions.
+## One way to save
 
-## Formats
+`application` is the only place that can write a YAML file of a workspace. Each save passes the check for [credentials](./secrets#when-you-save-a-credential) there, so a new screen cannot skip it.
 
-Every import converts to one model in the middle, and every export starts from it. What the model cannot hold goes into the report.
+## Crates of later versions
+
+| Crate | Role | Version |
+| --- | --- | --- |
+| `net` | HTTP, GraphQL, SSE and WebSocket | `0.2.0` and `0.3.0` |
+| `script` | The `pm` script engine, on QuickJS | `0.2.0` |
+| `loadgen` | The load generator | `0.5.0` |
+| `mcp` | The MCP server | `0.6.0` |
+
+The app and the MCP service will be separate programs that call the same `application` layer. That is how [MCP](./mcp) will work while the app is closed, with the same permissions.
+
+Every import of an API document will convert to one model in the middle, and every export will start from it. What the model cannot hold goes into the [report](./import-export).
 
 ## Common questions
 

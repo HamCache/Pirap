@@ -1,41 +1,65 @@
 ---
 title: First steps
-description: The first session in Pirap, as designed. Open a folder, import an API document, pick an environment, send a request and save it to a file.
-planned: true
+description: A first session in Pirap. Open a folder, import a .env file, save the environment, commit it and switch branch.
 faq:
   - q: Does the folder have to be a git repository?
     a: No. Pirap works in any folder. Branch features appear when the folder is in a git repository.
   - q: What does Pirap add to my folder?
     a: One folder named pirap, and lines in your .gitignore that keep secrets, local values, history and drafts out of git.
+  - q: Can I send a request?
+    a: Not in version 0.1.0. Requests are planned for version 0.2.0.
 ---
 
 # First steps
 
-A first session in Pirap has five steps: open a folder, import a document, pick an environment, send, and save. The app is not released, so read this page as a walk through the design.
+In this session you open a project folder, bring in its variables, and see Pirap follow your git branch. [Install Pirap](./install) first. A project with a `.env` file in a git repository works best.
 
 ## 1. Open a folder
 
-Choose the folder that holds your project. Pirap creates a `pirap/` folder inside it and stores everything there. See [Workspace files](./workspace).
+Select **Choose folder** and pick the folder of your project, or drop it on the window. Pirap shows the branch, the files it found and what it will create. Select **Open workspace**.
 
-## 2. Import what you have
+<Shot name="workspace-open" alt="The first window: the folder axum-shop is on the branch feat/checkout, and .env was found" caption="Opening a folder, with sample data." :height="810" />
 
-Select **Import** and give Pirap a file or a URL. An axum app that uses [axum-autodoc](./axum-autodoc) serves its document at `/openapi/json`. Postman, Insomnia, Bruno, HAR and cURL work too. See [Import and export](./import-export).
+Your folder now has a `pirap/` folder. See [Workspace files](./workspace) for what is in it.
 
-After an import, a report lists each part that could not be converted.
+## 2. Import your variables
 
-## 3. Pick an environment
+Open **Environment** in the menu on the left. If Pirap found a `.env` file, select **Import from .env**. If not, select **Create manually**, type `dev`, press <kbd>↩</kbd> and add a variable.
 
-An environment holds the variables your requests use, such as `base_url`. Choose the active one at the top right. If your values are in a `.env` file, [import that file](./environments#import-variables).
+When you import, the list shows each variable, with the likely credentials labelled as secret. Select **Import**. It names your first environment `dev`.
 
-## 4. Send
+## 3. Save
 
-Open a request and select **Send**. The button becomes **Stop** until the response arrives. Point at a <code v-pre>{{variable}}</code> to see its value in the active environment.
+The header says **Draft**, because nothing is saved yet. Select **Save**. The variables go to `pirap/environments/dev.yaml`, and the secret values go to `dev.secret` beside it.
 
-<Shot name="variable" alt="A card over the base_url variable that shows its current value and where the value comes from" caption="Design draft: the card that opens when you point at a variable." />
+## 4. Commit
 
-## 5. Save
+Commit in the [Git menu](./commit), or with your usual git tool:
 
-An edited request is a draft until you select **Save**. Saving writes its YAML file, which you commit with your usual git tool.
+```sh
+git add .gitignore pirap
+git commit -m "Add the dev environment"
+```
+
+The commit holds `.gitignore` and `dev.yaml`. The secret values, drafts and history are not in it.
+
+## 5. Switch branch
+
+Change a value in Pirap and do not save it. Then switch branch in a terminal:
+
+```sh
+git switch -c try-pirap
+```
+
+The branch name at the top changes, and your edit is gone from the screen. Go back with `git switch -`, and the draft returns.
+
+Open **History** to see what you did, with the branch of each entry.
+
+## Next
+
+- [Environments](./environments) covers the other import formats and export.
+- [Secrets](./secrets) explains the warning before a credential is saved.
+- [Status](./status) says when requests, flows and tests arrive.
 
 ## Common questions
 
