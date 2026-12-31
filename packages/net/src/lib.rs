@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-#![expect(dead_code, reason = "the signers in src/auth will read these fields")]
 
 mod auth;
 mod body;

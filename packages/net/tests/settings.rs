@@ -1076,6 +1076,23 @@ mod reading {
     }
 
     #[test]
+    fn a_secure_connection_that_just_ends_is_complete_only_when_reading_loosely() {
+        let acceptor = acceptor(Rules::default());
+        let address = listen(move |stream, index| {
+            let Ok(mut stream) = acceptor.accept(stream) else {
+                return;
+            };
+            if read_request(&mut stream, &mut Vec::new(), index).is_some() {
+                stream.write_all(b"HTTP/1.1 200 OK\r\n\r\nhi").unwrap();
+            }
+        });
+        let mut order = order("GET", format!("https://{address}/"));
+        assert_eq!(text(&send(&http(), &order).unwrap()), "hi");
+        order.settings.strict_http = true;
+        assert_eq!(send(&http(), &order), Err(SendError::ConnectionLost));
+    }
+
+    #[test]
     fn both_ways_refuse_what_nobody_can_read() {
         let hopeless: [&'static [u8]; 4] = [
             b"SMTP ready\r\n\r\n",

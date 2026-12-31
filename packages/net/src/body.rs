@@ -130,12 +130,23 @@ impl Body for Outgoing {
     }
 
     fn digest(&self, kind: MessageDigest) -> Result<Vec<u8>, SendError> {
+        self.digest_between(b"", b"", kind)
+    }
+
+    fn digest_between(
+        &self,
+        before: &[u8],
+        after: &[u8],
+        kind: MessageDigest,
+    ) -> Result<Vec<u8>, SendError> {
         let failed = |_| SendError::BadCredentials("the body could not be hashed".to_owned());
         let mut hasher = Hasher::new(kind).map_err(failed)?;
+        hasher.update(before).map_err(failed)?;
         self.read_pieces(|block| {
             hasher.update(block).map_err(failed)?;
             Ok(true)
         })?;
+        hasher.update(after).map_err(failed)?;
         Ok(hasher.finish().map_err(failed)?.to_vec())
     }
 

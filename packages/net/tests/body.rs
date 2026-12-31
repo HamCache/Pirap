@@ -217,7 +217,7 @@ mod sending {
         ];
         for (change, kind) in changes {
             let folder = tempfile::tempdir().unwrap();
-            let (path, _) = file_of(folder.path(), 40_000_000);
+            let (path, _) = file_of(folder.path(), 640 * 64 * 1024);
             let changed = path.clone();
             let (tell, ended) = std::sync::mpsc::channel();
             let address = listen(move |mut stream, index| {
