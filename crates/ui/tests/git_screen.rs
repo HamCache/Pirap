@@ -9,8 +9,8 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use pirap_application::ports::{ChangesError, GitError, PrivateFile, StoreError};
 use pirap_application::testing::{MemoryChanges, MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{
-    BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, LanguageCode,
-    Operation, RawText, Settings, Timestamp,
+    BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, Head,
+    LanguageCode, Operation, RawText, Settings, Timestamp,
 };
 use pirap_ui::dev::states::{branch_name, commit, root};
 use pirap_ui::model::{
@@ -513,6 +513,28 @@ fn a_commit_is_made_once_and_empties_the_message(cx: &mut TestAppContext) {
     app.click("commit-changes");
     assert_eq!(app.label("commit-missing"), "Type a commit message first");
     assert_eq!(shop.workspace.changes.commit_messages().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_commit_on_no_branch_takes_the_window_along(cx: &mut TestAppContext) {
+    let shop = shop();
+    let start = commit("a41c9e2");
+    shop.workspace.git.switch_to(Head {
+        branch: BranchKey::Detached(start.clone()),
+        commit: Some(start),
+    });
+    staged_dev(&shop.workspace.changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    let before = app.label("branch");
+    app.press("cmd-enter");
+    assert!(app.label("toast").starts_with("Committed 1 file as "));
+    let made = shop.workspace.git.last_commit().expect("it was made");
+    assert_ne!(app.label("branch"), before);
+    assert_eq!(
+        app.label("branch"),
+        format!("Branch: Commit {}", made.id.short())
+    );
 }
 
 #[gpui_kit::test]

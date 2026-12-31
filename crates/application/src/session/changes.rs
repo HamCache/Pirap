@@ -194,7 +194,9 @@ impl WorkspaceSession {
             if !secrets.is_empty() && confirmed != Some(&index) {
                 return Ok(CommitOutcome::NeedsAnswer { index, secrets });
             }
+            self.a_commit_starts();
             let made = self.changes.commit(message, &index, stop);
+            self.a_commit_ended();
             if matches!(made, Err(ChangesError::IndexMoved)) {
                 if !is_the_same_branch(&branch, &self.git.head()?.branch) {
                     break;

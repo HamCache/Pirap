@@ -73,6 +73,8 @@ pub struct TabSet {
 pub struct WorkspaceState {
     #[serde(default)]
     pub branch: Option<BranchKey>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_committing: bool,
     #[serde(default)]
     pub active_environment: Option<DocPath>,
     #[serde(default)]
@@ -112,6 +114,7 @@ mod tests {
         let hashes = SourceHashes::from([(".env".to_owned(), ContentHash::of(b"a=1"))]);
         let state = WorkspaceState {
             branch: Some(main.clone()),
+            is_committing: true,
             active_environment: Some(dev.clone()),
             open_tabs: BTreeMap::from([(
                 TabMenu::Environment,

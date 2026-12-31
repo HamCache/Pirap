@@ -20,8 +20,8 @@ use pirap_store::git::{GitProgram, GitSurroundings, SearchPath, UserConfig};
 use pirap_store::{FileOptions, FolderWorkspaces};
 
 use support::{
-    TestFolder, child_folder, commit_all, git, hashes_below, open, start_with,
-    this_test_in_a_child, wait_until, write,
+    TestFolder, add, child_folder, commit_all, environment, git, hashes_below, open, set,
+    start_with, this_test_in_a_child, wait_until, write,
 };
 
 const DEV: &str = "pirap/environments/dev.yaml";
@@ -1409,4 +1409,65 @@ fn a_hook_that_amends_the_commit_leaves_it_reported() {
     let log = work.git(&["log", "--format=%s"]);
     assert_eq!(log, "feat: amended\ntest: first\n");
     assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_draft_stays_with_a_commit_on_a_detached_head() {
+    let work = Work::new();
+    work.write(DEV, "pirap: 1\nvariables:\n- name: pin\n  value: file\n");
+    work.stage(&[DEV]);
+    assert!(is_made(&work.commit("feat: dev")));
+    work.git(&["switch", "-q", "--detach"]);
+    let dev = environment("dev");
+    let session = work.session.clone();
+    session.refresh();
+    set(&session, &dev, "pin", "typed long text");
+    session.flush().expect("the draft is written");
+    for text in ["one\n", "two\n"] {
+        work.write(NOTES, text);
+        work.stage(&[NOTES]);
+        assert!(is_made(&work.commit("feat: detached")));
+        let head = session.overview().head;
+        let last = work.git(&["rev-parse", "HEAD"]);
+        assert_eq!(head.branch.to_string(), format!("commit:{}", last.trim()));
+        let draft = session.document(&dev).expect("it is there").summary.draft;
+        assert!(draft.is_some());
+        let drafts = work.repo.join("pirap/drafts");
+        assert_eq!(names_in(&drafts), [head.branch.directory_name()]);
+    }
+}
+
+#[test]
+fn a_draft_follows_over_a_commit_that_another_tool_put_in_between() {
+    let tools = TestFolder::new("commit-tools");
+    let real = real_git();
+    let script = format!(
+        "unset GIT_INDEX_FILE GIT_TRACE2_EVENT; PATH='{}':$PATH; git update-ref HEAD \
+         \"$(git commit-tree -m theirs -p HEAD 'HEAD^{{tree}}' < /dev/null)\"",
+        real.parent().expect("a program is in a folder").display()
+    );
+    let work = Work::at("", git_that_first(&tools, &script));
+    work.git(&["switch", "-q", "--detach"]);
+    work.session.refresh();
+    let dev = environment("dev");
+    add(&work.session, &dev, "note", "typed long text");
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let told = work.try_commit();
+    assert!(
+        matches!(told, Err(ChangesError::HeadMoved { .. })),
+        "{told:?}"
+    );
+    let log = work.git(&["log", "--format=%s"]);
+    assert_eq!(log, "test: try it\ntheirs\ntest: first\n");
+    let view = work.session.document(&dev).expect("it is there");
+    assert!(view.summary.draft.is_some());
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let entries = fs::read_dir(folder).expect("it is there");
+    entries
+        .map(|entry| entry.expect("it can be read").file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect()
 }

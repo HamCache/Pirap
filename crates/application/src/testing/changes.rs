@@ -382,6 +382,7 @@ impl GitChanges for MemoryChanges {
         checked: &IndexId,
         stop: &StopSwitch,
     ) -> Result<NewCommit, ChangesError<RawText>> {
+        let checked_head = self.git.head()?;
         self.wait_for_the_hook(stop)?;
         let mut inner = lock(&self.inner);
         if inner.index_id() != *checked {
@@ -394,14 +395,18 @@ impl GitChanges for MemoryChanges {
         let number = inner.commits.len();
         let id = CommitId::parse(&format!("{number:040x}")).expect("40 hex digits are an id");
         inner.ahead = inner.ahead.map(|ahead| ahead + 1);
+        let head = self.git.head()?;
         self.git.add_commit(CommitInfo {
             id: id.clone(),
-            parents: self.git.head()?.commit.into_iter().collect(),
+            parents: head.commit.clone().into_iter().collect(),
             author: String::new(),
             committed_at: Timestamp::default(),
             summary: message.lines().next().unwrap_or_default().to_owned(),
             refs: Vec::new(),
         });
+        if head != checked_head {
+            return Err(ChangesError::HeadMoved { commit: id });
+        }
         Ok(NewCommit {
             id,
             is_the_checked_index: true,

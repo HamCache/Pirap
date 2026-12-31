@@ -278,6 +278,15 @@ impl Desk {
                     self.show_git(window, cx);
                     (documents, branches, changes) = (true, true, true);
                 }
+                Notice::DraftsFollowedTheCommit(to) => {
+                    if let Some(open) = &mut self.open {
+                        open.git.follow(&to);
+                        open.branch = to;
+                    }
+                    self.show_history_model(window, cx);
+                    self.show_git(window, cx);
+                    (documents, branches, changes) = (true, true, true);
+                }
                 Notice::BranchesChanged => (branches, changes) = (true, true),
                 Notice::WorktreeChanged => changes = true,
                 Notice::HistoryAdded => {

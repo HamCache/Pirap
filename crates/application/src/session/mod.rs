@@ -2,6 +2,7 @@ mod branches;
 mod changes;
 mod environments;
 mod labels;
+mod own_commits;
 mod place;
 mod records;
 mod saving;
@@ -37,6 +38,7 @@ pub use views::{
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
 use labels::Labels;
+use own_commits::Followed;
 use secret_sources::{SecretSources, secret_script_values};
 use secrets_in_drafts::SecretsInDrafts;
 
@@ -110,6 +112,7 @@ pub enum Notice {
         restored_drafts: usize,
     },
     BranchesChanged,
+    DraftsFollowedTheCommit(BranchKey),
     WorktreeChanged,
     EnvironmentSwitched(Option<DocPath>),
     TabsChanged,
@@ -148,6 +151,7 @@ struct State {
     drafts_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
+    followed: Followed,
     kept_drafts_told: BTreeSet<String>,
     labels: Labels,
     workspace: WorkspaceState,
@@ -444,6 +448,7 @@ impl State {
     }
 
     fn forget_draft(&mut self, branch: BranchKey, path: &DocPath) {
+        self.discard_where_it_was(&branch, path);
         if self
             .drafts_on_disk
             .contains_key(&(branch.clone(), path.clone()))
@@ -521,6 +526,7 @@ impl WorkspaceSession {
                 drafts_elsewhere: BTreeMap::new(),
                 drafts_on_disk: BTreeMap::new(),
                 drafts_to_discard: BTreeSet::new(),
+                followed: Followed::default(),
                 kept_drafts_told: BTreeSet::new(),
                 labels: Labels::default(),
                 workspace,
@@ -767,6 +773,7 @@ impl WorkspaceSession {
         let mut state = self.state();
         state.drafts_on_disk.insert(key.clone(), draft.changed_at);
         state.draft_was_written(&key.0, &key.1, secrets);
+        state.discard_where_it_was(&key.0, &key.1);
         let current = if state.head.branch == key.0 {
             state.drafts.get_mut(&key.1)
         } else {

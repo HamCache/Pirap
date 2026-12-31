@@ -18,7 +18,7 @@ impl Labels {
         self.known.clone()
     }
 
-    fn put(&mut self, branch: &BranchKey, names: LabelledNames) {
+    pub(super) fn put(&mut self, branch: &BranchKey, names: LabelledNames) {
         let before = self.known.clone();
         Arc::make_mut(&mut self.known).put(branch.clone(), names);
         if self.known != before {

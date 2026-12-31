@@ -70,11 +70,12 @@ impl WorkspaceSession {
             |open: &mut OpenDraft, ready: Option<&ReadyDocument>| open.edit_variable(ready, change);
         let landed = {
             let mut state = self.state();
-            if state.head.branch == place.branch {
+            let branch = state.followed.now(&place.branch);
+            if state.head.branch == branch {
                 state.edit_here(&place.path, now, change)?;
                 Landed::OnTheShownBranch
             } else {
-                state.edit_elsewhere(place, now, change)?;
+                state.edit_elsewhere(&branch, place, now, change)?;
                 Landed::OnTheBranchItCameFrom
             }
         };
@@ -89,20 +90,21 @@ impl WorkspaceSession {
 impl State {
     fn edit_elsewhere(
         &mut self,
+        branch: &BranchKey,
         place: &EditPlace,
         now: Timestamp,
         change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
     ) -> Result<(), SessionError> {
-        let key = (place.branch.clone(), place.path.clone());
+        let key = (branch.clone(), place.path.clone());
         let ready = place.ready.as_deref();
         let mut open = match self.drafts_elsewhere.get(&key) {
             Some(open) => open.clone(),
-            None => OpenDraft::new(&place.branch, &place.path, ready, now)?,
+            None => OpenDraft::new(branch, &place.path, ready, now)?,
         };
         change(&mut open, ready)?;
         if self.is_the_file(&open, ready) {
             self.drafts_elsewhere.remove(&key);
-            self.forget_draft(place.branch.clone(), &place.path);
+            self.forget_draft(branch.clone(), &place.path);
         } else {
             open.draft.changed_at = now;
             open.revision = self.next_revision();

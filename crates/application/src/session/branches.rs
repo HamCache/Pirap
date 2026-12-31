@@ -52,6 +52,9 @@ impl WorkspaceSession {
             self.state().head = head;
             notices.push(Notice::BranchesChanged);
             self.reload_all(notices);
+        } else if self.is_after_our_commit(&from, &head) {
+            self.follow_our_commit(head, notices);
+            self.reload_all(notices);
         } else {
             self.switch_branch(from, head, notices);
         }
@@ -75,6 +78,22 @@ impl WorkspaceSession {
     }
 
     pub(super) fn load_first_time(&self, head: Head, notices: &mut Vec<Notice>) {
+        let last = self.state().head.branch.clone();
+        if self.is_after_our_commit(&last, &head) {
+            let commit = head.commit.clone();
+            let before = Head {
+                branch: last,
+                commit,
+            };
+            self.load(before, notices);
+            self.follow_our_commit(head, notices);
+        } else {
+            self.state().no_commit_runs();
+            self.load(head, notices);
+        }
+    }
+
+    fn load(&self, head: Head, notices: &mut Vec<Notice>) {
         let last = self.state().head.branch.clone();
         if last != head.branch {
             let drafted = self.documents.list_drafts().unwrap_or_default();
@@ -279,6 +298,7 @@ impl super::State {
 
     fn arrive(&mut self, head: Head, loaded: LoadedBranch) -> usize {
         let branch = head.branch.clone();
+        self.followed.arrived_at(&branch);
         self.head = head;
         self.documents = loaded.documents;
         self.values_without_a_document = loaded.values_without_a_document;
