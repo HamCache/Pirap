@@ -9,14 +9,16 @@ use bytes::Bytes;
 use pirap_application::ports::SendError;
 use tokio::io::WriteHalf;
 
-use crate::body::{Feed, Outgoing};
+use crate::body::{Feed, Outgoing, Tally};
 use crate::connect::Link;
 use crate::h1::{self, AnyIo, Head, UploadFault, Wire, request_head};
-use crate::h2::{self, Sender};
+use crate::h2::{self, Lent};
 use crate::headers::{Headers, find, is_chunked};
 use crate::wire::{Body, Target};
 
 const MOST_DRAINED: usize = 1024 * 1024;
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(100);
+const STILL_READS_WITHIN: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reached {
@@ -29,6 +31,29 @@ pub enum Reached {
 pub struct Failure {
     pub error: SendError,
     pub reached: Reached,
+    pub needs_http_1: bool,
+}
+
+impl Failure {
+    pub fn new(error: SendError, reached: Reached) -> Self {
+        Self {
+            error,
+            reached,
+            needs_http_1: false,
+        }
+    }
+
+    fn over_http_2(fault: h2::Fault, otherwise: Reached) -> Self {
+        Self {
+            reached: if fault.was_never_read {
+                Reached::Never
+            } else {
+                otherwise
+            },
+            error: fault.error,
+            needs_http_1: fault.needs_http_1,
+        }
+    }
 }
 
 type Upload = Pin<Box<dyn Future<Output = Result<Option<WriteHalf<AnyIo>>, UploadFault>>>>;
@@ -39,15 +64,30 @@ enum Sending {
     Failed,
 }
 
+impl Sending {
+    fn after(sent: Result<Option<WriteHalf<AnyIo>>, UploadFault>) -> Result<Self, SendError> {
+        match sent {
+            Ok(write) => Ok(Self::Done(write)),
+            Err(UploadFault::Wire) => Ok(Self::Failed),
+            Err(UploadFault::Body(error)) => Err(error),
+        }
+    }
+}
+
 enum Receiving {
     One(h1::Reading),
-    Asked(ResponseFuture, Sender),
-    Two(RecvStream, Sender),
+    Two(Stream, Lent),
+}
+
+enum Stream {
+    Asked(ResponseFuture),
+    Answering(RecvStream),
 }
 
 pub struct Exchange {
     sending: Sending,
     receiving: Receiving,
+    tally: Tally,
     has_the_right_length: bool,
     started: Instant,
     pub sent_headers: Headers,
@@ -75,6 +115,8 @@ impl Exchange {
             body,
         } = outline;
         let feed = Feed::of(body);
+        let tally = Tally::default();
+        let counted = tally.clone();
         let started = Instant::now();
         let has_the_right_length = is_chunked(&headers)
             || find(&headers, "Content-Length").map_or(body.is_empty(), |typed| {
@@ -93,34 +135,32 @@ impl Exchange {
                 let (write, reading) = wire.split();
                 Ok(Self {
                     sending: Sending::Running(Box::pin(async move {
-                        h1::upload(write, head, feed, is_chunked).await.map(Some)
+                        h1::upload(write, head, feed, is_chunked, counted)
+                            .await
+                            .map(Some)
                     })),
                     receiving: Receiving::One(reading),
+                    tally,
                     has_the_right_length,
                     started,
                     sent_headers: headers,
                 })
             }
-            Link::Two(sender) => {
-                let asked = h2::ask(&sender, method, target, &headers, body.is_empty())
+            Link::Two(connection) => {
+                let lent = Lent::of(connection.clone());
+                let asked = h2::ask(&connection, method, target, &headers, body.is_empty())
                     .await
-                    .map_err(|fault| Failure {
-                        reached: if fault.was_never_read {
-                            Reached::Never
-                        } else {
-                            Reached::Maybe
-                        },
-                        error: fault.error,
-                    })?;
+                    .map_err(|fault| Failure::over_http_2(fault, Reached::Maybe))?;
                 let sending = match asked.upload {
                     Some(stream) => Sending::Running(Box::pin(async move {
-                        h2::upload(stream, feed).await.map(|()| None)
+                        h2::upload(stream, feed, counted).await.map(|()| None)
                     })),
                     None => Sending::Done(None),
                 };
                 Ok(Self {
                     sending,
-                    receiving: Receiving::Asked(asked.answer, sender),
+                    receiving: Receiving::Two(Stream::Asked(asked.answer), lent),
+                    tally,
                     has_the_right_length,
                     started,
                     sent_headers: asked.headers,
@@ -139,40 +179,33 @@ impl Exchange {
             match receiving {
                 Receiving::One(reading) => reading.head(method, is_strict).await.map_err(|fault| {
                     let is_silent = matches!(fault, h1::Fault::Ended { is_silent: true });
-                    Failure {
-                        reached: if is_silent {
+                    let reached = if is_silent {
+                        Reached::Maybe
+                    } else {
+                        Reached::Yes
+                    };
+                    Failure::new(fault.into(), reached)
+                }),
+                Receiving::Two(stream, _) => {
+                    let Stream::Asked(answer) = stream else {
+                        return Err(Failure::new(SendError::ConnectionLost, Reached::Yes));
+                    };
+                    let (head, body) = h2::head(answer).await.map_err(|fault| {
+                        let reached = if fault.error == SendError::ConnectionLost {
                             Reached::Maybe
                         } else {
                             Reached::Yes
-                        },
-                        error: fault.into(),
-                    }
-                }),
-                Receiving::Asked(answer, sender) => {
-                    let (head, body) = h2::head(answer).await.map_err(|fault| Failure {
-                        reached: match (fault.was_never_read, &fault.error) {
-                            (true, _) => Reached::Never,
-                            (false, SendError::ConnectionLost) => Reached::Maybe,
-                            (false, _) => Reached::Yes,
-                        },
-                        error: fault.error,
+                        };
+                        Failure::over_http_2(fault, reached)
                     })?;
-                    let sender = sender.clone();
-                    *receiving = Receiving::Two(body, sender);
+                    *stream = Stream::Answering(body);
                     Ok(head)
                 }
-                Receiving::Two(..) => Err(Failure {
-                    error: SendError::ConnectionLost,
-                    reached: Reached::Yes,
-                }),
             }
         };
         let head = alongside(&mut self.sending, reading)
             .await
-            .map_err(|error| Failure {
-                error,
-                reached: Reached::Yes,
-            })??;
+            .map_err(|error| Failure::new(error, Reached::Yes))??;
         Ok((head, self.started.elapsed()))
     }
 
@@ -181,27 +214,53 @@ impl Exchange {
         alongside(&mut self.sending, async {
             match receiving {
                 Receiving::One(reading) => reading.next().await.map_err(SendError::from),
-                Receiving::Two(body, _) => h2::next(body).await.map_err(|fault| fault.error),
-                Receiving::Asked(..) => Ok(None),
+                Receiving::Two(Stream::Answering(body), _) => {
+                    h2::next(body).await.map_err(|fault| fault.error)
+                }
+                Receiving::Two(Stream::Asked(_), _) => Ok(None),
             }
         })
         .await?
     }
 
-    pub async fn drain(&mut self) -> bool {
+    pub async fn read_the_rest_of_a_kept_connection(&mut self) {
         let mut left = MOST_DRAINED;
-        loop {
-            match self.next().await {
-                Ok(None) => return true,
-                Ok(Some(bytes)) if bytes.len() <= left => left -= bytes.len(),
-                Ok(Some(_)) | Err(_) => return false,
+        while let Receiving::One(reading) = &self.receiving
+            && reading.may_be_kept_later()
+            && let Ok(Some(bytes)) = self.next().await
+            && let Some(still_left) = left.checked_sub(bytes.len())
+        {
+            left = still_left;
+        }
+    }
+
+    pub async fn finish_the_upload(&mut self) -> Result<(), SendError> {
+        let mut last_sum = self.tally.sum();
+        let mut last_step = Instant::now();
+        while let Sending::Running(upload) = &mut self.sending {
+            if let Ok(sent) = tokio::time::timeout(LOOKS_AGAIN_AFTER, upload).await {
+                self.sending = Sending::after(sent)?;
+            } else if self.tally.sum() != last_sum {
+                last_sum = self.tally.sum();
+                last_step = Instant::now();
+            } else if last_step.elapsed() >= STILL_READS_WITHIN {
+                self.sending = Sending::Failed;
             }
         }
+        Ok(())
+    }
+
+    pub fn ended_without_a_goodbye(&self) -> bool {
+        matches!(&self.receiving, Receiving::One(reading) if reading.ended_without_a_goodbye())
+    }
+
+    pub fn body_sent(&self) -> u64 {
+        self.tally.sum()
     }
 
     pub fn into_link(self) -> Option<Link> {
         match (self.receiving, self.sending) {
-            (Receiving::Two(_, sender) | Receiving::Asked(_, sender), _) => Some(Link::Two(sender)),
+            (Receiving::Two(_, lent), _) => lent.give_back().map(Link::Two),
             (Receiving::One(reading), Sending::Done(Some(write))) => {
                 let is_asked_to_close =
                     crate::headers::has_word(&self.sent_headers, "Connection", "close");
@@ -224,11 +283,7 @@ async fn alongside<T>(
         };
         tokio::select! {
             biased;
-            sent = upload => *sending = match sent {
-                Ok(write) => Sending::Done(write),
-                Err(UploadFault::Wire) => Sending::Failed,
-                Err(UploadFault::Body(error)) => return Err(error),
-            },
+            sent = upload => *sending = Sending::after(sent)?,
             received = &mut receiving => return Ok(received),
         }
     }

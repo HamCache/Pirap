@@ -1,4 +1,5 @@
-use pirap_application::ports::{Payload, SendError, SendOrder};
+use pirap_application::ports::{Credentials, Payload, SendError, SendOrder};
+use pirap_domain::request::{HttpChoice, Place};
 
 use crate::body::{Outgoing, content_type_of, form_text};
 use crate::url::{Spelling, read};
@@ -10,6 +11,9 @@ const USER_AGENT: &str = concat!("Pirap/", env!("CARGO_PKG_VERSION"));
 const ACCEPT_ENCODING: &str = "gzip, br, zstd, deflate";
 const KEEP_ALIVE: &str = "keep-alive";
 const CHUNKED: &str = "chunked";
+const COOKIE: &str = "Cookie";
+const CONTENT_LENGTH: &str = "Content-Length";
+const TRANSFER_ENCODING: &str = "Transfer-Encoding";
 const METHODS_WITH_A_BODY: [&str; 3] = ["POST", "PUT", "PATCH"];
 const ABOUT_THE_BODY: [&str; 6] = [
     "Content-Type",
@@ -66,22 +70,47 @@ pub fn added_headers(order: &SendOrder) -> Vec<AddedHeader> {
         Some(size) => Some(AddedValue::Text(size.to_string())),
         None => Some(AddedValue::FoundWhenSent),
     };
+    let version = if order.settings.http == HttpChoice::Http2 {
+        Version::Two
+    } else {
+        Version::One
+    };
+    let framing = Framing::of(
+        &order.method,
+        &order.headers,
+        &order.added_headers_off,
+        size != Some(0),
+        version,
+    );
     [
         ("Host", Some(host)),
         ("User-Agent", text(USER_AGENT)),
         ("Accept", text("*/*")),
         ("Accept-Encoding", text(ACCEPT_ENCODING)),
-        ("Connection", text(KEEP_ALIVE)),
-        ("Content-Type", content_type),
-        ("Content-Length", length),
         (
-            "Cookie",
+            "Connection",
+            text(KEEP_ALIVE).filter(|_| version == Version::One),
+        ),
+        ("Content-Type", content_type),
+        (CONTENT_LENGTH, length),
+        (
+            TRANSFER_ENCODING,
+            text(CHUNKED).filter(|_| framing == Framing::Chunks),
+        ),
+        (
+            COOKIE,
             order.cookies.as_ref().map(|_| AddedValue::FromTheCookies),
         ),
     ]
     .into_iter()
     .filter_map(|(name, value)| {
-        let state = if find(&order.headers, name).is_some() {
+        let is_typed = find(&order.headers, name).is_some();
+        let gives_way = name == CONTENT_LENGTH && find(&order.headers, TRANSFER_ENCODING).is_some();
+        let state = if is_replaced_by_the_key(&order.credentials, name) {
+            AddedState::Replaced
+        } else if name == TRANSFER_ENCODING {
+            AddedState::Sent
+        } else if is_typed || gives_way {
             AddedState::Replaced
         } else if is_named(&order.added_headers_off, name) {
             AddedState::TurnedOff
@@ -95,6 +124,18 @@ pub fn added_headers(order: &SendOrder) -> Vec<AddedHeader> {
         })
     })
     .collect()
+}
+
+fn is_replaced_by_the_key(credentials: &Credentials, added: &str) -> bool {
+    let Credentials::Text {
+        place: Place::Header,
+        name,
+        ..
+    } = credentials
+    else {
+        return false;
+    };
+    added != COOKIE && name.eq_ignore_ascii_case(added)
 }
 
 fn may_have_a_body(method: &str) -> bool {
@@ -139,11 +180,11 @@ pub fn drop_what_belongs_to_the_origin(headers: &mut Headers) {
     drop_named(headers, &ONLY_FOR_THIS_ORIGIN);
 }
 
-pub fn drop_named(headers: &mut Headers, names: &[&str]) {
+pub fn drop_named(headers: &mut Headers, names: &[impl AsRef<str>]) {
     headers.retain(|(name, _)| {
         !names
             .iter()
-            .any(|dropped| name.eq_ignore_ascii_case(dropped))
+            .any(|dropped| name.eq_ignore_ascii_case(dropped.as_ref().trim()))
     });
 }
 
@@ -151,6 +192,36 @@ pub fn drop_named(headers: &mut Headers, names: &[&str]) {
 pub enum Version {
     One,
     Two,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Framing {
+    Length,
+    Chunks,
+    NothingToAdd,
+}
+
+impl Framing {
+    fn of(
+        method: &str,
+        typed: &[(String, String)],
+        off: &[String],
+        has_a_body: bool,
+        version: Version,
+    ) -> Self {
+        if find(typed, CONTENT_LENGTH).is_some() || is_chunked(typed) {
+            return Self::NothingToAdd;
+        }
+        let may_add_a_length =
+            find(typed, TRANSFER_ENCODING).is_none() && !is_named(off, CONTENT_LENGTH);
+        if may_add_a_length && (has_a_body || may_have_a_body(method)) {
+            Self::Length
+        } else if has_a_body && version == Version::One {
+            Self::Chunks
+        } else {
+            Self::NothingToAdd
+        }
+    }
 }
 
 pub struct Draft<'a> {
@@ -185,18 +256,20 @@ impl Draft<'_> {
             add("Connection", Some(KEEP_ALIVE.to_owned()));
         }
         add("Content-Type", self.body.content_type().map(str::to_owned));
-        let has_length = !self.body.is_empty() || may_have_a_body(self.method);
-        if find(self.typed, "Transfer-Encoding").is_none() {
-            add(
-                "Content-Length",
-                has_length.then(|| self.body.size().to_string()),
-            );
+        let framing = Framing::of(
+            self.method,
+            self.typed,
+            self.off,
+            !self.body.is_empty(),
+            self.version,
+        );
+        if framing == Framing::Length {
+            add(CONTENT_LENGTH, Some(self.body.size().to_string()));
         }
-        add("Cookie", self.cookie);
+        add(COOKIE, self.cookie);
         add("Referer", self.referer);
-        let is_framed = find(&headers, "Content-Length").is_some() || is_chunked(&headers);
-        if self.version == Version::One && !self.body.is_empty() && !is_framed {
-            headers.push(("Transfer-Encoding".to_owned(), CHUNKED.to_owned()));
+        if framing == Framing::Chunks {
+            headers.push((TRANSFER_ENCODING.to_owned(), CHUNKED.to_owned()));
         }
         headers
     }
@@ -214,23 +287,70 @@ fn complete_the_boundary(headers: &mut Headers, body: &Outgoing) {
             && value.to_ascii_lowercase().starts_with("multipart/")
             && boundary_in(value).is_none()
         {
-            *value = format!("{value}; boundary={boundary}");
+            let kept = parameters(value)
+                .into_iter()
+                .map(str::trim)
+                .filter(|part| !part.is_empty() && boundary_of(part).is_none());
+            *value = kept
+                .chain([format!("boundary={boundary}").as_str()])
+                .collect::<Vec<_>>()
+                .join("; ");
         }
     }
 }
 
-pub fn boundary_in(content_type: &str) -> Option<&str> {
-    let (_, value) = content_type
-        .split(';')
+fn parameters(content_type: &str) -> Vec<&str> {
+    let mut is_quoted = false;
+    let mut is_escaped = false;
+    content_type
+        .split(|letter| {
+            let is_plain = !std::mem::take(&mut is_escaped);
+            match letter {
+                '\\' if is_quoted && is_plain => is_escaped = true,
+                '"' if is_plain => is_quoted = !is_quoted,
+                _ => {}
+            }
+            letter == ';' && !is_quoted
+        })
+        .collect()
+}
+
+fn boundary_of(parameter: &str) -> Option<String> {
+    let (name, value) = parameter.split_once('=')?;
+    name.trim()
+        .eq_ignore_ascii_case("boundary")
+        .then(|| unquoted(value.trim()))
+}
+
+fn unquoted(value: &str) -> String {
+    let Some(quoted) = value.strip_prefix('"') else {
+        return value.to_owned();
+    };
+    let mut text = String::new();
+    let mut letters = quoted.chars();
+    while let Some(letter) = letters.next().filter(|letter| *letter != '"') {
+        text.push(match letter {
+            '\\' => letters.next().unwrap_or(letter),
+            _ => letter,
+        });
+    }
+    text
+}
+
+pub fn quoted_when_needed(value: &str) -> String {
+    if is_token(value) {
+        value.to_owned()
+    } else {
+        format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+    }
+}
+
+pub fn boundary_in(content_type: &str) -> Option<String> {
+    parameters(content_type)
+        .into_iter()
         .skip(1)
-        .filter_map(|word| word.split_once('='))
-        .find(|(name, _)| name.trim().eq_ignore_ascii_case("boundary"))?;
-    let value = value.trim().trim_matches('"');
-    let is_usable = !value.is_empty()
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_graphic() && byte != b'"');
-    is_usable.then_some(value)
+        .filter_map(boundary_of)
+        .find(|boundary| !boundary.is_empty())
 }
 
 pub fn check(headers: &[(String, String)]) -> Result<(), SendError> {

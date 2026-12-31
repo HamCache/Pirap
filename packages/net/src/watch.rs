@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use pirap_application::ports::{SendError, StopSwitch};
 
-const LOOK_EVERY: Duration = Duration::from_millis(10);
+pub const LOOK_EVERY: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone)]
 pub struct Watch {
@@ -47,4 +47,12 @@ impl Watch {
             }
         }
     }
+}
+
+pub async fn off_the_task<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, SendError> + Send + 'static,
+) -> Result<T, SendError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or(Err(SendError::ConnectionLost))
 }

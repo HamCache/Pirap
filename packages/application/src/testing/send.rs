@@ -46,6 +46,7 @@ pub fn answer_to(
         body_size: size(body.len()),
         body,
         is_body_cut: false,
+        is_maybe_incomplete: false,
         timings: Timings {
             total: Duration::from_millis(84),
             ..Timings::default()

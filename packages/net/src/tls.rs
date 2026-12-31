@@ -1,5 +1,7 @@
+use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use openssl::error::ErrorStack;
@@ -7,21 +9,26 @@ use openssl::pkcs12::Pkcs12;
 use openssl::pkey::{PKey, Private};
 use openssl::provider::Provider;
 use openssl::ssl::{
-    SslConnector, SslConnectorBuilder, SslMethod, SslOptions, SslVerifyMode, SslVersion,
+    SslConnector, SslConnectorBuilder, SslMethod, SslOptions, SslRef, SslVerifyMode, SslVersion,
 };
 use openssl::x509::store::X509StoreBuilder;
-use openssl::x509::verify::X509VerifyFlags;
-use openssl::x509::{X509, X509VerifyResult};
+use openssl::x509::{X509, X509StoreContext, X509StoreContextRef, X509VerifyResult};
 use pirap_application::ports::{Certificate, SendError, SendSettings, TlsFacts};
 use pirap_domain::request::{HttpChoice, TlsVersion};
 use tokio_openssl::SslStream;
 
+use crate::body::{changed, refuse_what_is_not_a_file, unreadable};
 use crate::h1::AnyIo;
+use crate::system::System;
+use crate::watch::{LOOK_EVERY, Watch, off_the_task};
 
 const HTTP_1: &[u8] = b"\x08http/1.1";
 const HTTP_2: &[u8] = b"\x02h2";
 const EITHER: &[u8] = b"\x02h2\x08http/1.1";
 const TLS_1_3_SUITE: &str = "TLS_";
+const TLS_1_3_WITHOUT_ENCRYPTION: &str = "TLS_SHA";
+const ONLY_WHAT_PROTECTS: &str = ":!aNULL:!eNULL";
+const LARGEST_CERTIFICATE_FILE: u64 = 1024 * 1024;
 
 static OLD_ALGORITHMS: LazyLock<Option<Provider>> =
     LazyLock::new(|| Provider::try_load(None, "legacy", true).ok());
@@ -30,7 +37,6 @@ static OLD_ALGORITHMS: LazyLock<Option<Provider>> =
 pub struct Rules {
     http: HttpChoice,
     verify: bool,
-    strict: bool,
     off: Vec<TlsVersion>,
     ciphers: Vec<String>,
     certificate: Option<(Certificate, Vec<Option<SystemTime>>)>,
@@ -49,7 +55,6 @@ impl Rules {
         Self {
             http,
             verify: settings.verify_tls,
-            strict: settings.strict_http,
             off: settings.tls_versions_off.clone(),
             ciphers: settings.ciphers.clone(),
             certificate,
@@ -59,6 +64,7 @@ impl Rules {
     pub fn for_a_proxy(&self) -> Self {
         Self {
             http: HttpChoice::Http1,
+            verify: true,
             certificate: None,
             ..self.clone()
         }
@@ -84,22 +90,88 @@ pub struct Secured {
     pub is_http_2: bool,
 }
 
-pub async fn secure(
-    io: AnyIo,
-    host: &str,
-    rules: &Rules,
-    roots: &[X509],
-) -> Result<Secured, SendError> {
-    let configured = connector(rules, roots)?
+type Verdict = Result<(), String>;
+
+pub struct Judge {
+    system: Arc<dyn System>,
+    host: String,
+    watch: Watch,
+    last: Mutex<Option<(Vec<X509>, Verdict)>>,
+}
+
+impl Judge {
+    pub fn new(system: &Arc<dyn System>, host: &str, watch: &Watch) -> Self {
+        Self {
+            system: Arc::clone(system),
+            host: host.to_owned(),
+            watch: watch.clone(),
+            last: Mutex::new(None),
+        }
+    }
+
+    fn last(&self) -> MutexGuard<'_, Option<(Vec<X509>, Verdict)>> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn last_verdict(&self) -> Option<Verdict> {
+        self.last().as_ref().map(|(_, verdict)| verdict.clone())
+    }
+
+    fn trusts_the_peer_of(&self, context: &X509StoreContextRef) -> bool {
+        let sent = X509StoreContext::ssl_idx()
+            .ok()
+            .and_then(|place| context.ex_data(place))
+            .and_then(SslRef::peer_cert_chain);
+        let Some(sent) = sent else {
+            return false;
+        };
+        let chain: Vec<X509> = sent.iter().map(ToOwned::to_owned).collect();
+        if let Some((known, verdict)) = &*self.last()
+            && *known == chain
+        {
+            return verdict.is_ok();
+        }
+        let verdict = self.ask_the_system(chain.clone());
+        let is_trusted = verdict.is_ok();
+        *self.last() = Some((chain, verdict));
+        is_trusted
+    }
+
+    fn ask_the_system(&self, chain: Vec<X509>) -> Verdict {
+        let (tell, told) = mpsc::channel();
+        let (system, host) = (Arc::clone(&self.system), self.host.clone());
+        tokio::task::spawn_blocking(move || tell.send(system.trusts(&chain, &host)));
+        loop {
+            self.watch.check().map_err(|error| error.to_string())?;
+            match told.recv_timeout(LOOK_EVERY) {
+                Ok(verdict) => return verdict,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err("macOS did not check it".to_owned());
+                }
+            }
+        }
+    }
+}
+
+pub async fn secure(io: AnyIo, rules: &Rules, judge: Judge) -> Result<Secured, SendError> {
+    let judge = Arc::new(judge);
+    let connector = {
+        let (rules, judge) = (rules.clone(), Arc::clone(&judge));
+        off_the_task(move || connector(&rules, judge)).await?
+    };
+    let configured = connector
         .configure()
-        .and_then(|configuration| configuration.into_ssl(host))
+        .and_then(|configuration| configuration.into_ssl(&judge.host))
         .map_err(|error| SendError::Tls(reasons(&error)))?;
     let mut stream =
         SslStream::new(configured, io).map_err(|error| SendError::Tls(reasons(&error)))?;
     if let Err(error) = std::pin::Pin::new(&mut stream).connect().await {
-        let checked = stream.ssl().verify_result();
-        if rules.verify && checked != X509VerifyResult::OK {
-            return Err(SendError::NotTrusted(checked.error_string().to_owned()));
+        judge.watch.check()?;
+        if rules.verify
+            && let Some(Err(reason)) = judge.last_verdict()
+        {
+            return Err(SendError::NotTrusted(reason));
         }
         return Err(match error.ssl_error() {
             Some(stack) => SendError::Tls(reasons(stack)),
@@ -121,7 +193,7 @@ pub async fn secure(
             .current_cipher()
             .map(|cipher| cipher.name().to_owned())
             .unwrap_or_default(),
-        is_trusted: ssl.verify_result() == X509VerifyResult::OK,
+        is_trusted: ssl.peer_certificate().is_some() && judge.last_verdict() == Some(Ok(())),
     };
     Ok(Secured {
         io: Box::new(stream),
@@ -144,21 +216,23 @@ pub fn reasons(stack: &ErrorStack) -> String {
     }
 }
 
-fn connector(rules: &Rules, roots: &[X509]) -> Result<SslConnector, SendError> {
+fn connector(rules: &Rules, judge: Arc<Judge>) -> Result<SslConnector, SendError> {
     let failed = |error: ErrorStack| SendError::Tls(reasons(&error));
     let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(failed)?;
-    let mut store = X509StoreBuilder::new().map_err(failed)?;
-    for root in roots {
-        store.add_cert(root.clone()).map_err(failed)?;
-    }
-    store
-        .set_flags(X509VerifyFlags::PARTIAL_CHAIN)
-        .map_err(failed)?;
-    builder.set_cert_store(store.build());
-    builder.set_verify(if rules.verify {
-        SslVerifyMode::PEER
+    builder.set_cert_store(X509StoreBuilder::new().map_err(failed)?.build());
+    let (mode, must_be_trusted) = if rules.verify {
+        (SslVerifyMode::PEER, true)
     } else {
-        SslVerifyMode::NONE
+        (SslVerifyMode::NONE, false)
+    };
+    builder.set_verify_callback(mode, move |_, context| {
+        let is_trusted = judge.trusts_the_peer_of(context);
+        context.set_error(if is_trusted {
+            X509VerifyResult::OK
+        } else {
+            X509VerifyResult::APPLICATION_VERIFICATION
+        });
+        is_trusted || !must_be_trusted
     });
     let protocols = match rules.http {
         HttpChoice::Automatic => EITHER,
@@ -166,9 +240,6 @@ fn connector(rules: &Rules, roots: &[X509]) -> Result<SslConnector, SendError> {
         HttpChoice::Http2 => HTTP_2,
     };
     builder.set_alpn_protos(protocols).map_err(failed)?;
-    if !rules.strict {
-        builder.set_options(SslOptions::IGNORE_UNEXPECTED_EOF);
-    }
     choose_versions_and_ciphers(&mut builder, rules)?;
     if let Some((certificate, _)) = &rules.certificate {
         add_certificate(&mut builder, certificate)?;
@@ -201,7 +272,7 @@ fn choose_versions_and_ciphers(
         ));
     }
     let is_old = is_on(TlsVersion::V1_0) || is_on(TlsVersion::V1_1);
-    let level = if is_old { "@SECLEVEL=0" } else { "" };
+    let level = if is_old { ":@SECLEVEL=0" } else { "" };
     for name in newest.iter().chain(&older) {
         let is_a_name = name
             .bytes()
@@ -215,6 +286,18 @@ fn choose_versions_and_ciphers(
         if !is_known {
             return Err(SendError::Tls(format!("there is no cipher {name}")));
         }
+        let protects = if name.starts_with(TLS_1_3_SUITE) {
+            !name.starts_with(TLS_1_3_WITHOUT_ENCRYPTION)
+        } else {
+            builder
+                .set_cipher_list(&format!("{name}{ONLY_WHAT_PROTECTS}"))
+                .is_ok()
+        };
+        if !protects {
+            return Err(SendError::Tls(format!(
+                "the cipher {name} does not encrypt or does not say who the server is"
+            )));
+        }
     }
     let list = if older.is_empty() {
         "DEFAULT".to_owned()
@@ -222,7 +305,7 @@ fn choose_versions_and_ciphers(
         older.join(":")
     };
     builder
-        .set_cipher_list(&format!("{list}{level}"))
+        .set_cipher_list(&format!("{list}{ONLY_WHAT_PROTECTS}{level}"))
         .map_err(failed)?;
     if !newest.is_empty() {
         builder
@@ -253,10 +336,18 @@ fn choose_versions_and_ciphers(
 }
 
 fn read_file(path: &Path) -> Result<Vec<u8>, SendError> {
-    std::fs::read(path).map_err(|error| SendError::Unreadable {
-        path: path.to_owned(),
-        kind: error.kind(),
-    })
+    let facts = std::fs::metadata(path).map_err(unreadable(path))?;
+    refuse_what_is_not_a_file(path, &facts)?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .map_err(unreadable(path))?
+        .take(LARGEST_CERTIFICATE_FILE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(unreadable(path))?;
+    if bytes.len() as u64 > LARGEST_CERTIFICATE_FILE {
+        return Err(changed(path, ErrorKind::FileTooLarge));
+    }
+    Ok(bytes)
 }
 
 fn unusable(path: &Path, reason: &str) -> SendError {

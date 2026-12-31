@@ -6,14 +6,18 @@ use std::fs;
 use std::io::{ErrorKind, Write as _};
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
+use bytes::Bytes;
 use common::certificates::{HTTP_2, Rules, acceptor};
 use common::h2_server::{H2Server, echo};
 use common::{Seen, Server, answer, http, listen, ok, order, pairs, read_request, send};
 use flate2::Compression;
 use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
+use http::Response;
 use pirap_application::ports::{Answer, Part, PartContent, Payload, SendError, SendOrder};
+use pirap_domain::request::HttpChoice;
 
 const KEPT: usize = 100 * 1024 * 1024;
 
@@ -104,12 +108,31 @@ mod sending {
 
     #[test]
     fn a_typed_multipart_type_and_the_body_agree_on_the_boundary() {
-        for (typed, sent) in [
+        for (typed, sent, boundary) in [
+            ("multipart/form-data; boundary=mine", None, "mine"),
+            ("multipart/form-data; boundary=\"a;b\"", None, "a;b"),
             (
-                "multipart/form-data; boundary=mine",
-                Some("multipart/form-data; boundary=mine"),
+                "multipart/form-data; boundary=\"my boundary\"",
+                None,
+                "my boundary",
             ),
-            ("multipart/mixed", None),
+            (
+                "multipart/form-data; boundary=\"a\\\"b\"; x=1",
+                None,
+                "a\"b",
+            ),
+            (
+                "multipart/form-data; x=\"; boundary=no\"; Boundary=yes",
+                None,
+                "yes",
+            ),
+            ("multipart/mixed", Some("multipart/mixed; boundary="), ""),
+            ("multipart/mixed;", Some("multipart/mixed; boundary="), ""),
+            (
+                "multipart/mixed; boundary=\"\"; x=\"a;b\"",
+                Some("multipart/mixed; x=\"a;b\"; boundary="),
+                "",
+            ),
         ] {
             let server = Server::start(|_| ok(""));
             let text = PartContent::Text("v".to_owned());
@@ -121,11 +144,46 @@ mod sending {
             send(&http(), &order).unwrap();
             let seen = server.only();
             let content_type = seen.header("Content-Type").unwrap();
-            assert!(sent.is_none_or(|sent| sent == content_type));
-            assert!(content_type.starts_with(typed));
-            let boundary = content_type.split_once("boundary=").unwrap().1;
-            assert!(seen.text().starts_with(&format!("--{boundary}\r\n")));
+            let boundary = match sent {
+                None => {
+                    assert_eq!(content_type, typed);
+                    boundary
+                }
+                Some(start) => content_type.strip_prefix(start).unwrap(),
+            };
+            assert!(!boundary.is_empty());
+            let text = seen.text();
+            assert!(
+                text.starts_with(&format!("--{boundary}\r\n")),
+                "{typed}: {text}"
+            );
+            assert!(
+                text.ends_with(&format!("\r\n--{boundary}--\r\n")),
+                "{typed}: {text}"
+            );
         }
+    }
+
+    #[test]
+    fn the_boundary_is_quoted_again_when_the_typed_type_stays_at_home() {
+        let other = Arc::new(Server::start(|_| ok("")));
+        let place = other.url("/to");
+        let server =
+            Server::start(move |_| answer("307 Temporary Redirect", &[("Location", &place)], ""));
+        let text = PartContent::Text("v".to_owned());
+        let mut order = post(
+            server.url("/"),
+            Payload::Multipart(vec![part("n", None, text)]),
+        );
+        order.headers = pairs(&[("Content-Type", "multipart/form-data; boundary=\"a;\\\"b\"")]);
+        order.private_headers = vec!["Content-Type".to_owned()];
+        send(&http(), &order).unwrap();
+        let seen = other.only();
+        assert_eq!(
+            seen.header("Content-Type"),
+            Some("multipart/form-data; boundary=\"a;\\\"b\"")
+        );
+        assert!(seen.text().starts_with("--a;\"b\r\n"));
     }
 
     #[test]
@@ -361,6 +419,45 @@ mod receiving {
         }
     }
 
+    fn zstd_with_a_window_of(log: u32) -> Vec<u8> {
+        let mut encoder = zstd::stream::Encoder::new(Vec::new(), 1).unwrap();
+        encoder.window_log(log).unwrap();
+        encoder.write_all(b"hel").unwrap();
+        encoder.flush().unwrap();
+        encoder.write_all(b"lo").unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn a_window_larger_than_browsers_accept_is_refused() {
+        assert_eq!(
+            received("zstd", zstd_with_a_window_of(23)).unwrap().body,
+            b"hello"
+        );
+        for log in [24, 27] {
+            let refused = received("zstd", zstd_with_a_window_of(log));
+            let Err(SendError::BadAnswer(reason)) = refused else {
+                panic!("{log}: {refused:?}");
+            };
+            assert!(reason.contains("memory"), "{reason}");
+        }
+        const LARGE_WINDOW_BROTLI: &[u8] = b"\x11\x16\x08\x00\x02hello\x03";
+        let refused = received("br", LARGE_WINDOW_BROTLI.to_vec());
+        assert!(
+            matches!(refused, Err(SendError::BadAnswer(_))),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_body_encoded_twice_may_be_large() {
+        let mut long = vec![0; 150_000_000];
+        openssl::rand::rand_bytes(&mut long).unwrap();
+        let answer = received("zstd, zstd", zstd(&zstd(&long))).unwrap();
+        assert_eq!(answer.body_size, long.len() as u64);
+        assert!(answer.body == long[..KEPT]);
+    }
+
     #[test]
     fn an_empty_answer_with_an_encoding_is_empty() {
         assert_eq!(received("gzip", Vec::new()).unwrap().body, b"");
@@ -404,6 +501,40 @@ mod receiving {
         for bytes in short {
             assert_eq!(raw(bytes), Err(SendError::ConnectionLost));
         }
+    }
+
+    fn over_http_2(length: Option<&'static str>, end: bool) -> Result<Answer, SendError> {
+        let server = H2Server::start(
+            None,
+            Arc::new(move |_, mut respond| {
+                Box::pin(async move {
+                    let mut head = Response::builder();
+                    if let Some(length) = length {
+                        head = head.header("Content-Length", length);
+                    }
+                    let head = head.body(()).unwrap();
+                    let mut stream = respond.send_response(head, false).unwrap();
+                    stream.send_data(Bytes::from_static(b"half"), end).unwrap();
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    stream.send_reset(h2::Reason::NO_ERROR);
+                })
+            }),
+        );
+        let mut order = post(server.url("/"), Payload::Empty);
+        order.settings.http = HttpChoice::Http2;
+        send(&http(), &order)
+    }
+
+    #[test]
+    fn an_http_2_body_ends_only_with_the_end_of_its_stream() {
+        for length in [None, Some("10")] {
+            let cut = over_http_2(length, false);
+            assert!(matches!(cut, Err(SendError::BadAnswer(_))), "{cut:?}");
+        }
+        for length in [None, Some("4")] {
+            assert_eq!(over_http_2(length, true).unwrap().body, b"half");
+        }
+        assert!(over_http_2(Some("10"), true).is_err());
     }
 
     #[test]

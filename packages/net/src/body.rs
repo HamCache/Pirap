@@ -3,12 +3,14 @@ use std::fs;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytes::Bytes;
 use openssl::hash::{Hasher, MessageDigest};
 use pirap_application::ports::{Part, PartContent, Payload, SendError};
 use tokio::io::AsyncReadExt;
 
+use crate::headers::quoted_when_needed;
 use crate::watch::Watch;
 use crate::wire::Body;
 
@@ -69,7 +71,10 @@ impl Outgoing {
             },
             Payload::Multipart(parts) => Self {
                 pieces: multipart(parts, boundary).await?,
-                content_type: Some(format!("multipart/form-data; boundary={boundary}")),
+                content_type: Some(format!(
+                    "multipart/form-data; boundary={}",
+                    quoted_when_needed(boundary)
+                )),
                 ..nothing
             },
             Payload::Attached(path) => Self {
@@ -165,11 +170,11 @@ impl Body for Outgoing {
     }
 }
 
-fn unreadable(path: &Path) -> impl Fn(io::Error) -> SendError + '_ {
+pub fn unreadable(path: &Path) -> impl Fn(io::Error) -> SendError + '_ {
     |error| changed(path, error.kind())
 }
 
-fn changed(path: &Path, kind: ErrorKind) -> SendError {
+pub fn changed(path: &Path, kind: ErrorKind) -> SendError {
     SendError::Unreadable {
         path: path.to_owned(),
         kind,
@@ -182,6 +187,19 @@ fn still_left(path: &Path, left: u64, read: usize) -> Result<u64, SendError> {
     }
     left.checked_sub(read as u64)
         .ok_or_else(|| changed(path, ErrorKind::InvalidData))
+}
+
+#[derive(Clone, Default)]
+pub struct Tally(Arc<AtomicU64>);
+
+impl Tally {
+    pub fn add(&self, bytes: u64) {
+        self.0.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    pub fn sum(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 pub struct Feed {
@@ -247,14 +265,19 @@ async fn next_of_file(
     Ok(Bytes::from(block))
 }
 
+pub fn refuse_what_is_not_a_file(path: &Path, facts: &fs::Metadata) -> Result<(), SendError> {
+    if facts.is_dir() {
+        Err(changed(path, ErrorKind::IsADirectory))
+    } else if facts.is_file() {
+        Ok(())
+    } else {
+        Err(changed(path, ErrorKind::InvalidInput))
+    }
+}
+
 async fn attached(path: &Path) -> Result<Piece, SendError> {
     let facts = tokio::fs::metadata(path).await.map_err(unreadable(path))?;
-    if facts.is_dir() {
-        return Err(changed(path, ErrorKind::IsADirectory));
-    }
-    if !facts.is_file() {
-        return Err(changed(path, ErrorKind::InvalidInput));
-    }
+    refuse_what_is_not_a_file(path, &facts)?;
     Ok(Piece::File {
         path: path.to_owned(),
         size: facts.len(),

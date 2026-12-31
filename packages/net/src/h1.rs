@@ -1,4 +1,5 @@
 use std::io;
+use std::ops::Range;
 use std::pin::Pin;
 use std::task::Poll;
 
@@ -7,7 +8,7 @@ use httparse::{EMPTY_HEADER, ParserConfig, Status};
 use pirap_application::ports::SendError;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, ReadHalf, WriteHalf};
 
-use crate::body::Feed;
+use crate::body::{Feed, Tally};
 use crate::headers::{Headers, all, find, has_word, is_chunked, text_of};
 
 const BLOCK: usize = 64 * 1024;
@@ -72,6 +73,7 @@ impl Wire {
             framing: Framing::Nothing,
             is_strict: false,
             can_be_kept: false,
+            ended_without_a_goodbye: false,
         };
         (self.write, reading)
     }
@@ -106,14 +108,21 @@ fn broken(reason: &str) -> Fault {
     Fault::Broken(reason.to_owned())
 }
 
-pub fn lost(error: &io::Error) -> SendError {
-    let reasons = error
+fn tls_reasons(error: &io::Error) -> Option<String> {
+    error
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<openssl::ssl::Error>())
         .and_then(openssl::ssl::Error::ssl_error)
-        .map(crate::tls::reasons);
-    match reasons {
-        Some(reasons) if !reasons.contains("unexpected eof") => SendError::Tls(reasons),
+        .map(crate::tls::reasons)
+}
+
+fn is_a_tls_end_without_goodbye(error: &io::Error) -> bool {
+    tls_reasons(error).is_some_and(|reasons| reasons.contains("unexpected eof"))
+}
+
+pub fn lost(error: &io::Error) -> SendError {
+    match tls_reasons(error) {
+        Some(reasons) if !is_a_tls_end_without_goodbye(error) => SendError::Tls(reasons),
         Some(_) | None => SendError::ConnectionLost,
     }
 }
@@ -140,6 +149,7 @@ pub async fn upload(
     head: Vec<u8>,
     mut feed: Feed,
     is_chunked: bool,
+    tally: Tally,
 ) -> Result<WriteHalf<AnyIo>, UploadFault> {
     let mut block = head;
     let is_lost = |_: io::Error| UploadFault::Wire;
@@ -147,11 +157,15 @@ pub async fn upload(
         if is_chunked {
             block.extend_from_slice(format!("{:x}\r\n", bytes.len()).as_bytes());
         }
+        let start = block.len();
         block.extend_from_slice(&bytes);
+        let of_the_body = start..block.len();
         if is_chunked {
             block.extend_from_slice(b"\r\n");
         }
-        write.write_all(&block).await.map_err(is_lost)?;
+        write_counting(&mut write, &block, of_the_body, &tally)
+            .await
+            .map_err(is_lost)?;
         block.clear();
     }
     if is_chunked {
@@ -160,6 +174,25 @@ pub async fn upload(
     write.write_all(&block).await.map_err(is_lost)?;
     write.flush().await.map_err(is_lost)?;
     Ok(write)
+}
+
+async fn write_counting(
+    write: &mut WriteHalf<AnyIo>,
+    block: &[u8],
+    of_the_body: Range<usize>,
+    tally: &Tally,
+) -> io::Result<()> {
+    let body_in = |written: usize| written.clamp(of_the_body.start, of_the_body.end);
+    let mut written = 0;
+    while written < block.len() {
+        let more = write.write(&block[written..]).await?;
+        if more == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        tally.add((body_in(written + more) - body_in(written)) as u64);
+        written += more;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,6 +220,7 @@ pub struct Reading {
     framing: Framing,
     is_strict: bool,
     can_be_kept: bool,
+    ended_without_a_goodbye: bool,
 }
 
 async fn read_more(read: &mut ReadHalf<AnyIo>, buffer: &mut BytesMut) -> Result<usize, Fault> {
@@ -233,6 +267,14 @@ impl Reading {
             && !has_word(&head.headers, "Connection", "close")
             && (head.http == "HTTP/1.1" || has_word(&head.headers, "Connection", "keep-alive"));
         Ok(head)
+    }
+
+    pub fn ended_without_a_goodbye(&self) -> bool {
+        self.ended_without_a_goodbye
+    }
+
+    pub fn may_be_kept_later(&self) -> bool {
+        self.can_be_kept
     }
 
     pub fn can_be_kept(&self) -> bool {
@@ -285,15 +327,24 @@ impl Reading {
                     self.framing = Framing::Nothing;
                 }
                 Framing::UntilClose => {
-                    if self.buffer.is_empty()
-                        && read_more(&mut self.read, &mut self.buffer).await? == 0
-                    {
+                    if self.buffer.is_empty() && self.is_at_the_end().await? {
                         self.framing = Framing::Nothing;
                         return Ok(None);
                     }
                     return Ok(Some(self.buffer.split().freeze()));
                 }
             }
+        }
+    }
+
+    async fn is_at_the_end(&mut self) -> Result<bool, Fault> {
+        match read_more(&mut self.read, &mut self.buffer).await {
+            Ok(read) => Ok(read == 0),
+            Err(Fault::Lost(error)) if !self.is_strict && is_a_tls_end_without_goodbye(&error) => {
+                self.ended_without_a_goodbye = true;
+                Ok(true)
+            }
+            Err(fault) => Err(fault),
         }
     }
 

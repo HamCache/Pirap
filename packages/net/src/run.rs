@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pirap_application::ports::{Answer, Credentials, Hop, SendError, SendOrder, Sent, Timings};
 use pirap_domain::request::HttpChoice;
@@ -16,10 +16,11 @@ use crate::proxy::{Route, basic, route};
 use crate::system::System;
 use crate::tls::Rules;
 use crate::url::{Spelling, read, resolve};
-use crate::watch::Watch;
-use crate::wire::{Body, Target, Unsigned};
+use crate::watch::{Watch, off_the_task};
+use crate::wire::{Target, Unsigned};
 
 const MOST_CHALLENGES: u32 = 5;
+const THE_REST_COMES_WITHIN: Duration = Duration::from_millis(50);
 const SAFE_TO_REPEAT: [&str; 4] = ["GET", "HEAD", "OPTIONS", "TRACE"];
 
 pub struct Shared {
@@ -107,7 +108,7 @@ impl<'a> Trip<'a> {
             (_, chosen) => chosen,
         };
         let boundary = match find(&typed, "Content-Type").and_then(headers::boundary_in) {
-            Some(typed) => typed.to_owned(),
+            Some(typed) => typed,
             None => format!("pirap-{}", hex(&random()?[..16])),
         };
         Ok(Self {
@@ -141,9 +142,7 @@ impl<'a> Trip<'a> {
                 http,
             })
         };
-        tokio::task::spawn_blocking(work)
-            .await
-            .unwrap_or(Err(SendError::ConnectionLost))
+        off_the_task(work).await
     }
 
     async fn connect(&self, key: Key, may_reuse: bool) -> Result<Live, SendError> {
@@ -156,9 +155,9 @@ impl<'a> Trip<'a> {
                 is_reused: true,
             });
         }
-        let opened = open(&key, &self.shared.system).await?;
-        if let Link::Two(sender) = &opened.link {
-            let link = Link::Two(sender.clone());
+        let opened = open(&key, &self.shared.system, self.watch).await?;
+        if let Link::Two(connection) = &opened.link {
+            let link = Link::Two(connection.clone());
             self.shared
                 .pool
                 .put(key.clone(), link, opened.facts.clone());
@@ -205,6 +204,11 @@ impl<'a> Trip<'a> {
         let key = live.key.clone();
         match self.ask_on(live).await {
             Ok(reply) => Ok(reply),
+            Err(failure) if failure.needs_http_1 && self.http == HttpChoice::Automatic => {
+                self.http = HttpChoice::Http1;
+                let live = self.connect(self.key().await?, true).await?;
+                self.ask_on(live).await.map_err(|failure| failure.error)
+            }
             Err(failure) => {
                 let is_harmless = match failure.reached {
                     Reached::Never => true,
@@ -227,10 +231,7 @@ impl<'a> Trip<'a> {
     }
 
     async fn ask_on(&mut self, live: Live) -> Result<Reply, Failure> {
-        let before = |error| Failure {
-            error,
-            reached: Reached::Yes,
-        };
+        let before = |error| Failure::new(error, Reached::Yes);
         let version = match &live.link {
             Link::One(_) => Version::One,
             Link::Two(_) => Version::Two,
@@ -247,7 +248,7 @@ impl<'a> Trip<'a> {
             method: method.clone(),
             url: target.url(),
             headers: Headers::new(),
-            body_size: self.body.size(),
+            body_size: 0,
         };
         let outline = Outline {
             method: &method,
@@ -337,13 +338,19 @@ impl<'a> Trip<'a> {
     }
 
     async fn leave(&mut self, mut reply: Reply) -> Option<Live> {
+        let rest = reply.exchange.read_the_rest_of_a_kept_connection();
+        if self.is_bound {
+            rest.await;
+        } else {
+            let _ = tokio::time::timeout(THE_REST_COMES_WITHIN, rest).await;
+        }
         self.hops.push(Hop {
             status: reply.head.status,
-            sent: reply.sent,
+            sent: Sent {
+                body_size: reply.exchange.body_sent(),
+                ..reply.sent
+            },
         });
-        if !reply.exchange.drain().await {
-            return None;
-        }
         let link = reply.exchange.into_link()?;
         if self.is_bound {
             return Some(Live {
@@ -397,6 +404,7 @@ impl<'a> Trip<'a> {
         }
         if !stays && !settings.send_auth_to_other_hosts {
             headers::drop_what_belongs_to_the_origin(&mut self.typed);
+            headers::drop_named(&mut self.typed, &self.order.private_headers);
             self.signer = Signer::new(Credentials::None);
             self.trusts_the_origin = false;
         }
@@ -423,9 +431,21 @@ impl<'a> Trip<'a> {
         } = reply;
         let mut reader = Reader::new(&head.headers, self.watch)?;
         while let Some(bytes) = exchange.next().await? {
-            reader.take(&bytes)?;
+            if reader.opens_something() {
+                reader = off_the_task(move || reader.take(&bytes).map(|()| reader)).await?;
+            } else {
+                reader.take(&bytes)?;
+            }
         }
-        let kept = reader.finish()?;
+        let kept = off_the_task(move || reader.finish()).await?;
+        if head.status < 300 {
+            exchange.finish_the_upload().await?;
+        }
+        let is_maybe_incomplete = exchange.ended_without_a_goodbye();
+        let sent = Sent {
+            body_size: exchange.body_sent(),
+            ..sent
+        };
         if let Some(link) = exchange.into_link() {
             self.keep(key, link, facts.clone());
         }
@@ -435,7 +455,7 @@ impl<'a> Trip<'a> {
             http: head.http.to_owned(),
             headers: head.headers,
             is_body_cut: kept.size > MOST_KEPT as u64,
-            is_maybe_incomplete: false,
+            is_maybe_incomplete,
             body: kept.body,
             body_size: kept.size,
             timings: Timings {

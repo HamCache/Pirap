@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::certificates::{
     self, EITHER, ELSEWHERE, HTTP_2, Rules, STRANGER, acceptor, write_old_pfx, write_pem, write_pfx,
@@ -18,10 +18,10 @@ use common::{
 };
 use openssl::ssl::SslOptions;
 use pirap_application::ports::{
-    Answer, Certificate, CookieJar, Payload, Proxy, SendError, SendOrder,
+    Answer, Certificate, CookieJar, Credentials, Payload, Proxy, SendError, SendOrder,
 };
 use pirap_domain::SecretValue;
-use pirap_domain::request::{HttpChoice, TlsVersion};
+use pirap_domain::request::{HttpChoice, Place, TlsVersion};
 use pirap_net::{AddedState, AddedValue, Http, SystemProxies, added_headers};
 
 fn text(answer: &Answer) -> String {
@@ -168,6 +168,181 @@ mod headers {
         assert_eq!(listed, expected);
     }
 
+    fn listed_as_sent(order: &SendOrder) -> Vec<(String, Option<String>)> {
+        added_headers(order)
+            .into_iter()
+            .filter(|header| header.state == AddedState::Sent)
+            .map(|header| {
+                let value = match header.value {
+                    AddedValue::Text(text) => Some(text),
+                    AddedValue::FoundWhenSent | AddedValue::FromTheCookies => None,
+                };
+                (header.name.to_owned(), value)
+            })
+            .collect()
+    }
+
+    fn check_the_list(order: &SendOrder, seen: &[(String, String)]) {
+        let added: Vec<_> = seen
+            .iter()
+            .filter(|(name, value)| {
+                !order
+                    .headers
+                    .iter()
+                    .any(|(typed, text)| typed.eq_ignore_ascii_case(name) && text == value)
+            })
+            .collect();
+        let listed = listed_as_sent(order);
+        let names = |rows: Vec<&String>| {
+            let mut names: Vec<_> = rows.iter().map(|name| name.to_ascii_lowercase()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            names(listed.iter().map(|(name, _)| name).collect()),
+            names(added.iter().map(|(name, _)| name).collect()),
+            "{order:?}"
+        );
+        for (name, value) in listed {
+            let found = added
+                .iter()
+                .find(|(added, _)| added.eq_ignore_ascii_case(&name));
+            assert!(
+                value.is_none_or(|value| found.unwrap().1 == value),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_headers_tab_lists_exactly_what_is_sent() {
+        let typed: [&[(&str, &str)]; 5] = [
+            &[],
+            &[("transfer-encoding", "chunked")],
+            &[("Transfer-Encoding", "made-up")],
+            &[("Content-Length", "5")],
+            &[("accept", "text/x"), ("Content-Type", "text/x")],
+        ];
+        let off: [&[&str]; 4] = [
+            &[],
+            &["Content-Length"],
+            &["content-length", "Transfer-Encoding"],
+            &["Host", "User-Agent", "Accept-Encoding", "Connection"],
+        ];
+        let address = listen(|mut stream, index| {
+            let mut buffer = Vec::new();
+            if let Some(seen) = read_request(&mut stream, &mut buffer, index) {
+                let closes = [("Connection", "close")];
+                stream
+                    .write_all(&answer("200 OK", &closes, seen.head))
+                    .unwrap();
+            }
+        });
+        let second = H2Server::start(None, echo());
+        let http = http();
+        for (method, body) in [
+            ("GET", ""),
+            ("POST", ""),
+            ("GET", "hello"),
+            ("POST", "hello"),
+        ] {
+            let fits = |rows: &&&[(&str, &str)]| {
+                !rows.contains(&("Content-Length", "5")) || body.len() == 5
+            };
+            for typed in typed.iter().filter(fits) {
+                for off in off {
+                    let mut order = text_order(method, format!("http://{address}/"), body);
+                    order.headers = pairs(typed);
+                    order.added_headers_off = off.iter().map(|name| (*name).to_owned()).collect();
+                    let answer = send(&http, &order).unwrap();
+                    check_the_list(&order, &answer.sent.headers);
+                    let head = text(&answer);
+                    for (name, value) in &answer.sent.headers {
+                        assert!(head.contains(&format!("\r\n{name}: {value}\r\n")), "{head}");
+                    }
+                    order.url = second.url("/");
+                    order.settings.http = HttpChoice::Http2;
+                    let mut sent = send(&http, &order).unwrap().sent.headers;
+                    let (_, authority) = sent.remove(0);
+                    if !off.contains(&"Host") {
+                        sent.push(("host".to_owned(), authority));
+                    }
+                    check_the_list(&order, &sent);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_headers_tab_knows_what_an_api_key_replaces() {
+        const KEY: &str = "made-up-key";
+        let server = Server::start(|_| ok(""));
+        let http = http();
+        for place in [Place::Header, Place::Query, Place::Cookie] {
+            for name in [
+                "user-agent",
+                "Accept",
+                "Connection",
+                "Accept-Encoding",
+                "Cookie",
+                "X-Key",
+            ] {
+                for (typed, off) in [(None, false), (Some("typed"), false), (None, true)] {
+                    let mut order = text_order("GET", server.url("/"), "");
+                    let jar = Jar::default();
+                    jar.take("", &["jar=1".to_owned()]);
+                    order.cookies = Some(Arc::new(jar));
+                    order.credentials = Credentials::Text {
+                        place,
+                        name: name.to_owned(),
+                        value: SecretValue::new(KEY),
+                    };
+                    order.headers = typed
+                        .map(|typed| (name.to_owned(), typed.to_owned()))
+                        .into_iter()
+                        .collect();
+                    if off {
+                        order.added_headers_off = vec![name.to_owned()];
+                    }
+                    send(&http, &order).unwrap();
+                    let seen = server.seen().pop().unwrap();
+                    for header in added_headers(&order) {
+                        let what =
+                            format!("{} with {name} in {place:?}, {typed:?}, {off}", header.name);
+                        let values: Vec<_> = seen
+                            .headers
+                            .iter()
+                            .filter(|(name, _)| name.eq_ignore_ascii_case(header.name))
+                            .map(|(_, value)| value.as_str())
+                            .collect();
+                        let own = match header.value {
+                            AddedValue::Text(own) => own,
+                            AddedValue::FromTheCookies => "jar=1".to_owned(),
+                            AddedValue::FoundWhenSent => unreachable!(),
+                        };
+                        let is_there = values
+                            .iter()
+                            .any(|value| value.split("; ").any(|part| part == own));
+                        assert_eq!(
+                            is_there,
+                            header.state == AddedState::Sent,
+                            "{what}: {values:?}"
+                        );
+                        let is_another = !is_there && !values.is_empty();
+                        let is_a_cookie_key = header.name == "Cookie" && typed.is_none();
+                        if !is_a_cookie_key {
+                            assert_eq!(
+                                is_another,
+                                header.state == AddedState::Replaced,
+                                "{what}: {values:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_login_in_the_url_becomes_basic_authentication() {
         let server = Server::start(|_| ok(""));
@@ -293,6 +468,24 @@ mod versions {
         assert_eq!(answer.http, "HTTP/2");
         assert!(text(&answer).starts_with(&format!("GET http://{}/plain\n", server.address)));
         assert_eq!(answer.tls, None);
+    }
+
+    #[test]
+    fn a_url_too_long_for_http_2_is_refused_for_its_length() {
+        let server = H2Server::start(None, echo());
+        let mut order = order("GET", server.url(&format!("/?q={}", "a".repeat(66_000))));
+        order.settings.http = HttpChoice::Http2;
+        let Err(SendError::BadUrl(reason)) = send(&http(), &order) else {
+            panic!("a URL of 66 KB was sent");
+        };
+        assert!(
+            reason.contains("66004") && reason.contains("65534"),
+            "{reason}"
+        );
+        assert!(
+            !reason.contains("aaa") && !reason.contains("character that"),
+            "{reason}"
+        );
     }
 
     #[test]
@@ -724,6 +917,62 @@ mod redirects {
     }
 
     #[test]
+    fn a_typed_header_that_carries_a_secret_stays_at_home_too() {
+        for sends_on in [false, true] {
+            let other = Arc::new(Server::start(|_| ok("other")));
+            let place = other.url("/to");
+            let server = redirecting("307 Temporary Redirect", move || place.clone());
+            posted(&server, |order| {
+                order.headers = pairs(&[("X-Api-Key", "made-up"), ("X-Other", "stays")]);
+                order.private_headers = vec!["x-api-key".to_owned()];
+                order.settings.send_auth_to_other_hosts = sends_on;
+            });
+            assert_eq!(server.only().header("X-Api-Key"), Some("made-up"));
+            let seen = other.only();
+            assert_eq!(seen.header("X-Api-Key").is_some(), sends_on);
+            assert_eq!(seen.header("X-Other"), Some("stays"));
+        }
+        let server = redirecting("307 Temporary Redirect", || "/to".to_owned());
+        posted(&server, |order| {
+            order.headers = pairs(&[("X-Api-Key", "made-up")]);
+            order.private_headers = vec!["X-Api-Key".to_owned()];
+        });
+        assert_eq!(server.seen()[1].header("X-Api-Key"), Some("made-up"));
+    }
+
+    #[test]
+    fn a_typed_host_never_goes_to_another_origin() {
+        for sends_on in [false, true] {
+            let other = Arc::new(Server::start(|_| ok("other")));
+            let place = other.url("/to");
+            let server = redirecting("307 Temporary Redirect", move || place.clone());
+            posted(&server, |order| {
+                order.headers = pairs(&[("Host", "typed.test")]);
+                order.settings.send_auth_to_other_hosts = sends_on;
+            });
+            assert_eq!(server.only().header("Host"), Some("typed.test"));
+            let address = other.address.to_string();
+            assert_eq!(other.only().header("Host"), Some(address.as_str()));
+        }
+    }
+
+    #[test]
+    fn a_redirect_is_followed_although_its_body_never_ends() {
+        let other = Server::start(|_| ok("arrived"));
+        let place = other.url("/to");
+        let address = listen(move |mut stream, index| {
+            read_request(&mut stream, &mut Vec::new(), index).unwrap();
+            let head = format!("HTTP/1.1 302 Found\r\nLocation: {place}\r\n\r\n");
+            stream.write_all(head.as_bytes()).unwrap();
+            let _ = stream.read(&mut [0; 1]);
+        });
+        let started = Instant::now();
+        let answer = send(&http(), &order("GET", format!("http://{address}/"))).unwrap();
+        assert_eq!((text(&answer).as_str(), answer.hops.len()), ("arrived", 1));
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
     fn a_step_from_https_to_http_loses_the_credentials_and_the_referer() {
         let plain = Arc::new(Server::start(|_| ok("plain")));
         let place = plain.url("/to");
@@ -948,6 +1197,24 @@ mod proxies {
     }
 
     #[test]
+    fn a_proxy_over_https_is_checked_although_the_request_does_not_check() {
+        let rules = Rules {
+            identity: &ELSEWHERE,
+            ..Rules::default()
+        };
+        let proxy = Server::tls(acceptor(rules), |_| ok("from the proxy"));
+        let mut order = order("GET", "http://api.test/x");
+        order.settings.proxy = custom(proxy.tls_url(""));
+        order.settings.verify_tls = false;
+        let refused = send(&http(), &order);
+        assert!(
+            matches!(refused, Err(SendError::NotTrusted(_))),
+            "{refused:?}"
+        );
+        assert!(proxy.seen().is_empty());
+    }
+
+    #[test]
     fn a_proxy_that_refuses_is_named_without_its_login() {
         let (proxy, _) = tunnel("407 Proxy Authentication Required");
         let mut order = order("GET", "https://api.test/");
@@ -1087,9 +1354,38 @@ mod reading {
             }
         });
         let mut order = order("GET", format!("https://{address}/"));
-        assert_eq!(text(&send(&http(), &order).unwrap()), "hi");
+        let answer = send(&http(), &order).unwrap();
+        assert_eq!(
+            (text(&answer).as_str(), answer.is_maybe_incomplete),
+            ("hi", true)
+        );
         order.settings.strict_http = true;
         assert_eq!(send(&http(), &order), Err(SendError::ConnectionLost));
+    }
+
+    #[test]
+    fn an_answer_with_a_known_end_is_complete() {
+        for (head, says_goodbye) in [("", true), ("Content-Length: 2\r\n", false)] {
+            let acceptor = acceptor(Rules::default());
+            let address = listen(move |stream, index| {
+                let mut stream = acceptor.accept(stream).unwrap();
+                read_request(&mut stream, &mut Vec::new(), index).unwrap();
+                let answer = format!("HTTP/1.1 200 OK\r\n{head}\r\nhi");
+                stream.write_all(answer.as_bytes()).unwrap();
+                if says_goodbye {
+                    stream.shutdown().unwrap();
+                }
+            });
+            for strict_http in [false, true] {
+                let mut order = order("GET", format!("https://{address}/"));
+                order.settings.strict_http = strict_http;
+                let answer = send(&http(), &order).unwrap();
+                assert_eq!(
+                    (text(&answer).as_str(), answer.is_maybe_incomplete),
+                    ("hi", false)
+                );
+            }
+        }
     }
 
     #[test]

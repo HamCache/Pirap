@@ -11,6 +11,7 @@ use crate::url::{Login, Spelling, read};
 use crate::wire::Target;
 
 const SOCKS_PORT: u16 = 1080;
+const LONGEST_PATTERN: usize = 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
@@ -154,7 +155,7 @@ fn is_left_out(patterns: &[String], target: &Target) -> bool {
         .iter()
         .flat_map(|line| line.split(','))
         .map(str::trim)
-        .filter(|pattern| !pattern.is_empty())
+        .filter(|pattern| (1..=LONGEST_PATTERN).contains(&pattern.len()))
         .any(|pattern| matches(&pattern.to_ascii_lowercase(), target))
 }
 
@@ -184,13 +185,28 @@ fn matches(pattern: &str, target: &Target) -> bool {
 }
 
 fn looks_like(pattern: &[u8], host: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => host.is_empty(),
-        Some((b'*', rest)) => (0..=host.len()).any(|skipped| looks_like(rest, &host[skipped..])),
-        Some((first, rest)) => host
-            .split_first()
-            .is_some_and(|(byte, others)| byte == first && looks_like(rest, others)),
+    let (mut in_pattern, mut in_host) = (0, 0);
+    let mut last_star = None;
+    while in_host < host.len() {
+        match pattern.get(in_pattern) {
+            Some(b'*') => {
+                in_pattern += 1;
+                last_star = Some((in_pattern, in_host));
+            }
+            Some(letter) if *letter == host[in_host] => {
+                in_pattern += 1;
+                in_host += 1;
+            }
+            Some(_) | None => {
+                let Some((after_star, taken)) = last_star else {
+                    return false;
+                };
+                (in_pattern, in_host) = (after_star, taken + 1);
+                last_star = Some((after_star, in_host));
+            }
+        }
     }
+    pattern[in_pattern..].iter().all(|letter| *letter == b'*')
 }
 
 fn is_in_network(address: IpAddr, network: &str, bits: u32) -> bool {
@@ -458,6 +474,48 @@ mod tests {
         assert!(!is_out("10.0.0.0/8", "http://11.9.8.7/"));
         assert!(is_out("fd00::/8", "http://[fd12::1]/"));
         assert!(is_out("[::1]:80", "http://[::1]/"));
+    }
+
+    #[test]
+    fn a_star_stands_for_any_part_of_a_name() {
+        for (pattern, name, is_match) in [
+            ("a*c", "abbc", true),
+            ("a*c", "ac", true),
+            ("a*c", "abcb", false),
+            ("*b*", "abc", true),
+            ("*.b.c", "a.b.b.c", true),
+            ("**", "", true),
+            ("*a", "", false),
+            ("", "", true),
+            ("", "a", false),
+        ] {
+            let is_found = looks_like(pattern.as_bytes(), name.as_bytes());
+            assert_eq!(is_found, is_match, "{pattern} {name}");
+        }
+    }
+
+    #[test]
+    fn a_bypass_line_full_of_stars_is_read_quickly() {
+        let started = std::time::Instant::now();
+        let stars = "*".repeat(50_000);
+        assert!(looks_like(stars.as_bytes(), b"a.test"));
+        let host = "a".repeat(250);
+        let slow = format!("{}b", "*a".repeat(20_000));
+        assert!(!looks_like(slow.as_bytes(), host.as_bytes()));
+        let slow = format!("{}b", "*a".repeat(100));
+        assert!(!looks_like(slow.as_bytes(), host.as_bytes()));
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_bypass_line_longer_than_any_name_matches_nothing() {
+        let target = target("http://a.test/");
+        assert!(is_left_out(&["*".repeat(LONGEST_PATTERN)], &target));
+        assert!(!is_left_out(&["*".repeat(LONGEST_PATTERN + 1)], &target));
+        assert!(is_left_out(
+            &[format!("{},a.test", "*".repeat(5000))],
+            &target
+        ));
     }
 
     #[test]
