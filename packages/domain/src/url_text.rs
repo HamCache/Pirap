@@ -4,6 +4,9 @@ use std::ops::Range;
 use crate::template::placeholders;
 
 const HEX: &str = "0123456789ABCDEF";
+const ESCAPED_IN_A_PARAM_NAME: &[u8] = b"&#+=";
+const ESCAPED_IN_A_PARAM_VALUE: &[u8] = b"&#+";
+const ESCAPED_IN_A_STEP: &[u8] = b"/?#";
 
 fn with_escapes(text: &str, is_escaped: impl Fn(u8) -> bool) -> String {
     let mut escaped = String::with_capacity(text.len());
@@ -28,6 +31,25 @@ pub fn form_encoded(text: &str) -> String {
 }
 
 pub fn form_decoded(text: &str) -> String {
+    let with_spaces = text.replace('+', " ");
+    String::from_utf8_lossy(&without_escapes(&with_spaces)).into_owned()
+}
+
+pub fn forms_of_an_encoded_text(text: &str) -> Vec<String> {
+    if !text.contains('%') {
+        return Vec::new();
+    }
+    let escaped = [
+        ESCAPED_IN_A_PARAM_NAME,
+        ESCAPED_IN_A_PARAM_VALUE,
+        ESCAPED_IN_A_STEP,
+    ];
+    let as_written = escaped.map(|marks| with_escapes(text, |byte| marks.contains(&byte)));
+    let as_read = String::from_utf8(without_escapes(text)).ok();
+    as_written.into_iter().chain(as_read).collect()
+}
+
+fn without_escapes(text: &str) -> Vec<u8> {
     let digit = |byte: Option<&u8>| {
         let upper = char::from(*byte?).to_ascii_uppercase();
         u8::try_from(HEX.find(upper)?).ok()
@@ -44,11 +66,11 @@ pub fn form_decoded(text: &str) -> String {
             decoded.push(byte);
             at += 3;
         } else {
-            decoded.push(if *byte == b'+' { b' ' } else { *byte });
+            decoded.push(*byte);
             at += 1;
         }
     }
-    String::from_utf8_lossy(&decoded).into_owned()
+    decoded
 }
 
 pub fn pairs_in(query: &str) -> Vec<(String, String)> {
@@ -87,9 +109,9 @@ pub fn with_params(url: &str, params: &[(String, String)], encodes: bool) -> Str
             whole.push('&');
         }
         if encodes {
-            whole += &with_escapes(name, |byte| b"&#+=".contains(&byte));
+            whole += &with_escapes(name, |byte| ESCAPED_IN_A_PARAM_NAME.contains(&byte));
             whole.push('=');
-            whole += &with_escapes(value, |byte| b"&#+".contains(&byte));
+            whole += &with_escapes(value, |byte| ESCAPED_IN_A_PARAM_VALUE.contains(&byte));
         } else {
             whole += &format!("{name}={value}");
         }
@@ -129,7 +151,7 @@ pub fn parts_of(url: &str) -> Vec<UrlPart<'_>> {
 
 pub fn path_value(text: &str, encodes: bool) -> String {
     if encodes {
-        with_escapes(text, |byte| b"/?#".contains(&byte))
+        with_escapes(text, |byte| ESCAPED_IN_A_STEP.contains(&byte))
     } else {
         text.to_owned()
     }

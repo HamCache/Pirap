@@ -800,3 +800,24 @@ fn a_token_that_was_emptied_is_not_sent_when_another_branch_has_the_request() {
     assert_eq!(problem_of(&session), problem);
     assert_eq!(problem_of(&lab.open()), problem);
 }
+
+#[test]
+fn history_hides_a_secret_that_holds_escapes_and_the_server_gets_it_unchanged() {
+    const SIGNED: &str = "sv=2024%2D01&sig=Zm9vYmFy%3D/x";
+    let json = r#"{"url":"http://a.test/:id","params":[{"name":"k","value":"{{signed}}"}],
+        "path_variables":[{"name":"id","value":"{{signed}}"}]}"#;
+    let mut labelled = environment(&[]);
+    let variable = Variable::secret(name("signed"));
+    labelled.variables_mut().unwrap().push(variable);
+    let lab = Lab::new([(create(), request(json)), (dev(), labelled)]);
+    lab.put_secret(&dev(), "signed", SIGNED);
+    let session = lab.open();
+    use_dev(&session);
+    let url = "http://a.test/sv=2024%2D01&sig=Zm9vYmFy%3D%2Fx?k=sv=2024%2D01%26sig=Zm9vYmFy%3D/x";
+    assert_eq!(order_of(&session).url, url);
+    let events = sent_events(&lab);
+    let [Event::RequestSent { url, .. }] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(url.as_str(), "http://a.test/***?k=***");
+}

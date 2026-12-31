@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
@@ -6,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::name::cut_to_bytes;
 use crate::secret::{HIDDEN, SecretValue};
+use crate::url_text::forms_of_an_encoded_text;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(transparent)]
@@ -63,12 +65,17 @@ impl Redactor {
     const SHORTEST_FOUND_ENCODED: usize = 2;
 
     pub fn new<'a>(secrets: impl IntoIterator<Item = &'a SecretValue>) -> Self {
-        let secrets: BTreeSet<&str> = secrets
+        let mut secrets: BTreeSet<Cow<'_, str>> = secrets
             .into_iter()
             .map(SecretValue::expose)
             .flat_map(|secret| std::iter::once(secret).chain(lines_that_are_secret_alone(secret)))
             .filter(|secret| !secret.is_empty())
+            .map(Cow::from)
             .collect();
+        let in_urls = secrets.iter().flat_map(|one| forms_of_an_encoded_text(one));
+        let in_urls = in_urls.filter(|form| form.len() >= Self::SHORTEST_FOUND_ENCODED);
+        let in_urls: Vec<_> = in_urls.map(Cow::from).collect();
+        secrets.extend(in_urls);
         let needles = |shortest: usize| {
             secrets
                 .iter()
@@ -406,6 +413,7 @@ fn decode_base64(digits: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::url_text::{path_value, with_params};
 
     fn redact(secrets: &[&str], text: &str) -> String {
         let secrets: Vec<SecretValue> = secrets.iter().map(|s| SecretValue::new(*s)).collect();
@@ -435,6 +443,39 @@ mod tests {
             redact(&["p@ss/1"], "db://u:p%40ss%2F1@h p%40ss%2f1"),
             "db://u:***@h ***"
         );
+    }
+
+    #[test]
+    fn a_secret_that_is_encoded_already_is_hidden_in_every_url_pirap_writes() {
+        for secret in [
+            "sv=2024%2D01&sig=Zm9vYmFy%3D",
+            "a%2Fb/c?d#e+f",
+            "a&b%2",
+            "a/b%",
+            "%E0%B8%81/&ก%zz",
+        ] {
+            let pair = |name: &str, value: &str| [(name.to_owned(), value.to_owned())];
+            for encodes in [true, false] {
+                let step = path_value(secret, encodes);
+                for (url, hidden) in [
+                    (format!("http://a.test/{step}Dx"), "http://a.test/***Dx"),
+                    (
+                        with_params("http://a.test", &pair("k", &format!("{secret}Dx")), encodes),
+                        "http://a.test?k=***Dx",
+                    ),
+                    (
+                        with_params("http://a.test", &pair(secret, "v"), encodes),
+                        "http://a.test?***=v",
+                    ),
+                ] {
+                    assert_eq!(redact(&[secret], &url), hidden, "{url}");
+                }
+            }
+        }
+        let read_again = "http://a.test/?k=sv=2024-01%26sig=Zm9v%20YmFy%3D";
+        let secret = "sv=2024%2D01&sig=Zm9v YmFy%3D";
+        assert_eq!(redact(&[secret], read_again), "http://a.test/?k=***");
+        assert_eq!(redact(&["%41"], "A test of %41"), "A test of ***");
     }
 
     #[test]
