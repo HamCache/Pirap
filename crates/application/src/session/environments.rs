@@ -218,6 +218,7 @@ impl WorkspaceSession {
             let skipped = state.skipped.iter().map(|file| clash_key(&file.file));
             let known = state.documents.keys().chain(state.drafts.keys());
             known
+                .chain(state.values_without_a_document.keys())
                 .map(|path| clash_key(path.as_str()))
                 .chain(skipped)
                 .collect()

@@ -819,3 +819,28 @@ fn a_new_environment_never_gets_a_file_that_macos_takes_for_another() {
         assert!(keys.insert(stem.clash_key()), "{path}");
     }
 }
+
+#[test]
+fn a_new_environment_leaves_the_private_values_of_another_branch_alone() {
+    let qa = DocPath::environment(&pirap_domain::FileStem::parse("qa").unwrap());
+    let title = NewName::parse("QA").unwrap();
+    type Put = fn(&Lab, &DocPath, &str, &str);
+    for put in [Lab::put_secret as Put, Lab::put_local as Put] {
+        for is_copy in [false, true] {
+            let lab = Lab::new([
+                (dev(), labelled("pin")),
+                (qa.clone(), environment(&[("pin", "file")])),
+            ]);
+            lab.put_secret(&dev(), "pin", "of-dev-12");
+            put(&lab, &qa, "pin", "of-qa-34");
+            lab.workspace.documents.delete_outside(&qa);
+            let session = lab.open();
+            let made = if is_copy {
+                session.duplicate_environment(&dev(), &title, &Actor::User)
+            } else {
+                session.create_environment(&title, &Actor::User)
+            };
+            assert_eq!(made.unwrap().as_str(), "environments/QA-2.yaml");
+        }
+    }
+}
