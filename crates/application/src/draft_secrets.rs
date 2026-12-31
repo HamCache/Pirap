@@ -13,6 +13,7 @@ const NUMBER: &str = "number/";
 const VALUE: &str = "value/";
 const NAME: &str = "name/";
 const OVER_A_SCRIPT: &str = "over_a_script/";
+const LABEL: &str = "label/";
 const NO_KEY: &str = "%";
 const HINT: &str = "%=";
 
@@ -36,6 +37,12 @@ pub fn take_secrets_out(
             String::new()
         })
     });
+    for variable in document.variables().iter().filter(|v| v.is_secret()) {
+        if !secrets.contains_key(&SecretSlot::variable(&variable.name)) {
+            let slot = typed_slot(LABEL, variable.name.as_str());
+            secrets.insert(slot, SecretValue::new(""));
+        }
+    }
     let mut used: BTreeSet<VarName> = names_in(&clean);
     for variable in clean.variables_mut().into_iter().flatten() {
         if is_secret(None, variable.name.as_str()) {
@@ -88,6 +95,15 @@ fn free_stand_in(used: &BTreeSet<VarName>) -> VarName {
         .expect("numbers never run out before names do")
 }
 
+pub fn labelled_name(slot: &SecretSlot) -> Option<VarName> {
+    slot.as_variable().or_else(|| label_without_a_value(slot))
+}
+
+fn label_without_a_value(slot: &SecretSlot) -> Option<VarName> {
+    let key = slot.as_str().strip_prefix(TYPED)?;
+    VarName::parse(key.strip_prefix(LABEL)?).ok()
+}
+
 pub fn put_secrets_back(document: &Document, secrets: SecretMap) -> Restored {
     let mut restored = Restored {
         document: document.clone(),
@@ -97,6 +113,9 @@ pub fn put_secrets_back(document: &Document, secrets: SecretMap) -> Restored {
     let mut names = Vec::new();
     let mut texts = Vec::new();
     for (slot, text) in secrets {
+        if label_without_a_value(&slot).is_some() {
+            continue;
+        }
         if slot.as_str().starts_with(WITHOUT_A_PLACE) {
             restored.without_a_place.insert(slot, text);
         } else if let Some(key) = slot.as_str().strip_prefix(TYPED) {

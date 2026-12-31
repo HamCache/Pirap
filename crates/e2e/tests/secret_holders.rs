@@ -300,3 +300,44 @@ fn a_secret_file_of_no_draft_is_named_until_it_is_gone() {
     fs::remove_file(root.join("pirap").join(stray)).expect("it is there");
     save_now(&session, &staging());
 }
+
+#[test]
+fn a_script_value_labelled_in_a_draft_of_another_branch_is_still_a_secret() {
+    let label = VariableEdit::LabelSecret(name("pin"));
+    let (from, to) = (name("token"), name("pin"));
+    let without_a_value = "pirap: 1\nvariables:\n- name: token\n  secret: true\n";
+    for (yaml, label) in [
+        (PLAIN, label),
+        (without_a_value, VariableEdit::Rename { from, to }),
+    ] {
+        let app_folder = TestFolder::new("app");
+        let folder = TestFolder::new("script-label");
+        let root = folder.path();
+        let app = start(app_folder.path());
+        on_two_branches(root, &app);
+        write(root, "pirap/environments/dev.yaml", yaml);
+        commit_all(root, "feature");
+        let local = "pirap: 1\nvalues:\n  pin: blue-horse-7\n";
+        write(root, "pirap/environments/dev.local", local);
+        let session = open(&app, root);
+        let dev = environment("dev");
+        session.edit_variable(&dev, label).expect("it is there");
+        session.close().expect("the draft is written");
+        drop(session);
+        git(root, &["switch", "-q", "main"]);
+
+        let session = open(&app, root);
+        let asked = type_a_copy(&session);
+        assert!(
+            matches!(asked, Ok(SaveOutcome::NeedsAnswer(_))),
+            "{asked:?}"
+        );
+        session.close().expect("everything is written");
+        let holding = files_that_hold(root, VALUE);
+        let is_private = |file: &std::path::PathBuf| {
+            let ending = file.extension();
+            ending.is_some_and(|ending| ending == "secret" || ending == "local")
+        };
+        assert!(holding.iter().all(is_private), "{holding:?}");
+    }
+}

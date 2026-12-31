@@ -1,9 +1,10 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use pirap_domain::{BranchKey, DocPath, SecretMap, SecretValue};
+use pirap_domain::{BranchKey, DocPath, LocalMap, SecretMap, SecretValue};
 
 use super::{OpenDraft, State, WorkspaceSession};
-use crate::draft_secrets::hint_of;
+use crate::draft_secrets::{hint_of, labelled_name};
 use crate::ports::{DraftSecrets, StoreError};
 use crate::save_guard::SecretHolder;
 use crate::secret_finder::SecretFinder;
@@ -48,6 +49,34 @@ impl State {
             let elsewhere = self.drafts_elsewhere.get(&key);
             !is_open_here && elsewhere.is_none_or(OpenDraft::is_written)
         })
+    }
+
+    pub(super) fn script_values_labelled_in_closed_drafts(
+        &self,
+    ) -> impl Iterator<Item = (SecretValue, SecretHolder)> {
+        self.secrets_in_closed_drafts().flat_map(move |file| {
+            let document = file.document.as_ref();
+            let labels = file.secrets.iter().flat_map(BTreeMap::keys);
+            labels
+                .filter_map(labelled_name)
+                .filter_map(move |variable| {
+                    let document = document?;
+                    let value = self.locals_of(document)?.get(&variable)?;
+                    let holder = SecretHolder {
+                        document: document.clone(),
+                        variable,
+                    };
+                    Some((SecretValue::new(value), holder))
+                })
+        })
+    }
+
+    fn locals_of(&self, document: &DocPath) -> Option<&LocalMap> {
+        let private = self.values_without_a_document.get(document);
+        match self.ready(document) {
+            Some(ready) => Some(&ready.loaded.locals),
+            None => private?.as_ref().ok().map(|private| &private.locals),
+        }
     }
 
     pub(super) fn unread_secrets_in_drafts(&self) -> Option<&StoreError> {

@@ -308,6 +308,7 @@ impl WorkspaceSession {
                 .chain(labelled_elsewhere)
                 .chain(without_a_document)
                 .chain(in_closed_drafts)
+                .chain(state.script_values_labelled_in_closed_drafts())
                 .collect()
         };
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)

@@ -1,7 +1,7 @@
-use pirap_application::VariableEdit;
 use pirap_application::ports::StoreError;
 use pirap_application::save_guard::{Answers, SecretHolder};
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::{RowValue, VariableEdit};
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
 use pirap_domain::{Actor, DocPath};
 
@@ -217,5 +217,69 @@ fn an_export_reads_a_mended_secret_file_again() {
         );
         documents.break_private_values(&dev(), None);
         assert_eq!(run(), Ok(()));
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum There {
+    Shown,
+    Gone,
+    Broken,
+}
+
+#[test]
+fn a_script_value_that_only_a_closed_draft_labels_is_a_secret_everywhere() {
+    let mut without_a_value = environment(&[("token", "")]);
+    without_a_value.variables_mut().unwrap()[0].value = pirap_domain::VariableValue::Secret;
+    let (from, to) = (name("token"), name("pin"));
+    let labels = [
+        (
+            environment(&[("pin", "in-the-file")]),
+            VariableEdit::LabelSecret(name("pin")),
+        ),
+        (without_a_value, VariableEdit::Rename { from, to }),
+    ];
+    for (on_main, label) in labels {
+        for there in [There::Shown, There::Gone, There::Broken] {
+            let staging_document = environment(&[("note", "x")]);
+            let lab = Lab::new([(dev(), on_main.clone()), (staging(), staging_document)]);
+            lab.put_local(&dev(), "pin", "blue-horse-7");
+            let documents = &lab.workspace.documents;
+            let session = lab.open();
+            session.edit_variable(&dev(), label.clone()).unwrap();
+            session.flush().unwrap();
+            match there {
+                There::Shown => documents.edit_outside(dev(), environment(&[("pin", "other")])),
+                There::Gone => documents.delete_outside(&dev()),
+                There::Broken => documents.break_document(&dev(), broken("environments/dev.yaml")),
+            }
+            lab.switch_git_to("feature");
+            let restarted = lab.open();
+            for session in [&session, &restarted] {
+                let copy = "my blue-horse-7";
+                session
+                    .edit_variable(&staging(), set("note", copy))
+                    .unwrap();
+                for active in [Some(&staging()), None] {
+                    session.switch_environment(active, &Actor::User).unwrap();
+                }
+                let leave_empty = SecretsInExport::LeaveEmpty;
+                let exported = session.preview_export(&staging(), ExportFormat::Json, leave_empty);
+                let is_in_history = lab.history_text().contains("blue-horse-7");
+                let holder = holder_of_the_copy(session, copy);
+                let seen = (is_in_history, exported.unwrap().secrets(), holder);
+                assert_eq!(seen, (false, 1, in_dev("pin")));
+                session.discard_draft(&staging(), &Actor::User).unwrap();
+            }
+            drop(restarted);
+
+            documents.break_document(&dev(), None);
+            documents.edit_outside(dev(), on_main.clone());
+            lab.switch_git_to("main");
+            let row = session.document(&dev()).unwrap().rows.remove(0);
+            assert_eq!(row.name, name("pin"));
+            assert!(matches!(row.value, RowValue::Secret { .. }), "{row:?}");
+            assert_eq!(session.texts_without_a_place(&dev()).len(), 0);
+        }
     }
 }

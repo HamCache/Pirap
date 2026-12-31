@@ -296,6 +296,7 @@ struct SecretHolders {
     ready: Vec<Arc<ReadyDocument>>,
     without_a_document: Vec<Arc<PrivateValues>>,
     in_closed_drafts: Vec<Arc<DraftSecrets>>,
+    labelled_in_closed_drafts: Vec<SecretValue>,
     drafts: Vec<Page>,
 }
 
@@ -329,6 +330,7 @@ impl SecretHolders {
         in_files
             .chain(in_drafts)
             .chain(without_a_document)
+            .chain(self.labelled_in_closed_drafts.iter().cloned())
             .chain((self.in_closed_drafts.iter()).flat_map(|file| known_in_a_draft(file, finder)))
             .collect()
     }
@@ -466,6 +468,9 @@ impl State {
                 .filter_map(|read| read.clone().ok())
                 .collect(),
             in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
+            labelled_in_closed_drafts: (self.script_values_labelled_in_closed_drafts())
+                .map(|(value, _)| value)
+                .collect(),
             drafts: here.chain(elsewhere).collect(),
         }
     }
