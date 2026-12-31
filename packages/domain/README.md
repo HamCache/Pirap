@@ -17,6 +17,7 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `Cookies` | The jar of a workspace, after RFC 6265bis. `take` reads a `Set-Cookie`, `header_for` gives what goes to an `Address`. `psl` holds the domains that many sites share. |
 | `Delivery` | One secret or certificate that goes to one `Destination` with one Environment. `key()` is the hash that the app folder keeps. |
 | `LookupScope` | Finds a variable: run, Environment, Flow, folders, Collection, global. |
+| `variable_text` | Variables as text, one `name: value` per line. A line that starts with `#` is switched off, and a secret is `***`. `read` takes the variables the text was made from, so labels, descriptions and hidden values survive. |
 | `BranchKey` | `directory_name()` is the folder under `drafts/`. A very long name becomes a hash, so read the branch from the `Draft` inside. |
 | `Actor` | Who did it. `Pirap` is the app itself, for the automatic pruning. |
 | `HistoryEntry`, `StoredEntry` | Write the first, read the second. `StoredEntry::redact` is the only way to its text. |

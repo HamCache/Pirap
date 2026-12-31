@@ -1,3 +1,5 @@
+mod undo;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,7 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use pirap_application::ports::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FileReaders, KeptDraft,
     Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
-    SecretChanges, SkippedFile, StoreError,
+    SecretChanges, SkippedFile, StoreError, UndoableSave,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -78,6 +80,51 @@ impl FileDocuments {
         }
     }
 
+    fn save_alone(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
+        let SaveRequest {
+            path,
+            document,
+            secrets,
+            base,
+        } = request;
+        if document.get().kind() != path.kind() {
+            return Err(StoreError::UnsupportedKind(path.kind()));
+        }
+        let text = text_of(&path, &document)?;
+        self.check_base(&path, base.as_ref())?;
+        let _ = self.folder.protect_repository();
+        let secret_file = path.secret_file();
+        if !secrets.remove.is_empty() {
+            self.folder.check_private(&secret_file)?;
+        }
+        let secrets_before = self.folder.read_private(&secret_file)?;
+        let put_back_secrets = || {
+            let now = self.folder.read_private(&secret_file);
+            if !secrets.set.is_empty() && now.as_ref() != Ok(&secrets_before) {
+                let _ = self.put_back(&secret_file, secrets_before.as_deref());
+            }
+        };
+        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)
+            .inspect_err(|_| put_back_secrets())?;
+        let hash = ContentHash::of(text.as_bytes());
+        if base != Some(hash) {
+            let written = self.folder.replace_if(
+                path.as_str(),
+                text.as_bytes(),
+                FileReaders::AsTheUserSet,
+                || self.check_base(&path, base.as_ref()),
+            );
+            if let Err(error) = written {
+                if !self.is_on_disk(&path, &hash) {
+                    put_back_secrets();
+                }
+                return Err(error);
+            }
+        }
+        sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
+        Ok(hash)
+    }
+
     fn is_on_disk(&self, path: &DocPath, hash: &ContentHash) -> bool {
         let bytes = self.folder.read(path.as_str());
         bytes.is_ok_and(|bytes| bytes.is_some_and(|bytes| ContentHash::of(&bytes) == *hash))
@@ -144,6 +191,10 @@ pub(crate) fn entries(folder: &Path) -> Result<Vec<(String, Entry)>, StoreError>
     }
     found.sort_by(|(a, _), (b, _)| a.cmp(b));
     Ok(found)
+}
+
+fn text_of(path: &DocPath, document: &Cleared<Document>) -> Result<String, StoreError> {
+    yaml::write(&ClearedFile(document)).map_err(|error| unreadable(path.as_str(), error))
 }
 
 fn is_private(file: &str) -> bool {
@@ -234,50 +285,20 @@ impl DocumentStore for FileDocuments {
     }
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
-        let SaveRequest {
-            path,
-            document,
-            secrets,
-            base,
-        } = request;
-        if document.get().kind() != path.kind() {
-            return Err(StoreError::UnsupportedKind(path.kind()));
-        }
-        let text = yaml::write(&ClearedFile(&document))
-            .map_err(|error| unreadable(path.as_str(), error))?;
         let _alone = self.folder.lock(LockName::Documents)?;
-        self.check_base(&path, base.as_ref())?;
-        let _ = self.folder.protect_repository();
-        let secret_file = path.secret_file();
-        if !secrets.remove.is_empty() {
-            self.folder.check_private(&secret_file)?;
-        }
-        let secrets_before = self.folder.read_private(&secret_file)?;
-        let put_back_secrets = || {
-            let now = self.folder.read_private(&secret_file);
-            if !secrets.set.is_empty() && now.as_ref() != Ok(&secrets_before) {
-                let _ = self.put_back(&secret_file, secrets_before.as_deref());
-            }
-        };
-        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)
-            .inspect_err(|_| put_back_secrets())?;
-        let hash = ContentHash::of(text.as_bytes());
-        if base != Some(hash) {
-            let written = self.folder.replace_if(
-                path.as_str(),
-                text.as_bytes(),
-                FileReaders::AsTheUserSet,
-                || self.check_base(&path, base.as_ref()),
-            );
-            if let Err(error) = written {
-                if !self.is_on_disk(&path, &hash) {
-                    put_back_secrets();
-                }
-                return Err(error);
-            }
-        }
-        sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
-        Ok(hash)
+        self.save_alone(request)
+    }
+
+    fn save_undoable(
+        &self,
+        request: SaveRequest,
+        locals: LocalChanges,
+    ) -> Result<UndoableSave, StoreError> {
+        self.save_and_look(request, locals)
+    }
+
+    fn undo(&self, saved: &UndoableSave) -> Result<(), StoreError> {
+        self.take_back(saved)
     }
 
     fn delete(

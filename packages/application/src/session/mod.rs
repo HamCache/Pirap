@@ -4,6 +4,7 @@ mod cookies;
 mod environments;
 mod following;
 mod labels;
+mod one_variable;
 mod place;
 mod records;
 mod requests;
@@ -13,6 +14,8 @@ mod secrets_in_drafts;
 mod sending;
 mod sources;
 mod tokens;
+mod variable_card;
+mod variables_as_text;
 mod views;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,6 +35,7 @@ pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
 pub use environments::{Deletion, NewName};
+pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
 pub use requests::{FieldState, SecretFieldView};
@@ -40,6 +44,10 @@ pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
 };
 pub use tokens::TokenView;
+pub use variable_card::{
+    CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,
+};
+pub use variables_as_text::VariablesText;
 pub use views::{
     BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
 };
@@ -315,6 +323,14 @@ impl OpenDraft {
             ready.map(|ready| &ready.loaded),
             change,
         )
+    }
+
+    fn edit_document(&mut self, ready: Option<&ReadyDocument>, change: impl FnOnce(&mut Document)) {
+        let nothing = SecretMap::new();
+        let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
+        let before = self.draft.document.clone();
+        change(&mut self.draft.document);
+        keep_apart(&mut self.draft.document, &before, &mut self.edited, stored);
     }
 
     fn sheet<'a>(&'a self, ready: Option<&'a ReadyDocument>) -> Sheet<'a> {
@@ -717,11 +733,7 @@ impl WorkspaceSession {
         change: impl FnOnce(&mut Document),
     ) -> Result<(), SessionError> {
         self.edit_draft(path, |open, ready| {
-            let nothing = SecretMap::new();
-            let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
-            let before = open.draft.document.clone();
-            change(&mut open.draft.document);
-            keep_apart(&mut open.draft.document, &before, &mut open.edited, stored);
+            open.edit_document(ready, change);
             Ok(())
         })?;
         self.tell(Notice::DraftChanged(path.clone()));
@@ -1033,11 +1045,11 @@ impl WorkspaceSession {
 }
 
 impl State {
-    fn edit_here(
+    fn edit_here<E: Into<SessionError>>(
         &mut self,
         path: &DocPath,
         now: Timestamp,
-        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
     ) -> Result<(), SessionError> {
         let ready = self.ready(path).cloned();
         let mut open = match self.drafts.get(path) {
@@ -1049,7 +1061,7 @@ impl State {
                 OpenDraft::new(&self.head.branch, path, ready.as_deref(), now)?
             }
         };
-        change(&mut open, ready.as_deref())?;
+        change(&mut open, ready.as_deref()).map_err(Into::into)?;
         if self.is_the_file(&open, ready.as_deref()) {
             self.drop_draft(path);
         } else {

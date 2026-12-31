@@ -1,0 +1,66 @@
+use std::fmt;
+
+use pirap_domain::{DocPath, Variable, variable_text};
+
+use super::place::{EditPlace, Landed};
+use super::{OpenDraft, ReadyDocument, SessionError, WorkspaceSession};
+use crate::text_edit::edit_as_text;
+
+#[derive(Clone, PartialEq)]
+pub struct VariablesText {
+    place: EditPlace,
+    variables: Vec<Variable>,
+    text: String,
+}
+
+impl VariablesText {
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    pub fn place(&self) -> &EditPlace {
+        &self.place
+    }
+}
+
+impl fmt::Debug for VariablesText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("VariablesText")
+            .field("place", &self.place)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WorkspaceSession {
+    pub fn variables_as_text(&self, path: &DocPath) -> Option<VariablesText> {
+        let state = self.state();
+        let variables = state.sheet(path)?.document.variables().to_vec();
+        Some(VariablesText {
+            place: EditPlace::new(
+                state.head.branch.clone(),
+                path.clone(),
+                state.ready(path).cloned(),
+            ),
+            text: variable_text::write(&variables),
+            variables,
+        })
+    }
+
+    pub fn edit_variables_as_text(
+        &self,
+        before: &VariablesText,
+        text: &str,
+    ) -> Result<Landed, SessionError> {
+        let change = |open: &mut OpenDraft, ready: Option<&ReadyDocument>| {
+            edit_as_text(
+                &mut open.draft.document,
+                &mut open.edited,
+                &mut open.draft.typed_over_scripts,
+                ready.map(|ready| &ready.loaded),
+                &before.variables,
+                text,
+            )
+        };
+        self.edit_at(&before.place, change)
+    }
+}

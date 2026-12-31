@@ -3,6 +3,7 @@
 mod app;
 mod document_fields;
 mod draft_secrets;
+mod one_variable;
 pub mod ports;
 mod privacy;
 pub mod save_guard;
@@ -12,6 +13,7 @@ mod sending;
 pub mod session;
 mod settings;
 mod tabs;
+mod text_edit;
 mod turns;
 mod variables;
 

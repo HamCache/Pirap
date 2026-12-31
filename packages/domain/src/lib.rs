@@ -33,6 +33,7 @@ pub mod template;
 pub mod time;
 pub mod url_text;
 pub mod variable;
+pub mod variable_text;
 
 pub use address::{Address, AddressError};
 pub use changes::{
@@ -68,3 +69,4 @@ pub use settings::{
 pub use state::{RunningCommit, SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;
 pub use variable::{ImportKind, Origin, Variable, VariableValue};
+pub use variable_text::{ReadVariables, TextProblem, WhyUnreadable};

@@ -9,6 +9,7 @@ What Pirap can do, as use cases, and the ports that the adapters implement. It d
 - `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose. The file is compared again right before the rename, so only an edit between that look and the rename is lost.
 - `save` takes changes to secrets, not the whole map. Write `set` before the YAML and `remove` after it, so a crash loses nothing.
 - `save` takes a `Cleared<Document>`, which only `SaveGuard::pass` makes. `save_guard::clear` is for tests and exists only with the `testing` feature.
+- `save_undoable` saves a document and clears script values in one step: all files change, or none. It refuses a read-only file with `Permission`; `save` replaces such a file. `undo` brings every file back byte for byte. When someone else added a value to a private file since, it takes back only what the save changed. When the YAML or the same value changed since, it fails with `Conflict` and writes nothing.
 - `NotPrivate`, in `StoreError` and `HistoryError`, refuses a write of private values to `file` before anything changes. `file` starts at the workspace, so the user can pass it to `git rm --cached` when git tracks it.
 - `confirmed_sources` holds the import sources this user agreed to read on this computer, as a hash of `ImportSource::key`. Read or watch no other source.
 - `StoreError::Parse` has a line and no text. Errors of `serde-saphyr` print the source, so never log or show them: the file may hold a secret.
@@ -35,12 +36,14 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 These calls only touch memory, so the UI thread can make them. `is_at_rest` tells whether every draft is written and no other disk work runs, such as a switch of branch. When it says no, call `flush` from a background thread before you leave the workspace, and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
-- Read: `overview`, `document`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
-- Change: `edit_variable`, `edit_variable_at`, `edit_document`, `set_secret_field`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Read: `overview`, `document`, `variable_card`, `variables_as_text`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
+- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `edit_document_at`, `set_secret_field`, `set_secret_field_at`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
 | Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. A finding with `copy_of` holds a copy of a labelled secret, and names the variable that has the value. |
+| Edit one variable from a card | `variable_card`, then `save_variable` with the `place` of the slot. See below. |
+| Edit variables as text | `variables_as_text`, then `edit_variables_as_text` once with the whole text. It changes the draft. |
 | Settle a conflict | `keep_mine`, then `save`; or `discard_draft` to take the file. |
 | Close a tab with a draft | Ask first. Discard is `discard_draft`, keep is `close_tab` alone. |
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |
@@ -61,7 +64,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - `DraftHasTextWithoutAPlace` tells that the draft file was changed by hand and a text from its secret file fits nowhere. `texts_without_a_place` gives the text. It stays with the draft, also after a save, until `discard_draft`.
 - `DraftOfAnotherWindowKept` tells once per copy that another window or process had its own draft of the document. `file` is the path of the copy in the workspace.
 - A text or a variable name that looks secret is empty, or `hidden_name_<n>`, in the draft file. `draft_secrets.rs` puts it back from the draft's `*.secret`. A name in `typed_over_scripts` that looks secret is only in that file. The slot of a text also names what the guess used, such as the header beside it, so a draft of another branch is judged as it was typed: read it with `hint_of`.
-- `DocumentView::place` names the branch, the document and the file a view was read from. Keep it with an open field and end the edit with `edit_variable_at`: after a branch switch the edit goes to the draft of the branch it was typed on, and `Landed` tells which it was. The drafts of a branch that was left stay in memory for this. Once they are written, the file on disk counts.
+- `DocumentView::place` names the branch, the document and the file a view was read from. Keep it with an open field and end the edit with `edit_variable_at`, `edit_document_at` or `set_secret_field_at`: after a branch switch the edit goes to the draft of the branch it was typed on, and `Landed` tells which it was. The drafts of a branch that was left stay in memory for this. Once they are written, the file on disk counts.
 - A draft belongs to the name of its branch. After `git branch -m` it stays under the old name: `drafts_by_branch` still counts it there, and a branch with the old name brings it back.
 - Renaming an Environment changes its name and not its file, so every branch still finds its `*.secret`.
 - A new Environment, made or copied, never takes a file name whose `*.secret` or `*.local` is there already: they belong to another branch. It gets the next free number.
@@ -96,6 +99,18 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - Cookies are read and written for each hop, not kept in the session, so two windows share them. A cookie value of 8 characters or more, or one that looks secret, counts as a known secret.
 - A token and its end are in the slots `oauth2/…` of the document with the Auth form. `oauth2/made_for` is a hash of the login and the Environment: a token made for another one is not used. When a token is over, `send` renews it first, once for all requests that wait for it, unless `refreshes_itself` is off.
 - The claims of an ID token are checked (issuer, client, end, nonce). Its signature is not.
+
+### Edit one variable
+
+`variable_card` answers what `{{name}}` is where it is used: the value in use with its level and source, the slot of the Collection (`None` outside a Collection), and the slot of the Environment, or of the globals when no Environment is chosen. The values are those on screen, drafts included. Give it the values of the run when there is one.
+
+- A slot shows what its document says. When a script value covers it, the slot is `Overridden` and `in_use` has the source `LocalFile`; `forget_script_value` clears it. `reveal_written_secret` and `copy_written_secret` give the secret of the slot, `reveal_secret` and `copy_secret` the one in use.
+- `save_variable` reads the file again and changes only this variable in it. It writes nothing unless it answers `Saved`. `ChangedElsewhere` tells that the slot no longer has what the card showed: read the card again and keep the typed text. `IsInADraft` tells that a draft changes the same variable. A card of another branch fails with `BranchMoved`.
+- `NeedsAnswer` says why it asks. Call again with the `Answer`. A name that is secret in any document, draft or known branch of the workspace is labelled without a question when the slot is empty (`where_the_name_is_secret`).
+- An open draft of the document takes over the saved variable and the new hash, so it is not in conflict and a later save of it does not bring the old value back.
+- `undo_variable` answers `ChangedElsewhere` when the file changed since, also by a later save in this window. Undo the latest save first. An answer "not a secret" stays remembered.
+- An empty text in an empty slot is not saved.
+- `edit_variables_as_text` fails with `ChangedMeanwhile` when the variables are no longer those the text was made from. A new name is labelled when the line of a secret is gone in the same edit.
 
 ### Git menu
 

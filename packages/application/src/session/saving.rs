@@ -121,10 +121,7 @@ impl WorkspaceSession {
     }
 
     pub(super) fn put(&self, mut job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
-        self.reload_unread_secrets(notices);
-        if let Some(error) = self.state().unread_secrets() {
-            return Err(SessionError::SecretsUnread(error.clone()).into());
-        }
+        self.check_that_secrets_are_read(notices)?;
         let (ready, finder) = {
             let state = self.state();
             (state.ready(&job.path).cloned(), state.finder.clone())
@@ -211,6 +208,17 @@ impl WorkspaceSession {
             passed,
             scripts_left,
         })
+    }
+
+    pub(super) fn check_that_secrets_are_read(
+        &self,
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), SessionError> {
+        self.reload_unread_secrets(notices);
+        match self.state().unread_secrets() {
+            Some(error) => Err(SessionError::SecretsUnread(error.clone())),
+            None => Ok(()),
+        }
     }
 
     pub(super) fn is_on_another_branch(&self, path: &DocPath) -> bool {

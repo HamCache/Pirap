@@ -4,14 +4,14 @@ use std::sync::Mutex;
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, SecretMap, WorkspaceState,
+    LocalMap, SecretMap, SecretSlot, SecretValue, VarName, WorkspaceState,
 };
 
 use super::lock;
 use crate::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, KeptDraft, Listing,
-    LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
-    SecretChanges, StoreError,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesOfADocument,
+    KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues,
+    SaveRequest, SecretChanges, StoreError, UndoableSave,
 };
 
 #[derive(Default)]
@@ -173,7 +173,66 @@ fn change_secrets(secrets: &mut SecretMap, changes: SecretChanges) {
     secrets.retain(|slot, _| !changes.remove.contains(slot));
 }
 
+fn change_locals(locals: &mut LocalMap, changes: LocalChanges) {
+    locals.extend(changes.set);
+    locals.retain(|name, _| !changes.remove.contains(name));
+}
+
+type Texts = BTreeMap<String, String>;
+
+fn to_json(values: Texts) -> Option<Vec<u8>> {
+    (!values.is_empty()).then(|| serde_json::json!(values).to_string().into_bytes())
+}
+
+fn from_json(bytes: Option<&Vec<u8>>) -> Texts {
+    let read = bytes.map(|bytes| serde_json::from_slice(bytes).expect("the fake wrote these"));
+    read.unwrap_or_default()
+}
+
+fn texts_of_secrets(secrets: &SecretMap) -> Texts {
+    let secrets = secrets.iter();
+    secrets
+        .map(|(slot, value)| (slot.to_string(), value.expose().to_owned()))
+        .collect()
+}
+
+fn texts_of_locals(locals: &LocalMap) -> Texts {
+    let locals = locals.iter();
+    locals
+        .map(|(name, value)| (name.to_string(), value.clone()))
+        .collect()
+}
+
+fn private_values_in(files: &FilesOfADocument) -> (SecretMap, LocalMap) {
+    let secrets = from_json(files.secret.as_ref()).into_iter();
+    let locals = from_json(files.local.as_ref()).into_iter();
+    (
+        secrets
+            .filter_map(|(slot, value)| {
+                Some((SecretSlot::parse(&slot).ok()?, SecretValue::new(value)))
+            })
+            .collect(),
+        locals
+            .filter_map(|(name, value)| Some((VarName::parse(&name).ok()?, value)))
+            .collect(),
+    )
+}
+
 impl Inner {
+    fn files_of(&self, path: &DocPath) -> FilesOfADocument {
+        let loaded = self.documents.get(path);
+        let private = loaded.map(|loaded| (&loaded.secrets, &loaded.locals));
+        let private = private.or_else(|| {
+            let (secrets, locals) = self.kept.get(path)?;
+            Some((secrets, locals))
+        });
+        FilesOfADocument {
+            yaml: loaded.map(|loaded| serde_json::json!(loaded.document).to_string().into_bytes()),
+            secret: private.and_then(|(secrets, _)| to_json(texts_of_secrets(secrets))),
+            local: private.and_then(|(_, locals)| to_json(texts_of_locals(locals))),
+        }
+    }
+
     fn take_failure(&mut self) -> Result<(), StoreError> {
         self.fail_next.take().map_or(Ok(()), Err)
     }
@@ -252,6 +311,57 @@ impl DocumentStore for MemoryDocuments {
         Ok(hash)
     }
 
+    fn save_undoable(
+        &self,
+        request: SaveRequest,
+        locals: LocalChanges,
+    ) -> Result<UndoableSave, StoreError> {
+        self.interrupt();
+        let mut inner = lock(&self.inner);
+        inner.take_failure()?;
+        inner.check_base(&request.path, request.base.as_ref())?;
+        if locals != LocalChanges::default()
+            && let Some(error) = &inner.refuses_local_changes
+        {
+            return Err(error.clone());
+        }
+        let path = request.path;
+        let before = inner.files_of(&path);
+        put(&mut inner, path.clone(), request.document.into_inner());
+        let loaded = inner.existing(&path)?;
+        change_secrets(&mut loaded.secrets, request.secrets);
+        change_locals(&mut loaded.locals, locals);
+        let after = inner.files_of(&path);
+        Ok(UndoableSave {
+            path,
+            before,
+            after,
+        })
+    }
+
+    fn undo(&self, saved: &UndoableSave) -> Result<(), StoreError> {
+        self.interrupt();
+        let mut inner = lock(&self.inner);
+        inner.take_failure()?;
+        if inner.files_of(&saved.path) != saved.after {
+            return Err(StoreError::Conflict {
+                path: saved.path.clone(),
+                on_disk: inner.documents.get(&saved.path).map(|loaded| loaded.hash),
+            });
+        }
+        inner.documents.remove(&saved.path);
+        inner.kept.remove(&saved.path);
+        let private = private_values_in(&saved.before);
+        if private != Default::default() {
+            inner.kept.insert(saved.path.clone(), private);
+        }
+        if let Some(yaml) = &saved.before.yaml {
+            let document = serde_json::from_slice(yaml).expect("the fake wrote this document");
+            put(&mut inner, saved.path.clone(), document);
+        }
+        Ok(())
+    }
+
     fn delete(
         &self,
         path: &DocPath,
@@ -283,9 +393,7 @@ impl DocumentStore for MemoryDocuments {
         if let Some(error) = &inner.refuses_local_changes {
             return Err(error.clone());
         }
-        let locals = &mut inner.existing(path)?.locals;
-        locals.extend(changes.set);
-        locals.retain(|name, _| !changes.remove.contains(name));
+        change_locals(&mut inner.existing(path)?.locals, changes);
         Ok(())
     }
 

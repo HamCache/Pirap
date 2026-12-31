@@ -1,6 +1,6 @@
 use pirap_application::ports::WatchEvent;
 use pirap_application::save_guard::{Answers, Remedy};
-use pirap_application::session::{FieldState, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::session::{FieldState, Landed, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_domain::request::{Body, FormRow, FormValue, RawLanguage, Request};
 use pirap_domain::{Actor, DocPath, Document, HeaderEntry, SecretSlot, SecretValue};
 
@@ -352,6 +352,46 @@ fn a_draft_of_a_request_waits_on_its_own_branch() {
     assert_eq!(session.current_branch(), branch("other"));
     lab.switch_git_to("main");
     assert_eq!(token(&session).as_deref(), Some(TOKEN));
+}
+
+#[test]
+fn a_field_that_was_open_during_a_switch_ends_on_the_branch_it_was_typed_on() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    let slot = field("auth/token");
+    let place = session.document(&create()).unwrap().place;
+    let put = |text: &str| session.set_secret_field_at(&place, &slot, SecretValue::new(text));
+    let use_method = |method: &str| {
+        session.edit_document_at(&place, |document| {
+            let Document::Request(request) = document else {
+                panic!("a request is open");
+            };
+            request.method = method.to_owned();
+        })
+    };
+    lab.switch_git_to("other");
+    assert_eq!(put(TOKEN), Ok(Landed::OnTheBranchItCameFrom));
+    assert_eq!(use_method("PUT"), Ok(Landed::OnTheBranchItCameFrom));
+    let unknown = field("auth/other");
+    assert_eq!(
+        session.set_secret_field_at(&place, &unknown, SecretValue::new("a")),
+        Err(SessionError::NoSuchField(unknown))
+    );
+    assert_eq!(states(&session)[0].1, FieldState::Empty);
+    assert_eq!(session.request(&create()).unwrap().method, "POST");
+    session.flush().unwrap();
+    assert_eq!(lab.draft_on_disk("other", &create()), None);
+    let (draft, secrets) = lab.draft_on_disk("main", &create()).unwrap();
+    assert!(draft.contains(r#""method":"PUT""#) && !draft.contains(TOKEN));
+    assert_eq!(secrets[&slot].expose(), TOKEN);
+
+    lab.switch_git_to("main");
+    assert_eq!(token(&session).as_deref(), Some(TOKEN));
+    assert_eq!(session.request(&create()).unwrap().method, "PUT");
+    assert_eq!(put(""), Ok(Landed::OnTheShownBranch));
+    assert_eq!(use_method("POST"), Ok(Landed::OnTheShownBranch));
+    assert_eq!(states(&session)[0].1, FieldState::Empty);
+    assert!(session.document(&create()).unwrap().summary.draft.is_none());
 }
 
 #[test]
