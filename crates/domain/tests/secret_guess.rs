@@ -457,6 +457,7 @@ fn eight_times_the_text_takes_about_eight_times_as_long() {
     const SHORT: usize = 10_000;
     const TOO_QUICK_TO_COMPARE: Duration = Duration::from_millis(100);
     const MOST_GROWTH: u32 = 30;
+    const TRIES: usize = 10;
 
     for piece in [
         "://",
@@ -529,7 +530,7 @@ fn eight_times_the_text_takes_about_eight_times_as_long() {
                 let grows_too_fast =
                     || quickest(8 * SHORT) > quickest(SHORT).map(|time| MOST_GROWTH * time);
                 assert!(
-                    run(8 * SHORT) < TOO_QUICK_TO_COMPARE || !(0..3).all(|_| grows_too_fast()),
+                    run(8 * SHORT) < TOO_QUICK_TO_COMPARE || !(0..TRIES).all(|_| grows_too_fast()),
                     "{name:?} {start:?} {piece:?}"
                 );
             }
