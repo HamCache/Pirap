@@ -24,4 +24,5 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `env_file` | What an import read, how it differs from an Environment (`import_rows`, `source_changes`), and what an export writes (`export_rows`). |
 | `Redactor` | The only maker of `RedactedText`. Give it every secret of the workspace. |
 | `Lanes` | Places commits in the git graph. Keep it between pages. |
+| `MenuOrder` | The user's order of the menus on the left. Reading never fails: it skips a repeated or unknown name and puts a missing menu in its first place. |
 | `FormatVersion` | Check `is_readable()` before you read the rest of a file. |

@@ -12,7 +12,7 @@ faq:
 
 # Stage and commit
 
-The **Git** menu shows what you changed in the workspace since the last commit. Open it from the menu on the left, or with <kbd>⌘</kbd><kbd>7</kbd>. The list follows what you do in other git tools too.
+The **Git** menu shows what you changed in the workspace since the last commit. Open it from the menu on the left, or with <kbd>⌘</kbd><kbd>7</kbd>, its shortcut in the first order of the menus. If you move the menus, the shortcut is the place of **Git** in your order. The list follows what you do in other git tools too.
 
 <Shot name="commit" alt="The Git menu: three staged files and two changed files on the left, the changed lines of dev.yaml on the right, and a commit message field with a Commit button below" caption="The Git menu with sample data." />
 
