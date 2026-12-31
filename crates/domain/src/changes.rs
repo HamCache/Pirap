@@ -2,8 +2,28 @@ use std::fmt;
 
 use crate::doc_path::DocPath;
 use crate::git::{CommitInfo, Head};
-use crate::hash::ContentHash;
+use crate::hash::{ContentHash, ContentHasher};
 use crate::name::clash_key;
+
+const ENDINGS_OF_A_COPY: [&str; 12] = [
+    "~", "#", " ", "___", ".bak", ".backup", ".copy", ".old", ".orig", ".save", ".sw", ".tmp",
+];
+
+fn is_a_copy_of_a_private_file(name: &str) -> bool {
+    [".secret", ".local"].iter().any(|private| {
+        let after = name.match_indices(private);
+        after.into_iter().any(|(at, _)| {
+            let rest = &name[at + private.len()..];
+            let is_numbered = rest
+                .strip_prefix('.')
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+            is_numbered
+                || ENDINGS_OF_A_COPY
+                    .iter()
+                    .any(|ending| rest.starts_with(ending))
+        })
+    })
+}
 
 pub fn belongs_to_the_workspace(path: &[u8]) -> bool {
     path == b".gitignore" || path.starts_with(b"pirap/")
@@ -56,6 +76,7 @@ impl WorkspacePath {
             || path
                 .split('/')
                 .any(|part| part.ends_with(".secret") || part.ends_with(".local"))
+            || is_a_copy_of_a_private_file(path.rsplit('/').next().unwrap_or_default())
     }
 
     pub fn name(&self) -> String {
@@ -160,6 +181,19 @@ impl IndexId {
     pub fn new(hash: ContentHash) -> Self {
         Self(hash)
     }
+
+    pub fn with(&self, message: &str) -> Self {
+        let mut hasher = ContentHasher::default();
+        hasher.add(self.0.to_string().as_bytes());
+        hasher.add(message.as_bytes());
+        Self(hasher.finish())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CannotConvert {
+    LineEnds,
+    Encoding(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -168,6 +202,7 @@ pub enum FileDiff {
     Binary,
     TooLarge { bytes: u64 },
     NeedsFilter { filter: String },
+    CannotConvert { reason: CannotConvert },
     Repository,
     Private,
     Same,
@@ -261,6 +296,20 @@ mod tests {
             ("pirap/history/2026.jsonl", true),
             ("pirap/.STATE/state.yaml", true),
             ("pirap/.\u{17f}tate/state.yaml", true),
+            ("pirap/environments/dev.secret.bak", true),
+            ("pirap/environments/dev.secret~", true),
+            ("pirap/environments/.dev.secret.swp", true),
+            ("pirap/environments/.dev.local.swo", true),
+            ("pirap/environments/#dev.secret#", true),
+            ("pirap/environments/.#dev.secret", true),
+            ("pirap/environments/dev.secret.orig", true),
+            ("pirap/environments/dev.secret copy", true),
+            ("pirap/environments/dev.secret.1", true),
+            ("pirap/environments/dev.secret___jb_tmp___", true),
+            ("pirap/environments/dev.local.yaml", false),
+            ("pirap/environments/dev.secret.yaml", false),
+            ("pirap/environments/dev.secretary", false),
+            ("pirap/environments/the.localhost.yaml", false),
             ("pirap/environments/dev.yaml", false),
             ("pirap/collections/drafts/x.yaml", false),
             ("pirap/draftsman.yaml", false),

@@ -201,6 +201,7 @@ fn read_diff(session: &WorkspaceSession, choice: &FileChoice) -> Diff {
         Ok(FileDiff::Binary) => Diff::Binary,
         Ok(FileDiff::TooLarge { .. }) => Diff::TooLarge,
         Ok(FileDiff::NeedsFilter { filter }) => Diff::NeedsFilter(filter.into()),
+        Ok(FileDiff::CannotConvert { .. }) => Diff::Unreadable,
         Ok(FileDiff::Repository) => Diff::Repository,
         Ok(FileDiff::Private) => Diff::Private,
         Err(_) => Diff::Unreadable,
@@ -630,7 +631,7 @@ impl Desk {
             }
             Done::Committed(Ok(CommitOutcome::NeedsAnswer { index, secrets })) => {
                 question_asked = Some(index);
-                Some(question(&secrets))
+                Some(question(&secrets, cx))
             }
             Done::Committed(Ok(CommitOutcome::Committed {
                 commit,

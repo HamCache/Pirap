@@ -1,3 +1,4 @@
+mod lines;
 mod name;
 mod text;
 
@@ -54,6 +55,10 @@ pub fn guess(name: &str, value: &str) -> Vec<SecretPart> {
         }
         NameHint::Unknown => parts,
     }
+}
+
+pub fn guess_in_file(text: &str) -> Vec<SecretPart> {
+    lines::find(text)
 }
 
 pub fn guess_in_text(text: &str) -> Vec<SecretPart> {

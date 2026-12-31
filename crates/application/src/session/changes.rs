@@ -1,13 +1,14 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::sync::{Arc, MutexGuard, TryLockError};
 
 use pirap_domain::{
     BranchKey, ChangeSide, Changes, CommitId, DocPath, Document, FileDiff, Globals, IndexId,
-    RawText, SecretMap, WorkspacePath,
+    RawText, RedactedText, SecretMap, WorkspacePath,
 };
 
 use super::{Notice, WorkspaceSession};
-use crate::document_fields::FieldPlace;
+use crate::document_fields::{FieldPlace, text_fields};
 use crate::ports::{
     ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitError, PrivateFile,
     StopSwitch,
@@ -29,15 +30,22 @@ pub struct SecretInCommit {
     pub copy_of: Option<SecretHolder>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecretInMessage {
+    pub line: usize,
+    pub copy_of: Option<SecretHolder>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SecretsInCommit {
+    pub in_message: Vec<SecretInMessage>,
     pub found: Vec<SecretInCommit>,
     pub too_large_to_search: Vec<WorkspacePath>,
 }
 
 impl SecretsInCommit {
     pub fn is_empty(&self) -> bool {
-        self.found.is_empty() && self.too_large_to_search.is_empty()
+        self.in_message.is_empty() && self.found.is_empty() && self.too_large_to_search.is_empty()
     }
 }
 
@@ -91,19 +99,14 @@ impl Search {
             FileContent::Text { text, document } => (text.expose(), document.as_deref()),
             FileContent::Nothing | FileContent::TooLarge => ("", None),
         };
-        let mut found = match &document {
-            Some(document) => self.in_fields(document, document_before),
-            None if path.document().is_some() => self.in_broken_yaml(text.expose(), text_before),
-            None => Vec::new(),
-        };
-        if found.iter().all(|(_, copy_of)| copy_of.is_none()) {
-            for (line, copy_of) in self.labelled.lines_with_a_copy(text.expose(), text_before) {
-                let place = FindingPlace::Line(line);
-                found.retain(|(known, _)| *known != place);
-                found.push((place, copy_of));
-            }
-        }
-        let found = found.into_iter().map(|(place, copy_of)| SecretInCommit {
+        let in_fields = document
+            .as_ref()
+            .map(|document| self.in_fields(document, document_before))
+            .unwrap_or_default();
+        let text = FileText::of(text.expose(), document.as_deref());
+        let in_lines = self.in_lines(&text, text_before, &in_fields);
+        let found = in_fields.into_iter().chain(in_lines);
+        let found = found.map(|(place, copy_of)| SecretInCommit {
             file: path.clone(),
             place,
             copy_of,
@@ -132,14 +135,147 @@ impl Search {
             .collect()
     }
 
-    fn in_broken_yaml(&self, text: &str, before: &str) -> Found {
-        let known: BTreeSet<&str> = before.lines().collect();
-        let lines = text.lines().enumerate();
-        lines
-            .filter(|(_, line)| !known.contains(line) && self.finder.looks_secret(None, line))
-            .map(|(index, _)| (FindingPlace::Line(index + 1), None))
+    fn in_message(&self, message: &str) -> Vec<SecretInMessage> {
+        let found = self.in_lines(&FileText::of(message, None), "", &Found::new());
+        found
+            .into_iter()
+            .filter_map(|(place, copy_of)| match place {
+                FindingPlace::Line(line) => Some(SecretInMessage { line, copy_of }),
+                FindingPlace::Field { .. } => None,
+            })
             .collect()
     }
+
+    fn in_lines(&self, text: &FileText<'_>, before: &str, in_fields: &Found) -> Found {
+        let mut found = BTreeMap::new();
+        if !text.is_binary() {
+            for line in self.guessed_lines(text, before) {
+                found.insert(line, None);
+            }
+        }
+        let has_told_the_copy = in_fields.iter().any(|(_, copy_of)| copy_of.is_some());
+        for (line, copy_of) in self.labelled.lines_with_a_copy(text.whole, before) {
+            let is_in_a_comment = || {
+                let comment = text.comment_in(line - 1);
+                !(self.labelled.lines_with_a_copy(comment, "")).is_empty()
+            };
+            if !has_told_the_copy || !text.is_the_line_of_a_field(line - 1) || is_in_a_comment() {
+                found.insert(line, copy_of);
+            }
+        }
+        let place = |(line, copy_of)| (FindingPlace::Line(line), copy_of);
+        found.into_iter().map(place).collect()
+    }
+
+    fn guessed_lines(&self, text: &FileText<'_>, before: &str) -> BTreeSet<usize> {
+        let known: BTreeSet<&str> = before.lines().collect();
+        let parts = self.finder.parts_in_a_file(text.whole);
+        parts
+            .into_iter()
+            .filter(|part| !text.is_judged_as_a_field(part))
+            .filter_map(|part| {
+                let mut lines = text.line_at(part.start)..=text.line_at(part.end.max(1) - 1);
+                lines.find(|line| !known.contains(text.line(*line)))
+            })
+            .map(|line| line + 1)
+            .collect()
+    }
+}
+
+struct FileText<'a> {
+    whole: &'a str,
+    starts: Vec<usize>,
+    in_fields: Option<String>,
+}
+
+impl<'a> FileText<'a> {
+    const FAR_ENOUGH_TO_KNOW_A_BINARY: usize = 8_000;
+    const MOST_BYTES_TO_COMPARE_WITH_FIELDS: usize = 256 * 1024;
+
+    fn of(whole: &'a str, document: Option<&Document>) -> Self {
+        let line_ends = whole.match_indices('\n').map(|(end, _)| end + 1);
+        let is_short = whole.len() <= Self::MOST_BYTES_TO_COMPARE_WITH_FIELDS;
+        let in_fields = document.filter(|_| is_short).map(|document| {
+            let fields = text_fields(document).into_iter();
+            let fields: Vec<String> = fields.map(|field| squeezed(&field.text)).collect();
+            fields.join("\n")
+        });
+        Self {
+            whole,
+            starts: std::iter::once(0).chain(line_ends).collect(),
+            in_fields,
+        }
+    }
+
+    fn is_binary(&self) -> bool {
+        let bytes = self.whole.bytes().take(Self::FAR_ENOUGH_TO_KNOW_A_BINARY);
+        bytes.into_iter().any(|byte| byte == 0)
+    }
+
+    fn line_at(&self, place: usize) -> usize {
+        self.starts.partition_point(|start| *start <= place) - 1
+    }
+
+    fn line(&self, number: usize) -> &'a str {
+        let start = self.starts.get(number).copied();
+        let rest = &self.whole[start.unwrap_or(self.whole.len())..];
+        rest.lines().next().unwrap_or_default()
+    }
+
+    fn comment_in(&self, number: usize) -> &'a str {
+        let line = self.line(number);
+        &line[start_of_a_comment(line).unwrap_or(line.len())..]
+    }
+
+    fn is_the_line_of_a_field(&self, number: usize) -> bool {
+        let line = self.line(number);
+        let content = &line[..start_of_a_comment(line).unwrap_or(line.len())];
+        let content = content.trim().trim_start_matches("- ");
+        let value = content.split_once(": ").map_or(content, |(_, value)| value);
+        let value = value.trim().trim_matches(['"', '\'']);
+        let in_fields = self.in_fields.as_deref().unwrap_or_default();
+        in_fields.contains(&squeezed(value))
+    }
+
+    fn is_judged_as_a_field(&self, part: &Range<usize>) -> bool {
+        let Some(in_fields) = &self.in_fields else {
+            return false;
+        };
+        let number = self.line_at(part.start);
+        let line = self.line(number);
+        let is_in_a_comment = start_of_a_comment(line)
+            .is_some_and(|comment| self.starts[number] + comment <= part.start);
+        let looked_for = if is_in_a_comment {
+            line
+        } else {
+            &self.whole[part.clone()]
+        };
+        in_fields.contains(&squeezed(looked_for))
+    }
+}
+
+fn squeezed(text: &str) -> String {
+    text.chars()
+        .filter(|character| !character.is_whitespace() && *character != '\\')
+        .collect()
+}
+
+fn start_of_a_comment(line: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut before = ' ';
+    for (at, character) in line.char_indices() {
+        match quote {
+            Some(open) if character == open => quote = None,
+            Some(_) => {}
+            None if character == '#' && before.is_whitespace() => return Some(at),
+            None if matches!(character, '"' | '\'') && " [{,:-".contains(before) => {
+                quote = Some(character);
+            }
+            None => {}
+        }
+        before = character;
+    }
+    None
 }
 
 impl WorkspaceSession {
@@ -179,8 +315,10 @@ impl WorkspaceSession {
         let _alone = self.write_to_git()?;
         let branch = self.git.head()?.branch;
         let search = self.search_for_secrets()?;
+        let in_message = search.in_message(message);
         for _ in 0..Self::MOST_CHECKS {
-            let (content, secrets) = self.search_in(&CommitSource::Index, &search)?;
+            let (content, mut secrets) = self.search_in(&CommitSource::Index, &search)?;
+            secrets.in_message.clone_from(&in_message);
             if let Some(operation) = content.operation {
                 return Err(ChangesError::OperationInProgress(operation));
             }
@@ -191,8 +329,12 @@ impl WorkspaceSession {
                 return Err(ChangesError::NothingStaged);
             }
             let index = content.index;
-            if !secrets.is_empty() && confirmed != Some(&index) {
-                return Ok(CommitOutcome::NeedsAnswer { index, secrets });
+            let asked_about = index.with(message);
+            if !secrets.is_empty() && confirmed != Some(&asked_about) {
+                return Ok(CommitOutcome::NeedsAnswer {
+                    index: asked_about,
+                    secrets,
+                });
             }
             self.a_commit_starts();
             let made = self.changes.commit(message, &index, stop);
@@ -237,7 +379,14 @@ impl WorkspaceSession {
     }
 
     fn masked(&self, error: ChangesError<RawText>) -> ChangesError {
-        error.map_output(|output| self.privacy().known.redact_raw(output))
+        let privacy = self.privacy();
+        error.map_output(|output| {
+            if privacy.knows_every_secret {
+                privacy.known.redact_raw(output)
+            } else {
+                RedactedText::hidden()
+            }
+        })
     }
 
     fn search_for_secrets(&self) -> Result<Search, ChangesError> {

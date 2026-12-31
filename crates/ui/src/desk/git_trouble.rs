@@ -163,7 +163,7 @@ pub(super) fn environment_of(path: &WorkspacePath) -> Option<DocPath> {
         .filter(|document| document.kind() == DocKind::Environment)
 }
 
-fn found(secrets: &SecretsInCommit) -> Vec<LooksSecret> {
+fn found(secrets: &SecretsInCommit, cx: &App) -> Vec<LooksSecret> {
     let secret = |found: &pirap_application::session::SecretInCommit| LooksSecret {
         place: match &found.place {
             FindingPlace::Field { place, .. } => SecretPlace::Name(place_name(place)),
@@ -172,12 +172,17 @@ fn found(secrets: &SecretsInCommit) -> Vec<LooksSecret> {
         file: FilePath::from(&found.file),
         can_be_opened: environment_of(&found.file).is_some(),
     };
-    secrets.found.iter().map(secret).collect()
+    let in_message = secrets.in_message.iter().map(|found| LooksSecret {
+        place: SecretPlace::Line(found.line),
+        file: FilePath::new(Msg::GitMessage.text(cx)),
+        can_be_opened: false,
+    });
+    secrets.found.iter().map(secret).chain(in_message).collect()
 }
 
-pub(super) fn question(secrets: &SecretsInCommit) -> CommitTrouble {
+pub(super) fn question(secrets: &SecretsInCommit, cx: &App) -> CommitTrouble {
     CommitTrouble::LooksSecret {
-        values: found(secrets),
+        values: found(secrets, cx),
         too_large: (secrets.too_large_to_search.iter())
             .map(FilePath::from)
             .collect(),
@@ -188,7 +193,7 @@ pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
     let mut problems = Vec::new();
     match &hook.secrets {
         Some(secrets) => {
-            let places: Vec<String> = found(secrets)
+            let places: Vec<String> = found(secrets, cx)
                 .iter()
                 .map(|value| place_line(value, cx))
                 .collect();
@@ -228,6 +233,8 @@ pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
 mod tests {
     use gpui_kit::TestAppContext;
 
+    use pirap_application::session::SecretInMessage;
+
     use super::*;
 
     fn titles(hook: &ChangedByHook, cx: &mut TestAppContext) -> Vec<Msg> {
@@ -254,9 +261,29 @@ mod tests {
         assert_eq!(titles(&hook, cx), unchecked);
         let file = "pirap/environments/dev.yaml".parse();
         hook.secrets = Some(SecretsInCommit {
-            found: Vec::new(),
             too_large_to_search: vec![file.expect("a file of the workspace")],
+            ..SecretsInCommit::default()
         });
         assert_eq!(titles(&hook, cx), unchecked);
+    }
+
+    #[gpui_kit::test]
+    fn a_secret_in_the_message_alone_is_shown(cx: &mut TestAppContext) {
+        let secrets = SecretsInCommit {
+            in_message: vec![SecretInMessage {
+                line: 3,
+                copy_of: None,
+            }],
+            ..SecretsInCommit::default()
+        };
+        cx.update(|cx| {
+            let CommitTrouble::LooksSecret { values, .. } = question(&secrets, cx) else {
+                panic!("it is a question");
+            };
+            let places: Vec<String> = values.iter().map(|value| place_line(value, cx)).collect();
+            let message = Msg::GitMessage.text(cx);
+            let line = Msg::GitLine { line: "3".into() }.text(cx);
+            assert_eq!(places, [format!("{message}: {line}")]);
+        });
     }
 }

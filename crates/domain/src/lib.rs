@@ -24,8 +24,8 @@ pub mod time;
 pub mod variable;
 
 pub use changes::{
-    ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, DiffLine, FileDiff, Hunk, IndexId,
-    LineDiff, Operation, WorkspacePath, WorkspacePathError,
+    CannotConvert, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, DiffLine, FileDiff,
+    Hunk, IndexId, LineDiff, Operation, WorkspacePath, WorkspacePathError,
 };
 pub use doc_path::{DocKind, DocPath, PathError};
 pub use document::{

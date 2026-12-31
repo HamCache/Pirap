@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
-use pirap_domain::secret_guess::{Provider, SecretPart, SecretReason, guess, guess_in_text};
+use pirap_domain::secret_guess::{
+    Provider, SecretPart, SecretReason, guess, guess_in_file, guess_in_text,
+};
 
 use SecretReason::{
     BasicAuth, Bearer, JsonWebToken, KnownToken, LooksRandom, Name, PrivateKey, UrlPassword,
@@ -494,6 +496,11 @@ fn eight_times_the_text_takes_about_eight_times_as_long() {
         "\n",
         "token='",
         "ก",
+        "token: a ",
+        "{token: a,",
+        "token: a # ",
+        "token: a\n",
+        "id: \n- ",
     ] {
         for start in [
             "",
@@ -511,7 +518,11 @@ fn eight_times_the_text_takes_about_eight_times_as_long() {
                     let start = start.repeat(if is_repeated { length / 8 } else { 1 });
                     let text = format!("{start}{}", piece.repeat(length / 2 / piece.len()));
                     let started = Instant::now();
-                    let _ = guess(name, &text);
+                    let _ = if name.is_empty() {
+                        guess_in_file(&text)
+                    } else {
+                        guess(name, &text)
+                    };
                     started.elapsed()
                 };
                 let quickest = |length: usize| (0..3).map(|_| run(length)).min();
@@ -732,4 +743,88 @@ fn a_secret_name_covers_the_whole_value_when_only_a_part_has_a_name() {
     }
     let address = "https://o1.example.com/2?token=abc";
     assert_eq!(whole_parts("SENTRY_DSN", address), ["abc"]);
+}
+
+fn found_in_file(text: &str) -> Vec<String> {
+    let parts = guess_in_file(text).into_iter();
+    parts.map(|part| text[part.range].to_owned()).collect()
+}
+
+#[test]
+fn a_secret_in_a_line_of_a_file_is_found_by_its_name_or_its_shape() {
+    let token = format!("{}{}", ["gh", "p_"].concat(), fake(36));
+    let random = fake(40);
+    let bearer = format!("Bearer {random}");
+    for (text, secret) in [
+        ("password: hunter2\n", "hunter2"),
+        ("  api_key: hunter2\r\nname: x\n", "hunter2"),
+        ("# password: hunter2\n", "hunter2"),
+        ("- token: hunter2 # the old one\n", "hunter2"),
+        ("name: dev # password: hunter2\n", "hunter2"),
+        ("\"password\": \"hunter 2\",\n", "hunter 2"),
+        ("password: 'hunter2'\n", "hunter2"),
+        ("password = hunter2\n", "hunter2"),
+        ("PASSWORD=hunter2\n", "hunter2"),
+        ("{user: me, password: hunter2, port: 1}\n", "hunter2"),
+        ("the token is\n\n\t{T}\n", "{T}"),
+        ("# {T}\n", "{T}"),
+        ("authorization: Bearer {R}\n", "{R}"),
+        ("url: https://me:hunter2@host/\n", "hunter2"),
+        ("authorization: Token hunter2\n", "hunter2"),
+        ("proxy-authorization: Basic aHVudGVyMg==\n", "aHVudGVyMg=="),
+        ("value: {R}\n", "{R}"),
+        ("commits:\n- one\nkey: {R}\n", "{R}"),
+    ] {
+        let fill = |text: &str| text.replace("{T}", &token).replace("{R}", &random);
+        assert_eq!(found_in_file(&fill(text)), [fill(secret)], "{text:?}");
+    }
+    assert_eq!(found_in_file(&format!("x: {bearer}\n")), [random]);
+    let dashes = "-----";
+    let title = "PRIVATE KEY";
+    let key = format!("{dashes}BEGIN {title}{dashes}\nabc\ndef\n{dashes}END {title}{dashes}");
+    let file = format!("one\n{key}\ntwo\n");
+    assert_eq!(found_in_file(&file), [key]);
+}
+
+#[test]
+fn ordinary_lines_of_a_file_are_not_taken_for_secrets() {
+    let commit = "3f786850e387550fdab836ed7e6dc881de23001b";
+    let digest = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+    for text in [
+        "commit: {C}\n",
+        "- commit: {C}\n",
+        "\"commit\": \"{C}\",\n",
+        "commits:\n  - {C}\n  - {C}\n",
+        "This reverts commit {C}.\n",
+        "see https://example.test/shop/commit/{C}\n",
+        "sha256: {D}\n",
+        "image: nginx@sha256:{D}\n",
+        "checksum = {D}\n",
+        "etag: \"{D}\"\n",
+        "etag: W/\"{D}\"\n",
+        "id: 01HV8Z6Q3M4N5P6R7S8T9V0W1X\n",
+        "id: 123e4567-e89b-12d3-a456-426614174000\n",
+        "integrity: sha512-q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=\n",
+        "url: https://example.test/v1/orders/9812?page=2&sort=-created_at\n",
+        "url: '{{base_url}}/orders/{{order_id}}'\n",
+        "token: '{{token}}'\n",
+        "authorization: Bearer {{token}}\n",
+        "password: ${PASSWORD}\n",
+        "password: <your password>\n",
+        "password: required\n",
+        "secret: true\n",
+        "password_length: 12\n",
+        "Password: the one that you got by mail\n",
+        "next_page_token: abc\n",
+        "time: 12:30:15\n",
+        "password:\n  type: string\n",
+        "token: |\n",
+        "auth: {type: bearer, token: '{{token}}'}\n",
+        "*.secret\n**/*.local\n/pirap/history/\n!pirap/keep.txt\n# keep it\n",
+        "feat(shop): sign the token of an order\n\nThe key is read from the Environment.\n",
+        "",
+    ] {
+        let text = text.replace("{C}", commit).replace("{D}", digest);
+        assert_eq!(found_in_file(&text), [""; 0], "{text:?}");
+    }
 }

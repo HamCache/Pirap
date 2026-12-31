@@ -23,7 +23,9 @@ use pirap_domain::{
     SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
-pub use changes::{ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretsInCommit};
+pub use changes::{
+    ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
+};
 pub use environments::{Deletion, NewName};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};

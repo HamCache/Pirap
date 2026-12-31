@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use pirap_domain::ContentHash;
-use pirap_domain::secret_guess::{guess, guess_in_text};
+use pirap_domain::secret_guess::{SecretPart, guess, guess_in_file, guess_in_text};
 
 #[derive(Clone, Default)]
 pub struct SecretFinder {
@@ -29,7 +29,16 @@ impl SecretFinder {
     }
 
     pub fn parts(&self, name: Option<&str>, text: &str) -> Vec<Range<usize>> {
-        name.map_or_else(|| guess_in_text(text), |name| guess(name, text))
+        let guessed = name.map_or_else(|| guess_in_text(text), |name| guess(name, text));
+        self.not_marked(guessed, text)
+    }
+
+    pub fn parts_in_a_file(&self, text: &str) -> Vec<Range<usize>> {
+        self.not_marked(guess_in_file(text), text)
+    }
+
+    fn not_marked(&self, guessed: Vec<SecretPart>, text: &str) -> Vec<Range<usize>> {
+        guessed
             .into_iter()
             .map(|part| part.range)
             .filter(|part| !self.is_not_secret(&text[part.clone()]))

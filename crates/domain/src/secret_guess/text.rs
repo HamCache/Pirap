@@ -242,7 +242,7 @@ fn overlaps_sorted(sorted: &[Range<usize>], range: &Range<usize>) -> bool {
         .is_some_and(|other| other.start < range.end)
 }
 
-fn without_overlaps(mut parts: Vec<SecretPart>) -> Vec<SecretPart> {
+pub(super) fn without_overlaps(mut parts: Vec<SecretPart>) -> Vec<SecretPart> {
     parts.sort_by_key(|part| part.range.start);
     let mut kept: Vec<SecretPart> = Vec::with_capacity(parts.len());
     for part in parts {
