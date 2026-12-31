@@ -376,3 +376,41 @@ fn a_label_that_is_only_committed_on_another_branch_hides_its_script_value() {
     let labels = fs::read_to_string(root.join("pirap/.state/labels.yaml"));
     assert!(labels.expect("it was written").contains("pin"));
 }
+
+#[test]
+fn a_script_value_labelled_in_an_open_draft_stays_a_secret_when_the_file_breaks() {
+    for text in [None, Some(CONFLICT), Some(NEWER)] {
+        let app_folder = TestFolder::new("app");
+        let folder = TestFolder::new("open-draft");
+        let root = folder.path();
+        workspace(root);
+        write(root, "pirap/environments/dev.yaml", PLAIN);
+        let local = "pirap: 1\nvalues:\n  pin: blue-horse-7\n";
+        write(root, "pirap/environments/dev.local", local);
+        let session = open(&start(app_folder.path()), root);
+        let label = VariableEdit::LabelSecret(name("pin"));
+        session
+            .edit_variable(&environment("dev"), label)
+            .expect("it is there");
+        session.flush().expect("the draft is written");
+        let case = Case {
+            yaml: "environments/dev.yaml",
+            secret: "environments/dev.secret",
+            text,
+        };
+        put(root, &case);
+        session.refresh();
+        let asked = type_a_copy(&session);
+        assert!(
+            matches!(asked, Ok(SaveOutcome::NeedsAnswer(_))),
+            "{text:?}: {asked:?}"
+        );
+        session.close().expect("everything is written");
+        for file in files_that_hold(root, VALUE) {
+            let is_private = file
+                .extension()
+                .is_some_and(|ending| ending == "secret" || ending == "local");
+            assert!(is_private, "{text:?}: {}", file.display());
+        }
+    }
+}
