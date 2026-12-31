@@ -94,7 +94,7 @@ pub struct Note {
     pub about: Msg,
 }
 
-const NOTE_HEIGHT: f32 = 22.;
+const NOTE_HEIGHT: f32 = 23.5;
 const NOTES_SHOWN: usize = 5;
 
 pub fn notes(id: &'static str, title: &Msg, notes: Vec<Note>, cx: &App) -> Stateful<Div> {
@@ -159,6 +159,6 @@ pub fn notes(id: &'static str, title: &Msg, notes: Vec<Note>, cx: &App) -> State
                 .flex_1()
                 .min_w_0()
                 .child(words(title).font_weight(FontWeight::SEMIBOLD))
-                .child(list),
+                .child(div().mt(px(3.)).child(list)),
         )
 }

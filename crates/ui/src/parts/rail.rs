@@ -1,7 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, FontWeight, Role, Window, div, linear_color_stop, linear_gradient, px,
-    relative,
 };
 
 use super::{Press, menu_badge, words};
@@ -48,7 +47,7 @@ pub fn rail(
             .py(px(8.))
             .gap(px(3.))
             .text_size(px(11.))
-            .line_height(relative(1.3))
+            .line_height(px(15.))
             .text_color(if is_current {
                 tokens.current_ink
             } else {
@@ -71,7 +70,7 @@ pub fn rail(
                     .child(menu.icon().sized(20.).text_color(icon_ink))
                     .children(
                         menu_badge(count, cx)
-                            .map(|badge| badge.absolute().top(px(-8.)).left(px(11.))),
+                            .map(|badge| badge.absolute().top(px(-6.)).left(px(17.))),
                     ),
             )
             .child(words(name).whitespace_nowrap())

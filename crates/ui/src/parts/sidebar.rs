@@ -286,12 +286,10 @@ impl RenderOnce for SideRow {
                     .child(
                         div()
                             .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(px(3.))
-                            .rounded_l(px(7.))
-                            .bg(tokens.accent),
+                            .inset_0()
+                            .rounded(px(7.))
+                            .border_l(px(3.))
+                            .border_color(tokens.accent),
                     )
             })
             .on_click(self.on_click)

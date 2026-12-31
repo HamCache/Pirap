@@ -390,15 +390,15 @@ impl SettingsScreen {
             .flex()
             .gap(px(8.))
             .child(
+                Button::new("show-broken", Msg::CommonShowInFinder.text(cx))
+                    .on_click(move |_, _, cx| cx.reveal_path(&file)),
+            )
+            .child(
                 Button::new("read-settings", Msg::SettingsReadAgain.text(cx)).on_click(
                     cx.listener(|screen, _, _, cx| {
                         screen.outbox.send(Command::ReadSettingsAgain, cx);
                     }),
                 ),
-            )
-            .child(
-                Button::new("show-broken", Msg::CommonShowInFinder.text(cx))
-                    .on_click(move |_, _, cx| cx.reveal_path(&file)),
             )
             .into_any_element();
         problem(

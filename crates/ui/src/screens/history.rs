@@ -676,7 +676,7 @@ impl HistoryScreen {
                     described.from.clone().unwrap_or_else(|| none.clone()),
                     false,
                 ))
-                .child(Icon::Arrow.sized(16.).text_color(tokens.ink))
+                .child(Icon::ChevronRight.sized(16.).text_color(tokens.ink))
                 .child(side(described.to.clone().unwrap_or(none.clone()), true))
         });
         let differences = described

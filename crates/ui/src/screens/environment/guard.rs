@@ -47,7 +47,7 @@ impl EnvironmentScreen {
                 .flex_none()
                 .items_center()
                 .gap(px(6.))
-                .child(Icon::Arrow.sized(15.).text_color(tokens.muted))
+                .child(Icon::Arrow.sized(15.).text_color(tokens.ink))
                 .child(
                     code(secret_file.to_owned())
                         .text_color(tokens.accent)

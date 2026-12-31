@@ -253,8 +253,12 @@ impl RenderOnce for Button {
             .py(px(4.))
             .gap(px(7.))
             .border_1()
-            .border_color(edge)
-            .bg(background)
+            .when(gradient.is_none(), |button| {
+                button.border_color(edge).bg(background)
+            })
+            .when(gradient.is_some(), |button| {
+                button.border_color(gpui_kit::transparent_black())
+            })
             .text_color(ink)
             .whitespace_nowrap()
             .when(is_strong, |button| button.font_weight(FontWeight::SEMIBOLD))

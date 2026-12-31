@@ -5,6 +5,8 @@ use super::{rich, words};
 use crate::text::Msg;
 use crate::theme::tokens;
 
+const WIDEST: f32 = 354.;
+
 #[derive(IntoElement)]
 pub struct Notice {
     title: SharedString,
@@ -52,13 +54,14 @@ impl RenderOnce for Notice {
             )
             .child(
                 rich(&self.about, cx)
-                    .max_w(px(420.))
+                    .max_w(px(WIDEST))
                     .text_color(tokens(cx).muted),
             )
-            .children(
-                self.also
-                    .map(|also| rich(&also, cx).max_w(px(420.)).text_color(tokens(cx).muted)),
-            )
+            .children(self.also.map(|also| {
+                rich(&also, cx)
+                    .max_w(px(WIDEST))
+                    .text_color(tokens(cx).muted)
+            }))
             .when(!self.actions.is_empty(), |notice| {
                 notice.child(
                     div()

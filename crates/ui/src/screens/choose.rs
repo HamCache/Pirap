@@ -120,13 +120,12 @@ impl ChooseScreen {
         });
         let root = recent.root.clone();
         Press::new(("recent", index), format!("{name}, {path}"))
-            .radius(9.)
+            .radius(10.)
             .ring_inside()
             .w_full()
             .justify_start()
             .gap(px(12.))
-            .px(px(8.))
-            .py(px(9.))
+            .p(px(10.))
             .hover(|style| style.bg(tokens.tint))
             .disabled(self.model.is_busy)
             .on_click(cx.listener(move |screen, _, _, cx| {
@@ -168,7 +167,7 @@ impl ChooseScreen {
                 .child(title(Msg::ChooseFirst.text(cx)))
                 .child(
                     words(Msg::ChooseFirstAbout.text(cx))
-                        .mt(px(8.))
+                        .my(px(13.))
                         .text_color(tokens(cx).muted),
                 )
                 .into_any_element();
@@ -183,14 +182,14 @@ impl ChooseScreen {
             .flex()
             .flex_col()
             .min_h_0()
-            .px(px(18.))
-            .child(div().px(px(8.)).child(title(Msg::ChooseRecent.text(cx))))
+            .px(px(16.))
+            .child(div().px(px(10.)).child(title(Msg::ChooseRecent.text(cx))))
             .child(
                 div()
                     .id("recent")
                     .role(Role::List)
                     .aria_label(Msg::ChooseRecent.text(cx))
-                    .mt(px(9.))
+                    .mt(px(8.))
                     .min_h_0()
                     .overflow_y_scroll()
                     .children(rows),
@@ -243,10 +242,10 @@ impl ChooseScreen {
             .child(title(inspection.root.folder_name()))
             .child(
                 words(home_path(inspection.root.as_path()))
-                    .mt(px(12.))
+                    .mt(px(13.))
                     .text_color(tokens.muted),
             )
-            .child(div().mt(px(12.)).flex().flex_col().gap(px(10.)).children(
+            .child(div().mt(px(13.)).flex().flex_col().gap(px(10.)).children(
                 facts.into_iter().filter_map(|(icon, message)| {
                     message.map(|message| {
                         div()
@@ -286,7 +285,7 @@ impl ChooseScreen {
     }
 
     fn trouble(&self, trouble: &Trouble, cx: &mut Context<Self>) -> AnyElement {
-        let path = trouble.path.display().to_string();
+        let path = home_path(&trouble.path).to_string();
         let reason = match &trouble.reason {
             TroubleReason::NotFound => Msg::ChooseNotFound { path },
             TroubleReason::NoPermission => Msg::ChooseNoPermission { path },
@@ -312,7 +311,7 @@ impl ChooseScreen {
             .role(Role::Alert)
             .px(px(26.))
             .child(title(Msg::ChooseFailed { name }.text(cx)))
-            .child(rich(&reason, cx).mt(px(8.)).text_color(tokens(cx).muted))
+            .child(rich(&reason, cx).mt(px(13.)))
             .child(
                 div()
                     .flex()
@@ -343,7 +342,7 @@ impl ChooseScreen {
 }
 
 fn title(text: impl Into<SharedString>) -> impl IntoElement {
-    words(text).text_size(px(15.)).font_weight(FontWeight::BOLD)
+    words(text).text_size(px(16.)).font_weight(FontWeight::BOLD)
 }
 
 impl Render for ChooseScreen {
@@ -369,7 +368,8 @@ impl Render for ChooseScreen {
                     .justify_center()
                     .w(relative(0.5))
                     .h_full()
-                    .py(px(60.))
+                    .pt(px(70.))
+                    .pb(px(26.))
                     .border_l_1()
                     .border_color(tokens.line)
                     .bg(tokens.panel)

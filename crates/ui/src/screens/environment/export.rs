@@ -142,6 +142,8 @@ impl EnvironmentScreen {
                 Vec::new(),
                 cx,
             )
+            .px(px(14.))
+            .py(px(11.))
             .mb(px(16.))
         });
         let summary = div()
@@ -157,30 +159,30 @@ impl EnvironmentScreen {
                 }
                 .text(cx),
             ));
+        let left_out = left_out(&export, &self.model.title(&document), cx);
+        let leave = Button::new("leave-export", Msg::CommonCancel.text(cx))
+            .on_click(cx.listener(|screen, _, _, cx| screen.outbox.send(Command::LeaveExport, cx)));
+        let go = Button::new("choose-destination", go.text(cx))
+            .kind(kind)
+            .on_click(cx.listener(move |screen, _, _, cx| {
+                screen.choose_destination(document.clone(), cx);
+            }));
+        let (leave, go) = if is_risky {
+            (leave.safe(focus), go)
+        } else {
+            (leave, go.safe(focus))
+        };
         Some(
             modal
                 .child(choices)
                 .child(status)
                 .child(summary)
                 .child(export_table(&export, cx))
-                .children(left_out(&export, &self.model.title(&document), cx))
+                .children(left_out)
                 .children(trouble)
                 .space()
-                .action(
-                    Button::new("leave-export", Msg::CommonCancel.text(cx)).on_click(
-                        cx.listener(|screen, _, _, cx| {
-                            screen.outbox.send(Command::LeaveExport, cx)
-                        }),
-                    ),
-                )
-                .action(
-                    Button::new("choose-destination", go.text(cx))
-                        .kind(kind)
-                        .safe(focus)
-                        .on_click(cx.listener(move |screen, _, _, cx| {
-                            screen.choose_destination(document.clone(), cx);
-                        })),
-                )
+                .action(leave)
+                .action(go)
                 .into_any_element(),
         )
     }

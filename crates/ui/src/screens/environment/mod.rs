@@ -287,7 +287,10 @@ impl EnvironmentScreen {
                 Some(naming) => naming.into_any_element(),
                 None => start.into_any_element(),
             })
-            .child(heading(Msg::EnvironmentInWorkspace.text(cx), false, cx))
+            .children(
+                (!self.model.items.is_empty())
+                    .then(|| heading(Msg::EnvironmentInWorkspace.text(cx), false, cx)),
+            )
             .child(list)
             .into_any_element()
     }
@@ -612,7 +615,7 @@ impl EnvironmentScreen {
             BrokenFile::NoPermission => Msg::EnvironmentBrokenAccess,
             BrokenFile::Link => Msg::EnvironmentBrokenLink,
         };
-        let about = words(about.text(cx));
+        let about = words(about.text(cx)).mb(px(10.));
         problem("environment-problem", title.text(cx), about, Vec::new(), cx)
             .m(px(16.))
             .into_any_element()

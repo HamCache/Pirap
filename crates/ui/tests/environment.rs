@@ -382,6 +382,17 @@ fn an_export_says_what_the_file_will_hold(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn enter_never_writes_real_credentials(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("env-export-all");
+    let sent = app.sent();
+    app.press("enter");
+    app.settle();
+    assert!(!app.cx.did_prompt_for_new_path());
+    assert_eq!(sent.take(), [Command::LeaveExport]);
+}
+
+#[gpui_kit::test]
 fn a_failed_export_keeps_the_dialog(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-export-error");

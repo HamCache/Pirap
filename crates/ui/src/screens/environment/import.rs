@@ -400,6 +400,7 @@ impl EnvironmentScreen {
             content.push(line(Msg::ImportLabels));
         }
         let count = |found: usize| digits(found as u64);
+        let has_notes = !(warnings.is_empty() && gone.is_empty());
         if !warnings.is_empty() {
             let title = Msg::ImportLook {
                 count: count(warnings.len()),
@@ -411,7 +412,7 @@ impl EnvironmentScreen {
             content.push(
                 notes("import-warnings", &title, lines.collect(), cx)
                     .mx(px(16.))
-                    .mt(px(10.))
+                    .mt(px(20.))
                     .into_any_element(),
             );
         }
@@ -439,7 +440,7 @@ impl EnvironmentScreen {
                 .justify_end()
                 .gap(px(8.))
                 .px(px(16.))
-                .pt(px(18.))
+                .pt(px(if has_notes { 14. } else { 18. }))
                 .pb(px(8.))
                 .child(
                     Button::new("leave-import", Msg::CommonCancel.text(cx)).on_click(
@@ -493,7 +494,7 @@ impl EnvironmentScreen {
             .child(problem(
                 "import-problem",
                 title.text(cx),
-                words(about.text(cx)),
+                words(about.text(cx)).mb(px(10.)),
                 Vec::new(),
                 cx,
             ))

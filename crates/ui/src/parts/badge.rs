@@ -22,7 +22,7 @@ pub fn menu_badge(waiting: usize, cx: &App) -> Option<Div> {
             .justify_center()
             .min_w(px(18.))
             .h(px(18.))
-            .px(px(5.))
+            .px(px(4.))
             .rounded_full()
             .bg(tokens.badge)
             .text_color(tokens.on_badge)

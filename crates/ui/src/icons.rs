@@ -35,6 +35,7 @@ icons! {
     Chart => "chart",
     Check => "check",
     Chevron => "chevron",
+    ChevronRight => "chevron-right",
     ChevronUp => "chevron-up",
     Close => "close",
     Code => "code",
