@@ -49,6 +49,12 @@ struct Job {
     kind: JobKind,
 }
 
+impl Job {
+    fn is_a_commit(&self) -> bool {
+        matches!(self.kind, JobKind::Commit { .. })
+    }
+}
+
 enum JobKind {
     Move {
         from: Side,
@@ -64,6 +70,13 @@ enum Done {
     Moved(Result<(), ChangesError>),
     Committed(Result<CommitOutcome, ChangesError>),
     BranchMoved(BranchKey),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CommitEnd {
+    Made,
+    MadeWithTrouble,
+    NotMade,
 }
 
 struct Work {
@@ -224,8 +237,7 @@ impl GitDesk {
     }
 
     fn is_committing(&self) -> bool {
-        let is_a_commit = |job: &Job| matches!(job.kind, JobKind::Commit { .. });
-        self.waiting.iter().any(is_a_commit)
+        self.waiting.iter().any(Job::is_a_commit)
             || (self.work.as_ref())
                 .is_some_and(|work| matches!(work.kind, GitWork::Committing { .. }))
     }
@@ -234,9 +246,11 @@ impl GitDesk {
         self.opened = None;
         self.diff = Diff::Loading;
         self.asked += 1;
-        self.trouble = None;
+        let is_about_the_place =
+            |trouble: &mut CommitTrouble| !matches!(trouble, CommitTrouble::HeadMoved { .. });
+        self.trouble.take_if(is_about_the_place);
         self.question = None;
-        self.waiting.clear();
+        self.waiting.retain(Job::is_a_commit);
     }
 
     pub fn follow(&mut self, branch: &BranchKey) {
@@ -518,7 +532,7 @@ impl Desk {
             return;
         };
         let session = open.session.clone();
-        let is_a_commit = matches!(job.kind, JobKind::Commit { .. });
+        let is_a_commit = job.is_a_commit();
         let running = self.git_runs.add(is_a_commit);
         let git = &mut open.git;
         git.works += 1;
@@ -547,9 +561,9 @@ impl Desk {
             let (done, place) = working.await;
             let _ = desk.update_in(cx, |desk, window, cx| {
                 desk.git_runs.remove(&running);
-                let is_committed = desk.git_is_done(&asked, &place, done, window, cx);
+                let end = desk.git_is_done(&asked, &place, done, window, cx);
                 if is_a_commit {
-                    desk.leave_after_the_commit(&place, is_committed, window, cx);
+                    desk.leave_after_the_commit(&place, end, window, cx);
                 }
             });
         })
@@ -570,6 +584,16 @@ impl Desk {
         });
     }
 
+    pub(super) fn drop_the_waiting_commit(&mut self) -> Option<GitPlace> {
+        let waiting = &mut self.open.as_mut()?.git.waiting;
+        let commit = waiting.iter().position(Job::is_a_commit)?;
+        waiting.remove(commit).map(|job| job.place)
+    }
+
+    pub(super) fn tell_not_started(&self, place: &GitPlace, cx: &mut Context<Self>) {
+        self.tell_of_git(Toast::Problem, Msg::GitNotStarted, place, cx);
+    }
+
     pub(super) fn is_committing(&self) -> bool {
         let open = self.open.as_ref();
         self.git_runs.has_a_commit() || open.is_some_and(|open| open.git.is_committing())
@@ -582,9 +606,19 @@ impl Desk {
         done: Done,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) -> CommitEnd {
         let mut question_asked = None;
         let mut committed = None;
+        let is_made = matches!(
+            done,
+            Done::Committed(
+                Ok(CommitOutcome::Committed { .. }) | Err(ChangesError::HeadMoved { .. })
+            )
+        );
+        if is_made {
+            let git = self.shell.read(cx).git.clone();
+            git.update(cx, |git, cx| git.committed(place, window, cx));
+        }
         let trouble = match done {
             Done::Moved(Ok(())) => None,
             Done::Moved(Err(error)) | Done::Committed(Err(error)) => Some(of_git(error)),
@@ -603,8 +637,6 @@ impl Desk {
                 files,
                 changed_by_hook,
             })) => {
-                let git = self.shell.read(cx).git.clone();
-                git.update(cx, |git, cx| git.committed(place, window, cx));
                 committed = Some(Msg::GitCommitted {
                     count: digits(files as u64),
                     commit: commit.short().to_owned(),
@@ -612,7 +644,11 @@ impl Desk {
                 changed_by_hook.map(|hook| after_a_hook(&hook, cx))
             }
         };
-        let is_as_asked = committed.is_some() && trouble.as_ref().and_then(title).is_none();
+        let end = match trouble.as_ref().and_then(title) {
+            _ if !is_made => CommitEnd::NotMade,
+            Some(_) => CommitEnd::MadeWithTrouble,
+            None => CommitEnd::Made,
+        };
         if let Some(committed) = committed {
             let toast = if self.is_showing_changes_of(place, cx) {
                 Toast::Committed
@@ -636,7 +672,7 @@ impl Desk {
             self.show_git(window, cx);
             self.work_on_git(window, cx);
         }
-        is_as_asked
+        end
     }
 
     fn is_showing_changes_of(&self, place: &GitPlace, cx: &Context<Self>) -> bool {

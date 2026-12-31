@@ -356,7 +356,10 @@
       "needs_answer": "Nothing was committed, because there may be a secret in it",
       "late": "Pirap is still reading the changes",
       "late_about": "The disk is slow to answer, so this list may be out of date.",
-      "late_first_about": "The disk is slow to answer. The list appears when it does."
+      "late_first_about": "The disk is slow to answer. The list appears when it does.",
+      "head_moved": "commit `{commit}` is made, but another tool moved the branch at the same time",
+      "head_moved_about": "It may not be where you expect it. Look at the graph before you go on.",
+      "not_started": "Nothing was committed, because another workspace opened first"
     },
     "environment": {
       "label": "Environment",

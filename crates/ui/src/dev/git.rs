@@ -157,9 +157,12 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
             }),
             ..model
         },
-        "done" => GitModel {
+        "done" | "head-moved" => GitModel {
             files: ChangedFiles::new(Vec::new(), model.files.of(Side::Unstaged).to_vec()),
             opened: None,
+            trouble: (name == "head-moved").then(|| CommitTrouble::HeadMoved {
+                commit: "8c1f2d0".into(),
+            }),
             ..model
         },
         "clean" => GitModel {

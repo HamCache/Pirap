@@ -17,6 +17,7 @@ use pirap_ui::model::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, Command, FileChoice, FilePath, GitModel,
     GitPlace, Menu, Side,
 };
+use pirap_ui::screens::GitTab;
 
 const ROWS_AT_MOST: usize = 60;
 
@@ -1273,4 +1274,124 @@ fn the_list_of_another_branch_is_gone_before_the_new_one_is_read(cx: &mut TestAp
     assert_eq!(rows(&mut app), Vec::<String>::new());
     app.settle();
     assert_eq!(rows(&mut app).len(), 3);
+}
+
+const HEAD_MOVED: &str =
+    "commit 8c1f2d0 is made, but another tool moved the branch at the same time";
+
+fn head_moved() -> ChangesError<RawText> {
+    ChangesError::HeadMoved {
+        commit: commit("8c1f2d0"),
+    }
+}
+
+#[gpui_kit::test]
+fn a_commit_beside_another_tool_is_told_as_made(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    staged_dev(changes);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    let reads = changes.reads();
+    changes.fail_next_write(head_moved());
+    app.press("cmd-enter");
+    assert_eq!(app.label("head-moved"), HEAD_MOVED);
+    let about = "It may not be where you expect it. Look at the graph before you go on.";
+    assert!(app.says(about));
+    assert!(changes.reads() > reads);
+    app.click("commit-changes");
+    assert_eq!(app.label("commit-missing"), "Type a commit message first");
+
+    shop.switch_git_to("work");
+    app.settle();
+    assert_eq!(app.label("head-moved"), HEAD_MOVED);
+    app.click("show-graph");
+    let shell = app.shell.clone();
+    let tab = shell.read_with(app.cx, |shell, cx| shell.git.read(cx).tab());
+    assert_eq!(tab, GitTab::Graph);
+}
+
+#[gpui_kit::test]
+fn a_quit_stays_when_another_tool_moved_the_branch(cx: &mut TestAppContext) {
+    for answer in [None, Some(Command::LeaveAnyway)] {
+        let shop = shop();
+        shop.workspace.changes.fail_next_write(head_moved());
+        let mut app = quit_during_a_commit(&shop, cx);
+        send_at_once(&mut app, answer);
+        app.settle();
+        assert!(!app.has("modal-panel"));
+        assert_eq!(app.label("head-moved"), HEAD_MOVED);
+        app.close();
+    }
+}
+
+fn wait_with_a_commit_behind_a_stage<'a>(
+    shop: &Shop,
+    cx: &'a mut TestAppContext,
+) -> (Opened<'a>, WorkInBackground) {
+    let changes = &shop.workspace.changes;
+    staged_dev(changes);
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    let work = WorkInBackground::start(app.cx);
+    let commands = [stage(at_main(), STAGING), commit_command(at_main())];
+    send_at_once(&mut app, commands);
+    app.wait_until("the stage runs", |_| changes.waits_for_the_hook());
+    (app, work)
+}
+
+#[gpui_kit::test]
+fn a_waiting_commit_that_another_workspace_drops_is_told(cx: &mut TestAppContext) {
+    let shop = shop();
+    shop.fakes.add_workspace("/work/bank");
+    let changes = shop.workspace.changes.clone();
+    let (mut app, work) = wait_with_a_commit_behind_a_stage(&shop, cx);
+    app.send(Command::OpenWorkspace(root("/work/bank")));
+    app.wait_until("bank opens", |app| {
+        app.settle();
+        app.label("workspace").contains("bank")
+    });
+    let told = "shop: Nothing was committed, because another workspace opened first";
+    assert_eq!(app.label("toast"), told);
+    changes.end_the_long_hook();
+    app.settle();
+    drop(work);
+    app.settle();
+    assert!(changes.commit_messages().is_empty());
+    app.send(Command::OpenWorkspace(root(SHOP)));
+    app.press("cmd-7");
+    app.click("commit-changes");
+    assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_waiting_commit_that_another_branch_drops_is_told(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    let (mut app, work) = wait_with_a_commit_behind_a_stage(&shop, cx);
+    shop.switch_git_to("work");
+    app.settle();
+    changes.end_the_long_hook();
+    app.wait_until("it is told", |app| {
+        app.settle();
+        app.has("toast")
+            && app.label("toast") == "Nothing was committed, because the branch is now work"
+    });
+    drop(work);
+    assert!(changes.commit_messages().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_quit_can_drop_a_commit_that_still_waits(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = shop.workspace.changes.clone();
+    let (mut app, work) = wait_with_a_commit_behind_a_stage(&shop, cx);
+    send_at_once(&mut app, [Command::LeaveApp]);
+    assert!(is_quitting_asked(&mut app));
+    send_at_once(&mut app, [Command::LeaveAnyway]);
+    assert!(app.cx.windows().is_empty());
+    drop(work);
+    app.cx.run_until_parked();
+    assert!(changes.commit_messages().is_empty());
 }

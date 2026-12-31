@@ -196,6 +196,7 @@ impl GitScreen {
                 self.secrets(values, too_large, cx).into_iter().collect()
             }
             Some(CommitTrouble::Hook { name, output }) => vec![Self::hook(name, output, cx)],
+            Some(CommitTrouble::HeadMoved { commit }) => vec![Self::head_moved(commit, cx)],
             Some(CommitTrouble::Problems(problems)) => {
                 let problems = problems.iter().enumerate();
                 problems
@@ -270,6 +271,15 @@ impl GitScreen {
             .children(has_text.then(|| output("hook-output", text, cx)))
             .child(about(&Msg::GitHookAbout, cx));
         band("hook", Tone::Stop, &title, about, Vec::new(), cx)
+    }
+
+    fn head_moved(commit: &SharedString, cx: &mut Context<Self>) -> AnyElement {
+        let title = Msg::GitHeadMoved {
+            commit: commit.to_string(),
+        };
+        let about = about(&Msg::GitHeadMovedAbout, cx);
+        let graph = vec![Self::graph_button(cx)];
+        band("head-moved", Tone::Look, &title, about, graph, cx)
     }
 
     fn problem(index: usize, problem: &GitProblem, cx: &App) -> AnyElement {

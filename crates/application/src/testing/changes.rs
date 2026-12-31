@@ -173,10 +173,13 @@ impl MemoryChanges {
             inner = waited.unwrap_or_else(PoisonError::into_inner).0;
         }
         inner.waits_for_the_hook = false;
+        if let Some(failure) = inner.failure.take() {
+            return Err(failure);
+        }
         if stop.is_stopped() {
             return Err(ChangesError::Stopped);
         }
-        inner.failure.take().map_or(Ok(()), Err)
+        Ok(())
     }
 
     fn check_repository(&self) -> Result<(), ChangesError<RawText>> {

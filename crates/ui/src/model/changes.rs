@@ -300,6 +300,9 @@ pub enum CommitTrouble {
         values: Vec<LooksSecret>,
         too_large: Vec<FilePath>,
     },
+    HeadMoved {
+        commit: SharedString,
+    },
     Problems(Vec<GitProblem>),
     Hook {
         name: SharedString,

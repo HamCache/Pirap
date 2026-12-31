@@ -52,6 +52,7 @@ Your message and your staged files stay, so you can fix the problem and select *
 | git does not know your name and email | Run the two `git config` commands in the message. |
 | A merge or rebase is in progress | Finish or abort it in your git tool. |
 | Another git program is working here | Wait until it is done, then try again. |
+| Another tool moved the branch at the same time | The commit is made. Look at the graph before you go on, because the commit may not be where you expect it. |
 
 If a hook takes longer than a second, a **Stop** button appears. A stopped commit changes nothing. If the commit was already made when you stopped it, Pirap says so.
 
@@ -63,7 +64,7 @@ If a hook adds a secret or a private file to the commit, Pirap tells you after t
 - **Stop it and quit** ends git and the hook first. This takes at most 5 seconds.
 - A commit message is kept for each workspace and branch until you quit. Pirap asks before you lose one.
 
-If you open another workspace while a commit runs, the commit goes on, and a message tells you how it ended.
+If you open another workspace while a commit runs, the commit goes on, and a message tells you how it ended. A commit that had not started yet is not made, and Pirap says so.
 
 ## Common questions
 

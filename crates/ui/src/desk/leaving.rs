@@ -5,6 +5,7 @@ use pirap_application::ports::{FoundFile, StoreError};
 use pirap_application::session::{SessionError, WorkspaceSession};
 
 use super::Desk;
+use super::git::CommitEnd;
 use super::session::Inbox;
 use super::sight::Sight;
 use crate::model::{GitPlace, Leaving, Loss, document_name};
@@ -114,7 +115,7 @@ impl Desk {
     pub(super) fn leave_after_the_commit(
         &mut self,
         place: &GitPlace,
-        is_committed: bool,
+        end: CommitEnd,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -124,9 +125,9 @@ impl Desk {
         let given_up = match self.quitting.take() {
             Some(Quitting::AfterTheCommit) => {
                 self.end_the_question(window, cx);
-                is_committed.then_some(None)
+                (end == CommitEnd::Made).then_some(None)
             }
-            Some(Quitting::WithoutTheCommit) => (!is_committed).then_some(Some(place)),
+            Some(Quitting::WithoutTheCommit) => (end == CommitEnd::NotMade).then_some(Some(place)),
             None => None,
         };
         if let Some(given_up) = given_up
@@ -150,8 +151,12 @@ impl Desk {
         match self.end_the_question(window, cx) {
             Some(Leave::ForAnotherWorkspace(arrival)) => self.move_in(*arrival, window, cx),
             Some(Leave::TheApp(Asked::Commit)) => {
-                self.quitting = Some(Quitting::WithoutTheCommit);
+                let dropped = self.drop_the_waiting_commit();
                 self.git_runs.stop();
+                self.quitting = Some(Quitting::WithoutTheCommit);
+                if let Some(place) = dropped {
+                    self.leave_after_the_commit(&place, CommitEnd::NotMade, window, cx);
+                }
             }
             Some(Leave::TheApp(asked)) => {
                 if self.has_nothing_to_ask(Some(asked), None, window, cx) {
@@ -212,7 +217,11 @@ impl Desk {
 
     fn move_in(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
         self.chooser.chosen = None;
+        let dropped = self.drop_the_waiting_commit();
         self.start(arrival, window, cx);
+        if let Some(place) = dropped {
+            self.tell_not_started(&place, cx);
+        }
         self.chooser.recent = self.recent();
         self.refresh_chooser(cx);
         if self.settings().window.is_none() {

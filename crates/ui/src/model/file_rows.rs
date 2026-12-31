@@ -232,7 +232,9 @@ pub fn nearest_row(key: &RowKey, before: &[FileRow], now: &[FileRow]) -> Option<
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::sync::mpsc::channel;
+    use std::thread;
+    use std::time::Duration;
 
     use super::*;
     use crate::model::changes::ChangeKind;
@@ -443,13 +445,13 @@ mod tests {
             .collect();
         let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
         let files = ChangedFiles::new(changed(&paths), changed(&paths));
-        let start = Instant::now();
-        let rows = file_rows(&files, 1, FilesLayout::Tree, &Folded::new());
-        assert!(
-            start.elapsed() < Duration::from_secs(1),
-            "{:?}",
-            start.elapsed()
-        );
+        let (done, is_done) = channel();
+        thread::spawn(move || {
+            let rows = file_rows(&files, 1, FilesLayout::Tree, &Folded::new());
+            let _ = done.send(rows);
+        });
+        let rows = is_done.recv_timeout(Duration::from_secs(1));
+        let rows = rows.expect("the rows are there within a second");
         let shown = rows
             .iter()
             .filter(|row| matches!(row.kind, RowKind::File { .. }));

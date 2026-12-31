@@ -121,7 +121,11 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
         ChangesError::OperationInProgress(operation) => {
             problem(unfinished_title(operation), Msg::GitUnfinishedAbout)
         }
-        ChangesError::HeadMoved { .. } => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),
+        ChangesError::HeadMoved { commit } => {
+            return CommitTrouble::HeadMoved {
+                commit: commit.short().to_owned().into(),
+            };
+        }
         ChangesError::IndexMoved => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),
         ChangesError::SecretsUnread(_) => {
             problem(Msg::GitSecretsUnread, Msg::GitSecretsUnreadAbout)
@@ -146,6 +150,9 @@ pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {
         CommitTrouble::LooksSecret { .. } => Some(Msg::GitNeedsAnswer),
         CommitTrouble::Hook { name, .. } => Some(Msg::GitHook {
             name: name.to_string(),
+        }),
+        CommitTrouble::HeadMoved { commit } => Some(Msg::GitHeadMoved {
+            commit: commit.to_string(),
         }),
         CommitTrouble::Problems(problems) => problems.first().map(|first| first.title.clone()),
     }

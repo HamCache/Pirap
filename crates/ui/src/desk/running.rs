@@ -148,10 +148,14 @@ mod tests {
 
     #[test]
     fn work_that_does_not_end_holds_a_quit_only_for_a_while() {
-        let mut runs = GitRuns::default();
-        let turn = runs.add(true).begin();
-        runs.stop_and_wait(Duration::from_millis(30));
-        drop(turn);
+        let (done, is_done) = channel();
+        thread::spawn(move || {
+            let mut runs = GitRuns::default();
+            let turn = runs.add(true).begin();
+            runs.stop_and_wait(Duration::from_millis(30));
+            let _ = done.send(turn.is_some());
+        });
+        assert_eq!(is_done.recv_timeout(LONG), Ok(true));
     }
 
     #[test]

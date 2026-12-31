@@ -287,7 +287,10 @@
       "needs_answer": "ยังไม่ได้ commit เพราะอาจมีค่าลับอยู่ในนั้น",
       "late": "พิราบยังอ่านไฟล์ที่แก้ไม่เสร็จ",
       "late_about": "ดิสก์ตอบช้า รายการนี้อาจไม่ใช่ของล่าสุด",
-      "late_first_about": "ดิสก์ตอบช้า รายการจะขึ้นเมื่ออ่านเสร็จ"
+      "late_first_about": "ดิสก์ตอบช้า รายการจะขึ้นเมื่ออ่านเสร็จ",
+      "head_moved": "commit `{commit}` สำเร็จ แต่เครื่องมืออื่นขยับ branch ไปพร้อมกัน",
+      "head_moved_about": "commit นี้อาจไม่ได้อยู่ตรงที่คิด ดู Graph ก่อนทำต่อ",
+      "not_started": "ยังไม่ได้ commit เพราะเปิด workspace อื่นก่อน"
     },
     "environment": {
       "label": "Environment",

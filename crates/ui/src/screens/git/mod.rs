@@ -295,6 +295,14 @@ impl GitScreen {
             .into_any_element()
     }
 
+    fn graph_button(cx: &mut Context<Self>) -> Button {
+        Button::new("show-graph", Msg::GitShowGraph.text(cx)).on_click(cx.listener(
+            |screen, _, _, cx| {
+                screen.show_tab(GitTab::Graph, cx);
+            },
+        ))
+    }
+
     fn read_again(&self, cx: &mut Context<Self>) -> Button {
         Button::new("read-changes-again", Msg::HistoryAgain.text(cx)).on_click(cx.listener(
             |screen, _, _, cx| {
@@ -364,13 +372,7 @@ impl GitScreen {
         });
         Notice::new(Msg::GitClean.text(cx), last)
             .also(not_pushed)
-            .action(
-                Button::new("show-graph", Msg::GitShowGraph.text(cx)).on_click(cx.listener(
-                    |screen, _, _, cx| {
-                        screen.show_tab(GitTab::Graph, cx);
-                    },
-                )),
-            )
+            .action(Self::graph_button(cx))
             .into_any_element()
     }
 
