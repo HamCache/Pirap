@@ -11,6 +11,12 @@ use crate::ports::ManyChanges;
 use crate::save_guard::Answers;
 use crate::tabs;
 
+struct PlannedDeletion {
+    documents: Vec<DocPath>,
+    changes: ManyChanges,
+    groups: BTreeMap<DocPath, Regrouped>,
+}
+
 impl WorkspaceSession {
     pub fn create_collection(&self, name: &NewName, actor: &Actor) -> Result<DocPath, TreeError> {
         self.create_in_tree(DocKind::Collection, None, name, actor)
@@ -195,7 +201,11 @@ impl WorkspaceSession {
                 return Err(SessionError::BranchMoved.into());
             }
             check_is_in_the_tree(item)?;
-            let (documents, changes, groups) = self.plan_deletion(item)?;
+            let PlannedDeletion {
+                documents,
+                changes,
+                groups,
+            } = self.plan_deletion(item)?;
             let elsewhere = self.git.on_other_branches(&documents);
             let elsewhere = elsewhere.unwrap_or_else(|_| documents.iter().cloned().collect());
             let changes = with_removals(changes, &documents, &elsewhere);
@@ -208,10 +218,7 @@ impl WorkspaceSession {
         })
     }
 
-    fn plan_deletion(
-        &self,
-        item: &DocPath,
-    ) -> Result<(Vec<DocPath>, ManyChanges, BTreeMap<DocPath, Regrouped>), TreeError> {
+    fn plan_deletion(&self, item: &DocPath) -> Result<PlannedDeletion, TreeError> {
         let state = self.state();
         let documents = state.documents_of(item);
         if documents.is_empty() {
@@ -219,14 +226,17 @@ impl WorkspaceSession {
         }
         let mut changes = ManyChanges::default();
         for path in &documents {
-            changes
-                .as_read
-                .push(as_read(path, &*state.expect_ready(path)?));
+            let ready = state.expect_ready(path)?;
+            changes.as_read.push(as_read(path, &ready));
         }
         let mut groups = Groups::default();
         groups.take_out(&state, item.enclosing_group().as_ref(), item)?;
         let groups = groups.write_into(&mut changes, &state.finder)?;
-        Ok((documents, changes, groups))
+        Ok(PlannedDeletion {
+            documents,
+            changes,
+            groups,
+        })
     }
 
     fn forget_what_was_deleted(
