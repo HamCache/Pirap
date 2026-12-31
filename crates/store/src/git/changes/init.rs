@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,8 @@ use super::place::path_of;
 use super::repository::worktree_around;
 use crate::disk::RealDisk;
 use crate::ignore_rules::RepositoryRules;
+
+const NAME_OF_THE_REF_FORMAT: &str = "GIT_DEFAULT_REF_FORMAT";
 
 type Made = Result<(), ChangesError<RawText>>;
 
@@ -44,7 +47,8 @@ impl RepositoryChanges {
         };
         is_free()?;
         let run = |arguments: &[&str]| {
-            (self.program).run(&folder, arguments, &[], Vec::new(), stop, &mut || {})
+            let variables = [(NAME_OF_THE_REF_FORMAT, OsStr::new("files"))];
+            (self.program).run(&folder, arguments, &variables, Vec::new(), stop, &mut || {})
         };
         let found = run(&["rev-parse", "--git-dir"])?;
         if found.was_stopped {

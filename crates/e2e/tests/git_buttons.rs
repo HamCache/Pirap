@@ -247,6 +247,27 @@ fn the_panel_asks_for_the_ignore_lines_right_after_git_started() {
 }
 
 #[test]
+fn pirap_can_read_what_it_starts_whatever_format_the_user_likes() {
+    for format in [
+        "defaultRefFormat = reftable",
+        "defaultObjectFormat = sha256",
+    ] {
+        let made = Place::without_git("");
+        let config = made.app.join("gitconfig");
+        let text = format!("[init]\n\t{format}\n\tdefaultBranch = trunk\n");
+        fs::write(&config, text).expect("the file is writable");
+        let session = made.open_with(surroundings(&config));
+        assert_eq!(init(&session), Ok(()), "{format}");
+        let dev: WorkspacePath = DEV.parse().expect("a file of the workspace");
+        let stop = StopSwitch::default();
+        assert_eq!(session.stage(&[dev], &stop), Ok(()), "{format}");
+        let committed = session.commit("feat: start", None, &stop);
+        assert!(committed.is_ok(), "{format}: {committed:?}");
+        assert_eq!(made.head(), "refs/heads/trunk");
+    }
+}
+
+#[test]
 fn git_never_starts_where_a_repository_or_its_rest_already_is() {
     let puts: [Change; 5] = [
         |at| drop(git(at, &["init", "-q", "-b", "main"])),
