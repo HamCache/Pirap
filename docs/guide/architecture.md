@@ -5,7 +5,7 @@ faq:
   - q: What is Pirap written in?
     a: Rust, with gpui-kit for the interface.
   - q: Does Pirap run the git command?
-    a: No. It reads the repository with gix, a git library written in Rust, and never writes to it.
+    a: Only when you stage, unstage or commit in the Git menu, so your hooks, name and signing work as usual. It reads the repository with gix, a git library written in Rust.
 ---
 
 # Architecture
@@ -19,7 +19,7 @@ Pirap is a Rust workspace with a Hexagonal architecture. The rules are in the mi
 | `domain` | Rules and types. No UI, network or file code |
 | `application` | Use cases, the check before a save, hiding of secrets, and the ports that adapters implement |
 | `ui` | The desktop interface, in English and Thai |
-| `store` | Files, git reading, history and watching for changes |
+| `store` | Files, git, history and watching for changes |
 | `codec` | Import and export formats |
 | `pirap` | The program, which wires the others together |
 | `e2e` | Tests that cross crates |

@@ -51,7 +51,7 @@ An ignored file can still be in git, for example when someone committed it by fo
 - If git tracks the file, copy the `git rm --cached` command from the message and run it in the workspace folder. The file stays on your disk. Then save again.
 - If an ignore rule lets the file in, the message names the line to add to `.gitignore`.
 
-Your draft is kept in the meantime. Pirap never changes git by itself.
+Your draft is kept in the meantime. Pirap changes git only when you stage, unstage or commit in the [Git menu](./git).
 
 Pirap also looks for such files when you open a workspace, switch branches or change an ignore file. A message names the first one it finds and what to do.
 

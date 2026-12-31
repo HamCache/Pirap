@@ -34,7 +34,7 @@ The header says **Draft**, because the import is not saved yet. Select **Save**.
 
 ## 4. Commit
 
-Commit with your usual git tool:
+Commit in the [Git menu](./git), or with your usual git tool:
 
 ```sh
 git add .gitignore pirap

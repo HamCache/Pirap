@@ -21,7 +21,7 @@ Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in 
 ## What works now
 
 - **Your work stays in a folder.** Each environment is a YAML file beside your code. Secret values, history and drafts are in files that git ignores.
-- **The screen follows your git branch.** Unsaved edits are kept with the branch where you made them. Pirap reads git and never changes it.
+- **The screen follows your git branch.** Unsaved edits are kept with the branch where you made them. You can stage files and commit in Pirap. It writes to git only when you press the button, and it never pushes or switches branch.
 - **Variables come from what you have.** Import `.env`, `.envrc`, Cargo config, Docker Compose, JSON and YAML. Export to `.env`, JSON or a Postman environment.
 - **A credential is not saved by accident.** Pirap asks before it writes a value that looks like a password or key to a YAML file.
 - **History is a record.** It says who changed what, when and on which branch.
