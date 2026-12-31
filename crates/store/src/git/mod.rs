@@ -2,6 +2,7 @@ mod ignore_lines;
 mod privacy;
 mod refs;
 mod repository;
+mod tree;
 mod walk;
 
 use std::collections::BTreeSet;

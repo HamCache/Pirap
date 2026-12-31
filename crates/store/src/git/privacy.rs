@@ -130,7 +130,7 @@ impl Tracked {
     }
 }
 
-fn spelling(path: &BStr) -> String {
+pub(super) fn spelling(path: &BStr) -> String {
     if path.is_ascii() {
         return path.to_str_lossy().to_ascii_lowercase();
     }

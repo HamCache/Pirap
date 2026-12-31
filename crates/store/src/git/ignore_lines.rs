@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::{fs, io};
 
 use gix::Repository;
 use pirap_application::ports::GitError;
 
-use super::{Part, unreadable};
+use super::{Part, tree, unreadable};
 
 const FILE: &str = ".gitignore";
 
@@ -41,7 +41,7 @@ pub(super) fn any_uncommitted(
 
 fn committed_lines(
     repository: &Repository,
-    file: &PathBuf,
+    file: &Path,
     wanted: &BTreeSet<String>,
 ) -> Result<BTreeSet<String>, GitError> {
     let head = repository.head().map_err(unreadable(Part::IgnoreFile))?;
@@ -51,13 +51,12 @@ fn committed_lines(
     let tree = repository
         .head_tree()
         .map_err(unreadable(Part::IgnoreFile))?;
-    let Some(entry) = tree
-        .lookup_entry_by_path(file)
-        .map_err(unreadable(Part::IgnoreFile))?
-    else {
+    let Some(committed) = tree::find(&tree, file, Part::IgnoreFile)? else {
         return Ok(BTreeSet::new());
     };
-    let object = entry.object().map_err(unreadable(Part::IgnoreFile))?;
+    let object = repository
+        .find_object(committed)
+        .map_err(unreadable(Part::IgnoreFile))?;
     Ok(lines(&object.data, wanted))
 }
 

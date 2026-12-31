@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::ErrorKind;
 use std::num::NonZeroUsize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use git_fixture::{Sandbox, contents, root, write};
@@ -92,7 +92,7 @@ fn assert_same_as_git(sandbox: &Sandbox, folder: &Path) -> Vec<CommitInfo> {
     commits
 }
 
-fn sandbox_with_merges_and_roots() -> (Sandbox, std::path::PathBuf) {
+fn sandbox_with_merges_and_roots() -> (Sandbox, PathBuf) {
     let (sandbox, repo) = Sandbox::with_repository();
     sandbox.commit(&repo, "first");
     sandbox.git(&repo, &["switch", "--quiet", "--create", "feat/a"]);
@@ -528,6 +528,46 @@ fn a_document_is_looked_up_on_the_other_local_branches_only() {
 
     let alone = Sandbox::new();
     assert_eq!(reader(&alone.path()).is_on_another_branch(&dev), Ok(false));
+}
+
+const NAMES_OF_ONE_FOLDER: [(&str, &str); 3] = [
+    ("caf\u{e9}", "cafe\u{301}"),
+    ("cafe\u{301}", "caf\u{e9}"),
+    ("Shop", "shop"),
+];
+
+fn shop_that_git_spells_as(committed: &str, on_disk: &str) -> (Sandbox, PathBuf, RepositoryReader) {
+    let (sandbox, repo) = Sandbox::with_repository();
+    sandbox.git(&repo, &["config", "core.precomposeunicode", "false"]);
+    let shop = repo.join(committed);
+    write(&shop.join("pirap/environments/dev.yaml"), "a");
+    write(&shop.join(".gitignore"), "pirap/history/\n");
+    sandbox.commit(&repo, "with a document");
+    fs::rename(shop, repo.join("moving")).unwrap();
+    fs::rename(repo.join("moving"), repo.join(on_disk)).unwrap();
+    let reader = reader(&repo.join(on_disk));
+    (sandbox, repo, reader)
+}
+
+#[test]
+fn a_document_is_found_under_every_spelling_that_macos_takes_for_it() {
+    let dev: DocPath = "environments/dev.yaml".parse().unwrap();
+    let absent: DocPath = "environments/staging.yaml".parse().unwrap();
+    for (committed, on_disk) in NAMES_OF_ONE_FOLDER {
+        let (sandbox, repo, shop) = shop_that_git_spells_as(committed, on_disk);
+        assert_eq!(shop.is_on_another_branch(&dev), Ok(false), "{on_disk:?}");
+        sandbox.git(&repo, &["switch", "--quiet", "--create", "other"]);
+        assert_eq!(shop.is_on_another_branch(&dev), Ok(true), "{on_disk:?}");
+        assert_eq!(shop.is_on_another_branch(&absent), Ok(false));
+    }
+}
+
+#[test]
+fn a_committed_ignore_line_is_found_under_every_spelling_of_its_folder() {
+    for (committed, on_disk) in NAMES_OF_ONE_FOLDER {
+        let (_sandbox, _repo, shop) = shop_that_git_spells_as(committed, on_disk);
+        assert_eq!(shop.has_uncommitted_ignore_line(), Ok(false), "{on_disk:?}");
+    }
 }
 
 #[test]

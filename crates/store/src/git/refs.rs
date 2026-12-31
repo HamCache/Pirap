@@ -8,7 +8,7 @@ use gix::{ObjectId, Repository};
 use pirap_application::ports::GitError;
 use pirap_domain::{BranchInfo, BranchKey, BranchName, Head, RefLabel};
 
-use super::{Part, commit_id, lossy, unreadable};
+use super::{Part, commit_id, lossy, tree, unreadable};
 
 const BRANCHES: &[u8] = b"refs/heads/";
 const REMOTES: &[u8] = b"refs/remotes/";
@@ -95,11 +95,7 @@ pub(super) fn is_on_another_branch(
             .map_err(unreadable(Part::References))?
             .tree()
             .map_err(unreadable(Part::References))?;
-        if (tree
-            .lookup_entry_by_path(&file)
-            .map_err(unreadable(Part::References))?)
-        .is_some()
-        {
+        if tree::find(&tree, &file, Part::References)?.is_some() {
             return Ok(true);
         }
     }
