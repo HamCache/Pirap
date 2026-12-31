@@ -2,12 +2,15 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use common::Opened;
 use common::shop::{Shop, dev, env_file, values};
+use common::{Fakes, Opened, open};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
+use pirap_domain::Settings;
 use pirap_ui::dev::states::environment;
 use pirap_ui::model::Menu;
+use pirap_ui::parts::Toast;
+use pirap_ui::text::Msg;
 
 const ROWS: usize = 60;
 
@@ -106,4 +109,25 @@ fn the_highlight_of_a_long_list_stays_in_view(cx: &mut TestAppContext) {
     let list = app.find("choices").bounds();
     let chosen = app.find(("choice", ROWS)).bounds();
     assert!(list.contains(&chosen.center()));
+}
+
+#[gpui_kit::test]
+fn a_failure_told_over_a_question_can_be_dismissed_after_it(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("set-history");
+    app.click("clear-history");
+    let shell = app.shell.clone();
+    let toasts = shell.read_with(app.cx, |shell, _| shell.toasts.clone());
+    let failure = Toast::Problem(Msg::ToastDiskFull);
+    app.cx
+        .update(|_, cx| toasts.update(cx, |toasts, cx| toasts.show(failure, cx)));
+    app.settle();
+    let over = reached(&mut app, "tab", 12);
+    assert!(
+        over.contains("Cancel") && !over.contains("Dismiss"),
+        "{over:?}"
+    );
+    app.click("leave-question");
+    let after = reached(&mut app, "tab", 60);
+    assert!(after.contains("Dismiss"), "{after:?}");
 }
