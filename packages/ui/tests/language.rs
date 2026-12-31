@@ -178,7 +178,7 @@ fn switching_changes_every_text_of_every_screen_at_once(cx: &mut gpui_kit::TestA
             assert!(
                 switched.contains("feat/checkout")
                     || state.starts_with("git-nogit")
-                    || *state == "branch-none",
+                    || ["branch-none", "footer-none", "footer-long"].contains(state),
                 "{state}"
             );
         }

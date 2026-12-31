@@ -534,7 +534,15 @@ impl BranchPanel {
                     .into_any_element()
             }
             GitView::Ready { commits, .. } if commits.is_empty() => {
-                Notice::new(Msg::BranchNoCommits.text(cx), Msg::BranchFollows).into_any_element()
+                let notice = Notice::new(Msg::BranchNoCommits.text(cx), Msg::BranchFollows);
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(notice)
+                    .into_any_element()
             }
             GitView::Ready {
                 commits,
