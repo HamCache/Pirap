@@ -4,9 +4,11 @@ use std::time::{Duration, SystemTime};
 
 use notify::RecursiveMode;
 
-use super::documents::KEPT_BY_PIRAP;
+use super::documents::{IgnoreFiles, KEPT_BY_PIRAP};
 use super::worker::Signal;
 use crate::git::GitFolders;
+use crate::ignore_rules;
+use crate::stamp::Stamp;
 
 const PIRAP: &str = "pirap";
 const DOT_GIT: &str = ".git";
@@ -27,6 +29,7 @@ pub(super) struct Layout {
     pub pirap: PathBuf,
     has_pirap: bool,
     git: Option<GitFolders>,
+    ignore_files: Vec<PathBuf>,
     watched: Vec<(PathBuf, RecursiveMode)>,
 }
 
@@ -45,10 +48,20 @@ impl Layout {
         if has_pirap {
             watched.push((pirap.clone(), RecursiveMode::Recursive));
         }
-        if !has_pirap || git.is_none() {
-            watched.push((root.to_owned(), RecursiveMode::NonRecursive));
-        }
+        watched.push((root.to_owned(), RecursiveMode::NonRecursive));
+        let mut ignore_files = Vec::new();
         if let Some(git) = &git {
+            for folder in folders_of_the_worktree(root) {
+                ignore_files.push(folder.join(ignore_rules::FILE));
+                if folder != root {
+                    watched.push((folder.to_owned(), RecursiveMode::NonRecursive));
+                }
+            }
+            let info = git.shared.join("info");
+            ignore_files.push(info.join("exclude"));
+            if info.is_dir() {
+                watched.push((info, RecursiveMode::NonRecursive));
+            }
             watched.push((git.shared.clone(), RecursiveMode::NonRecursive));
             if git.own != git.shared {
                 watched.push((git.own.clone(), RecursiveMode::NonRecursive));
@@ -65,6 +78,7 @@ impl Layout {
             pirap,
             has_pirap,
             git,
+            ignore_files,
             watched,
         }
     }
@@ -73,10 +87,20 @@ impl Layout {
         &self.watched
     }
 
+    pub(super) fn ignore_files(&self) -> IgnoreFiles {
+        let files = self.ignore_files.iter();
+        files
+            .filter_map(|file| Some((file.clone(), Stamp::at(file)?)))
+            .collect()
+    }
+
     pub(super) fn meaning_of(&self, path: &Path) -> Option<Signal> {
         if let Ok(inside) = path.strip_prefix(&self.pirap) {
             let is_kept = KEPT_BY_PIRAP.iter().any(|name| inside.starts_with(name));
             return (!is_kept).then_some(Signal::Changed);
+        }
+        if self.ignore_files.iter().any(|file| file == path) {
+            return Some(Signal::Changed);
         }
         if let Some(git) = &self.git {
             for folder in [&git.own, &git.shared] {
@@ -100,6 +124,14 @@ impl Layout {
             GitActivity::Idle
         }
     }
+}
+
+fn folders_of_the_worktree(root: &Path) -> impl Iterator<Item = &Path> {
+    let worktree = root
+        .ancestors()
+        .find(|folder| folder.join(DOT_GIT).symlink_metadata().is_ok());
+    root.ancestors()
+        .take_while(move |folder| worktree.is_some_and(|worktree| folder.starts_with(worktree)))
 }
 
 fn meaning_in_git(inside: &Path) -> Option<Signal> {

@@ -7,6 +7,7 @@ use std::time::{Instant, SystemTime};
 use notify::{Config, RecommendedWatcher, Watcher as _};
 use pirap_application::ports::{WatchEvent, WatchSink};
 
+use super::documents::IgnoreFiles;
 use super::forward;
 use super::layout::Layout;
 use super::own_writes::{SharedDocuments, lock};
@@ -29,6 +30,7 @@ pub(super) struct Worker {
     documents: SharedDocuments,
     sources: Arc<SourceFiles>,
     git: Option<GitState>,
+    ignore_files: IgnoreFiles,
     documents_are_readable: bool,
 }
 
@@ -48,6 +50,7 @@ impl Worker {
             documents: SharedDocuments::default(),
             sources,
             git: None,
+            ignore_files: IgnoreFiles::new(),
             documents_are_readable: true,
         })
     }
@@ -61,6 +64,8 @@ impl Worker {
         let mut documents = lock(&self.documents);
         let scan = documents.scan(&self.layout.pirap)?;
         documents.accept(scan);
+        self.ignore_files = documents.ignore_files().clone();
+        self.ignore_files.extend(self.layout.ignore_files());
         Ok(())
     }
 
@@ -139,6 +144,13 @@ impl Worker {
             if !changed.is_empty() {
                 events.push(WatchEvent::DocumentsChanged(changed));
             }
+            let mut ignore_files = documents.ignore_files().clone();
+            ignore_files.extend(self.layout.ignore_files());
+            if std::mem::replace(&mut self.ignore_files, ignore_files) != self.ignore_files
+                && !events.iter().any(is_a_move_of_the_head)
+            {
+                events.push(WatchEvent::IgnoreRulesChanged);
+            }
         }
         drop(documents);
         let sources = self.sources.take_changed();
@@ -168,6 +180,10 @@ enum Report {
     Ready(Vec<WatchEvent>),
     MovedWhileReading,
     Stopped,
+}
+
+fn is_a_move_of_the_head(event: &WatchEvent) -> bool {
+    matches!(event, WatchEvent::HeadMoved(_))
 }
 
 fn note(pending: &mut Option<Pending>, signal: Signal) {

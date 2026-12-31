@@ -12,7 +12,7 @@ use files::{
     temporary, write,
 };
 use pirap_application::ports::{
-    DocumentStore, HistoryError, HistoryQuery, HistoryStore, LocalChanges,
+    DocumentStore, ExposedFile, HistoryError, HistoryQuery, HistoryStore, LocalChanges,
     NotPrivate::{self, NotIgnored, TrackedByGit},
     PruneRule, SecretChanges, StoreError,
 };
@@ -157,6 +157,85 @@ fn a_secret_is_not_written_through_a_temporary_file_that_git_could_take() {
     let drafted = documents.save_draft(&draft(), &SecretMap::new());
     assert_eq!(drafted, Err(refused));
     assert_eq!(snapshot(&folder.path().join("pirap")), before);
+}
+
+fn exposed(file: &str, reason: NotPrivate) -> ExposedFile {
+    ExposedFile {
+        file: file.to_owned(),
+        reason,
+    }
+}
+
+#[test]
+fn private_files_that_git_could_take_are_named() {
+    let folder = temporary();
+    let at = |name: &str| folder.path().join(name);
+    let shop = at("shop");
+    fs::create_dir(&shop).unwrap();
+    let files = open(&shop);
+    let documents = &files.documents;
+    documents
+        .save(save_with_secret("a", "hunter2", None))
+        .unwrap();
+    documents.change_locals(&dev(), locals()).unwrap();
+    documents.save_draft(&draft(), &secret("hunter2")).unwrap();
+    let _ = files.history.append(entry(1)).unwrap();
+    assert_eq!(documents.exposed_files(), Ok(Vec::new()), "no git");
+    new_repository(folder.path());
+    let outer = at(".gitignore");
+    write(&outer, "!*.secret\n!pirap\n");
+    write(&shop.join("pirap/history/.gitkeep"), "");
+    write(&shop.join("pirap/environments/note.txt"), "");
+    symlink("dev.yaml", shop.join("pirap/environments/link.secret")).unwrap();
+    git(
+        folder.path(),
+        &["add", "--force", "shop/pirap/history/.gitkeep"],
+    );
+    assert_eq!(documents.exposed_files(), Ok(Vec::new()));
+
+    let deeper = shop.join("pirap/environments/.gitignore");
+    write(&deeper, "!*.secret\n");
+    let secret_file = "pirap/environments/dev.secret";
+    let open_secret = exposed(secret_file, NotIgnored);
+    assert_eq!(documents.exposed_files(), Ok(vec![open_secret.clone()]));
+    write(&shop.join("pirap/.gitignore"), "!*.local\n!/drafts/\n");
+    assert_eq!(documents.exposed_files(), Ok(vec![open_secret]));
+    assert_eq!(fs::read_to_string(&deeper).unwrap(), "!*.secret\n");
+    assert_eq!(fs::read_to_string(&outer).unwrap(), "!*.secret\n!pirap\n");
+
+    fs::remove_file(&deeper).unwrap();
+    git(folder.path(), &["add", "--force", "shop/pirap"]);
+    let everything = [
+        "pirap/.state/tmp/left.secret",
+        "pirap/drafts/@nogit/environments/dev.secret",
+        "pirap/drafts/@nogit/environments/dev.yaml",
+        "pirap/environments/DEV2.SECRET",
+        "pirap/environments/dev.local",
+        "pirap/environments/dev.secret",
+    ];
+    for new in [
+        "pirap/.state/tmp/left.secret",
+        "pirap/environments/DEV2.SECRET",
+    ] {
+        write(&shop.join(new), "hunter2");
+        git(&shop, &["add", "--force", new]);
+    }
+    let of_history = ["index", "jsonl"].map(|ending| format!("pirap/history/00000001.{ending}"));
+    let everything = everything.map(str::to_owned).into_iter().chain(of_history);
+    let everything = everything.map(|file| exposed(&file, TrackedByGit));
+    assert_eq!(documents.exposed_files(), Ok(everything.collect()));
+}
+
+#[test]
+fn a_repository_inside_the_private_folder_exposes_what_is_in_it() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let documents = open(folder.path()).documents;
+    documents.save_draft(&draft(), &SecretMap::new()).unwrap();
+    git(&folder.path().join("pirap/drafts"), &["init", "--quiet"]);
+    let file = "pirap/drafts/@nogit/environments/dev.yaml";
+    let open_draft = exposed(file, NotIgnored);
+    assert_eq!(documents.exposed_files(), Ok(vec![open_draft]));
 }
 
 #[test]

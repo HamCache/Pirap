@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pirap_application::ports::{FileReaders, StoreError};
+use pirap_application::ports::{ExposedFile, FileReaders, NotPrivate, StoreError};
 use pirap_domain::WorkspaceRoot;
 
 use crate::disk::{At, Disk, if_present};
@@ -161,6 +161,25 @@ impl WorkspaceFolder {
         let temporary = format!("{STATE}/{TEMPORARY}");
         let file = format!("{temporary}/file.{}", ending.unwrap_or_default());
         self.refuse_if_git_could_take(&file, &temporary)
+    }
+
+    pub(crate) fn which_git_could_take(
+        &self,
+        files: &[PathBuf],
+    ) -> Result<Vec<ExposedFile>, StoreError> {
+        let found = self.privacy.which_git_could_take(files);
+        let named = |(file, reason): (PathBuf, NotPrivate)| ExposedFile {
+            file: file
+                .strip_prefix(&self.root)
+                .unwrap_or(&file)
+                .to_string_lossy()
+                .into_owned(),
+            reason,
+        };
+        found
+            .map(|found| found.into_iter().map(named).collect())
+            .map_err(|_| ErrorKind::InvalidData.into())
+            .at(&self.root.join(PIRAP))
     }
 
     fn refuse_if_git_could_take(&self, relative: &str, named: &str) -> Result<(), StoreError> {

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pirap_application::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, FileReaders, KeptDraft, Listing,
-    LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FileReaders, KeptDraft,
+    Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
     SecretChanges, SkippedFile, StoreError,
 };
 use pirap_application::save_guard::Cleared;
@@ -16,6 +16,7 @@ use serde::{Serialize, Serializer};
 
 use crate::disk::{At, if_present};
 use crate::drafts::{self, OwnDrafts};
+use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
 use crate::{sidecar, state, yaml};
@@ -354,6 +355,10 @@ impl DocumentStore for FileDocuments {
     ) -> Result<DiscardedDraft, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         drafts::discard(&self.folder, &mut self.own_drafts(), branch, path)
+    }
+
+    fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError> {
+        exposed_files(&self.folder)
     }
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError> {

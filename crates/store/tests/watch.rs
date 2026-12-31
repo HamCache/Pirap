@@ -109,6 +109,7 @@ fn heads(events: &[WatchEvent]) -> Vec<BranchKey> {
             WatchEvent::HeadMoved(head) => Some(head.branch.clone()),
             WatchEvent::DocumentsChanged(_)
             | WatchEvent::RefsChanged
+            | WatchEvent::IgnoreRulesChanged
             | WatchEvent::SourceFileChanged(_)
             | WatchEvent::EventsWereLost => None,
         })
@@ -606,6 +607,44 @@ fn a_source_file_that_leads_outside_is_not_followed() {
     fs::remove_file(&env).unwrap();
     write(&env, "PORT=1");
     assert_eq!(watch.next(), changed(&env));
+}
+
+#[test]
+fn a_change_of_the_ignore_rules_is_told() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.path().join("shop");
+    let workspace = repo.join("api/service");
+    write(&workspace.join("pirap/environments/dev.yaml"), "x");
+    sandbox.git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    sandbox.commit(&repo, "first");
+    let watch = Watch::start(&workspace);
+    for file in [
+        workspace.join("pirap/environments/.gitignore"),
+        workspace.join("pirap/.gitignore"),
+        workspace.join(".gitignore"),
+        repo.join("api/.gitignore"),
+        repo.join(".gitignore"),
+        repo.join(".git/info/exclude"),
+    ] {
+        write(&file, "!*.secret\n");
+        assert_eq!(watch.next(), WatchEvent::IgnoreRulesChanged, "{file:?}");
+        fs::remove_file(&file).unwrap();
+        assert_eq!(watch.next(), WatchEvent::IgnoreRulesChanged, "{file:?}");
+    }
+    write(&repo.join("web/.gitignore"), "dist\n");
+    write(&repo.join("api/notes.txt"), "x");
+    assert_eq!(watch.until_last_change(), []);
+
+    sandbox.git(&repo, &["switch", "--quiet", "--create", "other"]);
+    write(&repo.join(".gitignore"), "!*.secret\n");
+    let _ = watch.until_last_change();
+    sandbox.commit(&repo, "second");
+    while watch.next() != WatchEvent::RefsChanged {}
+    sandbox.git(&repo, &["switch", "--quiet", "main"]);
+    assert_eq!(heads(&[watch.next()]), [named("main")]);
+    let mut later = watch.until_last_change();
+    later.extend(watch.until_last_change());
+    assert_eq!(later, []);
 }
 
 #[test]

@@ -35,9 +35,9 @@ use secrets_in_drafts::{SecretsInDrafts, known_in_a_draft};
 use crate::draft_secrets::{Restored, put_secrets_back, take_secrets_out};
 use crate::lock;
 use crate::ports::{
-    AppStoreError, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExternalFileError,
-    GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument, OpenWorkspace,
-    PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
+    AppStoreError, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
+    ExternalFileError, GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument,
+    OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
@@ -105,6 +105,7 @@ pub enum Notice {
     SourcesChanged,
     HistoryAdded,
     HistoryWaiting(Option<HistoryWaiting>),
+    FilesExposed(Vec<ExposedFile>),
     Trouble(SessionError),
 }
 
@@ -143,6 +144,7 @@ struct State {
     secrets_version: u64,
     sources: BTreeMap<DocPath, Vec<SourceView>>,
     history_waiting: Option<HistoryWaiting>,
+    exposed: Result<Vec<ExposedFile>, StoreError>,
     last_prune: Option<Timestamp>,
     last_revision: u64,
 }
@@ -527,6 +529,7 @@ impl WorkspaceSession {
                 secrets_version: 0,
                 sources: BTreeMap::new(),
                 history_waiting: None,
+                exposed: Ok(Vec::new()),
                 last_prune: None,
                 last_revision: 0,
             }),

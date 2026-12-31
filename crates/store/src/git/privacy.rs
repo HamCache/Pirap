@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -79,6 +79,80 @@ impl PrivacyCheck {
         };
         known.answers.insert(file.to_owned(), (stamps, answer));
         Ok(answer)
+    }
+
+    pub(crate) fn which_git_could_take(
+        &self,
+        files: &[PathBuf],
+    ) -> Result<Vec<(PathBuf, NotPrivate)>, GitError> {
+        let mut worktrees: HashMap<&Path, Option<&Path>> = HashMap::new();
+        let mut files_of: BTreeMap<&Path, Vec<&Path>> = BTreeMap::new();
+        for file in files {
+            let Some(folder) = file.parent() else {
+                continue;
+            };
+            let worktree = worktrees.entry(folder).or_insert_with(|| {
+                folder
+                    .ancestors()
+                    .find(|folder| folder.join(".git").symlink_metadata().is_ok())
+            });
+            if let Some(worktree) = *worktree {
+                files_of.entry(worktree).or_default().push(file);
+            }
+        }
+        let mut found = Vec::new();
+        for (worktree, files) in files_of {
+            self.look_at(worktree, &files, &mut found)?;
+        }
+        found.sort_by(|(a, _), (b, _)| a.cmp(b));
+        Ok(found)
+    }
+
+    fn look_at(
+        &self,
+        worktree: &Path,
+        files: &[&Path],
+        found: &mut Vec<(PathBuf, NotPrivate)>,
+    ) -> Result<(), GitError> {
+        let Some(repository) = repository::open(worktree)? else {
+            return Ok(());
+        };
+        let Some(real_worktree) = repository.workdir() else {
+            return Ok(());
+        };
+        let real_worktree = real_worktree
+            .canonicalize()
+            .map_err(unreadable(Part::Index))?;
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = known.entry(worktree.to_owned()).or_default();
+        known.places = Places::of(&repository);
+        let stamp = Stamp::at(&known.places.index);
+        if known.index != stamp || stamp.is_none() {
+            known.tracked = Tracked::read(&repository)?;
+            known.index = stamp;
+        }
+        let index = repository
+            .index_or_empty()
+            .map_err(unreadable(Part::Index))?;
+        let mut rules = repository
+            .excludes(&index, None, Source::WorktreeThenIdMappingIfNotSkipped)
+            .map_err(unreadable(Part::Index))?;
+        for file in files {
+            let relative = file
+                .strip_prefix(&real_worktree)
+                .map_err(unreadable(Part::Index))?;
+            if known.tracked.has(relative) {
+                found.push(((*file).to_owned(), NotPrivate::TrackedByGit));
+                continue;
+            }
+            let at_file = rules
+                .at_path(relative, Some(Mode::FILE))
+                .map_err(unreadable(Part::Index))?;
+            if !at_file.is_excluded() {
+                found.push(((*file).to_owned(), NotPrivate::NotIgnored));
+            }
+        }
+        Ok(())
     }
 }
 

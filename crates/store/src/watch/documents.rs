@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use pirap_domain::env_file::MAX_IMPORT_BYTES;
 use pirap_domain::{ContentHash, ContentHasher, DocPath};
 
+use crate::ignore_rules;
 use crate::regular_file::{self, Links};
 use crate::stamp::Stamp;
 
@@ -104,7 +105,12 @@ fn is_gone(error: &io::Error) -> bool {
 }
 
 #[derive(Default)]
-pub(super) struct KnownDocuments(BTreeMap<String, (DocPath, Fingerprint)>);
+pub(super) struct KnownDocuments {
+    files: BTreeMap<String, (DocPath, Fingerprint)>,
+    ignore_files: IgnoreFiles,
+}
+
+pub(super) type IgnoreFiles = BTreeMap<PathBuf, Stamp>;
 
 pub(super) struct DocumentScan {
     found: KnownDocuments,
@@ -119,10 +125,10 @@ impl KnownDocuments {
                     stamp: None,
                     content,
                 };
-                self.0.insert(file.to_owned(), (path, fingerprint));
+                self.files.insert(file.to_owned(), (path, fingerprint));
             }
             (None, _) => {
-                self.0.remove(file);
+                self.files.remove(file);
             }
             (Some(_), Err(_)) => {}
         }
@@ -134,17 +140,17 @@ impl KnownDocuments {
             self.scan_folder(pirap, "", &mut found)?;
         }
         let mut changed = BTreeSet::new();
-        for (file, (path, now)) in &found.0 {
+        for (file, (path, now)) in &found.files {
             let is_same = self
-                .0
+                .files
                 .get(file)
                 .is_some_and(|(_, before)| !now.has_other_content_than(before));
             if !is_same {
                 changed.insert(path.clone());
             }
         }
-        for (file, (path, _)) in &self.0 {
-            if !found.0.contains_key(file) {
+        for (file, (path, _)) in &self.files {
+            if !found.files.contains_key(file) {
                 changed.insert(path.clone());
             }
         }
@@ -152,6 +158,10 @@ impl KnownDocuments {
             found,
             changed: changed.into_iter().collect(),
         })
+    }
+
+    pub(super) fn ignore_files(&self) -> &IgnoreFiles {
+        &self.ignore_files
     }
 
     pub(super) fn accept(&mut self, scan: DocumentScan) {
@@ -182,12 +192,18 @@ impl KnownDocuments {
                 }
                 continue;
             }
+            if name == ignore_rules::FILE {
+                let stamp = Stamp::at(&entry.path());
+                found
+                    .ignore_files
+                    .extend(stamp.map(|stamp| (entry.path(), stamp)));
+            }
             let Ok(path) = DocPath::from_any_file(&file) else {
                 continue;
             };
-            let known = self.0.get(&file).map(|(_, fingerprint)| fingerprint);
+            let known = self.files.get(&file).map(|(_, fingerprint)| fingerprint);
             if let Some(fingerprint) = Fingerprint::read(&entry.path(), known, Links::Refuse) {
-                found.0.insert(file, (path, fingerprint));
+                found.files.insert(file, (path, fingerprint));
             }
         }
         Ok(())

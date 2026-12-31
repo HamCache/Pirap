@@ -21,10 +21,12 @@ impl WorkspaceSession {
                 if !self.follow_git(notices) {
                     self.reload_all(notices);
                     self.check_sources(notices);
+                    self.check_exposed(notices);
                 }
             }
             WatchEvent::RefsChanged => notices.push(Notice::BranchesChanged),
             WatchEvent::SourceFileChanged(_) => self.check_sources(notices),
+            WatchEvent::IgnoreRulesChanged => self.check_exposed(notices),
         });
     }
 
@@ -52,6 +54,22 @@ impl WorkspaceSession {
             self.switch_branch(from, head, notices);
         }
         self.check_sources(notices);
+        self.check_exposed(notices);
+    }
+
+    fn check_exposed(&self, notices: &mut Vec<Notice>) {
+        let exposed = self.documents.exposed_files();
+        let is_trouble = |notice: &Notice| matches!(notice, Notice::Trouble(_));
+        if exposed.is_err() && notices.iter().any(is_trouble) {
+            return;
+        }
+        let before = std::mem::replace(&mut self.state().exposed, exposed.clone());
+        if exposed != before {
+            notices.push(match exposed {
+                Ok(files) => Notice::FilesExposed(files),
+                Err(error) => Notice::Trouble(error.into()),
+            });
+        }
     }
 
     pub(super) fn load_first_time(&self, head: Head, notices: &mut Vec<Notice>) {
@@ -82,6 +100,7 @@ impl WorkspaceSession {
             );
         }
         self.check_sources(notices);
+        self.check_exposed(notices);
     }
 
     fn switch_branch(&self, from: BranchKey, head: Head, notices: &mut Vec<Notice>) {

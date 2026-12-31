@@ -9,8 +9,9 @@ use pirap_domain::{
 
 use super::lock;
 use crate::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, KeptDraft, Listing, LoadedDocument,
-    LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, StoreError,
+    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, KeptDraft, Listing,
+    LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
+    SecretChanges, StoreError,
 };
 
 #[derive(Default)]
@@ -27,6 +28,7 @@ struct Inner {
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     broken: BTreeMap<DocPath, StoreError>,
     broken_private: BTreeMap<DocPath, StoreError>,
+    exposed: Option<Result<Vec<ExposedFile>, StoreError>>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
     another_draft: Option<KeptDraft>,
@@ -84,6 +86,10 @@ impl MemoryDocuments {
     pub fn find_another_draft(&self, file: &str) {
         let file = file.to_owned();
         lock(&self.inner).another_draft = Some(KeptDraft { file });
+    }
+
+    pub fn expose(&self, files: Result<Vec<ExposedFile>, StoreError>) {
+        lock(&self.inner).exposed = Some(files);
     }
 
     pub fn before_next_write(&self, interruption: impl FnOnce() + Send + 'static) {
@@ -314,6 +320,10 @@ impl DocumentStore for MemoryDocuments {
         inner.check_drafts()?;
         inner.drafts.remove(&(branch.clone(), path.clone()));
         Ok(DiscardedDraft::Removed)
+    }
+
+    fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError> {
+        lock(&self.inner).exposed.clone().unwrap_or(Ok(Vec::new()))
     }
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError> {

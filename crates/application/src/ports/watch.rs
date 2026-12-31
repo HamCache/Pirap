@@ -14,6 +14,7 @@ pub enum WatchEvent {
     DocumentsChanged(Vec<DocPath>),
     HeadMoved(Head),
     RefsChanged,
+    IgnoreRulesChanged,
     SourceFileChanged(PathBuf),
     EventsWereLost,
 }

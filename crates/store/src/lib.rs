@@ -5,6 +5,7 @@ mod disk;
 mod documents;
 mod drafts;
 mod export_folder;
+mod exposed;
 mod folder;
 mod format;
 mod found;

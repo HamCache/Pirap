@@ -47,6 +47,12 @@ pub enum NotPrivate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExposedFile {
+    pub file: String,
+    pub reason: NotPrivate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedFile {
     pub file: String,
     pub reason: PathError,
@@ -171,6 +177,8 @@ pub trait DocumentStore: Send + Sync {
         branch: &BranchKey,
         path: &DocPath,
     ) -> Result<DiscardedDraft, StoreError>;
+
+    fn exposed_files(&self) -> Result<Vec<ExposedFile>, StoreError>;
 
     fn load_state(&self) -> Result<WorkspaceState, StoreError>;
 

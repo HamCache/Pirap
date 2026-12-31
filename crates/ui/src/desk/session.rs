@@ -248,6 +248,7 @@ impl Desk {
                     history = true;
                     self.history_leaks(None, window, cx);
                 }
+                Notice::FilesExposed(_) => {}
                 Notice::HistoryWaiting(waiting) => self.history_waits(waiting, window, cx),
                 Notice::Trouble(error) => {
                     if let Some(newer) = trouble::newer_draft(&error)

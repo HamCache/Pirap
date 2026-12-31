@@ -238,3 +238,60 @@ fn a_late_head_event_does_not_bring_the_old_branch_back() {
     lab.workspace.watcher.send(&late);
     assert_eq!(session.overview().head.branch, branch("feature"));
 }
+
+#[test]
+fn a_file_that_git_could_take_is_told_once_until_that_changes() {
+    use pirap_application::ports::{ExposedFile, NotPrivate, WatchEvent};
+    let exposed = |file: &str| ExposedFile {
+        file: format!("pirap/environments/{file}"),
+        reason: NotPrivate::NotIgnored,
+    };
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let told = || -> Vec<Notice> {
+        let is_about_files =
+            |notice: &Notice| matches!(notice, Notice::FilesExposed(_) | Notice::Trouble(_));
+        let mut notices = lab.take_notices();
+        notices.retain(is_about_files);
+        notices
+    };
+    let documents = &lab.workspace.documents;
+    let watcher = &lab.workspace.watcher;
+    let one = vec![exposed("dev.secret")];
+    documents.expose(Ok(one.clone()));
+    let session = lab.open();
+    assert_eq!(told(), [Notice::FilesExposed(one.clone())]);
+    session.refresh();
+    watcher.send(&WatchEvent::IgnoreRulesChanged);
+    lab.switch_git_to("feature");
+    assert_eq!(told(), []);
+
+    let two = vec![exposed("dev.secret"), exposed("staging.secret")];
+    documents.expose(Ok(two.clone()));
+    watcher.send(&WatchEvent::IgnoreRulesChanged);
+    assert_eq!(told(), [Notice::FilesExposed(two)]);
+    documents.expose(Ok(Vec::new()));
+    lab.switch_git_to("main");
+    assert_eq!(told(), [Notice::FilesExposed(Vec::new())]);
+    documents.expose(Ok(one.clone()));
+    session.refresh();
+    assert_eq!(told(), [Notice::FilesExposed(one)]);
+
+    let failed = StoreError::Permission("/work/shop/pirap".into());
+    documents.expose(Err(failed.clone()));
+    documents.fail_next(StoreError::DiskFull);
+    session.refresh();
+    assert_eq!(told(), [Notice::Trouble(StoreError::DiskFull.into())]);
+    session.refresh();
+    session.refresh();
+    assert_eq!(told(), [Notice::Trouble(failed.into())]);
+    documents.expose(Ok(vec![exposed("dev.secret")]));
+    documents.fail_next(StoreError::DiskFull);
+    session.refresh();
+    assert_eq!(
+        told(),
+        [
+            Notice::Trouble(StoreError::DiskFull.into()),
+            Notice::FilesExposed(vec![exposed("dev.secret")]),
+        ]
+    );
+}
