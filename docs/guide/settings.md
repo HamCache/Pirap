@@ -19,6 +19,7 @@ Open **Settings** at the bottom of the menu on the left, or press <kbd>⌘</kbd>
 | Language | English or Thai. Names and data you typed are not translated | English |
 | Theme | System, Light or Dark | System |
 | Sidebar width | 180 to 420 px. Drag the edge of the sidebar, or double-click it to reset | 238 px |
+| Sidebar shown | Select the button before the workspace name, or press <kbd>⌘B</kbd> | Shown |
 
 The language and theme are also at the top right of the window.
 
