@@ -5,7 +5,7 @@ faq:
   - q: What is Pirap written in?
     a: Rust, with gpui-kit for the interface.
   - q: Does Pirap run the git command?
-    a: Only when you stage, unstage or commit in the Git menu, so your hooks, name and signing work as usual. It reads the repository with gix, a git library written in Rust.
+    a: Only when you press Initialize Git, switch branch, stage, unstage or commit, so your hooks, name and signing work as usual. It reads the repository with gix, a git library written in Rust.
 ---
 
 # Architecture

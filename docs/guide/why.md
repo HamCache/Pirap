@@ -30,7 +30,7 @@ Pirap is an API client that stores your work as files in a folder you choose, ne
 
 ## What it is not
 
-- It is not a full git client. It [commits the files of your workspace](./commit) when you press **Commit**, and never switches branch, amends or pushes.
+- It is not a full git client. It [commits the files of your workspace](./commit) when you press **Commit**, and [switches branch](./git) when you ask. It never forces a switch, amends or pushes.
 - It is not a hosted service. To share work, share the folder.
 - Version 1.0 does not send gRPC.
 

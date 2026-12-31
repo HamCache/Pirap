@@ -3,7 +3,7 @@ title: Stage and commit
 description: The Git menu lists the changed files of your workspace, shows their lines, and commits the ones you stage. Pirap asks before it commits a value that looks like a secret.
 faq:
   - q: Can Pirap push, or switch branch?
-    a: No. It stages, unstages and commits. Use your own git tool for everything else.
+    a: It never pushes. It switches branch when you press the button in the branch panel. Use your own git tool for everything else.
   - q: Do my git hooks run?
     a: Yes. Pirap commits with the git program on your Mac, so your hooks, your name and your signing key work as usual. It has no way to skip a hook.
   - q: Why is my source code not in the list?
@@ -15,6 +15,8 @@ faq:
 The **Git** menu shows what you changed in the workspace since the last commit. Open it from the menu on the left, or with <kbd>⌘</kbd><kbd>7</kbd>. The list follows what you do in other git tools too.
 
 <Shot name="commit" alt="The Git menu: three staged files and two changed files on the left, the changed lines of dev.yaml on the right, and a commit message field with a Commit button below" caption="The Git menu with sample data." />
+
+If the folder has no git repository, press **Initialize Git** first. It runs `git init` in the workspace folder and commits nothing.
 
 ## Make a commit
 
@@ -31,14 +33,15 @@ If you staged files outside the workspace in another tool, they stay staged and 
 
 ## When a value looks like a secret
 
-Before each commit, Pirap checks the staged files for values that look like credentials. If it finds one, nothing is committed until you answer.
+Before each commit, Pirap checks the staged files and the commit message for values that look like credentials. If it finds one, nothing is committed until you answer.
 
 <Shot name="commit-secret" alt="A message above the commit field: currency_api_key in staging.yaml looks like a secret, with the buttons Open in Environment and Not a secret, commit" caption="The question before a commit, with sample data." />
 
 - **Open in Environment** takes you to the variable. Label it as [secret](./secrets), save, and stage the file again.
 - **Not a secret, commit** commits the files as they are.
+- **Commit anyway** takes its place when the value is in the message. Change the message instead if the value is a real secret.
 
-Your answer counts only for what is staged now. If the staged files change, Pirap asks again. Files that are too large to check are named in the same question.
+Your answer counts only for this message and what is staged now. If one of them changes, Pirap asks again. Files that are too large to check are named in the same question.
 
 Private files, such as `*.secret`, are never committed. If another tool staged one, Pirap refuses the commit and tells you how to take it out.
 
