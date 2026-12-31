@@ -153,6 +153,12 @@ enum Entry {
 
 type PrivateRead = Result<Arc<PrivateValues>, StoreError>;
 
+struct ReadAgain {
+    path: DocPath,
+    before: Arc<ReadyDocument>,
+    after: Arc<ReadyDocument>,
+}
+
 struct LoadedEntry {
     entry: Option<Entry>,
     without_a_document: Option<PrivateRead>,
@@ -407,12 +413,18 @@ impl State {
         }
     }
 
-    fn use_finder(&mut self, finder: SecretFinder) {
-        self.finder = Arc::new(finder);
-        for entry in self.documents.values_mut() {
-            if let Entry::Ready(ready) = entry {
-                let loaded = ready.loaded.clone();
-                *ready = Arc::new(ReadyDocument::new(loaded, &self.finder));
+    fn use_finder(&mut self, finder: Arc<SecretFinder>, read_again: Vec<ReadAgain>) {
+        self.finder = finder;
+        for ReadAgain {
+            path,
+            before,
+            after,
+        } in read_again
+        {
+            if let Some(Entry::Ready(ready)) = self.documents.get_mut(&path)
+                && Arc::ptr_eq(ready, &before)
+            {
+                *ready = after;
             }
         }
         self.secrets_changed();

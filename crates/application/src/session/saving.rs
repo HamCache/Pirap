@@ -8,7 +8,9 @@ use pirap_domain::{
 };
 
 use super::secrets_in_drafts::labelled_in_a_draft;
-use super::{Entry, Notice, OpenDraft, Page, ReadyDocument, SessionError, State, WorkspaceSession};
+use super::{
+    Entry, Notice, OpenDraft, Page, ReadAgain, ReadyDocument, SessionError, State, WorkspaceSession,
+};
 use crate::document_fields::{TextField, text_leaves_outside_variables, variable_name_from};
 use crate::ports::{LocalChanges, PrivateValues, SaveRequest, StoreError};
 use crate::privacy::Privacy;
@@ -201,9 +203,23 @@ impl WorkspaceSession {
         for value in values {
             self.app.store.remember_not_secret(&self.root, *value)?;
         }
-        let mut state = self.state();
-        let finder = state.finder.with_not_secret(values.iter().copied());
-        state.use_finder(finder);
+        let (finder, ready) = {
+            let state = self.state();
+            let finder = state.finder.with_not_secret(values.iter().copied());
+            let paths = state.documents.keys();
+            let ready = paths.filter_map(|path| Some((path.clone(), state.ready(path)?.clone())));
+            (Arc::new(finder), ready.collect::<Vec<_>>())
+        };
+        let read_again = ready.into_iter().map(|(path, before)| {
+            let after = Arc::new(ReadyDocument::new(before.loaded.clone(), &finder));
+            ReadAgain {
+                path,
+                before,
+                after,
+            }
+        });
+        let read_again = read_again.collect();
+        self.state().use_finder(finder, read_again);
         Ok(())
     }
 

@@ -132,17 +132,20 @@ impl WorkspaceSession {
             group: group.map(str::to_owned).or_else(first_group),
             extra: Extra::new(),
         };
-        let state = self.state();
+        let (page, finder) = {
+            let state = self.state();
+            (into.map(|into| state.page(into)), state.finder.clone())
+        };
         let nothing_yet = Environment::default();
-        let (secrets, environment) = match into {
-            Some(into) => {
-                let (sheet, environment) = state.environment(into)?;
+        let (secrets, environment) = match into.zip(page.as_ref()) {
+            Some((into, page)) => {
+                let (sheet, environment) = environment_in(page.sheet(), into)?;
                 (sheet.secrets_in_use(), environment)
             }
             None => (SecretMap::new(), &nothing_yet),
         };
         let incoming = read.variables(source.group.as_deref());
-        let is_not_secret = is_not_secret(&state.finder);
+        let is_not_secret = is_not_secret(&finder);
         let gone = source_changes(&source, incoming, environment, &secrets, &is_not_secret).gone;
         Ok(ImportPreview {
             rows: import_rows(incoming, environment, &secrets, &is_not_secret),
@@ -432,35 +435,35 @@ impl WorkspaceSession {
             }
             Err(problem) => return SourceState::Unreadable(problem),
         };
-        let mut state = self.state();
-        let in_draft = state
-            .workspace
-            .sources_read_in_drafts
-            .get(&state.head.branch)
-            .and_then(|documents| documents.get(document)?.get(&key));
-        let seen = in_draft.or_else(|| state.workspace.seen_sources.get(document)?.get(&key));
-        let is_new_here = seen.is_none();
-        if seen == Some(&read.hash) {
-            return SourceState::UpToDate;
-        }
-        let variables = state
-            .environment(document)
-            .map_or(0, |(sheet, environment)| {
-                let incoming = read.variables(source.group.as_deref());
-                let secrets = sheet.secrets_in_use();
-                let changes = source_changes(
-                    source,
-                    incoming,
-                    environment,
-                    &secrets,
-                    is_not_secret(&state.finder),
-                );
-                changes.rows.len() + changes.gone.len()
-            });
+        let (is_new_here, page, finder) = {
+            let state = self.state();
+            let in_draft = state
+                .workspace
+                .sources_read_in_drafts
+                .get(&state.head.branch)
+                .and_then(|documents| documents.get(document)?.get(&key));
+            let seen = in_draft.or_else(|| state.workspace.seen_sources.get(document)?.get(&key));
+            if seen == Some(&read.hash) {
+                return SourceState::UpToDate;
+            }
+            (seen.is_none(), state.page(document), state.finder.clone())
+        };
+        let variables = environment_in(page.sheet(), document).map_or(0, |(sheet, environment)| {
+            let incoming = read.variables(source.group.as_deref());
+            let secrets = sheet.secrets_in_use();
+            let changes = source_changes(
+                source,
+                incoming,
+                environment,
+                &secrets,
+                is_not_secret(&finder),
+            );
+            changes.rows.len() + changes.gone.len()
+        });
         if variables > 0 && !is_new_here {
             return SourceState::Changed { variables };
         }
-        state.change_workspace(|workspace| {
+        self.state().change_workspace(|workspace| {
             workspace
                 .seen_sources
                 .entry(document.clone())
@@ -483,11 +486,17 @@ impl WorkspaceSession {
 
 impl State {
     fn environment(&self, path: &DocPath) -> Result<(Sheet<'_>, &Environment), SessionError> {
-        let sheet = self.sheet(path);
-        match sheet.map(|sheet| (sheet, sheet.document)) {
-            Some((sheet, Document::Environment(environment))) => Ok((sheet, environment)),
-            Some(_) | None => Err(SessionError::NotOpen(path.clone())),
-        }
+        environment_in(self.sheet(path), path)
+    }
+}
+
+fn environment_in<'a>(
+    sheet: Option<Sheet<'a>>,
+    path: &DocPath,
+) -> Result<(Sheet<'a>, &'a Environment), SessionError> {
+    match sheet.map(|sheet| (sheet, sheet.document)) {
+        Some((sheet, Document::Environment(environment))) => Ok((sheet, environment)),
+        Some(_) | None => Err(SessionError::NotOpen(path.clone())),
     }
 }
 
