@@ -39,7 +39,7 @@ type: decision
 - Do not make an empty folder because Carbon has one. `config/` and `examples/` start with their first real content.
 - `docs/` is the public site, `packaging/` holds what goes into the app bundle, and `prototype/` holds throwaway work. They stay where they are. Notes for contributors go in the README of the package.
 
-**Why:** The owner asked for Carbon's structure on 2026-12-31 so that files stop landing in the wrong place. Carbon keeps its packages flat and writes the layers down (`docs/package-structure.md`), and gives each component a folder of its own. Pirap takes Carbon's names for the folders at the root. Inside a package, Cargo's layout wins (`tests/`, not `__tests__/`). The names `packages/` and `tasks/` are Claude's reading of that request (Q137 of the plan), which the owner can still change.
+**Why:** The owner asked for Carbon's structure on 2026-12-31 so that files stop landing in the wrong place. Carbon keeps its packages flat and writes the layers down (`docs/package-structure.md`), and gives each component a folder of its own. Pirap takes Carbon's names for the folders at the root. Inside a package, Cargo's layout wins (`tests/`, not `__tests__/`). The owner confirmed the names `packages/` and `tasks/` on 2027-01-01 (Q137 of the plan).
 
 **How to apply:**
 
