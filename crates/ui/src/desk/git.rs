@@ -6,8 +6,9 @@ use gpui_kit::{AppContext as _, Context, Window};
 use pirap_application::ports::{ChangesError, GitError, StopSwitch};
 use pirap_application::session::{CommitOutcome, WorkspaceSession};
 use pirap_domain::{
-    BranchKey, BranchName, ChangeKind as GitChangeKind, ChangeList, ChangeSide, Changes,
-    CommitInfo, DiffLine, FileDiff, IndexId, LineDiff, Operation, WorkspacePath, WorkspaceRoot,
+    BranchKey, BranchName, CannotConvert, ChangeKind as GitChangeKind, ChangeList, ChangeSide,
+    Changes, CommitInfo, DiffLine, FileDiff, IndexId, LineDiff, Operation, WorkspacePath,
+    WorkspaceRoot,
 };
 
 use super::Desk;
@@ -218,7 +219,10 @@ fn read_diff(session: &WorkspaceSession, choice: &FileChoice) -> Diff {
         Ok(FileDiff::Binary) => Diff::Binary,
         Ok(FileDiff::TooLarge { .. }) => Diff::TooLarge,
         Ok(FileDiff::NeedsFilter { filter }) => Diff::NeedsFilter(filter.into()),
-        Ok(FileDiff::CannotConvert { .. }) => Diff::Unreadable,
+        Ok(FileDiff::CannotConvert { reason }) => match reason {
+            CannotConvert::LineEnds => Diff::CannotConvertLineEnds,
+            CannotConvert::Encoding(encoding) => Diff::CannotConvertEncoding(encoding.into()),
+        },
         Ok(FileDiff::Repository) => Diff::Repository,
         Ok(FileDiff::Private) => Diff::Private,
         Err(_) => Diff::Unreadable,
@@ -730,6 +734,7 @@ impl Desk {
         cx: &mut Context<Self>,
     ) -> CommitEnd {
         let mut question_asked = None;
+        let mut asks_about_the_message = false;
         let mut committed = None;
         let is_made = matches!(
             done,
@@ -767,7 +772,10 @@ impl Desk {
                 ..
             } => {
                 question_asked = Some(index);
-                Some(question(&secrets, cx))
+                asks_about_the_message = secrets.found.is_empty()
+                    && secrets.too_large_to_search.is_empty()
+                    && !secrets.in_message.is_empty();
+                Some(question(&secrets))
             }
             Done::Committed {
                 outcome:
@@ -826,6 +834,15 @@ impl Desk {
             if let Some(place) = dropped.flatten() {
                 self.leave_after_the_commit(&place, CommitEnd::NotMade, window, cx);
             }
+        }
+        let shell = self.shell.read(cx);
+        if asks_about_the_message
+            && self.is_showing_changes_of(place, cx)
+            && !shell.has_modal(cx)
+            && !shell.is_choosing()
+        {
+            let git = shell.git.clone();
+            git.update(cx, |git, cx| git.focus_the_message(window, cx));
         }
         end
     }

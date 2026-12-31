@@ -9,8 +9,8 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use pirap_application::ports::{ChangesError, GitError, PrivateFile, StoreError};
 use pirap_application::testing::{MemoryChanges, MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{
-    BranchInfo, BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, Head,
-    LanguageCode, Operation, RawText, Settings, Timestamp,
+    BranchInfo, BranchKey, CannotConvert, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff,
+    FilesLayout, Head, LanguageCode, Operation, RawText, Settings, Timestamp,
 };
 use pirap_ui::dev::states::{STATES, branch_name, commit, root};
 use pirap_ui::model::{
@@ -966,6 +966,7 @@ fn a_commit_that_outlives_its_workspace_on_screen_tells_how_it_ended(cx: &mut Te
 }
 
 const TOKEN: &str = "zk91-made-up-for-a-test";
+const MESSAGE_WITH_A_SECRET: &str = "feat: x\n\npassword: hunter3-long";
 
 fn stage_a_secret(changes: &MemoryChanges, name: &str) {
     let text = format!("a file with {name}");
@@ -995,6 +996,43 @@ fn a_value_that_looks_secret_is_committed_only_after_an_answer(cx: &mut TestAppC
     app.click("commit-anyway");
     assert!(!app.has("looks-secret"));
     assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_secret_in_the_message_has_a_question_of_its_own(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    staged_dev(changes);
+    let mut app = shop.open(Menu::Git, cx);
+    let title = "The commit message has a value that looks like a secret";
+    let write = |app: &mut Opened<'_>, text: &str| {
+        let git = app.shell.read_with(app.cx, |shell, _| shell.git.clone());
+        app.cx
+            .update(|window, cx| git.update(cx, |git, cx| git.write_message(text, window, cx)));
+    };
+    write(&mut app, MESSAGE_WITH_A_SECRET);
+    app.click("commit-changes");
+    assert_eq!(app.label("looks-secret"), title);
+    assert_eq!(app.label("commit-anyway"), "Commit anyway");
+    assert!(!app.has("open-environment"));
+    assert!(!app.has("secret-places"));
+    app.write("0");
+    app.click("commit-anyway");
+    assert_eq!(app.label("looks-secret"), title);
+    assert!(changes.commit_messages().is_empty());
+    app.click("commit-anyway");
+    let typed = [format!("0{MESSAGE_WITH_A_SECRET}")];
+    assert_eq!(changes.commit_messages(), typed);
+
+    stage_a_secret(changes, "api_token");
+    shop.files_changed();
+    app.settle();
+    write(&mut app, MESSAGE_WITH_A_SECRET);
+    app.click("commit-changes");
+    let title = "api_token in dev.yaml and 1 more look like secrets";
+    assert_eq!(app.label("looks-secret"), title);
+    assert_eq!(app.label("commit-anyway"), "Commit anyway");
+    assert!(app.says("Commit message: line 3"));
 }
 
 #[gpui_kit::test]
@@ -1183,6 +1221,18 @@ fn a_file_without_lines_to_show_says_why(cx: &mut TestAppContext) {
                 filter: "lfs".to_owned(),
             },
             "Pirap can't compare this file",
+        ),
+        (
+            FileDiff::CannotConvert {
+                reason: CannotConvert::LineEnds,
+            },
+            "git can't convert the line ends of this file.",
+        ),
+        (
+            FileDiff::CannotConvert {
+                reason: CannotConvert::Encoding("UTF-16".to_owned()),
+            },
+            "git can't convert this file from the encoding UTF-16.",
         ),
         (FileDiff::Repository, "This is another git repository"),
         (FileDiff::Private, "This file is private"),

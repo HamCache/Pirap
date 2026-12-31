@@ -8,7 +8,7 @@ use crate::model::{
     CommitTrouble, FilePath, GitProblem, LooksSecret, SecretPlace, Unfinished, as_written,
     home_path,
 };
-use crate::screens::place_line;
+use crate::screens::{line_of_the_message, place_line};
 use crate::text::{Msg, digits};
 
 const FILES_SHOWN: usize = 5;
@@ -293,7 +293,7 @@ pub(super) fn environment_of(path: &WorkspacePath) -> Option<DocPath> {
         .filter(|document| document.kind() == DocKind::Environment)
 }
 
-fn found(secrets: &SecretsInCommit, cx: &App) -> Vec<LooksSecret> {
+fn found(secrets: &SecretsInCommit) -> Vec<LooksSecret> {
     let secret = |found: &pirap_application::session::SecretInCommit| LooksSecret {
         place: match &found.place {
             FindingPlace::Field { place, .. } => SecretPlace::Name(place_name(place)),
@@ -302,17 +302,13 @@ fn found(secrets: &SecretsInCommit, cx: &App) -> Vec<LooksSecret> {
         file: FilePath::from(&found.file),
         can_be_opened: environment_of(&found.file).is_some(),
     };
-    let in_message = secrets.in_message.iter().map(|found| LooksSecret {
-        place: SecretPlace::Line(found.line),
-        file: FilePath::new(Msg::GitMessage.text(cx)),
-        can_be_opened: false,
-    });
-    secrets.found.iter().map(secret).chain(in_message).collect()
+    secrets.found.iter().map(secret).collect()
 }
 
-pub(super) fn question(secrets: &SecretsInCommit, cx: &App) -> CommitTrouble {
+pub(super) fn question(secrets: &SecretsInCommit) -> CommitTrouble {
     CommitTrouble::LooksSecret {
-        values: found(secrets, cx),
+        values: found(secrets),
+        lines_of_the_message: secrets.in_message.iter().map(|found| found.line).collect(),
         too_large: (secrets.too_large_to_search.iter())
             .map(FilePath::from)
             .collect(),
@@ -323,9 +319,11 @@ pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
     let mut problems = Vec::new();
     match &hook.secrets {
         Some(secrets) => {
-            let places: Vec<String> = found(secrets, cx)
+            let in_message = secrets.in_message.iter();
+            let places: Vec<String> = found(secrets)
                 .iter()
                 .map(|value| place_line(value, cx))
+                .chain(in_message.map(|found| line_of_the_message(found.line, cx)))
                 .collect();
             if !places.is_empty() {
                 problems.push(GitProblem {
@@ -362,7 +360,6 @@ pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
 #[cfg(test)]
 mod tests {
     use gpui_kit::TestAppContext;
-
     use pirap_application::session::SecretInMessage;
 
     use super::*;
@@ -398,22 +395,24 @@ mod tests {
     }
 
     #[gpui_kit::test]
-    fn a_secret_in_the_message_alone_is_shown(cx: &mut TestAppContext) {
-        let secrets = SecretsInCommit {
-            in_message: vec![SecretInMessage {
-                line: 3,
-                copy_of: None,
-            }],
-            ..SecretsInCommit::default()
+    fn a_secret_that_a_hook_put_in_the_message_is_told(cx: &mut TestAppContext) {
+        let hook = ChangedByHook {
+            secrets: Some(SecretsInCommit {
+                in_message: vec![SecretInMessage {
+                    line: 3,
+                    copy_of: None,
+                }],
+                ..SecretsInCommit::default()
+            }),
+            private: Vec::new(),
+            index_is_behind: false,
         };
         cx.update(|cx| {
-            let CommitTrouble::LooksSecret { values, .. } = question(&secrets, cx) else {
-                panic!("it is a question");
+            let CommitTrouble::Problems(problems) = after_a_hook(&hook, cx) else {
+                panic!("it is a problem");
             };
-            let places: Vec<String> = values.iter().map(|value| place_line(value, cx)).collect();
-            let message = Msg::GitMessage.text(cx);
-            let line = Msg::GitLine { line: "3".into() }.text(cx);
-            assert_eq!(places, [format!("{message}: {line}")]);
+            assert_eq!(problems[0].title, Msg::GitHookAddedSecrets);
+            assert_eq!(problems[0].output, "Commit message: line 3");
         });
     }
 }

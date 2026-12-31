@@ -24,8 +24,8 @@ use crate::parts::{
 };
 use crate::text::{Language, Msg, digits, language};
 use crate::theme::tokens;
-pub(crate) use commit::place_line;
 pub(super) use commit::problem_band;
+pub(crate) use commit::{line_of_the_message, place_line};
 use files::FileList;
 
 pub const GIT_CONTEXT: &str = "PirapGit";
@@ -401,6 +401,11 @@ impl GitScreen {
             .also(not_pushed)
             .action(Self::graph_button(cx))
             .into_any_element()
+    }
+
+    pub fn focus_the_message(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.message
+            .update(cx, |message, cx| message.focus(window, cx));
     }
 
     pub fn write_message(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {

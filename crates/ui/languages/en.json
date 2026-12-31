@@ -321,6 +321,9 @@
       "made_plain": "Can no longer be run as a program",
       "needs_filter": "Pirap can't compare this file",
       "needs_filter_about": "git reads it through the filter `{filter}`, and Pirap does not run filters. You can still stage and commit it.",
+      "cannot_convert": "Pirap can't show the changes in this file",
+      "cannot_convert_line_ends": "git can't convert the line ends of this file.",
+      "cannot_convert_encoding": "git can't convert this file from the encoding `{encoding}`.",
       "inner_repository": "This is another git repository",
       "inner_repository_about": "Open that folder in Pirap or your git tool to see its changes.",
       "private": "This file is private",
@@ -330,6 +333,7 @@
         "one": "Line {line} of {file} and {count} more look like secrets",
         "other": "Line {line} of {file} and {count} more look like secrets"
       },
+      "message_looks_secret": "The commit message has a value that looks like a secret",
       "line": "line {line}",
       "too_large_to_check": {
         "one": "{file} is too large to check for secrets",

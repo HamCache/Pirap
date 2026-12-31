@@ -109,6 +109,8 @@ fn summary(file: Option<&ChangedFile>, diff: &Diff) -> Vec<Msg> {
         | Diff::Binary
         | Diff::TooLarge
         | Diff::NeedsFilter(_)
+        | Diff::CannotConvertLineEnds
+        | Diff::CannotConvertEncoding(_)
         | Diff::Repository
         | Diff::Private
         | Diff::Unreadable => None,
@@ -235,6 +237,15 @@ impl GitScreen {
                     filter: as_written(&filter).to_string(),
                 };
                 Notice::new(Msg::GitNeedsFilter.text(cx), about).into_any_element()
+            }
+            Diff::CannotConvertLineEnds => {
+                let title = Msg::GitCannotConvert.text(cx);
+                Notice::new(title, Msg::GitCannotConvertLineEnds).into_any_element()
+            }
+            Diff::CannotConvertEncoding(encoding) => {
+                let encoding = as_written(&encoding).to_string();
+                let title = Msg::GitCannotConvert.text(cx);
+                Notice::new(title, Msg::GitCannotConvertEncoding { encoding }).into_any_element()
             }
             Diff::Repository => {
                 let title = Msg::GitInnerRepository.text(cx);

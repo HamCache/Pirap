@@ -16,6 +16,7 @@ const DEV: &str = "pirap/environments/dev.yaml";
 const STAGING: &str = "pirap/environments/staging.yaml";
 const OLD_CART: &str = "pirap/collections/old-cart.yaml";
 const CREATE_ORDER: &str = "pirap/collections/orders/create-order.yaml";
+const MESSAGE_WITH_A_SECRET: &str = "feat(env): use token zk91-made-up";
 const SUBJECT: &str = "feat(env): add staging";
 const WHOLE_MESSAGE: &str = "feat(env): add staging\n\nPoint dev at port 8080 and add a currency.";
 const HOOK_OUTPUT: &str = "yamllint pirap\npirap/environments/staging.yaml:4: trailing spaces";
@@ -121,7 +122,11 @@ fn by_line(line: usize, file: &'static str) -> LooksSecret {
 
 fn looks_secret(values: Vec<LooksSecret>, too_large: Vec<FilePath>, model: GitModel) -> GitModel {
     GitModel {
-        trouble: Some(CommitTrouble::LooksSecret { values, too_large }),
+        trouble: Some(CommitTrouble::LooksSecret {
+            values,
+            lines_of_the_message: Vec::new(),
+            too_large,
+        }),
         ..model
     }
 }
@@ -195,6 +200,15 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
             vec![FilePath::new(OLD_CART)],
             model,
         ),
+        "secret-message" => GitModel {
+            trouble: Some(CommitTrouble::LooksSecret {
+                values: Vec::new(),
+                lines_of_the_message: vec![1],
+                too_large: Vec::new(),
+            }),
+            ..model
+        },
+        "no-convert" => with_diff(Diff::CannotConvertLineEnds, model),
         "unchecked" => looks_secret(Vec::new(), vec![FilePath::new(CREATE_ORDER)], model),
         "private" => with_problems(
             vec![GitProblem::new(
@@ -290,6 +304,7 @@ pub(super) fn show(
                 git.write_message(SUBJECT, window, cx);
             }
             "hook" | "running" | "quitting" => git.write_message(WHOLE_MESSAGE, window, cx),
+            "secret-message" => git.write_message(MESSAGE_WITH_A_SECRET, window, cx),
             "nomsg" => git.commit(false, window, cx),
             _ => {}
         }

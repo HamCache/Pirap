@@ -257,6 +257,8 @@ pub enum Diff {
     Binary,
     TooLarge,
     NeedsFilter(SharedString),
+    CannotConvertLineEnds,
+    CannotConvertEncoding(SharedString),
     Repository,
     Private,
     Unreadable,
@@ -316,6 +318,7 @@ pub struct SwitchTrouble {
 pub enum CommitTrouble {
     LooksSecret {
         values: Vec<LooksSecret>,
+        lines_of_the_message: Vec<usize>,
         too_large: Vec<FilePath>,
     },
     HeadMoved {

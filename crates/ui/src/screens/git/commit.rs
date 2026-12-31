@@ -119,11 +119,14 @@ pub(in crate::screens) fn problem_band(
     band(id, Tone::Stop, &problem.title, about, Vec::new(), cx)
 }
 
-fn title_of_the_secrets(values: &[LooksSecret]) -> Option<Msg> {
-    let (first, rest) = values.split_first()?;
+fn title_of_the_secrets(values: &[LooksSecret], in_message: usize) -> Option<Msg> {
+    let Some((first, rest)) = values.split_first() else {
+        return (in_message > 0).then_some(Msg::GitMessageLooksSecret);
+    };
     let file = as_written(first.file.name()).to_string();
-    let count = digits(rest.len() as u64);
-    let title = match (&first.place, rest.is_empty()) {
+    let others = rest.len() + in_message;
+    let count = digits(others as u64);
+    let title = match (&first.place, others == 0) {
         (SecretPlace::Name(name), is_alone) => {
             let place = as_written(name).to_string();
             if is_alone {
@@ -153,13 +156,20 @@ fn title_of_the_large_files(files: &[FilePath]) -> Option<Msg> {
     })
 }
 
+fn line_of(line: usize, cx: &App) -> SharedString {
+    let line = digits(line as u64);
+    without_word_ends(&Msg::GitLine { line }.text(cx))
+}
+
+pub(crate) fn line_of_the_message(line: usize, cx: &App) -> String {
+    let message = without_word_ends(&Msg::GitMessage.text(cx));
+    format!("{message}: {}", line_of(line, cx))
+}
+
 pub(crate) fn place_line(value: &LooksSecret, cx: &App) -> String {
     let place = match &value.place {
         SecretPlace::Name(name) => as_written(name),
-        SecretPlace::Line(line) => {
-            let line = digits(*line as u64);
-            without_word_ends(&Msg::GitLine { line }.text(cx))
-        }
+        SecretPlace::Line(line) => line_of(*line, cx),
     };
     format!("{}: {place}", as_written(value.file.as_str()))
 }
@@ -194,8 +204,7 @@ impl GitScreen {
             None
         };
         if self.missing == Some(Missing::Message) {
-            self.message
-                .update(cx, |message, cx| message.focus(window, cx));
+            self.focus_the_message(window, cx);
         }
         if self.missing.is_none() {
             let command = Command::Commit {
@@ -211,9 +220,14 @@ impl GitScreen {
     pub(super) fn bands(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let trouble = match &self.model.trouble {
             None => Vec::new(),
-            Some(CommitTrouble::LooksSecret { values, too_large }) => {
-                self.secrets(values, too_large, cx).into_iter().collect()
-            }
+            Some(CommitTrouble::LooksSecret {
+                values,
+                lines_of_the_message,
+                too_large,
+            }) => self
+                .secrets(values, lines_of_the_message, too_large, cx)
+                .into_iter()
+                .collect(),
             Some(CommitTrouble::Hook { name, output }) => vec![Self::hook(name, output, cx)],
             Some(CommitTrouble::HeadMoved { commit, index }) => {
                 let behind = index.as_ref();
@@ -244,11 +258,15 @@ impl GitScreen {
     fn secrets(
         &self,
         values: &[LooksSecret],
+        in_message: &[usize],
         too_large: &[FilePath],
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let (title, text, go) = match title_of_the_secrets(values) {
-            Some(title) => (title, Msg::GitLooksSecretAbout, Msg::GitCommitAnyway),
+        let (title, text, go) = match title_of_the_secrets(values, in_message.len()) {
+            Some(title) if in_message.is_empty() => {
+                (title, Msg::GitLooksSecretAbout, Msg::GitCommitAnyway)
+            }
+            Some(title) => (title, Msg::GitLooksSecretAbout, Msg::GitCommitUnchecked),
             None => (
                 title_of_the_large_files(too_large)?,
                 Msg::GitTooLargeToCheckAbout,
@@ -271,13 +289,14 @@ impl GitScreen {
                 },
             ))
         });
-        let list = (values.len() + too_large.len() > 1).then(|| {
+        let list = (values.len() + in_message.len() + too_large.len() > 1).then(|| {
             let not_checked = without_word_ends(&Msg::GitNotChecked.text(cx));
             let values = values.iter().map(|value| place_line(value, cx));
+            let in_message = in_message.iter().map(|line| line_of_the_message(*line, cx));
             let files = too_large
                 .iter()
                 .map(|file| format!("{}: {not_checked}", as_written(file.as_str())));
-            let lines: Vec<String> = values.chain(files).collect();
+            let lines: Vec<String> = values.chain(in_message).chain(files).collect();
             output("secret-places", &lines.join("\n"), cx)
         });
         let about = div().children(list).child(about(&text, cx));

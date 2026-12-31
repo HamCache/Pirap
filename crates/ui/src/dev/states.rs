@@ -120,6 +120,8 @@ pub const STATES: &[&str] = &[
     "git-running",
     "git-quitting",
     "git-quit-message",
+    "git-secret-message",
+    "git-no-convert",
     "git-secrets",
     "git-unchecked",
     "git-private",
