@@ -1,4 +1,4 @@
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Focusable as _, KeyDownEvent, Subscription, Window};
 use pirap_application::session::EditPlace;
@@ -8,6 +8,7 @@ use super::EnvironmentScreen;
 use crate::model::{
     Change, Command, Edit, EnvironmentModel, NewVariable, Shown, VariableEdit, VariableKind,
 };
+use crate::parts::EnterKey;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Cell {
@@ -24,7 +25,7 @@ pub(super) struct Editing {
     names: Vec<VarName>,
     before: (String, String),
     pub name: Entity<InputState>,
-    pub value: Entity<InputState>,
+    pub value: Entity<TextareaState>,
     pub is_wrong: bool,
     _typing: [Subscription; 2],
 }
@@ -131,10 +132,16 @@ impl EnvironmentScreen {
         };
         let is_secret = row.is_some_and(|row| row.kind == VariableKind::Secret);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name));
-        let value = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        let value = cx.new(|cx| EnterKey::Finishes.text(value, window, cx));
         let typing = [
-            cx.subscribe_in(&name, window, Self::on_typing),
-            cx.subscribe_in(&value, window, Self::on_typing),
+            cx.subscribe_in(&name, window, |screen, _, event, window, cx| {
+                let is_done = matches!(event, InputEvent::PressEnter { .. });
+                screen.on_typing(event, is_done, window, cx);
+            }),
+            cx.subscribe_in(&value, window, |screen, text, event, window, cx| {
+                let is_done = EnterKey::Finishes.finishes(event, text.read(cx));
+                screen.on_typing(event, is_done, window, cx);
+            }),
         ];
         let mut editing = Editing {
             document,
@@ -156,14 +163,16 @@ impl EnvironmentScreen {
 
     fn on_typing(
         &mut self,
-        _: &Entity<InputState>,
         event: &InputEvent,
+        is_done: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match event {
             InputEvent::PressEnter { .. } => {
-                self.finish_or_stay(window, cx);
+                if is_done {
+                    self.finish_or_stay(window, cx);
+                }
             }
             InputEvent::Change => {
                 if let Some(editing) = &mut self.editing {
@@ -173,8 +182,11 @@ impl EnvironmentScreen {
             }
             InputEvent::Blur => cx.on_next_frame(window, |screen, window, cx| {
                 let is_inside = screen.editing.as_ref().is_some_and(|editing| {
-                    let mut inputs = [&editing.name, &editing.value].into_iter();
-                    inputs.any(|input| input.read(cx).focus_handle(cx).is_focused(window))
+                    let handles = [
+                        editing.name.focus_handle(cx),
+                        editing.value.focus_handle(cx),
+                    ];
+                    handles.iter().any(|handle| handle.is_focused(window))
                 });
                 if !is_inside {
                     let _ = screen.finish_edit(cx);
@@ -188,11 +200,12 @@ impl EnvironmentScreen {
         let Some(editing) = &self.editing else {
             return;
         };
-        let first = match editing.cell {
-            Cell::Value(_) => &editing.value,
-            Cell::Name(_) | Cell::New => &editing.name,
-        };
-        first.update(cx, |input, cx| input.focus(window, cx));
+        match editing.cell {
+            Cell::Value(_) => editing.value.update(cx, |text, cx| text.focus(window, cx)),
+            Cell::Name(_) | Cell::New => {
+                editing.name.update(cx, |input, cx| input.focus(window, cx));
+            }
+        }
     }
 
     pub(super) fn finish_or_stay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {

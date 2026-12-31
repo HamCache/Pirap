@@ -196,6 +196,7 @@
       "hide": "ซ่อนค่า {name}",
       "edit_name": "ชื่อตัวแปร",
       "edit_value": "ค่าของ {name}",
+      "lines_hint": "Enter เสร็จ, Shift Enter ขึ้นบรรทัดใหม่",
       "add": "เพิ่มตัวแปร",
       "secrets_at": "ค่าลับเก็บใน `{file}` ซึ่งไม่เข้า git",
       "locals_at": "ค่าที่ script ตั้งอยู่ใน `{file}` เฉพาะเครื่องนี้ กดบันทึกลง Environment เมื่ออยากให้ค่าเข้า git และทีมเห็น",

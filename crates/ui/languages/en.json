@@ -220,6 +220,7 @@
       "hide": "Hide {name}",
       "edit_name": "Name of the variable",
       "edit_value": "Value of {name}",
+      "lines_hint": "Enter to finish, Shift Enter for a new line",
       "add": "Add variable",
       "secrets_at": "Secrets are stored in `{file}` which stays out of git.",
       "locals_at": "Values set by scripts stay in `{file}` on this Mac. Use Save to environment when you want them in git for your team.",

@@ -8,17 +8,18 @@ use gpui_kit::{
 use pirap_domain::DocPath;
 
 use super::EnvironmentScreen;
-use super::editing::Cell;
+use super::editing::{Cell, Editing};
 use super::menus::MenuOf;
 use crate::icons::Icon;
 use crate::model::{Command, Shown, Source, VariableKind, VariableRow};
 use crate::parts::{
-    Button, ButtonKind, Columns, Field, IconButton, Press, Track, code, dot, rich, words,
+    Button, ButtonKind, Columns, Field, IconButton, Press, TextArea, Track, code, dot, rich, words,
 };
 use crate::text::Msg;
 use crate::theme::{code_font, tokens};
 
 pub(super) const HIDDEN_VALUE: &str = "••••••••••••";
+const LINE_BREAK: &str = "↵";
 const ROW: f32 = 42.;
 
 const COLUMNS: Columns<5> = Columns {
@@ -33,12 +34,31 @@ const COLUMNS: Columns<5> = Columns {
     gap: 0.,
 };
 
+fn in_one_line(text: &str) -> SharedString {
+    text.replace("\r\n", LINE_BREAK)
+        .replace(['\r', '\n'], LINE_BREAK)
+        .into()
+}
+
+fn value_field(
+    id: impl Into<SharedString>,
+    label: SharedString,
+    editing: &Editing,
+    cx: &App,
+) -> TextArea {
+    let has_lines = editing.value.read(cx).value().contains(['\r', '\n']);
+    TextArea::new(id, label, &editing.value)
+        .code()
+        .floating()
+        .note(has_lines.then(|| Msg::EnvironmentLinesHint.text(cx)))
+}
+
 fn shown_text(shown: &Shown, cx: &App) -> SharedString {
     match shown {
-        Shown::Plain(value) => value.clone(),
+        Shown::Plain(value) => in_one_line(value),
         Shown::Hidden => HIDDEN_VALUE.into(),
         Shown::Missing => Msg::EnvironmentMissing.text(cx),
-        Shown::Revealed(value) => value.expose().to_owned().into(),
+        Shown::Revealed(value) => in_one_line(value.expose()),
     }
 }
 
@@ -153,15 +173,16 @@ impl EnvironmentScreen {
                 .into_any_element(),
         };
         let value_side = match self.edited(&value_cell) {
-            Some(editing) => Field::new(
-                format!("edit-value-{index}"),
-                Msg::EnvironmentEditValue { name: name.clone() }.text(cx),
-                &editing.value,
-            )
-            .code()
-            .w_full()
-            .mr(px(32.))
-            .into_any_element(),
+            Some(editing) => div()
+                .w_full()
+                .mr(px(32.))
+                .child(value_field(
+                    format!("edit-value-{index}"),
+                    Msg::EnvironmentEditValue { name: name.clone() }.text(cx),
+                    editing,
+                    cx,
+                ))
+                .into_any_element(),
             None => self.value(document, index, row, editable, value_cell, cx),
         };
         let save = row.is_from_script.then(|| {
@@ -296,13 +317,17 @@ impl EnvironmentScreen {
             .min_w_0()
             .gap(px(4.))
             .pr(px(32.))
-            .child(editable(
-                "variable-value",
-                Msg::EnvironmentEditValue { name },
-                shown_text(&row.value, cx),
-                cell,
-            ))
-            .child(div().flex_1())
+            .child(
+                editable(
+                    "variable-value",
+                    Msg::EnvironmentEditValue { name },
+                    shown_text(&row.value, cx),
+                    cell,
+                )
+                .flex_1()
+                .justify_start()
+                .min_h(px(34.)),
+            )
             .children(tip)
             .children(eye)
             .children(has_value.then_some(copy))
@@ -330,17 +355,12 @@ impl EnvironmentScreen {
                         .w_full(),
                     ),
                 )
-                .child(
-                    COLUMNS.cell(1).pr(px(32.)).child(
-                        Field::new(
-                            "new-variable-value",
-                            Msg::EnvironmentValue.text(cx),
-                            &editing.value,
-                        )
-                        .code()
-                        .w_full(),
-                    ),
-                )
+                .child(COLUMNS.cell(1).pr(px(32.)).child(value_field(
+                    "new-variable-value",
+                    Msg::EnvironmentValue.text(cx),
+                    editing,
+                    cx,
+                )))
                 .into_any_element(),
         )
     }

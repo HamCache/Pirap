@@ -45,6 +45,7 @@ pub const STATES: &[&str] = &[
     "env-error",
     "env-broken",
     "env-edit",
+    "env-lines",
     "env-row-menu",
     "env-row-menu-secret",
     "env-row-menu-local",
@@ -182,6 +183,16 @@ fn with_stripe(mut model: EnvironmentModel, kind: VariableKind) -> EnvironmentMo
     model
         .rows
         .push(row("stripe_key", value, kind, Source::Typed));
+    model
+}
+
+fn with_values_of_several_lines() -> EnvironmentModel {
+    let demo = |what: &str| format!("-----BEGIN DEMO-----\nnot-a-real-{what}\n-----END DEMO-----");
+    let mut model = dev();
+    let rows = [("ca_cert", demo("cert")), ("tls_cert", demo("chain"))];
+    let rows =
+        rows.map(|(name, value)| row(name, Some(&value), VariableKind::Normal, Source::Typed));
+    model.rows.splice(1..1, rows);
     model
 }
 
@@ -508,6 +519,7 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "warn" => warned(),
         "broken" => broken(BrokenFile::Invalid { line: Some(4) }),
         "edit" | "other-window" => edited(),
+        "lines" => with_values_of_several_lines(),
         "tracked" => leaking(NotPrivate::TrackedByGit),
         "unignored" => leaking(NotPrivate::NotIgnored),
         "leak" => guarded(),

@@ -320,3 +320,21 @@ fn typing_draws_the_page_so_that_save_can_be_pressed(cx: &mut TestAppContext) {
     app.write("x");
     assert!(drawn.get() > 0);
 }
+
+#[gpui_kit::test]
+fn tab_reaches_the_value_of_the_row_that_came_back(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    start_a_row_without_a_name(&mut app);
+    app.send(Command::ShowEnvironment(staging()));
+    start_a_row_without_a_name(&mut app);
+    app.send(Command::ShowEnvironment(dev()));
+    app.click("new-variable-name");
+    app.write("stripe");
+    app.press("tab");
+    app.press("cmd-down");
+    app.write("-more");
+    app.press("enter");
+    let value = in_draft(&shop, "stripe");
+    assert_eq!(value.as_deref(), Some("typed-by-user-more"));
+}

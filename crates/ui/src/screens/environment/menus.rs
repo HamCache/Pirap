@@ -162,6 +162,11 @@ impl EnvironmentScreen {
         if let Some(naming) = naming {
             self.start_naming(naming, window, cx);
         }
+        let value = (state == "lines").then(|| self.model.rows.get(2)).flatten();
+        if let Some((shown, row)) = self.model.shown.clone().zip(value) {
+            let cell = Cell::Value(row.name.clone());
+            self.start_edit(shown, cell, window, cx);
+        }
     }
 
     fn open_menu_in(
