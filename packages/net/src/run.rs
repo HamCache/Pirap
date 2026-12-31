@@ -435,6 +435,7 @@ impl<'a> Trip<'a> {
             http: head.http.to_owned(),
             headers: head.headers,
             is_body_cut: kept.size > MOST_KEPT as u64,
+            is_maybe_incomplete: false,
             body: kept.body,
             body_size: kept.size,
             timings: Timings {
