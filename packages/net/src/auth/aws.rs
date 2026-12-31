@@ -16,9 +16,10 @@ const ALGORITHM: &str = "AWS4-HMAC-SHA256";
 const DATE: &str = "X-Amz-Date";
 const TOKEN: &str = "X-Amz-Security-Token";
 const CONTENT_HASH: &str = "x-amz-content-sha256";
+const EXPIRES: &str = "X-Amz-Expires";
 const SECONDS_OF_A_SIGNED_URL: &str = "86400";
 const SERVICES_LIKE_S3: [&str; 4] = ["s3", "s3-object-lambda", "s3-outposts", "s3express"];
-const CHANGED_ON_THE_WAY: [&str; 11] = [
+const CHANGED_ON_THE_WAY: [&str; 13] = [
     "accept-encoding",
     "authorization",
     "connection",
@@ -26,8 +27,10 @@ const CHANGED_ON_THE_WAY: [&str; 11] = [
     "cookie",
     "expect",
     "keep-alive",
+    "proxy-connection",
     "te",
     "transfer-encoding",
+    "upgrade",
     "user-agent",
     "x-amzn-trace-id",
 ];
@@ -71,16 +74,20 @@ pub fn sign(
     let headers = signed_headers(request);
     let names = headers.keys().cloned().collect::<Vec<_>>().join(";");
     if is_query {
-        added.query(
-            request,
-            &[
-                ("X-Amz-Algorithm", ALGORITHM),
-                ("X-Amz-Credential", &credential),
-                (DATE, &time),
-                ("X-Amz-Expires", SECONDS_OF_A_SIGNED_URL),
-                ("X-Amz-SignedHeaders", &names),
-            ],
-        );
+        let query = form_pairs(request.target.query.as_deref().unwrap_or_default());
+        let has_typed_expires = query.iter().any(|(name, _)| name == EXPIRES.as_bytes());
+        let expires = (!has_typed_expires).then_some((EXPIRES, SECONDS_OF_A_SIGNED_URL));
+        let start = [
+            ("X-Amz-Algorithm", ALGORITHM),
+            ("X-Amz-Credential", &credential),
+            (DATE, &time),
+        ];
+        let pairs: Vec<(&str, &str)> = start
+            .into_iter()
+            .chain(expires)
+            .chain([("X-Amz-SignedHeaders", names.as_str())])
+            .collect();
+        added.query(request, &pairs);
         if !token.is_empty() {
             added.query(request, &[(TOKEN, token)]);
         }

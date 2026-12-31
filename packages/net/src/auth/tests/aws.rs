@@ -382,3 +382,35 @@ fn an_encoded_slash_in_a_key_of_s3_stays_encoded() {
     assert!(value.ends_with(wanted), "{value}");
     assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
 }
+
+#[test]
+fn headers_that_http_2_removes_are_not_signed() {
+    let body = Memory::default();
+    let typed = [("Proxy-Connection", "keep-alive"), ("Upgrade", "h2c")];
+    let get = request("GET", "https://api.test/", &typed, &body);
+    let mut received = signed(Credentials::AwsSignature(suite()), get, &body);
+    received.headers.retain(|(name, _)| {
+        let removed = ["proxy-connection", "upgrade"];
+        !removed.contains(&name.to_lowercase().as_str())
+    });
+    assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+}
+
+#[test]
+fn the_time_that_a_url_already_gives_is_kept_once() {
+    let body = Memory::default();
+    let login = AwsSignature {
+        place: Place::Query,
+        ..suite()
+    };
+    let mut signer = Signer::new(Credentials::AwsSignature(login));
+    let url = "https://api.test/a?X-Amz-Expires=60&x=1";
+    let mut request = request("GET", url, &[], &body);
+    for _ in 0..2 {
+        signer.sign(&mut request, &NOON).unwrap();
+        let received = on_the_wire(&request, &body);
+        assert_eq!(received.target.matches("X-Amz-Expires").count(), 1);
+        assert_eq!(received.query_value("X-Amz-Expires").as_deref(), Some("60"));
+        assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+    }
+}
