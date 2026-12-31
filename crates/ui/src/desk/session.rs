@@ -81,6 +81,7 @@ impl Desk {
         let root = session.root().clone();
         self.settings_model.workspace = Some(root.folder_name().into());
         self.settings_model.stored = None;
+        self.settings_model.is_unread = false;
         self.settings_model.clears = None;
         self.settings_model.cleared = None;
         self.settings_model.lower = None;

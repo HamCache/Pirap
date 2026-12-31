@@ -23,6 +23,7 @@ struct Inner {
     waiting: Vec<HistoryEntry>,
     is_disk_full: bool,
     refusal: Option<HistoryError>,
+    refusal_to_read: Option<HistoryError>,
 }
 
 impl MemoryHistory {
@@ -34,6 +35,10 @@ impl MemoryHistory {
         lock(&self.inner).refusal = refusal;
     }
 
+    pub fn refuse_reads(&self, refusal: Option<HistoryError>) {
+        lock(&self.inner).refusal_to_read = refusal;
+    }
+
     pub fn written(&self) -> Vec<HistoryEntry> {
         lock(&self.inner).written.clone()
     }
@@ -42,6 +47,10 @@ impl MemoryHistory {
 impl Inner {
     fn check(&self) -> Result<(), HistoryError> {
         self.refusal.clone().map_or(Ok(()), Err)
+    }
+
+    fn check_reads(&self) -> Result<(), HistoryError> {
+        self.refusal_to_read.clone().map_or(Ok(()), Err)
     }
 
     fn write_waiting(&mut self) -> Appended {
@@ -154,11 +163,15 @@ impl HistoryStore for MemoryHistory {
     }
 
     fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, HistoryError> {
-        Ok(lock(&self.inner).page(query, |_| true))
+        let inner = lock(&self.inner);
+        inner.check_reads()?;
+        Ok(inner.page(query, |_| true))
     }
 
     fn counts(&self, filter: &HistoryFilter) -> Result<MenuCounts, HistoryError> {
-        Ok(lock(&self.inner).counts(filter, |_| true))
+        let inner = lock(&self.inner);
+        inner.check_reads()?;
+        Ok(inner.counts(filter, |_| true))
     }
 
     fn search(
@@ -178,11 +191,15 @@ impl HistoryStore for MemoryHistory {
     }
 
     fn size_in_bytes(&self) -> Result<u64, HistoryError> {
-        Ok(count(lock(&self.inner).written.len()) * BYTES_OF_AN_ENTRY)
+        let inner = lock(&self.inner);
+        inner.check_reads()?;
+        Ok(count(inner.written.len()) * BYTES_OF_AN_ENTRY)
     }
 
     fn preview_prune(&self, rule: PruneRule, now: Timestamp) -> Result<PruneReport, HistoryError> {
-        let written = lock(&self.inner).written.clone();
+        let inner = lock(&self.inner);
+        inner.check_reads()?;
+        let written = inner.written.clone();
         let mut copy = Inner {
             written,
             ..Inner::default()

@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 use common::shop::Shop;
 use common::{Fakes, NOW, Opened, open, open_as_saved};
 use gpui_kit::TestAppContext;
-use pirap_application::ports::HistoryStore as _;
+use pirap_application::ports::{HistoryError, HistoryStore as _};
 use pirap_domain::{
     Actor, EntryId, Event, EventStamp, FormatVersion, HistoryEntry, HistoryLimits, LanguageCode,
     Settings, Theme, Timestamp,
@@ -385,4 +385,33 @@ fn the_buttons_of_the_general_page_have_one_width(cx: &mut gpui_kit::TestAppCont
             assert_eq!(button.origin.x, widest.origin.x, "{id} in {language}");
         }
     }
+}
+
+#[gpui_kit::test]
+fn a_history_that_cannot_be_read_can_be_tried_again(cx: &mut TestAppContext) {
+    let refusal = || HistoryError::Permission("/work/shop/pirap/history".into());
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:4000");
+    app.click("save");
+    shop.workspace.history.refuse_reads(Some(refusal()));
+    app.click(("menu", Menu::Settings as usize));
+    app.click(("settings-page", 1_usize));
+    assert!(app.says("Can't read history"));
+    assert!(!app.has("clear-history"));
+    assert!(app.has("history-days"));
+
+    app.click("measure-again");
+    assert!(app.says("Can't read history"));
+    shop.workspace.history.refuse_reads(None);
+    app.click("measure-again");
+    assert!(!app.says("Can't read history"));
+    assert!(app.has("clear-history"));
+
+    shop.workspace.history.refuse_reads(Some(refusal()));
+    app.pick("clearing", 0);
+    assert!(app.says("Can't read history"));
+    let blog = shop.fakes.add_workspace("/work/blog");
+    app.send(Command::OpenWorkspace(blog));
+    assert!(!app.says("Can't read history"));
 }

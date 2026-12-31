@@ -127,6 +127,7 @@ impl Desk {
     }
 
     pub(super) fn measure_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_model.is_unread = false;
         self.in_background(
             window,
             cx,
@@ -138,6 +139,7 @@ impl Desk {
                 })
             },
             |desk, measured: Result<_, pirap_application::session::SessionError>, window, cx| {
+                desk.settings_model.is_unread |= measured.is_err();
                 desk.settings_model.stored = measured.ok();
                 desk.show_settings(window, cx);
             },
@@ -164,6 +166,7 @@ impl Desk {
             move |session| session.preview_removal(rule),
             move |desk, report, window, cx| {
                 if desk.settings_model.clearing == clearing {
+                    desk.settings_model.is_unread |= report.is_err();
                     desk.settings_model.clears = report.ok().map(stored);
                     desk.show_settings(window, cx);
                 }

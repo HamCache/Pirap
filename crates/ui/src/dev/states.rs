@@ -90,6 +90,7 @@ pub const STATES: &[&str] = &[
     "hist-unignored",
     "set-general",
     "set-history",
+    "set-unread",
     "set-ask",
     "set-over",
     "set-confirm",
@@ -1105,6 +1106,15 @@ fn show_settings(
     let (page, model) = match name {
         "general" => (SettingsPage::General, settings()),
         "history" | "confirm" => (SettingsPage::History, settings()),
+        "unread" => (
+            SettingsPage::History,
+            SettingsModel {
+                stored: None,
+                clears: None,
+                is_unread: true,
+                ..settings()
+            },
+        ),
         "ask" => (
             SettingsPage::History,
             SettingsModel {

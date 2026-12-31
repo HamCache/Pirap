@@ -11,8 +11,8 @@ use pirap_domain::{HistoryLimits, SidebarWidth, Theme};
 
 use crate::icons::{Icon, app_picture};
 use crate::model::{
-    BrokenSettings, Clearing, Command, LimitChange, Outbox, SettingsModel, SettingsPage, Stored,
-    home_path,
+    BrokenSettings, Clearing, Command, LimitChange, Menu, Outbox, SettingsModel, SettingsPage,
+    Stored, home_path,
 };
 use crate::parts::{
     Button, ButtonKind, Choice, Dropdown, Field, Modal, ModalFocus, ModalKind, SideRow, Tone,
@@ -617,7 +617,11 @@ impl SettingsScreen {
                     name: name.to_string(),
                 };
                 parts.push(section(title.text(cx), true).into_any_element());
-                parts.extend(meter);
+                parts.extend(if self.model.is_unread {
+                    Some(self.unread(cx))
+                } else {
+                    meter
+                });
             }
             (None, _) => parts.push(
                 words(Msg::SettingsNoWorkspace.text(cx))
@@ -661,11 +665,28 @@ impl SettingsScreen {
                 .children(notice)
                 .into_any_element(),
         );
-        if self.model.workspace.is_some() {
+        if self.model.workspace.is_some() && !self.model.is_unread {
             parts.push(section(Msg::SettingsDeleteNow.text(cx), false).into_any_element());
             parts.push(self.clearing(cx));
         }
         parts
+    }
+
+    fn unread(&self, cx: &mut Context<Self>) -> AnyElement {
+        let again = Button::new("measure-again", Msg::HistoryAgain.text(cx)).on_click(cx.listener(
+            |screen, _, _, cx| {
+                screen.outbox.send(Command::OpenedMenu(Menu::Settings), cx);
+                screen.show(SettingsPage::History, cx);
+            },
+        ));
+        problem(
+            "history-unread",
+            Msg::HistoryUnreadable.text(cx),
+            rich(&Msg::HistoryUnreadableAbout, cx),
+            vec![div().flex().mt(px(9.)).child(again).into_any_element()],
+            cx,
+        )
+        .into_any_element()
     }
 
     fn clearing(&self, cx: &mut Context<Self>) -> AnyElement {
