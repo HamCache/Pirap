@@ -97,6 +97,7 @@ pub enum Command {
         key: String,
     },
     LeaveNotice,
+    LeaveExposed,
     ReadImport {
         document: Option<DocPath>,
         kind: ImportKind,

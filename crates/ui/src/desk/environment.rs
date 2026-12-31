@@ -20,9 +20,9 @@ use super::trouble::NewerDraft;
 use super::{Desk, trouble};
 use crate::model::{
     Access, Change, Deleting, Edit, EnvironmentItem, EnvironmentModel, EnvironmentNotice,
-    ExportModel, ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, Leak, Menu,
-    NewVariable, Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow,
-    as_written, document_name,
+    ExportModel, ExportProblem, ExportRow, ExportedAs, Exposed, GuardModel, GuardedValue, Kept,
+    Leak, Menu, NewVariable, Original, Saved, Shown, Source, VariableEdit, VariableKind,
+    VariableRow, as_written, document_name,
 };
 use crate::parts::Toast;
 use crate::screens::{branch_name, export_failure};
@@ -37,6 +37,7 @@ pub(super) struct EnvironmentDesk {
     export: Option<Exporting>,
     exports: u64,
     leak: Option<(DocPath, Leak)>,
+    pub exposed: Option<Exposed>,
     deleting: Option<Deleting>,
     newer_drafts: BTreeSet<(String, DocPath)>,
     sight: Sight,
@@ -142,6 +143,7 @@ impl EnvironmentDesk {
             export: None,
             exports: 0,
             leak: None,
+            exposed: None,
             deleting: None,
             newer_drafts: BTreeSet::new(),
             found: found
@@ -282,6 +284,8 @@ impl EnvironmentDesk {
             },
         };
         let strays = view.and_then(|view| self.sight.strays.get(&view.summary.path));
+        let leak = self.of_the_shown(&self.leak).cloned();
+        let leak = leak.filter(|_| draft.is_some());
         let is_alone = self.deleting.is_none() && self.export.is_none();
         let has_only_strays = strays.is_some() && self.sight.edited.is_empty();
         EnvironmentModel {
@@ -298,7 +302,8 @@ impl EnvironmentDesk {
                 .and_then(|view| view.summary.problem.as_ref())
                 .map(trouble::of_a_file),
             notice: view.and_then(|view| self.notice_of(view)),
-            leak: (self.of_the_shown(&self.leak).cloned()).filter(|_| draft.is_some()),
+            exposed: self.exposed.clone().filter(|_| leak.is_none()),
+            leak,
             rows: view
                 .map(|view| view.rows.as_slice())
                 .unwrap_or_default()
@@ -441,6 +446,9 @@ impl Desk {
         };
         let is_on_screen = self.shell.read(cx).is_at(Menu::Environment);
         let model = open.environment.model(open.session.root(), is_on_screen);
+        if is_on_screen && model.exposed.is_some() {
+            self.stop_telling_exposed(cx);
+        }
         if model.guard.is_some() {
             self.withdraw(|message| matches!(message, Msg::ToastSaveWaits { .. }), cx);
         }
@@ -1028,6 +1036,13 @@ impl Desk {
                 desk.refresh_environment(window, cx);
             },
         );
+    }
+
+    pub(super) fn leave_exposed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(desk) = self.at_the_environments() {
+            desk.exposed = None;
+        }
+        self.show_environments(window, cx);
     }
 
     pub(super) fn leave_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) {

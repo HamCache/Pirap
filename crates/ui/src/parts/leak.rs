@@ -4,15 +4,16 @@ use gpui_kit::{AnyElement, App, Window, div, px};
 use pirap_application::ports::NotPrivate;
 
 use super::banner::problem_with;
-use super::{Button, rich};
+use super::{Button, IconButton, rich};
 use crate::icons::Icon;
 use crate::model::Leak;
-use crate::text::Msg;
+use crate::text::{Msg, digits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeakOf {
     Save,
     History,
+    Workspace { files: usize },
 }
 
 pub fn leak_box(
@@ -20,6 +21,7 @@ pub fn leak_box(
     of: LeakOf,
     has_copied: bool,
     on_copy: impl Fn(&String, &mut Window, &mut App) + 'static,
+    close: Option<IconButton>,
     cx: &App,
 ) -> AnyElement {
     let file = leak.name().to_owned();
@@ -39,6 +41,17 @@ pub fn leak_box(
             Msg::LeakHistoryOpen { file },
             Msg::LeakHistoryOpenAbout { rule },
         ),
+        (LeakOf::Workspace { files }, reason) => {
+            let title = Msg::LeakFoundTitle {
+                count: digits(files),
+                file,
+            };
+            let about = match reason {
+                NotPrivate::TrackedByGit => Msg::LeakFoundTrackedAbout,
+                NotPrivate::NotIgnored => Msg::LeakFoundOpenAbout { rule },
+            };
+            (title, about)
+        }
     };
     let command = leak.command().map(|command| {
         let label = Msg::BranchCopyCommand {
@@ -70,5 +83,6 @@ pub fn leak_box(
     .flex_none()
     .mx(px(16.))
     .my(px(14.))
+    .children(close)
     .into_any_element()
 }

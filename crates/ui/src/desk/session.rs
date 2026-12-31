@@ -203,7 +203,20 @@ impl Desk {
         }
     }
 
-    fn tell_exposed(&self, files: &[ExposedFile], cx: &mut Context<Self>) {
+    fn tell_exposed(&mut self, files: &[ExposedFile], cx: &mut Context<Self>) {
+        self.stop_telling_exposed(cx);
+        let exposed = trouble::of_exposed_files(files);
+        let message = exposed.as_ref().map(trouble::tell);
+        if let Some(open) = &mut self.open {
+            open.environment.exposed = exposed;
+        }
+        let is_on_screen = self.shell.read(cx).is_at(Menu::Environment);
+        if let Some(message) = message.filter(|_| !is_on_screen) {
+            self.toast(Toast::Problem(message), cx);
+        }
+    }
+
+    pub(super) fn stop_telling_exposed(&self, cx: &mut Context<Self>) {
         let is_about = |told: &Msg| {
             matches!(
                 told,
@@ -211,9 +224,6 @@ impl Desk {
             )
         };
         self.withdraw(is_about, cx);
-        if let Some(message) = trouble::of_exposed_files(files) {
-            self.toast(Toast::Problem(message), cx);
-        }
     }
 
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
@@ -274,7 +284,10 @@ impl Desk {
                     history = true;
                     self.history_leaks(None, window, cx);
                 }
-                Notice::FilesExposed(files) => self.tell_exposed(&files, cx),
+                Notice::FilesExposed(files) => {
+                    self.tell_exposed(&files, cx);
+                    self.show_environments(window, cx);
+                }
                 Notice::HistoryWaiting(waiting) => self.history_waits(waiting, window, cx),
                 Notice::Trouble(error) => {
                     if let Some(newer) = trouble::newer_draft(&error)

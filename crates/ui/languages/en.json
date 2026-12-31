@@ -847,6 +847,12 @@
       "history_tracked_about": "Writing would put private values in the next commit. Run this in the workspace folder. New actions are recorded after that.",
       "history_open_about": "Writing could put private values in the next commit. Add `{rule}` in `.gitignore` or remove the line that lets this file in. New actions are recorded after that.",
       "toast": "Git could take `{file}`, so Pirap wrote nothing to it",
+      "found_title": {
+        "one": "Git could take {count} file with private values: `{file}`",
+        "other": "Git could take {count} files with private values, such as `{file}`"
+      },
+      "found_tracked_about": "Run this in the workspace folder, then commit. If the file was committed before, replace the values in it too. Pirap does not do this step for you.",
+      "found_open_about": "Add `{rule}` in `.gitignore` or remove the line that lets this file in. Pirap does not do this step for you.",
       "found_tracked": {
         "one": "Git tracks `{file}`, which holds private values. Run `{command}` in the workspace folder. Pirap does not take it out of git for you.",
         "other": "Git could take {count} files with private values. It tracks `{file}`. Run `{command}` in the workspace folder. Pirap does not take it out of git for you."

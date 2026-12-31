@@ -472,6 +472,7 @@ impl Desk {
                 self.confirm_source(document, key, window, cx);
             }
             Command::LeaveNotice => self.leave_notice(window, cx),
+            Command::LeaveExposed => self.leave_exposed(window, cx),
             Command::ReadImport {
                 document,
                 kind,

@@ -5,10 +5,10 @@ use std::sync::Arc;
 use crate::model::{
     Access, BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, Deleting,
     EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
-    ExportedAs, GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel,
-    ImportProblem, ImportReason, ImportRow, Imported, Leak, Leaving, LimitChange, Loss, Menu,
-    Original, Period, Recent, Saved, SettingsModel, SettingsPage, Shown, Source, Stored, Trouble,
-    TroubleReason, Usage, VariableKind, VariableRow, WriteFailure,
+    ExportedAs, Exposed, GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble,
+    ImportModel, ImportProblem, ImportReason, ImportRow, Imported, Leak, Leaving, LimitChange,
+    Loss, Menu, Original, Period, Recent, Saved, SettingsModel, SettingsPage, Shown, Source,
+    Stored, Trouble, TroubleReason, Usage, VariableKind, VariableRow, WriteFailure,
 };
 use crate::parts::Toast;
 use crate::shell::Shell;
@@ -69,6 +69,8 @@ pub const STATES: &[&str] = &[
     "env-other-window",
     "env-tracked",
     "env-unignored",
+    "env-found-tracked",
+    "env-found-open",
     "env-leak",
     "env-leak-copy",
     "env-moved",
@@ -246,6 +248,19 @@ fn leaking(reason: NotPrivate) -> EnvironmentModel {
             reason,
         }),
         ..model
+    }
+}
+
+fn exposing(reason: NotPrivate, files: usize) -> EnvironmentModel {
+    EnvironmentModel {
+        exposed: Some(Exposed {
+            files,
+            first: Leak {
+                file: "pirap/environments/dev.secret".to_owned(),
+                reason,
+            },
+        }),
+        ..dev()
     }
 }
 
@@ -547,6 +562,8 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "lines" => with_values_of_several_lines(),
         "tracked" => leaking(NotPrivate::TrackedByGit),
         "unignored" => leaking(NotPrivate::NotIgnored),
+        "found-tracked" => exposing(NotPrivate::TrackedByGit, 2),
+        "found-open" => exposing(NotPrivate::NotIgnored, 1),
         "leak" => guarded(),
         "leak-copy" => guarding_a_copy(),
         "source-ask" => needing_a_look(with_notice(

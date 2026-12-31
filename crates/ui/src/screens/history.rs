@@ -819,7 +819,14 @@ impl HistoryScreen {
                 screen.has_copied_command = true;
                 cx.notify();
             });
-            leak_box(&leak, LeakOf::History, self.has_copied_command, copy, cx)
+            leak_box(
+                &leak,
+                LeakOf::History,
+                self.has_copied_command,
+                copy,
+                None,
+                cx,
+            )
         });
         let usage = self.model.usage.map(|usage| {
             let used = megabytes(usage.bytes);

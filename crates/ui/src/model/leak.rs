@@ -6,6 +6,12 @@ pub struct Leak {
     pub reason: NotPrivate,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exposed {
+    pub files: usize,
+    pub first: Leak,
+}
+
 impl Leak {
     pub fn name(&self) -> &str {
         self.file.rsplit('/').next().unwrap_or(&self.file)

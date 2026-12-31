@@ -28,8 +28,8 @@ use crate::model::{
     BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Outbox, Saved, Shown,
 };
 use crate::parts::{
-    Button, ButtonKind, Field, LeakOf, ModalFocus, Notice, SideRow, Tone, banner, chip, dot,
-    heading, leak_box, problem, rich, words,
+    Button, ButtonKind, Field, IconButton, LeakOf, ModalFocus, Notice, SideRow, Tone, banner, chip,
+    dot, heading, leak_box, problem, rich, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -152,7 +152,8 @@ impl EnvironmentScreen {
                     .scroll_to_item(shown, ScrollStrategy::Nearest);
             }
         }
-        self.has_copied_command &= self.model.leak == model.leak;
+        self.has_copied_command &=
+            self.model.leak == model.leak && self.model.exposed == model.exposed;
         if self.model.shown != model.shown || self.model.strays != model.strays {
             self.strays = Strays::default();
         }
@@ -861,13 +862,24 @@ impl EnvironmentScreen {
             }
             (None, None) => self.nothing_yet(cx),
         };
-        let leak = self.model.leak.clone().map(|leak| {
+        let exposed = self.model.exposed.clone();
+        let of_a_save = self.model.leak.clone().map(|leak| (leak, LeakOf::Save));
+        let leak = of_a_save.or_else(|| {
+            let of = |files| LeakOf::Workspace { files };
+            exposed.map(|exposed| (exposed.first, of(exposed.files)))
+        });
+        let leak = leak.map(|(leak, of)| {
             let copy = cx.listener(|screen, command: &String, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
                 screen.has_copied_command = true;
                 cx.notify();
             });
-            leak_box(&leak, LeakOf::Save, self.has_copied_command, copy, cx)
+            let close = (of != LeakOf::Save).then(|| {
+                IconButton::new("leave-exposed", Icon::Close, Msg::CommonDismiss.text(cx)).on_click(
+                    cx.listener(|screen, _, _, cx| screen.outbox.send(Command::LeaveExposed, cx)),
+                )
+            });
+            leak_box(&leak, of, self.has_copied_command, copy, close, cx)
         });
         let strays = self.strays(cx);
         let guard = self.guard_modal(cx);

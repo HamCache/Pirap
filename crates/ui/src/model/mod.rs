@@ -29,7 +29,7 @@ pub use environment::{
 pub use file_rows::{FileRow, Folded, RowKey, RowKind, file_rows, nearest_row, parent_of};
 pub use git::{BranchModel, BranchRow, GitView, head_of, tip_of};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
-pub use leak::{Leak, git_command};
+pub use leak::{Exposed, Leak, git_command};
 pub use leaving::{Leaving, Loss};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
 

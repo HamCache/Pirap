@@ -7,7 +7,7 @@ use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
 
-use super::Leak;
+use super::{Exposed, Leak};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
@@ -299,6 +299,7 @@ pub struct EnvironmentModel {
     pub broken: Option<BrokenFile>,
     pub notice: Option<EnvironmentNotice>,
     pub leak: Option<Leak>,
+    pub exposed: Option<Exposed>,
     pub deleting: Option<Deleting>,
     pub strays: Vec<SecretValue>,
     pub import: Option<ImportModel>,

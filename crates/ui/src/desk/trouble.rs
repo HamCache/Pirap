@@ -7,8 +7,8 @@ use pirap_domain::DocPath;
 use pirap_domain::env_file::{BrokenReason, ImportError};
 
 use crate::model::{
-    BrokenFile, BrokenSettings, ImportProblem, ImportReason, Leak, TroubleReason, WriteFailure,
-    home_path,
+    BrokenFile, BrokenSettings, Exposed, ImportProblem, ImportReason, Leak, TroubleReason,
+    WriteFailure, home_path,
 };
 use crate::text::{Msg, digits};
 
@@ -55,25 +55,33 @@ pub(super) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
     })
 }
 
-pub(super) fn of_exposed_files(files: &[ExposedFile]) -> Option<Msg> {
+pub(super) fn of_exposed_files(files: &[ExposedFile]) -> Option<Exposed> {
     let first = files.first()?;
-    let leak = Leak {
+    let first = Leak {
         file: first.file.clone(),
         reason: first.reason,
     };
-    let count = digits(files.len());
-    Some(match leak.command() {
+    Some(Exposed {
+        files: files.len(),
+        first,
+    })
+}
+
+pub(super) fn tell(exposed: &Exposed) -> Msg {
+    let count = digits(exposed.files);
+    let file = exposed.first.file.clone();
+    match exposed.first.command() {
         Some(command) => Msg::LeakFoundTracked {
             count,
             command,
-            file: leak.file,
+            file,
         },
         None => Msg::LeakFoundOpen {
             count,
-            rule: leak.rule(),
-            file: leak.file,
+            rule: exposed.first.rule(),
+            file,
         },
-    })
+    }
 }
 
 pub(super) fn of_a_folder(error: &StoreError) -> TroubleReason {

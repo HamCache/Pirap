@@ -6,7 +6,10 @@ use std::time::Duration;
 use common::shop::{SHOP, Shop, dev, dev_document, env_file, head, pairs, staging, values};
 use common::{Opened, open};
 use gpui_kit::TestAppContext;
-use pirap_application::ports::{AppStoreError, DocumentStore as _, SettingsProblem, StoreError};
+use pirap_application::ports::{
+    AppStoreError, DocumentStore as _, ExposedFile, NotPrivate, SettingsProblem, StoreError,
+    WatchEvent,
+};
 use pirap_domain::{
     DocPath, Document, FormatVersion, ImportKind, ImportSource, SecretValue, Settings,
 };
@@ -417,37 +420,109 @@ fn a_draft_of_another_window_is_named_with_the_file_that_keeps_it(cx: &mut TestA
     assert!(app.says(&told), "{:?}", app.texts());
 }
 
-#[gpui_kit::test]
-fn a_private_file_that_git_could_take_is_told_when_the_workspace_opens(cx: &mut TestAppContext) {
-    use pirap_application::ports::{ExposedFile, NotPrivate, WatchEvent};
-    let exposed = |file: &str, reason| ExposedFile {
+fn exposed(file: &str, reason: NotPrivate) -> ExposedFile {
+    ExposedFile {
         file: format!("pirap/environments/{file}"),
         reason,
-    };
-    let shop = Shop::usual();
-    let documents = shop.workspace.documents.clone();
-    documents.expose(Ok(vec![exposed("dev.secret", NotPrivate::NotIgnored)]));
-    let mut app = shop.open(Menu::Environment, cx);
-    let open = "Git does not ignore pirap/environments/dev.secret, which holds private values. \
-                Add *.secret in .gitignore or remove the line that lets this file in.";
-    assert_eq!(app.label("toast"), open);
+    }
+}
 
-    let changed = |files| {
-        documents.expose(Ok(files));
-        shop.workspace.watcher.send(&WatchEvent::IgnoreRulesChanged);
-    };
-    changed(vec![
-        exposed("dev.secret", NotPrivate::TrackedByGit),
-        exposed("staging.secret", NotPrivate::NotIgnored),
-    ]);
+fn expose(shop: &Shop, files: Vec<ExposedFile>) {
+    shop.workspace.documents.expose(Ok(files));
+    let watcher = &shop.workspace.watcher;
+    watcher.send(&WatchEvent::IgnoreRulesChanged);
+}
+
+const OPEN: &str = "Git could take 1 file with private values: dev.secret";
+const TRACKED: &str = "Git could take 2 files with private values, such as dev.secret";
+const REMOVE: &str = "git rm --cached pirap/environments/dev.secret";
+
+#[gpui_kit::test]
+fn private_files_that_git_could_take_stay_on_the_environment_page(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let open = exposed("dev.secret", NotPrivate::NotIgnored);
+    shop.workspace.documents.expose(Ok(vec![open.clone()]));
+    let mut app = shop.open(Menu::Environment, cx);
+    assert_eq!(app.label("git-could-take-it"), OPEN);
+    assert!(!app.has("copy-command"));
+    assert!(!app.has("toast"));
+
+    let tracked = exposed("dev.secret", NotPrivate::TrackedByGit);
+    let staging = exposed("staging.secret", NotPrivate::NotIgnored);
+    expose(&shop, vec![tracked, staging]);
     app.settle();
-    let tracked = "Git could take 2 files with private values. It tracks \
-                   pirap/environments/dev.secret. Run git rm --cached \
-                   pirap/environments/dev.secret in the workspace folder. Pirap does not take it \
-                   out of git for you.";
-    assert_eq!(app.label("toast"), tracked);
-    changed(Vec::new());
+    assert_eq!(app.label("git-could-take-it"), TRACKED);
+    app.click("copy-command");
+    assert_eq!(app.clipboard().as_deref(), Some(REMOVE));
+    assert!(!app.has("toast"));
+
+    app.write_value(BASE_URL, "http://localhost:4000");
+    app.click("save");
+    app.click(("environment", 1_usize));
+    assert_eq!(app.label("git-could-take-it"), TRACKED);
+    app.click("leave-exposed");
+    assert!(!app.has("git-could-take-it"));
+    app.click(("environment", 0_usize));
+    assert!(!app.has("git-could-take-it"));
+
+    expose(&shop, vec![open]);
+    app.settle();
+    assert_eq!(app.label("git-could-take-it"), OPEN);
+    expose(&shop, Vec::new());
+    app.settle();
+    assert!(!app.has("git-could-take-it"));
+}
+
+#[gpui_kit::test]
+fn private_files_are_told_on_another_menu_first(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::History, cx);
+    expose(&shop, vec![exposed("dev.secret", NotPrivate::NotIgnored)]);
+    app.settle();
+    assert_eq!(
+        app.label("toast"),
+        "Git does not ignore pirap/environments/dev.secret, which holds private values. \
+         Add *.secret in .gitignore or remove the line that lets this file in."
+    );
+    app.click(("menu", Menu::Environment as usize));
+    assert!(!app.has("toast"));
+    assert_eq!(app.label("git-could-take-it"), OPEN);
+
+    app.click(("menu", Menu::History as usize));
+    let tracked = exposed("dev.secret", NotPrivate::TrackedByGit);
+    let staging = exposed("staging.secret", NotPrivate::NotIgnored);
+    expose(&shop, vec![tracked, staging]);
+    app.settle();
+    assert_eq!(
+        app.label("toast"),
+        "Git could take 2 files with private values. It tracks pirap/environments/dev.secret. \
+         Run git rm --cached pirap/environments/dev.secret in the workspace folder. \
+         Pirap does not take it out of git for you."
+    );
+    expose(&shop, Vec::new());
     app.settle();
     assert!(!app.has("toast"));
-    close(app);
+    app.click(("menu", Menu::Environment as usize));
+    assert!(!app.has("git-could-take-it"));
+}
+
+#[gpui_kit::test]
+fn a_save_that_git_stops_is_told_before_the_other_files(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.workspace
+        .documents
+        .expose(Ok(vec![exposed("staging.secret", NotPrivate::NotIgnored)]));
+    let mut app = shop.open(Menu::Environment, cx);
+    let refusal = StoreError::NotPrivate {
+        file: "pirap/environments/dev.secret".into(),
+        reason: NotPrivate::TrackedByGit,
+    };
+    app.write_value(BASE_URL, "http://localhost:4000");
+    shop.workspace.documents.fail_next(refusal);
+    app.click("save");
+    assert!(app.label("git-could-take-it").starts_with("Not saved"));
+    assert!(!app.has("leave-exposed"));
+    app.click("save");
+    assert!(app.label("git-could-take-it").contains("staging.secret"));
+    app.close();
 }
