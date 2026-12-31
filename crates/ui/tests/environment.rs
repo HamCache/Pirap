@@ -501,7 +501,9 @@ fn a_long_list_draws_only_what_is_seen(cx: &mut TestAppContext) {
         .filter(|text| text.starts_with("name_"))
         .count();
     assert!((5..40).contains(&drawn), "{drawn}");
-    assert!(app.has("add-variable"));
+    let add = app.find("add-variable").bounds();
+    let window = app.cx.update(|window, _| window.viewport_size());
+    assert!(add.bottom() < window.height, "{add:?}");
 }
 
 #[gpui_kit::test]
@@ -657,6 +659,18 @@ fn a_mended_file_is_read_again_when_the_window_is_active(cx: &mut TestAppContext
     app.cx.update(|window, _| window.activate_window());
     app.settle();
     assert!(app.says("Import 1 variable"));
+}
+
+#[gpui_kit::test]
+fn an_import_closes_when_another_environment_is_shown(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.fakes.files.put(env_file(), "PORT=4000");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("import");
+    assert!(app.has("import-chosen"));
+    app.click(("environment", 1_usize));
+    assert!(!app.has("import-chosen"));
+    assert!(app.says("https://staging.test"));
 }
 
 #[gpui_kit::test]

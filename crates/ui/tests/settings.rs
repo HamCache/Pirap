@@ -268,6 +268,8 @@ fn clearing_removes_what_the_question_said(cx: &mut TestAppContext) {
     app.click("confirm-question");
     assert_eq!(kept(&shop), 1);
     assert!(!app.has("modal-panel"));
+    let deleted = |text: &String| text.starts_with("Deleted 2 entries.");
+    assert!(app.texts().iter().any(deleted));
 }
 
 #[gpui_kit::test]
