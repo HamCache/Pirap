@@ -3,8 +3,9 @@ use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Read};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use crate::disk::Disk;
+use crate::disk::{Disk, if_present};
 use crate::lock::FileLock;
 use crate::regular_file::{self, Links};
 use crate::replace::unique_name;
@@ -12,6 +13,7 @@ use crate::replace::unique_name;
 const PREFIX: &str = ".pirap-export-";
 const RULES: &str = ".gitignore";
 const CONTENTS: &str = "contents";
+const TIME_TO_START: Duration = Duration::from_secs(60);
 const IGNORE_EVERYTHING: &[u8] = b"*\n";
 
 #[derive(Debug)]
@@ -69,13 +71,25 @@ pub(crate) fn remove_leftovers(folder: &Path) {
 }
 
 fn remove_leftover(path: &Path) -> io::Result<()> {
-    let rules = regular_file::open_to_read(&path.join(RULES), Links::Refuse)?;
+    let age = fs::metadata(path)?.modified()?.elapsed();
+    let is_abandoned = age.is_ok_and(|age| age > TIME_TO_START);
+    let rules = regular_file::open_to_read(&path.join(RULES), Links::Refuse);
+    let Some(rules) = if_present(rules)? else {
+        return if is_abandoned {
+            fs::remove_dir(path)
+        } else {
+            Ok(())
+        };
+    };
     let mut text = Vec::new();
     let limit = 1 + IGNORE_EVERYTHING.len();
     (&rules)
         .take(u64::try_from(limit).map_err(|_| io::ErrorKind::FileTooLarge)?)
         .read_to_end(&mut text)?;
-    if text == IGNORE_EVERYTHING
+    let was_cut_short = is_abandoned
+        && IGNORE_EVERYTHING.starts_with(&text)
+        && path.join(CONTENTS).symlink_metadata().is_err();
+    if (text == IGNORE_EVERYTHING || was_cut_short)
         && has_only_what_an_export_makes(path)?
         && let Some(_nobody_writes) = FileLock::now(rules)?
     {

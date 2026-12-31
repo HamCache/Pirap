@@ -1,9 +1,10 @@
 mod files;
 
-use std::fs;
+use std::fs::{self, File};
 use std::os::unix::fs::symlink;
 use std::process::Command;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use pirap_application::ports::FileReaders::{AsTheUserSet, OnlyTheOwner};
 use pirap_application::ports::{ExternalFileError, ExternalFiles};
@@ -51,6 +52,35 @@ fn a_kill_inside_an_export_leaves_nothing_that_git_can_add() {
         assert_eq!(has_secret(), write - 1);
         drop(open(folder.path()));
         assert_eq!(has_secret(), 0);
+    }
+}
+
+#[test]
+fn a_folder_of_an_export_that_was_killed_at_its_start_is_removed_later() {
+    let killed = temporary();
+    let mut export = Running::start("stall in 1", killed.path());
+    export.wait_until_ready();
+    export.kill();
+    let without_rules = temporary();
+    fs::create_dir(without_rules.path().join(".pirap-export-1")).unwrap();
+    let of_the_user = temporary();
+    let theirs = of_the_user.path().join(".pirap-export-1");
+    write(&theirs.join(".gitignore"), "");
+    write(&theirs.join("contents"), "theirs");
+    for (folder, is_kept) in [(killed, false), (without_rules, false), (of_the_user, true)] {
+        let entry = fs::read_dir(folder.path()).unwrap().next().unwrap();
+        let left = entry.unwrap().path();
+        let export = |name: &str| {
+            let target = folder.path().join(name);
+            let text = SecretValue::new("A=1");
+            UserFiles::default().write_whole_file(&target, &text, OnlyTheOwner)
+        };
+        export("a.env").unwrap();
+        assert!(left.exists(), "another export may have just made it");
+        let earlier = SystemTime::now() - Duration::from_secs(120);
+        File::open(&left).unwrap().set_modified(earlier).unwrap();
+        export("b.env").unwrap();
+        assert_eq!(left.exists(), is_kept);
     }
 }
 
