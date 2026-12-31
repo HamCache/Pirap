@@ -530,6 +530,29 @@ fn a_document_is_looked_up_on_the_other_local_branches_only() {
     assert_eq!(reader(&alone.path()).is_on_another_branch(&dev), Ok(false));
 }
 
+#[test]
+fn a_branch_that_cannot_be_read_is_an_error_and_not_a_no() {
+    let dev: DocPath = "environments/dev.yaml".parse().unwrap();
+    let nobody = "1".repeat(40);
+    for damage in ["", "0000", "ref: refs/heads/gone\n", &nobody] {
+        let (sandbox, repo) = Sandbox::with_repository();
+        write(&repo.join("pirap/environments/dev.yaml"), "a");
+        sandbox.commit(&repo, "with a document");
+        sandbox.git(&repo, &["switch", "--quiet", "--create", "other"]);
+        let heads = repo.join(".git/refs/heads");
+        write(&heads.join(".DS_Store"), "not a branch");
+        assert_eq!(reader(&repo).is_on_another_branch(&dev), Ok(true));
+        write(&heads.join("main"), damage);
+        assert_eq!(
+            reader(&repo).is_on_another_branch(&dev),
+            Err(GitError::Unreadable(
+                "its branches or tags are damaged".to_owned()
+            )),
+            "{damage:?}"
+        );
+    }
+}
+
 const NAMES_OF_ONE_FOLDER: [(&str, &str); 3] = [
     ("caf\u{e9}", "cafe\u{301}"),
     ("cafe\u{301}", "caf\u{e9}"),

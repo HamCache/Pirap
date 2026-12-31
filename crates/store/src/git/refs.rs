@@ -76,16 +76,20 @@ pub(super) fn is_on_another_branch(
         .join(file);
     let own = head(repository)?.branch;
     let mut tips = HashSet::new();
-    for reference in repository
+    let platform = repository
         .references()
-        .map_err(unreadable(Part::References))?
+        .map_err(unreadable(Part::References))?;
+    for reference in platform
         .local_branches()
         .map_err(unreadable(Part::References))?
-        .filter_map(Result::ok)
     {
+        let reference = reference.map_err(unreadable(Part::References))?;
         let is_own =
             branch_name(reference.name().as_bstr()).is_ok_and(|name| own == BranchKey::Named(name));
-        if !is_own && let Ok(tip) = reference.into_fully_peeled_id() {
+        if !is_own {
+            let tip = reference
+                .into_fully_peeled_id()
+                .map_err(unreadable(Part::References))?;
             tips.insert(tip.detach());
         }
     }
