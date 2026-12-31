@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The list of recent folders counts the day again when you come back to the window, shows the branches after a broken settings file is repaired, says Today for a folder you left while it was opening, and shows no branch for a folder that is gone.
+
 ## [0.1.0] - 2026-12-31
 
 The first version. It manages environments, secrets and history in a folder you choose. It does not send requests yet.

@@ -56,6 +56,7 @@ pub struct Desk {
     is_dirty: bool,
     saving: Option<Task<()>>,
     looking: Option<Task<()>>,
+    looking_at_recent: Option<Task<()>>,
     choice: u64,
     leave: Option<Leave>,
     departure: Departure,
@@ -112,6 +113,7 @@ impl Desk {
             is_dirty: false,
             saving: None,
             looking: None,
+            looking_at_recent: None,
             choice: 0,
             leave: None,
             departure: Departure::default(),
@@ -121,10 +123,9 @@ impl Desk {
             _appearance: appearance,
             _activation: activation,
         };
-        desk.chooser.recent = desk.recent(cx);
         desk.show_chooser(cx);
         desk.show_settings(window, cx);
-        desk.look_at_recent(cx);
+        desk.list_recent(cx);
         desk
     }
 
@@ -137,6 +138,15 @@ impl Desk {
             self.read_settings_again(window, cx);
         }
         self.read_import_again(window, cx);
+        if self.shell.read(cx).is_choosing() {
+            self.list_recent(cx);
+        }
+    }
+
+    fn list_recent(&mut self, cx: &mut Context<Self>) {
+        self.chooser.recent = self.recent(cx);
+        self.refresh_chooser(cx);
+        self.look_at_recent(cx);
     }
 
     fn recent(&self, cx: &gpui_kit::App) -> Vec<Recent> {
@@ -172,18 +182,16 @@ impl Desk {
                 .map(|inspection| (inspection.root, inspection.branch))
                 .collect::<Vec<_>>()
         });
-        cx.spawn(async move |desk, cx| {
+        self.looking_at_recent = Some(cx.spawn(async move |desk, cx| {
             let found = looking.await;
             let _ = desk.update(cx, |desk, cx| {
                 for recent in &mut desk.chooser.recent {
-                    if let Some((_, branch)) = found.iter().find(|(root, _)| *root == recent.root) {
-                        recent.branch = Some(branch.clone());
-                    }
+                    let known = found.iter().find(|(root, _)| *root == recent.root);
+                    recent.branch = known.map(|(_, branch)| branch.clone());
                 }
                 desk.refresh_chooser(cx);
             });
-        })
-        .detach();
+        }));
     }
 
     fn show_chooser(&self, cx: &mut Context<Self>) {
@@ -295,6 +303,7 @@ impl Desk {
                 if desk.choice != choice {
                     if let Ok((session, ..)) = opened {
                         Self::close_in_background(session, cx);
+                        desk.list_recent(cx);
                     }
                     return;
                 }

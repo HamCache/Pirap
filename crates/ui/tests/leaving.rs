@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use common::shop::{SHOP, Shop, dev, dev_document, pairs};
 use common::{Fakes, Opened, open, root};
 use gpui_kit::TestAppContext;
+use pirap_application::ports::StoreError;
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
@@ -228,4 +229,27 @@ fn an_input_that_waits_for_a_good_name_stays_with_its_workspace(cx: &mut TestApp
     assert_eq!(app.label("workspace"), "Workspace: other");
     assert!(!app.has(input));
     assert!(!app.has("environment-name"));
+}
+
+#[gpui_kit::test]
+fn a_folder_left_by_staying_is_in_the_list(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.fakes.add_workspace("/work/blog");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-value", 0_usize));
+    app.replace("typed");
+    let full = Some(StoreError::DiskFull);
+    shop.workspace.documents.refuse_drafts(full);
+    app.send(Command::OpenWorkspace(root("/work/blog")));
+    app.click("stay-here");
+    let saved = shop.fakes.saved().recent_workspaces;
+    let shown = app.shell.read_with(app.cx, |shell, cx| {
+        let list = &shell.chooser.read(cx).model.recent;
+        list.iter()
+            .map(|recent| recent.root.clone())
+            .collect::<Vec<_>>()
+    });
+    let saved: Vec<_> = saved.into_iter().map(|recent| recent.root).collect();
+    assert_eq!(saved[0], root("/work/blog"));
+    assert_eq!(shown, saved);
 }
