@@ -90,10 +90,12 @@ pub struct Sheet<'a> {
     pub document: &'a Document,
     pub edited: &'a SecretMap,
     pub stored: Option<&'a LoadedDocument>,
+    pub typed_over_scripts: &'a BTreeSet<VarName>,
 }
 
 static NOTHING_EDITED: SecretMap = SecretMap::new();
 static NO_LOCALS: LocalMap = LocalMap::new();
+pub static NOTHING_TYPED_OVER: BTreeSet<VarName> = BTreeSet::new();
 
 impl<'a> Sheet<'a> {
     pub fn of_the_file(stored: &'a LoadedDocument) -> Self {
@@ -101,6 +103,7 @@ impl<'a> Sheet<'a> {
             document: &stored.document,
             edited: &NOTHING_EDITED,
             stored: Some(stored),
+            typed_over_scripts: &NOTHING_TYPED_OVER,
         }
     }
 
@@ -151,6 +154,9 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn has_a_new_value(self, name: &VarName) -> bool {
+        if self.typed_over_scripts.contains(name) {
+            return true;
+        }
         let file = self.stored.map(Self::of_the_file);
         let before = file.and_then(|file| file.seen(file.effective(name)?).text());
         self.effective(name)
@@ -197,6 +203,9 @@ impl<'a> Sheet<'a> {
 
     fn script_value(self, name: &VarName) -> Option<&'a str> {
         let local = self.locals().get(name)?;
+        if self.typed_over_scripts.contains(name) {
+            return None;
+        }
         let Some(here) = self.effective(name) else {
             let was_removed_here = self.stored_variables().iter().any(|v| v.name == *name);
             return (!was_removed_here).then_some(local);
@@ -303,7 +312,13 @@ impl<'a> Sheet<'a> {
                     .variables()
                     .iter()
                     .any(|v| self.keeps_a_script_value(v))
+                && !self.forgets_a_script_value()
         })
+    }
+
+    fn forgets_a_script_value(self) -> bool {
+        let mut typed_over = self.typed_over_scripts.iter();
+        typed_over.any(|name| self.locals().contains_key(name))
     }
 
     fn keeps_a_script_value(self, variable: &Variable) -> bool {
@@ -313,7 +328,8 @@ impl<'a> Sheet<'a> {
 
     pub fn was_saved_already(self) -> bool {
         self.stored.is_some_and(|stored| {
-            without_values(self.document) == without_values(&stored.document)
+            !self.forgets_a_script_value()
+                && without_values(self.document) == without_values(&stored.document)
                 && differences_in_the_file(Self::of_the_file(stored), self)
                     .iter()
                     .all(|difference| match (difference.from, difference.to) {
@@ -464,6 +480,7 @@ fn compare<'a>(
 pub fn edit(
     document: &mut Document,
     edited: &mut SecretMap,
+    typed_over_scripts: &mut BTreeSet<VarName>,
     stored: Option<&LoadedDocument>,
     change: VariableEdit,
 ) -> Result<(), EditError> {
@@ -504,6 +521,9 @@ pub fn edit(
         }
         VariableEdit::SetValue { name, value } => {
             let index = index_of(variables, &name)?;
+            if stored.is_some_and(|stored| stored.locals.contains_key(&name)) {
+                typed_over_scripts.insert(name.clone());
+            }
             match &mut variables[index].value {
                 VariableValue::Plain(text) => value.expose().clone_into(text),
                 VariableValue::Secret => {

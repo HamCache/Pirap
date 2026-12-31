@@ -221,6 +221,7 @@ impl OpenDraft {
             document: &self.draft.document,
             edited: &self.edited,
             stored: ready.map(|ready| &ready.loaded),
+            typed_over_scripts: &self.draft.typed_over_scripts,
         }
     }
 }
@@ -595,7 +596,13 @@ impl WorkspaceSession {
     pub fn edit_variable(&self, path: &DocPath, change: VariableEdit) -> Result<(), SessionError> {
         self.edit_draft(path, |open, ready| {
             let stored = ready.map(|ready| &ready.loaded);
-            variables::edit(&mut open.draft.document, &mut open.edited, stored, change)
+            variables::edit(
+                &mut open.draft.document,
+                &mut open.edited,
+                &mut open.draft.typed_over_scripts,
+                stored,
+                change,
+            )
         })?;
         self.tell(Notice::DraftChanged(path.clone()));
         Ok(())
@@ -762,8 +769,11 @@ impl WorkspaceSession {
     ) -> Result<Option<KeptDraft>, StoreError> {
         let (document, mut secrets) = take_secrets_out(&open.draft.document, &open.edited, privacy);
         secrets.extend(open.without_a_place.clone());
+        let mut typed_over_scripts = open.draft.typed_over_scripts.clone();
+        typed_over_scripts.retain(|name| !privacy.finds_a_secret_in(None, name.as_str()));
         let draft = Draft {
             document,
+            typed_over_scripts,
             ..open.draft.clone()
         };
         let kept = self.documents.save_draft(&draft, &secrets)?;
@@ -947,6 +957,7 @@ impl State {
                 branch: self.head.branch.clone(),
                 base,
                 changed_at: now,
+                typed_over_scripts: BTreeSet::new(),
                 document,
             },
             edited: SecretMap::new(),

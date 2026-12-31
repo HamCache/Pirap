@@ -57,6 +57,7 @@ fn draft() -> Draft {
         branch: BranchKey::NoGit,
         base: None,
         changed_at: Timestamp::from_millis(1_000),
+        typed_over_scripts: Default::default(),
         document: environment("a"),
     }
 }

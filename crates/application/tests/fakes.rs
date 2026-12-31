@@ -129,6 +129,7 @@ fn a_draft_belongs_to_its_branch() {
         branch: main.clone(),
         base: None,
         changed_at: Timestamp::from_millis(5),
+        typed_over_scripts: Default::default(),
         document: environment("draft"),
     };
     store.save_draft(&draft, &SecretMap::new()).unwrap();

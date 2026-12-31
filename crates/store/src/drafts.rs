@@ -182,6 +182,7 @@ fn keep_the_draft_of_another(
     };
     let is_the_same = theirs.draft.base == ours.base
         && theirs.draft.document == ours.document
+        && theirs.draft.typed_over_scripts == ours.typed_over_scripts
         && sidecar::load_secrets(folder, &secret_file)? == *our_secrets;
     if is_the_same {
         return Ok(None);

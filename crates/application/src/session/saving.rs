@@ -18,7 +18,7 @@ use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, SecretHolder, VariableHome,
     variable_home,
 };
-use crate::variables::{Sheet, differences_in_the_file};
+use crate::variables::{NOTHING_TYPED_OVER, Sheet, differences_in_the_file};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -37,6 +37,7 @@ pub(super) struct Job {
     pub path: DocPath,
     pub document: Document,
     pub edited: SecretMap,
+    pub typed_over_scripts: BTreeSet<VarName>,
     pub base: Option<ContentHash>,
     pub answers: Answers,
 }
@@ -91,6 +92,7 @@ impl WorkspaceSession {
                 path: path.clone(),
                 document: open.draft.document.clone(),
                 edited: open.edited.clone(),
+                typed_over_scripts: open.draft.typed_over_scripts.clone(),
                 base: open.draft.base,
                 answers,
             };
@@ -128,6 +130,7 @@ impl WorkspaceSession {
             document: &sheet_document,
             edited: &job.edited,
             stored: ready.as_ref().map(|ready| &ready.loaded),
+            typed_over_scripts: &job.typed_over_scripts,
         };
         let labelled = self.labelled_secrets(&job.path, sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
@@ -377,6 +380,7 @@ impl WorkspaceSession {
                     state.change_draft(path, |open| {
                         open.draft.base = hash;
                         open.draft.document = ready.loaded.document.clone();
+                        open.draft.typed_over_scripts.clear();
                         open.edited.clear();
                     });
                 }
@@ -386,6 +390,8 @@ impl WorkspaceSession {
             },
             Some(_) => state.change_draft(path, |open| {
                 open.draft.base = hash;
+                let is_new = |name: &VarName| !saved.draft.typed_over_scripts.contains(name);
+                open.draft.typed_over_scripts.retain(is_new);
                 label_what_was_labelled(&mut open.draft.document, &passed.secrets);
             }),
             None => {
@@ -469,6 +475,7 @@ impl WorkspaceSession {
                 document: &nothing,
                 edited: &empty,
                 stored: None,
+                typed_over_scripts: &NOTHING_TYPED_OVER,
             },
             ReadyDocument::sheet,
         );
@@ -517,6 +524,7 @@ impl OpenDraft {
             draft: Draft {
                 base,
                 document: before.loaded.document.clone(),
+                typed_over_scripts: BTreeSet::new(),
                 ..self.draft.clone()
             },
             edited: before.sheet().secrets_in_use(),

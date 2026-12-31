@@ -93,6 +93,7 @@ impl WorkspaceSession {
                 path: path.clone(),
                 document: Document::Environment(environment),
                 edited: secrets,
+                typed_over_scripts: BTreeSet::new(),
                 base: None,
                 answers: Answers::default(),
             },
@@ -123,6 +124,7 @@ impl WorkspaceSession {
                     path: path.clone(),
                     document,
                     edited: SecretMap::new(),
+                    typed_over_scripts: BTreeSet::new(),
                     base,
                     answers: Answers::default(),
                 },
@@ -155,6 +157,7 @@ impl WorkspaceSession {
                 document: &job.document,
                 edited: &job.edited,
                 stored: ready.as_ref().map(|ready| &ready.loaded),
+                typed_over_scripts: &job.typed_over_scripts,
             };
             self.labelled_secrets(&job.path, sheet)
         };

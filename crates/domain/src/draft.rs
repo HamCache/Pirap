@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::doc_path::DocPath;
 use crate::document::Document;
 use crate::git::BranchKey;
 use crate::hash::ContentHash;
+use crate::name::VarName;
 use crate::time::Timestamp;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13,6 +16,8 @@ pub struct Draft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<ContentHash>,
     pub changed_at: Timestamp,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub typed_over_scripts: BTreeSet<VarName>,
     pub document: Document,
 }
 
@@ -40,6 +45,7 @@ mod tests {
             branch: BranchKey::NoGit,
             base: Some(old),
             changed_at: Timestamp::from_millis(1),
+            typed_over_scripts: Default::default(),
             document: Document::Environment(Environment::default()),
         };
         assert!(!draft.conflicts_with(Some(&old)));

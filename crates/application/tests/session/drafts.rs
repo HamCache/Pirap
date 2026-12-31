@@ -591,3 +591,102 @@ fn a_label_in_a_file_or_a_draft_hides_the_script_value_everywhere() {
     let history = lab.history_text();
     assert!(history.contains("my ***, ***"), "{history}");
 }
+
+#[test]
+fn the_value_of_the_file_can_be_typed_over_a_script_value() {
+    use pirap_application::ports::DocumentStore;
+    for is_on_another_branch in [false, true] {
+        let lab = Lab::new([(dev(), environment(&[("a", "one"), ("b", "two")]))]);
+        lab.put_local(&dev(), "a", "from-script-9");
+        lab.put_local(&dev(), "b", "from-script-8");
+        if is_on_another_branch {
+            lab.workspace.git.put_on_another_branch(dev());
+        }
+        let session = lab.open();
+        session.edit_variable(&dev(), set("a", "one")).unwrap();
+        let typed = pairs(&[("a", "one"), ("b", "script:from-script-8")]);
+        assert_eq!(shown(&session, &dev()), typed);
+        let summary = session.document(&dev()).unwrap().summary;
+        assert!(summary.draft.is_some());
+        session.close().unwrap();
+        drop(session);
+
+        let session = lab.open();
+        assert_eq!(shown(&session, &dev()), typed);
+        let saved = session.save(&dev(), &Default::default(), &Actor::User);
+        assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+        assert_eq!(shown(&session, &dev()), typed);
+        let locals = lab.workspace.documents.load(&dev()).unwrap().locals;
+        let left: Vec<&str> = locals.keys().map(|name| name.as_str()).collect();
+        assert_eq!(left, ["b"]);
+    }
+}
+
+#[test]
+fn a_script_value_that_was_typed_over_can_come_back_before_the_save() {
+    let lab = Lab::new([(dev(), environment(&[("a", "one")]))]);
+    lab.put_local(&dev(), "a", "from-script-9");
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "one")).unwrap();
+    let label = VariableEdit::LabelSecret(name("a"));
+    session.edit_variable(&dev(), label).unwrap();
+    let secret = session.reveal_secret(&dev(), &name("a")).unwrap();
+    assert_eq!(secret.expose(), "one");
+    session.discard_draft(&dev(), &Actor::User).unwrap();
+    session.edit_variable(&dev(), set("a", "one")).unwrap();
+    let keep = VariableEdit::KeepScriptValue(name("a"));
+    session.edit_variable(&dev(), keep).unwrap();
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "from-script-9")]));
+    session.discard_draft(&dev(), &Actor::User).unwrap();
+    assert_eq!(
+        shown(&session, &dev()),
+        pairs(&[("a", "script:from-script-9")])
+    );
+}
+
+#[test]
+fn a_secret_name_typed_over_a_script_value_is_not_in_the_draft_file() {
+    let secret_name = "sk_test_abcdefghij0123456789";
+    let lab = Lab::new([(dev(), environment(&[(secret_name, "one"), ("a", "one")]))]);
+    lab.put_local(&dev(), secret_name, "from-script-9");
+    lab.put_local(&dev(), "a", "from-script-8");
+    let session = lab.open();
+    for variable in [secret_name, "a"] {
+        session.edit_variable(&dev(), set(variable, "one")).unwrap();
+    }
+    session.flush().unwrap();
+    let (text, _) = lab.draft_on_disk("main", &dev()).unwrap();
+    assert!(!text.contains(secret_name), "{text}");
+    assert!(text.contains(r#""typed_over_scripts":["a"]"#), "{text}");
+}
+
+#[test]
+fn a_draft_that_outlives_its_save_forgets_what_it_typed_over() {
+    let lab = Lab::new([(dev(), environment(&[("a", "one"), ("b", "1")]))]);
+    lab.put_local(&dev(), "a", "from-script-9");
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "one")).unwrap();
+    let typing = session.clone();
+    lab.workspace.documents.before_next_write(move || {
+        typing.edit_variable(&dev(), set("b", "2")).unwrap();
+    });
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+    lab.put_local(&dev(), "a", "from-script-10");
+    let changed = pirap_application::ports::WatchEvent::DocumentsChanged(vec![dev()]);
+    lab.workspace.watcher.send(&changed);
+    let expected = pairs(&[("a", "script:from-script-10"), ("b", "2")]);
+    assert_eq!(shown(&session, &dev()), expected);
+}
+
+#[test]
+fn a_draft_that_types_over_a_script_value_stays_when_its_other_change_arrives() {
+    let lab = Lab::new([(dev(), environment(&[("a", "one"), ("b", "1")]))]);
+    lab.put_local(&dev(), "a", "from-script-9");
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "one")).unwrap();
+    session.edit_variable(&dev(), set("b", "2")).unwrap();
+    lab.edit_outside(&dev(), environment(&[("a", "one"), ("b", "2")]));
+    let expected = pairs(&[("a", "one"), ("b", "2")]);
+    assert_eq!(shown(&session, &dev()), expected);
+}

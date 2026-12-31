@@ -167,6 +167,7 @@ fn a_file_changed_outside_with_a_draft_leaves_the_draft_and_conflicts() {
         branch: BranchKey::NoGit,
         base: Some(ContentHash::of(b"old")),
         changed_at: Timestamp::from_millis(1),
+        typed_over_scripts: Default::default(),
         document: Document::Environment(Environment::default()),
     };
     let watch = Watch::start(&folder);
