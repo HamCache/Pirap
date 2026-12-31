@@ -18,6 +18,7 @@ use super::filters::{Filters, ForGit};
 use super::place::Place;
 use super::{Part, unreadable};
 use crate::git::privacy::spelling;
+use crate::regular_file::{self, Links};
 
 const FEWEST_FOR_A_THREAD: usize = 64;
 const MOST_THREADS: usize = 8;
@@ -129,6 +130,7 @@ impl<'a> Reader<'a> {
             {
                 return Ok(Seen::Changed(ChangeKind::Deleted));
             }
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => return Ok(Seen::Same),
             Err(_) => return Err(Part::Worktree.into()),
         };
         if entry.flags.contains(Flags::INTENT_TO_ADD) {
@@ -142,7 +144,8 @@ impl<'a> Reader<'a> {
             });
         }
         let is_link = entry.mode == Mode::SYMLINK;
-        if entry.mode.is_submodule() || is_link != metadata.is_symlink() {
+        let is_a_file = metadata.is_file() || metadata.is_symlink();
+        if !is_a_file || entry.mode.is_submodule() || is_link != metadata.is_symlink() {
             return Ok(Seen::Changed(ChangeKind::TypeChanged));
         }
         let was_executable = entry.mode == Mode::FILE_EXECUTABLE;
@@ -173,7 +176,7 @@ impl<'a> Reader<'a> {
         })
     }
 
-    fn is_in_real_folders(&mut self, file: &Path) -> bool {
+    pub(super) fn is_in_real_folders(&mut self, file: &Path) -> bool {
         let Some(folder) = file.parent() else {
             return true;
         };
@@ -345,7 +348,7 @@ fn compare_one(
                 return modified;
             }
         }
-        let Ok(bytes) = fs::read(&file) else {
+        let Ok(bytes) = regular_file::read(&file, Links::Refuse) else {
             return modified;
         };
         match filters.for_git(path, bytes)? {
@@ -353,6 +356,7 @@ fn compare_one(
             ForGit::NeedsFilter(filter) => {
                 return Ok(Some(ChangeKind::MaybeModified { filter }));
             }
+            ForGit::CannotConvert(_) => return modified,
         }
     };
     let kind = gix::objs::Kind::Blob;

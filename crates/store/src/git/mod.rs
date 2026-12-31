@@ -18,6 +18,7 @@ use pirap_domain::{
     BranchInfo, BranchKey, CommitId, CommitInfo, DocPath, Head, Timestamp, WorkspaceRoot,
 };
 
+pub(crate) use changes::is_a_lock_of_pirap;
 pub use changes::{
     GitProgram, GitSurroundings, OwnIndex, RepositoryChanges, SearchPath, UserConfig,
 };

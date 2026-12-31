@@ -6,7 +6,7 @@ use notify::RecursiveMode;
 
 use super::documents::{IgnoreFiles, KEPT_BY_PIRAP};
 use super::worker::Signal;
-use crate::git::{GitFolders, OwnIndex};
+use crate::git::{GitFolders, OwnIndex, is_a_lock_of_pirap};
 use crate::ignore_rules;
 use crate::stamp::Stamp;
 
@@ -154,7 +154,8 @@ impl Layout {
         let Some(git) = &self.git else {
             return GitActivity::Idle;
         };
-        if LOCKS.iter().any(|lock| is_fresh(&git.own.join(lock), now)) {
+        let is_of_another = |lock: &Path| is_fresh(lock, now) && !is_a_lock_of_pirap(lock);
+        if LOCKS.iter().any(|lock| is_of_another(&git.own.join(lock))) {
             GitActivity::Writing
         } else if SEVERAL_STEPS.iter().any(|name| git.own.join(name).exists()) {
             GitActivity::BetweenSteps

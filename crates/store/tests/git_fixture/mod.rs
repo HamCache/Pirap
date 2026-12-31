@@ -77,14 +77,17 @@ impl Sandbox {
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
-    pub fn git_with_input(&self, folder: &Path, args: &[&str], input: &[u8]) {
+    pub fn git_with_input(&self, folder: &Path, args: &[&str], input: &[u8]) -> Vec<u8> {
         let mut child = self
             .command(folder, args)
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
         child.stdin.take().unwrap().write_all(input).unwrap();
-        assert!(child.wait().unwrap().success(), "git {args:?}");
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "git {args:?}");
+        output.stdout
     }
 
     pub fn commit(&self, folder: &Path, message: &str) -> String {

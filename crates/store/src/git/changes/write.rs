@@ -326,12 +326,13 @@ impl RepositoryChanges {
         if stop.is_stopped() {
             return Err(ChangesError::Stopped);
         }
-        match fs::rename(&work.bench.index, work.lock.index()) {
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            renamed => renamed.map_err(unreadable(Part::Index))?,
-        }
-        self.own_index.record(&work.place.repository.index_path());
-        Ok(())
+        let index = work.place.repository.index_path();
+        let rename = || match fs::rename(&work.bench.index, work.lock.index()) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            renamed => renamed,
+        };
+        let renamed = self.own_index.record(&index, rename);
+        Ok(renamed.map_err(unreadable(Part::Index))?)
     }
 
     fn put_in_the_work(

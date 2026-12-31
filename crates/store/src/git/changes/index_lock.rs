@@ -83,6 +83,12 @@ fn lock_of(index: &Path) -> PathBuf {
     name.into()
 }
 
+pub(crate) fn is_a_lock_of_pirap(lock: &Path) -> bool {
+    let size = lock.symlink_metadata().map(|metadata| metadata.len());
+    size.is_ok_and(|size| size == MARK_OF_PIRAP.len() as u64)
+        && fs::read(lock).is_ok_and(|content| content == MARK_OF_PIRAP)
+}
+
 fn hold(mut file: File) -> Option<File> {
     file.try_lock().ok()?;
     file.write_all(MARK_OF_PIRAP).ok()?;

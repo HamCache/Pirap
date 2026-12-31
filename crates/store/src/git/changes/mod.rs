@@ -13,7 +13,7 @@ mod worktree;
 mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -25,22 +25,24 @@ use pirap_application::ports::{
     PrivateFile, StopSwitch,
 };
 use pirap_domain::{
-    ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, ContentHasher, FileDiff, IndexId,
-    Operation, RawText, WorkspacePath, WorkspaceRoot,
+    CannotConvert, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, ContentHasher,
+    FileDiff, IndexId, Operation, RawText, WorkspacePath, WorkspaceRoot,
 };
 
+pub(crate) use index_lock::is_a_lock_of_pirap;
 pub use program::{GitProgram, GitSurroundings, SearchPath};
 pub use user_config::UserConfig;
 
 use super::{Part, commit_id, head_info, refs, repository, unreadable};
 use crate::format::Formats;
+use crate::regular_file::{self, Links};
 use crate::stamp::Stamp;
 use content::Blob;
 use filters::{Filters, ForGit};
 use place::Place;
 use renames::renames;
 use staged::{Difference, Version, differences};
-use worktree::{is_a_repository, target_of};
+use worktree::{Reader, is_a_repository, target_of};
 
 pub struct RepositoryChanges {
     root: PathBuf,
@@ -53,8 +55,11 @@ pub struct RepositoryChanges {
 pub struct OwnIndex(Mutex<Option<Stamp>>);
 
 impl OwnIndex {
-    fn record(&self, index: &Path) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Stamp::at(index);
+    fn record(&self, index: &Path, write: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        write()?;
+        *last = Stamp::at(index);
+        Ok(())
     }
 
     pub(crate) fn wrote(&self, stamp: Option<&Stamp>) -> bool {
@@ -231,6 +236,7 @@ enum Side {
     Text { bytes: Vec<u8>, version: Mode },
     TooLarge(u64),
     NeedsFilter(String),
+    CannotConvert(CannotConvert),
     Repository,
 }
 
@@ -260,6 +266,9 @@ impl Side {
         let Ok(metadata) = file.symlink_metadata() else {
             return Ok(Self::Nothing);
         };
+        if !Reader::of(place, index)?.is_in_real_folders(&file) {
+            return Ok(Self::Nothing);
+        }
         if metadata.is_dir() {
             return Ok(if is_a_repository(&file) {
                 Self::Repository
@@ -278,7 +287,8 @@ impl Side {
         if metadata.len() > FileDiff::MOST_BYTES {
             return Ok(Self::TooLarge(metadata.len()));
         }
-        let bytes = fs::read(&file).map_err(unreadable(Part::Worktree))?;
+        let bytes = regular_file::read(&file, Links::Refuse);
+        let bytes = bytes.map_err(unreadable(Part::Worktree))?;
         let mut filters = Filters::of(&place.repository, index, &place.drivers)?;
         let config = place.repository.config_snapshot();
         let trusts_the_mode = config.boolean("core.fileMode").unwrap_or(true);
@@ -296,6 +306,7 @@ impl Side {
         Ok(match filters.for_git(path.as_bstr(), bytes)? {
             ForGit::Bytes(bytes) => Self::Text { bytes, version },
             ForGit::NeedsFilter(filter) => Self::NeedsFilter(filter),
+            ForGit::CannotConvert(reason) => Self::CannotConvert(reason),
         })
     }
 
@@ -304,6 +315,9 @@ impl Side {
             (Self::Repository, _) | (_, Self::Repository) => return FileDiff::Repository,
             (Self::NeedsFilter(filter), _) | (_, Self::NeedsFilter(filter)) => {
                 return FileDiff::NeedsFilter { filter };
+            }
+            (Self::CannotConvert(reason), _) | (_, Self::CannotConvert(reason)) => {
+                return FileDiff::CannotConvert { reason };
             }
             (Self::TooLarge(a), Self::TooLarge(b)) => {
                 return FileDiff::TooLarge { bytes: a.max(b) };
@@ -337,9 +351,11 @@ impl Side {
     fn text(self) -> (Vec<u8>, Option<Mode>) {
         match self {
             Self::Text { bytes, version } => (bytes, Some(version)),
-            Self::Nothing | Self::TooLarge(_) | Self::NeedsFilter(_) | Self::Repository => {
-                (Vec::new(), None)
-            }
+            Self::Nothing
+            | Self::TooLarge(_)
+            | Self::NeedsFilter(_)
+            | Self::CannotConvert(_)
+            | Self::Repository => (Vec::new(), None),
         }
     }
 }

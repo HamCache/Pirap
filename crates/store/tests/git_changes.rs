@@ -11,8 +11,8 @@ use git_fixture::{Sandbox, contents, root, write};
 use pirap_application::ports::{GitChanges, GitError};
 use pirap_domain::changes::belongs_to_the_workspace;
 use pirap_domain::{
-    BranchKey, ChangeKind, ChangeList, ChangeSide, Changes, DiffLine, FileDiff, LineDiff,
-    Operation, WorkspacePath,
+    BranchKey, CannotConvert, ChangeKind, ChangeList, ChangeSide, Changes, DiffLine, FileDiff,
+    LineDiff, Operation, WorkspacePath,
 };
 use pirap_store::Formats;
 use pirap_store::git::{GitProgram, GitSurroundings, OwnIndex, RepositoryChanges, UserConfig};
@@ -833,4 +833,122 @@ fn of_two_equal_files_the_one_with_the_same_name_was_moved() {
     let from = path("pirap/old/b.txt");
     let kinds: Vec<_> = changes.staged.files.into_iter().map(|f| f.kind).collect();
     assert_eq!(kinds, [ChangeKind::Renamed { from }, ChangeKind::Deleted]);
+}
+
+#[test]
+fn a_diff_does_not_read_through_a_linked_folder() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    write(&repo.join("pirap/part/a.txt"), "one\n");
+    sandbox.commit(&repo, "first");
+    let away = sandbox.path().join("away");
+    write(&away.join("a.txt"), "a file of the user\n");
+    fs::remove_dir_all(repo.join("pirap/part")).unwrap();
+    symlink(&away, repo.join("pirap/part")).unwrap();
+    let shown = diff(&repo, "pirap/part/a.txt", ChangeSide::Unstaged);
+    assert_eq!(as_printed(&shown).0, ["-one"]);
+}
+
+#[test]
+fn a_pipe_in_the_place_of_a_file_does_not_block() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    for file in ["pirap/a.txt", "pirap/b.txt"] {
+        write(&repo.join(file), "one\n");
+    }
+    sandbox.commit(&repo, "first");
+    fs::remove_file(repo.join("pirap/a.txt")).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(repo.join("pirap/a.txt"))
+        .status();
+    assert!(made.unwrap().success());
+    write(&repo.join("pirap/b.txt"), "two\n");
+    let (sender, answers) = std::sync::mpsc::channel();
+    let folder = repo.clone();
+    std::thread::spawn(move || {
+        let changes = read(&folder);
+        let shown = diff(&folder, "pirap/a.txt", ChangeSide::Unstaged);
+        sender.send((as_listed(&changes).1, shown)).unwrap();
+    });
+    let answer = answers.recv_timeout(std::time::Duration::from_secs(20));
+    let (listed, shown) = answer.expect("the pipe is not opened");
+    assert_eq!(listed, ["M pirap/b.txt", "T pirap/a.txt"]);
+    assert_eq!(as_printed(&shown).0, ["-one"]);
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_leaves_the_rest_listed() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    write(&repo.join("pirap/closed/a.txt"), "one\n");
+    write(&repo.join("pirap/b.txt"), "one\n");
+    sandbox.commit(&repo, "first");
+    write(&repo.join("pirap/b.txt"), "two\n");
+    write(&repo.join("pirap/new.txt"), "new\n");
+    chmod(&repo.join("pirap/closed"), 0);
+    let listed = as_listed(&read(&repo)).1;
+    let of_git = as_git_lists(&sandbox, &repo, "").1;
+    chmod(&repo.join("pirap/closed"), 0o755);
+    assert_eq!(listed, ["A pirap/new.txt", "M pirap/b.txt"]);
+    assert_eq!(listed, of_git);
+}
+
+#[test]
+fn a_file_that_cannot_be_converted_is_listed_and_says_why() {
+    for (settings, attributes, text, reason) in [
+        (
+            vec![("core.autocrlf", "input"), ("core.safecrlf", "true")],
+            "",
+            &b"one\r\ntwo\r\n"[..],
+            CannotConvert::LineEnds,
+        ),
+        (
+            vec![],
+            "*.txt working-tree-encoding=UTF-16\n",
+            b"abc",
+            CannotConvert::Encoding("UTF-16".to_owned()),
+        ),
+        (
+            vec![],
+            "*.txt working-tree-encoding=NOPE\n",
+            b"two\n",
+            CannotConvert::Encoding("NOPE".to_owned()),
+        ),
+    ] {
+        let (sandbox, repo) = Sandbox::with_repository();
+        write(&repo.join("pirap/a.txt"), "one\n");
+        write(&repo.join("pirap/b.yaml"), "one\n");
+        sandbox.commit(&repo, "first");
+        for (name, value) in settings {
+            sandbox.git(&repo, &["config", name, value]);
+        }
+        write(&repo.join(".gitattributes"), attributes);
+        fs::write(repo.join("pirap/a.txt"), text).unwrap();
+        write(&repo.join("pirap/b.yaml"), "two\n");
+        assert_eq!(
+            as_listed(&read(&repo)).1,
+            ["M pirap/a.txt", "M pirap/b.yaml"]
+        );
+        let shown = diff(&repo, "pirap/a.txt", ChangeSide::Unstaged);
+        assert_eq!(shown, FileDiff::CannotConvert { reason });
+        let other = diff(&repo, "pirap/b.yaml", ChangeSide::Unstaged);
+        assert_eq!(as_printed(&other).0, ["-one", "+two"]);
+    }
+}
+
+#[test]
+fn a_tree_as_deep_as_git_allows_is_compared() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    write(&repo.join(DEV), "a: 1\n");
+    sandbox.commit(&repo, "first");
+    let mut tree = sandbox.git(&repo, &["rev-parse", "HEAD^{tree}"]);
+    for _ in 0..4_000 {
+        let line = format!("040000 tree {}\td\n", tree.trim());
+        let made = sandbox.git_with_input(&repo, &["mktree"], line.as_bytes());
+        tree = String::from_utf8(made).unwrap();
+    }
+    let commit = sandbox.git(&repo, &["commit-tree", "-m", "deep", tree.trim()]);
+    sandbox.git(&repo, &["update-ref", "HEAD", commit.trim()]);
+    let folder = repo.clone();
+    let small = std::thread::Builder::new().stack_size(256 * 1024);
+    let changes = small.spawn(move || read(&folder)).unwrap().join().unwrap();
+    assert_eq!(as_listed(&changes).0, [format!("A {DEV}")]);
+    assert_eq!(changes.staged_outside, 1);
 }

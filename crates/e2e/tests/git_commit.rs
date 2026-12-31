@@ -1,5 +1,6 @@
 mod support;
 
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -1364,20 +1365,18 @@ fn a_hook_that_commits_after_the_commit_leaves_ours_found() {
 #[test]
 fn an_edit_in_the_moment_of_the_last_index_write_is_not_lost() {
     let work = Work::new();
+    work.git(&["config", "core.trustctime", "false"]);
     work.write(NOTES, "one\n");
-    work.stage(&[NOTES]);
     let index = work.repo.join(".git/index");
     let notes = work.repo.join(NOTES);
-    let moment = notes
-        .metadata()
-        .and_then(|m| m.modified())
-        .expect("it is there");
+    let moment = std::time::SystemTime::now() - Duration::from_secs(3600);
     let set_time = |file: &Path| {
         let file = fs::File::options().write(true).open(file);
         let set = file.and_then(|file| file.set_modified(moment));
         set.expect("the file is ours");
     };
-    work.git(&["update-index", "--refresh"]);
+    set_time(&notes);
+    work.stage(&[NOTES]);
     fs::write(&notes, "two\n").expect("the file is ours");
     set_time(&notes);
     set_time(&index);
@@ -1484,4 +1483,272 @@ fn names_in(folder: &Path) -> Vec<String> {
         .map(|entry| entry.expect("it can be read").file_name())
         .map(|name| name.to_string_lossy().into_owned())
         .collect()
+}
+
+#[test]
+fn a_hook_that_talks_about_a_lock_is_still_a_hook() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let says = "echo \"fatal: Unable to create '.git/index.lock': File exists.\" >&2; exit 1";
+    work.hook("pre-commit", says);
+    let refused = work.try_commit();
+    let is_the_hook = matches!(refused, Err(ChangesError::HookRefused { .. }));
+    assert!(is_the_hook, "{refused:?}");
+}
+
+#[test]
+fn thousands_of_files_whose_folder_became_a_link_are_staged_at_once() {
+    let work = Work::new();
+    let folder = format!("pirap/{}", "a-long-folder-name-".repeat(10));
+    let names: Vec<String> = (0..6_000).map(|n| format!("{folder}/{n}.txt")).collect();
+    for name in &names {
+        work.write(name, "x");
+    }
+    commit_all(&work.repo, "test: many");
+    let away = work.folder.join("away");
+    fs::rename(work.repo.join(&folder), &away).expect("it is there");
+    symlink(&away, work.repo.join(&folder)).expect("the folder is writable");
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    work.stage(&names);
+    assert_eq!(work.lists().0.len(), 6_000);
+}
+
+#[test]
+fn a_secret_in_a_comment_an_ignore_file_or_the_message_is_asked_about() {
+    let work = Work::new();
+    work.write(DEV, &format!("{DEV_FIRST}# password: hunter2\n"));
+    work.write("pirap/data.json", "{\n  \"password\": \"hunter2\"\n}\n");
+    write(&work.repo, ".gitignore", "/target\n# token: hunter2\n");
+    work.stage(&[DEV, "pirap/data.json", ".gitignore"]);
+    let asked = work.commit(&format!("feat: x\n\nThe pin is {VALUE}"));
+    let CommitOutcome::NeedsAnswer { secrets, .. } = asked else {
+        panic!("{asked:?}");
+    };
+    let places: Vec<String> = secrets
+        .found
+        .iter()
+        .map(|found| format!("{} {:?}", found.file, found.place))
+        .collect();
+    let last_of_dev = DEV_FIRST.lines().count() + 1;
+    assert_eq!(
+        places,
+        [
+            ".gitignore Line(2)".to_owned(),
+            "pirap/data.json Line(2)".to_owned(),
+            format!("{DEV} Line({last_of_dev})"),
+        ]
+    );
+    assert_eq!(secrets.in_message.len(), 1);
+    assert_eq!(secrets.in_message[0].line, 3);
+}
+
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 >> 40).expect("24 bits fit") % sides
+    }
+
+    fn some_of(&mut self, list: &ChangeList) -> Vec<WorkspacePath> {
+        let files = list.files.iter().filter(|_| self.roll(2) == 0);
+        files.map(|file| file.path.clone()).collect()
+    }
+}
+
+type Entries = BTreeMap<String, String>;
+
+fn entries(repo: &Path, of_the_index: bool) -> Entries {
+    let arguments = if of_the_index {
+        ["ls-files", "--format=%(objectmode) %(objectname)\t%(path)"].as_slice()
+    } else {
+        &[
+            "ls-tree",
+            "-r",
+            "--format=%(objectmode) %(objectname)\t%(path)",
+            "HEAD",
+        ]
+    };
+    let printed = String::from_utf8(git(repo, arguments)).expect("the names are text");
+    let lines = printed.lines().filter_map(|line| line.split_once('\t'));
+    lines
+        .map(|(entry, path)| (path.to_owned(), entry.to_owned()))
+        .collect()
+}
+
+fn put_at(repo: &Path, file: &str, text: &str) {
+    let at = repo.join(file);
+    if at.is_dir() {
+        fs::remove_dir_all(&at).expect("the folder is ours");
+    }
+    for folder in at.ancestors().skip(1).take_while(|up| *up != repo) {
+        if folder.is_file() {
+            fs::remove_file(folder).expect("the file is ours");
+        }
+    }
+    write(repo, file, text);
+}
+
+fn change_files_by_chance(work: &Work, dice: &mut Dice) {
+    const FILES: [&str; 13] = [
+        "pirap/a.txt",
+        "pirap/b/c.txt",
+        "pirap/b/d.txt",
+        "pirap/b",
+        "pirap/e",
+        "pirap/e/f.txt",
+        "pirap/g.txt",
+        ".gitignore",
+        "x/pirap/a.txt",
+        "x/y",
+        "x",
+        "z.txt",
+        "pirap.txt",
+    ];
+    for _ in 0..6 {
+        let file = format!("{}{}", work.prefix, FILES[dice.roll(FILES.len())]);
+        let at = work.repo.join(&file);
+        match dice.roll(4) {
+            0 if at.is_dir() => fs::remove_dir_all(&at).expect("the folder is ours"),
+            0 if at.is_file() => fs::remove_file(&at).expect("the file is ours"),
+            0 => {}
+            1 if at.is_file() => set_mode(&at, [0o755, 0o644][dice.roll(2)]),
+            1 => {}
+            _ if file.ends_with(".gitignore") => {
+                put_at(&work.repo, &file, &format!("/none{}\n", dice.roll(4)));
+            }
+            _ => put_at(
+                &work.repo,
+                &file,
+                &format!("text {}\nsame\nsame 2\n", dice.roll(4)),
+            ),
+        }
+    }
+}
+
+fn put_a_file_over_the_workspace(work: &Work, dice: &mut Dice) {
+    let folder = format!("{}pirap", work.prefix);
+    let above: Vec<&str> = Path::new(&folder)
+        .ancestors()
+        .filter_map(Path::to_str)
+        .filter(|name| !name.is_empty())
+        .collect();
+    let taken = above[dice.roll(above.len())];
+    let blob = work.git(&["hash-object", "-w", "src/main.rs"]);
+    let entry = format!("100644,{},{taken}", blob.trim());
+    work.git(&["update-index", "--add", "--replace", "--cacheinfo", &entry]);
+}
+
+fn compare_with_git(seed: u64) {
+    let mut dice = Dice(seed * 7919 + 13);
+    let prefix = ["", "services/shop/"][dice.roll(2)];
+    let work = Work::at(prefix, surroundings());
+    let stop = StopSwitch::default();
+    let is_inside = |path: &str| {
+        let inside = path.strip_prefix(prefix);
+        inside.is_some_and(|path| path == ".gitignore" || path.starts_with("pirap/"))
+    };
+    change_files_by_chance(&work, &mut dice);
+    for round in 0..4 {
+        let place = format!("seed {seed}, round {round}, {prefix:?}");
+        if dice.roll(3) == 0 {
+            work.git(&["add", "-A"]);
+        }
+        if dice.roll(3) == 0 {
+            put_a_file_over_the_workspace(&work, &mut dice);
+        }
+        if dice.roll(2) == 0 {
+            work.git(&["commit", "-q", "--allow-empty", "-m", "test: by git"]);
+        }
+        change_files_by_chance(&work, &mut dice);
+        if dice.roll(4) == 0 {
+            put_a_file_over_the_workspace(&work, &mut dice);
+        }
+
+        let read = || work.session.changes().expect("it is readable");
+        let changes = read().expect("there is a repository");
+        let staged = work.session.stage(&dice.some_of(&changes.unstaged), &stop);
+        assert_eq!(staged, Ok(()), "{place}");
+        let changes = read().expect("there is a repository");
+        let few = dice.some_of(&changes.staged);
+        assert_eq!(work.session.unstage(&few, &stop), Ok(()), "{place}");
+
+        let head = entries(&work.repo, false);
+        let index = entries(&work.repo, true);
+        for file in &few {
+            let file = format!("{prefix}{file}");
+            assert_eq!(head.get(&file), index.get(&file), "{place}: {file}");
+        }
+        let mut expected = head.clone();
+        expected.retain(|path, _| !is_inside(path));
+        let of_the_workspace = index.iter().filter(|(path, _)| is_inside(path));
+        for (path, entry) in of_the_workspace {
+            for above in Path::new(path).ancestors().skip(1) {
+                expected.remove(above.to_str().expect("the names are text"));
+            }
+            expected.insert(path.clone(), entry.clone());
+        }
+        match work.try_commit() {
+            Ok(made) => assert!(is_made(&made), "{place}: {made:?}"),
+            Err(ChangesError::NothingStaged) => assert_eq!(expected, head, "{place}"),
+            Err(error) => panic!("{place}: {error:?}"),
+        }
+        assert_eq!(entries(&work.repo, false), expected, "{place}");
+        assert_eq!(entries(&work.repo, true), index, "{place}");
+    }
+    work.assert_no_temporary_file();
+}
+
+#[test]
+fn random_changes_are_staged_and_committed_as_git_would() {
+    const THREADS: u64 = 4;
+    thread::scope(|scope| {
+        for first in 1..=THREADS {
+            scope.spawn(move || {
+                for seed in (first..=60).step_by(4) {
+                    compare_with_git(seed);
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn an_edit_of_a_document_arrives_while_a_hook_still_runs() {
+    let work = Work::new();
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let (runs, may_end) = (work.folder.join("runs"), work.folder.join("may-end"));
+    work.hook(
+        "pre-commit",
+        &format!(
+            "touch '{}'\nuntil [ -e '{}' ]; do sleep 0.05; done",
+            runs.display(),
+            may_end.display()
+        ),
+    );
+    let document = "environments/dev.yaml".parse().expect("a document");
+    let rows = || {
+        let shown = work.session.document(&document);
+        shown.map_or(0, |shown| shown.rows.len())
+    };
+    assert_eq!(rows(), 1);
+    thread::scope(|scope| {
+        let commit = scope.spawn(|| work.try_commit());
+        wait_until("the hook", LONG, || runs.exists());
+        work.write(DEV, &format!("{DEV_FIRST}- name: added\n  value: x\n"));
+        let limit = Duration::from_secs(10);
+        let started = Instant::now();
+        while rows() != 2 && started.elapsed() < limit {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let (rows, is_running) = (rows(), !commit.is_finished());
+        fs::write(&may_end, "").expect("the folder is writable");
+        let made = commit.join().expect("the commit ends");
+        assert!(made.is_ok_and(|made| is_made(&made)));
+        assert_eq!((rows, is_running), (2, true));
+    });
 }

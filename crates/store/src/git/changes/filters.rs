@@ -5,6 +5,7 @@ use gix::index::entry::Mode;
 use gix::worktree::stack::state::attributes::Source;
 use gix::{AttributeStack, Repository};
 use pirap_application::ports::GitError;
+use pirap_domain::CannotConvert;
 
 use super::place::path_of;
 use super::user_config::Drivers;
@@ -13,6 +14,7 @@ use super::{Part, unreadable};
 pub(super) enum ForGit {
     Bytes(Vec<u8>),
     NeedsFilter(String),
+    CannotConvert(CannotConvert),
 }
 
 pub(super) struct Filters<'a> {
@@ -47,19 +49,22 @@ impl<'a> Filters<'a> {
     }
 
     pub(super) fn filter_of(&mut self, path: &BStr) -> Result<Option<String>, GitError> {
-        let mut found = self.attributes.selected_attribute_matches(["filter"]);
+        let filter = self.attribute("filter", path)?;
+        Ok(filter.filter(|filter| self.drivers.clean(self.repository, filter)))
+    }
+
+    fn attribute(&mut self, name: &str, path: &BStr) -> Result<Option<String>, GitError> {
+        let mut found = self.attributes.selected_attribute_matches([name]);
         let at_path = self
             .attributes
             .at_entry(path, Some(Mode::FILE))
             .map_err(unreadable(Part::Attributes))?;
         at_path.matching_attributes(&mut found);
-        let filter = found
-            .iter_selected()
-            .find_map(|found| match found.assignment.state {
-                StateRef::Value(name) => Some(name.as_bstr().to_str_lossy().into_owned()),
-                StateRef::Set | StateRef::Unset | StateRef::Unspecified => None,
-            });
-        Ok(filter.filter(|filter| self.drivers.clean(self.repository, filter)))
+        let mut selected = found.iter_selected();
+        Ok(selected.find_map(|found| match found.assignment.state {
+            StateRef::Value(name) => Some(name.as_bstr().to_str_lossy().into_owned()),
+            StateRef::Set | StateRef::Unset | StateRef::Unspecified => None,
+        }))
     }
 
     pub(super) fn for_git(&mut self, path: &BStr, bytes: Vec<u8>) -> Result<ForGit, GitError> {
@@ -84,8 +89,12 @@ impl<'a> Filters<'a> {
                     Ok(blob.map(|blob| buffer.extend_from_slice(&blob.data)))
                 },
             )
-            .map_err(unreadable(Part::Attributes))?;
-        let converted = converted.as_bytes().map(<[u8]>::to_vec);
+            .map(|converted| converted.as_bytes().map(<[u8]>::to_vec));
+        let Ok(converted) = converted else {
+            let encoding = self.attribute("working-tree-encoding", path)?;
+            let reason = encoding.map_or(CannotConvert::LineEnds, CannotConvert::Encoding);
+            return Ok(ForGit::CannotConvert(reason));
+        };
         Ok(ForGit::Bytes(converted.unwrap_or(bytes)))
     }
 }

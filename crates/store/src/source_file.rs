@@ -19,10 +19,20 @@ pub(crate) struct SourceRoot {
 
 impl SourceRoot {
     pub(crate) fn of(workspace: &Path) -> io::Result<Self> {
+        Self::for_a_user(workspace, std::env::home_dir().as_deref())
+    }
+
+    fn for_a_user(workspace: &Path, home: Option<&Path>) -> io::Result<Self> {
         let workspace = workspace.canonicalize()?;
-        let boundary = git::worktree_around(&workspace).unwrap_or(&workspace);
+        let home = home.and_then(|home| home.canonicalize().ok());
+        let holds_the_home = |folder: &Path| {
+            let home = home.as_deref();
+            home.is_some_and(|home| home.starts_with(folder))
+        };
+        let around = git::worktree_around(&workspace);
+        let boundary = around.filter(|worktree| !holds_the_home(worktree));
         Ok(Self {
-            boundary: boundary.to_owned(),
+            boundary: boundary.unwrap_or(&workspace).to_owned(),
             workspace,
         })
     }
@@ -88,6 +98,31 @@ mod tests {
 
     use super::*;
     use crate::regular_file::{is_a_link, open_to_read};
+
+    #[test]
+    fn a_home_that_is_a_worktree_does_not_widen_the_limit() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join("home");
+        let shop = home.join("downloads/shop");
+        fs::create_dir_all(&shop).unwrap();
+        fs::write(home.join("credentials"), "hunter2").unwrap();
+        symlink("../../credentials", shop.join(".env")).unwrap();
+        let find = |home: Option<&Path>| {
+            let root = SourceRoot::for_a_user(&shop, home).unwrap();
+            root.find(Path::new(".env")).unwrap()
+        };
+        for worktree in [&home, folder.path()] {
+            fs::create_dir(worktree.join(".git")).unwrap();
+            assert_eq!(find(Some(&home)), SourceFile::LeadsOutside);
+            assert!(matches!(find(None), SourceFile::At { .. }));
+            fs::remove_dir(worktree.join(".git")).unwrap();
+        }
+        fs::create_dir(home.join("downloads/.git")).unwrap();
+        fs::write(home.join("downloads/credentials"), "ours").unwrap();
+        fs::remove_file(shop.join(".env")).unwrap();
+        symlink("../credentials", shop.join(".env")).unwrap();
+        assert!(matches!(find(Some(&home)), SourceFile::At { .. }));
+    }
 
     #[test]
     fn a_link_made_after_the_check_is_not_followed() {
