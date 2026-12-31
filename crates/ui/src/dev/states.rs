@@ -6,9 +6,9 @@ use crate::model::{
     Access, BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, Deleting,
     EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
     ExportedAs, GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel,
-    ImportProblem, ImportReason, ImportRow, Imported, Leak, LimitChange, Menu, Original, Period,
-    Recent, Saved, SettingsModel, SettingsPage, Shown, Source, Stored, Trouble, TroubleReason,
-    Usage, VariableKind, VariableRow, WriteFailure,
+    ImportProblem, ImportReason, ImportRow, Imported, Leak, Leaving, LimitChange, Loss, Menu,
+    Original, Period, Recent, Saved, SettingsModel, SettingsPage, Shown, Source, Stored, Trouble,
+    TroubleReason, Usage, VariableKind, VariableRow, WriteFailure,
 };
 use crate::parts::Toast;
 use crate::shell::Shell;
@@ -46,6 +46,9 @@ pub const STATES: &[&str] = &[
     "env-broken",
     "env-edit",
     "env-lines",
+    "env-unwritten",
+    "env-unwritten-quit",
+    "env-unwritten-row",
     "env-row-menu",
     "env-row-menu-secret",
     "env-row-menu-local",
@@ -533,7 +536,7 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "compose" => compose(),
         "warn" => warned(),
         "broken" => broken(BrokenFile::Invalid { line: Some(4) }),
-        "edit" | "other-window" => edited(),
+        "edit" | "other-window" | "unwritten" | "unwritten-quit" | "unwritten-row" => edited(),
         "lines" => with_values_of_several_lines(),
         "tracked" => leaking(NotPrivate::TrackedByGit),
         "unignored" => leaking(NotPrivate::NotIgnored),
@@ -1028,6 +1031,18 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
                 shell
                     .sidebar
                     .update(cx, |sidebar, cx| sidebar.set_hidden(true, cx));
+            }
+            let leaving = match name {
+                "unwritten" => Some((Some("axum-shop".into()), Loss::DiskFull)),
+                "unwritten-quit" => Some((None, Loss::DiskFull)),
+                "unwritten-row" => {
+                    let environment = "dev".into();
+                    Some((None, Loss::NoName { environment }))
+                }
+                _ => None,
+            };
+            if let Some((workspace, loses)) = leaving {
+                shell.ask_to_leave(Some(Leaving { workspace, loses }), window, cx);
             }
             let message = match name {
                 "import-newer" => Some(Msg::ToastNewerAnswers),

@@ -654,8 +654,14 @@ impl Desk {
     pub(super) fn keep_the_last_edit(&mut self, cx: &mut Context<Self>) {
         let screen = self.shell.read(cx).environment.clone();
         if let Some(edit) = screen.update(cx, |screen, cx| screen.last_edit(cx)) {
-            self.keep_the_edit(edit, cx);
-            screen.update(cx, |screen, _| screen.edit_is_kept());
+            let is_kept = self.keep_the_edit(edit, cx);
+            screen.update(cx, |screen, _| {
+                if is_kept {
+                    screen.edit_is_kept();
+                } else {
+                    screen.edit_waits();
+                }
+            });
         }
     }
 
@@ -691,12 +697,19 @@ impl Desk {
                 self.edit(&document, place, edit, cx)
             }
             Change::Restore {
+                removed,
                 variable: NewVariable { name, value },
                 is_secret,
             } => {
                 let label = application::VariableEdit::LabelSecret(name.clone());
-                let message = Msg::ToastRowRemoved {
-                    name: name.to_string(),
+                let has_lost_its_value = is_secret && value.expose().is_empty();
+                let (from, to) = (removed.to_string(), name.to_string());
+                let message = if removed == name {
+                    Msg::ToastRowRemoved { name: to }
+                } else if has_lost_its_value {
+                    Msg::ToastRenamedSecretRemoved { from, to }
+                } else {
+                    Msg::ToastRenamedRowRemoved { from, to }
                 };
                 let edit = application::VariableEdit::Add { name, value };
                 let is_kept = self.edit(&document, place, edit, cx)

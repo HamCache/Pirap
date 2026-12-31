@@ -93,6 +93,7 @@ pub enum Change {
     },
     Add(NewVariable),
     Restore {
+        removed: VarName,
         variable: NewVariable,
         is_secret: bool,
     },

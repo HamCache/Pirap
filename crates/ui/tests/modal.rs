@@ -7,12 +7,13 @@ use pirap_domain::Settings;
 use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::model::{Command, Kept, Menu};
 
-const MODALS: [(&str, &str); 5] = [
+const MODALS: [(&str, &str); 6] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
     ("env-delete", "leave-delete"),
     ("set-confirm", "leave-question"),
+    ("env-unwritten", "stay-here"),
 ];
 
 fn is_open(app: &mut Opened<'_>) -> bool {

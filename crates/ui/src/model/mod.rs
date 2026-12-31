@@ -6,6 +6,7 @@ mod file_rows;
 mod git;
 mod history;
 mod leak;
+mod leaving;
 mod settings;
 
 use gpui_kit::SharedString;
@@ -29,6 +30,7 @@ pub use file_rows::{FileRow, Folded, RowKey, RowKind, file_rows, nearest_row, pa
 pub use git::{BranchModel, BranchRow, GitView, head_of, tip_of};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
 pub use leak::{Leak, git_command};
+pub use leaving::{Leaving, Loss};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
 
 use crate::icons::Icon;

@@ -4,13 +4,13 @@ use gpui_kit::{AnyElement, Context, Entity, FocusHandle, Subscription, Window, d
 use pirap_domain::{Settings, WorkspaceRoot};
 
 use crate::actions::{
-    About, CloseWindow, Minimize, OpenFolder, OpenSettings, ShowMenu, ToggleSidebar, Zoom,
+    About, CloseWindow, Minimize, OpenFolder, OpenSettings, Quit, ShowMenu, ToggleSidebar, Zoom,
 };
-use crate::model::{Chooser, Command, Menu, Outbox, SettingsPage, WorkspaceModel};
-use crate::parts::{RAIL_WIDTH, Sidebar, SidebarEvent, Toasts, TopBar, rail};
+use crate::model::{Chooser, Command, Leaving, Menu, Outbox, SettingsPage, WorkspaceModel};
+use crate::parts::{ModalFocus, RAIL_WIDTH, Sidebar, SidebarEvent, Toasts, TopBar, rail};
 use crate::screens::{
     BranchPanel, ChooseScreen, EnvironmentScreen, GitScreen, GitTab, HistoryScreen, SettingsScreen,
-    soon, soon_sidebar,
+    leave_modal, soon, soon_sidebar,
 };
 use crate::theme::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
@@ -30,6 +30,7 @@ pub struct Shell {
     is_choosing: bool,
     menu: Menu,
     root: FocusHandle,
+    leaving: Option<(Leaving, ModalFocus)>,
     _sidebar_moves: Subscription,
     _focus_lost: Subscription,
 }
@@ -71,6 +72,7 @@ impl Shell {
             is_choosing: true,
             menu: Menu::Environment,
             root,
+            leaving: None,
             _sidebar_moves: moves,
             _focus_lost: focus_lost,
         }
@@ -85,7 +87,22 @@ impl Shell {
     }
 
     pub fn has_modal(&self, cx: &gpui_kit::App) -> bool {
-        self.environment.read(cx).has_modal() || self.settings.read(cx).has_modal()
+        self.leaving.is_some()
+            || self.environment.read(cx).has_modal()
+            || self.settings.read(cx).has_modal()
+    }
+
+    pub fn ask_to_leave(
+        &mut self,
+        leaving: Option<Leaving>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((_, focus)) = self.leaving.take() {
+            focus.close(window, cx);
+        }
+        self.leaving = leaving.map(|leaving| (leaving, ModalFocus::open(window, cx)));
+        cx.notify();
     }
 
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
@@ -304,6 +321,10 @@ impl Render for Shell {
             Some(root) => self.working(root, window, cx),
             None => self.chooser.clone().into_any_element(),
         };
+        let question = self
+            .leaving
+            .as_ref()
+            .map(|(leaving, focus)| leave_modal(leaving, focus, &self.outbox, cx));
         let look = look(cx);
         let backdrop = painted(look.window.clone(), 0., 1.);
         let edge =
@@ -337,13 +358,19 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_action(cx.listener(|shell, _: &OpenFolder, _, cx| shell.open_folder(cx)))
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(cx.listener(|shell, _: &CloseWindow, _, cx| {
+                shell.outbox.send(Command::LeaveApp, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &Quit, _, cx| {
+                shell.outbox.send(Command::LeaveApp, cx);
+            }))
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &Zoom, window, _| window.zoom_window())
             .child(backdrop)
             .children(shine)
             .child(content)
             .children(edge)
+            .children(question)
             .child(self.toasts.clone())
     }
 }

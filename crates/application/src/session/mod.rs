@@ -720,6 +720,12 @@ impl WorkspaceSession {
         self.work(|notices| self.write_what_waits(notices))
     }
 
+    pub fn has_unwritten_drafts(&self) -> bool {
+        let state = self.state();
+        let is_unwritten = |open: &OpenDraft| !open.is_written();
+        state.drafts.values().any(is_unwritten) || state.waiting_elsewhere().next().is_some()
+    }
+
     pub fn close(&self) -> Result<(), SessionError> {
         let written = self.retry_history();
         self.flush().and(written)

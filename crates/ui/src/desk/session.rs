@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui_kit::{AppContext as _, Context, Task, Window};
-use pirap_application::ports::{ExposedFile, FoundFile};
+use pirap_application::ports::ExposedFile;
 use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 
 use pirap_domain::{BranchKey, DocKind};
@@ -12,7 +12,7 @@ use super::branches::BranchDesk;
 use super::environment::EnvironmentDesk;
 use super::git::GitDesk;
 use super::history::HistoryDesk;
-use super::sight::Sight;
+use super::leaving::Arrival;
 use super::{Desk, trouble};
 use crate::model::{Menu, document_name};
 use crate::parts::Toast;
@@ -45,15 +45,13 @@ pub(super) fn line() -> (NoticeSink, Inbox) {
 }
 
 impl Desk {
-    pub(super) fn start(
-        &mut self,
-        session: Arc<WorkspaceSession>,
-        sight: Sight,
-        found: Vec<FoundFile>,
-        mut inbox: Inbox,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn start(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
+        let Arrival {
+            session,
+            sight,
+            found,
+            mut inbox,
+        } = arrival;
         let mut early = Vec::new();
         while let Ok(notice) = inbox.try_recv() {
             early.push(notice);
@@ -99,10 +97,7 @@ impl Desk {
             _regular_work: regular_work,
         });
         if let Some(before) = before {
-            cx.background_spawn(async move {
-                let _ = before.session.close();
-            })
-            .detach();
+            Self::close_in_background(before.session, cx);
         }
         self.shell.update(cx, |shell, cx| shell.enter(root, cx));
         self.show_settings(window, cx);

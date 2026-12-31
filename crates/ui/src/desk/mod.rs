@@ -4,6 +4,7 @@ mod git;
 mod git_trouble;
 mod history;
 mod import;
+mod leaving;
 mod session;
 mod settings;
 mod sight;
@@ -14,7 +15,6 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AppContext as _, Context, Entity, SharedString, Subscription, Task, Window, WindowAppearance,
-    px, size,
 };
 use pirap_application::SettingChange;
 use pirap_application::ports::{Clock, EditorError, SecretClipboard};
@@ -28,6 +28,7 @@ use crate::parts::Toast;
 use crate::shell::Shell;
 use crate::text::{Language, Msg, speak};
 use crate::theme::{Scheme, wear};
+use leaving::{Arrival, Leave};
 use session::Open;
 use sight::Sight;
 
@@ -50,6 +51,7 @@ pub struct Desk {
     is_dirty: bool,
     saving: Option<Task<()>>,
     looking: Option<Task<()>>,
+    leave: Option<Leave>,
     _requests: Subscription,
     _appearance: Subscription,
     _activation: Subscription,
@@ -81,6 +83,11 @@ impl Desk {
                 desk.look_again(window, cx);
             }
         });
+        let desk = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let may_leave = desk.update(cx, |desk, cx| desk.may_leave_the_app(window, cx));
+            may_leave.unwrap_or(true)
+        });
         let settings_model = SettingsModel {
             file: backend.settings_file.clone(),
             licences: backend.licences.clone(),
@@ -96,6 +103,7 @@ impl Desk {
             is_dirty: false,
             saving: None,
             looking: None,
+            leave: None,
             _requests: requests,
             _appearance: appearance,
             _activation: activation,
@@ -257,14 +265,13 @@ impl Desk {
                 desk.chooser.is_busy = false;
                 match opened {
                     Ok((session, sight, found)) => {
-                        desk.chooser.chosen = None;
-                        desk.start(session, sight, found, inbox, window, cx);
-                        desk.chooser.recent = desk.recent();
-                        desk.refresh_chooser(cx);
-                        if desk.settings().window.is_none() {
-                            let (width, height) = crate::window::FULL;
-                            window.resize(size(px(width), px(height)));
-                        }
+                        let arrival = Arrival {
+                            session,
+                            sight,
+                            found,
+                            inbox,
+                        };
+                        desk.arrive(arrival, window, cx);
                     }
                     Err(error) => {
                         desk.chooser.trouble = Some(Trouble {
@@ -342,6 +349,9 @@ impl Desk {
                 self.chooser.recent = self.recent();
                 self.refresh_chooser(cx);
             }
+            Command::LeaveApp => self.leave_the_app(window, cx),
+            Command::StayHere => self.stay_here(window, cx),
+            Command::LeaveAnyway => self.leave_anyway(window, cx),
             Command::OpenEditor => self.open_editor(cx),
             Command::ChangeFilesLayout(layout) => {
                 self.change_settings(SettingChange::ChangedFiles(layout), window, cx);

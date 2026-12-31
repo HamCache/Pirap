@@ -338,3 +338,50 @@ fn tab_reaches_the_value_of_the_row_that_came_back(cx: &mut TestAppContext) {
     let value = in_draft(&shop, "stripe");
     assert_eq!(value.as_deref(), Some("typed-by-user-more"));
 }
+
+fn type_a_name(app: &mut Opened<'_>, row: usize, name: &str) {
+    app.click(("variable-name", row));
+    app.replace(name);
+}
+
+fn remove_all_but_the_first(shop: &Shop, app: &mut Opened<'_>) {
+    shop.edit_outside(&dev(), values(&[("base_url", "http://localhost:3000")]));
+    app.settle();
+}
+
+#[gpui_kit::test]
+fn a_new_name_is_kept_when_its_row_is_removed_outside(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    type_a_name(&mut app, LOG, "LEVEL");
+    remove_all_but_the_first(&shop, &mut app);
+    assert_eq!(in_draft(&shop, "LEVEL").as_deref(), Some("info"));
+    let told = "LOG was removed outside Pirap. It is back in your draft as LEVEL.";
+    assert_eq!(app.label("toast"), told);
+}
+
+#[gpui_kit::test]
+fn a_new_name_of_a_removed_secret_comes_back_without_the_value(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    type_a_name(&mut app, 2, "shop_token");
+    remove_all_but_the_first(&shop, &mut app);
+    assert!(app.says("shop_token"));
+    assert!(app.says("Secret"));
+    let told = "api_token was removed outside Pirap. shop_token is in your draft, but its secret value is not.";
+    assert_eq!(app.label("toast"), told);
+}
+
+#[gpui_kit::test]
+fn a_wrong_name_of_a_removed_row_stays_open(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    type_a_name(&mut app, LOG, "base_url");
+    remove_all_but_the_first(&shop, &mut app);
+    let name = app.find("new-variable-name");
+    assert_eq!(name.value(), Some("base_url"));
+    assert!(app.is_focused("new-variable-name"));
+    app.write("_2");
+    app.press("enter");
+    assert_eq!(in_draft(&shop, "base_url_2").as_deref(), Some("info"));
+}

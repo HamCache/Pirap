@@ -4,6 +4,7 @@ mod environment;
 mod git;
 mod graph;
 mod history;
+mod leaving;
 mod settings;
 mod soon;
 
@@ -14,5 +15,6 @@ pub(crate) use git::place_line;
 pub use git::{GIT_CONTEXT, GitScreen, GitTab};
 pub use history::HistoryScreen;
 pub(crate) use history::{branch_name, import_name};
+pub use leaving::leave_modal;
 pub use settings::SettingsScreen;
 pub use soon::{soon, soon_sidebar};

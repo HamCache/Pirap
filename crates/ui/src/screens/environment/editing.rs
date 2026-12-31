@@ -1,6 +1,8 @@
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, Focusable as _, KeyDownEvent, Subscription, Window};
+use gpui_kit::{
+    Context, Entity, Focusable as _, KeyDownEvent, ScrollStrategy, Subscription, Window,
+};
 use pirap_application::session::EditPlace;
 use pirap_domain::{DocPath, SecretValue, VarName};
 
@@ -21,6 +23,7 @@ pub(super) struct Editing {
     document: DocPath,
     place: Option<EditPlace>,
     cell: Cell,
+    removed: Option<VarName>,
     is_secret: bool,
     names: Vec<VarName>,
     before: (String, String),
@@ -31,6 +34,18 @@ pub(super) struct Editing {
 }
 
 pub(super) struct Unfinished;
+
+fn names_in(model: &EnvironmentModel) -> Vec<VarName> {
+    model.rows.iter().map(|row| row.name.clone()).collect()
+}
+
+fn known_text(shown: &Shown) -> Option<String> {
+    match shown {
+        Shown::Plain(value) => Some(value.to_string()),
+        Shown::Revealed(value) => Some(value.expose().to_owned()),
+        Shown::Hidden | Shown::Missing => None,
+    }
+}
 
 impl Editing {
     fn typed(&self, cx: &gpui_kit::App) -> (String, String) {
@@ -54,7 +69,37 @@ impl Editing {
         }
     }
 
-    fn result(&self, has_lost_its_row: bool, cx: &gpui_kit::App) -> Result<Edit, Unfinished> {
+    fn become_a_new_row(
+        &mut self,
+        before: &EnvironmentModel,
+        after: &EnvironmentModel,
+        window: &mut Window,
+        cx: &mut Context<EnvironmentScreen>,
+    ) {
+        let removed = match &self.cell {
+            Cell::Value(name) => {
+                let typed = name.to_string();
+                self.name
+                    .update(cx, |input, cx| input.set_value(typed, window, cx));
+                name.clone()
+            }
+            Cell::Name(name) => {
+                let mut rows = before.rows.iter();
+                let row = rows.find(|row| row.name == *name);
+                if let Some(value) = row.and_then(|row| known_text(&row.value)) {
+                    self.value
+                        .update(cx, |text, cx| text.set_value(value, window, cx));
+                }
+                name.clone()
+            }
+            Cell::New => return,
+        };
+        self.cell = Cell::New;
+        self.removed = Some(removed);
+        self.names = names_in(after);
+    }
+
+    fn result(&self, cx: &gpui_kit::App) -> Result<Edit, Unfinished> {
         let (typed_name, typed_value) = self.typed(cx);
         let value = SecretValue::new(typed_value);
         let free_name = || {
@@ -67,21 +112,22 @@ impl Editing {
                 name: name.clone(),
                 edit: VariableEdit::Rename(free_name()?),
             },
-            Cell::Value(name) if has_lost_its_row => Change::Restore {
-                variable: NewVariable {
-                    name: name.clone(),
-                    value,
-                },
-                is_secret: self.is_secret,
-            },
             Cell::Value(name) => Change::Variable {
                 name: name.clone(),
                 edit: VariableEdit::Value(value),
             },
-            Cell::New => Change::Add(NewVariable {
-                name: free_name()?,
-                value,
-            }),
+            Cell::New => {
+                let name = free_name()?;
+                let variable = NewVariable { name, value };
+                match self.removed.clone() {
+                    Some(removed) => Change::Restore {
+                        removed,
+                        variable,
+                        is_secret: self.is_secret,
+                    },
+                    None => Change::Add(variable),
+                }
+            }
         };
         Ok(Edit {
             document: self.document.clone(),
@@ -114,22 +160,23 @@ impl EnvironmentScreen {
         if !self.finish_or_stay(window, cx) {
             return;
         }
-        let row = match &cell {
+        let index = match &cell {
             Cell::Name(name) | Cell::Value(name) => {
                 let mut rows = self.model.rows.iter();
-                rows.find(|row| row.name == *name)
+                rows.position(|row| row.name == *name)
             }
             Cell::New => None,
         };
+        let row = index.and_then(|index| self.model.rows.get(index));
         let name = match &cell {
             Cell::Name(name) => name.to_string(),
             Cell::Value(_) | Cell::New => String::new(),
         };
-        let value = match (&cell, row.map(|row| &row.value)) {
-            (Cell::Value(_), Some(Shown::Plain(value))) => value.to_string(),
-            (Cell::Value(_), Some(Shown::Revealed(value))) => value.expose().to_owned(),
-            _ => String::new(),
+        let value = match &cell {
+            Cell::Value(_) => row.and_then(|row| known_text(&row.value)),
+            Cell::Name(_) | Cell::New => None,
         };
+        let value = value.unwrap_or_default();
         let is_secret = row.is_some_and(|row| row.kind == VariableKind::Secret);
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name));
         let value = cx.new(|cx| EnterKey::Finishes.text(value, window, cx));
@@ -147,8 +194,9 @@ impl EnvironmentScreen {
             document,
             place: self.model.place.clone(),
             cell,
+            removed: None,
             is_secret,
-            names: self.model.rows.iter().map(|row| row.name.clone()).collect(),
+            names: names_in(&self.model),
             before: Default::default(),
             name,
             value,
@@ -157,6 +205,9 @@ impl EnvironmentScreen {
         };
         editing.before = editing.typed(cx);
         self.editing = Some(editing);
+        if let Some(index) = index {
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
         self.focus_the_edit(window, cx);
         cx.notify();
     }
@@ -217,17 +268,13 @@ impl EnvironmentScreen {
     }
 
     pub(super) fn finish_edit(&mut self, cx: &mut Context<Self>) -> Result<(), Unfinished> {
-        if let Some(edit) = self.finished_edit(false, cx)? {
+        if let Some(edit) = self.finished_edit(cx)? {
             self.outbox.send(Command::Edit(edit), cx);
         }
         Ok(())
     }
 
-    fn finished_edit(
-        &mut self,
-        has_lost_its_row: bool,
-        cx: &mut Context<Self>,
-    ) -> Result<Option<Edit>, Unfinished> {
+    fn finished_edit(&mut self, cx: &mut Context<Self>) -> Result<Option<Edit>, Unfinished> {
         let Some(mut editing) = self.editing.take() else {
             return Ok(None);
         };
@@ -235,7 +282,7 @@ impl EnvironmentScreen {
         if !editing.is_changed(cx) {
             return Ok(None);
         }
-        let edit = editing.result(has_lost_its_row, cx);
+        let edit = editing.result(cx);
         editing.is_wrong = edit.is_err();
         if edit.is_ok() {
             self.finished = Some(editing);
@@ -246,11 +293,24 @@ impl EnvironmentScreen {
     }
 
     pub fn last_edit(&mut self, cx: &mut Context<Self>) -> Option<Edit> {
-        self.finished_edit(false, cx).ok().flatten()
+        self.finished_edit(cx).ok().flatten()
     }
 
     pub fn edit_is_kept(&mut self) {
         self.finished = None;
+    }
+
+    pub fn edit_waits(&mut self) {
+        if let Some(mut editing) = self.finished.take() {
+            editing.is_wrong = true;
+            self.away.push(editing);
+        }
+    }
+
+    pub fn text_without_a_name(&self) -> Option<&DocPath> {
+        let elsewhere = self.waiting.values().flat_map(|(typed, _)| typed);
+        let mut typed = self.editing.iter().chain(&self.away).chain(elsewhere);
+        typed.next().map(|editing| &editing.document)
     }
 
     pub fn edit_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -270,17 +330,21 @@ impl EnvironmentScreen {
     pub(super) fn finish_what_the_new_model_ends(
         &mut self,
         model: &EnvironmentModel,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(editing) = &self.editing else {
+        let Some(editing) = &mut self.editing else {
             return;
         };
         let has_moved = !editing.is_at_home(model);
         let has_its_row = |name: &VarName| model.rows.iter().any(|row| row.name == *name);
         let has_lost_its_row =
             !has_moved && !model.is_loading && !editing.row().is_none_or(has_its_row);
+        if has_lost_its_row && editing.is_changed(cx) {
+            editing.become_a_new_row(&self.model, model, window, cx);
+        }
         if has_moved || has_lost_its_row {
-            match self.finished_edit(has_lost_its_row, cx) {
+            match self.finished_edit(cx) {
                 Ok(Some(edit)) => self.outbox.send(Command::Edit(edit), cx),
                 Ok(None) => {}
                 Err(Unfinished) => self.away.extend(self.editing.take()),

@@ -797,6 +797,8 @@
       },
       "typed_elsewhere": "The branch changed while you were typing. Your text is in the draft of {name} on {branch}.",
       "row_removed": "{name} was removed outside Pirap. The value you typed is in your draft.",
+      "renamed_row_removed": "{from} was removed outside Pirap. It is back in your draft as {to}.",
+      "renamed_secret_removed": "{from} was removed outside Pirap. {to} is in your draft, but its secret value is not.",
       "branch_moved": "The branch changed before this was done. Look at the files of the new branch, then try again.",
       "name_taken": "This name is in use",
       "name_secret": "The name looks like a credential, and names are saved in git. Choose another name.",
@@ -866,6 +868,16 @@
       "show": "Show text {number}",
       "hide": "Hide text {number}",
       "copy": "Copy text {number}"
+    },
+    "leave": {
+      "workspace": "Leave {name} without your latest changes?",
+      "app": "Quit without your latest changes?",
+      "disk_full": "Pirap could not write your drafts, because the disk is full. If you leave now, your latest changes are lost.",
+      "not_written": "Pirap could not write your drafts. If you leave now, your latest changes are lost.",
+      "no_name": "Text you typed in {name} is not in your draft yet, because its variable has no name it can use.",
+      "stay": "Stay",
+      "workspace_go": "Leave anyway",
+      "app_go": "Quit anyway"
     },
     "delete": {
       "title": "Delete {name}?",

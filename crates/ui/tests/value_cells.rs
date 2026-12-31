@@ -4,7 +4,7 @@ use common::Opened;
 use common::shop::{Shop, dev, pairs, values};
 use gpui_kit::base::test_support::texts;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{ClipboardItem, TestAppContext, point, px};
+use gpui_kit::{ClipboardItem, ScrollDelta, ScrollEvent, TestAppContext, point, px};
 use pirap_ui::model::Menu;
 
 const KEY: usize = 0;
@@ -170,4 +170,27 @@ fn a_shown_secret_of_several_lines_is_in_one_too(cx: &mut TestAppContext) {
     let mut app = shop.open(Menu::Environment, cx);
     app.click(("reveal", 2_usize));
     assert!(app.says("demo↵not-real"), "{:?}", app.texts().len());
+}
+
+#[gpui_kit::test]
+fn a_row_that_is_half_seen_comes_into_view_when_it_opens(cx: &mut TestAppContext) {
+    let names: Vec<String> = (0..60).map(|index| format!("name_{index}")).collect();
+    let rows: Vec<_> = names.iter().map(|name| (name.as_str(), LINES)).collect();
+    let shop = Shop::with([(dev(), values(&rows))]);
+    let mut app = shop.open(Menu::Environment, cx);
+    let first = app.find(("variable-menu", 0_usize)).bounds();
+    app.cx.simulate_event(ScrollEvent {
+        position: first.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-30.))),
+        ..ScrollEvent::default()
+    });
+    app.settle();
+    let moved = app.find(("variable-menu", 0_usize)).bounds();
+    assert_eq!(first.top() - moved.top(), px(30.));
+    app.cx.update(|window, cx| {
+        window.click_at(("variable-value", 0_usize), point(px(20.), px(30.)), cx);
+    });
+    app.settle();
+    let field = app.find("edit-value-0").bounds();
+    assert!(field.top() > first.top() - px(10.), "{field:?} {first:?}");
 }

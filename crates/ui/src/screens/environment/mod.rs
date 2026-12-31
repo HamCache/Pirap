@@ -116,7 +116,7 @@ impl EnvironmentScreen {
     }
 
     pub fn set(&mut self, model: EnvironmentModel, window: &mut Window, cx: &mut Context<Self>) {
-        self.finish_what_the_new_model_ends(&model, cx);
+        self.finish_what_the_new_model_ends(&model, window, cx);
         match (&model.guard, self.guard.is_some()) {
             (Some(_), false) => {
                 self.guard = Some(Asking {
