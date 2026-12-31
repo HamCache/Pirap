@@ -1148,7 +1148,51 @@
       "cookie_value": "ค่า",
       "cookie_more": "คุณสมบัติ",
       "header_name": "Header",
-      "header_value": "ค่า"
+      "header_value": "ค่า",
+      "sections": "ส่วนของ request",
+      "tab_filled": "{name}, มีข้อมูล",
+      "open_headers": "เปิด Headers",
+      "open_docs": "เปิด Docs"
+    },
+    "params": {
+      "tab": "Params",
+      "query": "Query params",
+      "path": "ตัวแปรใน path",
+      "path_none": "พิมพ์ `:id` ใน URL เช่น `/orders/:id` แล้วแถวจะขึ้นที่นี่เอง",
+      "path_value": "ค่าของ {name}",
+      "path_about": "คำอธิบายของ {name}"
+    },
+    "auth": {
+      "tab": "Auth",
+      "secrets_at": "ค่าลับในช่องนี้เก็บใน `*.secret` ไม่เข้า git"
+    },
+    "headers": {
+      "tab": "Headers",
+      "own": "Header ของคุณ"
+    },
+    "body": {
+      "tab": "Body",
+      "none": "request นี้ไม่มี body"
+    },
+    "script": {
+      "tab": "Script",
+      "before": "Pre-request",
+      "after": "Post-response"
+    },
+    "config": {
+      "tab": "Settings",
+      "connection": "การเชื่อมต่อ",
+      "reset": "คืนค่าเริ่มต้น",
+      "timeout": "หมดเวลา (ms)"
+    },
+    "docs": {
+      "tab": "Docs",
+      "title": "เอกสาร",
+      "none": "ยังไม่มีเอกสาร"
+    },
+    "answer": {
+      "raw": "ข้อความดิบ",
+      "pretty": "จัดรูปแบบ"
     }
   }
 }

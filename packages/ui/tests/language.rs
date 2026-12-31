@@ -12,15 +12,17 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 39] = [
+const SAME_IN_BOTH: [&str; 49] = [
+    "Auth",
+    "Body",
     "Branch",
     "Cargo",
     "Changes",
     "Collections",
-    "Body",
     "Commit",
     "Cookies",
     "Docker Compose",
+    "Docs",
     "English",
     "Environment",
     "Export",
@@ -33,6 +35,7 @@ const SAME_IN_BOTH: [&str; 39] = [
     "History",
     "Host",
     "Import",
+    "Key",
     "Licence",
     "Load test",
     "MB",
@@ -41,13 +44,18 @@ const SAME_IN_BOTH: [&str; 39] = [
     "Method: GET",
     "Method: POST",
     "NFTs",
+    "Params",
+    "Post-response",
+    "Query params",
     "Request",
     "Script",
     "Service",
     "Service: api",
+    "Settings",
     "Staged Changes",
     "Tests",
     "URL",
+    "Value",
     "Workspace",
     "git",
     "git graph",
@@ -86,12 +94,18 @@ fn is_data(text: &str) -> bool {
     let is_a_name = [
         "PORT",
         "api",
+        "cart",
+        "closed",
         "dev",
         "false",
+        "location",
         "main",
+        "notify",
+        "password",
         "production",
         "sandbox",
         "staging",
+        "token",
         "true",
     ]
     .contains(&text);
@@ -105,10 +119,32 @@ fn is_data(text: &str) -> bool {
         let is_a_request = |name: &str| REQUESTS.contains(&name);
         is_a_request(text) || is_a_method && (name.is_empty() || is_a_request(name))
     };
-    looks_like_a_value || is_a_name || is_a_commit || of_a_request || IN_GIT.contains(&text)
+    let is_in_the_path = text.starts_with(':');
+    is_in_the_path
+        || looks_like_a_value
+        || is_a_name
+        || is_a_commit
+        || of_a_request
+        || IN_A_REQUEST.contains(&text)
+        || IN_GIT.contains(&text)
 }
 
 const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT"];
+
+const IN_A_REQUEST: [&str; 12] = [
+    "Answers",
+    "Authorization",
+    "Meaning",
+    "Only while testing",
+    "Prevents duplicates",
+    "Send an email after ordering",
+    "Status",
+    "The order is created",
+    "Try without saving",
+    "TypeError: token is not defined",
+    "order created",
+    "total is the sum of the items",
+];
 
 const REQUESTS: [&str; 11] = [
     "Auth",

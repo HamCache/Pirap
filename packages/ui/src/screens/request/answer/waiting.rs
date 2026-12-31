@@ -1,0 +1,187 @@
+use std::time::Duration;
+
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, ElementId, Window, div, px};
+use pirap_components::{Button, code, rich, words};
+use pirap_icons::Icon;
+use pirap_text::{Msg, duration};
+use pirap_themes::tokens;
+
+use super::failure::{About, Failure, Way};
+use super::{centred, title};
+use crate::screens::request::RequestScreen;
+use crate::screens::request::model::{Page, RequestCommand};
+
+const BAR_WIDTH: f32 = 180.;
+const BAR_ROUND: u128 = 1600;
+const WIDEST: f32 = 360.;
+
+impl RequestScreen {
+    fn send_again(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("send-again", Msg::RequestSendAgain.text(cx))
+            .on_click(cx.listener(|screen, _, _, cx| screen.send_now(cx)))
+    }
+
+    fn follow_way(&mut self, way: &Way, window: &mut Window, cx: &mut Context<Self>) {
+        match way {
+            Way::Section(section) => self.show_section(*section, window, cx),
+            Way::Environment => self.send(RequestCommand::OpenEnvironment, cx),
+            Way::ChooseFile(path) => self.choose_again(path.clone(), window, cx),
+        }
+    }
+
+    fn way(
+        &self,
+        id: impl Into<ElementId>,
+        way: Way,
+        page: &Page,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        let label = match &way {
+            Way::Section(section) => section.opens(),
+            Way::Environment => match &page.around.environment {
+                Some(name) => Msg::RequestOpenEnvironment { name: name.clone() },
+                None => Msg::RequestOpenEnvironments,
+            },
+            Way::ChooseFile(_) => Msg::RequestChooseFile,
+        };
+        Button::new(id, label.text(cx))
+            .on_click(cx.listener(move |screen, _, window, cx| screen.follow_way(&way, window, cx)))
+    }
+
+    pub(super) fn not_sent(page: &Page, cx: &App) -> AnyElement {
+        let about = if page.request.url.trim().is_empty() {
+            Msg::RequestNoUrlAbout
+        } else {
+            Msg::RequestNoAnswerAbout
+        };
+        centred(cx)
+            .child(title(Msg::RequestNoAnswer.text(cx), cx))
+            .child(rich(&about, cx))
+            .into_any_element()
+    }
+
+    pub(super) fn sending(page: &Page, spent: Duration, cx: &App) -> AnyElement {
+        let tokens = tokens(cx);
+        let millis = u64::try_from(spent.as_millis()).unwrap_or(u64::MAX);
+        let tenths = millis / 100 * 100;
+        let shown = (spent.as_millis() % BAR_ROUND) as f32 / BAR_ROUND as f32;
+        let still = cx.reduce_motion();
+        let start = if still { 0. } else { shown * 1.4 - 0.4 };
+        let bar = div()
+            .relative()
+            .overflow_hidden()
+            .w(px(BAR_WIDTH))
+            .h(px(4.))
+            .rounded_full()
+            .bg(tokens.line)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(px(BAR_WIDTH * start))
+                    .w(px(BAR_WIDTH * 0.45))
+                    .h_full()
+                    .rounded_full()
+                    .bg(tokens.accent),
+            );
+        let time = if tenths < 1000 {
+            format!("0.{} s", tenths / 100)
+        } else {
+            duration(tenths)
+        };
+        centred(cx)
+            .child(bar)
+            .child(title(Msg::RequestSending.text(cx), cx))
+            .child(words(Msg::RequestSendingTime { time }.text(cx)))
+            .children(
+                page.around
+                    .host
+                    .as_ref()
+                    .map(|host| rich(&Msg::RequestSendingHost { host: host.clone() }, cx)),
+            )
+            .child(words(Msg::RequestSendingAbout.text(cx)))
+            .into_any_element()
+    }
+
+    pub(super) fn stopped(&self, page: &Page, cx: &mut Context<Self>) -> AnyElement {
+        let from = page.around.host.as_ref();
+        let from = from.map(|host| Msg::RequestStoppedHost { host: host.clone() });
+        centred(cx)
+            .child(title(Msg::RequestStopped.text(cx), cx))
+            .children(from.map(|from| rich(&from, cx)))
+            .child(
+                words(Msg::RequestStoppedAbout.text(cx))
+                    .max_w(px(WIDEST))
+                    .text_color(tokens(cx).amber),
+            )
+            .child(self.send_again(cx))
+            .into_any_element()
+    }
+
+    pub(super) fn failed(
+        &self,
+        page: &Page,
+        failure: Failure,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = tokens(cx);
+        let mut state = centred(cx)
+            .child(Icon::Warning.sized(28.).text_color(tokens.red))
+            .child(title(failure.title.text(cx), cx));
+        state = match failure.about {
+            About::Said(about) => state.child(rich(&about, cx).max_w(px(WIDEST))),
+            About::Technical(reason) => state.child(
+                code(reason)
+                    .max_w(px(WIDEST))
+                    .max_h(px(160.))
+                    .overflow_hidden(),
+            ),
+            About::Listed(about, lacks) => {
+                let rows = lacks.into_iter().enumerate().map(|(index, lack)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .px(px(12.))
+                        .py(px(8.))
+                        .when(index > 0, |row| row.border_t_1().border_color(tokens.line))
+                        .child(
+                            rich(&lack.said, cx)
+                                .flex_1()
+                                .min_w_0()
+                                .text_left()
+                                .text_color(tokens.ink),
+                        )
+                        .child(self.way(("fill", index), lack.way, page, cx))
+                });
+                let rows: Vec<_> = rows.collect();
+                state.child(rich(&about, cx).max_w(px(WIDEST))).child(
+                    div()
+                        .id("missing-values")
+                        .overflow_y_scroll()
+                        .flex_none()
+                        .w_full()
+                        .max_w(px(460.))
+                        .max_h(px(260.))
+                        .rounded(px(10.))
+                        .border_1()
+                        .border_color(tokens.line)
+                        .children(rows),
+                )
+            }
+        };
+        let way = failure.way.map(|way| self.way("way-out", way, page, cx));
+        state
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(8.))
+                    .child(self.send_again(cx))
+                    .children(way),
+            )
+            .into_any_element()
+    }
+}

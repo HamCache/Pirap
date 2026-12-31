@@ -1,6 +1,8 @@
+mod auth;
 mod editing;
 mod files;
 mod saving;
+mod secrets;
 mod sending;
 
 use gpui_kit::{Context, SharedString, Window};
@@ -15,13 +17,14 @@ use crate::screens::request::model::{
     ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
 };
 use saving::{Guarding, Saving};
-use sending::Sends;
+use sending::{Sends, Work};
 
 #[derive(Default)]
 pub(crate) struct RequestDesk {
     asked: Option<Asked>,
     saved: Option<(DocPath, SavedAs)>,
     sends: Sends,
+    tokens: Sends,
 }
 
 enum Asked {
@@ -79,14 +82,17 @@ impl RequestDesk {
         let page = item.and_then(|item| {
             let titles = session.titles_above(&item.path).into_iter();
             let view = session.document(&item.path)?;
+            let request = session.request(&item.path).unwrap_or_default();
+            let around = session.around_request(sender, &item.path);
+            let around = around.unwrap_or_default();
+            let key = (branch.clone(), item.path.clone());
             Some(Page {
                 place: Some(view.place),
-                request: session.request(&item.path).unwrap_or_default(),
-                around: session
-                    .around_request(sender, &item.path)
-                    .unwrap_or_default(),
+                token: self.token(session, &key, &request, &around),
+                request,
+                around,
                 secrets: session.secret_fields(&item.path),
-                reply: self.sends.reply(&(branch.clone(), item.path.clone())),
+                reply: self.sends.reply(&key),
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
                 item: item.clone(),
@@ -107,7 +113,7 @@ impl RequestDesk {
     }
 
     fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
-        let (path, deliveries) = self.sends.question(branch)?;
+        let (path, deliveries) = self.asked_about_a_host(branch)?;
         Some(Question::NewHost {
             path: path.clone(),
             name: session.request_item(path)?.name.into(),
@@ -274,7 +280,9 @@ impl Desk {
                 self.change_requests(|session| session.keep_mine(&path), window, cx);
             }
             RequestCommand::Send(path) => self.send_request(path, window, cx),
-            RequestCommand::Stop(path) => self.stop_request(&path, window, cx),
+            RequestCommand::Stop(path) => self.stop_run(Work::Send, &path, window, cx),
+            RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
+            RequestCommand::Token(command) => self.obey_token(command, window, cx),
             RequestCommand::AnswerNewHost { path, is_agreed } => {
                 self.answer_new_host(&path, is_agreed, window, cx);
             }
@@ -283,6 +291,7 @@ impl Desk {
                 wanted,
                 file,
             } => self.choose_request_file(place, wanted, file, window, cx),
+            RequestCommand::OpenLink(link) => self.open_page(link, cx),
             RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
             RequestCommand::LeaveQuestion => self.ask_about_request(None, window, cx),
         }

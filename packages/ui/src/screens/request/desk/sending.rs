@@ -8,9 +8,14 @@ use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_channel::oneshot;
 use gpui_kit::{Context, Window};
 use pirap_application::ports::{Consent, SendError, StopSwitch};
-use pirap_application::{LoginProblem, SendProblem, SentAnswer};
+use pirap_application::session::WorkspaceSession;
+use pirap_application::{LoginProblem, SendPorts, SendProblem};
+use pirap_components::Toast;
 use pirap_domain::{Actor, BranchKey, Delivery, DocPath, Timestamp};
 
+use pirap_text::Msg;
+
+use super::RequestDesk;
 use crate::desk::Desk;
 use crate::screens::request::outcome::{Got, Reply};
 use crate::shared::Menu;
@@ -79,14 +84,17 @@ impl Sends {
         }
     }
 
-    pub fn question(&self, branch: &BranchKey) -> Option<(&DocPath, &[Delivery])> {
+    pub fn answer(&mut self, key: TabKey, reply: Reply) {
+        self.replies.insert(key, reply);
+    }
+
+    fn question(&self, branch: &BranchKey) -> Option<(u64, &DocPath, &[Delivery])> {
         let running = self.running.iter().filter(|((on, _), _)| on == branch);
         let asked = running.filter_map(|((_, path), running)| {
             let asked = running.asked.as_ref()?;
             Some((running.id, path, asked.deliveries.as_slice()))
         });
-        let first = asked.min_by_key(|(id, _, _)| *id)?;
-        Some((first.1, first.2))
+        asked.min_by_key(|(id, _, _)| *id)
     }
 
     pub fn forget(&mut self, key: &TabKey) {
@@ -121,17 +129,48 @@ impl Drop for Sends {
     }
 }
 
-fn reply_of(sent: Result<SentAnswer, SendProblem>) -> Reply {
-    match sent {
-        Ok(sent) => Reply::Answered(Got::new(sent)),
-        Err(
-            SendProblem::Login(LoginProblem::Stopped)
-            | SendProblem::NotAnswered {
-                error: SendError::Stopped,
-                ..
-            },
-        ) => Reply::Stopped,
-        Err(problem) => Reply::Failed(problem),
+fn why_not(problem: SendProblem) -> Reply {
+    match problem {
+        SendProblem::Login(LoginProblem::Stopped)
+        | SendProblem::NotAnswered {
+            error: SendError::Stopped,
+            ..
+        } => Reply::Stopped,
+        problem => Reply::Failed(problem),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Work {
+    Send,
+    GetToken,
+}
+
+impl RequestDesk {
+    pub(super) fn forget_the_runs(&mut self, key: &TabKey) {
+        for runs in [&mut self.sends, &mut self.tokens] {
+            runs.forget(key);
+        }
+    }
+
+    pub(super) fn rename_the_runs(&mut self, from: &TabKey, to: &TabKey) {
+        for runs in [&mut self.sends, &mut self.tokens] {
+            runs.rename(from, to);
+        }
+    }
+
+    fn runs(&mut self, work: Work) -> &mut Sends {
+        match work {
+            Work::Send => &mut self.sends,
+            Work::GetToken => &mut self.tokens,
+        }
+    }
+
+    pub(super) fn asked_about_a_host(&self, branch: &BranchKey) -> Option<(&DocPath, &[Delivery])> {
+        let asked = [&self.sends, &self.tokens].into_iter();
+        let first = asked.filter_map(|runs| runs.question(branch));
+        let (_, path, deliveries) = first.min_by_key(|(id, _, _)| *id)?;
+        Some((path, deliveries))
     }
 }
 
@@ -144,7 +183,7 @@ impl Desk {
     pub(super) fn forget_the_send(&mut self, path: &DocPath) {
         let key = self.key_of_request(path);
         if let (Some(key), Some(open)) = (key, &mut self.open) {
-            open.request.sends.forget(&key);
+            open.request.forget_the_runs(&key);
         }
     }
 
@@ -166,6 +205,45 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.run(
+            Work::Send,
+            path,
+            |session, ports, path, consent, stop| {
+                session.send(ports, path, &Actor::User, consent, stop)
+            },
+            |sent| match sent {
+                Ok(sent) => Reply::Answered(Got::new(sent)),
+                Err(problem) => why_not(problem),
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn get_token(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        self.run(
+            Work::GetToken,
+            path,
+            |session, ports, path, consent, stop| {
+                session.get_token(ports, path, &Actor::User, consent, stop)
+            },
+            |token| token.map_or_else(why_not, |_| Reply::NotSent),
+            window,
+            cx,
+        );
+    }
+
+    fn run<T: Send + 'static>(
+        &mut self,
+        which: Work,
+        path: DocPath,
+        work: impl FnOnce(&WorkspaceSession, &SendPorts, &DocPath, &dyn Consent, &StopSwitch) -> T
+        + Send
+        + 'static,
+        reply_of: fn(T) -> Reply,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(key) = self.key_of_request(&path) else {
             return;
         };
@@ -175,43 +253,41 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return;
         };
-        let sends = &mut open.request.sends;
-        if sends.running.contains_key(&key) || sends.is_too_soon(&key, now) {
+        let session = open.session.clone();
+        let runs = open.request.runs(which);
+        if runs.running.contains_key(&key) || runs.is_too_soon(&key, now) {
             return;
         }
         let id = SENDS.fetch_add(1, Ordering::Relaxed);
         let stop = StopSwitch::default();
-        sends.running.insert(
-            key.clone(),
-            Running {
-                id,
-                stop: stop.clone(),
-                since,
-                asked: None,
-            },
-        );
-        sends.changed.insert(key, now);
-        let session = open.session.clone();
+        let running = Running {
+            id,
+            stop: stop.clone(),
+            since,
+            asked: None,
+        };
+        runs.running.insert(key.clone(), running);
+        runs.changed.insert(key.clone(), now);
         let (tell, mut questions) = unbounded();
         let (finish, finished) = oneshot::channel();
-        let work = move || {
-            let consent = AskTheUser(tell);
-            let sent = session.send(&ports, &path, &Actor::User, &consent, &stop);
-            let _ = finish.send(sent);
-        };
         let started = thread::Builder::new()
             .name("pirap-send".to_owned())
-            .spawn(work);
+            .spawn(move || {
+                let consent = AskTheUser(tell);
+                let _ = finish.send(work(&session, &ports, &path, &consent, &stop));
+            });
         if started.is_err() {
-            self.toast(
-                pirap_components::Toast::Problem(pirap_text::Msg::ToastNotDone),
-                cx,
-            );
+            if let Some(open) = &mut self.open {
+                open.request.runs(which).running.remove(&key);
+            }
+            self.toast(Toast::Problem(Msg::ToastNotDone), cx);
+            self.show_requests(window, cx);
+            return;
         }
         cx.spawn_in(window, async move |desk, cx| {
             while let Ok(asked) = questions.recv().await {
                 let heard = desk.update_in(cx, |desk, window, cx| {
-                    desk.hear_the_question(id, asked, window, cx);
+                    desk.hear_the_question(which, id, asked, window, cx);
                 });
                 if heard.is_err() {
                     return;
@@ -220,11 +296,11 @@ impl Desk {
         })
         .detach();
         cx.spawn_in(window, async move |desk, cx| {
-            let Ok(sent) = finished.await else {
+            let Ok(ended) = finished.await else {
                 return;
             };
             let _ = desk.update_in(cx, |desk, window, cx| {
-                desk.hear_the_answer(id, reply_of(sent), window, cx);
+                desk.hear_the_end(which, id, reply_of(ended), window, cx);
             });
         })
         .detach();
@@ -233,6 +309,7 @@ impl Desk {
 
     fn hear_the_question(
         &mut self,
+        which: Work,
         id: u64,
         asked: Asked,
         window: &mut Window,
@@ -241,16 +318,17 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return;
         };
-        let sends = &mut open.request.sends;
-        let key = sends.key_of(id);
-        if let Some(running) = key.and_then(|key| sends.running.get_mut(&key)) {
+        let runs = open.request.runs(which);
+        let key = runs.key_of(id);
+        if let Some(running) = key.and_then(|key| runs.running.get_mut(&key)) {
             running.asked = Some(asked);
             self.show_requests(window, cx);
         }
     }
 
-    fn hear_the_answer(
+    fn hear_the_end(
         &mut self,
+        which: Work,
         id: u64,
         reply: Reply,
         window: &mut Window,
@@ -260,18 +338,19 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return;
         };
-        let sends = &mut open.request.sends;
-        let Some(key) = sends.key_of(id) else {
+        let runs = open.request.runs(which);
+        let Some(key) = runs.key_of(id) else {
             return;
         };
-        sends.running.remove(&key);
-        sends.changed.insert(key.clone(), now);
-        sends.replies.insert(key, reply);
+        runs.running.remove(&key);
+        runs.changed.insert(key.clone(), now);
+        runs.replies.insert(key, reply);
         self.show_requests(window, cx);
     }
 
-    pub(super) fn stop_request(
+    pub(super) fn stop_run(
         &mut self,
+        which: Work,
         path: &DocPath,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -283,16 +362,16 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return;
         };
-        let sends = &mut open.request.sends;
-        if sends.is_too_soon(&key, now) {
+        let runs = open.request.runs(which);
+        if runs.is_too_soon(&key, now) {
             return;
         }
-        let Some(running) = sends.running.remove(&key) else {
+        let Some(running) = runs.running.remove(&key) else {
             return;
         };
         running.stop.stop();
-        sends.replies.insert(key.clone(), Reply::Stopped);
-        sends.changed.insert(key, now);
+        runs.replies.insert(key.clone(), Reply::Stopped);
+        runs.changed.insert(key, now);
         self.show_requests(window, cx);
     }
 
@@ -306,10 +385,16 @@ impl Desk {
         let Some(key) = self.key_of_request(path) else {
             return;
         };
-        let open = self.open.as_mut();
-        let running = open.and_then(|open| open.request.sends.running.get_mut(&key));
-        if let Some(asked) = running.and_then(|running| running.asked.take()) {
-            let _ = asked.answer.send(is_agreed);
+        if let Some(open) = &mut self.open {
+            let desk = &mut open.request;
+            let runs = [&mut desk.sends, &mut desk.tokens].into_iter();
+            let asking = runs.filter_map(|runs| runs.running.get_mut(&key));
+            let first = asking
+                .filter(|running| running.asked.is_some())
+                .min_by_key(|running| running.id);
+            if let Some(asked) = first.and_then(|running| running.asked.take()) {
+                let _ = asked.answer.send(is_agreed);
+            }
         }
         self.show_requests(window, cx);
     }

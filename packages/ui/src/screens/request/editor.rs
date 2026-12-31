@@ -5,12 +5,16 @@ use pirap_domain::DocPath;
 use pirap_domain::request::Request;
 
 use super::RequestScreen;
+use super::inputs::Secrets;
 use super::model::{Page, RequestChange, RequestCommand};
+use super::sections::Sections;
 
 pub(super) struct Editor {
     pub path: DocPath,
     pub names: KnownNames,
     pub address: Entity<VariableText>,
+    pub secrets: Secrets,
+    pub sections: Sections,
     _typing: Subscription,
 }
 
@@ -45,6 +49,8 @@ impl Editor {
             path: page.item.path.clone(),
             names: page.around.names.iter().cloned().collect(),
             address,
+            secrets: Secrets::default(),
+            sections: Sections::default(),
             _typing: typing,
         }
     }
@@ -65,6 +71,8 @@ impl Editor {
             self.address
                 .update(cx, |address, cx| address.set_text(line, window, cx));
         }
+        self.secrets.follow(before, page, window, cx);
+        self.sections.follow(page, window, cx);
     }
 }
 

@@ -1,0 +1,252 @@
+mod auth;
+mod body;
+mod docs;
+mod headers;
+mod params;
+mod script;
+mod settings;
+
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, Window, div};
+use pirap_components::{KnownNames, Mark, RowId, TabChoice, TabRow};
+use pirap_domain::{DocPath, HeaderEntry};
+use pirap_text::{Msg, digits};
+
+use super::RequestScreen;
+use super::inputs::Secrets;
+use super::model::Page;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Section {
+    #[default]
+    Params,
+    Auth,
+    Headers,
+    Body,
+    Script,
+    Settings,
+    Docs,
+}
+
+pub(super) struct Shown<'a> {
+    pub page: &'a Page,
+    pub names: &'a KnownNames,
+    pub secrets: &'a mut Secrets,
+}
+
+pub(super) trait Tab: Sized {
+    fn mark(page: &Page) -> Mark;
+
+    fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self;
+
+    fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>);
+
+    fn draw(
+        &mut self,
+        shown: Shown<'_>,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> AnyElement;
+}
+
+#[derive(Default)]
+pub(super) struct Sections {
+    params: Option<params::Params>,
+    auth: Option<auth::Auth>,
+    headers: Option<headers::Headers>,
+    body: Option<body::Body>,
+    script: Option<script::Script>,
+    settings: Option<settings::Settings>,
+    docs: Option<docs::Docs>,
+}
+
+fn follow_one<T: Tab>(
+    tab: &mut Option<T>,
+    page: &Page,
+    window: &mut Window,
+    cx: &mut Context<RequestScreen>,
+) {
+    if let Some(tab) = tab {
+        tab.follow(page, window, cx);
+    }
+}
+
+fn draw_one<T: Tab>(
+    tab: &mut Option<T>,
+    shown: Shown<'_>,
+    window: &mut Window,
+    cx: &mut Context<RequestScreen>,
+) -> AnyElement {
+    tab.get_or_insert_with(|| T::new(shown.page, window, cx))
+        .draw(shown, window, cx)
+}
+
+impl Sections {
+    pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
+        follow_one(&mut self.params, page, window, cx);
+        follow_one(&mut self.auth, page, window, cx);
+        follow_one(&mut self.headers, page, window, cx);
+        follow_one(&mut self.body, page, window, cx);
+        follow_one(&mut self.script, page, window, cx);
+        follow_one(&mut self.settings, page, window, cx);
+        follow_one(&mut self.docs, page, window, cx);
+    }
+
+    fn draw(
+        &mut self,
+        section: Section,
+        shown: Shown<'_>,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> AnyElement {
+        match section {
+            Section::Params => draw_one(&mut self.params, shown, window, cx),
+            Section::Auth => draw_one(&mut self.auth, shown, window, cx),
+            Section::Headers => draw_one(&mut self.headers, shown, window, cx),
+            Section::Body => draw_one(&mut self.body, shown, window, cx),
+            Section::Script => draw_one(&mut self.script, shown, window, cx),
+            Section::Settings => draw_one(&mut self.settings, shown, window, cx),
+            Section::Docs => draw_one(&mut self.docs, shown, window, cx),
+        }
+    }
+}
+
+fn count_of(entries: &[HeaderEntry]) -> Mark {
+    let sent = entries.iter();
+    let sent = sent.filter(|entry| entry.enabled && !entry.name.trim().is_empty());
+    match sent.count() {
+        0 => Mark::Nothing,
+        count => Mark::Count(digits(count as u64).into()),
+    }
+}
+
+fn dot_when(is_filled: bool) -> Mark {
+    if is_filled { Mark::Dot } else { Mark::Nothing }
+}
+
+impl Section {
+    const ALL: [Self; 7] = [
+        Self::Params,
+        Self::Auth,
+        Self::Headers,
+        Self::Body,
+        Self::Script,
+        Self::Settings,
+        Self::Docs,
+    ];
+
+    fn name(self) -> Msg {
+        match self {
+            Self::Params => Msg::ParamsTab,
+            Self::Auth => Msg::AuthTab,
+            Self::Headers => Msg::HeadersTab,
+            Self::Body => Msg::BodyTab,
+            Self::Script => Msg::ScriptTab,
+            Self::Settings => Msg::ConfigTab,
+            Self::Docs => Msg::DocsTab,
+        }
+    }
+
+    fn mark(self, page: &Page) -> Mark {
+        match self {
+            Self::Params => params::Params::mark(page),
+            Self::Auth => auth::Auth::mark(page),
+            Self::Headers => headers::Headers::mark(page),
+            Self::Body => body::Body::mark(page),
+            Self::Script => script::Script::mark(page),
+            Self::Settings => settings::Settings::mark(page),
+            Self::Docs => docs::Docs::mark(page),
+        }
+    }
+
+    fn choice(self, page: &Page, cx: &App) -> TabChoice<Self> {
+        let name = self.name().text(cx);
+        let mark = self.mark(page);
+        let spoken = match &mark {
+            Mark::Nothing => name.clone(),
+            Mark::Count(count) => format!("{name} {count}").into(),
+            Mark::Dot => Msg::RequestTabFilled {
+                name: name.to_string(),
+            }
+            .text(cx),
+        };
+        TabChoice::new(self, name).mark(mark, spoken)
+    }
+
+    pub fn opens(self) -> Msg {
+        match self {
+            Self::Params => Msg::RequestOpenParams,
+            Self::Auth => Msg::RequestOpenAuth,
+            Self::Headers => Msg::RequestOpenHeaders,
+            Self::Body => Msg::RequestOpenBody,
+            Self::Script => Msg::RequestOpenScript,
+            Self::Settings => Msg::RequestOpenSettings,
+            Self::Docs => Msg::RequestOpenDocs,
+        }
+    }
+}
+
+impl RequestScreen {
+    pub(crate) fn attach(&mut self, row: RowId, written: String, cx: &mut Context<Self>) {
+        let editor = self.editor.as_mut();
+        if let Some(body) = editor.and_then(|editor| editor.sections.body.as_mut()) {
+            body.attach(row, written, cx);
+        }
+    }
+
+    pub(super) fn section_of(&self, path: &DocPath) -> Section {
+        self.section.get(path).copied().unwrap_or_default()
+    }
+
+    pub(super) fn show_section(
+        &mut self,
+        section: Section,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(page) = &self.model.page else {
+            return;
+        };
+        self.section.insert(page.item.path.clone(), section);
+        if let Some(editor) = &mut self.editor {
+            editor.secrets.close_all(page, window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn sections(
+        &mut self,
+        page: &Page,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let section = self.section_of(&page.item.path);
+        let screen = cx.entity();
+        let tabs = TabRow::new(
+            "request-section",
+            Msg::RequestSections.text(cx),
+            Section::ALL.map(|one| one.choice(page, cx)).to_vec(),
+            section,
+            move |section: &Section, window, cx| {
+                screen.update(cx, |screen, cx| screen.show_section(*section, window, cx));
+            },
+        );
+        let shown = self.editor.as_mut().map(|editor| {
+            let shown = Shown {
+                page,
+                names: &editor.names,
+                secrets: &mut editor.secrets,
+            };
+            editor.sections.draw(section, shown, window, cx)
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .min_h_0()
+            .child(tabs)
+            .child(div().flex_1().min_h_0().flex().flex_col().children(shown))
+            .into_any_element()
+    }
+}

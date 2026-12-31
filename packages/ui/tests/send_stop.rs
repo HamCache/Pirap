@@ -9,6 +9,7 @@ use common::requests::{in_orders, open_requests, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::SendError;
 use pirap_application::testing::{FakeSender, answer_to};
 use pirap_domain::request::Request;
@@ -28,7 +29,6 @@ fn shop(server: &SlowServer) -> Shop {
 
 fn open_both<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     let mut app = open_requests(shop, cx);
-    app.cx.executor().allow_parking();
     app.click_row("Orders");
     for name in ["List", "Create"] {
         let row = app.row(name);
@@ -276,7 +276,6 @@ fn with_a_secret(server: &SlowServer) -> Shop {
 
 fn open_secretly<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     let mut app = open_requests(shop, cx);
-    app.cx.executor().allow_parking();
     app.send(pirap_ui::shared::Command::UseEnvironment(Some(dev())));
     app.click_row("Orders");
     let row = app.row("List");
@@ -381,7 +380,9 @@ fn an_answer_has_its_headers_cookies_and_tests(cx: &mut TestAppContext) {
     });
     let mut app = open_both(&shop, cx);
     app.click("send");
-    wait(&mut app, "the answer", |app| app.says("hello"));
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    let elements = app.cx.update(|window, _| window.elements());
+    assert!(elements.iter().any(|one| one.value() == Some("hello")));
     app.click("answer-parts-1");
     assert!(app.says("X-Kind"));
     app.click("answer-parts-2");

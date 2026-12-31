@@ -59,6 +59,7 @@ pub fn shop() -> Shop {
 
 pub fn open_requests<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     let app = open(&shop.fakes, Settings::default(), cx);
+    app.cx.executor().allow_parking();
     enter(shop, app)
 }
 

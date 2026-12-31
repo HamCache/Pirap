@@ -159,9 +159,9 @@ impl Desk {
                             let from = (branch.clone(), saving.path.clone());
                             let to = (branch.clone(), path.clone());
                             if saving.closes {
-                                open.request.sends.forget(&from);
+                                open.request.forget_the_runs(&from);
                             } else {
-                                open.request.sends.rename(&from, &to);
+                                open.request.rename_the_runs(&from, &to);
                             }
                         }
                         open.request.saved = Some((path, saved));

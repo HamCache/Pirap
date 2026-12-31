@@ -1337,7 +1337,51 @@
       "cookie_value": "Value",
       "cookie_more": "Attributes",
       "header_name": "Header",
-      "header_value": "Value"
+      "header_value": "Value",
+      "sections": "Parts of the request",
+      "tab_filled": "{name}, filled in",
+      "open_headers": "Open Headers",
+      "open_docs": "Open Docs"
+    },
+    "params": {
+      "tab": "Params",
+      "query": "Query params",
+      "path": "Path variables",
+      "path_none": "Type `:id` in the URL, such as `/orders/:id`, and a row appears here.",
+      "path_value": "Value of {name}",
+      "path_about": "Description of {name}"
+    },
+    "auth": {
+      "tab": "Auth",
+      "secrets_at": "Secrets here are kept in `*.secret`, out of git."
+    },
+    "headers": {
+      "tab": "Headers",
+      "own": "Your headers"
+    },
+    "body": {
+      "tab": "Body",
+      "none": "This request has no body."
+    },
+    "script": {
+      "tab": "Script",
+      "before": "Pre-request",
+      "after": "Post-response"
+    },
+    "config": {
+      "tab": "Settings",
+      "connection": "Connection",
+      "reset": "Reset to defaults",
+      "timeout": "Timeout (ms)"
+    },
+    "docs": {
+      "tab": "Docs",
+      "title": "Documentation",
+      "none": "No documentation yet"
+    },
+    "answer": {
+      "raw": "Raw",
+      "pretty": "Pretty"
     }
   }
 }

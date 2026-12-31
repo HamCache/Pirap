@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use gpui_kit::SharedString;
 use pirap_application::session::{
-    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView,
+    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, TokenView,
 };
 use pirap_components::RowId;
 use pirap_domain::request::{Body, Request, RequestSettings};
@@ -27,8 +27,15 @@ pub struct Page {
     pub around: AroundRequest,
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
+    pub token: Option<TokenModel>,
     pub groups: Vec<SharedString>,
     pub broken: Option<BrokenFile>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TokenModel {
+    pub view: Option<TokenView>,
+    pub getting: Reply,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,13 +152,36 @@ pub enum RequestCommand {
         path: DocPath,
         is_agreed: bool,
     },
+    Secret(SecretCommand),
+    Token(TokenCommand),
     OpenEnvironment,
+    OpenLink(String),
     ChooseFile {
         place: EditPlace,
         wanted: FilePlace,
         file: PathBuf,
     },
     LeaveQuestion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretCommand {
+    Reveal {
+        path: DocPath,
+        slot: SecretSlot,
+        is_to_type: bool,
+    },
+    Copy {
+        path: DocPath,
+        slot: SecretSlot,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenCommand {
+    Get(DocPath),
+    Stop(DocPath),
+    Forget(DocPath),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

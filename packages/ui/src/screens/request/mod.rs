@@ -1,19 +1,16 @@
 mod answer;
-#[cfg(any(feature = "dev", debug_assertions))]
-mod answer_states;
 pub(crate) mod desk;
 mod editor;
-mod failure;
 mod files;
 mod guard;
 mod header;
+mod inputs;
 mod line;
 mod method;
 pub mod model;
 mod new_host;
 pub mod outcome;
 mod questions;
-mod reason;
 mod sections;
 mod sidebar;
 #[cfg(any(feature = "dev", debug_assertions))]
@@ -35,8 +32,9 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use crate::shared::Outbox;
-use answer::AnswerPart;
+use answer::{AnswerPart, AnswerParts};
 use editor::Editor;
+use inputs::Secrets;
 use model::{Page, RequestCommand, RequestModel};
 use questions::Asking;
 use sections::Section;
@@ -58,6 +56,7 @@ pub struct RequestScreen {
     editor: Option<Editor>,
     section: HashMap<DocPath, Section>,
     answer_part: HashMap<DocPath, AnswerPart>,
+    answer_parts: Option<AnswerParts>,
     panes: Entity<Split>,
     ticking: Option<Task<()>>,
 }
@@ -76,6 +75,7 @@ impl RequestScreen {
             editor: None,
             section: HashMap::new(),
             answer_part: HashMap::new(),
+            answer_parts: None,
             panes: cx.new(|cx| {
                 let usual = SplitShares {
                     side_by_side: 0.52,
@@ -95,6 +95,13 @@ impl RequestScreen {
         self.naming = None;
         self.tab_focus.clear();
         self.side_scroll = UniformListScrollHandle::new();
+        cx.notify();
+    }
+
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        if let Some(editor) = &mut self.editor {
+            editor.secrets = Secrets::default();
+        }
         cx.notify();
     }
 

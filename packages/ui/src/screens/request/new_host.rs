@@ -149,7 +149,8 @@ impl RequestScreen {
                 .flex()
                 .flex_col()
                 .gap(px(12.))
-                .py(px(4.))
+                .pt(px(4.))
+                .pb(px(12.))
                 .child(
                     div()
                         .id("new-host-list")

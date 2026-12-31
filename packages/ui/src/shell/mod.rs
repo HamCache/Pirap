@@ -184,6 +184,9 @@ impl Shell {
         if self.menu == Menu::Environment {
             self.environment.update(cx, EnvironmentScreen::leave);
         }
+        if self.menu == Menu::Request {
+            self.request.update(cx, RequestScreen::leave);
+        }
         self.menu = menu;
         if menu == Menu::Settings {
             self.settings.update(cx, |settings, cx| {

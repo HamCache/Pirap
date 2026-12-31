@@ -6,7 +6,7 @@ use pirap_application::{Missing, SendProblem, StoppedByScript, WhyMissing, WhySt
 use pirap_domain::{DocPath, SecretSlot};
 use pirap_text::{Msg, digits, duration};
 
-use super::sections::Section;
+use crate::screens::request::sections::Section;
 
 pub(super) enum About {
     Said(Msg),

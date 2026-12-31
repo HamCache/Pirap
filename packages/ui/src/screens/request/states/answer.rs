@@ -10,9 +10,10 @@ use pirap_domain::{
     BranchKey, Carried, Delivery, Destination, DocPath, SecretSlot, Through, VarName,
 };
 
+use super::{changed, in_orders, path};
+use crate::screens::request::answer::AnswerPart;
 use crate::screens::request::model::{Question, RequestModel};
 use crate::screens::request::outcome::{Got, Reply};
-use crate::screens::request::states::{create, in_orders, path};
 
 const BODY: &str = r#"{"id":1042,"status":"pending","total":59000,"items":[{"sku":"SEED-1KG","qty":2}],"created_at":"2026-12-30T09:14:02Z"}"#;
 
@@ -90,11 +91,7 @@ fn answered(status: u16, body: &str) -> Reply {
 }
 
 fn with(reply: Reply) -> RequestModel {
-    let mut model = create();
-    if let Some(page) = &mut model.page {
-        page.reply = reply;
-    }
-    model
+    changed(|page| page.reply = reply)
 }
 
 fn missing() -> SendProblem {
@@ -145,9 +142,15 @@ fn sending(now: Instant) -> RequestModel {
     })
 }
 
-pub(super) fn state(name: &str, now: Instant) -> Option<RequestModel> {
-    Some(match name {
-        "ok" => with(answered(201, BODY)),
+pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPart)> {
+    let part = match name {
+        "answer-headers" => AnswerPart::Headers,
+        "answer-cookies" => AnswerPart::Cookies,
+        "answer-tests" => AnswerPart::Tests,
+        _ => AnswerPart::Body,
+    };
+    let model = match name {
+        "ok" | "answer-headers" | "answer-cookies" | "answer-tests" => with(answered(201, BODY)),
         "sending" => sending(now),
         "stopped" => with(Reply::Stopped),
         "error" => with(Reply::Failed(SendProblem::NotAnswered {
@@ -167,5 +170,6 @@ pub(super) fn state(name: &str, now: Instant) -> Option<RequestModel> {
             model
         }
         _ => return None,
-    })
+    };
+    Some((model, part))
 }

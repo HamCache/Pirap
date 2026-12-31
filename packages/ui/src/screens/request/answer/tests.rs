@@ -1,0 +1,105 @@
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, Rgba, Role, SharedString, Window, div, px};
+use pirap_application::ports::TestVerdict;
+use pirap_components::{Mark, Named as _, code, rich, words};
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
+
+use super::{Part, centred};
+use crate::screens::request::RequestScreen;
+use crate::screens::request::outcome::Got;
+
+pub(super) struct Tests;
+
+impl Part for Tests {
+    fn mark(got: &Got) -> Mark {
+        match got.scripts.count_of_tests() {
+            Some(tests) => {
+                Mark::Count(format!("{}/{}", digits(tests.passed), digits(tests.all)).into())
+            }
+            None => Mark::Nothing,
+        }
+    }
+
+    fn new(_: &Got, _: &mut Window, _: &mut Context<RequestScreen>) -> Self {
+        Self
+    }
+
+    fn draw(&mut self, got: &Got, _: &mut Window, cx: &mut Context<RequestScreen>) -> AnyElement {
+        let tokens = tokens(cx);
+        if got.scripts.tests.is_empty() && got.scripts.problems.is_empty() {
+            return centred(cx)
+                .child(words(Msg::RequestNoTests.text(cx)))
+                .child(rich(&Msg::RequestNoTestsAbout, cx))
+                .into_any_element();
+        }
+        let line_of = |line: Option<u32>, cx: &App| {
+            let line = line.map(|line| Msg::RequestTestLine { line: digits(line) });
+            line.map(|line| words(line.text(cx)).flex_none().text_color(tokens.muted))
+        };
+        let row = |icon: Icon, ink: Rgba, spoken: SharedString, name: String| {
+            div()
+                .id(spoken.clone())
+                .role(Role::ListItem)
+                .named(spoken)
+                .flex()
+                .items_start()
+                .gap(px(9.))
+                .px(px(16.))
+                .py(px(8.))
+                .border_b_1()
+                .border_color(tokens.line)
+                .child(icon.sized(16.).text_color(ink))
+                .child(words(name).flex_1().min_w_0())
+        };
+        let problems = got.scripts.problems.iter().map(|problem| {
+            let name = problem.place.title.clone();
+            let title = match problem.error.line {
+                Some(line) => Msg::RequestFailScriptLine {
+                    name,
+                    line: digits(line),
+                },
+                None => Msg::RequestFailScript { name },
+            };
+            let said = title.text(cx);
+            row(Icon::Warning, tokens.red, said.clone(), said.to_string()).child(
+                code(problem.error.fault.to_string())
+                    .flex_1()
+                    .text_color(tokens.red),
+            )
+        });
+        let tests = got.scripts.tests.iter().map(|test| {
+            let name = test.result.name.clone();
+            match &test.result.verdict {
+                TestVerdict::Passed => {
+                    let spoken = Msg::RequestTestPassed { name: name.clone() };
+                    row(Icon::Check, tokens.green, spoken.text(cx), name)
+                }
+                TestVerdict::Skipped => {
+                    let spoken = Msg::RequestTestSkipped { name: name.clone() };
+                    row(Icon::Minus, tokens.muted, spoken.text(cx), name)
+                }
+                TestVerdict::Failed { reason, line } => {
+                    let spoken = Msg::RequestTestFailed { name: name.clone() };
+                    row(Icon::Close, tokens.red, spoken.text(cx), name)
+                        .child(
+                            code(reason.clone())
+                                .flex_1()
+                                .min_w_0()
+                                .text_color(tokens.red),
+                        )
+                        .children(line_of(*line, cx))
+                }
+            }
+        });
+        let rows: Vec<_> = problems.chain(tests).collect();
+        div()
+            .id("answer-tests")
+            .overflow_y_scroll()
+            .flex_1()
+            .min_h_0()
+            .children(rows)
+            .into_any_element()
+    }
+}

@@ -1,3 +1,14 @@
+mod answer;
+mod auth;
+mod body;
+mod docs;
+mod headers;
+mod params;
+mod script;
+mod settings;
+
+use std::time::Instant;
+
 use gpui_kit::{Context, Window};
 use pirap_application::session::{
     AroundRequest, Conflict, DraftView, RequestItem, RequestMenu, TreeItem, TreeKind,
@@ -6,12 +17,13 @@ use pirap_domain::request::Request;
 use pirap_domain::{DocPath, HeaderEntry, SecretValue, Timestamp, VarName};
 
 use crate::dev::states::NOW;
-use crate::screens::request::answer_states;
+use crate::screens::request::answer::AnswerPart;
 use crate::screens::request::model::{
     ChangedField, GroupChoice, GuardedField, Page, Question, RequestGuard, RequestModel,
     RequestNotice, SavedAs,
 };
 use crate::screens::request::outcome::Reply;
+use crate::screens::request::sections::Section;
 use crate::shared::Menu;
 use crate::shell::Shell;
 
@@ -131,6 +143,7 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
         },
         secrets: Vec::new(),
         reply: Reply::NotSent,
+        token: None,
         groups: groups.iter().map(|&group| group.into()).collect(),
         broken: None,
     }
@@ -247,6 +260,42 @@ fn save_to() -> RequestModel {
     }
 }
 
+type StateOf = fn(&str) -> Option<RequestModel>;
+
+enum Place {
+    Request(Section),
+    Answer(AnswerPart),
+}
+
+fn changed(change: impl FnOnce(&mut Page)) -> RequestModel {
+    let mut model = create();
+    if let Some(page) = &mut model.page {
+        change(page);
+    }
+    model
+}
+
+fn open_at(name: &str, now: Instant) -> Option<(RequestModel, Place)> {
+    let tabs: [(Section, StateOf); 7] = [
+        (Section::Params, params::state),
+        (Section::Auth, auth::state),
+        (Section::Headers, headers::state),
+        (Section::Body, body::state),
+        (Section::Script, script::state),
+        (Section::Settings, settings::state),
+        (Section::Docs, docs::state),
+    ];
+    let mut tabs = tabs.into_iter();
+    let of_a_tab = tabs.find_map(|(section, state)| {
+        let model = state(name)?;
+        Some((model, Place::Request(section)))
+    });
+    of_a_tab.or_else(|| {
+        let (model, part) = answer::state(name, now)?;
+        Some((model, Place::Answer(part)))
+    })
+}
+
 pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
     let empty = || {
         let mut model = create();
@@ -255,6 +304,7 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         model.page = None;
         model
     };
+    let mut open = None;
     let model = match name {
         "tabs" | "naming" => create(),
         "new" => new_one(),
@@ -272,14 +322,22 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
             group: "Orders".into(),
         }),
         "changes" => asking(changes()),
-        _ => match answer_states::state(name, cx.background_executor().now()) {
-            Some(model) => model,
+        _ => match open_at(name, cx.background_executor().now()) {
+            Some((model, place)) => {
+                open = Some(place);
+                model
+            }
             None => return false,
         },
     };
     shell.show(Menu::Request, cx);
     shell.request.update(cx, |screen, cx| {
         screen.set(model, window, cx);
+        match open {
+            Some(Place::Request(section)) => screen.show_section(section, window, cx),
+            Some(Place::Answer(part)) => screen.show_part(part, cx),
+            None => {}
+        }
         if name == "naming" {
             screen.start_naming(window, cx);
         }
