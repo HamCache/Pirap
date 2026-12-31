@@ -8,8 +8,8 @@ use pirap_domain::{
 };
 
 use super::saving::{Job, Stopped};
-use super::{Notice, Page, ReadyDocument, SaveOutcome, SessionError, WorkspaceSession};
-use crate::ports::{LocalChanges, PrivateFiles, SecretChanges};
+use super::{Notice, Page, ReadyDocument, SaveOutcome, SessionError, State, WorkspaceSession};
+use crate::ports::{LocalChanges, PrivateFiles};
 use crate::privacy::Privacy;
 use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
@@ -93,7 +93,7 @@ impl WorkspaceSession {
         if self.follow_git(notices) {
             return Err(SessionError::BranchMoved);
         }
-        self.check_title_is_free(name, None)?;
+        self.check_title_is_free(DocKind::Environment, name, None)?;
         let path = self.free_environment_path(name)?;
         self.put_unasked(
             Job {
@@ -121,44 +121,34 @@ impl WorkspaceSession {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
-            self.check_title_is_free(name, Some(path))?;
-            self.rename_document(path, name, actor, notices)
+            self.check_title_is_free(DocKind::Environment, name, Some(path))?;
+            let ready = self.state().expect_ready(path)?;
+            let mut document = ready.loaded.document.clone();
+            set_title(&mut document, name)?;
+            let base = Some(ready.loaded.hash);
+            self.put_unasked(
+                Job {
+                    path: path.clone(),
+                    document,
+                    edited: SecretMap::new(),
+                    typed_over_scripts: BTreeSet::new(),
+                    base,
+                    answers: Answers::default(),
+                },
+                Some(&ready.loaded.document),
+                notices,
+            )?;
+            let mut state = self.state();
+            let renamed = state.ready(path).map(|ready| ready.loaded.hash);
+            state.change_draft(path, |open| {
+                if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
+                    open.draft.base = renamed;
+                }
+            });
+            drop(state);
+            self.record_save(path, Some(&ready), actor, notices);
+            self.write_what_waits(notices)
         })
-    }
-
-    pub(super) fn rename_document(
-        &self,
-        path: &DocPath,
-        name: &NewName,
-        actor: &Actor,
-        notices: &mut Vec<Notice>,
-    ) -> Result<(), SessionError> {
-        let ready = self.state().expect_ready(path)?;
-        let mut document = ready.loaded.document.clone();
-        set_title(&mut document, name)?;
-        let base = Some(ready.loaded.hash);
-        self.put_unasked(
-            Job {
-                path: path.clone(),
-                document,
-                edited: SecretMap::new(),
-                typed_over_scripts: BTreeSet::new(),
-                base,
-                answers: Answers::default(),
-            },
-            Some(&ready.loaded.document),
-            notices,
-        )?;
-        let mut state = self.state();
-        let renamed = state.ready(path).map(|ready| ready.loaded.hash);
-        state.change_draft(path, |open| {
-            if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
-                open.draft.base = renamed;
-            }
-        });
-        drop(state);
-        self.record_save(path, Some(&ready), actor, notices);
-        self.write_what_waits(notices)
     }
 
     pub(super) fn put_unasked(
@@ -198,8 +188,9 @@ impl WorkspaceSession {
         }
     }
 
-    fn check_title_is_free(
+    pub(super) fn check_title_is_free(
         &self,
+        kind: DocKind,
         name: &NewName,
         except: Option<&DocPath>,
     ) -> Result<(), SessionError> {
@@ -208,7 +199,7 @@ impl WorkspaceSession {
         let is_taken = state
             .documents
             .keys()
-            .filter(|path| path.kind() == DocKind::Environment && Some(*path) != except)
+            .filter(|path| path.kind() == kind && Some(*path) != except)
             .any(|path| {
                 let title = state
                     .ready(path)
@@ -223,17 +214,9 @@ impl WorkspaceSession {
     }
 
     fn free_environment_path(&self, name: &NewName) -> Result<DocPath, SessionError> {
-        let taken: BTreeSet<String> = {
-            let state = self.state();
-            let skipped = state.skipped.iter().map(|file| clash_key(&file.file));
-            let known = state.documents.keys().chain(state.drafts.keys());
-            known
-                .chain(state.values_without_a_document.keys())
-                .map(|path| clash_key(path.as_str()))
-                .chain(skipped)
-                .collect()
-        };
-        let path = FileStem::numbered(&name.0)?
+        let taken = self.state().taken_files();
+        let first = FileStem::from_name(&name.0)?;
+        let path = numbered(&first)
             .map(|stem| DocPath::environment(&stem))
             .find(|path| !taken.contains(&clash_key(path.as_str())));
         Ok(path.expect("numbers never run out before file names do"))
@@ -441,6 +424,27 @@ impl WorkspaceSession {
             self.read_after_save(path, notices);
             Ok(())
         })
+    }
+}
+
+pub(super) fn numbered(first: &FileStem) -> impl Iterator<Item = FileStem> {
+    let mut start = first.to_string();
+    while start.len() > FileStem::MAX_BYTES - ROOM_FOR_A_NUMBER {
+        start.pop();
+    }
+    let others = (2_u32..).filter_map(move |n| FileStem::from_name(&format!("{start}-{n}")).ok());
+    std::iter::once(first.clone()).chain(others)
+}
+
+impl State {
+    pub(super) fn taken_files(&self) -> BTreeSet<String> {
+        let skipped = self.skipped.iter().map(|file| clash_key(&file.file));
+        let known = self.documents.keys().chain(self.drafts.keys());
+        known
+            .chain(self.values_without_a_document.keys())
+            .map(|path| clash_key(path.as_str()))
+            .chain(skipped)
+            .collect()
     }
 }
 

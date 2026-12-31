@@ -24,6 +24,8 @@ mod own_commits;
 #[cfg(test)]
 mod private_values;
 #[cfg(test)]
+mod request_menu;
+#[cfg(test)]
 mod requests;
 #[cfg(test)]
 mod saving;

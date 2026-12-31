@@ -67,6 +67,8 @@ pub struct TabSet {
     pub tabs: Vec<DocPath>,
     #[serde(default)]
     pub active: Option<DocPath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<DocPath>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +91,8 @@ pub struct WorkspaceState {
     pub draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, Vec<DocPath>>>,
     #[serde(default)]
     pub active_draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, DocPath>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tabs_when_left: BTreeMap<BranchKey, BTreeMap<TabMenu, Vec<DocPath>>>,
     #[serde(default)]
     pub open_folders: Vec<DocPath>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -156,6 +160,7 @@ mod tests {
                 TabSet {
                     tabs: vec![dev.clone()],
                     active: Some(dev.clone()),
+                    preview: Some(dev.clone()),
                 },
             )]),
             draft_tabs: BTreeMap::from([(
@@ -165,6 +170,10 @@ mod tests {
             active_draft_tabs: BTreeMap::from([(
                 main.clone(),
                 BTreeMap::from([(TabMenu::Environment, dev.clone())]),
+            )]),
+            tabs_when_left: BTreeMap::from([(
+                main.clone(),
+                BTreeMap::from([(TabMenu::Request, vec![dev.clone()])]),
             )]),
             open_folders: Vec::new(),
             opened_last_first: vec![dev.clone()],

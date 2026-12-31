@@ -784,6 +784,7 @@ fn the_open_tabs_come_back_and_a_broken_list_is_kept_aside() {
     let tabs = TabSet {
         tabs: vec![dev()],
         active: Some(dev()),
+        preview: Some(dev()),
     };
     let state = WorkspaceState {
         active_environment: Some(dev()),

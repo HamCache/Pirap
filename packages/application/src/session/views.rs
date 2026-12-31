@@ -160,7 +160,7 @@ impl State {
         }
     }
 
-    fn draft_view(&self, path: &DocPath) -> Option<DraftView> {
+    pub(super) fn draft_view(&self, path: &DocPath) -> Option<DraftView> {
         let open = self.drafts.get(path)?;
         let ready = self.ready(path).map(Arc::as_ref);
         let after = open.sheet(ready);

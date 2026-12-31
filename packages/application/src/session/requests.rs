@@ -1,9 +1,7 @@
 use pirap_domain::request::Request;
-use pirap_domain::template::is_only_a_placeholder;
-use pirap_domain::{Actor, DocPath, Document, Event, SecretMap, SecretSlot, SecretValue};
+use pirap_domain::{Actor, DocPath, Document, Event, SecretSlot, SecretValue};
 
-use super::{Notice, OpenDraft, ReadyDocument, SessionError, WorkspaceSession};
-use crate::secret_fields;
+use super::{Notice, SessionError, WorkspaceSession};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FieldState {
@@ -81,9 +79,21 @@ impl WorkspaceSession {
         slot: &SecretSlot,
         value: SecretValue,
     ) -> Result<(), SessionError> {
-        let now = self.app.clock.now();
-        self.state().edit_here(path, now, |open, ready| {
-            open.set_secret_field(ready, slot, value)
+        let is_known = |document: &Document| {
+            let mut fields = document.secret_fields().into_iter();
+            fields.any(|field| field.slot == *slot)
+        };
+        {
+            let state = self.state();
+            let sheet = state.sheet(path);
+            let sheet = sheet.ok_or_else(|| SessionError::NotOpen(path.clone()))?;
+            if !is_known(sheet.document) {
+                return Err(SessionError::NoSuchField(slot.clone()));
+            }
+        }
+        self.edit_draft(path, |open, ready| {
+            open.set_secret_field(ready, slot, value);
+            Ok(())
         })?;
         self.tell(Notice::DraftChanged(path.clone()));
         Ok(())
