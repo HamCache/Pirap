@@ -28,9 +28,7 @@ const NEVER_KEPT: [&str; 4] = [
 
 impl State {
     fn level(&self, path: &DocPath) -> Result<Option<Level>, SessionError> {
-        if let (Some(Entry::Broken(error)), None) =
-            (self.documents.get(path), self.drafts.get(path))
-        {
+        if let Some(Entry::Broken(error)) = self.documents.get(path) {
             return Err(error.clone().into());
         }
         Ok(self.sheet(path).map(|sheet| Level::of(path, sheet)))

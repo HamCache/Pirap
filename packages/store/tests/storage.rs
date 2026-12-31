@@ -1157,10 +1157,16 @@ fn secrets_change_without_touching_the_yaml() {
         set: SecretMap::from([(token(), SecretValue::new("s"))]),
         ..SecretChanges::default()
     };
-    assert!(matches!(
-        documents.change_secrets(&dev(), changes()),
-        Err(StoreError::NotFound(_))
-    ));
+    let order_id = VarName::parse("order_id").unwrap();
+    let locals = || LocalChanges {
+        set: [(order_id.clone(), "1".to_owned())].into(),
+        ..LocalChanges::default()
+    };
+    documents.change_secrets(&dev(), changes()).unwrap();
+    documents.change_locals(&dev(), locals()).unwrap();
+    let kept = documents.load_private_values(&dev()).unwrap();
+    assert_eq!(kept.secrets, secret("s"), "another branch has the document");
+    assert_eq!(kept.locals[&order_id], "1");
     let hash = documents.save(save("a", None)).unwrap();
     documents.change_secrets(&dev(), changes()).unwrap();
     let loaded = documents.load(&dev()).unwrap();

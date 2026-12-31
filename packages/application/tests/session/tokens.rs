@@ -1,9 +1,11 @@
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, BrowserError, CallbackError, Credentials, Payload, SendError, SendOrder, StopSwitch,
+    Answer, BrowserError, CallbackError, Credentials, DocumentStore, Payload, SendError, SendOrder,
+    StopSwitch, StoreError, WatchEvent,
 };
 use pirap_application::session::{TokenView, WorkspaceSession};
 use pirap_application::testing::{
@@ -939,4 +941,100 @@ fn a_token_that_comes_after_a_branch_switch_stays_on_this_computer() {
     get(&session, &login_with(sender, no_browser)).unwrap();
     assert_eq!(session.current_branch(), branch("other"));
     assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "one");
+}
+
+#[test]
+fn a_token_whose_document_is_on_another_branch_or_broken_reaches_the_secret_file() {
+    type Trouble = fn(&Lab);
+    let troubles: [Trouble; 2] = [
+        |lab| {
+            lab.workspace.documents.delete_outside(&create());
+            lab.switch_git_to("other");
+        },
+        |lab| {
+            let broken = StoreError::Parse {
+                file: "create.yaml".to_owned(),
+                line: Some(3),
+            };
+            lab.workspace
+                .documents
+                .break_document(&create(), Some(broken));
+            let changed = WatchEvent::DocumentsChanged(vec![create()]);
+            lab.workspace.watcher.send(&changed);
+        },
+    ];
+    for trouble in troubles {
+        let lab = Arc::new(lab(json!({})));
+        let session = lab.open();
+        let there = lab.clone();
+        let sender = Arc::new(FakeSender::new(move |order, _| {
+            trouble(&there);
+            Ok(answer_to(order, 200, &[], r#"{"access_token":"one"}"#))
+        }));
+        let token = get(&session, &login_with(sender, no_browser)).unwrap();
+        assert!(token.is_there && token.is_for_this_login);
+        let kept = lab.workspace.documents.load_private_values(&create());
+        let slot = SecretSlot::parse("oauth2/access_token").unwrap();
+        assert_eq!(kept.unwrap().secrets[&slot].expose(), "one");
+    }
+}
+
+#[test]
+fn a_token_that_another_login_put_there_meanwhile_is_neither_used_nor_replaced() {
+    let lab = lab(json!({ "grant": "authorization_code" }));
+    let session = lab.open();
+    let switch = |to: &DocPath| session.switch_environment(Some(to), &Actor::User).unwrap();
+    let tokens = |name: &str| json!({ "access_token": name, "refresh_token": format!("{name}-refresh"), "expires_in": 60 });
+    switch(&dev());
+    let of_dev = tokens("dev");
+    let first = login(move |_| (200, of_dev.clone()), redirect_with_a_code);
+    get(&session, &first).unwrap();
+    lab.clock.advance_millis(60_000);
+
+    switch(&staging());
+    let (asked, is_asking) = channel();
+    let (go_on, may_go_on) = channel::<()>();
+    let (asked, may_go_on) = (Mutex::new(asked), Mutex::new(may_go_on));
+    let of_staging = tokens("staging");
+    let second = login(
+        move |_| {
+            asked.lock().unwrap().send(()).unwrap();
+            may_go_on.lock().unwrap().recv().unwrap();
+            (200, of_staging.clone())
+        },
+        redirect_with_a_code,
+    );
+    thread::scope(|scope| {
+        let of_staging = scope.spawn(|| get(&session, &second).unwrap());
+        is_asking.recv_timeout(Duration::from_secs(10)).unwrap();
+        switch(&dev());
+        let consent = FakeConsent::new(move |_, _| {
+            go_on.send(()).unwrap();
+            true
+        });
+        let stop = StopSwitch::default();
+        let ports = login_with(silent(), no_browser).ports;
+        let sent = session.send(&ports, &create(), &Actor::User, &consent, &stop);
+        assert_eq!(sent, Err(SendProblem::Login(LoginProblem::NeedsToken)));
+        of_staging.join().unwrap();
+    });
+    assert_eq!(
+        stored(&lab, "oauth2/refresh_token").unwrap(),
+        "staging-refresh"
+    );
+}
+
+#[test]
+fn a_token_is_forgotten_while_a_variable_of_the_login_has_no_value() {
+    let lab = lab(json!({}));
+    let session = lab.open();
+    let once = login(|_| (200, json!({ "access_token": "one" })), no_browser);
+    get(&session, &once).unwrap();
+    change_auth(&session, "client_id", "{{gone}}");
+    assert!(session.token(&create()).is_err());
+    session.forget_token(&create()).unwrap();
+    assert_eq!(stored(&lab, "oauth2/access_token"), None);
+    let plain = Lab::new([(create(), request(r#"{"url":"a.test"}"#))]).open();
+    let none = SendProblem::Login(LoginProblem::NoLogin);
+    assert_eq!(plain.forget_token(&create()), Err(none));
 }

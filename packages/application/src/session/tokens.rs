@@ -116,6 +116,16 @@ fn usable_token(login: &Login, tokens: &SecretMap, now: Timestamp) -> Option<Sec
     is_good.then(|| SecretValue::new(token))
 }
 
+fn view_of(login: &Login, tokens: &SecretMap) -> TokenView {
+    TokenView {
+        holder: login.holder.clone(),
+        is_there: kept(tokens, login.token_slot()).is_some(),
+        is_for_this_login: is_for(login, tokens),
+        expires_at: end_of(tokens),
+        can_refresh: kept(tokens, TokenSlot::Refresh).is_some(),
+    }
+}
+
 fn needs_no_user(login: &Login) -> bool {
     matches!(
         login.oauth2.grant,
@@ -139,13 +149,7 @@ impl WorkspaceSession {
     pub fn token(&self, path: &DocPath) -> Result<TokenView, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
         let PreparedLogin { login, .. } = prepare_login(&on_screen, &StopSwitch::default())?;
-        Ok(TokenView {
-            is_there: kept(&login.kept, login.token_slot()).is_some(),
-            is_for_this_login: is_for(&login, &login.kept),
-            expires_at: end_of(&login.kept),
-            can_refresh: kept(&login.kept, TokenSlot::Refresh).is_some(),
-            holder: login.holder,
-        })
+        Ok(view_of(&login, &login.kept))
     }
 
     pub fn get_token(
@@ -176,8 +180,8 @@ impl WorkspaceSession {
             stop,
         };
         let tokens = asking.ask()?;
-        self.keep_token(&login, tokens)?;
-        self.token(path)
+        let kept = self.keep_token(&login, tokens)?;
+        Ok(view_of(&login, &kept))
     }
 
     pub fn forget_token(&self, path: &DocPath) -> Result<(), SendProblem> {
@@ -253,7 +257,7 @@ impl WorkspaceSession {
         Ok(SecretValue::new(token))
     }
 
-    fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<(), SessionError> {
+    fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<SecretMap, SessionError> {
         let end = tokens.expires_at.map(|end| end.as_millis().to_string());
         let values = [
             (TokenSlot::Access, tokens.access),
@@ -266,19 +270,31 @@ impl WorkspaceSession {
             let value = value.filter(|value| !value.is_empty())?;
             Some((SecretSlot::oauth2(slot), SecretValue::new(value)))
         });
-        self.write_token(&login.holder, given.collect())
+        let given: SecretMap = given.collect();
+        self.write_token(&login.holder, given.clone())?;
+        Ok(given)
     }
 
     fn write_token(&self, holder: &DocPath, set: SecretMap) -> Result<(), SessionError> {
         self.work_on_private_files(|notices| {
             let slots = TokenSlot::ALL.map(SecretSlot::oauth2);
-            let is_on_disk = self.state().ready(holder).is_some();
-            if !is_on_disk {
+            let (is_only_a_draft, was_ever_saved) = {
+                let state = self.state();
+                let draft = state.drafts.get(holder);
+                (
+                    draft.is_some() && !state.documents.contains_key(holder),
+                    draft.is_none_or(|open| open.draft.base.is_some()),
+                )
+            };
+            if is_only_a_draft {
                 self.state().change_draft(holder, |open| {
                     open.edited.retain(|slot, _| !slots.contains(slot));
-                    open.edited.extend(set);
+                    open.edited.extend(set.clone());
                 });
-                return self.write_what_waits(notices);
+                self.write_what_waits(notices)?;
+                if !was_ever_saved {
+                    return Ok(());
+                }
             }
             let remove = slots.iter().filter(|slot| !set.contains_key(*slot));
             let changes = SecretChanges {
@@ -286,9 +302,11 @@ impl WorkspaceSession {
                 set,
             };
             self.documents.change_secrets(holder, changes)?;
-            self.state().change_draft(holder, |open| {
-                open.edited.retain(|slot, _| !slots.contains(slot));
-            });
+            if !is_only_a_draft {
+                self.state().change_draft(holder, |open| {
+                    open.edited.retain(|slot, _| !slots.contains(slot));
+                });
+            }
             self.reload(std::slice::from_ref(holder), notices);
             Ok(())
         })

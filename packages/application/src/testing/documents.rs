@@ -249,6 +249,16 @@ impl Inner {
         self.refuses_drafts.clone().map_or(Ok(()), Err)
     }
 
+    fn private_values(&mut self, path: &DocPath) -> (&mut SecretMap, &mut LocalMap) {
+        match self.documents.get_mut(path) {
+            Some(loaded) => (&mut loaded.secrets, &mut loaded.locals),
+            None => {
+                let (secrets, locals) = self.kept.entry(path.clone()).or_default();
+                (secrets, locals)
+            }
+        }
+    }
+
     fn existing(&mut self, path: &DocPath) -> Result<&mut LoadedDocument, StoreError> {
         self.documents
             .get_mut(path)
@@ -517,7 +527,7 @@ impl DocumentStore for MemoryDocuments {
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
-        change_secrets(&mut inner.existing(path)?.secrets, changes);
+        change_secrets(inner.private_values(path).0, changes);
         Ok(())
     }
 
@@ -527,7 +537,9 @@ impl DocumentStore for MemoryDocuments {
         if let Some(error) = &inner.refuses_local_changes {
             return Err(error.clone());
         }
-        change_locals(&mut inner.existing(path)?.locals, changes);
+        let locals = inner.private_values(path).1;
+        locals.extend(changes.set);
+        locals.retain(|name, _| !changes.remove.contains(name));
         Ok(())
     }
 

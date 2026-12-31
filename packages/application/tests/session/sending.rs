@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use pirap_application::ports::{
     Certificate, Credentials, ExternalFileError, Part, PartContent, Payload, Proxy, SendError,
-    SendOrder, StopSwitch, StoreError,
+    SendOrder, StopSwitch, StoreError, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
@@ -304,8 +304,26 @@ fn a_document_that_cannot_be_read_is_told_and_not_skipped() {
         .documents
         .break_document(&collection(), Some(broken.clone()));
     let session = lab.open();
-    let expected = SendProblem::Session(SessionError::Store(broken));
+    let expected = SendProblem::Session(SessionError::Store(broken.clone()));
     assert_eq!(problem_of(&session), expected);
+
+    let own = Lab::new([(create(), request(r#"{"url":"http://a.test/"}"#))]);
+    let session_of_own = own.open();
+    session_of_own
+        .edit_document(&create(), |document| {
+            *document = request(r#"{"url":"http://a.test/typed","auth":{"type":"basic"}}"#);
+        })
+        .unwrap();
+    own.workspace
+        .documents
+        .break_document(&create(), Some(broken));
+    let changed = WatchEvent::DocumentsChanged(vec![create()]);
+    own.workspace.watcher.send(&changed);
+    assert_eq!(
+        problem_of(&session_of_own),
+        expected,
+        "a draft hides nothing"
+    );
     let stop = StopSwitch::default();
     let sender = Arc::new(FakeSender::default());
     let not_a_request = session.send(
@@ -538,6 +556,13 @@ fn values_that_double_each_other_end_in_a_problem_and_not_in_a_full_memory() {
     let doubled = doubled.chain([("v31".to_owned(), "x".to_owned())]);
     let session = of(doubled.collect());
     assert_eq!(problem_of(&session), SendProblem::ValuesGrowTooLarge);
+    let stop = StopSwitch::default();
+    stop.stop();
+    let ports = ports(&Arc::new(FakeSender::default()));
+    let stopped = session.send(&ports, &create(), &Actor::User, &FakeConsent::yes(), &stop);
+    let error = SendError::Stopped;
+    let branch = branch("main");
+    assert_eq!(stopped, Err(SendProblem::NotAnswered { branch, error }));
 
     let chain = |length: usize| {
         let links = (0..length).map(|n| (format!("v{n}"), format!("{{{{v{}}}}}", n + 1)));
@@ -546,24 +571,6 @@ fn values_that_double_each_other_end_in_a_problem_and_not_in_a_full_memory() {
     };
     assert_eq!(order_of(&chain(30)).url, "http://a.test/x");
     assert_eq!(problem_of(&chain(40)), SendProblem::ValuesGrowTooLarge);
-}
-
-#[test]
-fn a_stop_ends_the_filling_of_variables() {
-    let lab = Lab::new([
-        (create(), request(r#"{"url":"http://a.test/{{v}}"}"#)),
-        (dev(), environment(&[("v", "1")])),
-    ]);
-    let session = lab.open();
-    use_dev(&session);
-    let stop = StopSwitch::default();
-    stop.stop();
-    let sender = Arc::new(FakeSender::default());
-    let consent = FakeConsent::yes();
-    let stopped = session.send(&ports(&sender), &create(), &Actor::User, &consent, &stop);
-    let error = SendError::Stopped;
-    let branch = branch("main");
-    assert_eq!(stopped, Err(SendProblem::NotAnswered { branch, error }));
 }
 
 const WITH_FILES: &str = r#"{
