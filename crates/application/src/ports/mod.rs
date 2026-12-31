@@ -19,6 +19,6 @@ pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
     PruneReport, PruneRule, TextSearch,
 };
-pub use system::{Clock, EditorError, EditorOpener, IdSource};
+pub use system::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
 pub use workspaces::{FoundFile, Inspection, OpenWorkspace, Workspaces};

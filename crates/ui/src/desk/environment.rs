@@ -10,7 +10,9 @@ use pirap_application::session::{
 };
 use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
-use pirap_domain::{Actor, DocPath, ImportKind, Origin, TabMenu, VarName, WorkspaceRoot};
+use pirap_domain::{
+    Actor, DocPath, ImportKind, Origin, SecretValue, TabMenu, VarName, WorkspaceRoot,
+};
 
 use super::import::Importing;
 use super::sight::{Exported, Question, Sight};
@@ -697,16 +699,19 @@ impl Desk {
                     cx,
                     move |session| session.copy_secret(&document, &wanted),
                     move |desk, value, _, cx| {
-                        let is_done = value.is_ok();
-                        if let Ok(value) = value {
-                            let text = value.expose().to_owned();
-                            cx.write_to_clipboard(ClipboardItem::new_string(text));
-                        }
+                        let is_done = value.is_ok_and(|value| desk.backend.clipboard.put(&value));
                         desk.copied(name, is_done, cx);
                     },
                 );
             }
             None => self.copied(name, false, cx),
+        }
+    }
+
+    pub(super) fn copy_stray(&mut self, index: usize, text: &SecretValue, cx: &mut Context<Self>) {
+        if self.backend.clipboard.put(text) {
+            let screen = self.shell.read(cx).environment.clone();
+            screen.update(cx, |screen, cx| screen.copied_stray(index, cx));
         }
     }
 

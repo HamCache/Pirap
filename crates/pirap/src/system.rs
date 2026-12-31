@@ -5,8 +5,11 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use pirap_application::ports::{Clock, EditorError, EditorOpener, IdSource};
-use pirap_domain::{EntryId, Timestamp, WorkspaceRoot};
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem};
+use objc2_foundation::{NSArray, NSString};
+use pirap_application::ports::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
+use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
 pub struct SystemClock;
 
@@ -49,6 +52,31 @@ pub fn licences_beside(program: &Path) -> Option<PathBuf> {
     let contents = program.parent()?.parent()?;
     let file = contents.join("Resources/THIRD-PARTY-LICENSES.txt");
     file.is_file().then_some(file)
+}
+
+const TEXT: &str = "public.utf8-plain-text";
+const CONCEALED: &str = "org.nspasteboard.ConcealedType";
+
+pub struct MacClipboard;
+
+impl SecretClipboard for MacClipboard {
+    fn put(&self, secret: &SecretValue) -> bool {
+        put_on(&NSPasteboard::generalPasteboard(), secret)
+    }
+}
+
+fn put_on(board: &NSPasteboard, secret: &SecretValue) -> bool {
+    let item = NSPasteboardItem::new();
+    let is_ready = [(secret.expose(), TEXT), ("", CONCEALED)]
+        .into_iter()
+        .all(|(text, kind)| {
+            item.setString_forType(&NSString::from_str(text), &NSString::from_str(kind))
+        });
+    board.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
+    is_ready
+        && board.writeObjects(&NSArray::from_retained_slice(&[
+            ProtocolObject::from_retained(item),
+        ]))
 }
 
 pub struct VsCode {
@@ -133,6 +161,24 @@ mod tests {
             "{made:?}"
         );
         assert_ne!(RandomIds::default().next_id(at(1000)), made[0]);
+    }
+
+    #[test]
+    fn a_secret_is_marked_so_that_clipboard_managers_leave_it_alone() {
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        let text = |kind: &str| {
+            let text = board.stringForType(&NSString::from_str(kind));
+            text.map(|text| text.to_string())
+        };
+        board.setString_forType(&NSString::from_str("before"), &NSString::from_str(TEXT));
+        for secret in ["demo-token-not-real", "ความลับ 🕊"] {
+            assert!(put_on(&board, &SecretValue::new(secret)));
+            assert_eq!(text(TEXT).as_deref(), Some(secret));
+            assert_eq!(text(CONCEALED).as_deref(), Some(""));
+            let items = board.pasteboardItems().expect("the board has contents");
+            assert_eq!(items.len(), 1);
+        }
+        board.clearContents();
     }
 
     #[test]

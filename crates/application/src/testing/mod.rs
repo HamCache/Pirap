@@ -14,6 +14,6 @@ pub use documents::MemoryDocuments;
 pub use environment_files::{LineCodec, MemoryFiles};
 pub use git::MemoryGit;
 pub use history::MemoryHistory;
-pub use system::{CountingIds, ManualClock, RecordingEditor};
+pub use system::{CountingIds, ManualClock, RecordingClipboard, RecordingEditor};
 pub use watch::ManualWatcher;
 pub use workspaces::{MemoryWorkspace, MemoryWorkspaces};

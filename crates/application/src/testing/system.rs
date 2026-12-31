@@ -1,10 +1,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
-use pirap_domain::{EntryId, Timestamp, WorkspaceRoot};
+use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
 use super::lock;
-use crate::ports::{Clock, EditorError, EditorOpener, IdSource};
+use crate::ports::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
 
 pub struct ManualClock(AtomicI64);
 
@@ -61,5 +61,21 @@ impl EditorOpener for RecordingEditor {
                 Ok(())
             }
         }
+    }
+}
+
+#[derive(Default)]
+pub struct RecordingClipboard(Mutex<Vec<SecretValue>>);
+
+impl RecordingClipboard {
+    pub fn copied(&self) -> Vec<SecretValue> {
+        lock(&self.0).clone()
+    }
+}
+
+impl SecretClipboard for RecordingClipboard {
+    fn put(&self, secret: &SecretValue) -> bool {
+        lock(&self.0).push(secret.clone());
+        true
     }
 }

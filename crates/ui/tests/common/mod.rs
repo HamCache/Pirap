@@ -15,7 +15,7 @@ use gpui_kit::{
 use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
     CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
-    MemoryWorkspace, MemoryWorkspaces, RecordingEditor,
+    MemoryWorkspace, MemoryWorkspaces, RecordingClipboard, RecordingEditor,
 };
 use pirap_application::{App as Pirap, AppPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
@@ -34,6 +34,7 @@ pub struct Fakes {
     pub editor: Arc<RecordingEditor>,
     pub clock: Arc<ManualClock>,
     pub files: Arc<MemoryFiles>,
+    pub clipboard: Arc<RecordingClipboard>,
 }
 
 impl Default for Fakes {
@@ -44,6 +45,7 @@ impl Default for Fakes {
             editor: Arc::new(RecordingEditor::default()),
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             files: Arc::new(MemoryFiles::default()),
+            clipboard: Arc::new(RecordingClipboard::default()),
         }
     }
 }
@@ -100,6 +102,7 @@ impl Fakes {
         Backend {
             app: Arc::new(app),
             clock: self.clock.clone(),
+            clipboard: self.clipboard.clone(),
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
             version: "0.1.0".into(),
@@ -174,6 +177,10 @@ impl Opened<'_> {
         self.click(("variable-value", row));
         self.replace(value);
         self.press("enter");
+    }
+
+    pub fn clipboard(&mut self) -> Option<String> {
+        self.cx.read_from_clipboard().and_then(|item| item.text())
     }
 
     pub fn press(&mut self, key: &str) {

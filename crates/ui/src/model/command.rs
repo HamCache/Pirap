@@ -4,8 +4,8 @@ use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
-    BranchKey, DocPath, HistoryLimits, HistoryMenu, ImportKind, LanguageCode, SidebarWidth, Theme,
-    VarName, WorkspaceRoot,
+    BranchKey, DocPath, HistoryLimits, HistoryMenu, ImportKind, LanguageCode, SecretValue,
+    SidebarWidth, Theme, VarName, WorkspaceRoot,
 };
 
 use super::{Clearing, Kept, Menu, NewVariable, Period, VariableEdit, WhoFilter};
@@ -44,6 +44,10 @@ pub enum Command {
     CopyVariable {
         document: DocPath,
         name: VarName,
+    },
+    CopyStray {
+        index: usize,
+        text: SecretValue,
     },
     SaveLocalValue {
         document: DocPath,

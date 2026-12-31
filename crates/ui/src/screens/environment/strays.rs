@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, ClipboardItem, Context, FontWeight, Role, Task, div, px};
+use gpui_kit::{AnyElement, Context, FontWeight, Role, Task, div, px};
 use pirap_domain::SecretValue;
 
 use super::table::HIDDEN_VALUE;
@@ -27,7 +27,15 @@ impl EnvironmentScreen {
         let Some(text) = self.model.strays.get(index) else {
             return;
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(text.expose().to_owned()));
+        let text = text.clone();
+        self.outbox.send(Command::CopyStray { index, text }, cx);
+    }
+
+    pub fn has_copied_stray(&self, index: usize) -> bool {
+        self.strays.copied == Some(index)
+    }
+
+    pub fn copied_stray(&mut self, index: usize, cx: &mut Context<Self>) {
         self.strays.copied = Some(index);
         self.strays.copied_until = Some(cx.spawn(async move |screen, cx| {
             cx.background_executor().timer(COPIED_FOR).await;
@@ -42,7 +50,7 @@ impl EnvironmentScreen {
     fn stray(&self, index: usize, text: &SecretValue, cx: &mut Context<Self>) -> AnyElement {
         let number = (index + 1).to_string();
         let is_open = self.strays.revealed.contains(&index);
-        let is_copied = self.strays.copied == Some(index);
+        let is_copied = self.has_copied_stray(index);
         let (icon, label) = if is_open {
             (
                 Icon::EyeOff,

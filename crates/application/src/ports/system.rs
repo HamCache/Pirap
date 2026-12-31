@@ -1,4 +1,4 @@
-use pirap_domain::{EntryId, Timestamp, WorkspaceRoot};
+use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
 pub trait Clock: Send + Sync {
     fn now(&self) -> Timestamp;
@@ -14,6 +14,10 @@ pub enum EditorError {
     NotInstalled,
     #[error("the editor did not start: {0}")]
     DidNotStart(std::io::ErrorKind),
+}
+
+pub trait SecretClipboard: Send + Sync {
+    fn put(&self, secret: &SecretValue) -> bool;
 }
 
 pub trait EditorOpener: Send + Sync {

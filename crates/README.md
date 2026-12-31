@@ -32,7 +32,7 @@
 
 ## Ports in `application`
 
-`Workspaces` opens a folder and gives an `OpenWorkspace` with a `DocumentStore`, `HistoryStore`, `GitReader` and `Watcher`. `AppStore`, `EditorOpener`, `Clock` and `IdSource` belong to the app. `EnvironmentFiles` reads and writes `.env` and the other Environment formats: it takes text, and never runs or opens anything.
+`Workspaces` opens a folder and gives an `OpenWorkspace` with a `DocumentStore`, `HistoryStore`, `GitReader` and `Watcher`. `AppStore`, `EditorOpener`, `SecretClipboard`, `Clock` and `IdSource` belong to the app. Copy a secret only through `SecretClipboard`: it marks the text for clipboard managers and keeps it on this Mac. `EnvironmentFiles` reads and writes `.env` and the other Environment formats: it takes text, and never runs or opens anything.
 
 - `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose. The file is compared again right before the rename, so only an edit between that look and the rename is lost.
 - `save` takes changes to secrets, not the whole map. Write `set` before the YAML and `remove` after it, so a crash loses nothing.

@@ -7,7 +7,9 @@ use common::shop::{SHOP, Shop, dev, dev_document, env_file, head, pairs, staging
 use common::{Opened, open};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::{AppStoreError, DocumentStore as _, SettingsProblem, StoreError};
-use pirap_domain::{DocPath, Document, FormatVersion, ImportKind, ImportSource, Settings};
+use pirap_domain::{
+    DocPath, Document, FormatVersion, ImportKind, ImportSource, SecretValue, Settings,
+};
 use pirap_ui::model::{Command, Menu};
 
 const TYPED: &str = "sk_test_abcdefghij0123456789";
@@ -284,8 +286,13 @@ fn a_text_without_a_field_stays_until_it_is_discarded(cx: &mut TestAppContext) {
     assert!(!app.says("Draft, 1 edit"));
     assert!(has_label(&mut app, "dev, needs a look"));
     app.click(("copy-stray", 0_usize));
-    let copied = app.cx.read_from_clipboard().and_then(|item| item.text());
-    assert_eq!(copied.as_deref(), Some(TYPED));
+    let copied = shop.fakes.clipboard.copied();
+    assert_eq!(copied, [SecretValue::new(TYPED)]);
+    assert_eq!(app.clipboard(), None);
+    let screen = app
+        .shell
+        .read_with(app.cx, |shell, _| shell.environment.clone());
+    assert!(screen.read_with(app.cx, |screen, _| screen.has_copied_stray(0)));
     assert!(!app.says(TYPED));
     app.click(("reveal-stray", 0_usize));
     assert!(app.says(TYPED));

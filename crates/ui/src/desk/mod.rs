@@ -15,7 +15,7 @@ use gpui_kit::{
     px, size,
 };
 use pirap_application::SettingChange;
-use pirap_application::ports::{Clock, EditorError};
+use pirap_application::ports::{Clock, EditorError, SecretClipboard};
 use pirap_domain::{Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
 
 use crate::actions::set_menu_bar;
@@ -33,6 +33,7 @@ use sight::Sight;
 pub struct Backend {
     pub app: Arc<pirap_application::App>,
     pub clock: Arc<dyn Clock>,
+    pub clipboard: Arc<dyn SecretClipboard>,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,
@@ -358,6 +359,7 @@ impl Desk {
             Command::CopyVariable { document, name } => {
                 self.copy_variable(document, name, window, cx);
             }
+            Command::CopyStray { index, text } => self.copy_stray(index, &text, cx),
             Command::SaveLocalValue { document, name } => {
                 self.save_local_value(document, name, window, cx);
             }

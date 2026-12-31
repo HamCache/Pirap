@@ -547,9 +547,18 @@ fn a_secret_is_read_from_its_file_only_when_asked(cx: &mut TestAppContext) {
     assert!(app.says("demo-token-not-real"));
     app.click(("reveal", 2_usize));
     assert!(!app.says("demo-token-not-real"));
+    app.click(("copy", 0_usize));
+    let plain = app.clipboard();
+    assert_eq!(plain.as_deref(), Some("http://localhost:3000"));
+    let clipboard = shop.fakes.clipboard.clone();
+    assert_eq!(clipboard.copied(), []);
     app.click(("copy", 2_usize));
-    let copied = app.cx.read_from_clipboard().and_then(|item| item.text());
-    assert_eq!(copied.as_deref(), Some("demo-token-not-real"));
+    assert!(app.says("Copied"));
+    assert_eq!(
+        clipboard.copied(),
+        [SecretValue::new("demo-token-not-real")]
+    );
+    assert_eq!(app.clipboard(), plain);
     let history = format!("{:?}", shop.workspace.history.written());
     assert!(history.contains("SecretViewed"));
     assert!(!history.contains("demo-token"));
