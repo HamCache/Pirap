@@ -167,6 +167,13 @@ pub trait DocumentStore: Send + Sync {
 
     fn load_private_values(&self, path: &DocPath) -> Result<PrivateValues, StoreError>;
 
+    fn check_writable(
+        &self,
+        path: &DocPath,
+        document: &Cleared<Document>,
+        base: Option<&ContentHash>,
+    ) -> Result<(), StoreError>;
+
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError>;
 
     fn save_undoable(

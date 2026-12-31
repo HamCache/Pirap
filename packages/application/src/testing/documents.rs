@@ -14,6 +14,7 @@ use crate::ports::{
     NewText, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore,
     StoreError, UndoableSave,
 };
+use crate::save_guard::Cleared;
 
 #[derive(Default)]
 pub struct MemoryDocuments {
@@ -402,6 +403,15 @@ impl DocumentStore for MemoryDocuments {
         };
         let found = inner.documents.get(path).map(of_a_document).or_else(kept);
         Ok(found.unwrap_or_default())
+    }
+
+    fn check_writable(
+        &self,
+        _: &DocPath,
+        _: &Cleared<Document>,
+        _: Option<&ContentHash>,
+    ) -> Result<(), StoreError> {
+        Ok(())
     }
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {

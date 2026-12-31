@@ -204,6 +204,27 @@ fn a_file_keeps_the_permissions_the_user_gave_it() {
 }
 
 #[test]
+fn a_save_never_replaces_a_read_only_yaml_file() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let base = documents.save(save_with_secret("a", "old", None)).unwrap();
+    let file = folder.path().join("pirap/environments/dev.yaml");
+    let set_mode = |mode| fs::set_permissions(&file, Permissions::from_mode(mode)).unwrap();
+    set_mode(0o444);
+    let before = snapshot(folder.path());
+    let refused = documents.save(save_with_secret("b", "new", Some(base)));
+    let real_file = file.canonicalize().unwrap();
+    assert_eq!(refused, Err(StoreError::Permission(real_file)));
+    assert_eq!(snapshot(folder.path()), before);
+
+    let only_the_secret = documents.save(save_with_secret("a", "new", Some(base)));
+    assert_eq!(only_the_secret, Ok(base), "the YAML is not written");
+    assert_eq!(mode(&file), 0o444);
+    set_mode(0o644);
+    documents.save(save("b", Some(base))).unwrap();
+}
+
+#[test]
 fn deleting_takes_the_files_beside_it_and_the_empty_folder() {
     let folder = temporary();
     let documents = open(folder.path()).documents;

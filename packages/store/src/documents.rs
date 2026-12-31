@@ -92,6 +92,7 @@ impl FileDocuments {
         }
         let text = text_of(&path, &document)?;
         self.check_base(&path, base.as_ref())?;
+        self.check_replaceable(&path, &text, base.as_ref())?;
         let _ = self.folder.protect_repository();
         let secret_file = path.secret_file();
         if !secrets.remove.is_empty() {
@@ -123,6 +124,19 @@ impl FileDocuments {
         }
         sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
         Ok(hash)
+    }
+
+    fn check_replaceable(
+        &self,
+        path: &DocPath,
+        text: &str,
+        base: Option<&ContentHash>,
+    ) -> Result<(), StoreError> {
+        if base == Some(&ContentHash::of(text.as_bytes())) {
+            Ok(())
+        } else {
+            self.refuse_read_only(path.as_str())
+        }
     }
 
     fn is_on_disk(&self, path: &DocPath, hash: &ContentHash) -> bool {
@@ -282,6 +296,15 @@ impl DocumentStore for FileDocuments {
             secrets: sidecar::load_secrets(&self.folder, &path.secret_file())?,
             locals: sidecar::load_locals(&self.folder, &path.local_file())?,
         })
+    }
+
+    fn check_writable(
+        &self,
+        path: &DocPath,
+        document: &Cleared<Document>,
+        base: Option<&ContentHash>,
+    ) -> Result<(), StoreError> {
+        self.check_replaceable(path, &text_of(path, document)?, base)
     }
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
