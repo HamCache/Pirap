@@ -350,6 +350,10 @@ mod tests {
                 r#"{"pirap":1,"method":"POST","url":"","body":{"kind":"raw","language":"xml","text":"<a/>","query":"kept","new":{"a":1}}}"#,
             ),
             (
+                DocKind::Request,
+                r#"{"pirap":1,"method":"POST","url":"","body":{"kind":"none","language":"xml","text":"<a/>","new":{"a":1}}}"#,
+            ),
+            (
                 DocKind::Environment,
                 r#"{"pirap":1,"name":"dev","variables":[{"name":"a","value":"1","new":[1,{"z":1,"a":2}]}],"sources":[{"kind":"dotenv","path":".env","new":true}],"new":{"z":1.5,"a":null}}"#,
             ),

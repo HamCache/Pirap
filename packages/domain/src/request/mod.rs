@@ -34,7 +34,7 @@ pub struct Request {
     pub added_headers_off: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auth: Option<AuthData>,
-    #[serde(default, skip_serializing_if = "Body::is_none")]
+    #[serde(default, skip_serializing_if = "Body::says_nothing")]
     pub body: Body,
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
@@ -61,7 +61,7 @@ impl Default for Request {
             headers: Vec::new(),
             added_headers_off: Vec::new(),
             auth: None,
-            body: Body::None,
+            body: Body::default(),
             scripts: Scripts::default(),
             settings: RequestSettings::default(),
             docs: String::new(),

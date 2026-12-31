@@ -86,7 +86,7 @@ fn rows(entries: &[HeaderEntry]) -> Vec<Value> {
 
 fn body_facts(body: &Body) -> Value {
     match body {
-        Body::None => json!({ "mode": "none" }),
+        Body::None { .. } => json!({ "mode": "none" }),
         Body::FormData { rows, .. } => json!({
             "mode": "formdata",
             "rows": rows.iter().enumerate().map(|(at, row)| form_row(at, row)).collect::<Vec<_>>(),
@@ -241,7 +241,7 @@ fn entries(original: &[HeaderEntry], rows: Vec<Row>) -> Vec<HeaderEntry> {
 fn new_body(original: &Body, body: NewBody) -> Result<Body, ScriptFault> {
     let new_file = || ScriptFault::NotSupported(NEW_FILE.to_owned());
     Ok(match body {
-        NewBody::None => Body::None,
+        NewBody::None => Body::default(),
         NewBody::Raw { raw, language } => Body::Raw {
             language: language
                 .and_then(|name| serde_json::from_value(name).ok())

@@ -65,7 +65,7 @@ fn rows(list: &Value) -> impl Iterator<Item = &Value> {
 
 fn body(given: &Value) -> Body {
     match given["mode"].as_str() {
-        None => Body::None,
+        None => Body::default(),
         Some("raw") => Body::Raw {
             language: serde_json::from_value(given["options"]["raw"]["language"].clone())
                 .unwrap_or(RawLanguage::Text),
@@ -126,7 +126,7 @@ fn echo(request: &Request, path: &str) -> Answer {
         .map(|header| (header.name.to_lowercase(), json!(header.value)))
         .collect();
     let body = match &request.body {
-        Body::None => String::new(),
+        Body::None { .. } => String::new(),
         Body::Raw { text, .. } => text.clone(),
         Body::Urlencoded { rows, .. } => {
             headers.insert(
@@ -245,7 +245,7 @@ fn sent(outcome: &ScriptOutcome) -> Value {
         .collect();
     headers.sort();
     let body = match &request.body {
-        Body::None => json!(""),
+        Body::None { .. } => json!(""),
         Body::Raw { text, .. } => json!(filled(text, &values)),
         Body::Urlencoded { rows, .. } => json!(filled(&form(rows, str::to_owned), &values)),
         Body::FormData { rows, .. } => rows
