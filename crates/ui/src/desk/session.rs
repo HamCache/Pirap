@@ -116,7 +116,11 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         self.hear(notices, window, cx);
-        if !self.backend.app.settings().is_written() {
+        let settings = self.backend.app.settings();
+        let is_newer = settings
+            .trouble()
+            .is_some_and(|trouble| trouble.is_newer_format());
+        if !is_newer && !settings.is_written() {
             self.toast(Toast::Problem(Msg::ToastNotRemembered), cx);
         }
     }

@@ -32,6 +32,8 @@ pub(super) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
     })
 }
 
+const SETTINGS: &str = "settings.yaml";
+
 pub(super) struct NewerDraft {
     pub branch_folder: String,
     pub document: DocPath,
@@ -223,8 +225,8 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         SessionError::App(AppStoreError::BrokenSettings {
             path,
             problem: SettingsProblem::NewerFormat { .. },
-        }) => Msg::ToastNewerFormat {
-            file: path.file_name().unwrap_or_default().display().to_string(),
+        }) if path.ends_with(SETTINGS) => Msg::ToastNewerFormat {
+            file: SETTINGS.to_owned(),
         },
         SessionError::TitleTaken
         | SessionError::TwoVariablesShareAName(_)
