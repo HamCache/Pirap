@@ -14,7 +14,7 @@ use crate::model::{
 };
 use crate::parts::{Button, Named as _, TextArea, code, rich, rich_on_muted, words};
 use crate::screens::branch_name;
-use crate::text::{Msg, digits};
+use crate::text::{Msg, digits, without_word_ends};
 use crate::theme::tokens;
 
 const TALLEST: f32 = 110.;
@@ -150,10 +150,10 @@ pub(crate) fn place_line(value: &LooksSecret, cx: &App) -> String {
         SecretPlace::Name(name) => as_written(name),
         SecretPlace::Line(line) => {
             let line = digits(*line as u64);
-            Msg::GitLine { line }.text(cx)
+            without_word_ends(&Msg::GitLine { line }.text(cx))
         }
     };
-    format!("{}: {place}", value.file.as_str())
+    format!("{}: {place}", as_written(value.file.as_str()))
 }
 
 fn unfinished(what: Unfinished) -> (Msg, Msg) {
@@ -259,11 +259,11 @@ impl GitScreen {
             ))
         });
         let list = (values.len() + too_large.len() > 1).then(|| {
-            let not_checked = Msg::GitNotChecked.text(cx);
+            let not_checked = without_word_ends(&Msg::GitNotChecked.text(cx));
             let values = values.iter().map(|value| place_line(value, cx));
             let files = too_large
                 .iter()
-                .map(|file| format!("{}: {not_checked}", file.as_str()));
+                .map(|file| format!("{}: {not_checked}", as_written(file.as_str())));
             let lines: Vec<String> = values.chain(files).collect();
             output("secret-places", &lines.join("\n"), cx)
         });
