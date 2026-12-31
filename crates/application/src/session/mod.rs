@@ -34,7 +34,9 @@ use crate::app::AppPorts;
 use crate::document_fields::text_fields;
 use secrets_in_drafts::{SecretsInDrafts, known_in_a_draft};
 
-use crate::draft_secrets::{Restored, put_secrets_back, take_secrets_out};
+use crate::draft_secrets::{
+    Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
+};
 use crate::lock;
 use crate::ports::{
     AppStoreError, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
@@ -800,8 +802,8 @@ impl WorkspaceSession {
     ) -> Result<Option<KeptDraft>, StoreError> {
         let (document, mut secrets) = take_secrets_out(&open.draft.document, &open.edited, privacy);
         secrets.extend(open.without_a_place.clone());
-        let mut typed_over_scripts = open.draft.typed_over_scripts.clone();
-        typed_over_scripts.retain(|name| !privacy.finds_a_secret_in(None, name.as_str()));
+        let typed_over_scripts =
+            take_names_out(&open.draft.typed_over_scripts, &mut secrets, privacy);
         let draft = Draft {
             document,
             typed_over_scripts,
@@ -865,7 +867,9 @@ impl WorkspaceSession {
                 continue;
             }
             match self.documents.load_draft(branch, path) {
-                Ok(Some(loaded)) => {
+                Ok(Some(mut loaded)) => {
+                    let hidden_names = take_names_back(&mut loaded.secrets);
+                    loaded.draft.typed_over_scripts.extend(hidden_names);
                     let Restored {
                         document,
                         edited,

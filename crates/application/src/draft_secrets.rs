@@ -12,6 +12,7 @@ const FIELD: &str = "field/";
 const NUMBER: &str = "number/";
 const VALUE: &str = "value/";
 const NAME: &str = "name/";
+const OVER_A_SCRIPT: &str = "typed/over_a_script/";
 const NO_KEY: &str = "%";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +46,32 @@ pub fn take_secrets_out(
         }
     }
     (clean, secrets)
+}
+
+pub fn take_names_out(
+    names: &BTreeSet<VarName>,
+    secrets: &mut SecretMap,
+    privacy: &Privacy,
+) -> BTreeSet<VarName> {
+    let (hidden, clean): (BTreeSet<_>, _) = names
+        .iter()
+        .cloned()
+        .partition(|name| privacy.finds_a_secret_in(None, name.as_str()));
+    for (index, name) in hidden.iter().enumerate() {
+        let slot = SecretSlot::parse(&format!("{OVER_A_SCRIPT}{index}"));
+        let slot = slot.expect("a number has no control characters");
+        secrets.insert(slot, SecretValue::new(name.as_str()));
+    }
+    clean
+}
+
+pub fn take_names_back(secrets: &mut SecretMap) -> BTreeSet<VarName> {
+    let hidden = secrets.extract_if(.., |slot, name| {
+        slot.as_str().starts_with(OVER_A_SCRIPT) && VarName::parse(name.expose()).is_ok()
+    });
+    hidden
+        .filter_map(|(_, name)| VarName::parse(name.expose()).ok())
+        .collect()
 }
 
 fn names_in(document: &Document) -> BTreeSet<VarName> {
@@ -323,6 +350,22 @@ mod tests {
                 ..restored
             }
         );
+    }
+
+    #[test]
+    fn a_hidden_name_that_no_longer_is_a_name_stays_with_the_secrets() {
+        let mut secrets = parked(&[
+            ("typed/over_a_script/0", "a"),
+            ("typed/over_a_script/1", " not a name "),
+            ("typed/name/hidden_name_1", "b"),
+        ]);
+        let names = take_names_back(&mut secrets);
+        assert_eq!(names, BTreeSet::from([VarName::parse("a").unwrap()]));
+        let left = [
+            ("typed/over_a_script/1", " not a name "),
+            ("typed/name/hidden_name_1", "b"),
+        ];
+        assert_eq!(secrets, parked(&left));
     }
 
     #[test]

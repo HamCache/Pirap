@@ -792,3 +792,36 @@ fn a_variable_that_is_removed_and_added_again_wins_over_its_script_value() {
     }
     assert_eq!(shown(&session, &dev()), pairs(&[("a", "one")]));
 }
+
+#[test]
+fn a_hidden_name_that_was_typed_over_a_script_value_survives_a_restart() {
+    let secret_name = "sk_test_abcdefghij0123456789";
+    for (variable, is_one_unread) in [(secret_name, false), ("a", true)] {
+        let lab = Lab::new([
+            (dev(), environment(&[(variable, "one"), ("b", "two")])),
+            (staging(), environment(&[])),
+        ]);
+        lab.put_local(&dev(), variable, "from-script-9");
+        lab.put_local(&dev(), "b", "from-script-8");
+        if is_one_unread {
+            let broken = StoreError::Parse {
+                file: "environments/staging.secret".to_owned(),
+                line: None,
+            };
+            let documents = &lab.workspace.documents;
+            documents.break_private_values(&staging(), Some(broken));
+        }
+        let session = lab.open();
+        session.edit_variable(&dev(), set(variable, "one")).unwrap();
+        let typed = pairs(&[(variable, "one"), ("b", "script:from-script-8")]);
+        assert_eq!(shown(&session, &dev()), typed);
+        session.close().unwrap();
+        drop(session);
+        let (text, _) = lab.draft_on_disk("main", &dev()).unwrap();
+        assert!(!text.contains(secret_name), "{text}");
+
+        let session = lab.open();
+        assert_eq!(shown(&session, &dev()), typed);
+        assert_eq!(session.texts_without_a_place(&dev()).len(), 0);
+    }
+}
