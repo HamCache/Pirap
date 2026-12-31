@@ -34,6 +34,7 @@ struct Inner {
     is_in_a_long_hook: bool,
     waits_for_the_hook: bool,
     commits: Vec<String>,
+    reads: usize,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -144,6 +145,10 @@ impl MemoryChanges {
         lock(&self.inner).commits.clone()
     }
 
+    pub fn reads(&self) -> usize {
+        lock(&self.inner).reads
+    }
+
     fn wait_for_the_hook(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {
         const POLL: Duration = Duration::from_millis(5);
         let mut inner = lock(&self.inner);
@@ -233,7 +238,8 @@ fn diff_of(before: Option<&str>, after: Option<&str>) -> FileDiff {
 impl GitChanges for MemoryChanges {
     fn read(&self) -> Result<Option<Changes>, GitError> {
         let head = self.git.head()?;
-        let inner = lock(&self.inner);
+        let mut inner = lock(&self.inner);
+        inner.reads += 1;
         if let Some(error) = &inner.unreadable {
             return Err(error.clone());
         }

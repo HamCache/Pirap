@@ -23,7 +23,7 @@ Select the branch name at the top of the window to see every local branch, how m
 - Choosing a branch highlights its line in the graph. It does not switch to it.
 - For another branch, a button copies the `git switch` command.
 - **Open in VS Code** opens the workspace folder in the editor.
-- When files are not committed, the first line of the graph counts them and opens the [Git menu](./commit).
+- When files are not committed, a line above the graph counts them and opens the [Git menu](./commit).
 - The graph loads 200 commits at a time as you scroll.
 
 Commit the lines Pirap adds to `.gitignore`, for example in the [Git menu](./commit) when the workspace is the top folder of the repository. While they are uncommitted, git can refuse to switch branch, and the panel tells you to commit them first.

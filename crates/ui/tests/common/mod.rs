@@ -200,7 +200,9 @@ impl WorkInBackground {
 impl Drop for WorkInBackground {
     fn drop(&mut self) {
         self.is_over.store(true, Ordering::SeqCst);
-        if let Some(thread) = self.thread.take() {
+        if let Some(thread) = self.thread.take()
+            && !thread::panicking()
+        {
             let _ = thread.join();
         }
     }

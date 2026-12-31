@@ -286,6 +286,10 @@ fn nothing_commits_while_git_is_busy_or_a_merge_waits(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     for state in ["git-merge", "git-running"] {
         app.show(state);
+        if state == "git-merge" {
+            type_a_message(&mut app, "feat: too early");
+        }
+        app.click(("file-row", 1_usize));
         let asked = commits(&mut app, |app| {
             app.click("commit-changes");
             app.press("cmd-enter");
@@ -531,8 +535,11 @@ fn a_commit_that_fails_keeps_the_message_and_the_files(cx: &mut TestAppContext) 
 
     app.press("cmd-1");
     app.press("cmd-7");
-    app.click("commit-changes");
+    assert!(app.has("hook"));
+    send_at_once(&mut app, [commit_command(at_main())]);
+    app.cx.update(|window, cx| window.render_frame(cx));
     assert!(!app.has("hook"));
+    app.settle();
     assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
 }
 
@@ -550,8 +557,10 @@ fn what_another_tool_changes_is_shown_and_read_only_when_it_is_on_screen(cx: &mu
 
     app.press("cmd-6");
     changes.put_on_disk(DEV, Some("name: dev\nport: 3000"));
+    let reads = changes.reads();
     shop.files_changed();
     app.settle();
+    assert_eq!(changes.reads(), reads);
     app.click("branch");
     assert!(app.says("1 file not committed"));
     app.click("open-git");
@@ -564,13 +573,12 @@ fn a_change_during_a_read_is_read_after_it(cx: &mut TestAppContext) {
     let shop = shop();
     let changes = &shop.workspace.changes;
     let mut app = shop.open(Menu::Git, cx);
-    send_at_once(&mut app, [Command::ReadChangesAgain]);
+    let reads = changes.reads();
     changes.put_on_disk(STAGING, None);
-    send_at_once(
-        &mut app,
-        [Command::ReadChangesAgain, Command::ReadChangesAgain],
-    );
+    let burst = || vec![Command::ReadChangesAgain; 5];
+    send_at_once(&mut app, burst());
     app.settle();
+    assert_eq!(changes.reads(), reads + 2);
     assert_eq!(rows(&mut app).len(), 2);
 }
 
@@ -591,6 +599,7 @@ fn quick_presses_stage_every_file_and_commit_once(cx: &mut TestAppContext) {
     app.settle();
     assert_eq!(shop.workspace.changes.commit_messages(), [MESSAGE]);
     assert!(app.says("Nothing to commit"));
+    assert!(!app.has(("git-problem", 0_usize)));
 }
 
 #[gpui_kit::test]
