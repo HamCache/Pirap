@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui_kit::{AppContext as _, Context, Task, Window};
-use pirap_application::ports::FoundFile;
+use pirap_application::ports::{ExposedFile, FoundFile};
 use pirap_application::session::{Notice, NoticeSink, SessionError, WorkspaceSession};
 
 use pirap_domain::{BranchKey, DocKind};
@@ -195,6 +195,19 @@ impl Desk {
         }
     }
 
+    fn tell_exposed(&self, files: &[ExposedFile], cx: &mut Context<Self>) {
+        let Some(message) = trouble::of_exposed_files(files) else {
+            self.shell.read(cx).toasts.clone().update(cx, |toasts, cx| {
+                let shown = toasts.shown().map(Toast::message);
+                if let Some(Msg::LeakFoundTracked { .. } | Msg::LeakFoundOpen { .. }) = shown {
+                    toasts.dismiss(cx);
+                }
+            });
+            return;
+        };
+        self.toast(Toast::Problem(message), cx);
+    }
+
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
         let (mut documents, mut branches, mut history) = (false, false, false);
         for notice in notices {
@@ -248,7 +261,7 @@ impl Desk {
                     history = true;
                     self.history_leaks(None, window, cx);
                 }
-                Notice::FilesExposed(_) => {}
+                Notice::FilesExposed(files) => self.tell_exposed(&files, cx),
                 Notice::HistoryWaiting(waiting) => self.history_waits(waiting, window, cx),
                 Notice::Trouble(error) => {
                     if let Some(newer) = trouble::newer_draft(&error)

@@ -1,6 +1,6 @@
 use pirap_application::EditError;
 use pirap_application::ports::{
-    AppStoreError, ExternalFileError, HistoryError, SettingsProblem, StoreError,
+    AppStoreError, ExposedFile, ExternalFileError, HistoryError, SettingsProblem, StoreError,
 };
 use pirap_application::session::SessionError;
 use pirap_domain::DocPath;
@@ -10,7 +10,7 @@ use crate::model::{
     BrokenFile, BrokenSettings, ImportProblem, ImportReason, Leak, TroubleReason, WriteFailure,
     home_path,
 };
-use crate::text::Msg;
+use crate::text::{Msg, digits};
 
 pub(super) fn leak_of_a_save(error: &SessionError) -> Option<Leak> {
     let SessionError::Store(StoreError::NotPrivate { file, reason }) = error else {
@@ -51,6 +51,27 @@ pub(super) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
     Some(NewerDraft {
         branch_folder: branch_folder.to_owned(),
         document: document.ok()?,
+    })
+}
+
+pub(super) fn of_exposed_files(files: &[ExposedFile]) -> Option<Msg> {
+    let first = files.first()?;
+    let leak = Leak {
+        file: first.file.clone(),
+        reason: first.reason,
+    };
+    let count = digits(files.len());
+    Some(match leak.command() {
+        Some(command) => Msg::LeakFoundTracked {
+            count,
+            command,
+            file: leak.file,
+        },
+        None => Msg::LeakFoundOpen {
+            count,
+            rule: leak.rule(),
+            file: leak.file,
+        },
     })
 }
 

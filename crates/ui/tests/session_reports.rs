@@ -409,3 +409,37 @@ fn a_draft_of_another_window_is_named_with_the_file_that_keeps_it(cx: &mut TestA
     let told = format!("Another window also has a draft of Local. It is kept in {file}");
     assert!(app.says(&told), "{:?}", app.texts());
 }
+
+#[gpui_kit::test]
+fn a_private_file_that_git_could_take_is_told_when_the_workspace_opens(cx: &mut TestAppContext) {
+    use pirap_application::ports::{ExposedFile, NotPrivate, WatchEvent};
+    let exposed = |file: &str, reason| ExposedFile {
+        file: format!("pirap/environments/{file}"),
+        reason,
+    };
+    let shop = Shop::usual();
+    let documents = shop.workspace.documents.clone();
+    documents.expose(Ok(vec![exposed("dev.secret", NotPrivate::NotIgnored)]));
+    let mut app = shop.open(Menu::Environment, cx);
+    let open = "Git does not ignore pirap/environments/dev.secret, which holds private values. \
+                Add *.secret in .gitignore or remove the line that lets this file in.";
+    assert_eq!(app.label("toast"), open);
+
+    let changed = |files| {
+        documents.expose(Ok(files));
+        shop.workspace.watcher.send(&WatchEvent::IgnoreRulesChanged);
+    };
+    changed(vec![
+        exposed("dev.secret", NotPrivate::TrackedByGit),
+        exposed("staging.secret", NotPrivate::NotIgnored),
+    ]);
+    app.settle();
+    let tracked = "Git could take 2 files with private values. It tracks \
+                   pirap/environments/dev.secret. Run git rm --cached \
+                   pirap/environments/dev.secret in the workspace folder. Pirap never changes git.";
+    assert_eq!(app.label("toast"), tracked);
+    changed(Vec::new());
+    app.settle();
+    assert!(!app.has("toast"));
+    close(app);
+}
