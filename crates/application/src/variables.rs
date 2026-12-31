@@ -263,7 +263,7 @@ impl<'a> Sheet<'a> {
         };
         self.locals()
             .iter()
-            .filter(|(name, _)| !is_declared(name))
+            .filter(|(name, _)| !is_declared(name) && !self.typed_over_scripts.contains(*name))
             .map(|(name, text)| (name.clone(), RowValue::FromScript(text.clone())))
             .map(|(name, value)| VariableRow {
                 looks_secret: value.looks_secret(&name, finder),

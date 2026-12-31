@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use pirap_application::VariableEdit;
-use pirap_application::ports::{NotPrivate, StoreError};
+use pirap_application::ports::{DocumentStore, NotPrivate, StoreError};
 use pirap_application::save_guard::{Answer, Answers, SecretHolder};
 use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::MemoryApp;
@@ -843,4 +843,51 @@ fn a_new_environment_leaves_the_private_values_of_another_branch_alone() {
             assert_eq!(made.unwrap().as_str(), "environments/QA-2.yaml");
         }
     }
+}
+
+#[test]
+fn a_script_value_that_cannot_be_removed_stays_covered_until_the_next_save() {
+    let remove = VariableEdit::Remove(name("a"));
+    for (change, left) in [
+        (set("a", "one"), pairs(&[("a", "one")])),
+        (set("a", "two"), pairs(&[("a", "two")])),
+        (remove, pairs(&[])),
+    ] {
+        let lab = Lab::new([(dev(), environment(&[("a", "one")]))]);
+        lab.put_local(&dev(), "a", "from-script-9");
+        let session = lab.open();
+        session.edit_variable(&dev(), change).unwrap();
+        let documents = &lab.workspace.documents;
+        documents.refuse_local_changes(Some(StoreError::DiskFull));
+        assert!(is_saved(&save(&session)));
+        assert_eq!(shown(&session, &dev()), left);
+        session.close().unwrap();
+        drop(session);
+
+        let session = lab.open();
+        assert_eq!(shown(&session, &dev()), left);
+        documents.refuse_local_changes(None);
+        assert!(is_saved(&save(&session)));
+        assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+        assert_eq!(shown(&session, &dev()), left);
+        let locals = documents.load(&dev()).unwrap().locals;
+        assert_eq!(locals.len(), 0);
+    }
+}
+
+#[test]
+fn typing_during_a_save_keeps_a_script_value_covered_that_cannot_be_removed() {
+    let lab = Lab::new([(dev(), environment(&[("a", "one"), ("b", "1")]))]);
+    lab.put_local(&dev(), "a", "from-script-9");
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "one")).unwrap();
+    let documents = &lab.workspace.documents;
+    documents.refuse_local_changes(Some(StoreError::DiskFull));
+    let typing = session.clone();
+    documents.before_next_write(move || {
+        typing.edit_variable(&dev(), set("b", "2")).unwrap();
+    });
+    assert!(is_saved(&save(&session)));
+    let expected = pairs(&[("a", "one"), ("b", "2")]);
+    assert_eq!(shown(&session, &dev()), expected);
 }

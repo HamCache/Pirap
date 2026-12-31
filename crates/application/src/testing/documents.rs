@@ -31,6 +31,7 @@ struct Inner {
     exposed: Option<Result<Vec<ExposedFile>, StoreError>>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
+    refuses_local_changes: Option<StoreError>,
     another_draft: Option<KeptDraft>,
     before_next_write: Option<Interruption>,
 }
@@ -73,6 +74,10 @@ impl MemoryDocuments {
 
     pub fn fail_next(&self, error: StoreError) {
         lock(&self.inner).fail_next = Some(error);
+    }
+
+    pub fn refuse_local_changes(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_local_changes = error;
     }
 
     pub fn refuse_drafts(&self, error: Option<StoreError>) {
@@ -251,6 +256,9 @@ impl DocumentStore for MemoryDocuments {
     fn change_locals(&self, path: &DocPath, changes: LocalChanges) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
+        if let Some(error) = &inner.refuses_local_changes {
+            return Err(error.clone());
+        }
         let locals = &mut inner.existing(path)?.locals;
         locals.extend(changes.set);
         locals.retain(|name, _| !changes.remove.contains(name));

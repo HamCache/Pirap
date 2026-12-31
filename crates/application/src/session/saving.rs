@@ -42,6 +42,11 @@ pub(super) struct Job {
     pub answers: Answers,
 }
 
+pub(super) struct Written {
+    pub passed: Passed,
+    pub scripts_left: BTreeSet<VarName>,
+}
+
 pub(super) enum Stopped {
     Outcome(SaveOutcome),
     Failed(SessionError),
@@ -97,14 +102,14 @@ impl WorkspaceSession {
                 answers,
             };
             match self.put(job, notices) {
-                Ok(passed) => {
-                    self.settle_draft(&open, before.as_deref(), &passed, notices);
+                Ok(written) => {
+                    self.settle_draft(&open, before.as_deref(), &written, notices);
                     self.record_save(path, before.as_deref(), actor, notices);
                     let _ = self.write_what_waits(notices);
                     self.check_sources(notices);
                     Ok(SaveOutcome::Saved {
-                        labelled: passed.labelled,
-                        moved_to: passed.moved_to,
+                        labelled: written.passed.labelled,
+                        moved_to: written.passed.moved_to,
                     })
                 }
                 Err(Stopped::Outcome(outcome)) => {
@@ -116,7 +121,7 @@ impl WorkspaceSession {
         })
     }
 
-    pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Passed, Stopped> {
+    pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
         self.reload_unread_secrets(notices);
         if let Some(error) = self.state().unread_secrets() {
             return Err(SessionError::SecretsUnread(error.clone()).into());
@@ -183,13 +188,18 @@ impl WorkspaceSession {
             }
             Err(error) => return Err(error.into()),
         }
+        let mut scripts_left = BTreeSet::new();
         if locals != LocalChanges::default()
-            && let Err(error) = self.documents.change_locals(&job.path, locals)
+            && let Err(error) = self.documents.change_locals(&job.path, locals.clone())
         {
             notices.push(Notice::Trouble(error.into()));
+            scripts_left = locals.remove;
         }
         self.read_after_save(&job.path, notices);
-        Ok(passed)
+        Ok(Written {
+            passed,
+            scripts_left,
+        })
     }
 
     pub(super) fn is_on_another_branch(&self, path: &DocPath) -> bool {
@@ -372,20 +382,21 @@ impl WorkspaceSession {
         &self,
         saved: &OpenDraft,
         before: Option<&ReadyDocument>,
-        passed: &Passed,
+        written: &Written,
         notices: &mut Vec<Notice>,
     ) {
+        let scripts_left = &written.scripts_left;
         let path = &saved.draft.path;
         let mut state = self.state();
         state.keep_sources_read_in_draft(path);
         let hash = state.ready(path).map(|ready| ready.loaded.hash);
         match state.drafts.get(path).map(|open| open.revision) {
             Some(revision) if revision == saved.revision => match state.ready(path).cloned() {
-                Some(ready) if !saved.without_a_place.is_empty() => {
+                Some(ready) if !(saved.without_a_place.is_empty() && scripts_left.is_empty()) => {
                     state.change_draft(path, |open| {
                         open.draft.base = hash;
                         open.draft.document = ready.loaded.document.clone();
-                        open.draft.typed_over_scripts.clear();
+                        open.draft.typed_over_scripts.clone_from(scripts_left);
                         open.edited.clear();
                     });
                 }
@@ -397,7 +408,9 @@ impl WorkspaceSession {
                 open.draft.base = hash;
                 let is_new = |name: &VarName| !saved.draft.typed_over_scripts.contains(name);
                 open.draft.typed_over_scripts.retain(is_new);
-                label_what_was_labelled(&mut open.draft.document, &passed.secrets);
+                let left = scripts_left.iter().cloned();
+                open.draft.typed_over_scripts.extend(left);
+                label_what_was_labelled(&mut open.draft.document, &written.passed.secrets);
             }),
             None => {
                 let undone = before.map(|before| saved.undone_to(before, hash));
