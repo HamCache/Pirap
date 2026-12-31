@@ -279,7 +279,7 @@ impl GitDesk {
     fn is_moving_the_head(&self) -> bool {
         matches!(
             self.work(),
-            Some(GitWork::Starting | GitWork::Switching { .. })
+            Some(GitWork::Starting { .. } | GitWork::Switching { .. })
         )
     }
 
@@ -626,7 +626,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn stop_commit(&mut self) {
+    pub(super) fn stop_git(&mut self) {
         let git = self.open.as_ref().map(|open| &open.git);
         if let Some(work) = git.and_then(|git| git.work.as_ref()) {
             work.run.stop.stop();
@@ -660,7 +660,7 @@ impl Desk {
             kind: match &job.kind {
                 JobKind::Move { .. } => GitWork::Moving,
                 JobKind::Commit { .. } => GitWork::Committing { is_slow: false },
-                JobKind::Init => GitWork::Starting,
+                JobKind::Init => GitWork::Starting { is_slow: false },
                 JobKind::Switch(_) => GitWork::Switching { is_slow: false },
             },
             run: running.clone(),
@@ -695,10 +695,10 @@ impl Desk {
             let work = desk.open.as_mut().and_then(|open| open.git.work.as_mut());
             if let Some(work) = work.filter(|work| work.number == number) {
                 match &mut work.kind {
-                    GitWork::Committing { is_slow } | GitWork::Switching { is_slow } => {
-                        *is_slow = true;
-                    }
-                    GitWork::Moving | GitWork::Starting => return,
+                    GitWork::Committing { is_slow }
+                    | GitWork::Starting { is_slow }
+                    | GitWork::Switching { is_slow } => *is_slow = true,
+                    GitWork::Moving => return,
                 }
                 desk.show_git(window, cx);
                 desk.show_branches(cx);

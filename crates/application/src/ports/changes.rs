@@ -67,6 +67,8 @@ pub enum ChangesError<Output = RedactedText> {
     SwitchRefused { why: SwitchRefusal, output: Output },
     #[error("the branch was switched, but then a hook failed")]
     HookFailedAfterSwitch { output: Output },
+    #[error("the branch was switched, but then its hook was stopped")]
+    HookStoppedAfterSwitch,
     #[error("git knows no name or email for the commit")]
     NoIdentity,
     #[error("the commit could not be signed")]
@@ -113,6 +115,7 @@ impl<Before> ChangesError<Before> {
             Self::HookFailedAfterSwitch { output } => ChangesError::HookFailedAfterSwitch {
                 output: change(output),
             },
+            Self::HookStoppedAfterSwitch => ChangesError::HookStoppedAfterSwitch,
             Self::NoIdentity => ChangesError::NoIdentity,
             Self::SigningFailed { output } => ChangesError::SigningFailed {
                 output: change(output),

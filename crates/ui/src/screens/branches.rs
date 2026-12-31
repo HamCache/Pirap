@@ -273,6 +273,14 @@ impl BranchPanel {
                 panel.outbox.send(Command::OpenEditor, cx);
             }));
         let switch = other.and_then(|branch| self.switch_button(branch, cx));
+        let is_slow = switch.is_some() && self.is_switching_slowly();
+        let stop = is_slow.then(|| {
+            Button::new("stop-switch", Msg::GitStop.text(cx)).on_click(cx.listener(
+                |panel, _, _, cx| {
+                    panel.outbox.send(Command::StopGit, cx);
+                },
+            ))
+        });
         let line = div().flex().items_center().gap(px(8.));
         let footer = div()
             .flex()
@@ -287,16 +295,25 @@ impl BranchPanel {
             .border_t_1()
             .border_color(tokens.line);
         if has_a_long_hint {
-            let buttons = line.child(div().flex_1()).child(editor).children(switch);
+            let buttons = line
+                .child(div().flex_1())
+                .child(editor)
+                .children(stop)
+                .children(switch);
             footer.child(hint).child(buttons)
         } else {
-            footer.child(line.child(hint.flex_1()).child(editor).children(switch))
+            let line = line.child(hint.flex_1()).child(editor);
+            footer.child(line.children(stop).children(switch))
         }
+    }
+
+    fn is_switching_slowly(&self) -> bool {
+        self.model.work == Some(GitWork::Switching { is_slow: true })
     }
 
     fn switch_button(&self, branch: BranchName, cx: &mut Context<Self>) -> Option<Button> {
         let root = self.model.root.clone()?;
-        let is_slow = self.model.work == Some(GitWork::Switching { is_slow: true });
+        let is_slow = self.is_switching_slowly();
         let label = if is_slow {
             Msg::BranchSwitching
         } else {

@@ -53,7 +53,7 @@ pub enum Command {
         message: String,
         is_confirmed: bool,
     },
-    StopCommit,
+    StopGit,
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
     CreateEnvironment(NewName),

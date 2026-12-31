@@ -80,6 +80,9 @@ impl RepositoryChanges {
             let output = RawText::new(format!("invalid reference: {name}"));
             return Err(ChangesError::Failed { output });
         }
+        if stop.is_stopped() {
+            return Err(ChangesError::Stopped);
+        }
         let arguments = ["switch", "--no-guess", "--no-overwrite-ignore", "--", name];
         let stop_of_the_hook = StopSwitch::default();
         let mut stop_only_the_hook = || {
@@ -100,6 +103,9 @@ impl RepositoryChanges {
         }
         let place = self.expect_place()?;
         if is_at(&place, branch)? {
+            if ran.was_stopped {
+                return Err(ChangesError::HookStoppedAfterSwitch);
+            }
             let output = RawText::new(ran.readable());
             Err(ChangesError::HookFailedAfterSwitch { output })
         } else {

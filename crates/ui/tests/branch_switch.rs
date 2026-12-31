@@ -223,6 +223,33 @@ fn every_refusal_says_its_reason_and_what_git_said(cx: &mut gpui_kit::TestAppCon
 }
 
 #[gpui_kit::test]
+fn a_hook_that_did_not_end_well_does_not_hide_the_switch(cx: &mut gpui_kit::TestAppContext) {
+    let shop = shop_with_two_branches();
+    let changes = &shop.workspace.changes;
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("branch");
+    let output = RawText::new("no tools");
+    for (error, title, about) in [
+        (
+            ChangesError::HookFailedAfterSwitch { output },
+            "The branch is now work, but a git hook failed after the switch",
+            "Read what the hook says above.",
+        ),
+        (
+            ChangesError::HookStoppedAfterSwitch,
+            "The branch is now work, and the git hook after the switch was stopped",
+            "The work of the hook may be half done.",
+        ),
+    ] {
+        app.click(("branch", 1_usize));
+        changes.fail_next_write(error);
+        app.click("switch-branch");
+        assert_eq!(app.label("switch-problem"), title);
+        assert!(app.says(about));
+    }
+}
+
+#[gpui_kit::test]
 fn the_longest_refusal_leaves_the_buttons_in_the_panel(cx: &mut gpui_kit::TestAppContext) {
     let shop = shop_with_two_branches();
     let mut app = shop.open(Menu::Environment, cx);

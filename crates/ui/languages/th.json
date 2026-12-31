@@ -175,6 +175,9 @@
       "more_files": "และอีก {count} ไฟล์",
       "hook_after_switch": "ตอนนี้อยู่ที่ `{branch}` แล้ว แต่ git hook หลังสลับไม่สำเร็จ",
       "hook_after_switch_about": "อ่านที่ hook บอกด้านบน",
+      "hook_stopped": "ตอนนี้อยู่ที่ `{branch}` แล้ว และ git hook หลังสลับถูกหยุด",
+      "hook_stopped_about": "งานของ hook อาจเสร็จแค่บางส่วน",
+      "switch_stopped_about": "คุณกดหยุดก่อนที่จะมีอะไรเปลี่ยน",
       "drafts_unwritten": "พิราบไม่ได้สลับ เพราะเขียนร่างของคุณลงดิสก์ไม่ได้",
       "drafts_unwritten_about": "เพิ่มที่ว่างในดิสก์หรือตรวจโฟลเดอร์ แล้วลองอีกครั้ง",
       "not_switched_yet": "ยังไม่ได้สลับ รอให้เสร็จแล้วลองอีกครั้ง"
@@ -310,6 +313,7 @@
       "not_started": "ยังไม่ได้ commit เพราะเปิด workspace อื่นก่อน",
       "init_about": "จะสร้าง `.git` ใน `{folder}` โดยยังไม่ commit",
       "init": "เริ่มใช้ Git",
+      "starting": "กำลังเริ่มใช้ Git…",
       "init_failed": "สั่ง git init ไม่สำเร็จ",
       "init_failed_about": "ยังไม่มีอะไรเปลี่ยนในโฟลเดอร์นี้",
       "git_is_there": "ไม่ได้สั่ง git init เพราะมี `{path}` อยู่แล้ว",

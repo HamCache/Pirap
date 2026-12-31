@@ -176,7 +176,8 @@ fn switching_changes_every_text_of_every_screen_at_once(cx: &mut gpui_kit::TestA
             assert!(switched.contains("axum-shop"), "{state}");
             assert!(
                 switched.contains("feat/checkout")
-                    || ["branch-none", "git-nogit", "git-nogit-failed"].contains(state),
+                    || state.starts_with("git-nogit")
+                    || *state == "branch-none",
                 "{state}"
             );
         }

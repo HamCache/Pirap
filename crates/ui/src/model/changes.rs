@@ -339,7 +339,7 @@ pub struct LastCommit {
 pub enum GitWork {
     Moving,
     Committing { is_slow: bool },
-    Starting,
+    Starting { is_slow: bool },
     Switching { is_slow: bool },
 }
 

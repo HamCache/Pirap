@@ -421,9 +421,16 @@ pub(in crate::screens) fn no_repository(
     };
     let folder = home_path(root.as_path()).to_string();
     let outbox = outbox.clone();
-    let init = Button::new("git-init", Msg::GitInit.text(cx))
+    let is_slow = work == Some(GitWork::Starting { is_slow: true });
+    let label = if is_slow {
+        Msg::GitStarting
+    } else {
+        Msg::GitInit
+    };
+    let init = Button::new("git-init", label.text(cx))
         .primary()
         .disabled(work.is_some())
+        .working(is_slow)
         .on_click(move |_, _, cx| outbox.send(Command::InitGit(root.clone()), cx));
     notice
         .also(Some(Msg::GitInitAbout { folder }))

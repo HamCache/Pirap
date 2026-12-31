@@ -6,6 +6,7 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use pirap_application::RowValue;
 use pirap_application::ports::{ChangesError, StopSwitch, SwitchRefusal};
@@ -509,5 +510,53 @@ fn a_hook_that_fails_after_the_switch_does_not_hide_the_switch() {
     };
     assert!(output.as_str().contains("no tools"));
     assert_eq!(made.head(), "refs/heads/work");
+    assert!(has_port(&session, "4000"));
+}
+
+#[test]
+fn a_stop_ends_the_hook_and_never_cuts_the_switch_in_half() {
+    let made = Place::with_two_branches("");
+    let stopped = StopSwitch::default();
+    stopped.stop();
+    let work = BranchName::parse("work").expect("a branch name");
+    let session = made.open();
+    let told = session.switch_to(&work, &stopped);
+    assert_eq!(told, Err(ChangesError::Stopped));
+    assert_eq!(made.head(), "refs/heads/main");
+
+    let stop_once = |session: &WorkspaceSession, is_time: &dyn Fn() -> bool| {
+        let stop = StopSwitch::default();
+        std::thread::scope(|scope| {
+            let switching = scope.spawn(|| session.switch_to(&work, &stop));
+            while !is_time() && !switching.is_finished() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            stop.stop();
+            switching.join().expect("the switch does not panic")
+        })
+    };
+    let at = made.app.join("at");
+    let script = format!(
+        "case \"$1\" in switch) echo > '{}'; sleep 1;; esac",
+        at.display()
+    );
+    let session = made.open_with_git_that(&script);
+    let told = stop_once(&session, &|| at.exists());
+    let is_whole = matches!(told, Ok(()) | Err(ChangesError::HookStoppedAfterSwitch));
+    assert!(is_whole, "{told:?}");
+    assert_eq!(made.head(), "refs/heads/work");
+    assert_eq!(made.answer(&["status", "--porcelain"]), "");
+
+    git(&made.root, &["switch", "-q", "main"]);
+    let hook = made.root.join(".git/hooks/post-checkout");
+    let in_hook = made.app.join("in-hook");
+    program(&hook, &format!("echo > '{}'; sleep 60", in_hook.display()));
+    let session = made.open();
+    let started = Instant::now();
+    let told = stop_once(&session, &|| in_hook.exists());
+    assert_eq!(told, Err(ChangesError::HookStoppedAfterSwitch));
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert_eq!(made.head(), "refs/heads/work");
+    assert_eq!(made.answer(&["status", "--porcelain"]), "");
     assert!(has_port(&session, "4000"));
 }

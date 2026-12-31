@@ -176,7 +176,8 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
             unfinished: Some(Unfinished::Merge),
             ..model
         },
-        "nogit" | "nogit-failed" => GitModel {
+        "nogit" | "nogit-failed" | "nogit-running" => GitModel {
+            work: (name == "nogit-running").then_some(GitWork::Starting { is_slow: true }),
             view: ChangesView::NoRepository,
             files: ChangedFiles::default(),
             drafts: 0,
@@ -261,6 +262,7 @@ pub(super) fn show(
                 ..GitProblem::new(Msg::GitInitFailed, Msg::GitInitFailedAbout)
             }),
             view: GitView::NoRepository,
+            work: model.work,
             root: shell.workspace.root.clone(),
             ..BranchModel::default()
         }

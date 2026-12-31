@@ -330,7 +330,7 @@ impl GitScreen {
         let stop = is_slow.then(|| {
             Button::new("stop-commit", Msg::GitStop.text(cx)).on_click(cx.listener(
                 |screen, _, _, cx| {
-                    screen.outbox.send(Command::StopCommit, cx);
+                    screen.outbox.send(Command::StopGit, cx);
                 },
             ))
         });

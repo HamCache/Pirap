@@ -122,7 +122,9 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
         ChangesError::GitMissing => problem(Msg::GitGitMissing, Msg::GitGitMissingAbout),
         ChangesError::IndexLocked => problem(Msg::GitLocked, Msg::GitLockedAbout),
         ChangesError::Busy => problem(Msg::GitBusy, Msg::GitBusyAbout),
-        ChangesError::Stopped => problem(Msg::GitStopped, Msg::GitStoppedAbout),
+        ChangesError::Stopped | ChangesError::HookStoppedAfterSwitch => {
+            problem(Msg::GitStopped, Msg::GitStoppedAbout)
+        }
         ChangesError::PrivateFiles(files) => match private(&files) {
             Some(problem) => problem,
             None => problem(Msg::GitFailed, Msg::GitPrivateStagedAbout),
@@ -254,9 +256,14 @@ pub(super) fn of_a_switch(branch: &BranchName, error: ChangesError, cx: &App) ->
             Msg::BranchHookAfterSwitchAbout,
             output.as_str().to_owned(),
         ),
+        ChangesError::HookStoppedAfterSwitch => (
+            Msg::BranchHookStopped { branch },
+            Msg::BranchHookStoppedAbout,
+            String::new(),
+        ),
         ChangesError::Stopped => (
             Msg::BranchNotSwitched { branch },
-            Msg::BranchNotSwitchedYet,
+            Msg::BranchSwitchStoppedAbout,
             String::new(),
         ),
         ChangesError::Busy => (Msg::GitBusy, Msg::BranchNotSwitchedYet, String::new()),

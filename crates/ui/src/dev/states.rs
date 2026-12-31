@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::model::{
     Access, BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, Deleting,
     EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
-    ExportedAs, Exposed, GitProblem, GitView, GuardModel, GuardedValue, HistoryModel,
+    ExportedAs, Exposed, GitProblem, GitView, GitWork, GuardModel, GuardedValue, HistoryModel,
     HistoryTrouble, ImportModel, ImportProblem, ImportReason, ImportRow, Imported, Leak, Leaving,
     LimitChange, Loss, Menu, Original, Period, Recent, Saved, SettingsModel, SettingsPage, Shown,
     Source, Stored, SwitchTrouble, Trouble, TroubleReason, Usage, VariableKind, VariableRow,
@@ -113,6 +113,7 @@ pub const STATES: &[&str] = &[
     "git-graph",
     "git-nogit",
     "git-nogit-failed",
+    "git-nogit-running",
     "git-first",
     "git-binary",
     "git-large",
@@ -129,6 +130,7 @@ pub const STATES: &[&str] = &[
     "branch",
     "branch-other",
     "branch-refused",
+    "branch-switching",
     "branch-none",
     "soon",
 ];
@@ -1140,7 +1142,11 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
                 branches.set(refused_switch(), cx);
             }
             branches.open(window, cx);
-            if name == "other" || name == "refused" {
+            if name == "switching" {
+                let work = Some(GitWork::Switching { is_slow: true });
+                branches.set(BranchModel { work, ..git() }, cx);
+            }
+            if ["other", "refused", "switching"].contains(&name) {
                 branches.pick(branch_name("main"), cx);
             }
         }),

@@ -9,7 +9,7 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use pirap_application::ports::{ChangesError, GitError, PrivateFile, StoreError};
 use pirap_application::testing::{MemoryChanges, MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{
-    BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, Head,
+    BranchInfo, BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, Head,
     LanguageCode, Operation, RawText, Settings, Timestamp,
 };
 use pirap_ui::dev::states::{STATES, branch_name, commit, root};
@@ -798,6 +798,65 @@ fn a_long_hook_can_be_stopped(cx: &mut TestAppContext) {
     changes.end_the_long_hook();
     app.click("commit-changes");
     assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_slow_switch_turns_and_can_be_stopped(cx: &mut TestAppContext) {
+    let shop = shop();
+    let branches = ["main", "work"].map(|name| BranchInfo {
+        name: branch_name(name),
+        tip: commit("a41c9e2"),
+    });
+    shop.workspace.git.set_history(branches.into(), Vec::new());
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    app.click("branch");
+    app.click(("branch", 1_usize));
+    let work = WorkInBackground::start(app.cx);
+    let (root, branch) = (shop.root.clone(), branch_name("work"));
+    send_at_once(&mut app, [Command::SwitchBranch { root, branch }]);
+    app.wait_until("the hook runs", |_| changes.waits_for_the_hook());
+    app.cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(app.label("switch-branch"), "Switch to this branch");
+    assert!(!app.has("stop-switch"));
+
+    app.cx.executor().advance_clock(Duration::from_millis(1100));
+    app.settle();
+    assert_eq!(app.label("switch-branch"), "Switching…");
+    app.click("switch-branch");
+    app.click("stop-switch");
+    app.wait_until("the switch ends", |app| {
+        app.settle();
+        app.has("switch-problem")
+    });
+    drop(work);
+    assert_eq!(app.label("switch-problem"), "git did not switch to work");
+    assert!(!app.has("stop-switch"));
+    assert_eq!(changes.switches().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_slow_start_of_git_turns(cx: &mut TestAppContext) {
+    let shop = without_git();
+    let changes = shop.workspace.changes.clone();
+    changes.start_a_long_hook();
+    let mut app = shop.open(Menu::Git, cx);
+    let work = WorkInBackground::start(app.cx);
+    send_at_once(&mut app, [Command::InitGit(shop.root.clone())]);
+    app.wait_until("git starts", |_| changes.waits_for_the_hook());
+    app.cx.update(|window, cx| window.render_frame(cx));
+    assert_eq!(app.label("git-init"), "Initialize Git");
+    app.cx.executor().advance_clock(Duration::from_millis(1100));
+    app.settle();
+    assert_eq!(app.label("git-init"), "Initializing Git…");
+    changes.end_the_long_hook();
+    app.wait_until("git started", |app| {
+        app.settle();
+        !app.has("git-init")
+    });
+    drop(work);
+    assert_eq!(changes.inits(), 1);
 }
 
 #[gpui_kit::test]
