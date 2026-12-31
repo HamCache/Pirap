@@ -215,6 +215,11 @@ fn a_copy_of_an_environment_has_its_secrets(cx: &mut TestAppContext) {
         assert!(app.says("Duplicate dev"));
         app.press("enter");
         assert_eq!(app.label(("environment", STAGING)), "dev 2");
+        let named = app.texts().into_iter().filter(|text| text == "dev 2");
+        assert_eq!(named.count(), 2, "the sidebar and the header");
+        pick(app, "environment", DEV, by, ("menu-duplicate", 1));
+        app.press("enter");
+        assert_eq!(app.label(("environment", STAGING + 1)), "dev 3");
         let copy = pirap_ui::dev::states::environment("dev 2");
         assert_eq!(shop.on_disk(&copy), shop.on_disk(&dev()));
         assert_eq!(
@@ -323,7 +328,15 @@ fn an_environment_that_cannot_be_read_can_only_be_looked_at(cx: &mut TestAppCont
         assert!(app.has("menu"));
     }
     app.press("enter");
+    assert!(app.has("menu"));
     assert_eq!(sent.take(), []);
+    app.press("escape");
+    app.cx
+        .update(|window, cx| window.right_click(("environment", DEV), cx));
+    app.settle();
+    assert!(app.has("menu"));
+    app.press("escape");
+    assert!(!app.has("menu"));
 }
 
 #[gpui_kit::test]

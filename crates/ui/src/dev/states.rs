@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -21,8 +22,8 @@ use pirap_domain::graph::Lanes;
 use pirap_domain::history::{Change, ExportFormat};
 use pirap_domain::{
     Actor, BranchKey, BranchName, ClientName, CommitId, CommitInfo, DocPath, EntryId, Event,
-    EventStamp, FileStem, HistoryLimits, ImportKind, LoggedEntry, LoggedEvent, RedactedText,
-    Redactor, RefLabel, SecretSlot, SecretValue, Timestamp, VarName, WorkspaceRoot,
+    EventStamp, FileStem, FormatVersion, HistoryLimits, ImportKind, LoggedEntry, LoggedEvent,
+    RedactedText, Redactor, RefLabel, SecretSlot, SecretValue, Timestamp, VarName, WorkspaceRoot,
 };
 
 pub const NOW: i64 = 1_798_641_200_000;
@@ -60,6 +61,7 @@ pub const STATES: &[&str] = &[
     "env-script-secret",
     "env-import-newer",
     "env-recent",
+    "env-other-window",
     "env-tracked",
     "env-unignored",
     "env-leak",
@@ -88,6 +90,7 @@ pub const STATES: &[&str] = &[
     "set-confirm",
     "set-cleared",
     "set-error",
+    "set-newer",
     "branch",
     "branch-other",
     "branch-none",
@@ -503,7 +506,7 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "compose" => compose(),
         "warn" => warned(),
         "broken" => broken(BrokenFile::Invalid { line: Some(4) }),
-        "edit" => edited(),
+        "edit" | "other-window" => edited(),
         "tracked" => leaking(NotPrivate::TrackedByGit),
         "unignored" => leaking(NotPrivate::NotIgnored),
         "leak" => guarded(),
@@ -974,6 +977,10 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
             let message = match name {
                 "import-newer" => Some(Msg::ToastNewerAnswers),
                 "recent" => Some(Msg::ToastNotRemembered),
+                "other-window" => Some(Msg::ToastDraftKept {
+                    name: "dev".to_owned(),
+                    file: "pirap/drafts/feat%2Fcheckout/environments/dev.yaml.kept-1".to_owned(),
+                }),
                 _ => None,
             };
             if let Some(message) = message {
@@ -1048,6 +1055,15 @@ fn show_settings(
             SettingsPage::General,
             SettingsModel {
                 broken: Some(BrokenSettings::Invalid { line: Some(4) }),
+                ..settings()
+            },
+        ),
+        "newer" => (
+            SettingsPage::General,
+            SettingsModel {
+                broken: Some(BrokenSettings::NewerFormat(FormatVersion::new(
+                    NonZeroU32::MIN.saturating_add(1),
+                ))),
                 ..settings()
             },
         ),

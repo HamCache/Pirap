@@ -1,6 +1,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use common::shop::{SHOP, Shop, dev, dev_document, env_file, head, pairs, staging, values};
 use common::{Opened, open};
@@ -389,4 +390,22 @@ fn an_export_that_a_broken_secret_file_stops_names_that_file(cx: &mut TestAppCon
         assert!(app.has("modal-panel"));
         close(app);
     }
+}
+
+#[gpui_kit::test]
+fn a_draft_of_another_window_is_named_with_the_file_that_keeps_it(cx: &mut TestAppContext) {
+    let mut named = dev_document();
+    if let Document::Environment(environment) = &mut named {
+        environment.name = "Local".to_owned();
+    }
+    let shop = Shop::with([(dev(), named)]);
+    let mut app = shop.open(Menu::Environment, cx);
+    let file = "pirap/drafts/main/environments/dev.yaml.kept-1";
+    shop.workspace.documents.find_another_draft(file);
+    app.write_value(BASE_URL, "http://localhost:4000");
+    app.cx.executor().advance_clock(Duration::from_secs(5));
+    app.settle();
+    assert!(app.has("toast"));
+    let told = format!("Another window also has a draft of Local. It is kept in {file}");
+    assert!(app.says(&told), "{:?}", app.texts());
 }

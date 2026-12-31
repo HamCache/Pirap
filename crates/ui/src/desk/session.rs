@@ -13,7 +13,7 @@ use super::environment::EnvironmentDesk;
 use super::history::HistoryDesk;
 use super::sight::Sight;
 use super::{Desk, trouble};
-use crate::model::Menu;
+use crate::model::{Menu, document_name};
 use crate::parts::Toast;
 use crate::screens::branch_name;
 use crate::text::{Msg, digits};
@@ -205,9 +205,14 @@ impl Desk {
                 | Notice::DraftHasTextWithoutAPlace(_)
                 | Notice::EnvironmentSwitched(_)
                 | Notice::TabsChanged => documents = true,
-                Notice::DraftOfAnotherWindowKept { file, .. } => {
+                Notice::DraftOfAnotherWindowKept { document, file } => {
                     documents = true;
-                    self.toast(Toast::Problem(Msg::ToastDraftKept { file }), cx);
+                    let name = match &self.open {
+                        Some(open) => open.environment.title(&document),
+                        None => document_name(&document),
+                    };
+                    let name = name.to_string();
+                    self.toast(Toast::Problem(Msg::ToastDraftKept { name, file }), cx);
                 }
                 Notice::SourcesChanged => {
                     documents = true;

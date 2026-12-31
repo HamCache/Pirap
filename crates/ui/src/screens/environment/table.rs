@@ -328,14 +328,12 @@ impl EnvironmentScreen {
         COLUMNS
             .row()
             .id(("variable", index))
-            .when(!is_read_only, |line| {
-                line.on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
-                        screen.open_menu_at(of.clone(), event.position, window, cx);
-                    }),
-                )
-            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
+                    screen.open_menu_at(of.clone(), event.position, window, cx);
+                }),
+            )
             .role(Role::Row)
             .h(px(ROW))
             .border_b_1()

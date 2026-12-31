@@ -166,6 +166,14 @@ impl EnvironmentDesk {
             });
     }
 
+    pub fn title(&self, document: &DocPath) -> SharedString {
+        let mut known = self.sight.overview.environments.iter();
+        known.find(|summary| summary.path == *document).map_or_else(
+            || document_name(document),
+            |summary| summary.title.clone().into(),
+        )
+    }
+
     pub fn newer_draft(&mut self, newer: NewerDraft) {
         self.newer_drafts
             .insert((newer.branch_folder, newer.document));
@@ -342,18 +350,10 @@ impl EnvironmentDesk {
 
     fn guard_model(&self) -> Option<GuardModel> {
         let guard = self.guard.as_ref()?;
-        let environments = &self.sight.overview.environments;
-        let title = |document: &DocPath| {
-            let known = environments.iter().find(|known| known.path == *document);
-            known.map_or_else(
-                || document_name(document),
-                |known| known.title.clone().into(),
-            )
-        };
         let value = |finding: &Finding| GuardedValue {
             copy_of: finding.copy_of.as_ref().map(|holder| Original {
                 variable: holder.variable.to_string().into(),
-                environment: title(&holder.document),
+                environment: self.title(&holder.document),
             }),
             place: place_name(&finding.place),
             value: finding.text(),

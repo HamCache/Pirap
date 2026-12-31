@@ -29,6 +29,7 @@ struct Inner {
     broken_private: BTreeMap<DocPath, StoreError>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
+    another_draft: Option<KeptDraft>,
     before_next_write: Option<Interruption>,
 }
 
@@ -78,6 +79,11 @@ impl MemoryDocuments {
 
     pub fn put_state_of_a_newer_app(&self, needed: FormatVersion) {
         lock(&self.inner).format_of_state = Some(needed);
+    }
+
+    pub fn find_another_draft(&self, file: &str) {
+        let file = file.to_owned();
+        lock(&self.inner).another_draft = Some(KeptDraft { file });
     }
 
     pub fn before_next_write(&self, interruption: impl FnOnce() + Send + 'static) {
@@ -296,7 +302,7 @@ impl DocumentStore for MemoryDocuments {
                 secrets: secrets.clone(),
             },
         );
-        Ok(None)
+        Ok(inner.another_draft.take())
     }
 
     fn discard_draft(
