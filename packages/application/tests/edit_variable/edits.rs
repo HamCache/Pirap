@@ -312,10 +312,7 @@ fn each_place_is_saved_alone_and_undone() {
         let after = files(&lab);
         let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
         assert_eq!(changed, 1);
-        let old = here
-            .value
-            .is_some()
-            .then(|| if is_vars { "c" } else { "d" });
+        let old = (here.value.is_some()).then_some(if is_vars { "c" } else { "d" });
         let old = old.map(str::to_owned);
         let changed = |from, to| (document.clone(), variable.to_owned(), from, to);
         assert_eq!(last_change(&lab), changed(old.clone(), some("new")));

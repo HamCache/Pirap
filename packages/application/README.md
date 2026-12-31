@@ -37,7 +37,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 These calls only touch memory, so the UI thread can make them. `is_at_rest` tells whether every draft is written and no other disk work runs, such as a switch of branch. When it says no, call `flush` from a background thread before you leave the workspace, and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
 - Read: `overview`, `document`, `variable_card`, `variables_as_text`, `request`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
-- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `set_secret_field`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `edit_document_at`, `set_secret_field`, `set_secret_field_at`, `open_tab`, `close_tab`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |

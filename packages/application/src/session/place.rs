@@ -1,7 +1,9 @@
 use std::fmt;
 use std::sync::Arc;
 
-use pirap_domain::{BranchKey, ContentHash, DocPath, Timestamp, VarName};
+use pirap_domain::{
+    BranchKey, ContentHash, DocPath, Document, SecretSlot, SecretValue, Timestamp, VarName,
+};
 
 use super::{Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
 use crate::variables::VariableEdit;
@@ -81,10 +83,32 @@ impl WorkspaceSession {
         self.edit_at(place, |open, ready| open.edit_variable(ready, change))
     }
 
-    pub(super) fn edit_at(
+    pub fn edit_document_at(
         &self,
         place: &EditPlace,
-        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
+        change: impl FnOnce(&mut Document),
+    ) -> Result<Landed, SessionError> {
+        self.edit_at(place, |open, ready| {
+            open.edit_document(ready, change);
+            Ok::<_, SessionError>(())
+        })
+    }
+
+    pub fn set_secret_field_at(
+        &self,
+        place: &EditPlace,
+        slot: &SecretSlot,
+        value: SecretValue,
+    ) -> Result<Landed, SessionError> {
+        self.edit_at(place, |open, ready| {
+            open.set_secret_field(ready, slot, value)
+        })
+    }
+
+    pub(super) fn edit_at<E: Into<SessionError>>(
+        &self,
+        place: &EditPlace,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
     ) -> Result<Landed, SessionError> {
         let now = self.app.clock.now();
         let landed = {
