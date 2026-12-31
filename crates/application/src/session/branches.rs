@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use pirap_domain::{Actor, BranchKey, DocPath, Event, Head};
 
-use super::{Entry, LoadedBranch, Notice, SessionError, WorkspaceSession};
+use super::{Entry, LoadedBranch, LoadedEntry, Notice, SessionError, WorkspaceSession};
 use crate::ports::{CommitPage, EditorError, WatchEvent};
 use crate::tabs;
 
@@ -107,22 +107,28 @@ impl WorkspaceSession {
     fn reload_all(&self, notices: &mut Vec<Notice>) {
         match self.documents.list() {
             Ok(listing) => {
-                let mut paths: BTreeSet<DocPath> = listing.documents.into_iter().collect();
+                let found = listing.documents.into_iter().chain(listing.without_yaml);
+                let mut paths: BTreeSet<DocPath> = found.collect();
                 let mut state = self.state();
                 state.skipped = listing.skipped;
+                state.unlisted = None;
                 paths.extend(state.documents.keys().cloned());
+                paths.extend(state.values_without_a_document.keys().cloned());
                 drop(state);
                 self.reload(&paths.into_iter().collect::<Vec<_>>(), notices);
             }
-            Err(error) => notices.push(Notice::Trouble(error.into())),
+            Err(error) => {
+                self.state().unlisted = Some(error.clone());
+                notices.push(Notice::Trouble(error.into()));
+            }
         }
     }
 
     pub(super) fn reload(&self, paths: &[DocPath], notices: &mut Vec<Notice>) {
         let finder = self.state().finder.clone();
         let mut changed = Vec::new();
-        for (path, entry) in self.load_entries(paths, &finder) {
-            if self.put_entry(path, entry) {
+        for (path, loaded) in self.load_entries(paths, &finder) {
+            if self.put_entry(path, loaded) {
                 changed.push(path.clone());
             }
         }
@@ -156,8 +162,28 @@ impl WorkspaceSession {
         }
     }
 
-    fn put_entry(&self, path: &DocPath, entry: Option<Entry>) -> bool {
+    pub(super) fn reload_unread_secrets(&self, notices: &mut Vec<Notice>) {
+        let (is_unlisted, unread) = {
+            let state = self.state();
+            let private = state.values_without_a_document.iter();
+            let unread = private.filter(|(_, read)| read.is_err());
+            let unread: Vec<DocPath> = unread.map(|(path, _)| path.clone()).collect();
+            (state.unlisted.is_some(), unread)
+        };
+        if is_unlisted {
+            self.reload_all(notices);
+        } else if !unread.is_empty() {
+            self.reload(&unread, notices);
+        }
+    }
+
+    fn put_entry(&self, path: &DocPath, loaded: LoadedEntry) -> bool {
+        let LoadedEntry {
+            entry,
+            without_a_document,
+        } = loaded;
         let mut state = self.state();
+        state.put_values_without_a_document(path, without_a_document);
         let is_same = match (state.documents.get(path), &entry) {
             (Some(Entry::Ready(before)), Some(Entry::Ready(after))) => {
                 before.loaded == after.loaded
@@ -227,6 +253,9 @@ impl super::State {
         let branch = head.branch.clone();
         self.head = head;
         self.documents = loaded.documents;
+        self.values_without_a_document = loaded.values_without_a_document;
+        let is_complete = loaded.unlisted.is_none();
+        self.unlisted = loaded.unlisted;
         self.skipped = loaded.skipped;
         self.drafts = loaded.drafts;
         for (draft_branch, path) in self.drafts_to_discard.clone() {
@@ -251,7 +280,7 @@ impl super::State {
             .collect();
         self.change_workspace(|workspace| {
             tabs::arrive_at_branch(workspace, &branch, |tab| {
-                !loaded.is_complete || existing.contains(tab)
+                !is_complete || existing.contains(tab)
             });
         });
         self.secrets_changed();

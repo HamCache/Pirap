@@ -241,8 +241,10 @@ impl WorkspaceSession {
                 self.reload(std::slice::from_ref(path), notices);
                 return Err(error.into());
             }
+            let left = self.load_values_without_a_document(path);
             let mut state = self.state();
             state.documents.remove(path);
+            state.put_values_without_a_document(path, left);
             state.drop_draft(path);
             state.secrets_changed();
             state.change_workspace(|workspace| {

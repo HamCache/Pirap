@@ -14,7 +14,7 @@ use std::thread;
 use pirap_domain::env_file::ImportError;
 use pirap_domain::{
     BranchKey, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor, SecretMap,
-    SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
+    SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
 pub use environments::NewName;
@@ -33,8 +33,8 @@ use crate::draft_secrets::{Restored, put_secrets_back, take_secrets_out};
 use crate::lock;
 use crate::ports::{
     AppStoreError, DocumentStore, DraftSummary, ExternalFileError, GitError, GitReader,
-    HistoryError, HistoryStore, LoadedDocument, OpenWorkspace, SkippedFile, StoreError, WatchError,
-    WatchEvent, WatchHandle,
+    HistoryError, HistoryStore, LoadedDocument, OpenWorkspace, PrivateValues, SkippedFile,
+    StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
@@ -117,6 +117,8 @@ pub struct WorkspaceSession {
 struct State {
     head: Head,
     documents: BTreeMap<DocPath, Entry>,
+    values_without_a_document: BTreeMap<DocPath, PrivateRead>,
+    unlisted: Option<StoreError>,
     skipped: Vec<SkippedFile>,
     drafts: BTreeMap<DocPath, OpenDraft>,
     unsaved_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
@@ -138,6 +140,13 @@ struct State {
 enum Entry {
     Ready(Arc<ReadyDocument>),
     Broken(StoreError),
+}
+
+type PrivateRead = Result<Arc<PrivateValues>, StoreError>;
+
+struct LoadedEntry {
+    entry: Option<Entry>,
+    without_a_document: Option<PrivateRead>,
 }
 
 struct ReadyDocument {
@@ -218,6 +227,7 @@ impl Page {
 
 struct SecretHolders {
     ready: Vec<Arc<ReadyDocument>>,
+    without_a_document: Vec<Arc<PrivateValues>>,
     drafts: Vec<Page>,
 }
 
@@ -238,13 +248,27 @@ impl SecretHolders {
             });
             kept.cloned().chain(read)
         });
-        in_files.chain(in_drafts).collect()
+        let without_a_document = self.without_a_document.iter().flat_map(|private| {
+            let from_scripts = private.locals.iter().flat_map(|(name, text)| {
+                if private.secrets.contains_key(&SecretSlot::variable(name)) {
+                    return vec![SecretValue::new(text)];
+                }
+                let parts = finder.parts(Some(name.as_str()), text).into_iter();
+                parts.map(|part| SecretValue::new(&text[part])).collect()
+            });
+            private.secrets.values().cloned().chain(from_scripts)
+        });
+        in_files
+            .chain(in_drafts)
+            .chain(without_a_document)
+            .collect()
     }
 }
 
 struct PrivacySource {
     finder: Arc<SecretFinder>,
     known: Result<Arc<Redactor>, SecretHolders>,
+    knows_every_secret: bool,
     version: u64,
 }
 
@@ -329,8 +353,26 @@ impl State {
                 .known_secrets
                 .clone()
                 .ok_or_else(|| self.secret_holders()),
+            knows_every_secret: self.unread_secrets().is_none(),
             version: self.secrets_version,
         }
+    }
+
+    fn unread_secrets(&self) -> Option<&StoreError> {
+        let private = self.values_without_a_document.values();
+        let unread = private.filter_map(|read| read.as_ref().err());
+        self.unlisted.as_ref().into_iter().chain(unread).next()
+    }
+
+    fn put_values_without_a_document(&mut self, path: &DocPath, read: Option<PrivateRead>) {
+        if self.values_without_a_document.get(path) == read.as_ref() {
+            return;
+        }
+        match read {
+            Some(read) => self.values_without_a_document.insert(path.clone(), read),
+            None => self.values_without_a_document.remove(path),
+        };
+        self.secrets_changed();
     }
 
     fn secret_holders(&self) -> SecretHolders {
@@ -345,6 +387,9 @@ impl State {
         });
         SecretHolders {
             ready: ready.collect(),
+            without_a_document: (self.values_without_a_document.values())
+                .filter_map(|read| read.clone().ok())
+                .collect(),
             drafts: here.chain(elsewhere).collect(),
         }
     }
@@ -392,8 +437,9 @@ impl State {
 const FEWEST_FOR_A_THREAD: usize = 16;
 
 struct LoadedBranch {
-    is_complete: bool,
     documents: BTreeMap<DocPath, Entry>,
+    values_without_a_document: BTreeMap<DocPath, PrivateRead>,
+    unlisted: Option<StoreError>,
     skipped: Vec<SkippedFile>,
     drafts: BTreeMap<DocPath, OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
@@ -435,6 +481,8 @@ impl WorkspaceSession {
                     commit: head.commit.clone(),
                 },
                 documents: BTreeMap::new(),
+                values_without_a_document: BTreeMap::new(),
+                unlisted: None,
                 skipped: Vec::new(),
                 drafts: BTreeMap::new(),
                 unsaved_elsewhere: BTreeMap::new(),
@@ -505,7 +553,11 @@ impl WorkspaceSession {
             }
             known
         });
-        Privacy { finder, known }
+        Privacy {
+            finder,
+            known,
+            knows_every_secret: source.knows_every_secret,
+        }
     }
 
     fn tell(&self, notice: Notice) {
@@ -655,12 +707,7 @@ impl WorkspaceSession {
     }
 
     fn write_draft(&self, open: &OpenDraft, privacy: &Privacy) -> Result<(), StoreError> {
-        let (document, mut secrets) = take_secrets_out(
-            &open.draft.document,
-            &open.edited,
-            &privacy.finder,
-            &privacy.known,
-        );
+        let (document, mut secrets) = take_secrets_out(&open.draft.document, &open.edited, privacy);
         secrets.extend(open.without_a_place.clone());
         let draft = Draft {
             document,
@@ -693,16 +740,22 @@ impl WorkspaceSession {
         let finder = self.state().finder.clone();
         let mut trouble = |error: StoreError| notices.push(Notice::Trouble(error.into()));
         let listed = self.documents.list();
-        let is_complete = listed.is_ok();
+        let unlisted = listed.as_ref().err().cloned();
         let listing = listed.unwrap_or_else(|error| {
             trouble(error);
             Default::default()
         });
-        let documents = self
-            .load_entries(&listing.documents, &finder)
-            .into_iter()
-            .filter_map(|(path, entry)| Some((path.clone(), entry?)))
-            .collect();
+        let mut documents = BTreeMap::new();
+        let mut values_without_a_document = BTreeMap::new();
+        let paths = [listing.documents, listing.without_yaml].concat();
+        for (path, loaded) in self.load_entries(&paths, &finder) {
+            if let Some(entry) = loaded.entry {
+                documents.insert(path.clone(), entry);
+            }
+            if let Some(read) = loaded.without_a_document {
+                values_without_a_document.insert(path.clone(), read);
+            }
+        }
         let summaries = self.documents.list_drafts().unwrap_or_else(|error| {
             trouble(error);
             Vec::new()
@@ -743,8 +796,9 @@ impl WorkspaceSession {
                 .map(Notice::DraftHasTextWithoutAPlace),
         );
         LoadedBranch {
-            is_complete,
             documents,
+            values_without_a_document,
+            unlisted,
             skipped: listing.skipped,
             drafts,
             drafts_on_disk: summaries
@@ -758,7 +812,7 @@ impl WorkspaceSession {
         &self,
         paths: &'a [DocPath],
         finder: &SecretFinder,
-    ) -> Vec<(&'a DocPath, Option<Entry>)> {
+    ) -> Vec<(&'a DocPath, LoadedEntry)> {
         let load_all = |paths: &'a [DocPath]| -> Vec<_> {
             let load = |path| (path, self.load_entry(path, finder));
             paths.iter().map(load).collect()
@@ -780,7 +834,27 @@ impl WorkspaceSession {
         })
     }
 
-    fn load_entry(&self, path: &DocPath, finder: &SecretFinder) -> Option<Entry> {
+    fn load_entry(&self, path: &DocPath, finder: &SecretFinder) -> LoadedEntry {
+        let entry = self.load_document(path, finder);
+        let without_a_document = match entry {
+            Some(Entry::Ready(_)) => None,
+            Some(Entry::Broken(_)) | None => self.load_values_without_a_document(path),
+        };
+        LoadedEntry {
+            entry,
+            without_a_document,
+        }
+    }
+
+    fn load_values_without_a_document(&self, path: &DocPath) -> Option<PrivateRead> {
+        let read = self.documents.load_private_values(path).map(Arc::new);
+        let is_empty = read
+            .as_ref()
+            .is_ok_and(|private| **private == PrivateValues::default());
+        (!is_empty).then_some(read)
+    }
+
+    fn load_document(&self, path: &DocPath, finder: &SecretFinder) -> Option<Entry> {
         if !Document::is_supported(path.kind()) {
             return Some(Entry::Broken(StoreError::UnsupportedKind(path.kind())));
         }

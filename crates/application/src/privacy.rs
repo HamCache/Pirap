@@ -9,11 +9,20 @@ use crate::variables::SeenValue;
 pub struct Privacy {
     pub finder: Arc<SecretFinder>,
     pub known: Arc<Redactor>,
+    pub knows_every_secret: bool,
 }
 
 impl Privacy {
     pub fn hide(&self, name: Option<&str>, text: &str) -> RedactedText {
+        if !self.knows_every_secret && !text.is_empty() {
+            return RedactedText::hidden();
+        }
         self.known.redact_with(text, self.finder.parts(name, text))
+    }
+
+    pub fn finds_a_secret_in(&self, name: Option<&str>, text: &str) -> bool {
+        let may_hold_one = !self.knows_every_secret && !text.is_empty();
+        may_hold_one || self.finder.looks_secret(name, text) || self.known.finds_a_secret_in(text)
     }
 
     pub fn hide_name(&self, name: &VarName) -> VarName {
@@ -42,6 +51,7 @@ mod tests {
         let privacy = Privacy {
             finder: Arc::default(),
             known: Arc::new(Redactor::new(&known)),
+            knows_every_secret: true,
         };
         let hide = |text| privacy.hide(None, text).to_string();
         assert_eq!(hide("password=abc def end"), "password=*** end");

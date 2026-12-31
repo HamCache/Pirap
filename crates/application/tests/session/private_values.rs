@@ -1,0 +1,124 @@
+use pirap_application::ports::StoreError;
+use pirap_application::save_guard::{Answers, SecretHolder};
+use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
+use pirap_domain::{Actor, DocPath};
+
+use crate::lab::{Lab, dev, environment, name, set, staging};
+
+fn save(session: &WorkspaceSession) -> Result<SaveOutcome, SessionError> {
+    session.save(&staging(), &Answers::default(), &Actor::User)
+}
+
+fn holder_of_the_copy(session: &WorkspaceSession, value: &str) -> Option<SecretHolder> {
+    session
+        .edit_variable(&staging(), set("note", value))
+        .unwrap();
+    match save(session).unwrap() {
+        SaveOutcome::NeedsAnswer(findings) => findings[0].copy_of.clone(),
+        _ => None,
+    }
+}
+
+fn in_dev(variable: &str) -> Option<SecretHolder> {
+    Some(SecretHolder {
+        document: dev(),
+        variable: name(variable),
+    })
+}
+
+fn broken(file: &str) -> Option<StoreError> {
+    Some(StoreError::Parse {
+        file: file.to_owned(),
+        line: None,
+    })
+}
+
+fn lab() -> Lab {
+    Lab::new([
+        (dev(), environment(&[("pin", "")])),
+        (staging(), environment(&[("note", "x")])),
+    ])
+}
+
+fn tell_of_a_change(lab: &Lab, path: &DocPath) {
+    let changed = pirap_application::ports::WatchEvent::DocumentsChanged(vec![path.clone()]);
+    lab.workspace.watcher.send(&changed);
+}
+
+#[test]
+fn a_new_secret_of_a_document_that_stays_broken_is_known() {
+    let lab = lab();
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    lab.workspace
+        .documents
+        .break_document(&dev(), broken("environments/dev.yaml"));
+    let session = lab.open();
+    assert_eq!(holder_of_the_copy(&session, "blue-horse-7"), in_dev("pin"));
+    assert_eq!(holder_of_the_copy(&session, "green-owl-99"), None);
+    lab.put_secret(&dev(), "pin", "green-owl-99");
+    tell_of_a_change(&lab, &dev());
+    assert_eq!(
+        holder_of_the_copy(&session, "my green-owl-99"),
+        in_dev("pin")
+    );
+}
+
+#[test]
+fn a_script_value_of_a_broken_document_is_a_secret_when_it_has_a_secret_slot() {
+    let lab = lab();
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    lab.put_local(&dev(), "pin", "green-owl-99");
+    lab.put_local(&dev(), "city", "chiang mai");
+    lab.workspace
+        .documents
+        .break_document(&dev(), broken("environments/dev.yaml"));
+    let session = lab.open();
+    assert_eq!(holder_of_the_copy(&session, "chiang mai"), None);
+    assert_eq!(holder_of_the_copy(&session, "green-owl-99"), in_dev("pin"));
+}
+
+#[test]
+fn the_secrets_that_a_deleted_environment_leaves_are_known() {
+    let lab = lab();
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    lab.workspace.git.put_on_another_branch(dev());
+    let session = lab.open();
+    session.delete_environment(&dev(), &Actor::User).unwrap();
+    assert_eq!(holder_of_the_copy(&session, "blue-horse-7"), in_dev("pin"));
+}
+
+#[test]
+fn a_document_that_works_again_labels_its_secrets_itself() {
+    let lab = lab();
+    lab.put_secret(&dev(), "pin", "blue-horse-7");
+    let documents = &lab.workspace.documents;
+    documents.break_document(&dev(), broken("environments/dev.yaml"));
+    let session = lab.open();
+    documents.break_document(&dev(), None);
+    tell_of_a_change(&lab, &dev());
+    let mut shown = session.document(&dev()).unwrap();
+    assert_eq!(shown.rows.remove(0).name, name("pin"));
+    assert_eq!(session.document(&dev()).unwrap().summary.problem, None);
+}
+
+#[test]
+fn nothing_readable_is_written_until_every_secret_file_is_read() {
+    let lab = lab();
+    let documents = &lab.workspace.documents;
+    documents.break_private_values(&dev(), broken("environments/dev.secret"));
+    let session = lab.open();
+    session
+        .edit_variable(&staging(), set("note", "blue-horse-7"))
+        .unwrap();
+    session.flush().unwrap();
+    let (draft, _) = lab.draft_on_disk("main", &staging()).unwrap();
+    assert!(!draft.contains("blue-horse-7"), "{draft}");
+    let refused = save(&session);
+    assert!(
+        matches!(&refused, Err(SessionError::Store(StoreError::Parse { file, .. })) if file == "environments/dev.secret"),
+        "{refused:?}"
+    );
+    documents.break_private_values(&dev(), None);
+    let saved = save(&session).unwrap();
+    assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+}

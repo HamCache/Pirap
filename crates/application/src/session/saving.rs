@@ -8,8 +8,8 @@ use pirap_domain::{
 };
 
 use super::{Entry, Notice, OpenDraft, Page, ReadyDocument, SessionError, State, WorkspaceSession};
-use crate::document_fields::{TextField, text_leaves_outside_variables};
-use crate::ports::{LocalChanges, SaveRequest, StoreError};
+use crate::document_fields::{TextField, text_leaves_outside_variables, variable_name_from};
+use crate::ports::{LocalChanges, PrivateValues, SaveRequest, StoreError};
 use crate::privacy::Privacy;
 use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, SecretHolder, VariableHome,
@@ -112,6 +112,10 @@ impl WorkspaceSession {
     }
 
     pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Passed, Stopped> {
+        self.reload_unread_secrets(notices);
+        if let Some(error) = self.state().unread_secrets() {
+            return Err(error.clone().into());
+        }
         let (ready, finder) = {
             let state = self.state();
             (state.ready(&job.path).cloned(), state.finder.clone())
@@ -204,9 +208,10 @@ impl WorkspaceSession {
 
     pub(super) fn read_after_save(&self, path: &DocPath, notices: &mut Vec<Notice>) {
         let finder = self.state().finder.clone();
-        let entry = self.load_entry(path, &finder);
+        let loaded = self.load_entry(path, &finder);
         let mut state = self.state();
-        match entry {
+        state.put_values_without_a_document(path, loaded.without_a_document);
+        match loaded.entry {
             Some(entry) => state.documents.insert(path.clone(), entry),
             None => state.documents.remove(path),
         };
@@ -224,6 +229,11 @@ impl WorkspaceSession {
             let files = files.map(|other| (other, state.ready(other).map(|ready| ready.sheet())));
             let drafts = state.drafts.keys().map(|other| (other, state.sheet(other)));
             let others = files.chain(drafts).filter(|(other, _)| *other != path);
+            let without_a_document = state
+                .values_without_a_document
+                .iter()
+                .filter_map(|(other, read)| Some((other, read.as_ref().ok()?)))
+                .flat_map(|(other, private)| labelled_without_a_document(other, private));
             first
                 .into_iter()
                 .chain(others)
@@ -243,6 +253,7 @@ impl WorkspaceSession {
                             (value, holder)
                         })
                 })
+                .chain(without_a_document)
                 .collect()
         };
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)
@@ -430,6 +441,25 @@ impl WorkspaceSession {
         changes.extend(other_changes(before.document, after.document, &privacy));
         changes
     }
+}
+
+fn labelled_without_a_document<'a>(
+    document: &'a DocPath,
+    private: &'a PrivateValues,
+) -> impl Iterator<Item = (SecretValue, SecretHolder)> + 'a {
+    private.secrets.iter().flat_map(move |(slot, value)| {
+        let variable = slot.as_variable();
+        let from_script = variable.as_ref().and_then(|name| private.locals.get(name));
+        let holder = SecretHolder {
+            document: document.clone(),
+            variable: variable.unwrap_or_else(|| variable_name_from(slot.as_str())),
+        };
+        let values = [Some(value.clone()), from_script.map(SecretValue::new)];
+        values
+            .into_iter()
+            .flatten()
+            .map(move |value| (value, holder.clone()))
+    })
 }
 
 fn label_what_was_labelled(document: &mut Document, labelled: &SecretMap) {

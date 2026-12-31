@@ -10,7 +10,7 @@ mod workspaces;
 pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
 pub use documents::{
     DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, NotPrivate,
-    PrivateFiles, SaveRequest, SecretChanges, SkippedFile, StoreError,
+    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SkippedFile, StoreError,
 };
 pub use environment_files::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReaders};
 pub use git::{CommitPage, GitError, GitReader};

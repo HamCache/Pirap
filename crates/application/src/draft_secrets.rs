@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use pirap_domain::{Document, Redactor, SecretMap, SecretSlot, SecretValue, VarName};
+use pirap_domain::{Document, SecretMap, SecretSlot, SecretValue, VarName};
 use serde_json::{Map, Value};
 
 use crate::document_fields::{FieldKind, TextField, body_of, with_body, with_changed_text};
-use crate::secret_finder::SecretFinder;
+use crate::privacy::Privacy;
 
 const TYPED: &str = "typed/";
 const WITHOUT_A_PLACE: &str = "without_a_place/";
@@ -24,12 +24,9 @@ pub struct Restored {
 pub fn take_secrets_out(
     document: &Document,
     edited: &SecretMap,
-    finder: &SecretFinder,
-    known: &Redactor,
+    privacy: &Privacy,
 ) -> (Document, SecretMap) {
-    let is_secret = |hint: Option<&str>, text: &str| {
-        finder.looks_secret(hint, text) || known.finds_a_secret_in(text)
-    };
+    let is_secret = |hint: Option<&str>, text: &str| privacy.finds_a_secret_in(hint, text);
     let mut secrets = edited.clone();
     let mut clean = with_changed_text(document, |field| {
         is_secret(field.hint.as_deref(), &field.text).then(|| {

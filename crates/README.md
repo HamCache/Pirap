@@ -101,6 +101,8 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 - A value that a script set for a labelled variable is a secret too: the row is `RowValue::Secret` with `is_from_script`, and `reveal_secret` gives that value.
 - Redaction of a long text can take a tenth of a second. Take what it needs under the session lock (`page`, `privacy_source`), let go, and redact after that, or an edit in the UI waits.
 - `*.secret` and `*.local` are shared by every branch. A value that is deleted or unlabelled on one branch stays in them while another local branch has the document. So a slot counts only when the document on this branch labels the variable as secret.
+- The values of a `*.secret` file count as labelled secrets, for the save guard and for the redactor, when its document has a merge conflict, a newer format, a kind this version cannot open, or no YAML on this branch. `Listing::without_yaml` names the last ones and `load_private_values` reads the values.
+- While a `*.secret` or `*.local` file beside a document cannot be read, its values are unknown. Then `save` and the exports fail with the `StoreError` that names the file, a draft keeps every text in its own `*.secret`, and history shows `***`. `save` reads the file again first, so mending it is enough.
 - A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
 - A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.
 

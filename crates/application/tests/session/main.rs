@@ -9,6 +9,8 @@ mod history;
 #[cfg(test)]
 mod lab;
 #[cfg(test)]
+mod private_values;
+#[cfg(test)]
 mod saving;
 #[cfg(test)]
 mod settings;

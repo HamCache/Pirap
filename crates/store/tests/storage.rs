@@ -1299,3 +1299,48 @@ fn an_edit_from_outside_during_a_save_is_a_conflict_and_nothing_is_lost() {
         }
     }
 }
+
+#[test]
+fn private_values_without_a_usable_document_are_listed_and_read() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents
+        .save(save_with_secret("a", "blue-horse-7", None))
+        .unwrap();
+    let below = |file: &str| folder.path().join("pirap").join(file);
+    assert_eq!(documents.list().unwrap().without_yaml, []);
+
+    write(&below("environments/dev.yaml"), "<<<<<<< HEAD\n");
+    assert!(documents.load(&dev()).is_err());
+    let private = documents.load_private_values(&dev()).unwrap();
+    assert_eq!(private.secrets, secret("blue-horse-7"));
+
+    fs::remove_file(below("environments/dev.yaml")).unwrap();
+    write(&below("globals.local"), "pirap: 1\nvalues:\n  a: b\n");
+    write(&below("collections/shop/create.secret"), "pirap: 1\n");
+    write(&below("nfts/pay.local"), "pirap: 1\n");
+    symlink("dev.secret", below("environments/link.secret")).unwrap();
+    let listing = documents.list().unwrap();
+    assert_eq!(listing.documents, []);
+    let without_yaml: Vec<_> = listing
+        .without_yaml
+        .iter()
+        .map(|path| path.as_str())
+        .collect();
+    let expected = [
+        "collections/shop/create.yaml",
+        "environments/dev.yaml",
+        "environments/link.yaml",
+        "globals.yaml",
+        "nfts/pay.yaml",
+    ];
+    assert_eq!(without_yaml, expected);
+    let skipped: Vec<_> = listing.skipped.iter().map(|file| &*file.file).collect();
+    assert_eq!(skipped, ["environments/link.secret"]);
+    let private = documents
+        .load_private_values(&path("globals.yaml"))
+        .unwrap();
+    assert_eq!(private.locals.len(), 1);
+    let linked = documents.load_private_values(&path("environments/link.yaml"));
+    assert!(matches!(linked, Err(StoreError::Symlink(_))), "{linked:?}");
+}

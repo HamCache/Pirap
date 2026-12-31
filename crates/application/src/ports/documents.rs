@@ -55,6 +55,7 @@ pub struct SkippedFile {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Listing {
     pub documents: Vec<DocPath>,
+    pub without_yaml: Vec<DocPath>,
     pub skipped: Vec<SkippedFile>,
 }
 
@@ -62,6 +63,12 @@ pub struct Listing {
 pub struct LoadedDocument {
     pub document: Document,
     pub hash: ContentHash,
+    pub secrets: SecretMap,
+    pub locals: LocalMap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PrivateValues {
     pub secrets: SecretMap,
     pub locals: LocalMap,
 }
@@ -109,6 +116,8 @@ pub trait DocumentStore: Send + Sync {
     fn list(&self) -> Result<Listing, StoreError>;
 
     fn load(&self, path: &DocPath) -> Result<LoadedDocument, StoreError>;
+
+    fn load_private_values(&self, path: &DocPath) -> Result<PrivateValues, StoreError>;
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError>;
 

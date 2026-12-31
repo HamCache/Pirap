@@ -299,6 +299,9 @@ impl WorkspaceSession {
     ) -> Result<(ExportPreview, ExportedFile), SessionError> {
         let (page, holders, finder) = {
             let state = self.state();
+            if let Some(error) = state.unread_secrets() {
+                return Err(error.clone().into());
+            }
             (
                 state.page(path),
                 state.secret_holders(),

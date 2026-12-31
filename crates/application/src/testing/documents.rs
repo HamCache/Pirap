@@ -10,7 +10,7 @@ use pirap_domain::{
 use super::lock;
 use crate::ports::{
     DocumentStore, DraftSummary, Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles,
-    SaveRequest, SecretChanges, StoreError,
+    PrivateValues, SaveRequest, SecretChanges, StoreError,
 };
 
 #[derive(Default)]
@@ -25,6 +25,8 @@ struct Inner {
     state: WorkspaceState,
     format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
+    broken: BTreeMap<DocPath, StoreError>,
+    broken_private: BTreeMap<DocPath, StoreError>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
     before_next_write: Option<Interruption>,
@@ -46,7 +48,19 @@ impl MemoryDocuments {
     }
 
     pub fn delete_outside(&self, path: &DocPath) {
-        lock(&self.inner).documents.remove(path);
+        let mut inner = lock(&self.inner);
+        if let Some(deleted) = inner.documents.remove(path) {
+            let private = (deleted.secrets, deleted.locals);
+            inner.kept.insert(path.clone(), private);
+        }
+    }
+
+    pub fn break_document(&self, path: &DocPath, error: Option<StoreError>) {
+        set_error(&mut lock(&self.inner).broken, path, error);
+    }
+
+    pub fn break_private_values(&self, path: &DocPath, error: Option<StoreError>) {
+        set_error(&mut lock(&self.inner).broken_private, path, error);
     }
 
     pub fn kept_secrets(&self, path: &DocPath) -> Option<SecretMap> {
@@ -76,6 +90,17 @@ impl MemoryDocuments {
             interruption();
         }
     }
+}
+
+fn set_error(
+    errors: &mut BTreeMap<DocPath, StoreError>,
+    path: &DocPath,
+    error: Option<StoreError>,
+) {
+    match error {
+        Some(error) => errors.insert(path.clone(), error),
+        None => errors.remove(path),
+    };
 }
 
 fn hash_of(document: &Document) -> ContentHash {
@@ -142,6 +167,10 @@ impl DocumentStore for MemoryDocuments {
         inner.take_failure()?;
         Ok(Listing {
             documents: inner.documents.keys().cloned().collect(),
+            without_yaml: (inner.kept.keys())
+                .filter(|path| !inner.documents.contains_key(path))
+                .cloned()
+                .collect(),
             skipped: Vec::new(),
         })
     }
@@ -149,7 +178,26 @@ impl DocumentStore for MemoryDocuments {
     fn load(&self, path: &DocPath) -> Result<LoadedDocument, StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
-        inner.existing(path).cloned()
+        let loaded = inner.existing(path)?.clone();
+        let error = inner.broken.get(path).or(inner.broken_private.get(path));
+        error.cloned().map_or(Ok(loaded), Err)
+    }
+
+    fn load_private_values(&self, path: &DocPath) -> Result<PrivateValues, StoreError> {
+        let inner = lock(&self.inner);
+        if let Some(error) = inner.broken_private.get(path) {
+            return Err(error.clone());
+        }
+        let of_a_document = |loaded: &LoadedDocument| PrivateValues {
+            secrets: loaded.secrets.clone(),
+            locals: loaded.locals.clone(),
+        };
+        let kept = || {
+            let (secrets, locals) = inner.kept.get(path)?.clone();
+            Some(PrivateValues { secrets, locals })
+        };
+        let found = inner.documents.get(path).map(of_a_document).or_else(kept);
+        Ok(found.unwrap_or_default())
     }
 
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {

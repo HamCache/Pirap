@@ -1,9 +1,10 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use pirap_application::ports::{
     DocumentStore, DraftSummary, FileReaders, Listing, LoadedDocument, LoadedDraft, LocalChanges,
-    PrivateFiles, SaveRequest, SecretChanges, SkippedFile, StoreError,
+    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SkippedFile, StoreError,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -81,6 +82,9 @@ impl FileDocuments {
                 continue;
             }
             let file = format!("{folder}/{name}");
+            if is_folder != Entry::Folder && is_private(&file) {
+                listing.without_yaml.extend(DocPath::from_any_file(&file));
+            }
             match is_folder {
                 Entry::Folder => self.walk(&file, listing)?,
                 Entry::File if name.ends_with(".yaml") => match file.parse() {
@@ -126,6 +130,10 @@ pub(crate) fn entries(folder: &Path) -> Result<Vec<(String, Entry)>, StoreError>
     Ok(found)
 }
 
+fn is_private(file: &str) -> bool {
+    file.ends_with(".secret") || file.ends_with(".local")
+}
+
 fn not_found(path: &DocPath) -> StoreError {
     StoreError::NotFound(PathBuf::from(path.as_str()))
 }
@@ -163,7 +171,22 @@ impl DocumentStore for FileDocuments {
                 walked => walked?,
             }
         }
+        for path in [DocPath::workspace(), DocPath::globals()] {
+            let is_there = |file: String| {
+                let path = self.folder.root().join("pirap").join(file);
+                Ok(if_present(fs::symlink_metadata(&path)).at(&path)?.is_some())
+            };
+            if is_there(path.secret_file())? || is_there(path.local_file())? {
+                listing.without_yaml.push(path);
+            }
+        }
         listing.documents.sort();
+        let documents: BTreeSet<&DocPath> = listing.documents.iter().collect();
+        listing
+            .without_yaml
+            .retain(|path| !documents.contains(path));
+        listing.without_yaml.sort();
+        listing.without_yaml.dedup();
         Ok(listing)
     }
 
@@ -181,6 +204,14 @@ impl DocumentStore for FileDocuments {
         Ok(LoadedDocument {
             document,
             hash: ContentHash::of(&bytes),
+            secrets: sidecar::load_secrets(&self.folder, &path.secret_file())?,
+            locals: sidecar::load_locals(&self.folder, &path.local_file())?,
+        })
+    }
+
+    fn load_private_values(&self, path: &DocPath) -> Result<PrivateValues, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        Ok(PrivateValues {
             secrets: sidecar::load_secrets(&self.folder, &path.secret_file())?,
             locals: sidecar::load_locals(&self.folder, &path.local_file())?,
         })
