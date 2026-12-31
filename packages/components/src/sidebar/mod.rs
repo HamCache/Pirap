@@ -227,6 +227,8 @@ pub struct SideRow {
     trailing: Option<AnyElement>,
     spoken: Option<SharedString>,
     is_current: bool,
+    indent: f32,
+    branch: Option<(usize, Option<bool>)>,
     on_click: OnClick,
 }
 
@@ -245,8 +247,16 @@ impl SideRow {
             trailing: None,
             spoken: None,
             is_current,
+            indent: 0.,
+            branch: None,
             on_click: Box::new(on_click),
         }
+    }
+
+    pub fn in_a_tree(mut self, depth: usize, indent: f32, is_open: Option<bool>) -> Self {
+        self.indent = indent;
+        self.branch = Some((depth + 1, is_open));
+        self
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -280,13 +290,20 @@ impl RenderOnce for SideRow {
             tokens.muted
         };
         Press::new(self.id, self.spoken.unwrap_or_else(|| self.name.clone()))
-            .role(Role::ListItem)
+            .map(|row| match self.branch {
+                Some((level, is_open)) => row
+                    .role(Role::TreeItem)
+                    .aria_level(level)
+                    .when_some(is_open, Press::aria_expanded),
+                None => row.role(Role::ListItem),
+            })
             .aria_selected(self.is_current)
             .radius(7.)
             .ring_inside()
             .w_full()
             .min_h(px(30.))
             .px(px(8.))
+            .pl(px(8. + self.indent))
             .py(px(3.))
             .gap(px(8.))
             .justify_start()

@@ -12,11 +12,11 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 36] = [
-    "Authorization",
+const SAME_IN_BOTH: [&str; 32] = [
     "Branch",
     "Cargo",
     "Changes",
+    "Collections",
     "Commit",
     "Docker Compose",
     "English",
@@ -82,19 +82,42 @@ fn is_data(text: &str) -> bool {
         "PORT",
         "api",
         "dev",
+        "false",
         "main",
         "production",
         "sandbox",
         "staging",
+        "true",
     ]
     .contains(&text);
     let is_a_commit = match git().view {
         GitView::Ready { commits, .. } => commits.iter().any(|commit| commit.summary == text),
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
-    let is_written = IN_GIT.contains(&text) || IN_A_SENT_REQUEST.contains(&text);
-    looks_like_a_value || is_a_name || is_a_commit || is_written
+    let of_a_request = {
+        let (method, name) = text.split_once(' ').unwrap_or((text, ""));
+        let is_a_method = METHODS.contains(&method);
+        let is_a_request = |name: &str| REQUESTS.contains(&name);
+        is_a_request(text) || is_a_method && (name.is_empty() || is_a_request(name))
+    };
+    looks_like_a_value || is_a_name || is_a_commit || of_a_request || IN_GIT.contains(&text)
 }
+
+const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT"];
+
+const REQUESTS: [&str; 11] = [
+    "Auth",
+    "Cancel order",
+    "Create order",
+    "List orders",
+    "Order events",
+    "Orders",
+    "Realtime",
+    "Receipt",
+    "Update order",
+    "Webhooks",
+    "X-Api-Key",
+];
 
 fn speaking(code: &str) -> Settings {
     Settings {

@@ -12,14 +12,15 @@ use pirap_domain::{Settings, WorkspaceRoot};
 use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
 use crate::actions::{
-    About, CloseWindow, Minimize, OpenFolder, OpenSettings, Quit, ShowMenuAt, ToggleSidebar, Zoom,
+    About, CloseTab, CloseWindow, Minimize, NewRequest, NextTab, OpenFolder, OpenSettings,
+    PreviousTab, Quit, ShowMenuAt, ToggleSidebar, Zoom,
 };
 use crate::screens::choose::model::Chooser;
 use crate::screens::leaving::model::Leaving;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::{
-    BranchPanel, ChooseScreen, EnvironmentScreen, GitScreen, GitTab, HistoryScreen, SettingsScreen,
-    leave_modal, soon, soon_sidebar,
+    BranchPanel, ChooseScreen, EnvironmentScreen, GitScreen, GitTab, HistoryScreen, RequestScreen,
+    SettingsScreen, leave_modal, soon, soon_sidebar,
 };
 use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
@@ -34,6 +35,7 @@ pub struct Shell {
     pub outbox: Outbox,
     pub workspace: WorkspaceModel,
     pub chooser: Entity<ChooseScreen>,
+    pub request: Entity<RequestScreen>,
     pub environment: Entity<EnvironmentScreen>,
     pub history: Entity<HistoryScreen>,
     pub git: Entity<GitScreen>,
@@ -77,7 +79,8 @@ impl Shell {
         });
         Self {
             chooser: cx.new(|_| ChooseScreen::new(outbox.clone())),
-            environment: cx.new(|cx| EnvironmentScreen::new(outbox.clone(), cx)),
+            request: cx.new(|_| RequestScreen::new(outbox.clone())),
+            environment: cx.new(|_| EnvironmentScreen::new(outbox.clone())),
             history: cx.new(|cx| HistoryScreen::new(outbox.clone(), cx)),
             git: cx.new(|cx| GitScreen::new(outbox.clone(), settings.changed_files, window, cx)),
             settings: cx.new(|cx| SettingsScreen::new(outbox.clone(), window, cx)),
@@ -89,7 +92,7 @@ impl Shell {
             version,
             workspace: WorkspaceModel::default(),
             is_choosing: true,
-            menu: Menu::Environment,
+            menu: Menu::Request,
             root,
             leaving: None,
             _sidebar_moves: moves,
@@ -128,6 +131,7 @@ impl Shell {
 
     pub fn has_modal(&self, cx: &gpui_kit::App) -> bool {
         self.leaving.is_some()
+            || self.request.read(cx).has_modal()
             || self.environment.read(cx).has_modal()
             || self.settings.read(cx).has_modal()
             || self.branches.read(cx).is_open()
@@ -149,6 +153,7 @@ impl Shell {
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
         self.environment
             .update(cx, |screen, cx| screen.enter(root.clone(), cx));
+        self.request.update(cx, RequestScreen::enter);
         self.branches.update(cx, BranchPanel::leave);
         self.workspace.root = Some(root);
         self.is_choosing = false;
@@ -226,10 +231,34 @@ impl Shell {
         }
     }
 
+    fn in_the_requests(
+        &mut self,
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut RequestScreen, &mut Context<RequestScreen>),
+    ) {
+        if self.has_modal(cx) || self.is_choosing() {
+            return;
+        }
+        self.show(Menu::Request, cx);
+        self.request.update(cx, act);
+    }
+
+    fn close_tab(&mut self, cx: &mut Context<Self>) {
+        if !self.is_at(Menu::Request) || !self.request.read(cx).has_tabs() {
+            self.outbox.send(Command::LeaveApp, cx);
+        } else if !self.has_modal(cx) {
+            self.request
+                .update(cx, |requests, cx| requests.close_the_active(cx));
+        }
+    }
+
     fn room_of_the_sidebar(&self, cx: &Context<Self>) -> Option<f32> {
         let sidebar = self.sidebar.read(cx);
-        let has_a_field_open =
-            self.menu == Menu::Environment && self.environment.read(cx).is_naming();
+        let has_a_field_open = match self.menu {
+            Menu::Environment => self.environment.read(cx).is_naming(),
+            Menu::Request => self.request.read(cx).is_naming(),
+            _ => false,
+        };
         let is_shown = !sidebar.is_hidden() || has_a_field_open;
         is_shown.then(|| f32::from(sidebar.width().pixels()))
     }
@@ -252,21 +281,25 @@ impl Shell {
 
     fn side(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         match self.menu {
+            Menu::Request => self
+                .request
+                .update(cx, |screen, cx| screen.sidebar(window, cx)),
             Menu::Environment => {
                 (self.environment).update(cx, |screen, cx| screen.sidebar(window, cx))
             }
             Menu::History => self.history.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::Git => self.git.update(cx, |screen, cx| screen.sidebar(window, cx)),
             Menu::Settings => self.settings.update(cx, |screen, cx| screen.sidebar(cx)),
-            Menu::Request | Menu::Flows | Menu::Nfts | Menu::LoadTest | Menu::Mcp => {
-                soon_sidebar(cx)
-            }
+            Menu::Flows | Menu::Nfts | Menu::LoadTest | Menu::Mcp => soon_sidebar(cx),
         }
     }
 
     fn main(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let shell = cx.entity();
         match self.menu {
+            Menu::Request => self
+                .request
+                .update(cx, |screen, cx| screen.main(window, cx)),
             Menu::Environment => {
                 (self.environment).update(cx, |screen, cx| screen.main(window, cx))
             }
@@ -287,7 +320,7 @@ impl Shell {
                 self.settings
                     .update(cx, |screen, cx| screen.main(on_view, cx))
             }
-            menu @ (Menu::Request | Menu::Flows | Menu::Nfts | Menu::LoadTest | Menu::Mcp) => div()
+            menu @ (Menu::Flows | Menu::Nfts | Menu::LoadTest | Menu::Mcp) => div()
                 .flex()
                 .size_full()
                 .child(soon(menu, cx))
@@ -396,6 +429,11 @@ impl Render for Shell {
             .leaving
             .as_ref()
             .map(|(leaving, focus)| leave_modal(leaving, focus, &self.outbox, cx));
+        let context = if self.is_at(Menu::Request) {
+            "Pirap PirapRequest"
+        } else {
+            "Pirap"
+        };
         let look = look(cx);
         let backdrop = painted(look.window.clone(), 0., 1.);
         let edge =
@@ -411,7 +449,7 @@ impl Render for Shell {
         });
         div()
             .id("pirap")
-            .key_context("Pirap")
+            .key_context(context)
             .track_focus(&self.root)
             .relative()
             .size_full()
@@ -431,6 +469,16 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_action(cx.listener(|shell, _: &OpenFolder, _, cx| shell.open_folder(cx)))
+            .on_action(cx.listener(|shell, _: &NewRequest, _, cx| {
+                shell.in_the_requests(cx, |requests, cx| requests.create(cx));
+            }))
+            .on_action(cx.listener(|shell, _: &NextTab, _, cx| {
+                shell.in_the_requests(cx, |requests, cx| requests.step_tab(1, cx));
+            }))
+            .on_action(cx.listener(|shell, _: &PreviousTab, _, cx| {
+                shell.in_the_requests(cx, |requests, cx| requests.step_tab(-1, cx));
+            }))
+            .on_action(cx.listener(|shell, _: &CloseTab, _, cx| shell.close_tab(cx)))
             .on_action(cx.listener(|shell, _: &CloseWindow, _, cx| {
                 shell.outbox.send(Command::LeaveApp, cx);
             }))

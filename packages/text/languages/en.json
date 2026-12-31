@@ -45,7 +45,9 @@
       "remove_about": "Takes effect when you save",
       "duplicate": "Duplicate",
       "newer_draft": "A newer Pirap keeps a draft of it",
-      "unreadable": "Pirap can't read this file"
+      "unreadable": "Pirap can't read this file",
+      "new_request": "New Request",
+      "close_tab": "Close Tab"
     },
     "common": {
       "cancel": "Cancel",
@@ -1126,6 +1128,79 @@
         "other": "Your {count} edits go too."
       },
       "go": "Delete environment"
+    },
+    "request": {
+      "new": "New",
+      "new_label": "Create an item",
+      "new_request": "New request",
+      "new_request_about": "Opens a tab. Choose where to keep it later",
+      "new_collection": "New collection",
+      "new_collection_about": "Requests that share variables and auth",
+      "collection_name": "Name of the new collection",
+      "drafts": "Drafts",
+      "collections": "Collections",
+      "no_collections": "No collections yet",
+      "row": "{method} {name}",
+      "row_draft": "{method} {name}, draft",
+      "row_broken": "{name}, cannot be read",
+      "tabs": "Open requests",
+      "tab_preview": "{method} {name}, preview",
+      "close_tab": "Close {name}",
+      "new_tab": "New tab (⌘T)",
+      "all_tabs": "All tabs",
+      "open_tabs": {
+        "one": "{count} open tab",
+        "other": "{count} open tabs"
+      },
+      "nothing_open": "No open tabs",
+      "nothing_open_about": "Pick a request on the left, or start a new one.",
+      "draft": {
+        "one": "Draft, {count} edit",
+        "other": "Draft, {count} edits"
+      },
+      "draft_new": "Draft, not in a collection",
+      "view_changes": "View changes",
+      "restore": "Restore",
+      "discard": "Discard",
+      "save_to": "Save to collection",
+      "close_title": "Close \"{name}\" without saving?",
+      "close_about": "Keep it as a draft and reopen it from \"Drafts\" on the left.",
+      "discard_changes": "Discard changes",
+      "keep_draft": "Keep as draft",
+      "discard_title": "Discard \"{name}\"?",
+      "discard_about": "It is not in a collection, so nothing brings it back.",
+      "restore_title": "Go back to the saved \"{name}\"?",
+      "restore_about": "Your edits are deleted and nothing brings them back.",
+      "save_title": "Save \"{name}\" to a collection",
+      "name": "Name",
+      "save_where": "Collection or folder",
+      "changes_title": "Changes in \"{name}\"",
+      "changes_about": "Compared with the saved file. Secrets show as ***.",
+      "changes_field": "Field",
+      "changes_from": "Saved",
+      "changes_to": "Draft",
+      "changes_none": "The draft is the same as the file.",
+      "changed_outside": "**\"{name}\" was changed outside Pirap** Your draft is safe. Choose which version to use.",
+      "deleted_outside": "**The file of \"{name}\" was deleted outside Pirap** Your draft is safe. Save it to write the file again.",
+      "use_file": "Use new file",
+      "use_draft": "Use my draft",
+      "drop_draft": "Discard my draft",
+      "broken_draft": "**{file} cannot be read now** Your draft is safe. Pirap reads the file again when you mend it.",
+      "broken": "{file} cannot be read",
+      "broken_about": "Mend the file in your editor. Pirap reads it again by itself.",
+      "saved": "**Saved.**",
+      "saved_moved": {
+        "one": "**Saved.** {count} value is now a secret variable of {group}.",
+        "other": "**Saved.** {count} values are now secret variables of {group}."
+      },
+      "saved_as_is": "**Saved.** The value is in YAML as you typed it. Pirap will warn you again next time.",
+      "guard_place": "In **{name}**",
+      "guard_about": {
+        "one": "This value looks like a credential. If you save it as it is, it goes to `{file}` and everyone who can see the repository can open that file.",
+        "other": "These values look like credentials. If you save them as they are, they go to `{file}` and everyone who can see the repository can open that file."
+      },
+      "guard_moves": "Moved values become secret variables of {group}, kept only on this computer. The request still sends the same values. Your teammates enter their own.",
+      "guard_go": "Move {count} and save"
     }
   }
 }

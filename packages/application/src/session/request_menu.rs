@@ -139,6 +139,7 @@ impl State {
         &self,
         group: Option<&DocPath>,
         depth: usize,
+        shows_all: bool,
         children: &Children<'_>,
         rows: &mut Vec<TreeItem>,
     ) {
@@ -174,13 +175,13 @@ impl State {
                 is_open,
                 is_broken: matches!(self.documents.get(path), Some(Entry::Broken(_))),
             });
-            if is_open {
-                self.add_rows_of(Some(path), depth + 1, children, rows);
+            if is_open || shows_all {
+                self.add_rows_of(Some(path), depth + 1, shows_all, children, rows);
             }
         }
     }
 
-    fn tree(&self) -> Vec<TreeItem> {
+    fn tree(&self, shows_all: bool) -> Vec<TreeItem> {
         let mut children = Children::new();
         for path in self.documents.keys().filter(|path| is_in_the_tree(path)) {
             let mut path = path.clone();
@@ -194,7 +195,7 @@ impl State {
             }
         }
         let mut rows = Vec::new();
-        self.add_rows_of(None, 0, &children, &mut rows);
+        self.add_rows_of(None, 0, shows_all, &children, &mut rows);
         rows
     }
 
@@ -234,11 +235,33 @@ impl WorkspaceSession {
                 .filter(|path| path.kind() == DocKind::Request)
                 .map(item)
                 .collect(),
-            tree: state.tree(),
+            tree: state.tree(false),
             tabs: tabs.tabs.iter().map(item).collect(),
             active: tabs.active.clone(),
             preview: tabs.preview.clone(),
         }
+    }
+
+    pub fn request_groups(&self) -> Vec<TreeItem> {
+        let rows = self.state().tree(true).into_iter();
+        rows.filter(|row| !matches!(row.kind, TreeKind::Request { .. }))
+            .collect()
+    }
+
+    pub fn title_of(&self, path: &DocPath) -> String {
+        self.state().title_of(path)
+    }
+
+    pub fn titles_above(&self, path: &DocPath) -> Vec<String> {
+        let state = self.state();
+        let mut titles = Vec::new();
+        let mut above = path.enclosing_group();
+        while let Some(group) = above {
+            titles.push(state.title_of(&group));
+            above = group.enclosing_group();
+        }
+        titles.reverse();
+        titles
     }
 
     pub fn request_item(&self, path: &DocPath) -> Option<RequestItem> {

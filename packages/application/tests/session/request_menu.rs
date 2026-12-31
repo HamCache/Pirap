@@ -115,6 +115,11 @@ fn the_tree_follows_the_order_of_the_files_and_then_the_names() {
             "collection Auth",
         ]
     );
+    let groups = session.request_groups().into_iter();
+    let groups: Vec<String> = groups.map(|group| group.title).collect();
+    assert_eq!(groups, ["Orders", "realtime", "Auth"]);
+    let events = path("collections/orders/realtime/events.yaml");
+    assert_eq!(session.titles_above(&events), ["Orders", "realtime"]);
     session.open_group(&path("collections/orders/realtime/folder.yaml"), false);
     assert_eq!(rows(&session.request_menu()).len(), 6);
 }

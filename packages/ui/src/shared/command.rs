@@ -11,10 +11,11 @@ use pirap_domain::{
 use crate::screens::environment::model::{Edit, Kept};
 use crate::screens::git::model::{FileChoice, FilePath, GitPlace, Side};
 use crate::screens::history::model::{Period, WhoFilter};
+use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::Clearing;
 use crate::shared::Menu;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     OpenedMenu(Menu),
     SwitchLanguage(LanguageCode),
@@ -60,6 +61,7 @@ pub enum Command {
         is_confirmed: bool,
     },
     StopGit,
+    Request(RequestCommand),
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
     CreateEnvironment(NewName),

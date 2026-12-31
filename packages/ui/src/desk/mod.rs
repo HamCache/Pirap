@@ -448,6 +448,7 @@ impl Desk {
                 is_confirmed,
             } => self.commit(place, message, is_confirmed, window, cx),
             Command::StopGit => self.stop_git(),
+            Command::Request(command) => self.obey_request(command, window, cx),
             Command::LoadBranches => {
                 self.load_branches(window, cx);
                 self.read_changes(window, cx);

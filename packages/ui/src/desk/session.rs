@@ -17,6 +17,7 @@ use crate::screens::environment::desk::EnvironmentDesk;
 use crate::screens::git::desk::GitDesk;
 use crate::screens::history::desk::HistoryDesk;
 use crate::screens::leaving::desk::Arrival;
+use crate::screens::request::desk::RequestDesk;
 use crate::screens::settings::model::SettingsPage;
 use crate::shared::{Menu, document_name};
 
@@ -29,6 +30,7 @@ pub(crate) struct Open {
     pub branches: BranchDesk,
     pub history: HistoryDesk,
     pub git: GitDesk,
+    pub request: RequestDesk,
     needs_flush: bool,
     flushing: bool,
     _listening: Task<()>,
@@ -92,6 +94,7 @@ impl Desk {
             branches: BranchDesk::default(),
             history: HistoryDesk::default(),
             git: GitDesk::default(),
+            request: RequestDesk::default(),
             session,
             needs_flush: false,
             flushing: false,
@@ -104,6 +107,7 @@ impl Desk {
         self.shell.update(cx, |shell, cx| shell.enter(root, cx));
         self.show_settings(window, cx);
         self.show_environments(window, cx);
+        self.show_requests(window, cx);
         self.show_git(window, cx);
         self.load_branches(window, cx);
         let menu = self.shell.read(cx).menu();
@@ -333,6 +337,7 @@ impl Desk {
         }
         if documents {
             self.refresh_environment(window, cx);
+            self.show_requests(window, cx);
         }
         if branches {
             self.load_branches(window, cx);

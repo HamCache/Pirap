@@ -72,3 +72,20 @@ fn a_conflict_keeps_the_draft_and_asks(cx: &mut gpui_kit::TestAppContext) {
         [Command::KeepDraft(dev.clone()), Command::TakeFile(dev)]
     );
 }
+
+#[gpui_kit::test]
+fn a_draft_marks_its_tab_and_the_list_of_drafts(cx: &mut gpui_kit::TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("req-tabs");
+    assert_eq!(app.label(("tab", 0_usize)), "POST Create order, draft");
+    assert_eq!(app.label(("tab", 1_usize)), "GET Receipt");
+    assert_eq!(app.label(("tab", 3_usize)), "GET List orders, preview");
+    let has_drafts =
+        |app: &mut common::Opened<'_>| (app.texts().iter()).any(|text| text.starts_with("Drafts"));
+    assert!(has_drafts(&mut app));
+    assert!(app.says("Draft, 2 edits"));
+
+    app.show("req-moved");
+    assert_eq!(app.label(("tab", 0_usize)), "POST Create order");
+    assert!(!app.says("Draft, 2 edits"));
+}

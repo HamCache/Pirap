@@ -1,0 +1,403 @@
+use std::ops::Range;
+
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
+    SharedString, Subscription, Window, div, px, uniform_list,
+};
+use pirap_application::session::{NewName, TreeKind};
+use pirap_components::{Choice, Dropdown, Field, SideRow, dot, heading, words};
+use pirap_icons::Icon;
+use pirap_text::{Msg, digits};
+use pirap_themes::tokens;
+
+use super::model::RequestCommand;
+use super::{RequestScreen, method};
+use crate::shared::Command;
+
+const ROW_HEIGHT: f32 = 30.;
+const METHOD_WIDTH: f32 = 36.;
+const STEP: f32 = 14.;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum New {
+    Request,
+    Collection,
+}
+
+pub(super) struct Naming {
+    input: Entity<InputState>,
+    problem: Option<Msg>,
+    before: Option<FocusHandle>,
+    _typing: Subscription,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Line {
+    DraftsHead,
+    Draft(usize),
+    TreeHead,
+    Tree(usize),
+    NoCollections,
+}
+
+impl RequestScreen {
+    fn lines_of_the_drafts(&self) -> usize {
+        match self.model.menu.drafts.len() {
+            0 => 0,
+            drafts => drafts + 1,
+        }
+    }
+
+    fn lines(&self) -> usize {
+        self.lines_of_the_drafts() + 1 + self.model.menu.tree.len().max(1)
+    }
+
+    fn line_at(&self, index: usize) -> Line {
+        let drafts = self.lines_of_the_drafts();
+        match index.checked_sub(drafts) {
+            None if index == 0 => Line::DraftsHead,
+            None => Line::Draft(index - 1),
+            Some(0) => Line::TreeHead,
+            Some(_) if self.model.menu.tree.is_empty() => Line::NoCollections,
+            Some(row) => Line::Tree(row - 1),
+        }
+    }
+
+    pub(super) fn index_of_the_active(&self) -> Option<usize> {
+        let menu = &self.model.menu;
+        let active = menu.active.as_ref()?;
+        let row = menu.tree.iter().position(|item| item.path == *active)?;
+        Some(self.lines_of_the_drafts() + 1 + row)
+    }
+
+    pub(super) fn send(&self, command: RequestCommand, cx: &mut Context<Self>) {
+        self.outbox.send(Command::Request(command), cx);
+    }
+
+    pub fn is_naming(&self) -> bool {
+        self.naming.is_some()
+    }
+
+    pub(super) fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let before = window.focused(cx);
+        let input = cx.new(|cx| InputState::new(window, cx));
+        input.update(cx, |input, cx| input.focus(window, cx));
+        let typing = cx.subscribe_in(
+            &input,
+            window,
+            |screen, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => screen.finish_naming(window, cx),
+                InputEvent::Change => {
+                    if let Some(naming) = &mut screen.naming {
+                        naming.problem = None;
+                        cx.notify();
+                    }
+                }
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        );
+        self.naming = Some(Naming {
+            input,
+            problem: None,
+            before,
+            _typing: typing,
+        });
+        cx.notify();
+    }
+
+    fn leave_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.naming.take().and_then(|naming| naming.before);
+        if let Some(before) = before {
+            before.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn finish_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(naming) = &mut self.naming else {
+            return;
+        };
+        let typed = naming.input.read(cx).value().trim().to_owned();
+        let wanted = typed.to_lowercase();
+        let is_taken = (self.model.menu.tree.iter())
+            .any(|item| item.kind == TreeKind::Collection && item.title.to_lowercase() == wanted);
+        match NewName::parse(&typed) {
+            _ if typed.is_empty() => naming.problem = Some(Msg::EnvironmentNameEmpty),
+            Err(_) => naming.problem = Some(Msg::EnvironmentNameInvalid),
+            Ok(_) if is_taken => naming.problem = Some(Msg::EnvironmentNameTaken),
+            Ok(name) => {
+                self.leave_naming(window, cx);
+                self.send(RequestCommand::CreateCollection(name), cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn new_item(&self, cx: &mut Context<Self>) -> AnyElement {
+        let choice = |new, title: Msg, about: Msg, cx: &Context<Self>| {
+            Choice::new(new, title.text(cx), about.text(cx))
+        };
+        let choices = vec![
+            choice(
+                New::Request,
+                Msg::RequestNewRequest,
+                Msg::RequestNewRequestAbout,
+                cx,
+            ),
+            choice(
+                New::Collection,
+                Msg::RequestNewCollection,
+                Msg::RequestNewCollectionAbout,
+                cx,
+            ),
+        ];
+        let screen = cx.entity();
+        let pick = move |new: &New, window: &mut Window, cx: &mut gpui_kit::App| {
+            screen.update(cx, |screen, cx| match new {
+                New::Request => screen.send(RequestCommand::Create, cx),
+                New::Collection => screen.start_naming(window, cx),
+            });
+        };
+        let label = Msg::RequestNewLabel.text(cx);
+        Dropdown::new("new-item", label, choices, None, pick)
+            .pill(Icon::Plus)
+            .when_empty(Msg::RequestNew.text(cx))
+            .into_any_element()
+    }
+
+    fn name_field(&self, naming: &Naming, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .on_key_down(cx.listener(|screen, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    screen.leave_naming(window, cx);
+                }
+            }))
+            .child(
+                words(Msg::RequestCollectionName.text(cx))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD),
+            )
+            .child(
+                Field::new(
+                    "collection-name",
+                    Msg::RequestCollectionName.text(cx),
+                    &naming.input,
+                )
+                .wrong(naming.problem.is_some()),
+            )
+            .children(naming.problem.as_ref().map(|problem| {
+                words(problem.text(cx))
+                    .px(px(8.))
+                    .text_size(px(12.))
+                    .text_color(tokens(cx).red)
+            }))
+            .into_any_element()
+    }
+
+    pub fn sidebar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let total = self.lines();
+        self.side_reach.follow(total, &self.side_scroll, window, cx);
+        let start = match &self.naming {
+            Some(naming) => self.name_field(naming, cx),
+            None => self.new_item(cx),
+        };
+        let screen = cx.entity();
+        let reach = self.side_reach.clone();
+        let list = uniform_list("requests", total, move |range: Range<usize>, _, cx| {
+            reach.rows(range, cx, |index, cx| {
+                screen.update(cx, |screen, cx| {
+                    let is_there = index < screen.lines();
+                    is_there.then(|| screen.line(screen.line_at(index), cx))
+                })
+            })
+        })
+        .track_scroll(&self.side_scroll)
+        .flex_1()
+        .min_h_0();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .h_full()
+            .child(start)
+            .child(list)
+            .into_any_element()
+    }
+
+    fn line(&self, line: Line, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = tokens(cx);
+        let head = |heading: Div| {
+            div()
+                .flex()
+                .flex_col()
+                .justify_end()
+                .h(px(ROW_HEIGHT))
+                .child(heading)
+        };
+        match line {
+            Line::DraftsHead => {
+                let count = digits(self.model.menu.drafts.len() as u64);
+                let text = format!("{}  {count}", Msg::RequestDrafts.text(cx));
+                head(heading(text, true, cx).mx(px(0.)).w_full())
+                    .pl(px(23.))
+                    .relative()
+                    .child(dot(cx).absolute().left(px(8.)).bottom(px(9.)))
+                    .into_any_element()
+            }
+            Line::TreeHead => {
+                head(heading(Msg::RequestCollections.text(cx), true, cx)).into_any_element()
+            }
+            Line::NoCollections => words(Msg::RequestNoCollections.text(cx))
+                .h(px(ROW_HEIGHT))
+                .px(px(8.))
+                .text_color(tokens.muted)
+                .into_any_element(),
+            Line::Draft(index) => self.draft_row(index, cx),
+            Line::Tree(index) => self.tree_row(index, cx),
+        }
+    }
+
+    pub(super) fn name(&self, name: &str, cx: &gpui_kit::App) -> SharedString {
+        if name.is_empty() {
+            Msg::RequestNewRequest.text(cx)
+        } else {
+            name.to_owned().into()
+        }
+    }
+
+    fn draft_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let item = &self.model.menu.drafts[index];
+        let name = self.name(&item.name, cx);
+        let is_shown = self.model.menu.active.as_ref() == Some(&item.path);
+        let is_in_the_tree = !item.path.is_unsaved();
+        let spoken = Msg::RequestRow {
+            method: item.method.clone(),
+            name: name.to_string(),
+        };
+        let path = item.path.clone();
+        SideRow::new(
+            ("draft", index),
+            name,
+            is_shown && !is_in_the_tree,
+            cx.listener(move |screen, _, _, cx| {
+                screen.send(RequestCommand::Keep(path.clone()), cx);
+            }),
+        )
+        .spoken(spoken.text(cx))
+        .leading(method::method(&item.method, cx).w(px(METHOD_WIDTH)))
+        .into_any_element()
+    }
+
+    fn tree_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = tokens(cx);
+        let item = &self.model.menu.tree[index];
+        let is_shown = self.model.menu.active.as_ref() == Some(&item.path);
+        let (path, is_open) = (item.path.clone(), item.is_open);
+        let is_group = !matches!(item.kind, TreeKind::Request { .. });
+        let title = SharedString::from(item.title.clone());
+        let spoken = match &item.kind {
+            _ if item.is_broken => Msg::RequestRowBroken {
+                name: item.title.clone(),
+            }
+            .text(cx),
+            TreeKind::Request { method } => Msg::RequestRow {
+                method: method.clone(),
+                name: item.title.clone(),
+            }
+            .text(cx),
+            TreeKind::Collection | TreeKind::Folder => title.clone(),
+        };
+        let chevron = || {
+            let icon = if is_open {
+                Icon::Chevron
+            } else {
+                Icon::ChevronRight
+            };
+            icon.sized(14.).text_color(tokens.muted)
+        };
+        let group = |icon: gpui_kit::Svg| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .child(chevron())
+                .child(icon)
+                .into_any_element()
+        };
+        let leading = match &item.kind {
+            TreeKind::Collection => group(Icon::Collection.sized(16.).text_color(tokens.accent)),
+            TreeKind::Folder => group(Icon::Folder.sized(16.).text_color(tokens.muted)),
+            TreeKind::Request { method } => method::method(method, cx)
+                .w(px(METHOD_WIDTH))
+                .into_any_element(),
+        };
+        let guides = (0..item.depth).map(|level| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(15. + level as f32 * STEP))
+                .w(px(1.))
+                .bg(tokens.line)
+        });
+        let indent = item.depth as f32 * STEP;
+        let (by_click, by_key) = (path.clone(), path);
+        let row = SideRow::new(
+            ("request", index),
+            title,
+            is_shown,
+            cx.listener(move |screen, event: &ClickEvent, _, cx| {
+                let path = by_click.clone();
+                let command = if is_group {
+                    RequestCommand::OpenGroup {
+                        path,
+                        is_open: !is_open,
+                    }
+                } else if event.click_count() > 1 || event.is_keyboard() && is_shown {
+                    RequestCommand::Keep(path)
+                } else {
+                    RequestCommand::Show(path)
+                };
+                screen.send(command, cx);
+            }),
+        )
+        .spoken(spoken)
+        .in_a_tree(item.depth, indent, is_group.then_some(is_open))
+        .leading(leading)
+        .trailing(
+            div().children(
+                item.is_broken
+                    .then(|| Icon::Warning.sized(15.).text_color(tokens.amber)),
+            ),
+        );
+        div()
+            .id(("tree-row", index))
+            .relative()
+            .on_key_down(cx.listener(move |screen, event: &KeyDownEvent, _, cx| {
+                let wanted = match event.keystroke.key.as_str() {
+                    "right" => true,
+                    "left" => false,
+                    _ => return,
+                };
+                if is_group && wanted != is_open {
+                    let path = by_key.clone();
+                    let command = RequestCommand::OpenGroup {
+                        path,
+                        is_open: wanted,
+                    };
+                    screen.send(command, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(row)
+            .children(guides)
+            .into_any_element()
+    }
+}

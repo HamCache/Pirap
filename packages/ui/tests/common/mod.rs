@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod requests;
 pub mod shop;
 
 use std::path::PathBuf;
