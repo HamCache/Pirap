@@ -1,0 +1,13 @@
+pm.test('has a body', () => pm.response.to.have.body());
+pm.test('with body', () => pm.response.to.be.withBody);
+pm.test('is json', () => pm.response.to.be.json);
+pm.test('matches', () => pm.response.to.have.body(/pending/));
+pm.test('does not match', () => pm.response.to.not.have.body(/shipped/));
+pm.test('json body', () => pm.response.to.have.jsonBody());
+pm.test('path', () => pm.response.to.have.jsonBody('items[0].sku'));
+pm.test('path and value', () => pm.response.to.have.jsonBody('buyer.name', 'สมชาย'));
+pm.test('path and object', () => pm.response.to.have.jsonBody('items[1]', { sku: 'B2', count: 1 }));
+pm.test('no path', () => pm.response.to.not.have.jsonBody('items[5]'));
+pm.test('wrong value at the path', () => pm.response.to.have.jsonBody('id', 9));
+pm.test('equal object', () => pm.response.to.have.body(pm.response.json()));
+console.log(pm.response.json().buyer.name, pm.response.text().length, pm.response.responseSize);

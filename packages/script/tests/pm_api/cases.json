@@ -1,0 +1,235 @@
+{
+  "after-client-error": {
+    "path": "/missing"
+  },
+  "after-cookie-jar": {
+    "path": "/cookies"
+  },
+  "after-cookies": {
+    "path": "/cookies"
+  },
+  "after-empty": {
+    "path": "/empty"
+  },
+  "after-login": {
+    "path": "/login"
+  },
+  "after-send-await": {
+    "on_purpose": {
+      "why": "Newman 6 has no await outside a function and its pm.sendRequest gives no promise. The Postman app has both.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "awaited",
+            "verdict": "passed"
+          },
+          {
+            "name": "both",
+            "verdict": "passed"
+          }
+        ],
+        "error": null
+      }
+    }
+  },
+  "after-send-nothing": {
+    "on_purpose": {
+      "why": "Newman hands over the bare error of Node and an empty response. The documentation of Postman promises an error and no response.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "an error came",
+            "verdict": "passed"
+          },
+          {
+            "name": "no response",
+            "verdict": "passed"
+          }
+        ]
+      }
+    }
+  },
+  "after-server-error": {
+    "path": "/broken"
+  },
+  "after-syntax-error": {
+    "on_purpose": {
+      "why": "The words come from the engine: QuickJS here, V8 in Newman.",
+      "pirap": {
+        "error": "the script cannot be read: variable name expected"
+      }
+    }
+  },
+  "after-test-async": {
+    "on_purpose": {
+      "why": "Newman passes an async test before it ran and drops a test that is never done. The Postman app waits for the first, and a test without a verdict must not look like a pass.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "waits",
+            "verdict": "passed"
+          },
+          {
+            "name": "fails after a wait",
+            "verdict": "failed",
+            "reason": "AssertionError: expected 1 to equal 2"
+          },
+          {
+            "name": "never done",
+            "verdict": "failed",
+            "reason": "the script ended before the test was done"
+          }
+        ]
+      }
+    }
+  },
+  "after-test-kinds": {
+    "on_purpose": {
+      "why": "One test gives one verdict: the first call of done counts.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "no function",
+            "verdict": "passed"
+          },
+          {
+            "name": "skipped",
+            "verdict": "skipped"
+          },
+          {
+            "name": "throws an error",
+            "verdict": "failed",
+            "reason": "RangeError: too far"
+          },
+          {
+            "name": "throws a word",
+            "verdict": "failed",
+            "reason": "Error: "
+          },
+          {
+            "name": "done twice",
+            "verdict": "passed"
+          },
+          {
+            "name": "chained",
+            "verdict": "passed"
+          },
+          {
+            "name": "uses an undefined name",
+            "verdict": "failed",
+            "reason": "ReferenceError: nothing is not defined"
+          },
+          {
+            "name": "done with an error",
+            "verdict": "failed",
+            "reason": "Error: late"
+          },
+          {
+            "name": "done",
+            "verdict": "passed"
+          }
+        ]
+      }
+    }
+  },
+  "after-text": {
+    "path": "/text",
+    "on_purpose": {
+      "why": "Newman adds a line of the answer to the reason. Pirap leaves it out, because a part of a secret value could not be hidden.",
+      "pirap": {
+        "tests": [
+          {
+            "name": "text",
+            "verdict": "passed"
+          },
+          {
+            "name": "includes",
+            "verdict": "passed"
+          },
+          {
+            "name": "is json",
+            "verdict": "failed",
+            "reason": "AssertionError: expected response body to be a valid json but got error Unexpected token 'ส' at 1:1"
+          },
+          {
+            "name": "reads json",
+            "verdict": "failed",
+            "reason": "JSONError: Unexpected token 'ส' at 1:1"
+          }
+        ]
+      }
+    }
+  },
+  "after-throws": {
+    "on_purpose": {
+      "why": "The words come from the engine: QuickJS here, V8 in Newman.",
+      "pirap": {
+        "error": "TypeError: cannot read property 'boom' of null"
+      }
+    }
+  },
+  "before-body-form": {
+    "method": "POST",
+    "body": {
+      "mode": "urlencoded",
+      "urlencoded": [
+        {
+          "key": "a",
+          "value": "1"
+        },
+        {
+          "key": "gone",
+          "value": "2"
+        },
+        {
+          "key": "off",
+          "value": "x",
+          "disabled": true
+        }
+      ]
+    }
+  },
+  "before-body-formdata": {
+    "method": "POST",
+    "body": {
+      "mode": "formdata",
+      "formdata": [
+        {
+          "key": "a",
+          "value": "1",
+          "type": "text"
+        }
+      ]
+    }
+  },
+  "before-body-graphql": {
+    "method": "POST",
+    "body": {
+      "mode": "graphql",
+      "graphql": {
+        "query": "query One { order { id } }",
+        "variables": "{\"id\":7}",
+        "operationName": "One"
+      }
+    }
+  },
+  "before-body-raw": {
+    "method": "POST",
+    "body": {
+      "mode": "raw",
+      "raw": "{\"name\":\"first\",\"count\":1}",
+      "options": {
+        "raw": {
+          "language": "json"
+        }
+      }
+    }
+  },
+  "before-body-update": {
+    "method": "POST",
+    "body": {
+      "mode": "raw",
+      "raw": "text"
+    }
+  }
+}

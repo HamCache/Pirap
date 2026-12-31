@@ -1,0 +1,16 @@
+const { headers } = pm.response;
+pm.test('has', () => pm.response.to.have.header('x-trace'));
+pm.test('has with value', () => pm.response.to.have.header('X-Trace', 't-1'));
+pm.test('wrong value', () => pm.response.to.have.header('X-Trace', 't-2'));
+pm.test('missing', () => pm.response.to.have.header('X-None'));
+pm.test('not missing', () => pm.response.to.not.have.header('X-None'));
+console.log(headers.get('CONTENT-type'), headers.get('X-None'), headers.has('x-trace'), headers.has('x-none'));
+console.log(headers.get('X-Twice'), headers.has('X-Twice', 'a'), headers.has('X-Twice', 'z'));
+console.log(headers.one('x-trace').key, headers.one('x-trace').value, headers.idx(1).key);
+headers.each((header) => console.log(header.key, '=', header.value));
+console.log(headers.toObject()['x-trace'], headers.toObject()['x-twice']);
+console.log(headers.filter((header) => header.key === 'X-Twice').length);
+console.log(headers.map((header) => header.key.toLowerCase()).includes('x-trace'));
+console.log(headers.find((header) => header.key === 'X-Trace').value);
+console.log(headers.reduce((all, header) => all + (header.key === 'X-Twice' ? header.value : ''), ''));
+console.log(headers.indexOf('X-None'));

@@ -9,6 +9,7 @@
 | `store` | Files, history, git, watcher, app settings | `application`, `domain` |
 | `codec` | Import and export formats | `application`, `domain` |
 | `net` | Requests over HTTP/1.1 and HTTP/2 | `application`, `domain` |
+| `script` | The engine for `pm` scripts, on QuickJS | `application`, `domain` |
 | `icons` | Icons and pictures | `domain` |
 | `themes` | Colours, gradients and fonts, light and dark | `domain` |
 | `text` | Words in every language, dates and numbers | `domain` |
