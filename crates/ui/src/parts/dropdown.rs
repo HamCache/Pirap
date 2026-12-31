@@ -4,7 +4,7 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, BoxShadow, ElementId, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    Pixels, Role, SharedString, Window, black, div, px, relative,
+    Pixels, Role, ScrollHandle, SharedString, Window, black, div, px, relative,
 };
 
 use super::{POPUP_CONTEXT, PopupSide, Press, code, focus_ring, popup, words};
@@ -119,9 +119,23 @@ struct State {
     place: Bounds<Pixels>,
     trigger: FocusHandle,
     list: FocusHandle,
+    scroll: ScrollHandle,
 }
 
 impl State {
+    fn open(&mut self, at: usize, window: &mut Window, cx: &mut gpui_kit::Context<Self>) {
+        self.is_open = true;
+        self.scroll = ScrollHandle::new();
+        self.highlight(at, cx);
+        self.list.focus(window, cx);
+    }
+
+    fn highlight(&mut self, at: usize, cx: &mut gpui_kit::Context<Self>) {
+        self.highlighted = at;
+        self.scroll.scroll_to_item(at);
+        cx.notify();
+    }
+
     fn close(&mut self, window: &mut Window, cx: &mut gpui_kit::Context<Self>) {
         if !self.is_open {
             return;
@@ -142,6 +156,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Dropdown<T> {
             place: Bounds::default(),
             trigger: cx.focus_handle(),
             list: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
         });
         let (is_open, place, trigger) = {
             let state = state.read(cx);
@@ -205,10 +220,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
                         if state.is_open {
                             state.close(window, cx);
                         } else {
-                            state.is_open = true;
-                            state.highlighted = selected.min(count.saturating_sub(1));
-                            state.list.focus(window, cx);
-                            cx.notify();
+                            state.open(selected.min(count.saturating_sub(1)), window, cx);
                         }
                     });
                 }
@@ -219,10 +231,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
                     let opens = matches!(event.keystroke.key.as_str(), "down" | "up");
                     if opens && !state.read(cx).is_open {
                         state.update(cx, |state, cx| {
-                            state.is_open = true;
-                            state.highlighted = selected.min(count.saturating_sub(1));
-                            state.list.focus(window, cx);
-                            cx.notify();
+                            state.open(selected.min(count.saturating_sub(1)), window, cx);
                         });
                         cx.stop_propagation();
                     }
@@ -282,9 +291,9 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
         cx: &mut App,
     ) -> impl IntoElement + use<T> {
         let tokens = tokens(cx);
-        let (highlighted, list) = {
+        let (highlighted, list, scroll) = {
             let state = state.read(cx);
-            (state.highlighted, state.list.clone())
+            (state.highlighted, state.list.clone(), state.scroll.clone())
         };
         let by_keyboard = window.last_input_was_keyboard();
         let items: Vec<AnyElement> = self
@@ -383,10 +392,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
                     }
                     _ => return,
                 };
-                state.update(cx, |state, cx| {
-                    state.highlighted = target;
-                    cx.notify();
-                });
+                state.update(cx, |state, cx| state.highlight(target, cx));
                 cx.stop_propagation();
             }
         };
@@ -406,6 +412,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
             .w(place.size.width.max(px(MIN_WIDTH)))
             .max_h(px(MAX_HEIGHT).min(window.viewport_size().height * 0.7))
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .flex()
             .flex_col()
             .p(px(5.))

@@ -215,9 +215,11 @@ impl Shell {
         .environments(items, active)
     }
 
-    fn side(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn side(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         match self.menu {
-            Menu::Environment => self.environment.update(cx, |screen, cx| screen.sidebar(cx)),
+            Menu::Environment => {
+                (self.environment).update(cx, |screen, cx| screen.sidebar(window, cx))
+            }
             Menu::History => self.history.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::Git => self.git.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::Settings => self.settings.update(cx, |screen, cx| screen.sidebar(cx)),
@@ -230,7 +232,9 @@ impl Shell {
     fn main(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let shell = cx.entity();
         match self.menu {
-            Menu::Environment => self.environment.update(cx, |screen, cx| screen.main(cx)),
+            Menu::Environment => {
+                (self.environment).update(cx, |screen, cx| screen.main(window, cx))
+            }
             Menu::History => {
                 let width = self.room_of_the_sidebar(cx).unwrap_or_default();
                 let room = f32::from(window.viewport_size().width) - RAIL_WIDTH - width;
@@ -265,7 +269,7 @@ impl Shell {
         let tokens = tokens(cx);
         let top_bar = self.top_bar(root, cx);
         let width = self.room_of_the_sidebar(cx);
-        let side = width.map(|_| self.side(cx));
+        let side = width.map(|_| self.side(window, cx));
         let main = self.main(window, cx);
         let handle = width.map(|_| {
             self.sidebar.update(cx, |sidebar, cx| {

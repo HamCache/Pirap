@@ -25,11 +25,11 @@ use pirap_domain::{DocPath, ImportKind, SecretValue, VarName, WorkspaceRoot};
 
 use crate::icons::Icon;
 use crate::model::{
-    BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Outbox, Saved, Shown,
+    BrokenFile, Command, EnvironmentModel, EnvironmentNotice, Imported, Outbox, Saved, Shown,
 };
 use crate::parts::{
-    Button, ButtonKind, Field, IconButton, LeakOf, ModalFocus, Notice, SideRow, Tone, banner, chip,
-    dot, heading, leak_box, problem, rich, words,
+    Button, ButtonKind, Field, IconButton, LeakOf, ModalFocus, Notice, Reach, SideRow, Tone,
+    banner, chip, dot, heading, leak_box, problem, rich, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -80,6 +80,8 @@ pub struct EnvironmentScreen {
     copied: Option<(VarName, bool)>,
     copied_until: Option<Task<()>>,
     scroll: UniformListScrollHandle,
+    reach: Reach,
+    side_reach: Reach,
     side_scroll: UniformListScrollHandle,
     has_copied_command: bool,
     strays: Strays,
@@ -105,6 +107,8 @@ impl EnvironmentScreen {
             copied: None,
             copied_until: None,
             scroll: UniformListScrollHandle::new(),
+            reach: Reach::default(),
+            side_reach: Reach::default(),
             side_scroll: UniformListScrollHandle::new(),
             has_copied_command: false,
             strays: Strays::default(),
@@ -146,6 +150,7 @@ impl EnvironmentScreen {
         if self.model.shown != model.shown {
             self.visit += 1;
             self.scroll = UniformListScrollHandle::new();
+            self.reach = Reach::default();
             let mut items = model.items.iter();
             let shown = items.position(|item| model.shown.as_ref() == Some(&item.path));
             if let Some(shown) = shown {
@@ -363,7 +368,9 @@ impl EnvironmentScreen {
         );
     }
 
-    pub fn sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn sidebar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let items = self.model.items.len();
+        self.side_reach.follow(items, &self.side_scroll, window, cx);
         let tokens = tokens(cx);
         let naming = self.naming.as_ref().map(|naming| {
             let title = |document: &DocPath| self.model.title(document).to_string();
@@ -431,12 +438,15 @@ impl EnvironmentScreen {
                 cx.listener(|screen, _, window, cx| screen.start_naming(NameFor::New, window, cx)),
             );
         let screen = cx.entity();
+        let reach = self.side_reach.clone();
         let list = uniform_list(
             "environments",
             self.model.items.len(),
             move |range: Range<usize>, _, cx| {
-                screen.update(cx, |screen, cx| {
-                    range.map(|index| screen.side_row(index, cx)).collect()
+                reach.rows(range, cx, |index, cx| {
+                    let row =
+                        |screen: &mut Self, cx: &mut Context<Self>| screen.side_row(index, cx);
+                    Some(screen.update(cx, row))
                 })
             },
         )
@@ -842,7 +852,13 @@ impl EnvironmentScreen {
             .into_any_element()
     }
 
-    pub fn main(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn main(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let rows = match self.model.import.as_ref().map(|import| &import.result) {
+            Some(Imported::Rows { rows, .. }) => rows.len(),
+            Some(_) => 0,
+            None => self.model.rows.len(),
+        };
+        self.reach.follow(rows, &self.scroll, window, cx);
         let frame = div().flex().flex_col().size_full().min_w_0();
         if self.model.is_loading {
             return frame

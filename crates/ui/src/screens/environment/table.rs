@@ -370,14 +370,14 @@ impl EnvironmentScreen {
         let screen = cx.entity();
         let shown = document.clone();
         let rows = self.model.rows.len();
+        let reach = self.reach.clone();
         let list = uniform_list("variables", rows, move |range: Range<usize>, _, cx| {
-            screen.update(cx, |screen, cx| {
-                range
-                    .map(|index| {
-                        let row = screen.model.rows[index].clone();
-                        screen.row(&shown, index, &row, cx)
-                    })
-                    .collect::<Vec<_>>()
+            reach.rows(range, cx, |index, cx| {
+                let row = screen.update(cx, |screen, cx| {
+                    let row = screen.model.rows[index].clone();
+                    screen.row(&shown, index, &row, cx)
+                });
+                Some(row)
             })
         })
         .with_sizing_behavior(ListSizingBehavior::Infer)

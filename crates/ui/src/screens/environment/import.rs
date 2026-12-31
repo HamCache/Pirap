@@ -352,21 +352,20 @@ impl EnvironmentScreen {
         );
         let screen = cx.entity();
         let total = rows.len();
+        let reach = self.reach.clone();
         let list = uniform_list("imported", total, move |range: Range<usize>, _, cx| {
-            screen.update(cx, |screen, cx| {
-                let Some(Imported::Rows { rows, .. }) =
-                    screen.model.import.as_ref().map(|import| &import.result)
-                else {
-                    return Vec::new();
-                };
-                let rows: Vec<(usize, ImportRow)> = range
-                    .filter_map(|index| rows.get(index).map(|row| (index, row.clone())))
-                    .collect();
-                rows.iter()
-                    .map(|(index, row)| screen.import_row(*index, row, cx))
-                    .collect()
+            reach.rows(range, cx, |index, cx| {
+                screen.update(cx, |screen, cx| {
+                    let import = screen.model.import.as_ref()?;
+                    let Imported::Rows { rows, .. } = &import.result else {
+                        return None;
+                    };
+                    let row = rows.get(index)?.clone();
+                    Some(screen.import_row(index, &row, cx))
+                })
             })
         })
+        .track_scroll(&self.scroll)
         .with_sizing_behavior(ListSizingBehavior::Infer)
         .flex_shrink(1.)
         .min_h_0();
