@@ -347,15 +347,15 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2026-12-30" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2026-12-31" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
   <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
   <h1>ช่วง 4: Flows และ NFTs</h1>
-  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2026-12-30</p>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2026-12-31</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="../plan.html">แผนหลัก</a>
     <p>แบ่งเป็น 7 phase</p>
     <a class="doc" href="00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
-    <a class="doc" href="01-workspace.html"><span class="no doing">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · กำลังทำ</span></span></a>
+    <a class="doc" href="01-workspace.html"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="04-flows-nfts.html" aria-current="page"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
@@ -376,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
     <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">20</span></a>
+    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">26</span></a>
   </nav>
 </header>
 <main>
@@ -386,7 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <p class="lead">ต่อ request เป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
   <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/04-flows-nfts.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1418-flow-canvas-mcp-language.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/10</b></p>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/12</b></p>
   <div class="frame">
     <div><b>Goal</b><span>สร้าง รัน และตรวจ Flow ได้โดยต้นฉบับไม่เปลี่ยน</span></div>
     <div><b>Smallest change</b><span>รูปแบบ Flow และ NFT, ตัวรันทีละขั้น, การเทียบกับต้นฉบับ, เมนู Flows และเมนู NFTs</span></div>
@@ -447,8 +447,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr><td>4</td><td>เมนู Flows แบบผืนงาน (ลาก ต่อเส้น ซูม แผนที่ย่อ จัดเรียง ย้อนกลับ) แผงตั้งค่าของขั้น และแผงค่าส่งต่อ กับ History tab Flows ใช้งานได้ครบโดยยังไม่มี NFT และใช้การ์ดค่าของตัวแปรจากช่วง 2 ในค่าเฉพาะของขั้น เพิ่มร่างที่ยังไม่บันทึกกับปุ่มบันทึกของ Flows ตาม Q51 ในแบบร่างให้ผู้ใช้ดูก่อนสร้าง การบันทึก Flow ใช้ตัวตรวจก่อนบันทึกตาม Q70 กับค่าเฉพาะของขั้น ค่าที่ย้ายเป็นตัวแปรลับของ Flow นั้นตาม Q75 ขั้นเลือก request จาก tree และไม่มีช่อง Environment กับ URL ตาม Q81 Collection ของ Flow แสดงใน tree ของหน้า Request และลบได้ที่เมนู Flows เท่านั้นตาม Q80</td><td>2</td><td><code>crates/ui</code></td><td>ตรงกับร่าง flows ทั้ง 10 สถานะและสถานะร่างที่เพิ่ม และ <code>flow_canvas</code> กับ <code>flow_save_guard</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
       <tr><td>5</td><td>เมนู NFTs ที่เลือกจาก Flow ที่มีอยู่ กับ History tab NFTs รวมร่างที่ยังไม่บันทึกกับปุ่มบันทึกของ NFTs ตาม Q51 ซึ่งต้องอยู่ในแบบร่างก่อนสร้าง</td><td>3, 4</td><td><code>crates/ui</code></td><td>ตรงกับร่าง <code>nfts</code> ทั้ง 7 สถานะ และอีก 2 สถานะที่ช่วงนี้ร่างเพิ่ม: Flow ที่เลือกถูกลบ และเรื่องที่ไม่ได้ตรวจ</td><td><span class="badge">todo</span></td></tr>
       <tr><td>6</td><td>กรอบทำพร้อมกันตาม Q66 และ Q67: รูปแบบไฟล์, กติกาของเลน, ตัวรัน, การแสดงเลนที่กำลังรัน และ History ร่างในแบบร่าง <code>flows</code> ให้ผู้ใช้ดูก่อนสร้าง</td><td>2, 4</td><td><code>crates/domain, crates/application, crates/store, crates/ui</code></td><td><code>flow_parallel</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>7</td><td>ให้ ⌘K หา Flow กับ NFT เจอ แล้วออกรุ่น 0.4.0: เลขรุ่น, CHANGELOG, DMG และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง</td><td>5, 6, 8</td><td><code>crates/application, Cargo.toml, CHANGELOG.md, docs/</code></td><td><code>search</code> ผ่าน, release-check ผ่าน และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ให้ ⌘K หา Flow กับ NFT เจอ แล้วออกรุ่น 0.4.0: เลขรุ่น, CHANGELOG, DMG และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง</td><td>5, 6, 8, 9, 10</td><td><code>crates/application, Cargo.toml, CHANGELOG.md, docs/</code></td><td><code>search</code> ผ่าน, release-check ผ่าน และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
       <tr><td>8</td><td>Export ผลของ NFT เป็น HTML ตาม Q86 จากหน้า NFTs และจาก History ใช้กติกาของไฟล์ การบันทึก และการปิดค่าลับจาก Q78 กับ Q84 เขียนส่วนกลางของรายงานให้ load test ในช่วง 5 ใช้ต่อได้ รวมสถานะที่บันทึกไฟล์ไม่ได้ ซึ่งต้องอยู่ในแบบร่างก่อนสร้าง</td><td>3, 5</td><td><code>crates/application, crates/codec, crates/ui</code></td><td><code>nft_report</code> ผ่าน และตรงกับร่าง <code>nfts-report</code> ทั้ง 4 สถานะ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>9</td><td>การ์ดสองช่องจากช่วง 2 ในค่าเฉพาะของขั้น: Vars ของ Collection ต้นฉบับตาม Q75 และ Environment ที่เลือกมุมขวาบนตาม Q81 ถ้าค่าที่ใช้จริงมาจากตัวแปรของ Flow หรือค่าส่งต่อ ให้แสดงเหนือสองช่อง ปรับแบบร่าง flows ให้ตรงและให้ผู้ใช้ดูก่อนสร้าง</td><td>4</td><td><code>crates/application, crates/ui, drafts/flows.html</code></td><td>flow_variables และ variable_edit ส่วนของขั้นผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>10</td><td>Flow และ NFT ใน Dev Tools ตาม Q121: ข้อความจาก script กับ request ของทุกขั้นขึ้นใน Console และ Network พร้อมชื่อ Flow, ขั้น และรอบ กดแล้วไปที่ขั้นนั้น</td><td>2, 3, 4</td><td><code>crates/application, crates/ui</code></td><td>dev_tools_log ส่วนของ Flow และ NFT ผ่าน</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -456,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/10</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/12</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
@@ -471,6 +473,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T8" data-status="todo"><td>T8</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./scripts/release-check.sh 0.4.0 และ ./scripts/package-dmg.sh 0.4.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T9" data-status="todo"><td>T9</td><td>รายงาน NFT ตรงกับผลจริง เปิดได้โดยไม่มีอินเทอร์เน็ต และไม่มีค่าลับ</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test nft_report</code> รัน NFT ที่ผ่าน ไม่ผ่าน ใบรับรองหมดอายุ server ไม่ได้เปิด และที่ผู้ใช้หยุด ด้วยค่าลับในช่อง Auth, header, body, query และค่าส่งต่อของ Flow กับชื่อ NFT, ชื่อ Flow และชื่อขั้นที่มี <code>&lt;script&gt;</code> หรือมีค่าที่คล้ายรหัสโดยไม่ได้ติดป้ายว่าเป็นค่าลับ แล้ว export จากหน้า NFTs และผลเก่าจาก History ทั้งสองภาษา เปิดไฟล์ในเบราว์เซอร์ที่ตัด network แล้วพิมพ์เป็น PDF และบันทึกลงโฟลเดอร์ที่เขียนไม่ได้</td><td>คำตัดสินและทุกตัวเลขตรงกับผลที่เก็บไว้ เรื่องที่ไม่ได้ตรวจแสดงว่าไม่ได้ตรวจ การรันที่ผู้ใช้หยุดไม่นับว่าผ่านหรือไม่ผ่าน บันทึกไม่ได้แล้วบอกสาเหตุ ไม่มี request ออก ไม่มี script ในไฟล์และข้อความที่มี <code>&lt;script&gt;</code> แสดงเป็นตัวหนังสือ ค่าที่คล้ายรหัสในชื่อเป็น <code>***</code> ค้นไม่พบค่าลับแบบตรง, base64 และ URL-encoded, ค่าส่งต่อ, URL, header, body, ชื่อเครื่อง หรือชื่อผู้ใช้ และ PDF ไม่ตัดตารางกลางแถว</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./scripts/perf.sh</code> ค่าของช่วงก่อนทั้งหมด และเพิ่ม: ผืนงาน 200 กล่องตอนลากและซูม และเวลาที่ตัวรันเพิ่มต่อขั้น</td><td>exit 0: ลากและซูม p95 ไม่เกิน 16.7 ms, เวลาที่เพิ่มต่อขั้น p95 ไม่เกิน 10 ms และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>Flow ที่ใช้ request จากหลาย Collection ได้ Vars ของแต่ละ Collection ถูกตัว</td><td>end-to-end</td><td>cargo test -p pirap-e2e --test flow_variables รัน Flow ที่มีขั้นจากสอง Collection ซึ่งตั้ง api_url ใน Vars ต่างกัน แล้วเพิ่ม api_url ในตัวแปรของ Flow และใน dev ทีละระดับ รันซ้ำทุกครั้ง และรันขั้นที่ Collection ต้นฉบับถูกลบ จากนั้น cargo test -p pirap-ui --test variable_edit แก้ค่าจากขั้น</td><td>รอบแรกแต่ละขั้นไปถึง server ของ Collection ตัวเอง ค่าของ Flow กับ dev ชนะตามลำดับใน Q75 แก้จากขั้นแล้วลง Vars ของ Collection ต้นฉบับหรือ Environment ตามช่อง ขั้นที่ต้นฉบับถูกลบแสดงช่อง Environment ช่องเดียว และไฟล์ของ Flow ไม่เปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>Dev Tools บอกได้ว่าข้อความและ request มาจากขั้นไหนของ Flow</td><td>end-to-end</td><td>cargo test -p pirap-e2e --test dev_tools_log รัน Flow ที่วนซ้ำ มีขั้นที่ script พิมพ์ค่าลับกับค่าส่งต่อ และ NFT 10 รอบที่มีมากกว่า 1,000 request</td><td>ทุกแถวมีชื่อ Flow ขั้น และรอบที่ถูก รายการไม่เกินเพดาน ไม่พบค่าลับ และผลกับเวลาของ NFT ไม่ต่างเมื่อเปิดหรือปิดแผงเกิน 5%</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>
   </div>

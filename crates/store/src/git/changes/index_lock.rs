@@ -158,7 +158,12 @@ mod tests {
         held.try_lock().unwrap();
         assert!(!remove_a_dead_lock_of_pirap(&at("ours")));
         drop(held);
-        assert!(remove_a_dead_lock_of_pirap(&at("ours")));
+        let dropped = Instant::now();
+        while !remove_a_dead_lock_of_pirap(&at("ours")) {
+            let is_early = dropped.elapsed() < Duration::from_secs(10);
+            assert!(is_early, "a child of another test holds it only until exec");
+            thread::sleep(Duration::from_millis(1));
+        }
         assert!(!at("ours").exists());
     }
 }

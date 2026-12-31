@@ -9,7 +9,7 @@ fail() {
 branch="${1:-}"
 base="${2:-origin/main}"
 
-[[ "$branch" =~ ^feat/[a-z0-9][a-z0-9._-]*$ ]] || fail "name the branch feat/<name>, not '${branch}'"
+[[ "$branch" =~ ^[a-z]+/[a-z0-9][a-z0-9._-]*$ ]] || fail "name the branch <type>/<name>, such as fix/<name>, not '${branch}'"
 if git symbolic-ref -q HEAD > /dev/null; then
   [[ "$(git symbolic-ref --short HEAD)" == "$branch" ]] || fail "switch to ${branch} first"
 fi

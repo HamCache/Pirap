@@ -16,8 +16,12 @@ _Avoid_: Project
 _Avoid_: API, Endpoint
 
 **Environment**:
-ชุดตัวแปรที่มีชื่อ ซึ่งใช้ทีละชุด เช่น dev หรือ staging
+ชุดตัวแปรที่มีชื่อ ซึ่งใช้ทีละชุด เช่น dev หรือ staging เป็นของส่วนกลาง ทุก **Collection** ใช้ร่วมกัน
 _Avoid_: ENV profile
+
+**Vars**:
+ตัวแปรของ **Collection** หรือโฟลเดอร์หนึ่ง มีแค่ Key กับ Value และไม่เปลี่ยนตาม **Environment** ที่เลือก **Environment** ชนะเมื่อชื่อตรงกัน
+_Avoid_: Environment ของ Collection
 
 **Secret**:
 ตัวแปรที่ติดป้ายลับ ไม่ว่าจะอยู่ใน **Environment**, **Collection**, โฟลเดอร์, **Flow** หรือ global ค่าของมันไม่เข้า git และไม่ปรากฏใน **History**
@@ -27,7 +31,11 @@ _Avoid_: ENV profile
 _Avoid_: Current value
 
 **Draft**:
-การแก้ไข **Request**, **Environment**, **Flow**, **NFT** หรือ **Load test** ที่ยังไม่บันทึก รวมรายการใหม่ที่ยังไม่เคยบันทึก ผูกกับ git branch ที่เริ่มแก้
+การแก้ไข **Request**, **Collection**, โฟลเดอร์, **Environment**, **Flow**, **NFT** หรือ **Load test** ที่ยังไม่บันทึก รวมรายการใหม่ที่ยังไม่เคยบันทึก ผูกกับ git branch ที่เริ่มแก้
+
+**Dev Tools**:
+แผงเหนือ Footer bar ที่มีแท็บ Console, Network, Performance และ Terminal รายการในนั้นอยู่ในหน่วยความจำเท่านั้น จึงไม่ใช่ **History**
+_Avoid_: Log
 
 **Tab**:
 รายการหนึ่งที่เปิดค้างไว้ในเมนูหนึ่ง แต่ละเมนูมีชุด **Tab** ของตัวเอง การปิด **Tab** ไม่ได้ลบ **Draft**

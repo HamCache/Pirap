@@ -14,13 +14,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Tell whether more than the plan pages changed
+        id: scope
+        run: |
+          code=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+            grep -qv '^\.hamcache/history/' <<< "$changed" || code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   check:
-    runs-on: macos-latest
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: quick
+            runner: ubuntu-latest
+          - part: app
+            runner: macos-latest
+          - part: core
+            runner: macos-latest
+    name: ${{ matrix.part }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          key: ${{ matrix.part }}
+          cache-on-failure: true
+      - if: matrix.part == 'quick'
+        uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-deny@0.22.3
-      - run: ./scripts/check.sh
+      - run: ./scripts/check.sh "$PART"
+        env:
+          PART: ${{ matrix.part }}

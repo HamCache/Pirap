@@ -1,3 +1,4 @@
 - [Versions and pull request titles](versions.md) — Open before you open, name or merge a pull request, or change the version of the app
 - [Git flow](git-flow.md) — Open before any commit, branch, push, PR, approval, merge or release
 - [Licence](licence.md) — Open before you add a crate, create Cargo.toml, change the licence, or prepare the first release
+- [Folder structure](folder-structure.md) — Open before you create, move or name a folder, crate, component, screen, icon, language file, script or test

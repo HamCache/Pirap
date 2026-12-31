@@ -1,7 +1,8 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, ReadDir};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -98,16 +99,26 @@ pub fn commit_all(folder: &Path, message: &str) {
 }
 
 pub fn files_below(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).expect("a folder of the test is readable");
+    let mut files = files_of(entries);
+    files.sort();
+    files
+}
+
+fn files_of(entries: ReadDir) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    for entry in fs::read_dir(folder).expect("a folder of the test is readable") {
+    for entry in entries {
         let path = entry.expect("a folder entry is readable").path();
-        if path.is_dir() {
-            files.extend(files_below(&path));
-        } else {
+        if !path.is_dir() {
             files.push(path);
+            continue;
+        }
+        match fs::read_dir(&path) {
+            Ok(below) => files.extend(files_of(below)),
+            Err(gone) if gone.kind() == ErrorKind::NotFound => {}
+            Err(error) => panic!("{} is not readable: {error}", path.display()),
         }
     }
-    files.sort();
     files
 }
 
