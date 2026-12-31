@@ -17,7 +17,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - name: The branch is feat/ and rebased onto main
+      - name: The branch is named <type>/<name> and rebased onto main
         env:
           BRANCH: ${{ github.head_ref }}
         run: git show origin/main:scripts/branch-check.sh | bash -s -- "$BRANCH" origin/main

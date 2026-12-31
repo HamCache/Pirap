@@ -44,7 +44,7 @@ Status: Phase 1 (workspace, git, Environment, secrets, History) is released, fir
 ## Git
 
 - `main` changes only by merging a pull request. Never push to it.
-- Do all other work on a `feat/<name>` branch and open a pull request into `main`.
+- Do all other work on a `<type>/<name>` branch and open a pull request into `main`. The type says what the work is: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, or another lowercase word that fits.
 - Rebase the branch onto the latest `main` before the pull request is approved: `./scripts/branch-check.sh "$(git branch --show-current)"` must pass. Only the owner approves and merges.
 - A pull request that changes the app raises the version (`Major.Minor.Patch`) and starts its title and merge commit with it: `[v0.1.1] Some message`. Plans, memory, docs and CI alone take no version.
 
