@@ -57,6 +57,7 @@ fn a_failure_is_not_hidden_by_what_comes_next(cx: &mut TestAppContext) {
     tell(&mut app, moved_to("two"));
     tell(&mut app, moved_to("three"));
     tell(&mut app, Toast::Problem(TAKEN));
+    tell(&mut app, Toast::Problem(TAKEN));
     tell(&mut app, full());
     assert_eq!(told(&mut app).as_deref(), Some(FULL));
 
@@ -67,6 +68,26 @@ fn a_failure_is_not_hidden_by_what_comes_next(cx: &mut TestAppContext) {
     assert_eq!(told(&mut app), taken);
     wait(&mut app, 60);
     assert_eq!(told(&mut app), taken);
+    app.click("dismiss-toast");
+    assert_eq!(told(&mut app), None);
+}
+
+#[gpui_kit::test]
+fn a_message_that_is_no_longer_true_is_not_told_later(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    tell(&mut app, full());
+    tell(&mut app, Toast::Problem(TAKEN));
+    let shell = app.shell.clone();
+    let toasts = shell.read_with(app.cx, |shell, _| shell.toasts.clone());
+    app.cx.update(|_, cx| {
+        toasts.update(cx, |toasts, cx| {
+            toasts.withdraw(|message| *message == TAKEN, cx);
+        });
+    });
+    app.settle();
+    assert_eq!(told(&mut app).as_deref(), Some(FULL));
+    app.click("dismiss-toast");
+    assert_eq!(told(&mut app), None);
 }
 
 #[gpui_kit::test]

@@ -302,7 +302,7 @@ impl EnvironmentDesk {
                 .and_then(|view| view.summary.problem.as_ref())
                 .map(trouble::of_a_file),
             notice: view.and_then(|view| self.notice_of(view)),
-            exposed: self.exposed.clone().filter(|_| leak.is_none()),
+            exposed: self.exposed.clone(),
             leak,
             rows: view
                 .map(|view| view.rows.as_slice())

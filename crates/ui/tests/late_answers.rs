@@ -3,7 +3,7 @@ mod common;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
-use common::shop::{Shop, dev, staging};
+use common::shop::{Shop, dev, env_file, staging};
 use common::{Opened, root};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
@@ -367,4 +367,19 @@ fn what_was_deleted_is_told_in_its_own_workspace(cx: &mut TestAppContext) {
     let model = settings(&mut app);
     assert_eq!(model.workspace.as_deref(), Some("blog"));
     assert_eq!(model.cleared, None);
+}
+
+#[gpui_kit::test]
+fn a_late_import_leaves_the_next_one_open(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    shop.fakes.files.put(env_file(), "PORT=4000");
+    app.click("import");
+    assert!(app.says("Import 1 variable"));
+    send(&mut app, Command::Import);
+    send(&mut app, Command::LeaveImport);
+    click_before_the_answers(&mut app, "import");
+    app.settle();
+    assert!(app.has("leave-import"));
+    assert_eq!(shop.on_disk(&dev()).len(), 3);
 }
