@@ -46,6 +46,7 @@ const sidebar = [
     items: [
       { text: "Workspace files", link: "/guide/workspace" },
       { text: "Git branches and drafts", link: "/guide/git" },
+      { text: "Stage and commit", link: "/guide/commit" },
       { text: "Requests", link: "/guide/requests" },
       { text: "Environments", link: "/guide/environments" },
       { text: "Secrets", link: "/guide/secrets" },

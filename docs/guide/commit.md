@@ -1,0 +1,70 @@
+---
+title: Stage and commit
+description: The Git menu lists the changed files of your workspace, shows their lines, and commits the ones you stage. Pirap asks before it commits a value that looks like a secret.
+faq:
+  - q: Can Pirap push, or switch branch?
+    a: No. It stages, unstages and commits. Use your own git tool for everything else.
+  - q: Do my git hooks run?
+    a: Yes. Pirap commits with the git program on your Mac, so your hooks, your name and your signing key work as usual. It has no way to skip a hook.
+  - q: Why is my source code not in the list?
+    a: The Git menu shows only the files of the workspace, which are the pirap folder and its .gitignore. Pirap never commits your code.
+---
+
+# Stage and commit
+
+The **Git** menu shows what you changed in the workspace since the last commit. Open it from the menu on the left, or with <kbd>⌘</kbd><kbd>7</kbd>. The list follows what you do in other git tools too.
+
+<Shot name="commit" alt="The Git menu: three staged files and two changed files on the left, the changed lines of dev.yaml on the right, and a commit message field with a Commit button below" caption="The Git menu with sample data." />
+
+## Make a commit
+
+1. Select a file to see its changed lines.
+2. Select the plus beside the file, or press <kbd>⇧</kbd><kbd>↩</kbd>, to stage it. The minus takes it out again.
+3. Type a message under the lines. <kbd>↩</kbd> starts a new line.
+4. Select **Commit**, or press <kbd>⌘</kbd><kbd>↩</kbd>.
+
+The commit goes to the branch named beside the button. A message then shows how many files it has and its number.
+
+The button beside **Changes** and **Graph** switches between a list and a tree. In the tree, the plus of a folder stages every file in it. Pirap remembers your choice.
+
+If you staged files outside the workspace in another tool, they stay staged and are not in this commit. Pirap says how many it leaves out.
+
+## When a value looks like a secret
+
+Before each commit, Pirap checks the staged files for values that look like credentials. If it finds one, nothing is committed until you answer.
+
+<Shot name="commit-secret" alt="A message above the commit field: currency_api_key in staging.yaml looks like a secret, with the buttons Open in Environment and Not a secret, commit" caption="The question before a commit, with sample data." />
+
+- **Open in Environment** takes you to the variable. Label it as [secret](./secrets), save, and stage the file again.
+- **Not a secret, commit** commits the files as they are.
+
+Your answer counts only for what is staged now. If the staged files change, Pirap asks again. Files that are too large to check are named in the same question.
+
+Private files, such as `*.secret`, are never committed. If another tool staged one, Pirap refuses the commit and tells you how to take it out.
+
+## When a commit does not work
+
+Your message and your staged files stay, so you can fix the problem and select **Commit** again.
+
+| Message | What to do |
+| --- | --- |
+| A hook did not pass | Read what the hook printed, fix the file and stage it again. |
+| git does not know your name and email | Run the two `git config` commands in the message. |
+| A merge or rebase is in progress | Finish or abort it in your git tool. |
+| Another git program is working here | Wait until it is done, then try again. |
+
+If a hook takes longer than a second, a **Stop** button appears. A stopped commit changes nothing. If the commit was already made when you stopped it, Pirap says so.
+
+If a hook adds a secret or a private file to the commit, Pirap tells you after the commit. Take it out before you push.
+
+## If you quit
+
+- While a commit runs, Pirap asks. If you do not answer, it quits when the commit is done. If the commit fails, it stays open and shows why.
+- **Stop it and quit** ends git and the hook first. This takes at most 5 seconds.
+- A commit message is kept for each workspace and branch until you quit. Pirap asks before you lose one.
+
+If you open another workspace while a commit runs, the commit goes on, and a message tells you how it ended.
+
+## Common questions
+
+<Faq />

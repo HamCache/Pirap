@@ -19,7 +19,7 @@ Pirap follows [Semantic Versioning](https://semver.org/). Each build phase ends 
 | Version | Phase | Brings |
 | --- | --- | --- |
 | None | 0 | A trial window, not released |
-| `0.1.0` | 1 | Workspaces, git branches, environments, secrets, settings and the core of History |
+| `0.1.0` | 1 | Workspaces, git branches, commits, environments, secrets, settings and the core of History |
 | `0.2.0` | 2 | Requests and scripts |
 | `0.3.0` | 3 | Import, export, SSE, WebSocket and webhooks |
 | `0.4.0` | 4 | Flows and NFTs |

@@ -19,7 +19,7 @@ Pirap `0.1.0` is the first version. It opens a workspace folder, follows its git
 | Phase | What it brings | Version | State |
 | --- | --- | --- | --- |
 | 0 | A trial window with the glass look, a script editor and a flow canvas | None | Done |
-| 1 | [Workspace files](./workspace), [git branches and drafts](./git), [environments](./environments), [secrets](./secrets), [settings](./settings) and the core of [History](./history) | `0.1.0` | Released |
+| 1 | [Workspace files](./workspace), [git branches and drafts](./git), [commits](./commit), [environments](./environments), [secrets](./secrets), [settings](./settings) and the core of [History](./history) | `0.1.0` | Released |
 | 2 | [Requests](./requests) over HTTP and GraphQL, and [`pm` scripts](./scripts) with the vault, packages and the visualizer | `0.2.0` | Next |
 | 3 | [Import and export](./import-export), and [SSE, WebSocket and webhooks](./realtime) | `0.3.0` | Planned |
 | 4 | [Flows](./flows), with steps in parallel, and [NFTs](./nfts) | `0.4.0` | Planned |

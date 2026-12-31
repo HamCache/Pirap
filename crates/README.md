@@ -144,6 +144,9 @@ Every call here blocks: `changes` and `diff` read the disk, `stage` and `unstage
 - `ChangesError::PrivateFiles` names the files. One with `is_in_last_commit` leaves git with `git rm --cached <path>`; any other is taken out with `unstage`.
 - The `output` of an error is what the hook or git printed: the end of it when it is long, with known secrets hidden.
 - `Busy` means that a stage, unstage or commit of this session is running.
+- In the UI, `desk/git.rs` makes these calls. It does one write at a time, in the order of the presses, and checks the branch again before a commit. `GitRuns` in `desk/running.rs` knows every write of this run, also of a workspace that is no longer on screen, so that `Desk::finish` can stop them and wait up to 5 seconds for git and its hooks to end.
+- `desk/leaving.rs` asks in this order before the window closes: drafts, a running commit, typed commit messages. `leave_after_the_commit` closes the window only when the commit ended as the user expected.
+- A test that needs a hook to run while the window goes on uses `WorkInBackground` in `ui/tests/common/mod.rs`. `e2e/tests/git_menu.rs` drives the window against a real repository.
 - Tests use `MemoryChanges`, which is `changes` of `MemoryWorkspace`: `put_committed`, `put_staged` and `put_on_disk` make the files, `fail_next_write` gives the next error, and `start_a_long_hook` holds a write until `end_the_long_hook` or the `StopSwitch`.
 
 ## Performance

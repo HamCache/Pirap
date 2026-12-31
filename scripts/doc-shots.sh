@@ -17,6 +17,8 @@ pictures=(
   "git-tracked env-tracked 2560x1600"
   "draft-conflict env-conflict 2560x1600"
   "branches branch-other 2560x1600"
+  "commit git-changes 2560x1600"
+  "commit-secret git-secret 2560x1600"
   "history hist-list 2560x1600"
   "settings set-history 2560x1600"
 )
