@@ -42,8 +42,9 @@ pub use script::{
     TestResult, TestVerdict, ValueChange,
 };
 pub use send::{
-    Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,
-    SendOrder, SendSettings, Sender, Sent, Timings, TlsFacts,
+    AddedHeader, AddedState, AddedValue, Answer, Certificate, CookieJar, Credentials, Hop, Part,
+    PartContent, Payload, Proxy, SendError, SendOrder, SendSettings, Sender, Sent, Timings,
+    TlsFacts,
 };
 pub use system::{
     BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,

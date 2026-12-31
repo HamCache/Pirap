@@ -216,6 +216,29 @@ pub enum SendError {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedHeader {
+    pub name: &'static str,
+    pub value: AddedValue,
+    pub state: AddedState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddedValue {
+    Text(String),
+    FoundWhenSent,
+    FromTheCookies,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddedState {
+    Sent,
+    TurnedOff,
+    Replaced,
+}
+
 pub trait Sender: Send + Sync {
+    fn added_headers(&self, order: &SendOrder) -> Vec<AddedHeader>;
+
     fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError>;
 }

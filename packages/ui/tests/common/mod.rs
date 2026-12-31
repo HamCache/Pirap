@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod requests;
+pub mod server;
 pub mod shop;
 
 use std::path::PathBuf;
@@ -18,11 +19,11 @@ use gpui_kit::{
 };
 use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
-    CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
-    MemoryWorkspace, MemoryWorkspaces, RecordingBrowser, RecordingClipboard, RecordingEditor,
-    send_ports,
+    CountingIds, FakeSender, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles,
+    MemoryGit, MemoryWorkspace, MemoryWorkspaces, RecordingBrowser, RecordingClipboard,
+    RecordingEditor, send_ports,
 };
-use pirap_application::{App as Pirap, AppPorts};
+use pirap_application::{App as Pirap, AppPorts, SendPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
 use pirap_text::{TimeZone, set_time_zone};
 use pirap_ui::desk::{Backend, Desk};
@@ -41,6 +42,7 @@ pub struct Fakes {
     pub files: Arc<MemoryFiles>,
     pub clipboard: Arc<RecordingClipboard>,
     pub browser: Arc<RecordingBrowser>,
+    pub sender: Arc<FakeSender>,
 }
 
 impl Default for Fakes {
@@ -52,6 +54,7 @@ impl Default for Fakes {
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             files: Arc::new(MemoryFiles::default()),
             clipboard: Arc::new(RecordingClipboard::default()),
+            sender: Arc::new(FakeSender::default()),
             browser: Arc::new(RecordingBrowser::default()),
         }
     }
@@ -111,7 +114,10 @@ impl Fakes {
             clock: self.clock.clone(),
             clipboard: self.clipboard.clone(),
             browser: self.browser.clone(),
-            sending: send_ports(),
+            sending: SendPorts {
+                sender: self.sender.clone(),
+                ..send_ports()
+            },
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
             version: env!("CARGO_PKG_VERSION").into(),

@@ -13,7 +13,7 @@ use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, tex
 
 use crate::actions::{
     About, CloseTab, CloseWindow, Minimize, NewRequest, NextTab, OpenFolder, OpenSettings,
-    PreviousTab, Quit, ShowMenuAt, ToggleSidebar, Zoom,
+    PreviousTab, Quit, SendRequest, ShowMenuAt, StopRequest, ToggleSidebar, Zoom,
 };
 use crate::screens::choose::model::Chooser;
 use crate::screens::leaving::model::Leaving;
@@ -79,7 +79,7 @@ impl Shell {
         });
         Self {
             chooser: cx.new(|_| ChooseScreen::new(outbox.clone())),
-            request: cx.new(|_| RequestScreen::new(outbox.clone())),
+            request: cx.new(|cx| RequestScreen::new(outbox.clone(), cx)),
             environment: cx.new(|_| EnvironmentScreen::new(outbox.clone())),
             history: cx.new(|cx| HistoryScreen::new(outbox.clone(), cx)),
             git: cx.new(|cx| GitScreen::new(outbox.clone(), settings.changed_files, window, cx)),
@@ -477,6 +477,18 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|shell, _: &PreviousTab, _, cx| {
                 shell.in_the_requests(cx, |requests, cx| requests.step_tab(-1, cx));
+            }))
+            .on_action(cx.listener(|shell, _: &SendRequest, _, cx| {
+                shell.in_the_requests(cx, |requests, cx| requests.send_now(cx));
+            }))
+            .on_action(cx.listener(|shell, _: &StopRequest, _, cx| {
+                if shell.request.read(cx).is_asking_about_a_host() {
+                    shell
+                        .request
+                        .update(cx, |requests, cx| requests.stop_now(cx));
+                } else {
+                    shell.in_the_requests(cx, |requests, cx| requests.stop_now(cx));
+                }
             }))
             .on_action(cx.listener(|shell, _: &CloseTab, _, cx| shell.close_tab(cx)))
             .on_action(cx.listener(|shell, _: &CloseWindow, _, cx| {

@@ -1,3 +1,4 @@
+mod around_request;
 mod branches;
 mod changes;
 mod consent;
@@ -37,6 +38,7 @@ use pirap_domain::{
     SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
+pub use around_request::{AroundRequest, AuthAbove};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };

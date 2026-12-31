@@ -1,8 +1,14 @@
-use gpui_kit::SharedString;
-use pirap_application::session::{EditPlace, NewName, RequestItem, RequestMenu};
-use pirap_domain::request::{Body, Request, RequestSettings};
-use pirap_domain::{AuthData, DocPath, HeaderEntry, SecretSlot, SecretValue};
+use std::path::PathBuf;
 
+use gpui_kit::SharedString;
+use pirap_application::session::{
+    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView,
+};
+use pirap_components::RowId;
+use pirap_domain::request::{Body, Request, RequestSettings};
+use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue};
+
+use super::outcome::Reply;
 use crate::screens::environment::model::BrokenFile;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -18,6 +24,9 @@ pub struct Page {
     pub item: RequestItem,
     pub place: Option<EditPlace>,
     pub request: Request,
+    pub around: AroundRequest,
+    pub secrets: Vec<SecretFieldView>,
+    pub reply: Reply,
     pub groups: Vec<SharedString>,
     pub broken: Option<BrokenFile>,
 }
@@ -55,6 +64,11 @@ pub enum Question {
         first: Option<DocPath>,
     },
     Guard(RequestGuard),
+    NewHost {
+        path: DocPath,
+        name: SharedString,
+        deliveries: Vec<Delivery>,
+    },
     Changes {
         name: SharedString,
         rows: Vec<ChangedField>,
@@ -125,7 +139,34 @@ pub enum RequestCommand {
     ShowChanges(DocPath),
     UseDraft(DocPath),
     UseFile(DocPath),
+    Send(DocPath),
+    Stop(DocPath),
+    AnswerNewHost {
+        path: DocPath,
+        is_agreed: bool,
+    },
+    OpenEnvironment,
+    ChooseFile {
+        place: EditPlace,
+        wanted: FilePlace,
+        file: PathBuf,
+    },
     LeaveQuestion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FilePlace {
+    Body,
+    Row(RowId),
+    Certificate(CertificatePart),
+    Again(PathBuf),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CertificatePart {
+    Certificate,
+    Key,
+    Pfx,
 }
 
 #[derive(Debug, Clone, PartialEq)]

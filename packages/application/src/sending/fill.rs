@@ -44,18 +44,40 @@ fn values(level: &Level) -> LevelValues<'_> {
     }
 }
 
+fn scope_of(on_screen: &OnScreen) -> LookupScope<'_> {
+    let (collections, folders): (Vec<_>, Vec<_>) =
+        (on_screen.groups.iter()).partition(|level| level.path.kind() == DocKind::Collection);
+    LookupScope {
+        environment: on_screen.environment.as_ref().map(values),
+        folders_innermost_first: folders.into_iter().map(values).collect(),
+        collection: collections.into_iter().next().map(values),
+        global: on_screen.globals.as_ref().map(values),
+        run: on_screen.run.clone(),
+        ..LookupScope::default()
+    }
+}
+
+pub(crate) fn names_with_a_value(on_screen: &OnScreen) -> BTreeSet<VarName> {
+    let scope = scope_of(on_screen);
+    let levels = (on_screen.environment.iter())
+        .chain(&on_screen.groups)
+        .chain(&on_screen.globals);
+    let written = levels.flat_map(|level| {
+        let variables = level.variables.iter().map(|variable| variable.name.clone());
+        variables.chain(level.locals.keys().cloned())
+    });
+    let has_a_value = |name: &VarName| {
+        let found = scope.resolve(name).map(|found| found.value);
+        !matches!(found, None | Some(ResolvedValue::SecretNotOnThisComputer))
+    };
+    let dynamic = DynamicVariable::NAMES.iter();
+    let dynamic = dynamic.filter_map(|name| VarName::parse(name).ok());
+    written.filter(has_a_value).chain(dynamic).collect()
+}
+
 impl<'a> Filling<'a> {
     pub fn new(on_screen: &'a OnScreen, around: Around<'a>) -> Self {
-        let (collections, folders): (Vec<_>, Vec<_>) =
-            (on_screen.groups.iter()).partition(|level| level.path.kind() == DocKind::Collection);
-        let scope = LookupScope {
-            environment: on_screen.environment.as_ref().map(values),
-            folders_innermost_first: folders.into_iter().map(values).collect(),
-            collection: collections.into_iter().next().map(values),
-            global: on_screen.globals.as_ref().map(values),
-            run: on_screen.run.clone(),
-            ..LookupScope::default()
-        };
+        let scope = scope_of(on_screen);
         Self {
             on_screen,
             scope,

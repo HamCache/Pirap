@@ -12,12 +12,14 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 32] = [
+const SAME_IN_BOTH: [&str; 39] = [
     "Branch",
     "Cargo",
     "Changes",
     "Collections",
+    "Body",
     "Commit",
+    "Cookies",
     "Docker Compose",
     "English",
     "Environment",
@@ -27,6 +29,7 @@ const SAME_IN_BOTH: [&str; 32] = [
     "Flows",
     "Git",
     "Graph",
+    "Headers",
     "History",
     "Host",
     "Import",
@@ -35,6 +38,8 @@ const SAME_IN_BOTH: [&str; 32] = [
     "MB",
     "MCP",
     "MCP: Claude Code",
+    "Method: GET",
+    "Method: POST",
     "NFTs",
     "Request",
     "Script",

@@ -79,6 +79,7 @@ impl RequestScreen {
             Question::Close { .. }
             | Question::Discard { .. }
             | Question::Guard(_)
+            | Question::NewHost { .. }
             | Question::Changes { .. } => None,
         };
         self.asking = Some(Asking {
@@ -181,7 +182,7 @@ impl RequestScreen {
         cx.notify();
     }
 
-    fn button(
+    pub(super) fn button(
         &self,
         id: &'static str,
         label: Msg,
@@ -271,6 +272,11 @@ impl RequestScreen {
                 .into_any_element()
             }
             Question::SaveTo { name, groups, .. } => self.save_to(&name, &groups, asking, cx)?,
+            Question::NewHost {
+                path,
+                name,
+                deliveries,
+            } => self.new_host(&path, &name, &deliveries, asking, cx),
             Question::Guard(guard) => self.guard(&guard, asking, cx),
             Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
         })

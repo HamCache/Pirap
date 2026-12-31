@@ -1,22 +1,27 @@
 mod editing;
+mod files;
 mod saving;
+mod sending;
 
 use gpui_kit::{Context, SharedString, Window};
+use pirap_application::ports::Sender;
 use pirap_application::session::{Conflict, WorkspaceSession};
 use pirap_components::Toast;
 use pirap_domain::request::Request;
-use pirap_domain::{Actor, DocPath, RedactedText, TabMenu};
+use pirap_domain::{Actor, BranchKey, DocPath, RedactedText, TabMenu};
 
 use crate::desk::{Desk, trouble};
 use crate::screens::request::model::{
     ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
 };
 use saving::{Guarding, Saving};
+use sending::Sends;
 
 #[derive(Default)]
 pub(crate) struct RequestDesk {
     asked: Option<Asked>,
     saved: Option<(DocPath, SavedAs)>,
+    sends: Sends,
 }
 
 enum Asked {
@@ -62,7 +67,12 @@ impl RequestDesk {
         self.saved = None;
     }
 
-    fn model(&self, session: &WorkspaceSession) -> RequestModel {
+    fn model(
+        &self,
+        session: &WorkspaceSession,
+        branch: &BranchKey,
+        sender: &dyn Sender,
+    ) -> RequestModel {
         let menu = session.request_menu();
         let active = menu.active.as_ref();
         let item = active.and_then(|path| menu.tabs.iter().find(|tab| tab.path == *path));
@@ -72,6 +82,11 @@ impl RequestDesk {
             Some(Page {
                 place: Some(view.place),
                 request: session.request(&item.path).unwrap_or_default(),
+                around: session
+                    .around_request(sender, &item.path)
+                    .unwrap_or_default(),
+                secrets: session.secret_fields(&item.path),
+                reply: self.sends.reply(&(branch.clone(), item.path.clone())),
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
                 item: item.clone(),
@@ -79,7 +94,9 @@ impl RequestDesk {
         });
         RequestModel {
             notice: page.as_ref().and_then(|page| self.notice(page)),
-            question: self.question(session),
+            question: self
+                .question(session)
+                .or_else(|| self.new_host(session, branch)),
             page: page.map(|mut page| {
                 let can_be_read = page.broken.is_none() || page.item.draft.is_some();
                 page.broken = page.broken.filter(|_| !can_be_read);
@@ -87,6 +104,15 @@ impl RequestDesk {
             }),
             menu,
         }
+    }
+
+    fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
+        let (path, deliveries) = self.sends.question(branch)?;
+        Some(Question::NewHost {
+            path: path.clone(),
+            name: session.request_item(path)?.name.into(),
+            deliveries: deliveries.to_vec(),
+        })
     }
 
     fn notice(&self, page: &Page) -> Option<RequestNotice> {
@@ -145,7 +171,8 @@ impl Desk {
         let Some(open) = &self.open else {
             return;
         };
-        let model = open.request.model(&open.session);
+        let sender = &*self.backend.sending.sender;
+        let model = open.request.model(&open.session, &open.branch, sender);
         let shell = self.shell.read(cx);
         let (screen, branches) = (shell.request.clone(), shell.branches.clone());
         if model.question.is_some() {
@@ -246,6 +273,17 @@ impl Desk {
             RequestCommand::UseDraft(path) => {
                 self.change_requests(|session| session.keep_mine(&path), window, cx);
             }
+            RequestCommand::Send(path) => self.send_request(path, window, cx),
+            RequestCommand::Stop(path) => self.stop_request(&path, window, cx),
+            RequestCommand::AnswerNewHost { path, is_agreed } => {
+                self.answer_new_host(&path, is_agreed, window, cx);
+            }
+            RequestCommand::ChooseFile {
+                place,
+                wanted,
+                file,
+            } => self.choose_request_file(place, wanted, file, window, cx),
+            RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
             RequestCommand::LeaveQuestion => self.ask_about_request(None, window, cx),
         }
     }
@@ -274,6 +312,7 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.forget_the_send(path);
         self.change_requests(
             |session| session.close_tab(TabMenu::Request, path),
             window,

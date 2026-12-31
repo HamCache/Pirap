@@ -1,3 +1,5 @@
+mod row;
+
 use std::rc::Rc;
 
 use gpui_kit::prelude::*;
@@ -10,6 +12,8 @@ use pirap_themes::tokens;
 
 use crate::badge::count_badge;
 use crate::{Named as _, Press, words};
+
+pub use row::{Mark, TabChoice, TabRow};
 
 pub(crate) type OnPick<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
 

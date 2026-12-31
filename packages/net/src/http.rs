@@ -1,9 +1,11 @@
 use std::io;
 use std::sync::Arc;
 
-use pirap_application::ports::{Answer, SendError, SendOrder, Sender, StopSwitch};
+use pirap_application::ports::{AddedHeader, Answer, SendError, SendOrder, Sender, StopSwitch};
+
 use tokio::runtime::{Builder, Runtime};
 
+use crate::headers::added_headers;
 use crate::pool::Pool;
 use crate::run::{Shared, run};
 use crate::system::{Mac, System};
@@ -38,6 +40,10 @@ impl Http {
 }
 
 impl Sender for Http {
+    fn added_headers(&self, order: &SendOrder) -> Vec<AddedHeader> {
+        added_headers(order)
+    }
+
     fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError> {
         let Some(runtime) = &self.runtime else {
             return Err(SendError::Stopped);

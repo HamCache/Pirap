@@ -114,7 +114,7 @@ fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn use_dev(session: &WorkspaceSession) {
+pub fn use_dev(session: &WorkspaceSession) {
     session
         .switch_environment(Some(&dev()), &Actor::User)
         .unwrap();

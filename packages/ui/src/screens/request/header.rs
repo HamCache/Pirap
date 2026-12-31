@@ -1,11 +1,12 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, div, px};
 use pirap_components::{Button, ButtonKind, Tone, banner, chip, problem, words};
+use pirap_domain::request::RequestSettings;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::RequestScreen;
-use super::model::{Page, RequestCommand, RequestNotice, SavedAs};
+use super::model::{Page, RequestChange, RequestCommand, RequestNotice, SavedAs};
 use crate::screens::environment::model::BrokenFile;
 
 impl RequestScreen {
@@ -156,6 +157,29 @@ impl RequestScreen {
         };
         let actions = actions.into_iter().map(IntoElement::into_any_element);
         let notice = banner("request-notice", tone, &message, actions.collect(), cx);
+        Some(notice.into_any_element())
+    }
+
+    pub(super) fn skips_tls(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let page = self.model.page.as_ref()?;
+        if page.request.settings.verify_tls {
+            return None;
+        }
+        let settings = RequestSettings {
+            verify_tls: true,
+            ..page.request.settings.clone()
+        };
+        let place = page.place.clone();
+        let turn_on = Button::new("turn-tls-on", Msg::RequestTlsOn.text(cx)).on_click(cx.listener(
+            move |screen, _, _, cx| {
+                if let Some(place) = place.clone() {
+                    let change = RequestChange::Settings(Box::new(settings.clone()));
+                    screen.send(RequestCommand::Edit { place, change }, cx);
+                }
+            },
+        ));
+        let actions = vec![turn_on.into_any_element()];
+        let notice = banner("tls-off", Tone::Notice, &Msg::RequestTlsOff, actions, cx);
         Some(notice.into_any_element())
     }
 

@@ -1,25 +1,27 @@
 use gpui_kit::{Context, Window};
 use pirap_application::session::{
-    Conflict, DraftView, RequestItem, RequestMenu, TreeItem, TreeKind,
+    AroundRequest, Conflict, DraftView, RequestItem, RequestMenu, TreeItem, TreeKind,
 };
 use pirap_domain::request::Request;
-use pirap_domain::{DocPath, HeaderEntry, SecretValue, Timestamp};
+use pirap_domain::{DocPath, HeaderEntry, SecretValue, Timestamp, VarName};
 
 use crate::dev::states::NOW;
+use crate::screens::request::answer_states;
 use crate::screens::request::model::{
     ChangedField, GroupChoice, GuardedField, Page, Question, RequestGuard, RequestModel,
     RequestNotice, SavedAs,
 };
+use crate::screens::request::outcome::Reply;
 use crate::shared::Menu;
 use crate::shell::Shell;
 
 const ORDERS: &str = "collections/orders";
 
-fn path(text: &str) -> DocPath {
+pub(super) fn path(text: &str) -> DocPath {
     text.parse().expect("the paths of the states are valid")
 }
 
-fn in_orders(name: &str) -> DocPath {
+pub(super) fn in_orders(name: &str) -> DocPath {
     path(&format!("{ORDERS}/{name}.yaml"))
 }
 
@@ -118,6 +120,17 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
         item,
         place: None,
         request,
+        around: AroundRequest {
+            names: ["base_url", "order_id", "api_token"]
+                .iter()
+                .filter_map(|name| VarName::parse(name).ok())
+                .collect(),
+            environment: Some("dev".to_owned()),
+            host: Some("localhost:3000".to_owned()),
+            ..AroundRequest::default()
+        },
+        secrets: Vec::new(),
+        reply: Reply::NotSent,
         groups: groups.iter().map(|&group| group.into()).collect(),
         broken: None,
     }
@@ -259,7 +272,10 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
             group: "Orders".into(),
         }),
         "changes" => asking(changes()),
-        _ => return false,
+        _ => match answer_states::state(name, cx.background_executor().now()) {
+            Some(model) => model,
+            None => return false,
+        },
     };
     shell.show(Menu::Request, cx);
     shell.request.update(cx, |screen, cx| {

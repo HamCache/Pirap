@@ -9,7 +9,7 @@ use pirap_domain::request::{
 use pirap_domain::url_text::{self, UrlPart, parts_of, path_value, with_params, with_scheme};
 use pirap_domain::{
     Address, Carried, Delivery, Destination, DocPath, Document, HeaderEntry, SecretSlot,
-    SecretValue, Through,
+    SecretValue, Through, Timestamp,
 };
 use serde_json::Value;
 
@@ -18,6 +18,7 @@ use super::fill::{Around, Filled, Filling};
 use super::{FileUse, LoginProblem, Missing, OnScreen, SendProblem};
 use crate::ports::{
     Certificate, Credentials, Part, PartContent, Payload, Proxy, SendOrder, SendSettings,
+    StopSwitch,
 };
 use crate::secret_finder::SecretFinder;
 
@@ -268,6 +269,22 @@ fn headers(
         into.secrets.append(&mut filled.secrets);
     }
     (headers, private)
+}
+
+pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {
+    let Document::Request(request) = &on_screen.document else {
+        return None;
+    };
+    let around = Around {
+        stop: &StopSwitch::default(),
+        now: Timestamp::from_millis(0),
+        random: None,
+    };
+    let mut filled = Filled::default();
+    let url = url_of(request, &mut Filling::new(on_screen, around), &mut filled);
+    let address = Address::of(&url).ok()?;
+    let is_private = !filled.secrets.is_empty();
+    (!is_private).then(|| format!("{}:{}", address.host, address.port))
 }
 
 fn url_of(request: &Request, filling: &mut Filling<'_>, into: &mut Filled) -> String {

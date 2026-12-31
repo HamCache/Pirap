@@ -82,6 +82,7 @@ icons! {
     Table => "table",
     Tree => "tree",
     Unstage => "unstage",
+    Minus => "minus",
     Warning => "warning",
 }
 

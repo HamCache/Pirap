@@ -155,6 +155,15 @@ impl Desk {
                         if saving.closes {
                             open.session.close_tab(TabMenu::Request, &path);
                         }
+                        if let Some(branch) = &branch {
+                            let from = (branch.clone(), saving.path.clone());
+                            let to = (branch.clone(), path.clone());
+                            if saving.closes {
+                                open.request.sends.forget(&from);
+                            } else {
+                                open.request.sends.rename(&from, &to);
+                            }
+                        }
                         open.request.saved = Some((path, saved));
                     }
                     Ok((

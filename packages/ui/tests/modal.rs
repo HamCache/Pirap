@@ -8,7 +8,7 @@ use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::screens::environment::model::Kept;
 use pirap_ui::shared::{Command, Menu};
 
-const MODALS: [(&str, &str); 9] = [
+const MODALS: [(&str, &str); 10] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
@@ -18,6 +18,7 @@ const MODALS: [(&str, &str); 9] = [
     ("branch", "search-branches"),
     ("req-save-to", "request-name"),
     ("req-guard", "move-and-save"),
+    ("req-newhost", "refuse-host"),
 ];
 
 fn is_open(app: &mut Opened<'_>) -> bool {

@@ -1,4 +1,6 @@
-use pirap_application::ports::{Credentials, Payload, SendError, SendOrder};
+use pirap_application::ports::{
+    AddedHeader, AddedState, AddedValue, Credentials, Payload, SendError, SendOrder,
+};
 use pirap_domain::request::{HttpChoice, Place};
 
 use crate::body::{Outgoing, content_type_of, form_text};
@@ -24,27 +26,6 @@ const ABOUT_THE_BODY: [&str; 6] = [
     "Transfer-Encoding",
 ];
 const ONLY_FOR_THIS_ORIGIN: [&str; 4] = ["Authorization", "Cookie", "Host", "Proxy-Authorization"];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AddedHeader {
-    pub name: &'static str,
-    pub value: AddedValue,
-    pub state: AddedState,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AddedValue {
-    Text(String),
-    FoundWhenSent,
-    FromTheCookies,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AddedState {
-    Sent,
-    TurnedOff,
-    Replaced,
-}
 
 #[must_use]
 pub fn added_headers(order: &SendOrder) -> Vec<AddedHeader> {
