@@ -91,6 +91,7 @@ fn pirap_changes_nothing_in_the_repository() {
     let folder = TestFolder::new("read-only");
     let root = folder.path();
     git(root, &["init", "-q", "-b", "main"]);
+    git(root, &["config", "maintenance.auto", "false"]);
     write(root, "notes.txt", "mine\n");
     write_documents(root, "main");
     let app = start(app_folder.path());
