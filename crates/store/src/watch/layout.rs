@@ -6,7 +6,7 @@ use notify::RecursiveMode;
 
 use super::documents::{IgnoreFiles, KEPT_BY_PIRAP};
 use super::worker::Signal;
-use crate::git::GitFolders;
+use crate::git::{GitFolders, OwnIndex};
 use crate::ignore_rules;
 use crate::stamp::Stamp;
 
@@ -15,6 +15,28 @@ const DOT_GIT: &str = ".git";
 const LONGEST_GIT_COMMAND: Duration = Duration::from_secs(30);
 const LOCKS: [&str; 2] = ["index.lock", "HEAD.lock"];
 const SEVERAL_STEPS: [&str; 3] = ["rebase-merge", "rebase-apply", "sequencer"];
+const INDEX: &str = "index";
+const UNFINISHED: [&str; 7] = [
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_LOG",
+    "rebase-merge",
+    "rebase-apply",
+    "sequencer",
+];
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct IndexState {
+    index: Option<Stamp>,
+    unfinished: Vec<bool>,
+}
+
+impl IndexState {
+    pub(super) fn differs_by_our_write(&self, before: &Self, own: &OwnIndex) -> bool {
+        self.unfinished == before.unfinished && own.wrote(self.index.as_ref())
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GitActivity {
@@ -95,10 +117,17 @@ impl Layout {
     pub(super) fn meaning_of(&self, path: &Path) -> Option<Signal> {
         if let Ok(inside) = path.strip_prefix(&self.pirap) {
             let is_kept = KEPT_BY_PIRAP.iter().any(|name| inside.starts_with(name));
-            return (!is_kept).then_some(Signal::Changed);
+            let is_private = ["secret", "local"]
+                .iter()
+                .any(|private| path.extension().is_some_and(|ending| ending == *private));
+            return match (is_kept, is_private) {
+                (true, _) => None,
+                (false, true) => Some(Signal::Changed),
+                (false, false) => Some(Signal::FilesChanged),
+            };
         }
         if self.ignore_files.iter().any(|file| file == path) {
-            return Some(Signal::Changed);
+            return Some(Signal::FilesChanged);
         }
         if let Some(git) = &self.git {
             for folder in [&git.own, &git.shared] {
@@ -108,6 +137,17 @@ impl Layout {
             }
         }
         (path == self.root.join(DOT_GIT)).then_some(Signal::Changed)
+    }
+
+    pub(super) fn index_state(&self) -> IndexState {
+        let Some(git) = &self.git else {
+            return IndexState::default();
+        };
+        let is_there = |name: &str| git.own.join(name).symlink_metadata().is_ok();
+        IndexState {
+            index: Stamp::at(&git.own.join(INDEX)),
+            unfinished: UNFINISHED.iter().map(|name| is_there(name)).collect(),
+        }
     }
 
     pub(super) fn git_activity(&self, now: SystemTime) -> GitActivity {
@@ -151,7 +191,8 @@ fn meaning_in_git(inside: &Path) -> Option<Signal> {
         "worktrees" if inside == Path::new("worktrees") || inside.ends_with("HEAD") => {
             Some(Signal::Changed)
         }
-        "index" | "sequencer" | "rebase-merge" | "rebase-apply" => Some(Signal::GitIsWriting),
+        "sequencer" | "rebase-merge" | "rebase-apply" => Some(Signal::GitIsWriting),
+        _ if first == INDEX || UNFINISHED.contains(&first) => Some(Signal::Changed),
         _ => None,
     }
 }

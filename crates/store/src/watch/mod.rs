@@ -16,12 +16,14 @@ use pirap_domain::WorkspaceRoot;
 
 pub use own_writes::OwnWrites;
 
+use crate::git::OwnIndex;
 use sources::SourceFiles;
 use worker::{Signal, Worker};
 
 pub struct WorkspaceWatcher {
     root: PathBuf,
     own_writes: Arc<OwnWrites>,
+    own_index: Arc<OwnIndex>,
 }
 
 impl WorkspaceWatcher {
@@ -29,7 +31,12 @@ impl WorkspaceWatcher {
         Self {
             root: root.as_path().to_owned(),
             own_writes,
+            own_index: Arc::default(),
         }
+    }
+
+    pub fn that_knows(self, own_index: Arc<OwnIndex>) -> Self {
+        Self { own_index, ..self }
     }
 }
 
@@ -39,8 +46,13 @@ impl Watcher for WorkspaceWatcher {
         let root = self.root.canonicalize().map_err(|_| unwatchable())?;
         let (signals, inbox) = channel();
         let sources = Arc::new(SourceFiles::of(root.clone()));
-        let mut worker = Worker::start_watching(root, signals.clone(), Arc::clone(&sources))
-            .map_err(|_| unwatchable())?;
+        let mut worker = Worker::start_watching(
+            root,
+            signals.clone(),
+            Arc::clone(&sources),
+            Arc::clone(&self.own_index),
+        )
+        .map_err(|_| unwatchable())?;
         self.own_writes
             .follow(worker.documents(), || worker.read_first_state())
             .map_err(|_| unwatchable())?;
@@ -87,10 +99,10 @@ fn forward(
 ) -> impl EventHandler {
     move |event: notify::Result<Event>| {
         let signal = match event {
-            Ok(event) if event.need_rescan() => Some(Signal::Changed),
+            Ok(event) if event.need_rescan() => Some(Signal::FilesChanged),
             Ok(event) if event.kind.is_access() => None,
             Ok(event) => event.paths.iter().filter_map(|path| meaning_of(path)).min(),
-            Err(_) => Some(Signal::Changed),
+            Err(_) => Some(Signal::FilesChanged),
         };
         if let Some(signal) = signal {
             let _ = signals.send(signal);

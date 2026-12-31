@@ -12,7 +12,7 @@ use crate::export_folder;
 use crate::folder::WorkspaceFolder;
 use crate::format::Formats;
 use crate::found::found_in;
-use crate::git::{RepositoryChanges, RepositoryReader, kind_of_failure};
+use crate::git::{GitProgram, OwnIndex, RepositoryChanges, RepositoryReader, kind_of_failure};
 use crate::history::FileHistory;
 use crate::ignore_rules::RepositoryRules;
 use crate::watch::{OwnWrites, WorkspaceWatcher};
@@ -22,6 +22,7 @@ pub struct FileOptions {
     pub disk: Arc<dyn Disk>,
     pub formats: Formats,
     pub history_segment_bytes: u64,
+    pub git: Arc<GitProgram>,
 }
 
 impl Default for FileOptions {
@@ -30,6 +31,7 @@ impl Default for FileOptions {
             disk: Arc::new(RealDisk),
             formats: Formats::default(),
             history_segment_bytes: FileHistory::SEGMENT_BYTES,
+            git: Arc::default(),
         }
     }
 }
@@ -45,6 +47,7 @@ pub struct WorkspaceFiles {
 impl WorkspaceFiles {
     pub fn open(root: &WorkspaceRoot, options: FileOptions) -> Result<Self, StoreError> {
         let own_writes = Arc::new(OwnWrites::default());
+        let own_index = Arc::new(OwnIndex::default());
         let folder = WorkspaceFolder::at(root, options.disk, own_writes.clone())?;
         match folder.protect() {
             Err(StoreError::DiskFull | StoreError::Permission(_)) => {}
@@ -57,8 +60,13 @@ impl WorkspaceFiles {
         }
         Ok(Self {
             git: RepositoryReader::new(root, ignore_lines(folder.root())),
-            changes: RepositoryChanges::new(root),
-            watcher: WorkspaceWatcher::new(root, own_writes),
+            changes: RepositoryChanges::new(
+                root,
+                options.git,
+                options.formats.clone(),
+                Arc::clone(&own_index),
+            ),
+            watcher: WorkspaceWatcher::new(root, own_writes).that_knows(own_index),
             documents: FileDocuments::new(folder.clone(), options.formats),
             history: FileHistory::new(folder, options.history_segment_bytes),
         })

@@ -9,15 +9,16 @@ use pirap_application::ports::{WatchEvent, WatchSink};
 
 use super::documents::IgnoreFiles;
 use super::forward;
-use super::layout::Layout;
+use super::layout::{IndexState, Layout};
 use super::own_writes::{SharedDocuments, lock};
 use super::sources::SourceFiles;
 use super::timing::{HEARTBEAT, POLL, Pending, SleepDetector};
-use crate::git::{self, GitState};
+use crate::git::{self, GitState, OwnIndex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Signal {
     Stop,
+    FilesChanged,
     Changed,
     GitIsWriting,
 }
@@ -30,6 +31,9 @@ pub(super) struct Worker {
     documents: SharedDocuments,
     sources: Arc<SourceFiles>,
     git: Option<GitState>,
+    index: IndexState,
+    own_index: Arc<OwnIndex>,
+    files_have_changed: bool,
     ignore_files: IgnoreFiles,
     documents_are_readable: bool,
 }
@@ -39,6 +43,7 @@ impl Worker {
         root: PathBuf,
         signals: Sender<Signal>,
         sources: Arc<SourceFiles>,
+        own_index: Arc<OwnIndex>,
     ) -> notify::Result<Self> {
         let layout = Layout::read(&root);
         let watcher = watch(&layout, &signals)?;
@@ -50,6 +55,9 @@ impl Worker {
             documents: SharedDocuments::default(),
             sources,
             git: None,
+            index: IndexState::default(),
+            own_index,
+            files_have_changed: false,
             ignore_files: IgnoreFiles::new(),
             documents_are_readable: true,
         })
@@ -61,6 +69,7 @@ impl Worker {
 
     pub(super) fn read_first_state(&mut self) -> io::Result<()> {
         self.git = git::state(&self.root).ok();
+        self.index = self.layout.index_state();
         let mut documents = lock(&self.documents);
         let scan = documents.scan(&self.layout.pirap)?;
         documents.accept(scan);
@@ -76,10 +85,14 @@ impl Worker {
             let patience = if pending.is_some() { POLL } else { HEARTBEAT };
             match inbox.recv_timeout(patience) {
                 Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return,
-                Ok(signal) => note(&mut pending, signal),
+                Ok(signal) => {
+                    self.files_have_changed |= signal == Signal::FilesChanged;
+                    note(&mut pending, signal);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             if sleep.has_slept(Instant::now(), SystemTime::now()) {
+                self.files_have_changed = true;
                 note(&mut pending, Signal::Changed);
             }
             let Some(waiting) = &mut pending else {
@@ -107,13 +120,17 @@ impl Worker {
 
     fn report(&mut self, inbox: &Receiver<Signal>, waiting: &mut Pending) -> Report {
         let git = git::state(&self.root);
+        let index = self.layout.index_state();
         let shared = self.documents();
         let mut documents = lock(&shared);
         let scan = documents.scan(&self.layout.pirap);
         for signal in inbox.try_iter() {
             match signal {
                 Signal::Stop => return Report::Stopped,
-                Signal::Changed | Signal::GitIsWriting => waiting.touch(Instant::now()),
+                Signal::FilesChanged | Signal::Changed | Signal::GitIsWriting => {
+                    self.files_have_changed |= signal == Signal::FilesChanged;
+                    waiting.touch(Instant::now());
+                }
             }
         }
         let activity = self.layout.git_activity(SystemTime::now());
@@ -161,6 +178,12 @@ impl Worker {
         if was_readable && !is_readable {
             events.push(WatchEvent::EventsWereLost);
         }
+        let before = std::mem::replace(&mut self.index, index);
+        let is_the_index_of_another =
+            before != self.index && !self.index.differs_by_our_write(&before, &self.own_index);
+        if std::mem::take(&mut self.files_have_changed) || is_the_index_of_another {
+            events.push(WatchEvent::WorktreeChanged);
+        }
         Report::Ready(events)
     }
 
@@ -198,7 +221,7 @@ fn note(pending: &mut Option<Pending>, signal: Signal) {
     let now = Instant::now();
     match (pending.as_mut(), signal) {
         (Some(waiting), _) => waiting.touch(now),
-        (None, Signal::Changed) => *pending = Some(Pending::starting(now)),
+        (None, Signal::FilesChanged | Signal::Changed) => *pending = Some(Pending::starting(now)),
         (None, Signal::GitIsWriting | Signal::Stop) => {}
     }
 }
@@ -234,7 +257,8 @@ mod tests {
         fs::write(&file, "old").unwrap();
         let (signals, inbox) = channel();
         let sources = Arc::new(SourceFiles::of(root.clone()));
-        let mut worker = Worker::start_watching(root, signals.clone(), sources).unwrap();
+        let mut worker =
+            Worker::start_watching(root, signals.clone(), sources, Arc::default()).unwrap();
         worker.read_first_state().unwrap();
         for (path, _) in worker.layout.watched().to_vec() {
             worker.watcher.unwatch(&path).unwrap();

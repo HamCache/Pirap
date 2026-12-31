@@ -1179,7 +1179,14 @@ fn a_save_of_pirap_is_silent_and_an_outside_edit_is_not() {
         "pirap: 1\n",
     );
     let theirs = path("environments/theirs.yaml");
-    let next = || events.recv_timeout(Duration::from_secs(20));
+    let next = || {
+        loop {
+            let event = events.recv_timeout(Duration::from_secs(20));
+            if event != Ok(WatchEvent::WorktreeChanged) {
+                return event;
+            }
+        }
+    };
     assert_eq!(next(), Ok(WatchEvent::DocumentsChanged(vec![theirs])));
 
     let file = folder.path().join("pirap/environments/dev.yaml");

@@ -38,6 +38,48 @@ fn branch_name(full: &gix::bstr::BStr) -> Result<BranchName, GitError> {
     BranchName::parse(&short.to_str_lossy()).map_err(unreadable(Part::References))
 }
 
+pub(super) fn ahead(repository: &Repository) -> Result<Option<usize>, GitError> {
+    let Some(name) = repository.head_name().map_err(unreadable(Part::Head))? else {
+        return Ok(None);
+    };
+    let Some(head) = head_commit(repository)? else {
+        return Ok(None);
+    };
+    let Some(upstream) = upstream(repository, &name) else {
+        return Ok(None);
+    };
+    if head == upstream {
+        return Ok(Some(0));
+    }
+    let not_there = repository
+        .rev_walk([head])
+        .with_hidden([upstream])
+        .all()
+        .map_err(unreadable(Part::Commits))?;
+    let mut ahead = 0;
+    for commit in not_there {
+        commit.map_err(unreadable(Part::Commits))?;
+        ahead += 1;
+    }
+    Ok(Some(ahead))
+}
+
+fn upstream(repository: &Repository, branch: &gix::refs::FullName) -> Option<ObjectId> {
+    let config = repository.config_snapshot();
+    let short = branch.as_ref().shorten().to_str().ok()?;
+    let is_local = config.string(format!("branch.{short}.remote").as_str())? == ".";
+    let name = if is_local {
+        let merge = config.string(format!("branch.{short}.merge").as_str())?;
+        gix::refs::FullName::try_from(merge).ok()?
+    } else {
+        let fetch = gix::remote::Direction::Fetch;
+        let name = repository.branch_remote_tracking_ref_name(branch.as_ref(), fetch)?;
+        name.ok()?
+    };
+    let upstream = repository.try_find_reference(name.as_ref()).ok()??;
+    Some(upstream.into_fully_peeled_id().ok()?.detach())
+}
+
 pub(super) fn branches(repository: &Repository) -> Result<Vec<BranchInfo>, GitError> {
     let platform = repository
         .references()
@@ -166,7 +208,7 @@ fn label(full: &gix::bstr::BStr) -> Option<RefLabel> {
         .map(|name| RefLabel::Tag(lossy(name.as_bstr())))
 }
 
-fn head_commit(repository: &Repository) -> Result<Option<ObjectId>, GitError> {
+pub(super) fn head_commit(repository: &Repository) -> Result<Option<ObjectId>, GitError> {
     let mut head = repository.head().map_err(unreadable(Part::Head))?;
     let commit = head.try_peel_to_id().map_err(unreadable(Part::Head))?;
     Ok(commit.map(gix::Id::detach))

@@ -123,7 +123,7 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 
 ### Git menu
 
-The Git menu holds the files of the workspace only: `belongs_to_the_workspace` in `domain/src/changes.rs` is the one rule. A `WorkspacePath` cannot name another file, and starts at the workspace folder, also when the repository starts above it.
+The Git menu holds the files of the workspace only: `belongs_to_the_workspace` in `domain/src/changes.rs` is the one rule. A `WorkspacePath` cannot name another file, and starts at the workspace folder, also when the repository starts above it. The ignore lines of a workspace in a subfolder are in the `.gitignore` at the top of the repository, so this menu does not commit them: the branch panel tells the user to.
 
 Every call here blocks: `changes` and `diff` read the disk, `stage` and `unstage` wait for git, and `commit` waits for the hooks, which can take minutes. Call them from a background thread. `StopSwitch::stop` is the only one for the UI thread.
 

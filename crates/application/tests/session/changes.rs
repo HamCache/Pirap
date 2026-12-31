@@ -221,9 +221,12 @@ fn a_long_hook_can_be_stopped_and_nothing_else_writes_meanwhile() {
     let stop = StopSwitch::default();
     thread::scope(|scope| {
         let commit = scope.spawn(|| session.commit("x", None, &stop));
-        while session.stage(&[], &stop_now()) != Err(ChangesError::Busy) {
+        while !changes.waits_for_the_hook() {
+            assert!(!commit.is_finished());
             thread::yield_now();
         }
+        let meanwhile = session.stage(&[], &StopSwitch::default());
+        assert_eq!(meanwhile, Err(ChangesError::Busy));
         session
             .create_environment(&NewName::parse("other").unwrap(), &Actor::User)
             .unwrap();
@@ -231,10 +234,4 @@ fn a_long_hook_can_be_stopped_and_nothing_else_writes_meanwhile() {
         assert_eq!(commit.join().unwrap(), Err(ChangesError::Stopped));
     });
     assert_eq!(changes.commit_messages(), Vec::<String>::new());
-}
-
-fn stop_now() -> StopSwitch {
-    let stop = StopSwitch::default();
-    stop.stop();
-    stop
 }

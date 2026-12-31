@@ -18,7 +18,9 @@ use pirap_domain::{
     BranchInfo, BranchKey, CommitId, CommitInfo, DocPath, Head, Timestamp, WorkspaceRoot,
 };
 
-pub use changes::RepositoryChanges;
+pub use changes::{
+    GitProgram, GitSurroundings, OwnIndex, RepositoryChanges, SearchPath, UserConfig,
+};
 pub(crate) use privacy::PrivacyCheck;
 pub(crate) use refs::GitState;
 pub(crate) use repository::{GitFolders, kind_of_failure, worktree_around};
@@ -117,6 +119,20 @@ fn commit_info(
     id: gix::ObjectId,
     graph: &Graph,
 ) -> Result<CommitInfo, GitError> {
+    let info = info_of(repository, id)?;
+    Ok(CommitInfo {
+        parents: graph.table.parents_of(id).map(commit_id).collect(),
+        refs: graph.refs.labels_of(id),
+        ..info
+    })
+}
+
+fn head_info(repository: &Repository) -> Result<Option<CommitInfo>, GitError> {
+    let head = refs::head_commit(repository)?;
+    head.map(|id| info_of(repository, id)).transpose()
+}
+
+fn info_of(repository: &Repository, id: gix::ObjectId) -> Result<CommitInfo, GitError> {
     let commit = repository
         .find_commit(id)
         .map_err(unreadable(Part::Commits))?;
@@ -127,11 +143,11 @@ fn commit_info(
     let seconds = decoded.committer().map_or(0, |by| by.seconds());
     Ok(CommitInfo {
         id: commit_id(id),
-        parents: graph.table.parents_of(id).map(commit_id).collect(),
+        parents: decoded.parents().map(commit_id).collect(),
         author,
         committed_at: Timestamp::from_millis(seconds.saturating_mul(1000)),
         summary: lossy(decoded.message().summary().as_ref()),
-        refs: graph.refs.labels_of(id),
+        refs: Vec::new(),
     })
 }
 
@@ -152,6 +168,8 @@ enum Part {
     Commits,
     Index,
     IgnoreFile,
+    Attributes,
+    Worktree,
 }
 
 impl From<Part> for GitError {
@@ -164,6 +182,8 @@ impl From<Part> for GitError {
             Part::Commits => "a commit is missing or damaged",
             Part::Index => "its index or ignore rules cannot be read",
             Part::IgnoreFile => "a .gitignore cannot be read",
+            Part::Attributes => "a .gitattributes cannot be read",
+            Part::Worktree => "a file of the workspace cannot be read",
         };
         Self::Unreadable(text.to_owned())
     }

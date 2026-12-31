@@ -11,11 +11,14 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use git_fixture::{Sandbox, contents, contents_outside_pirap, root, write};
-use pirap_application::ports::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
+use pirap_application::ports::{
+    GitChanges, StopSwitch, WatchError, WatchEvent, WatchHandle, WatchSink, Watcher,
+};
 use pirap_domain::{
     BranchKey, BranchName, ContentHash, DocPath, Document, Draft, Environment, Timestamp,
 };
 use pirap_store::watch::{OwnWrites, WorkspaceWatcher};
+use pirap_store::{FileOptions, WorkspaceFiles};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const PROMISE: Duration = Duration::from_secs(1);
@@ -45,6 +48,15 @@ impl Watch {
     }
 
     fn next(&self) -> WatchEvent {
+        loop {
+            let event = self.next_of_any_kind();
+            if event != WatchEvent::WorktreeChanged {
+                return event;
+            }
+        }
+    }
+
+    fn next_of_any_kind(&self) -> WatchEvent {
         self.events
             .recv_timeout(PATIENCE)
             .expect("an event arrives")
@@ -801,4 +813,100 @@ fn a_pirap_folder_that_is_a_link_is_not_followed() {
     fs::remove_file(folder.join("pirap")).unwrap();
     watch.write("environments/real.yaml", "x");
     assert_eq!(watch.next(), documents(&["environments/real.yaml"]));
+}
+
+struct Worktree {
+    sandbox: Sandbox,
+    repo: PathBuf,
+    files: WorkspaceFiles,
+    events: Receiver<WatchEvent>,
+    _handle: Box<dyn WatchHandle>,
+}
+
+impl Worktree {
+    fn watched() -> Self {
+        let (sandbox, repo) = Sandbox::with_repository();
+        write(&repo.join("pirap/environments/dev.yaml"), "pirap: 1\n");
+        write(&repo.join("src/a"), "1");
+        let files = WorkspaceFiles::open(&root(&repo), FileOptions::default()).unwrap();
+        sandbox.commit(&repo, "first");
+        let (sender, events) = channel();
+        let sink: WatchSink = Arc::new(move |event| {
+            let _ = sender.send(event);
+        });
+        let handle = files.watcher.start(sink).unwrap();
+        let worktree = Self {
+            sandbox,
+            repo,
+            files,
+            events,
+            _handle: handle,
+        };
+        worktree.settle();
+        worktree
+    }
+
+    fn settle(&self) -> Vec<WatchEvent> {
+        let mut seen = Vec::new();
+        while let Ok(event) = self.events.recv_timeout(LONGER_THAN_ANY_DEBOUNCE) {
+            seen.push(event);
+        }
+        seen
+    }
+
+    fn worktree_changes(&self) -> usize {
+        let seen = self.settle();
+        let changed = seen.iter().filter(|e| **e == WatchEvent::WorktreeChanged);
+        changed.count()
+    }
+}
+
+#[test]
+fn a_change_of_the_index_or_of_a_file_by_another_tool_is_told_once() {
+    let worktree = Worktree::watched();
+    let (sandbox, repo) = (&worktree.sandbox, &worktree.repo);
+    write(&repo.join("pirap/notes.txt"), "new");
+    assert_eq!(worktree.settle(), [WatchEvent::WorktreeChanged]);
+    sandbox.git(repo, &["add", "pirap/notes.txt"]);
+    assert_eq!(worktree.settle(), [WatchEvent::WorktreeChanged]);
+    write(&repo.join("src/a"), "2");
+    assert_eq!(worktree.settle(), []);
+    sandbox.git(repo, &["add", "src/a"]);
+    assert_eq!(worktree.settle(), [WatchEvent::WorktreeChanged]);
+    fs::write(repo.join(".gitignore"), "*.x\n").unwrap();
+    assert_eq!(worktree.worktree_changes(), 1);
+    sandbox.git(repo, &["bisect", "start"]);
+    assert_eq!(worktree.worktree_changes(), 1);
+}
+
+#[test]
+fn what_pirap_keeps_for_itself_or_stages_is_not_a_change_of_another_tool() {
+    let worktree = Worktree::watched();
+    let repo = &worktree.repo;
+    let kept = [
+        "drafts/main/environments/dev.yaml",
+        "history/2026-12.jsonl",
+        ".state/state.yaml",
+        "environments/dev.secret",
+        "environments/dev.local",
+    ];
+    for text in ["x: 1\n", "x: 2\n"] {
+        for name in kept {
+            write(&repo.join("pirap").join(name), text);
+        }
+        let told = worktree.worktree_changes();
+        assert!(told == 0 || text == "x: 1\n");
+    }
+    write(&repo.join("pirap/notes.txt"), "new");
+    worktree.settle();
+    let notes = ["pirap/notes.txt".parse().unwrap()];
+    let stop = StopSwitch::default();
+    worktree.files.changes.stage(&notes, &stop).unwrap();
+    let staged = worktree.files.changes.read().unwrap().unwrap().staged;
+    assert_eq!(staged.total, 1);
+    assert_eq!(worktree.settle(), []);
+    worktree
+        .sandbox
+        .git(repo, &["reset", "--quiet", "--", "pirap/notes.txt"]);
+    assert_eq!(worktree.settle(), [WatchEvent::WorktreeChanged]);
 }

@@ -32,6 +32,7 @@ struct Inner {
     failure: Option<ChangesError<RawText>>,
     unreadable: Option<GitError>,
     is_in_a_long_hook: bool,
+    waits_for_the_hook: bool,
     commits: Vec<String>,
 }
 
@@ -130,6 +131,10 @@ impl MemoryChanges {
         lock(&self.inner).is_in_a_long_hook = true;
     }
 
+    pub fn waits_for_the_hook(&self) -> bool {
+        lock(&self.inner).waits_for_the_hook
+    }
+
     pub fn end_the_long_hook(&self) {
         lock(&self.inner).is_in_a_long_hook = false;
         self.hook.notify_all();
@@ -143,9 +148,11 @@ impl MemoryChanges {
         const POLL: Duration = Duration::from_millis(5);
         let mut inner = lock(&self.inner);
         while inner.is_in_a_long_hook && !stop.is_stopped() {
+            inner.waits_for_the_hook = true;
             let waited = self.hook.wait_timeout(inner, POLL);
             inner = waited.unwrap_or_else(PoisonError::into_inner).0;
         }
+        inner.waits_for_the_hook = false;
         if stop.is_stopped() {
             return Err(ChangesError::Stopped);
         }
