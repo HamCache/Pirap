@@ -189,8 +189,12 @@ impl<'a> Trip<'a> {
                 return Ok(reply);
             }
             rounds += 1;
-            self.is_bound |= on_the_same_connection;
-            held = self.leave(reply).await.filter(|_| on_the_same_connection);
+            if on_the_same_connection {
+                self.is_bound = true;
+                held = Some(self.stay(reply).await?);
+            } else {
+                self.leave(reply).await;
+            }
         }
     }
 
@@ -337,36 +341,47 @@ impl<'a> Trip<'a> {
         }
     }
 
-    async fn leave(&mut self, mut reply: Reply) -> Option<Live> {
-        let rest = reply.exchange.read_the_rest_of_a_kept_connection();
-        if self.is_bound {
-            rest.await;
-        } else {
+    async fn leave(&mut self, mut reply: Reply) {
+        if !self.is_bound {
+            let rest = reply.exchange.read_the_rest_of_a_kept_connection();
             let _ = tokio::time::timeout(THE_REST_COMES_WITHIN, rest).await;
         }
+        self.remember(&reply);
+        if let Some(link) = reply.exchange.into_link() {
+            self.keep(reply.key, link, reply.facts);
+        }
+    }
+
+    async fn stay(&mut self, mut reply: Reply) -> Result<Live, SendError> {
+        reply.exchange.finish_both_ways().await?;
+        self.remember(&reply);
+        let link = reply.exchange.into_link().ok_or_else(|| {
+            SendError::BadCredentials(
+                "NTLM needs one connection for the whole login, and it did not stay open"
+                    .to_owned(),
+            )
+        })?;
+        Ok(Live {
+            key: reply.key,
+            link,
+            facts: reply.facts,
+            setup: Setup {
+                lookup: reply.timings.lookup,
+                connect: reply.timings.connect,
+                tls: reply.timings.tls,
+            },
+            is_reused: true,
+        })
+    }
+
+    fn remember(&mut self, reply: &Reply) {
         self.hops.push(Hop {
             status: reply.head.status,
             sent: Sent {
                 body_size: reply.exchange.body_sent(),
-                ..reply.sent
+                ..reply.sent.clone()
             },
         });
-        let link = reply.exchange.into_link()?;
-        if self.is_bound {
-            return Some(Live {
-                key: reply.key,
-                link,
-                facts: reply.facts,
-                setup: Setup {
-                    lookup: reply.timings.lookup,
-                    connect: reply.timings.connect,
-                    tls: reply.timings.tls,
-                },
-                is_reused: true,
-            });
-        }
-        self.keep(reply.key, link, reply.facts);
-        None
     }
 
     fn keep(&self, key: Key, link: Link, facts: Facts) {

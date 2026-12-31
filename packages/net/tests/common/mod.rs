@@ -250,6 +250,15 @@ fn after(buffer: &[u8], mark: &[u8]) -> Option<usize> {
 }
 
 pub fn read_request(stream: &mut impl Read, buffer: &mut Vec<u8>, index: usize) -> Option<Seen> {
+    let seen = read_request_head(stream, buffer, index)?;
+    read_request_body(stream, buffer, seen)
+}
+
+pub fn read_request_head(
+    stream: &mut impl Read,
+    buffer: &mut Vec<u8>,
+    index: usize,
+) -> Option<Seen> {
     let head = read_until(stream, buffer, |bytes| after(bytes, b"\r\n\r\n"))?;
     let head = String::from_utf8(head).unwrap();
     let mut lines = head.trim_end().split("\r\n");
@@ -260,14 +269,21 @@ pub fn read_request(stream: &mut impl Read, buffer: &mut Vec<u8>, index: usize) 
             (name.to_owned(), value.to_owned())
         })
         .collect();
-    let mut seen = Seen {
+    Some(Seen {
         connection: index,
         line,
         headers,
         head: head.clone(),
         body: Vec::new(),
         wire_body: Vec::new(),
-    };
+    })
+}
+
+pub fn read_request_body(
+    stream: &mut impl Read,
+    buffer: &mut Vec<u8>,
+    mut seen: Seen,
+) -> Option<Seen> {
     if seen.header("Transfer-Encoding") == Some("chunked") {
         loop {
             let line = read_until(stream, buffer, |bytes| after(bytes, b"\r\n"))?;

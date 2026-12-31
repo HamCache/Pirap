@@ -13,7 +13,7 @@ use crate::body::{Feed, Outgoing, Tally};
 use crate::connect::Link;
 use crate::h1::{self, AnyIo, Head, UploadFault, Wire, request_head};
 use crate::h2::{self, Lent};
-use crate::headers::{Headers, find, is_chunked};
+use crate::headers::{Headers, find, has_word, is_chunked};
 use crate::wire::{Body, Target};
 
 const MOST_DRAINED: usize = 1024 * 1024;
@@ -65,12 +65,38 @@ enum Sending {
 }
 
 impl Sending {
-    fn after(sent: Result<Option<WriteHalf<AnyIo>>, UploadFault>) -> Result<Self, SendError> {
+    fn end(
+        &mut self,
+        sent: Result<Option<WriteHalf<AnyIo>>, UploadFault>,
+    ) -> Result<(), SendError> {
+        *self = Self::Failed;
         match sent {
-            Ok(write) => Ok(Self::Done(write)),
-            Err(UploadFault::Wire) => Ok(Self::Failed),
-            Err(UploadFault::Body(error)) => Err(error),
+            Ok(write) => *self = Self::Done(write),
+            Err(UploadFault::Wire) => {}
+            Err(UploadFault::Body(error)) => return Err(error),
         }
+        Ok(())
+    }
+}
+
+struct Pace {
+    moved: u64,
+    since: Instant,
+}
+
+impl Pace {
+    fn from(moved: u64) -> Self {
+        Self {
+            moved,
+            since: Instant::now(),
+        }
+    }
+
+    fn has_stopped(&mut self, moved: u64) -> bool {
+        if moved != self.moved {
+            *self = Self::from(moved);
+        }
+        self.since.elapsed() >= STILL_READS_WITHIN
     }
 }
 
@@ -225,8 +251,7 @@ impl Exchange {
 
     pub async fn read_the_rest_of_a_kept_connection(&mut self) {
         let mut left = MOST_DRAINED;
-        while let Receiving::One(reading) = &self.receiving
-            && reading.may_be_kept_later()
+        while self.may_be_kept_later()
             && let Ok(Some(bytes)) = self.next().await
             && let Some(still_left) = left.checked_sub(bytes.len())
         {
@@ -235,19 +260,38 @@ impl Exchange {
     }
 
     pub async fn finish_the_upload(&mut self) -> Result<(), SendError> {
-        let mut last_sum = self.tally.sum();
-        let mut last_step = Instant::now();
+        let mut pace = Pace::from(self.tally.sum());
         while let Sending::Running(upload) = &mut self.sending {
             if let Ok(sent) = tokio::time::timeout(LOOKS_AGAIN_AFTER, upload).await {
-                self.sending = Sending::after(sent)?;
-            } else if self.tally.sum() != last_sum {
-                last_sum = self.tally.sum();
-                last_step = Instant::now();
-            } else if last_step.elapsed() >= STILL_READS_WITHIN {
+                self.sending.end(sent)?;
+            } else if pace.has_stopped(self.tally.sum()) {
                 self.sending = Sending::Failed;
             }
         }
         Ok(())
+    }
+
+    pub async fn finish_both_ways(&mut self) -> Result<(), SendError> {
+        let mut received = 0;
+        let mut pace = Pace::from(self.tally.sum());
+        while self.may_be_kept_later() && received <= MOST_DRAINED {
+            if let Ok(next) = tokio::time::timeout(LOOKS_AGAIN_AFTER, self.next()).await {
+                match next? {
+                    Some(bytes) => received += bytes.len(),
+                    None => return self.finish_the_upload().await,
+                }
+            } else if pace.has_stopped(self.tally.sum() + received as u64) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn may_be_kept_later(&self) -> bool {
+        let is_asked_to_close = has_word(&self.sent_headers, "Connection", "close");
+        let is_left_open =
+            matches!(&self.receiving, Receiving::One(reading) if reading.may_be_kept_later());
+        is_left_open && self.has_the_right_length && !is_asked_to_close
     }
 
     pub fn ended_without_a_goodbye(&self) -> bool {
@@ -259,14 +303,12 @@ impl Exchange {
     }
 
     pub fn into_link(self) -> Option<Link> {
+        let may_be_kept = self.may_be_kept_later();
         match (self.receiving, self.sending) {
             (Receiving::Two(_, lent), _) => lent.give_back().map(Link::Two),
-            (Receiving::One(reading), Sending::Done(Some(write))) => {
-                let is_asked_to_close =
-                    crate::headers::has_word(&self.sent_headers, "Connection", "close");
-                (reading.can_be_kept() && self.has_the_right_length && !is_asked_to_close)
-                    .then(|| Link::One(Box::new(Wire::join(write, reading))))
-            }
+            (Receiving::One(reading), Sending::Done(Some(write))) => (may_be_kept
+                && reading.is_at_the_end_of_the_answer())
+            .then(|| Link::One(Box::new(Wire::join(write, reading)))),
             (Receiving::One(_), _) => None,
         }
     }
@@ -283,7 +325,7 @@ async fn alongside<T>(
         };
         tokio::select! {
             biased;
-            sent = upload => *sending = Sending::after(sent)?,
+            sent = upload => sending.end(sent)?,
             received = &mut receiving => return Ok(received),
         }
     }

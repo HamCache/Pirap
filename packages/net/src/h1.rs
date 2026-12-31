@@ -277,8 +277,8 @@ impl Reading {
         self.can_be_kept
     }
 
-    pub fn can_be_kept(&self) -> bool {
-        self.can_be_kept && self.framing == Framing::Nothing && self.buffer.is_empty()
+    pub fn is_at_the_end_of_the_answer(&self) -> bool {
+        self.framing == Framing::Nothing && self.buffer.is_empty()
     }
 
     pub async fn next(&mut self) -> Result<Option<Bytes>, Fault> {

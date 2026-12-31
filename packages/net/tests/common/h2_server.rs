@@ -24,6 +24,14 @@ pub struct H2Server {
 
 impl H2Server {
     pub fn start(acceptor: Option<SslAcceptor>, handler: Handler) -> Self {
+        Self::build(acceptor, None, handler)
+    }
+
+    pub fn with_one_stream_at_a_time(handler: Handler) -> Self {
+        Self::build(None, Some(1), handler)
+    }
+
+    fn build(acceptor: Option<SslAcceptor>, most_streams: Option<u32>, handler: Handler) -> Self {
         let (tell, address) = mpsc::channel();
         let connections = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&connections);
@@ -41,14 +49,14 @@ impl H2Server {
                         let handler = Arc::clone(&handler);
                         match &acceptor {
                             None => {
-                                tokio::spawn(serve(stream, handler));
+                                tokio::spawn(serve(stream, most_streams, handler));
                             }
                             Some(acceptor) => {
                                 let ssl = Ssl::new(acceptor.context()).unwrap();
                                 tokio::spawn(async move {
                                     let mut stream = SslStream::new(ssl, stream).unwrap();
                                     if Pin::new(&mut stream).accept().await.is_ok() {
-                                        serve(stream, handler).await;
+                                        serve(stream, most_streams, handler).await;
                                     }
                                 });
                             }
@@ -75,8 +83,16 @@ impl H2Server {
     }
 }
 
-async fn serve(stream: impl AsyncRead + AsyncWrite + Unpin, handler: Handler) {
-    let Ok(mut connection) = h2::server::handshake(stream).await else {
+async fn serve(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
+    most_streams: Option<u32>,
+    handler: Handler,
+) {
+    let mut builder = h2::server::Builder::new();
+    if let Some(most_streams) = most_streams {
+        builder.max_concurrent_streams(most_streams);
+    }
+    let Ok(mut connection) = builder.handshake(stream).await else {
         return;
     };
     while let Some(Ok((request, respond))) = connection.accept().await {

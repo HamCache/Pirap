@@ -452,6 +452,8 @@ mod tests {
             "http://169.254.7.7/",
             "http://intranet/",
             "http://localhost:3000/",
+            "http://localhost.:3000/",
+            "http://printer.local./",
             "http://127.0.0.1/",
             "http://[::1]/",
         ] {
