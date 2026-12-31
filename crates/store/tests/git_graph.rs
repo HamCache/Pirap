@@ -6,11 +6,16 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::ErrorKind;
 use std::num::NonZeroUsize;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::channel;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use git_fixture::{Sandbox, contents, root, write};
 use pirap_application::ports::{CommitPage, GitError, GitReader, StoreError, Workspaces};
+use pirap_domain::env_file::MAX_IMPORT_BYTES;
 use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, DocPath, RefLabel, WorkspaceRoot};
 use pirap_store::FolderWorkspaces;
 use pirap_store::git::RepositoryReader;
@@ -365,6 +370,48 @@ fn the_line_of_pirap_in_gitignore_counts_until_it_is_committed() {
     assert!(!is_uncommitted());
     let inner = RepositoryReader::new(&root(&service), IGNORE_LINES);
     assert!(inner.has_uncommitted_ignore_line().unwrap());
+}
+
+fn uncommitted_ignore_line(folder: &Path) -> Result<bool, GitError> {
+    let reader = reader(folder);
+    let (answered, answer) = channel();
+    thread::spawn(move || answered.send(reader.has_uncommitted_ignore_line()));
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the look at .gitignore ends")
+}
+
+#[test]
+fn a_gitignore_that_is_a_link_is_never_followed() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    let outside = sandbox.path().join("outside");
+    write(&outside, "pirap/history/\n");
+    let ignore = repo.join(".gitignore");
+    symlink(&outside, &ignore).unwrap();
+    assert_eq!(uncommitted_ignore_line(&repo), Ok(false));
+    fs::remove_file(&outside).unwrap();
+    let pipe = Command::new("mkfifo").arg(&outside).status().unwrap();
+    assert!(pipe.success());
+    assert_eq!(uncommitted_ignore_line(&repo), Ok(false));
+
+    let shop = repo.join("shop");
+    write(&shop.join(".gitignore"), "pirap/history/\n");
+    assert_eq!(uncommitted_ignore_line(&shop), Ok(true));
+}
+
+#[test]
+fn a_gitignore_over_the_limit_is_refused() {
+    let (_sandbox, repo) = Sandbox::with_repository();
+    let ignore = repo.join(".gitignore");
+    write(&ignore, "pirap/history/\n");
+    let file = fs::OpenOptions::new().append(true).open(&ignore).unwrap();
+    let limit = u64::try_from(MAX_IMPORT_BYTES).unwrap();
+    file.set_len(limit).unwrap();
+    assert_eq!(uncommitted_ignore_line(&repo), Ok(true));
+    file.set_len(limit + 1).unwrap();
+    let text = "a .gitignore cannot be read".to_owned();
+    let refused = Err(GitError::Unreadable(text));
+    assert_eq!(uncommitted_ignore_line(&repo), refused);
 }
 
 #[test]

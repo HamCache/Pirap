@@ -31,6 +31,16 @@ pub(crate) fn read(path: &Path, links: Links) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub(crate) fn read_up_to(limit: u64, path: &Path, links: Links) -> io::Result<Vec<u8>> {
+    let file = open_to_read(path, links)?;
+    if file.metadata()?.len() > limit {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 pub(crate) fn is_a_link(error: &io::Error) -> bool {
     error.raw_os_error() == Some(libc::ELOOP)
 }
