@@ -5,13 +5,7 @@ pub fn check_header(received: &Received, name: &str, value: &str) -> Verdict {
 }
 
 pub fn check_query(received: &Received, name: &str, value: &str) -> Verdict {
-    let sent: Vec<String> = received
-        .query()
-        .into_iter()
-        .filter(|(known, _)| known == name)
-        .map(|(_, value)| value)
-        .collect();
-    same(name, &sent.join(" and "), value)
+    same(name, &received.query_values(name).join(" and "), value)
 }
 
 pub fn check_cookie(received: &Received, name: &str, value: &str) -> Verdict {

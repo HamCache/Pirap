@@ -299,37 +299,220 @@ fn the_next_hop_is_signed_from_a_clean_request() {
     }
 }
 
-#[test]
-fn an_empty_service_is_read_from_the_host() {
+fn from_the_host(host: &str, region: &str) -> Result<String, SendError> {
     let body = Memory::default();
-    for (host, service) in [
-        ("examplebucket.s3.amazonaws.com", "s3"),
-        ("b.s3.eu-west-1.amazonaws.com", "s3"),
-        ("s3-us-west-2.amazonaws.com", "s3"),
-        (
-            "abc.execute-api.ap-southeast-1.amazonaws.com",
-            "execute-api",
-        ),
-        ("search-x.us-east-1.es.amazonaws.com", "es"),
-        ("email.us-east-1.amazonaws.com", "ses"),
-        ("sts.amazonaws.com", "sts"),
-        ("ec2.cn-north-1.amazonaws.com.cn", "ec2"),
-    ] {
-        let login = AwsSignature {
-            service: String::new(),
-            ..suite()
-        };
-        let request = request("GET", &format!("https://{host}/"), &[], &body);
-        let value = header(Credentials::AwsSignature(login), request);
-        let scope = format!("/us-east-1/{service}/aws4_request");
-        assert!(value.contains(&scope), "{host} {value}");
-    }
     let login = AwsSignature {
         service: String::new(),
+        region: region.to_owned(),
         ..suite()
     };
+    let mut request = request("GET", &format!("https://{host}/k"), &[], &body);
+    Signer::new(Credentials::AwsSignature(login)).sign(&mut request, &NOON)?;
+    let received = on_the_wire(&request, &body);
+    let value = received.header("authorization").unwrap();
+    let scope = value.split(", ").next().unwrap();
+    let scope = scope.split_once("/20150830/").unwrap().1;
+    Ok(scope.strip_suffix("/aws4_request").unwrap().to_owned())
+}
+
+#[test]
+fn an_empty_service_and_region_are_read_from_the_host() {
+    for (host, scope) in [
+        ("b.s3.eu-west-1.amazonaws.com", "eu-west-1/s3"),
+        ("my.bucket.s3.eu-west-1.amazonaws.com", "eu-west-1/s3"),
+        ("s3-us-west-2.amazonaws.com", "us-west-2/s3"),
+        ("b.s3-us-west-2.amazonaws.com", "us-west-2/s3"),
+        ("b.s3.dualstack.us-west-2.amazonaws.com", "us-west-2/s3"),
+        ("s3-fips.us-east-1.amazonaws.com", "us-east-1/s3"),
+        (
+            "s3-fips.dualstack.us-gov-west-1.amazonaws.com",
+            "us-gov-west-1/s3",
+        ),
+        ("a-1.s3-accesspoint.us-west-2.amazonaws.com", "us-west-2/s3"),
+        (
+            "123.s3-control-fips.us-west-2.amazonaws.com",
+            "us-west-2/s3",
+        ),
+        (
+            "a-1.s3-object-lambda.us-west-2.amazonaws.com",
+            "us-west-2/s3-object-lambda",
+        ),
+        (
+            "a-1.op-9.s3-outposts.us-west-2.amazonaws.com",
+            "us-west-2/s3-outposts",
+        ),
+        (
+            "b--use1-az5--x-s3.s3express-use1-az5.us-east-1.amazonaws.com",
+            "us-east-1/s3express",
+        ),
+        (
+            "bucket.vpce-1a2b-5e6f.s3.us-east-1.vpce.amazonaws.com",
+            "us-east-1/s3",
+        ),
+        (
+            "abc.execute-api.ap-southeast-1.amazonaws.com",
+            "ap-southeast-1/execute-api",
+        ),
+        (
+            "vpce-1-2.execute-api.us-east-1.vpce.amazonaws.com",
+            "us-east-1/execute-api",
+        ),
+        (
+            "vpce-1-2-us-east-2c.monitoring.us-east-2.vpce.amazonaws.com",
+            "us-east-2/monitoring",
+        ),
+        ("search-x.us-east-1.es.amazonaws.com", "us-east-1/es"),
+        ("dynamodb.us-west-2.amazonaws.com", "us-west-2/dynamodb"),
+        (
+            "dynamodb-fips.us-east-1.amazonaws.com",
+            "us-east-1/dynamodb",
+        ),
+        ("ec2.us-west-2.api.aws", "us-west-2/ec2"),
+        ("ec2.cn-north-1.amazonaws.com.cn", "cn-north-1/ec2"),
+        ("email.us-east-1.amazonaws.com", "us-east-1/ses"),
+        (
+            "bedrock-runtime.us-east-1.amazonaws.com",
+            "us-east-1/bedrock",
+        ),
+        ("api.ecr.us-east-1.amazonaws.com", "us-east-1/ecr"),
+        (
+            "runtime.sagemaker.us-east-1.amazonaws.com",
+            "us-east-1/sagemaker",
+        ),
+    ] {
+        assert_eq!(from_the_host(host, "").as_deref(), Ok(scope), "{host}");
+    }
+}
+
+#[test]
+fn a_host_that_names_no_region_needs_a_typed_one() {
+    for (host, service) in [
+        ("examplebucket.s3.amazonaws.com", "s3"),
+        ("b.s3-accelerate.amazonaws.com", "s3"),
+        ("b.s3-accelerate.dualstack.amazonaws.com", "s3"),
+        ("sts.amazonaws.com", "sts"),
+        ("iam.amazonaws.com", "iam"),
+    ] {
+        let scope = format!("eu-west-1/{service}");
+        assert_eq!(from_the_host(host, " eu-west-1 "), Ok(scope), "{host}");
+        assert_eq!(
+            from_the_host(host, " "),
+            Err(SendError::BadCredentials(
+                "AWS Signature cannot tell the region from the host: type the region".to_owned()
+            )),
+            "{host}"
+        );
+    }
+    let host = "s3.us-west-2.amazonaws.com";
     assert_eq!(
-        refusal(Credentials::AwsSignature(login)),
-        "AWS Signature needs the name of the service"
+        from_the_host(host, "eu-west-1").as_deref(),
+        Ok("eu-west-1/s3")
     );
+}
+
+#[test]
+fn a_host_that_does_not_name_its_service_for_certain_is_refused() {
+    for host in [
+        "api.test",
+        "amazonaws.com",
+        "us-east-1.amazonaws.com",
+        "made-up.us-east-1.amazonaws.com",
+        "abc-ats.iot.us-east-1.amazonaws.com",
+        "123.dkr.ecr.us-east-1.amazonaws.com",
+        "my-lb-1.us-east-1.elb.amazonaws.com",
+        "b.s3-website-us-east-1.amazonaws.com",
+        "b.s3-website.us-east-2.amazonaws.com",
+        "m.mrap.accesspoint.s3-global.amazonaws.com",
+        "ec2.dualstack.us-east-1.amazonaws.com",
+        "vpce-1-2.vpce-svc-3.us-east-1.vpce.amazonaws.com",
+    ] {
+        assert_eq!(
+            from_the_host(host, "us-east-1"),
+            Err(SendError::BadCredentials(
+                "AWS Signature cannot tell the service from the host: type the service".to_owned()
+            )),
+            "{host}"
+        );
+    }
+}
+
+#[test]
+fn an_escape_that_is_not_utf_8_is_signed_as_it_is_sent() {
+    let body = Memory::default();
+    let wrong = "caf%EF%BF%BD";
+    for (service, start, wanted) in [
+        (
+            "execute-api",
+            "https://a.test/x?name=",
+            "05ec8b0c56f5334b877384a423a3aa657a22021f875a97cea44f7a28b7bcd2ea",
+        ),
+        (
+            "s3",
+            "https://b.s3.amazonaws.com/",
+            "d132b56ccba6c0a4a45799a0ab01bef35e2c4679973ceef7899fe92bdfd88a18",
+        ),
+    ] {
+        let login = AwsSignature {
+            service: service.to_owned(),
+            ..suite()
+        };
+        let sign = |text: &str| {
+            let get = request("GET", &format!("{start}{text}"), &[], &body);
+            signed(Credentials::AwsSignature(login.clone()), get, &body)
+        };
+        let received = sign("caf%E9");
+        let value = received.header("authorization").unwrap();
+        assert!(value.ends_with(wanted), "{service} {value}");
+        assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+        let mut changed = sign(wrong);
+        changed.target = changed.target.replace(wrong, "caf%E9");
+        assert!(check(&changed, "AKIDEXAMPLE", SUITE_SECRET).is_err());
+    }
+}
+
+#[test]
+fn an_encoded_slash_in_a_key_of_s3_stays_encoded() {
+    let body = Memory::default();
+    let login = AwsSignature {
+        service: "s3".to_owned(),
+        ..suite()
+    };
+    let get = request("GET", "https://b.s3.amazonaws.com/a%2Fb", &[], &body);
+    let received = signed(Credentials::AwsSignature(login), get, &body);
+    let value = received.header("authorization").unwrap();
+    let wanted = "a83503dde2738a866b71a59d87822aedaa25b37123afe31ed479315374dea248";
+    assert!(value.ends_with(wanted), "{value}");
+    assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+}
+
+#[test]
+fn headers_that_http_2_removes_are_not_signed() {
+    let body = Memory::default();
+    let typed = [("Proxy-Connection", "keep-alive"), ("Upgrade", "h2c")];
+    let get = request("GET", "https://api.test/", &typed, &body);
+    let mut received = signed(Credentials::AwsSignature(suite()), get, &body);
+    received.headers.retain(|(name, _)| {
+        let removed = ["proxy-connection", "upgrade"];
+        !removed.contains(&name.to_lowercase().as_str())
+    });
+    assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+}
+
+#[test]
+fn the_time_that_a_url_already_gives_is_kept_once() {
+    let body = Memory::default();
+    let login = AwsSignature {
+        place: Place::Query,
+        ..suite()
+    };
+    let mut signer = Signer::new(Credentials::AwsSignature(login));
+    let url = "https://api.test/a?X-Amz-Expires=60&x=1";
+    let mut request = request("GET", url, &[], &body);
+    for _ in 0..2 {
+        signer.sign(&mut request, &NOON).unwrap();
+        let received = on_the_wire(&request, &body);
+        assert_eq!(received.target.matches("X-Amz-Expires").count(), 1);
+        assert_eq!(received.query_value("X-Amz-Expires").as_deref(), Some("60"));
+        assert_eq!(check(&received, "AKIDEXAMPLE", SUITE_SECRET), Ok(()));
+    }
 }

@@ -4,7 +4,7 @@ use openssl::sign::Verifier;
 
 use super::{
     Received, Verdict, attributes, base64_bytes, decoded, decoded_pairs, encoded, hashed, keyed,
-    needed, same, to_base64,
+    same, to_base64,
 };
 
 #[derive(Clone, Copy)]
@@ -19,21 +19,28 @@ pub fn check(received: &Received, secrets: Secrets<'_>) -> Verdict {
     if received.header("authorization").is_some() {
         let sent = attributes(received.login("OAuth")?);
         let sent = sent.iter().filter(|(name, _)| name != "realm");
-        signed.extend(sent.map(|(name, value)| (decoded(name), decoded(value))));
+        signed.extend(
+            sent.map(|(name, value)| (decoded(name.as_bytes()), decoded(value.as_bytes()))),
+        );
     }
     let is_form = received.media_type() == "application/x-www-form-urlencoded";
     if is_form {
-        signed.extend(decoded_pairs(&String::from_utf8_lossy(&received.body)));
+        signed.extend(decoded_pairs(&received.body));
     }
-    let method = needed(&signed, "oauth_signature_method")?;
-    let signature = needed(&signed, "oauth_signature")?;
+    let sent = |name: &str| {
+        let found = signed.iter().find(|(known, _)| known == name.as_bytes());
+        let (_, value) = found.ok_or_else(|| format!("no {name}"))?;
+        String::from_utf8(value.clone()).map_err(|_| format!("{name} is not UTF-8"))
+    };
+    let method = sent("oauth_signature_method")?;
+    let signature = sent("oauth_signature")?;
     let kind = match method.rsplit_once("SHA").map(|(_, bits)| bits) {
         Some("1") | None => MessageDigest::sha1(),
         Some("256") => MessageDigest::sha256(),
         Some("512") => MessageDigest::sha512(),
         Some(_) => return Err(format!("{method} is unknown")),
     };
-    if let Ok(sent) = needed(&signed, "oauth_body_hash") {
+    if let Ok(sent) = sent("oauth_body_hash") {
         if is_form {
             return Err("a form has no body hash".to_owned());
         }
@@ -44,7 +51,7 @@ pub fn check(received: &Received, secrets: Secrets<'_>) -> Verdict {
         )?;
     }
 
-    signed.retain(|(name, _)| name != "oauth_signature");
+    signed.retain(|(name, _)| name != b"oauth_signature");
     let mut lines: Vec<[String; 2]> = signed
         .iter()
         .map(|(name, value)| [encoded(name), encoded(value)])
@@ -59,8 +66,8 @@ pub fn check(received: &Received, secrets: Secrets<'_>) -> Verdict {
     let url = format!("{}://{place}{}", received.scheme(), received.path());
     let text = [
         received.method.clone(),
-        encoded(&url),
-        encoded(&lines.join("&")),
+        encoded(url),
+        encoded(lines.join("&")),
     ]
     .join("&");
     let key = [encoded(secrets.consumer), encoded(secrets.token)].join("&");

@@ -6,6 +6,7 @@ use super::added::Added;
 use super::crypto::{hash, hmac};
 use super::encoding::{base64, hex, single_spaces};
 use super::{Moment, authority, header_of, path_and_query, refused};
+use crate::url::{Spelling, read};
 use crate::wire::Unsigned;
 
 pub fn sign(
@@ -29,7 +30,7 @@ pub fn sign(
         login.client_token.expose(),
         login.access_token.expose(),
     );
-    let (scheme, host) = signed_host(login, request);
+    let (scheme, host) = signed_host(login, request)?;
     let headers: Vec<String> = login
         .headers_to_sign
         .iter()
@@ -60,16 +61,23 @@ pub fn sign(
     added.authorization(request, &format!("{start}signature={signature}"))
 }
 
-fn signed_host(login: &EdgeGrid, request: &Unsigned<'_>) -> (&'static str, String) {
-    let (is_tls, host) = match login.base_url.trim().split_once("://") {
-        Some((scheme, rest)) => {
-            let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-            (scheme.eq_ignore_ascii_case("https"), host.to_owned())
-        }
-        None => (request.target.is_tls, authority(request)),
+fn signed_host(
+    login: &EdgeGrid,
+    request: &Unsigned<'_>,
+) -> Result<(&'static str, String), SendError> {
+    let typed = login.base_url.trim();
+    if typed.is_empty() {
+        let host = authority(request).to_ascii_lowercase();
+        return Ok((request.target.scheme(), host));
+    }
+    let url = if typed.contains("://") {
+        typed.to_owned()
+    } else {
+        format!("https://{typed}")
     };
-    let scheme = if is_tls { "https" } else { "http" };
-    (scheme, host.to_ascii_lowercase())
+    let address = read(&url, Spelling::Encode)
+        .map_err(|_| refused("the base URL of EdgeGrid cannot be read"))?;
+    Ok((address.target.scheme(), address.target.authority()))
 }
 
 fn content_hash(login: &EdgeGrid, request: &Unsigned<'_>) -> Result<String, SendError> {

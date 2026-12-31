@@ -6,7 +6,7 @@ use pirap_domain::request::{OAuth1, OAuth1Method, Place};
 
 use super::added::Added;
 use super::crypto::{hmac, private_key};
-use super::encoding::{base64, form_pairs, percent, quoted};
+use super::encoding::{Pairs, base64, encoded_pairs, form_pairs, percent, quoted};
 use super::{Moment, content_type, host_and_port, refused, usual_port};
 use crate::wire::Unsigned;
 
@@ -68,40 +68,30 @@ fn protocol_values(login: &OAuth1, moment: &Moment) -> Vec<(&'static str, String
     values
 }
 
-fn form_of(request: &Unsigned<'_>) -> Result<Option<Vec<(String, String)>>, SendError> {
+fn form_of(request: &Unsigned<'_>) -> Result<Option<Pairs>, SendError> {
     if let Some(form) = request.body.form() {
-        return Ok(Some(form.to_vec()));
+        return Ok(Some(form.iter().map(in_bytes).collect()));
     }
     if content_type(request) != FORM {
         return Ok(None);
     }
     let size = usize::try_from(request.body.size()).unwrap_or(usize::MAX);
-    let text = String::from_utf8_lossy(&request.body.first_bytes(size)?).into_owned();
-    Ok(Some(form_pairs(&text)))
+    Ok(Some(form_pairs(request.body.first_bytes(size)?)))
+}
+
+fn in_bytes((name, value): &(impl AsRef<str>, String)) -> (Vec<u8>, Vec<u8>) {
+    (name.as_ref().into(), value.as_bytes().into())
 }
 
 pub(super) fn base_string(
     request: &Unsigned<'_>,
     values: &[(&'static str, String)],
-    form: Vec<(String, String)>,
+    form: Pairs,
 ) -> String {
     let target = &request.target;
     let mut pairs = form_pairs(target.query.as_deref().unwrap_or_default());
     pairs.extend(form);
-    pairs.extend(
-        values
-            .iter()
-            .map(|(name, value)| ((*name).to_owned(), value.clone())),
-    );
-    let mut pairs: Vec<(String, String)> = pairs
-        .iter()
-        .map(|(name, value)| (percent(name), percent(value)))
-        .collect();
-    pairs.sort();
-    let pairs: Vec<String> = pairs
-        .into_iter()
-        .map(|(name, value)| format!("{name}={value}"))
-        .collect();
+    pairs.extend(values.iter().map(in_bytes));
 
     let (host, port) = host_and_port(request);
     let scheme = if target.is_tls { "https" } else { "http" };
@@ -118,8 +108,8 @@ pub(super) fn base_string(
     format!(
         "{}&{}&{}",
         request.method.to_uppercase(),
-        percent(&format!("{scheme}://{host}{port}{path}")),
-        percent(&pairs.join("&"))
+        percent(format!("{scheme}://{host}{port}{path}")),
+        percent(encoded_pairs(&pairs))
     )
 }
 

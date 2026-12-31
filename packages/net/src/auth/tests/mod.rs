@@ -109,6 +109,7 @@ fn request<'a>(
         method: method.to_owned(),
         target: target(url),
         headers: owned(headers),
+        typed: headers.iter().map(|(name, _)| (*name).to_owned()).collect(),
         body,
     }
 }

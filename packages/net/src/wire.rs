@@ -75,5 +75,6 @@ pub struct Unsigned<'a> {
     pub method: String,
     pub target: Target,
     pub headers: Vec<(String, String)>,
+    pub typed: Vec<String>,
     pub body: &'a dyn Body,
 }

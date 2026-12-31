@@ -127,9 +127,9 @@ fn the_text_to_sign_matches_rfc_5849_section_3_4_1_1() {
         ("oauth_nonce", "7d8f3e4a"),
     ]
     .map(|(name, value)| (name, value.to_owned()));
-    let form = owned(&[("c2", ""), ("a3", "2 q")]);
+    let form = [("c2", ""), ("a3", "2 q")].map(|(name, value)| (name.into(), value.into()));
     assert_eq!(
-        base_string(&request, &values, form),
+        base_string(&request, &values, form.to_vec()),
         "POST&http%3A%2F%2Fexample.com%2Frequest&a2%3Dr%2520b%26a3%3D2%2520q%26a3%3Da%26b5%3D%253D%25253D%26c%2540%3D%26c2%3D%26oauth_consumer_key%3D9djdj82h48djs9d2%26oauth_nonce%3D7d8f3e4a%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D137131201%26oauth_token%3Dkkk9d7dh3k39sjv7"
     );
 }
@@ -250,4 +250,58 @@ fn empty_values_the_realm_and_the_encoding_follow_the_switches() {
 fn a_key_that_is_not_rsa_is_refused() {
     let reason = refusal(Credentials::OAuth1(login(OAuth1Method::RsaSha256)));
     assert_eq!(reason, "there is no private key");
+}
+
+#[test]
+fn an_escape_that_is_not_utf_8_is_signed_as_it_is_sent() {
+    let empty = Memory::default();
+    let form = Memory::text(FORM, "name=caf%E9");
+    let login = OAuth1 {
+        consumer_key: "ck".to_owned(),
+        consumer_secret: secret("cs"),
+        timestamp: Some(1),
+        nonce: "n".to_owned(),
+        version: "1.0".to_owned(),
+        ..login(OAuth1Method::HmacSha1)
+    };
+    let secrets = Secrets {
+        consumer: "cs",
+        token: "",
+        public_pem: b"",
+    };
+    let sign = |method: &str, query: &str, body: &Memory| {
+        let request = request(method, &format!("http://a.test/x{query}"), &[], body);
+        signed(Credentials::OAuth1(login.clone()), request, body)
+    };
+    for (method, query, body, signature) in [
+        (
+            "GET",
+            "?name=caf%E9",
+            &empty,
+            "PA%2F%2Ft6f2eTZ%2B9jrfY6Ef8yhnZKQ%3D",
+        ),
+        ("POST", "", &form, "A6WbBl6ilbsqZYFAkUqXRXZWwaE%3D"),
+    ] {
+        let received = sign(method, query, body);
+        let value = received.header("authorization").unwrap();
+        let wanted = format!("oauth_signature=\"{signature}\"");
+        assert!(value.contains(&wanted), "{method} {value}");
+        assert_eq!(check(&received, secrets), Ok(()));
+    }
+
+    let mut changed = sign("GET", "?name=caf%EF%BF%BD", &empty);
+    changed.target = "/x?name=caf%E9".to_owned();
+    assert!(check(&changed, secrets).is_err());
+    let mut changed = sign("POST", "", &Memory::text(FORM, "name=caf%EF%BF%BD"));
+    for body in [&b"name=caf%E9"[..], b"name=caf\xe9"] {
+        changed.body = body.to_vec();
+        assert!(check(&changed, secrets).is_err());
+    }
+    let raw = Memory {
+        bytes: b"name=caf\xe9".to_vec(),
+        ..Memory::text(FORM, "")
+    };
+    let received = sign("POST", "", &raw);
+    let value = received.header("authorization").unwrap();
+    assert!(value.contains("A6WbBl6ilbsqZYFAkUqXRXZWwaE%3D"), "{value}");
 }

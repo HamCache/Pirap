@@ -1,5 +1,6 @@
 mod added;
 mod aws;
+mod aws_host;
 mod basic;
 mod challenge;
 pub(crate) mod crypto;

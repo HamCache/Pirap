@@ -89,10 +89,16 @@ impl Talk {
         let Some((challenge, question)) = Question::asked(login, &found)? else {
             return Ok(Next::Done);
         };
-        let is_stale = challenge
-            .value("stale")
-            .is_some_and(|stale| stale.eq_ignore_ascii_case("true"));
-        let gives_up = was_answering && (!is_stale || self.stale_answers >= MOST_STALE_ANSWERS);
+        let is_stale = is_stale(challenge);
+        let session = self.session.as_ref();
+        let has_replaced_the_typed_nonce = !login.nonce.is_empty()
+            && session.is_some_and(|session| session.question.nonce != login.nonce);
+        let repeats_the_typed_nonce = is_stale && question.nonce == login.nonce;
+        let gives_up = repeats_the_typed_nonce
+            || was_answering
+                && (!is_stale
+                    || has_replaced_the_typed_nonce
+                    || self.stale_answers >= MOST_STALE_ANSWERS);
         if login.never_retries || gives_up {
             self.stale_answers = 0;
             return Ok(Next::Done);
@@ -153,14 +159,21 @@ impl Question {
             (None, Some(offered)) => Some(Qop::among(offered)?),
             (None, None) => None,
         };
-        let value = |typed: &str, name: &str| {
-            let sent = || challenge.value(name).map(str::to_owned);
-            (!typed.is_empty()).then(|| typed.to_owned()).or_else(sent)
+        let sent = |name: &str| challenge.value(name).map(str::to_owned);
+        let (nonce, opaque) = if is_stale(challenge) && !login.nonce.is_empty() {
+            (sent("nonce")?, sent("opaque"))
+        } else {
+            (
+                typed(&login.nonce).or_else(|| sent("nonce"))?,
+                typed(&login.opaque).or_else(|| sent("opaque")),
+            )
         };
         Some(Self {
-            realm: value(&login.realm, "realm").unwrap_or_default(),
-            nonce: value(&login.nonce, "nonce")?,
-            opaque: value(&login.opaque, "opaque"),
+            realm: typed(&login.realm)
+                .or_else(|| sent("realm"))
+                .unwrap_or_default(),
+            nonce,
+            opaque,
             algorithm,
             qop,
             hides_username: challenge
@@ -168,6 +181,12 @@ impl Question {
                 .is_some_and(|hides| hides.eq_ignore_ascii_case("true")),
         })
     }
+}
+
+fn is_stale(challenge: &Challenge) -> bool {
+    challenge
+        .value("stale")
+        .is_some_and(|stale| stale.eq_ignore_ascii_case("true"))
 }
 
 fn typed(text: &str) -> Option<String> {

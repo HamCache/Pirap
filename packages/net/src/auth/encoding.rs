@@ -44,13 +44,14 @@ pub fn from_base64(text: &str) -> Option<Vec<u8>> {
     decode_block(&plain).ok()
 }
 
-pub fn percent(text: &str) -> String {
+pub fn percent(text: impl AsRef<[u8]>) -> String {
     percent_except(text, "")
 }
 
-pub fn percent_except(text: &str, kept: &str) -> String {
-    let mut encoded = String::with_capacity(text.len());
-    for byte in text.bytes() {
+pub fn percent_except(text: impl AsRef<[u8]>, kept: &str) -> String {
+    let bytes = text.as_ref();
+    let mut encoded = String::with_capacity(bytes.len());
+    for &byte in bytes {
         let letter = char::from(byte);
         if letter.is_ascii_alphanumeric() || "-._~".contains(letter) || kept.contains(letter) {
             encoded.push(letter);
@@ -61,37 +62,62 @@ pub fn percent_except(text: &str, kept: &str) -> String {
     encoded
 }
 
-pub fn from_percent(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut plain = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let digits = text.get(at + 1..at + 3);
-        let is_hex = |digits: &&str| digits.bytes().all(|digit| digit.is_ascii_hexdigit());
-        let code = digits
-            .filter(is_hex)
-            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
-        match code {
-            Some(byte) if bytes[at] == b'%' => {
-                plain.push(byte);
-                at += 3;
-            }
-            _ => {
-                plain.push(bytes[at]);
-                at += 1;
-            }
+pub fn from_percent(text: impl AsRef<[u8]>) -> Vec<u8> {
+    let mut rest = text.as_ref();
+    let mut plain = Vec::with_capacity(rest.len());
+    while let Some((&first, after)) = rest.split_first() {
+        let code = match rest {
+            [b'%', high, low, ..] => digit(*high).zip(digit(*low)),
+            _ => None,
+        };
+        if let Some((high, low)) = code {
+            plain.push(high << 4 | low);
+            rest = &rest[3..];
+        } else {
+            plain.push(first);
+            rest = after;
         }
     }
-    String::from_utf8_lossy(&plain).into_owned()
+    plain
 }
 
-pub fn form_pairs(text: &str) -> Vec<(String, String)> {
-    let plain = |part: &str| from_percent(&part.replace('+', " "));
-    text.split('&')
+fn digit(letter: u8) -> Option<u8> {
+    let value = char::from(letter).to_digit(16)?;
+    u8::try_from(value).ok()
+}
+
+pub type Pairs = Vec<(Vec<u8>, Vec<u8>)>;
+
+pub fn form_pairs(text: impl AsRef<[u8]>) -> Pairs {
+    let plain = |part: &[u8]| {
+        let spaced: Vec<u8> = part
+            .iter()
+            .map(|&byte| if byte == b'+' { b' ' } else { byte })
+            .collect();
+        from_percent(spaced)
+    };
+    text.as_ref()
+        .split(|&byte| byte == b'&')
         .filter(|pair| !pair.is_empty())
-        .map(|pair| pair.split_once('=').unwrap_or((pair, "")))
-        .map(|(name, value)| (plain(name), plain(value)))
+        .map(|pair| {
+            let mut parts = pair.splitn(2, |&byte| byte == b'=');
+            let mut next = || plain(parts.next().unwrap_or_default());
+            (next(), next())
+        })
         .collect()
+}
+
+pub fn encoded_pairs(pairs: &Pairs) -> String {
+    let mut pairs: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(name, value)| (percent(name), percent(value)))
+        .collect();
+    pairs.sort();
+    let pairs: Vec<String> = pairs
+        .into_iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    pairs.join("&")
 }
 
 pub fn quoted(text: &str) -> String {
@@ -121,12 +147,16 @@ mod tests {
     #[test]
     fn percent_encoding_reads_back_and_leaves_a_broken_code_alone() {
         let text = "a b/ส้ม~100%";
-        assert_eq!(from_percent(&percent(text)), text);
-        assert_eq!(from_percent("%4x%2"), "%4x%2");
-        assert_eq!(from_percent("%+1é"), "%+1é");
+        assert_eq!(from_percent(percent(text)), text.as_bytes());
+        for text in ["%4x%2", "%+1é", "%é1", "%"] {
+            assert_eq!(from_percent(text), text.as_bytes());
+        }
+        assert_eq!(from_percent("caf%E9%2f"), b"caf\xe9/");
+        assert_eq!(percent(b"caf\xe9"), "caf%E9");
+        let wanted = [("a", "1 2"), ("b", ""), ("c", "+="), ("", "")];
         assert_eq!(
-            form_pairs("a=1+2&b&c=%2B&&"),
-            [("a", "1 2"), ("b", ""), ("c", "+")].map(|(n, v)| (n.to_owned(), v.to_owned()))
+            form_pairs("a=1+2&b&c=%2B=&&="),
+            wanted.map(|(name, value)| (name.into(), value.into()))
         );
     }
 }

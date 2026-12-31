@@ -283,3 +283,59 @@ fn a_qop_that_does_not_exist_is_refused() {
     let reason = refusal(Credentials::Digest(typed));
     assert_eq!(reason, "qop of Digest is auth or auth-int");
 }
+
+#[test]
+fn a_typed_nonce_that_is_stale_gives_way_to_the_new_one_once() {
+    let body = Memory::default();
+    let typed = DigestLogin {
+        realm: "the \"shop\" \\ 1".to_owned(),
+        nonce: "old".to_owned(),
+        opaque: "typed opaque".to_owned(),
+        ..login("me", "pw")
+    };
+    let mut request = request("GET", "http://api.test/a", &[], &body);
+    let mut signer = Signer::new(Credentials::Digest(typed));
+    signer.sign(&mut request, &NOON).unwrap();
+    let old = Challenge {
+        opaque: Some("typed opaque"),
+        ..challenge("old", None, None)
+    };
+    assert!(old.check(&on_the_wire(&request, &body), "me", "pw").is_ok());
+
+    let fresh = Challenge {
+        is_stale: true,
+        ..challenge("fresh", None, Some("auth"))
+    };
+    assert_eq!(unauthorized(&mut signer, &fresh.header()), AGAIN);
+    signer.sign(&mut request, &NOON).unwrap();
+    let seen = fresh.check(&on_the_wire(&request, &body), "me", "pw");
+    assert_eq!(seen.unwrap().nonce_count.as_deref(), Some("00000001"));
+    assert_eq!(unauthorized(&mut signer, &fresh.header()), Next::Done);
+}
+
+#[test]
+fn a_typed_nonce_without_a_realm_gives_way_once_too() {
+    let typed = || {
+        Signer::new(Credentials::Digest(DigestLogin {
+            nonce: "old".to_owned(),
+            ..login("me", "pw")
+        }))
+    };
+    let stale = |nonce| Challenge {
+        is_stale: true,
+        ..challenge(nonce, None, Some("auth"))
+    };
+    let mut signer = typed();
+    let first = challenge("n1", None, Some("auth"));
+    assert_eq!(unauthorized(&mut signer, &first.header()), AGAIN);
+    assert_eq!(unauthorized(&mut signer, &stale("n2").header()), AGAIN);
+    let body = Memory::default();
+    let mut request = request("GET", "http://api.test/a", &[], &body);
+    signer.sign(&mut request, &NOON).unwrap();
+    let received = on_the_wire(&request, &body);
+    assert!(stale("n2").check(&received, "me", "pw").is_ok());
+    assert_eq!(unauthorized(&mut signer, &stale("n3").header()), Next::Done);
+
+    let the_same_nonce = stale("old").header();
+    assert_eq!(unauthorized(&mut typed(), &the_same_nonce), Next::Done);
+}
