@@ -33,7 +33,7 @@ type: decision
 
 - `packages/` is flat. Do not add `adapters/`, `core/` or another folder between it and a package.
 - `icons`, `themes`, `text` and `components` may use `domain`, never `application` or an adapter. `components` may use the other three. Only `ui`, `pirap` and the tests in `e2e` may use these four.
-- A component that needs `application`, a `Command` or a menu is not a component: it goes to `ui/src/shared` or its screen.
+- A component that needs `application`, a `Command` or the app's `Menu` is not a component: it goes to `ui/src/shared` or its screen.
 - Do not make an empty folder because Carbon has one. `config/` and `examples/` start with their first real content.
 - `docs/` is the public site, `packaging/` holds what goes into the app bundle, and `prototype/` holds throwaway work. They stay where they are. Notes for contributors go in the README of the package.
 
@@ -43,4 +43,4 @@ type: decision
 
 1. Find the row above. When none fits, ask the owner before you add a folder at the root, in `packages/` or directly in `packages/ui/src`.
 2. A new package needs its row in the layer table of `packages/README.md`, its own `README.md`, and a rule in `e2e/tests/layers.rs`.
-3. `cargo test -p pirap-e2e --test folders --test layers` fails on a file in the wrong place. Change the rule in the test, this file and the table together, never one alone.
+3. `cargo test -p pirap-e2e --test folders --test layers` fails on the mistakes it knows: an unknown file or folder at the root or in `ui/src`, a loose module in `components/src` or `ui/src/screens`, an icon, picture, language file or script outside its folder, an old folder name, a package without its README or table row, and a dependency against the layers. A review checks the other rows. Change the rule in the test, this file and the table together, never one alone.

@@ -16,7 +16,7 @@
 | `pirap` | The binary and the wiring | Everything but `e2e` |
 | `e2e` | Tests that cross packages, in `e2e/` at the root | Everything |
 
-Each package has a README with what to know before you change it. The folder is flat: the layer of a package is a row of this table, not a folder.
+Each package has a README with what to know before you change it. `packages/` is flat: the layer of a package is a row of this table, not a folder.
 
 ## Performance
 
@@ -28,4 +28,4 @@ Each package has a README with what to know before you change it. The folder is 
 
 ## Check
 
-`./tasks/check.sh` runs everything CI runs. A new dependency of `domain` or `application` also needs a line in `layers.rs`. A new package needs its own README, a row in the table above, and `needs_the_window` in `tasks/check.sh` when it uses gpui.
+`./tasks/check.sh` runs everything CI runs. A new dependency of `domain` or `application` also needs a line in `layers.rs`. A new package needs its own README, and a row in the table above. When it uses gpui, add it to `needs_the_window` in `tasks/check.sh`.
