@@ -125,6 +125,7 @@ pub enum EnvironmentNotice {
         file: SharedString,
         variables: usize,
     },
+    SourceUnread(SharedString),
     ChangedOutside,
     DeletedOutside,
     BrokenOutside,

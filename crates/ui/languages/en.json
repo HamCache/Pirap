@@ -402,6 +402,8 @@
       "add": "Add variable",
       "secrets_at": "Secrets are stored in `{file}` which stays out of git.",
       "locals_at": "Values set by scripts stay in `{file}` on this Mac. Use Save to environment when you want them in git for your team.",
+      "source_unread": "**Can't read {file}** Pirap can't tell you when this file changes. {name} keeps its values.",
+      "source_problem": "See the problem",
       "source_changed": {
         "one": "**{file} changed {count} variable** {name} keeps its values until you pull the changes.",
         "other": "**{file} changed {count} variables** {name} keeps its values until you pull the changes."

@@ -31,7 +31,7 @@ use crate::text::Msg;
 pub(super) struct EnvironmentDesk {
     shown: Option<DocPath>,
     pub notice: Option<(DocPath, EnvironmentNotice)>,
-    later: BTreeSet<(DocPath, String, usize)>,
+    later: BTreeSet<(DocPath, String, Option<usize>)>,
     pub import: Option<Importing>,
     guards: BTreeMap<DocPath, Guarding>,
     export: Option<Exporting>,
@@ -126,6 +126,14 @@ fn export_row(row: &ExportedRow) -> ExportRow {
             Sensitivity::Plain if row.is_local => ExportedAs::ThisMacOnly(text()),
             Sensitivity::Plain => ExportedAs::Normal(text()),
         },
+    }
+}
+
+fn news_of(source: &SourceView) -> Option<Option<usize>> {
+    match source.state {
+        SourceState::Changed { variables } => Some(Some(variables)),
+        SourceState::Unreadable(_) => Some(None),
+        SourceState::UpToDate | SourceState::Unconfirmed | SourceState::Missing => None,
     }
 }
 
@@ -349,21 +357,22 @@ impl EnvironmentDesk {
         })
     }
 
+    fn news<'a>(&self, view: &'a DocumentView) -> Option<(&'a SourceView, Option<usize>)> {
+        view.sources.iter().find_map(|source| {
+            let variables = news_of(source)?;
+            let key = (view.summary.path.clone(), source.path.clone(), variables);
+            (!self.later.contains(&key)).then_some((source, variables))
+        })
+    }
+
     fn notice_of(&self, view: &DocumentView) -> Option<EnvironmentNotice> {
         let conflict = view.summary.draft.as_ref().and_then(|draft| draft.conflict);
         let changed = || {
-            view.sources.iter().find_map(|source| match source.state {
-                SourceState::Changed { variables } => {
-                    let key = (view.summary.path.clone(), source.path.clone(), variables);
-                    (!self.later.contains(&key)).then(|| EnvironmentNotice::SourceChanged {
-                        file: source.path.clone().into(),
-                        variables,
-                    })
-                }
-                SourceState::UpToDate
-                | SourceState::Unconfirmed
-                | SourceState::Missing
-                | SourceState::Unreadable(_) => None,
+            let (source, variables) = self.news(view)?;
+            let file = source.path.clone().into();
+            Some(match variables {
+                Some(variables) => EnvironmentNotice::SourceChanged { file, variables },
+                None => EnvironmentNotice::SourceUnread(file),
             })
         };
         let asks = || {
@@ -1053,7 +1062,7 @@ impl Desk {
         desk.notice = None;
         if let Some(view) = desk.view().cloned() {
             for source in view.sources {
-                if let SourceState::Changed { variables } = source.state {
+                if let Some(variables) = news_of(&source) {
                     let key = (view.summary.path.clone(), source.path, variables);
                     desk.later.insert(key);
                 }
@@ -1092,10 +1101,8 @@ impl Desk {
             return;
         };
         let changed = self.view_of(document).and_then(|view| {
-            let mut sources = view.sources.iter();
-            let is_changed =
-                |source: &&SourceView| matches!(source.state, SourceState::Changed { .. });
-            sources.find(is_changed).cloned()
+            let (source, _) = open.environment.news(view)?;
+            Some(source.clone())
         });
         if let Some(source) = changed {
             let file = open.session.root().as_path().join(&source.path);

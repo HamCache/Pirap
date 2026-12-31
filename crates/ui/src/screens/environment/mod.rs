@@ -545,6 +545,26 @@ impl EnvironmentScreen {
             .into_any_element()
     }
 
+    fn source_actions(
+        &self,
+        document: &DocPath,
+        look: Msg,
+        cx: &mut Context<Self>,
+    ) -> [AnyElement; 2] {
+        let review = Command::ReviewSource(document.clone());
+        [
+            ("later", Msg::EnvironmentLater, Command::LeaveNotice),
+            ("review", look, review),
+        ]
+        .map(|(id, label, command)| {
+            Button::new(id, label.text(cx))
+                .on_click(cx.listener(move |screen, _, _, cx| {
+                    screen.outbox.send(command.clone(), cx);
+                }))
+                .into_any_element()
+        })
+    }
+
     fn notice(&self, notice: &EnvironmentNotice, cx: &mut Context<Self>) -> Option<AnyElement> {
         let document = self.model.shown.clone()?;
         let name = self.model.title(&document).to_string();
@@ -577,27 +597,21 @@ impl EnvironmentScreen {
                 )
             }
             EnvironmentNotice::SourceChanged { file, variables } => {
-                actions.push(
-                    button("later", Msg::EnvironmentLater, cx)
-                        .on_click(cx.listener(|screen, _, _, cx| {
-                            screen.outbox.send(Command::LeaveNotice, cx);
-                        }))
-                        .into_any_element(),
-                );
-                let review = document.clone();
-                actions.push(
-                    button("review", Msg::EnvironmentReview, cx)
-                        .on_click(cx.listener(move |screen, _, _, cx| {
-                            screen
-                                .outbox
-                                .send(Command::ReviewSource(review.clone()), cx);
-                        }))
-                        .into_any_element(),
-                );
+                actions.extend(self.source_actions(&document, Msg::EnvironmentReview, cx));
                 (
                     Tone::Notice,
                     Msg::EnvironmentSourceChanged {
                         count: digits(*variables as u64),
+                        file: file.to_string(),
+                        name,
+                    },
+                )
+            }
+            EnvironmentNotice::SourceUnread(file) => {
+                actions.extend(self.source_actions(&document, Msg::EnvironmentSourceProblem, cx));
+                (
+                    Tone::Notice,
+                    Msg::EnvironmentSourceUnread {
                         file: file.to_string(),
                         name,
                     },

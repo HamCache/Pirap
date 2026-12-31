@@ -39,6 +39,7 @@ pub const STATES: &[&str] = &[
     "env-list",
     "env-no-side",
     "env-changed",
+    "env-source-unread",
     "env-import",
     "env-compose",
     "env-warn",
@@ -553,6 +554,7 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
             model.items[0].needs_a_look = true;
             model
         }
+        "source-unread" => with_notice(dev(), EnvironmentNotice::SourceUnread(".env".into())),
         "import" => importing(import_rows()),
         "error" => importing(Imported::Problem(ImportProblem {
             line: Some(7),

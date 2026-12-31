@@ -527,3 +527,46 @@ fn a_save_that_git_stops_is_told_before_the_other_files(cx: &mut TestAppContext)
     assert!(app.label("git-could-take-it").contains("staging.secret"));
     app.close();
 }
+
+#[gpui_kit::test]
+fn a_source_that_cannot_be_read_is_told(cx: &mut TestAppContext) {
+    let shop = Shop::with([(dev(), with_sources(&[".env", "other/.env"]))]);
+    let other = Path::new(SHOP).join("other/.env");
+    shop.fakes.files.put(env_file(), "LOG=info");
+    shop.fakes.files.put(other.clone(), "LOG=info");
+    let mut app = shop.open(Menu::Environment, cx);
+    let told = |file: &str| {
+        format!(
+            "Can't read {file} Pirap can't tell you when this file changes. dev keeps its values."
+        )
+    };
+    app.click("confirm-source");
+    app.click("confirm-source");
+    assert!(!app.has("review"));
+
+    shop.change_env_file("not an assignment");
+    app.settle();
+    assert!(app.says(&told(".env")), "{:?}", app.texts());
+    app.click("later");
+    assert!(!app.has("review"));
+
+    shop.fakes.files.put(other.clone(), "not an assignment");
+    let watcher = &shop.workspace.watcher;
+    watcher.send(&WatchEvent::SourceFileChanged(other));
+    app.settle();
+    assert!(app.says(&told("other/.env")));
+    app.click("review");
+    assert!(app.says("shop/other/.env"));
+    app.click("leave-import");
+
+    shop.change_env_file("LOG=debug");
+    app.settle();
+    assert!(app.says(".env changed 1 variable dev keeps its values until you pull the changes."));
+}
+
+#[gpui_kit::test]
+fn a_source_that_is_not_on_this_mac_is_not_told(cx: &mut TestAppContext) {
+    let shop = Shop::with([(dev(), with_sources(&[".env"]))]);
+    let mut app = shop.open(Menu::Environment, cx);
+    assert!(!app.has("review"));
+}
