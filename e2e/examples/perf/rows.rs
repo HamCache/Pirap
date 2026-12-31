@@ -8,16 +8,15 @@ use pirap_application::ports::{HistoryQuery, StopSwitch};
 use pirap_application::session::{NewName, Notice, Place, WorkspaceSession};
 use pirap_domain::{Actor, DocPath, Document, HistoryFilter, HistoryMenu, WorkspacePath};
 
-use crate::fixture::{
-    CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, REQUESTS, document, request,
-};
+use crate::fixture::{CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, document};
+use crate::sending::{script, send_overhead};
 use crate::support::{git, save_now, set};
 
 type Measure = fn(&Fixture) -> Vec<f64>;
 
 pub const HOLD: &str = "hold";
 
-pub const ROWS: [(&str, Measure); 15] = [
+pub const ROWS: [(&str, Measure); 14] = [
     ("open_workspace", open_workspace),
     ("branch_switch", branch_switch),
     ("history_first_page", history_first_page),
@@ -33,6 +32,8 @@ pub const ROWS: [(&str, Measure); 15] = [
     ("tree_of_requests", tree_of_requests),
     ("move_many_requests", move_many_requests),
     ("session_memory", session_memory),
+    ("script", script),
+    ("send_overhead", send_overhead),
 ];
 
 const SWITCH_ROUNDS: usize = 20;
@@ -42,17 +43,17 @@ fn millis(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
 }
 
-fn timed<T>(task: impl FnOnce() -> T) -> (f64, T) {
+pub fn timed<T>(task: impl FnOnce() -> T) -> (f64, T) {
     let start = Instant::now();
     let result = task();
     (millis(start.elapsed()), result)
 }
 
-fn repeat(times: usize, mut sample: impl FnMut(usize) -> f64) -> Vec<f64> {
+pub fn repeat(times: usize, mut sample: impl FnMut(usize) -> f64) -> Vec<f64> {
     (0..times).map(&mut sample).collect()
 }
 
-fn silent(fixture: &Fixture) -> Arc<WorkspaceSession> {
+pub fn silent(fixture: &Fixture) -> Arc<WorkspaceSession> {
     fixture.open(Arc::new(|_| {}))
 }
 

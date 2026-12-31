@@ -3,10 +3,12 @@ use std::sync::Arc;
 use gpui_kit::{Context, Window};
 use pirap_application::ports::{MenuCounts, NotPrivate};
 use pirap_application::session::HistoryWaiting;
-use pirap_domain::history::{Change, ExportFormat};
+use pirap_domain::history::{
+    Change, ExportFormat, HeaderLine, NotSentBecause, SendResult, TestCount,
+};
 use pirap_domain::{
-    Actor, ClientName, EntryId, Event, EventStamp, HistoryLimits, ImportKind, LoggedEntry,
-    LoggedEvent, RedactedText, Redactor, SecretSlot, Timestamp,
+    Actor, ClientName, DocPath, EntryId, Event, EventStamp, HistoryLimits, HistoryMenu, ImportKind,
+    LoggedEntry, LoggedEvent, RedactedText, Redactor, SecretSlot, Timestamp,
 };
 
 use crate::dev::states::{DAY, HOUR, MINUTE, NOW, commit, environment, named, variable};
@@ -171,6 +173,133 @@ fn history_with_an_edit_by(editor: Actor) -> HistoryModel {
     }
 }
 
+fn request(file: &str) -> DocPath {
+    let path = format!("collections/orders/{file}.yaml");
+    path.parse().expect("the path is valid")
+}
+
+fn sent(
+    method: &str,
+    file: &str,
+    millis: u64,
+    result: SendResult<RedactedText>,
+    tests: Option<TestCount>,
+) -> Event {
+    Event::RequestSent {
+        document: request(file),
+        environment: Some(environment("dev")),
+        method: redacted(method),
+        url: redacted("http://localhost:3000/orders"),
+        headers: vec![HeaderLine {
+            name: redacted("Authorization"),
+            value: redacted("Bearer ***"),
+        }],
+        body_bytes: 48,
+        millis,
+        result,
+        tests,
+    }
+}
+
+fn answered(status: u16, reason: &str) -> SendResult<RedactedText> {
+    SendResult::Answered {
+        status,
+        reason: redacted(reason),
+        headers: Vec::new(),
+        body_bytes: 1_240,
+    }
+}
+
+pub fn requests() -> HistoryModel {
+    let claude = Actor::Mcp {
+        client: ClientName::parse("Claude Code").expect("the name is valid"),
+    };
+    let tests = |passed, all| Some(TestCount { passed, all });
+    let not_sent = |because| SendResult::NotSent { because };
+    let create = "Create order";
+    let failed = SendResult::Failed {
+        error: redacted("localhost:3000 refused the connection"),
+    };
+    let by_a_script = not_sent(NotSentBecause::ScriptFailed {
+        script: redacted("Orders"),
+        line: Some(3),
+        error: redacted("TypeError: token is not defined"),
+    });
+    let nobody_agreed = not_sent(NotSentBecause::NobodyAgreed {
+        hosts: vec![redacted("collect.example.test:443")],
+    });
+    let skipped = not_sent(NotSentBecause::ScriptSkippedIt {
+        script: redacted("Orders"),
+    });
+    let user = || Actor::User;
+    let events = [
+        (
+            "14:33:20",
+            user(),
+            sent("POST", create, 84, answered(201, "Created"), tests(2, 2)),
+        ),
+        (
+            "14:31:02",
+            claude,
+            sent("GET", "Get order", 31, answered(200, "OK"), None),
+        ),
+        (
+            "14:26:10",
+            user(),
+            sent(
+                "POST",
+                create,
+                19,
+                answered(422, "Unprocessable Entity"),
+                tests(1, 2),
+            ),
+        ),
+        (
+            "14:24:51",
+            user(),
+            sent("GET", "Export orders", 6_200, SendResult::Stopped, None),
+        ),
+        (
+            "14:22:37",
+            user(),
+            sent("GET", "Get order", 3, failed, None),
+        ),
+        (
+            "14:20:15",
+            user(),
+            sent("POST", create, 0, by_a_script, None),
+        ),
+        (
+            "14:18:44",
+            user(),
+            sent("POST", "Collect", 0, nobody_agreed, None),
+        ),
+        ("14:17:09", user(), sent("POST", create, 0, skipped, None)),
+    ];
+    let entries: Vec<_> = (0_u128..)
+        .zip(events)
+        .map(|(number, (time, actor, event))| {
+            Arc::new(entry(100 - number, time, actor, "feat/checkout", event))
+        })
+        .collect();
+    HistoryModel {
+        menu: HistoryMenu::Request,
+        counts: MenuCounts {
+            request: entries.len(),
+            ..history().counts
+        },
+        entries,
+        now: at("14:34:00"),
+        ..history()
+    }
+}
+
+fn requests_from(first: usize) -> HistoryModel {
+    let mut model = requests();
+    model.entries.drain(..first);
+    model
+}
+
 fn history_state(state: &str) -> Option<HistoryModel> {
     let bare = || HistoryModel {
         entries: Vec::new(),
@@ -183,6 +312,18 @@ fn history_state(state: &str) -> Option<HistoryModel> {
             client: ClientName::parse("Claude Code").expect("the name is valid"),
         }),
         "none" => bare(),
+        "request" => requests(),
+        "request-tests" => requests_from(2),
+        "request-stopped" => requests_from(3),
+        "request-failed" => requests_from(4),
+        "request-script" => requests_from(5),
+        "request-host" => requests_from(6),
+        "request-skipped" => requests_from(7),
+        "request-empty" => HistoryModel {
+            menu: HistoryMenu::Request,
+            period: Period::Everything,
+            ..bare()
+        },
         "tracked" => history_leaking(NotPrivate::TrackedByGit),
         "unignored" => history_leaking(NotPrivate::NotIgnored),
         "empty" => HistoryModel {

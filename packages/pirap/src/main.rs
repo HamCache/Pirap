@@ -3,6 +3,7 @@ mod dev;
 mod launch;
 #[cfg(feature = "perf")]
 mod perf;
+mod sending;
 mod system;
 
 use std::path::PathBuf;
@@ -15,15 +16,13 @@ use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, UserFiles};
 use pirap_ui::desk::Backend;
 
 use launch::{Call, USAGE};
-use system::{
-    DefaultBrowser, MacClipboard, RandomIds, SystemClock, VsCode, licences_beside,
-    wants_less_motion,
-};
+use system::{MacClipboard, RandomIds, SystemClock, VsCode, licences_beside, wants_less_motion};
 
 const SETTINGS_FILE: &str = "settings.yaml";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn backend(folder: PathBuf) -> Backend {
+    let sending = sending::send_ports().expect("macOS starts the threads that send requests");
     let clock = Arc::new(SystemClock);
     let app = App::start(AppPorts {
         workspaces: Arc::new(FolderWorkspaces::new(FileOptions::default())),
@@ -38,7 +37,8 @@ fn backend(folder: PathBuf) -> Backend {
         app: Arc::new(app),
         clock,
         clipboard: Arc::new(MacClipboard),
-        browser: Arc::new(DefaultBrowser::default()),
+        browser: sending.browser.clone(),
+        sending,
         settings_file: folder.join(SETTINGS_FILE),
         licences: std::env::current_exe()
             .ok()

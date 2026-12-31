@@ -212,13 +212,7 @@ impl<'a> Scripting<'a> {
             line.text = self.hidden(line.text.as_str());
         }
         for test in &mut report.tests {
-            test.result = self.hidden_test(std::mem::replace(
-                &mut test.result,
-                TestResult {
-                    name: String::new(),
-                    verdict: TestVerdict::Skipped,
-                },
-            ));
+            test.result = self.hidden_test(test.result.clone());
         }
         for problem in &mut report.problems {
             problem.error = self.hidden_error(problem.error.clone());

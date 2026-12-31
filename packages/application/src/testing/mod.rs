@@ -21,6 +21,7 @@ pub use git::MemoryGit;
 pub use history::MemoryHistory;
 pub use send::{
     CountingBytes, FakeCallbacks, FakeScripts, FakeSender, RecordingWatcher, answer_to, outcome_of,
+    send_ports,
 };
 pub use system::{CountingIds, ManualClock, RecordingBrowser, RecordingClipboard, RecordingEditor};
 pub use watch::ManualWatcher;

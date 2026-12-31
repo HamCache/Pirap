@@ -10,7 +10,8 @@ use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSWorkspace};
 use objc2_foundation::{NSArray, NSString};
 use pirap_application::ports::{
-    BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
+    BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, Randomness,
+    SecretClipboard,
 };
 use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
@@ -47,6 +48,16 @@ impl IdSource for RandomIds {
         let next = (millis << RANDOM_BITS | random_bits()).max(*last + 1);
         *last = next;
         EntryId::new(next)
+    }
+}
+
+pub struct SystemRandomness;
+
+impl Randomness for SystemRandomness {
+    fn bytes(&self) -> [u8; 32] {
+        let mut bytes = [0; 32];
+        getrandom::fill(&mut bytes).expect("macOS always has random bytes");
+        bytes
     }
 }
 
@@ -210,6 +221,14 @@ mod tests {
     }
 
     #[test]
+    fn random_bytes_never_repeat() {
+        let made: std::collections::BTreeSet<_> =
+            (0..100).map(|_| SystemRandomness.bytes()).collect();
+        assert_eq!(made.len(), 100);
+        assert!(!made.contains(&[0; 32]));
+    }
+
+    #[test]
     fn a_secret_is_marked_so_that_clipboard_managers_leave_it_alone() {
         let board = NSPasteboard::pasteboardWithUniqueName();
         let text = |kind: &str| {
@@ -268,9 +287,14 @@ mod tests {
             assert_eq!(browser.open_page(refused), invalid);
         }
         assert!(!seen.exists());
-        let page = "https://pirap.test/a?b=c&d=$(e)";
-        assert_eq!(browser.open_page(page), Ok(()));
-        assert_eq!(fs::read_to_string(seen).unwrap(), format!("1\n{page}\n"));
+        for page in [
+            "https://pirap.test/a?b=c&d=$(e)",
+            "http://127.0.0.1:7473/authorize?state=a%20b",
+        ] {
+            assert_eq!(browser.open_page(page), Ok(()));
+            assert_eq!(fs::read_to_string(&seen).unwrap(), format!("1\n{page}\n"));
+            fs::remove_file(&seen).unwrap();
+        }
     }
 
     #[test]

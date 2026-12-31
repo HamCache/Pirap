@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use pirap_domain::{Address, DocPath, SecretValue};
 
-use super::lock;
+use super::{RecordingBrowser, lock};
+use crate::SendPorts;
 use crate::ports::{
     Answer, CallbackError, CallbackListener, Payload, Randomness, ScriptEvent, ScriptHost,
     ScriptOrder, ScriptOutcome, ScriptRunner, ScriptWatcher, SendError, SendOrder, Sender, Sent,
@@ -208,6 +209,17 @@ impl RecordingWatcher {
 impl ScriptWatcher for RecordingWatcher {
     fn saw(&self, _: &DocPath, event: &ScriptEvent) {
         lock(&self.0).push(event.clone());
+    }
+}
+
+pub fn send_ports() -> SendPorts {
+    SendPorts {
+        sender: Arc::new(FakeSender::default()),
+        browser: Arc::new(RecordingBrowser::default()),
+        callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
+        random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     }
 }
 

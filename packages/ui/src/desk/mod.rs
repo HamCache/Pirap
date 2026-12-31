@@ -33,6 +33,7 @@ pub struct Backend {
     pub clock: Arc<dyn Clock>,
     pub clipboard: Arc<dyn SecretClipboard>,
     pub browser: Arc<dyn BrowserOpener>,
+    pub sending: pirap_application::SendPorts,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,

@@ -14,6 +14,8 @@
   {"id": "tree_of_requests", "name": "The tree of 2,000 requests right after an edit", "unit": "ms", "budget": 16, "judge": "worst", "from": "proposed"},
   {"id": "move_many_requests", "name": "Move a folder with 50 requests to another Collection", "unit": "ms", "budget": 500, "judge": "worst", "from": "proposed"},
   {"id": "session_memory", "name": "Memory of a session without a window", "unit": "MB", "budget": 60, "judge": "worst", "from": "proposed"},
+  {"id": "script", "name": "One script with tests over a list of 200", "unit": "ms", "budget": 20, "judge": "p95", "from": "T12"},
+  {"id": "send_overhead", "name": "What Pirap adds to one request", "unit": "ms", "budget": 5, "judge": "p95", "from": "T12"},
   {"id": "window_frame", "name": "Work for a frame while scrolling", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T18"},
   {"id": "window_first_content", "name": "First content in the window", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T18"},
   {"id": "window_memory", "name": "Memory of the app", "unit": "MB", "budget": 300, "judge": "worst", "from": "T18"},

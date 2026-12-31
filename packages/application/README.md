@@ -84,7 +84,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - A label can also be only in the committed YAML of another branch. `.state/labels.yaml` keeps which variable names each branch labels, per document: names only, never a value or its hash. A branch's entry is replaced when the session loads it, and follows each save. A file that only changed on disk can add a name but not remove one, because a checkout writes the files before it moves HEAD. A document that cannot be read keeps its names.
 - A branch that was never opened in Pirap on this computer is not known, so a label that only it has hides nothing. The same goes for what falls off the list: it keeps the last 100 branches and 5,000 names (`LabelsOfBranches`), and only the branch put last may be larger. A branch that is gone leaves the list when `branch_panel` reads the branches.
 - `change_labels` reads, changes and writes `labels.yaml` under the documents lock, so two windows keep each other's branches. It follows the rule of `state.yaml` for a newer format and for a file that does not parse. In both cases the labels in that file are not known until their branches are loaded again.
-- A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
+- A secret that a script set is in `*.secret` under `script/<name>`, because `variables/…` belongs to labelled variables. It comes before the value of the file, like a value in `*.local`, and its row is a secret with `is_from_script`. `KeepScriptValue` labels the variable, moves the value to `variables/<name>` and keeps the YAML free of it. Read a script value with `script_text_in`, which knows both places.
 - A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.
 
 ### Send
@@ -105,28 +105,18 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - A token and its end are in the slots `oauth2/…` of the document with the Auth form. `oauth2/made_for` is a hash of the login and the Environment: a token made for another one is not used. When a token is over, `send` renews it first, once for all requests that wait for it, unless `refreshes_itself` is off.
 - The claims of an ID token are checked (issuer, client, end, nonce). Its signature is not.
 
-### Edit one variable
+### Scripts of a send
 
-`variable_card` answers what `{{name}}` is where it is used: the value in use with its level and source, the slot of the Collection (`None` outside a Collection), and the slot of the Environment, or of the globals when no Environment is chosen. The values are those on screen, drafts included. Give it the values of the run when there is one.
+`session/scripts.rs` runs the scripts of a request through the `ScriptRunner`: the Collection, then its folders from outside in, then the request, before it is sent and again after the answer. `run_scripts: false` in the settings of a request switches all of them off for that request.
 
-- A slot shows what its document says. When a script value covers it, the slot is `Overridden` and `in_use` has the source `LocalFile`; `forget_script_value` clears it. `reveal_written_secret` and `copy_written_secret` give the secret of the slot, `reveal_secret` and `copy_secret` the one in use.
-- `save_variable` reads the file again and changes only this variable in it. It writes nothing unless it answers `Saved`. `ChangedElsewhere` tells that the slot no longer has what the card showed: read the card again and keep the typed text. `IsInADraft` tells that a draft changes the same variable. A card of another branch fails with `BranchMoved`.
-- `NeedsAnswer` says why it asks. Call again with the `Answer`. A name that is secret in any document, draft or known branch of the workspace is labelled without a question when the slot is empty (`where_the_name_is_secret`).
-- An open draft of the document takes over the saved variable and the new hash, so it is not in conflict and a later save of it does not bring the old value back.
-- `undo_variable` answers `ChangedElsewhere` when the file changed since, also by a later save in this window. Undo the latest save first. An answer "not a secret" stays remembered.
-- An empty text in an empty slot is not saved.
-- `edit_variables_as_text` fails with `ChangedMeanwhile` when the variables are no longer those the text was made from. A new name is labelled when the line of a secret is gone in the same edit.
-
-### The tree of Collections
-
-- `tree` gives a flat list in the order on screen. `is_shown` is false inside a closed folder. A request that was never saved is a draft and not in the tree. An item whose file cannot be read has a `problem`.
-- A drop, "Move to…" and the ⌥ arrows are one command: a `Place` is the group to go into and the item to stand before. A `Moved` without `undo` changed nothing.
-- `rename_in_tree` changes the name in the YAML. The file keeps its name, so tabs, drafts, tokens and other branches need no change.
-- Everything of a move is one `DocumentStore::change_many`: all files or none. `undo_move` puts every byte back, and refuses when one of those files or the branch changed since.
-- A move or a copy takes along the variables it uses, into the Collection it goes to. A name with another value there gets a number, and the request, its scripts and its draft use the new name. The old Collection keeps its variables. Values come from the files; an unsaved one stays in its draft.
-- Show the `MovePreview` before or after: what was carried, which Auth and scripts of the groups around it change, and the names that Pirap could not settle: one that an Environment decides, one that has another value there, and a script that makes a name itself.
-- Ask with `preview_tree_deletion` first, then call `delete_in_tree`. It drops the drafts of what it deletes. A copy gets no token of a login, and asks again before a secret goes to a host.
-- `search` looks at names and URLs with every known secret hidden, and never at values.
+- A script before the request that fails, or that skips the request, ends the send in `SendProblem::ScriptStopped`, which names the script and the line. History says so too. After the answer every script runs, and a failure is one of `ScriptReport::problems`. After a stop no script starts.
+- What a script sets is used by the rest of the same send at once, and keeps its type for the next script. On the disk it goes to `*.local`, or to `*.secret` when the variable is labelled or the value looks secret by its name or its shape. It never goes to the YAML. `pm.variables.set` lives for this send. A first global value makes an empty `globals.yaml`. `ScriptReport::written` says where each value is; `KeptIn::Nowhere` means there was no such place, such as an Environment when none is chosen.
+- `pm.sendRequest` fills in variables, uses the cookies of the workspace and is asked about like the request. It takes the proxy, the check of the certificate and the time limit from the request, and never its Auth or its client certificate. A file the user did not choose is not sent. The answers of one send may have 64 MB together.
+- When a script ran with a secret in reach, or read the cookies of another host, every host this send reaches after that needs `Carried::Script`, also the login server. The key has the Collection, so the user is asked once for each host and Environment. The body and the typed headers then count as private for a redirect. Without a secret in reach nobody is asked.
+- Every line, test and error is hidden first and cut to 10 KB after that. The first 1,000 lines are kept and `lines_left_out` counts the others. The report is hidden once more at its end, with the secrets that only then were known.
+- `ScriptWatcher` sees each line, test and written value while the script runs. A line it gets can hold a secret that a later step makes known; the report has it hidden.
+- History has the count of the tests, and no line and no name of a test. It has no entry for `pm.sendRequest`.
+- `{{$guid}}`, `{{$randomUUID}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`, `{{$randomBoolean}}` and `{{$randomAlphaNumeric}}` get a new value at each use, in every field. A variable of that name comes first.
 
 ### Git menu
 
