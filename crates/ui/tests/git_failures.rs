@@ -1,10 +1,10 @@
 mod common;
 
-use common::shop::{SHOP, Shop, head};
+use common::shop::{SHOP, Shop, dev, head, staging};
 use common::{Opened, WorkInBackground};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
-use pirap_application::ports::ChangesError;
+use pirap_application::ports::{ChangesError, NotPrivate, StoreError};
 use pirap_domain::{BranchKey, Head};
 use pirap_ui::dev::states::{commit, root};
 use pirap_ui::model::{Command, FilePath, GitPlace, Menu, Side};
@@ -195,6 +195,38 @@ fn what_a_hook_changed_is_shown_without_a_branch(cx: &mut TestAppContext) {
     shop.switch_git_to("main");
     app.settle();
     assert!(!app.has(PROBLEM));
+}
+
+#[gpui_kit::test]
+fn a_save_that_works_keeps_the_box_of_a_refused_one(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    let refuse = || {
+        let refusal = StoreError::NotPrivate {
+            file: "pirap/environments/dev.secret".into(),
+            reason: NotPrivate::TrackedByGit,
+        };
+        shop.workspace.documents.fail_next(refusal);
+    };
+    let says_no = |app: &mut Opened<'_>| {
+        app.has("git-could-take-it") && app.label("git-could-take-it").starts_with("Not saved")
+    };
+    app.write_value(0, "http://localhost:4000");
+    refuse();
+    app.click("save");
+    assert!(says_no(&mut app));
+
+    app.send(Command::ShowEnvironment(staging()));
+    assert!(!says_no(&mut app));
+    app.write_value(0, "http://staging.test");
+    app.click("save");
+    app.send(Command::ShowEnvironment(dev()));
+    assert!(says_no(&mut app));
+    app.click("save");
+    assert!(!says_no(&mut app));
+    app.write_value(0, "http://localhost:5000");
+    assert!(app.says("Draft, 1 edit"));
+    assert!(!says_no(&mut app));
 }
 
 #[gpui_kit::test]

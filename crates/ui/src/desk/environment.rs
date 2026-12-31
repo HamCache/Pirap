@@ -36,7 +36,7 @@ pub(super) struct EnvironmentDesk {
     guards: BTreeMap<DocPath, Guarding>,
     export: Option<Exporting>,
     exports: u64,
-    leak: Option<(DocPath, Leak)>,
+    leaks: BTreeMap<DocPath, Leak>,
     pub exposed: Option<Exposed>,
     deleting: Option<Deleting>,
     newer_drafts: BTreeSet<(String, DocPath)>,
@@ -150,7 +150,7 @@ impl EnvironmentDesk {
             guards: BTreeMap::new(),
             export: None,
             exports: 0,
-            leak: None,
+            leaks: BTreeMap::new(),
             exposed: None,
             deleting: None,
             newer_drafts: BTreeSet::new(),
@@ -226,7 +226,7 @@ impl EnvironmentDesk {
     pub fn leave_the_branch(&mut self) {
         self.leave_the_page();
         self.guards.clear();
-        self.leak = None;
+        self.leaks.clear();
         self.notice = None;
     }
 
@@ -292,7 +292,8 @@ impl EnvironmentDesk {
             },
         };
         let strays = view.and_then(|view| self.sight.strays.get(&view.summary.path));
-        let leak = self.of_the_shown(&self.leak).cloned();
+        let shown = self.shown.as_ref();
+        let leak = shown.and_then(|shown| self.leaks.get(shown)).cloned();
         let leak = leak.filter(|_| draft.is_some());
         let is_alone = self.deleting.is_none() && self.export.is_none();
         let has_only_strays = strays.is_some() && self.sight.edited.is_empty();
@@ -903,7 +904,10 @@ impl Desk {
                 environments.guards.remove(&document);
                 let is_shown = environments.shown.as_ref() == Some(&document);
                 let leak = outcome.as_ref().err().and_then(trouble::leak_of_a_save);
-                environments.leak = leak.map(|leak| (document.clone(), leak));
+                environments.leaks.remove(&document);
+                let has_a_leak = leak.is_some();
+                let leak = leak.map(|leak| (document.clone(), leak));
+                environments.leaks.extend(leak);
                 match outcome {
                     Ok(SaveOutcome::NeedsAnswer(_) | SaveOutcome::EditByHand(_)) if has_moved => {
                         desk.toast(Toast::Problem(Msg::ToastBranchMoved), cx);
@@ -925,7 +929,7 @@ impl Desk {
                         environments.guards.insert(document.clone(), guard);
                         desk.lead_to_the_question(document, window, cx);
                     }
-                    Err(_) if is_shown && environments.leak.is_some() => {}
+                    Err(_) if is_shown && has_a_leak => {}
                     Err(error) => {
                         let message = trouble::words(&error, Some(&document));
                         desk.toast(Toast::Problem(message), cx);
