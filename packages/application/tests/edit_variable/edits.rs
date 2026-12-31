@@ -1,9 +1,3 @@
-#![cfg(feature = "testing")]
-
-#[path = "session/lab.rs"]
-#[expect(dead_code, reason = "the tests of the session use the rest")]
-mod lab;
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -19,7 +13,7 @@ use pirap_domain::{
     TextProblem, ValueSource, Variable, WhyUnreadable, Workspace,
 };
 
-use lab::{Lab, dev, environment, head, name, pairs, set, shown, slot, staging};
+use crate::lab::{Lab, dev, environment, head, name, pairs, set, shown, slot, staging};
 
 const PIN: &str = "4711";
 const LOOKS_SECRET: &str = "Bearer made-up-token-55";
