@@ -2,14 +2,15 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::shop::{SHOP, Shop, head};
+use common::shop::{SHOP, Shop, head, values};
 use common::{Fakes, NOW, Opened, WorkInBackground, open, open_as_saved, thai};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use pirap_application::ports::ChangesError;
+use pirap_application::ports::{ChangesError, GitError, PrivateFile, StoreError};
 use pirap_application::testing::{MemoryChanges, MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{
-    BranchKey, CommitInfo, FilesLayout, LanguageCode, RawText, Settings, Timestamp,
+    BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, LanguageCode,
+    Operation, RawText, Settings, Timestamp,
 };
 use pirap_ui::dev::states::{branch_name, commit, root};
 use pirap_ui::model::{
@@ -871,4 +872,290 @@ fn a_commit_that_outlives_its_workspace_on_screen_tells_how_it_ended(cx: &mut Te
         app.press("cmd-7");
     }
     assert_eq!(changes.commit_messages().len(), 1);
+}
+
+const TOKEN: &str = "zk91-made-up-for-a-test";
+
+fn stage_a_secret(changes: &MemoryChanges, name: &str) {
+    let text = format!("a file with {name}");
+    changes.read_as_a_document(&text, values(&[(name, TOKEN), ("port", "8080")]));
+    changes.put_staged(DEV, Some(&text));
+}
+
+#[gpui_kit::test]
+fn a_value_that_looks_secret_is_committed_only_after_an_answer(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    stage_a_secret(changes, "api_token");
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    app.press("cmd-enter");
+    let title = "api_token in dev.yaml looks like a secret";
+    assert_eq!(app.label("looks-secret"), title);
+    assert!(changes.commit_messages().is_empty());
+    app.click("commit-changes");
+    assert_eq!(app.label("looks-secret"), title);
+
+    stage_a_secret(changes, "client_secret");
+    app.click("commit-anyway");
+    let title = "client_secret in dev.yaml looks like a secret";
+    assert_eq!(app.label("looks-secret"), title);
+    assert!(changes.commit_messages().is_empty());
+    app.click("commit-anyway");
+    assert!(!app.has("looks-secret"));
+    assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_question_goes_away_with_the_files_it_was_about(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    stage_a_secret(changes, "api_token");
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    app.press("cmd-enter");
+    app.click("open-environment");
+    assert_eq!(app.menu(), Menu::Environment);
+    assert!(app.says("LOG"));
+    app.press("cmd-7");
+    assert!(app.has("looks-secret"));
+
+    changes.put_staged(DEV, Some("name: dev\nport: 3000"));
+    changes.put_staged(STAGING, Some("name: staging"));
+    shop.files_changed();
+    app.settle();
+    assert!(!app.has("looks-secret"));
+}
+
+#[gpui_kit::test]
+fn several_findings_are_listed_and_answered_together(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("git-secrets");
+    let title = "currency_api_key in staging.yaml and 2 more look like secrets";
+    assert_eq!(app.label("looks-secret"), title);
+    for line in [
+        "pirap/environments/staging.yaml: currency_api_key",
+        "pirap/environments/staging.yaml: line 4",
+        "pirap/collections/orders/create-order.yaml: line 12",
+        "pirap/collections/old-cart.yaml: too large to check",
+    ] {
+        assert!(app.says(line), "{line}");
+    }
+    app.show("git-unchecked");
+    let title = "create-order.yaml is too large to check for secrets";
+    assert_eq!(app.label("looks-secret"), title);
+    assert!(!app.has("open-environment"));
+    let sent = app.sent();
+    app.click("commit-anyway");
+    let sent = sent.take();
+    let is_confirmed = |sent: &Command| {
+        let Command::Commit { is_confirmed, .. } = sent else {
+            return false;
+        };
+        *is_confirmed
+    };
+    assert!(sent.len() == 1 && sent.iter().all(is_confirmed), "{sent:?}");
+}
+
+fn says_somewhere(app: &mut Opened<'_>, part: &str) -> bool {
+    let texts: Vec<String> = app.texts();
+    texts.iter().any(|text| text.contains(part)) || texts.concat().contains(part)
+}
+
+#[gpui_kit::test]
+fn every_failure_says_what_happened_and_what_to_do(cx: &mut TestAppContext) {
+    let path = |path: &str| path.parse().expect("a file of the workspace");
+    let private = |path: &str, is_in_last_commit| {
+        ChangesError::PrivateFiles(vec![PrivateFile {
+            path: path.parse().expect("a file of the workspace"),
+            is_in_last_commit,
+        }])
+    };
+    let output = || RawText::new("fatal: what git said");
+    let secret_file = "pirap/environments/dev.secret";
+    let cases = [
+        (
+            ChangesError::Git(GitError::Unreadable("x".to_owned())),
+            "Can't read this git repository",
+            "Open the folder in your git tool",
+        ),
+        (
+            ChangesError::NoRepository,
+            "This folder has no git repository",
+            "git init",
+        ),
+        (
+            ChangesError::GitMissing,
+            "git is not on this Mac",
+            "xcode-select --install",
+        ),
+        (
+            ChangesError::IndexLocked,
+            "Another git program is working here",
+            "index.lock",
+        ),
+        (
+            ChangesError::Busy,
+            "Pirap is still working with git",
+            "Wait until it is done",
+        ),
+        (
+            ChangesError::Stopped,
+            "The commit was stopped",
+            "Nothing was committed",
+        ),
+        (
+            private(secret_file, false),
+            "dev.secret is private and can't go into git",
+            "Unstage it, then commit",
+        ),
+        (
+            private(secret_file, true),
+            "dev.secret is private and can't go into git",
+            "git rm --cached pirap/environments/dev.secret",
+        ),
+        (
+            private("pirap/environments/my dev's.secret", true),
+            "my dev's.secret is private and can't go into git",
+            r"git rm --cached 'pirap/environments/my dev'\''s.secret'",
+        ),
+        (
+            ChangesError::Conflicted(vec![path(DEV), path(STAGING)]),
+            "dev.yaml has a conflict",
+            STAGING,
+        ),
+        (
+            ChangesError::NothingStaged,
+            "Nothing is staged. Stage a file first",
+            "with the plus beside its name",
+        ),
+        (
+            ChangesError::OperationInProgress(Operation::Rebase),
+            "A rebase is in progress",
+            "Finish or abort it",
+        ),
+        (
+            ChangesError::IndexMoved,
+            "The staged files changed while Pirap checked them",
+            "commit again",
+        ),
+        (
+            ChangesError::SecretsUnread(StoreError::DiskFull),
+            "Pirap can't read your secret files",
+            ".secret",
+        ),
+        (
+            ChangesError::NoIdentity,
+            "git does not know your name and email",
+            "git config --global user.name",
+        ),
+        (
+            ChangesError::SigningFailed { output: output() },
+            "git could not sign this commit",
+            "fatal: what git said",
+        ),
+        (
+            ChangesError::Failed { output: output() },
+            "git could not do this",
+            "fatal: what git said",
+        ),
+    ];
+    let shop = shop();
+    let mut app = shop.open(Menu::Git, cx);
+    for (error, title, next) in cases {
+        shop.workspace.changes.fail_next_write(error.clone());
+        press_the_mover(&mut app, 0);
+        assert_eq!(app.label(("git-problem", 0_usize)), title, "{error:?}");
+        assert!(says_somewhere(&mut app, next), "{next}: {:?}", app.texts());
+        assert_eq!(rows(&mut app)[0], "Changes, 2 files");
+    }
+}
+
+#[gpui_kit::test]
+fn a_file_without_lines_to_show_says_why(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    let cases = [
+        (FileDiff::Same, "No lines changed"),
+        (FileDiff::Binary, "This file is not text"),
+        (
+            FileDiff::TooLarge { bytes: 2_000_000 },
+            "This change is too large to show",
+        ),
+        (
+            FileDiff::NeedsFilter {
+                filter: "lfs".to_owned(),
+            },
+            "Pirap can't compare this file",
+        ),
+        (FileDiff::Repository, "This is another git repository"),
+        (FileDiff::Private, "This file is private"),
+    ];
+    let mut app = shop.open(Menu::Git, cx);
+    for (diff, title) in cases {
+        changes.set_diff(DEV, diff);
+        app.click(("file-row", 2_usize));
+        app.click(("file-row", 1_usize));
+        assert!(app.says(title), "{title}: {:?}", app.texts());
+    }
+}
+
+#[gpui_kit::test]
+fn a_list_that_is_cut_says_how_many_files_it_leaves_out(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    for number in 0..ChangeList::MOST_FILES + 2 {
+        let path = format!("pirap/{number:06}.yaml");
+        shop.workspace.changes.put_on_disk(&path, Some("a"));
+    }
+    let mut app = shop.open(Menu::Git, cx);
+    assert_eq!(rows(&mut app)[0], "Changes, 10,002 files");
+    app.click(("file-row", 1_usize));
+    app.press("end");
+    app.settle();
+    let left_out = "2 more files are not shown. Stage or commit some files first.";
+    assert!(app.says(left_out), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn an_operation_that_is_not_finished_holds_the_commit(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    staged_dev(changes);
+    changes.show_as(STAGING, Kind::Conflicted);
+    let mut app = shop.open(Menu::Git, cx);
+    write_a_message(&mut app);
+    for (operation, title) in [
+        (Operation::Merge, "A merge is in progress"),
+        (Operation::Rebase, "A rebase is in progress"),
+        (Operation::CherryPick, "A cherry-pick is in progress"),
+        (Operation::Revert, "A revert is in progress"),
+        (Operation::Bisect, "A bisect is in progress"),
+    ] {
+        changes.set_operation(Some(operation));
+        shop.files_changed();
+        app.settle();
+        assert_eq!(app.label("unfinished"), title);
+        app.press("cmd-enter");
+        assert!(changes.commit_messages().is_empty());
+    }
+    let conflict = "staging.yaml, pirap/environments, Conflict";
+    assert_eq!(rows(&mut app)[3], conflict);
+    changes.set_operation(None);
+    shop.files_changed();
+    app.settle();
+    assert!(!app.has("unfinished"));
+    app.press("cmd-enter");
+    assert_eq!(changes.commit_messages(), [MESSAGE]);
+}
+
+#[gpui_kit::test]
+fn a_repository_that_cannot_be_read_can_be_read_again(cx: &mut TestAppContext) {
+    let shop = shop();
+    let changes = &shop.workspace.changes;
+    changes.set_unreadable(Some(GitError::Unreadable("x".to_owned())));
+    let mut app = shop.open(Menu::Git, cx);
+    assert!(app.says("Can't read this git repository"));
+    changes.set_unreadable(None);
+    app.click("read-changes-again");
+    assert_eq!(rows(&mut app).len(), 3);
 }

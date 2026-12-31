@@ -412,3 +412,30 @@ fn a_commit_goes_on_in_its_own_workspace_when_another_opens(cx: &mut TestAppCont
     assert_eq!(repository.subjects(), [MESSAGE, "start"]);
     assert_eq!(other.subjects(), ["start"]);
 }
+
+#[gpui_kit::test]
+fn a_secret_that_a_hook_adds_is_told_and_keeps_the_app_open(cx: &mut TestAppContext) {
+    let repository = Repository::new();
+    write(repository.path(), DEV, &environment("8080"));
+    git(repository.path(), &["add", DEV]);
+    repository.put_hook(
+        "pre-commit",
+        &format!(
+            "printf -- '- name: api_token\\n  value: zk91-made-up-for-a-test\\n' >> {DEV}\n\
+             echo a > pirap/environments/dev.secret\n\
+             git add -f {DEV} pirap/environments/dev.secret"
+        ),
+    );
+    let mut app = repository.open(cx);
+    wait_for_rows(&mut app, &ONLY_STAGED);
+    send_at_once(&mut app, repository.commit_command());
+    send_at_once(&mut app, Command::LeaveApp);
+    wait_for_an_end(&mut app, "toast");
+    assert_eq!(repository.subjects(), [MESSAGE, "start"]);
+    let secret = "A hook changed this commit, and it now has a value that looks like a secret";
+    assert_eq!(app.label(("git-problem", 0_usize)), secret);
+    assert!(app.says(&format!("{DEV}: api_token")), "{:?}", app.texts());
+    let private = "A hook put a private file in this commit";
+    assert_eq!(app.label(("git-problem", 1_usize)), private);
+    assert!(app.says("pirap/environments/dev.secret"));
+}

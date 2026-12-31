@@ -215,3 +215,40 @@ pub(super) fn after_a_hook(hook: &ChangedByHook, cx: &App) -> CommitTrouble {
     }
     CommitTrouble::Problems(problems)
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+
+    use super::*;
+
+    fn titles(hook: &ChangedByHook, cx: &mut TestAppContext) -> Vec<Msg> {
+        cx.update(|cx| {
+            let CommitTrouble::Problems(problems) = after_a_hook(hook, cx) else {
+                return Vec::new();
+            };
+            problems.into_iter().map(|problem| problem.title).collect()
+        })
+    }
+
+    #[gpui_kit::test]
+    fn a_hook_that_only_tidies_up_is_no_problem(cx: &mut TestAppContext) {
+        let mut hook = ChangedByHook {
+            secrets: Some(SecretsInCommit::default()),
+            private: Vec::new(),
+            index_is_behind: false,
+        };
+        assert_eq!(titles(&hook, cx), []);
+        hook.index_is_behind = true;
+        assert_eq!(titles(&hook, cx), [Msg::GitIndexBehind]);
+        hook.secrets = None;
+        let unchecked = [Msg::GitHookNotChecked, Msg::GitIndexBehind];
+        assert_eq!(titles(&hook, cx), unchecked);
+        let file = "pirap/environments/dev.yaml".parse();
+        hook.secrets = Some(SecretsInCommit {
+            found: Vec::new(),
+            too_large_to_search: vec![file.expect("a file of the workspace")],
+        });
+        assert_eq!(titles(&hook, cx), unchecked);
+    }
+}

@@ -647,3 +647,61 @@ impl Desk {
         self.show_environment(document, window, cx);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use pirap_domain::Hunk;
+
+    use super::*;
+
+    fn same(old: u32, new: u32) -> DiffLine {
+        let text = "same".to_owned();
+        DiffLine::Context { old, new, text }
+    }
+
+    fn removed(old: u32) -> DiffLine {
+        let text = "old".to_owned();
+        DiffLine::Removed { old, text }
+    }
+
+    fn added(new: u32) -> DiffLine {
+        let text = "new".to_owned();
+        DiffLine::Added { new, text }
+    }
+
+    fn rows(hunks: Vec<Vec<DiffLine>>) -> Vec<String> {
+        let hunks = hunks.into_iter().map(|lines| Hunk { lines }).collect();
+        let diff = LineDiff {
+            hunks,
+            ..LineDiff::default()
+        };
+        let row = |row: &DiffRow| match row {
+            DiffRow::Same { old, new, .. } => format!("{old} {new}"),
+            DiffRow::Removed { old, .. } => format!("-{old}"),
+            DiffRow::Added { new, .. } => format!("+{new}"),
+            DiffRow::Skipped { lines } => format!("skip {lines}"),
+            DiffRow::NoLineEnd => "no end".to_owned(),
+        };
+        rows_of(diff).rows.iter().map(row).collect()
+    }
+
+    #[test]
+    fn the_lines_between_the_parts_of_a_diff_are_counted() {
+        let first = vec![same(5, 5), removed(6), added(6), added(7), same(7, 8)];
+        let second = vec![same(20, 21), removed(21)];
+        let shown = rows(vec![first, second]);
+        let expected = [
+            "skip 4", "5 5", "-6", "+6", "+7", "7 8", "skip 12", "20 21", "-21",
+        ];
+        assert_eq!(shown, expected);
+    }
+
+    #[test]
+    fn a_diff_without_context_still_counts() {
+        assert_eq!(rows(vec![vec![added(1)]]), ["+1"]);
+        let two = vec![vec![removed(3), added(3)], vec![added(9)]];
+        assert_eq!(rows(two), ["skip 2", "-3", "+3", "skip 5", "+9"]);
+        let end = vec![vec![removed(1), DiffLine::NoNewlineAtEnd, added(1)]];
+        assert_eq!(rows(end), ["-1", "no end", "+1"]);
+    }
+}
