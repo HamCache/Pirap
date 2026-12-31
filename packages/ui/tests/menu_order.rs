@@ -5,6 +5,8 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, OwnedMenuItem, Pixels, Point, TestAppContext, point, px};
 use pirap_domain::{LanguageCode, MenuOrder, RailMenu, Settings};
 use pirap_text::Msg;
+use pirap_ui::screens::choose::model::Chooser;
+use pirap_ui::screens::environment::states::environment_state;
 use pirap_ui::screens::leaving::model::{Leaving, Loss};
 use pirap_ui::shared::{Command, Menu};
 
@@ -47,7 +49,7 @@ fn seen(app: &mut Opened<'_>) -> [RailMenu; 8] {
 }
 
 fn saved(fakes: &Fakes) -> [RailMenu; 8] {
-    fakes.saved().menu_order.into()
+    fakes.saved().menu_order.menus().into()
 }
 
 fn view_menu(app: &mut Opened<'_>) -> Vec<String> {
@@ -480,7 +482,7 @@ fn the_right_click_menu_opens_from_the_keyboard(cx: &mut TestAppContext) {
 fn a_menu_opened_from_the_keyboard_is_the_one_in_that_place(cx: &mut TestAppContext) {
     let fakes = Fakes::default();
     let settings = Settings {
-        menu_order: MenuOrder::FIRST.moved(Git, 0),
+        menu_order: MenuOrder::FIRST.moved(Git, 0).into(),
         ..Settings::default()
     };
     let mut app = start_with(&fakes, settings, cx);
@@ -517,12 +519,172 @@ fn a_question_stops_a_drag_and_closes_the_right_click_menu(cx: &mut TestAppConte
     check(&mut app, &fakes, FIRST);
 }
 
+type Opens = fn(&mut Opened<'_>);
+
+fn show_in_environment(app: &mut Opened<'_>, state: &str) {
+    let model = environment_state(state).expect("the state is known");
+    let screen = app
+        .shell
+        .read_with(app.cx, |shell, _| shell.environment.clone());
+    app.cx.update(|window, cx| {
+        screen.update(cx, |screen, cx| screen.set(model, window, cx));
+    });
+    app.settle();
+}
+
+fn open_the_branches(app: &mut Opened<'_>) {
+    let branches = app
+        .shell
+        .read_with(app.cx, |shell, _| shell.branches.clone());
+    app.cx.update(|window, cx| {
+        branches.update(cx, |branches, cx| branches.open(window, cx));
+    });
+    app.settle();
+}
+
+const MODALS: [(&str, Opens, &str); 5] = [
+    (
+        "leave",
+        |app| ask_to_leave(app, Some(Loss::RunningCommit)),
+        "stay-here",
+    ),
+    (
+        "guard",
+        |app| show_in_environment(app, "leak"),
+        "label-and-save",
+    ),
+    (
+        "export",
+        |app| show_in_environment(app, "export-all"),
+        "leave-export",
+    ),
+    (
+        "delete",
+        |app| show_in_environment(app, "delete"),
+        "leave-delete",
+    ),
+    ("branches", open_the_branches, "search-branches"),
+];
+
+#[gpui_kit::test]
+fn the_focus_stays_in_a_modal_that_opens_over_the_right_click_menu(cx: &mut TestAppContext) {
+    for (name, open_modal, safe) in MODALS {
+        let fakes = Fakes::default();
+        let mut app = start(&fakes, cx);
+        right_click(&mut app, Menu::Git);
+        open_modal(&mut app);
+        assert!(app.has("modal-panel") && !app.has("menu"), "{name}");
+        assert!(app.is_focused(safe), "{name}");
+        app.press("alt-up");
+        assert!(app.is_focused(safe), "{name}");
+        assert_eq!(seen(&mut app), FIRST, "{name}");
+        assert_eq!(saved(&fakes), FIRST, "{name}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_drag_ends_when_a_modal_opens(cx: &mut TestAppContext) {
+    for (name, open_modal, safe) in MODALS {
+        let fakes = Fakes::default();
+        let mut app = start(&fakes, cx);
+        let (top, before) = (middle(&mut app, Menu::Request), middle(&mut app, Menu::Git));
+        hold(&mut app, Git, top);
+        open_modal(&mut app);
+        assert_eq!(middle(&mut app, Menu::Git), before, "{name}");
+        let_go(&mut app, top);
+        assert!(app.is_focused(safe), "{name}");
+        assert_eq!(seen(&mut app), FIRST, "{name}");
+        assert_eq!(saved(&fakes), FIRST, "{name}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_bar_shows_another_screen_and_closes_the_right_click_menu(cx: &mut TestAppContext) {
+    let fakes = Fakes::default();
+    let mut app = start(&fakes, cx);
+    for (keys, shown) in [
+        ("cmd-1", Menu::Request),
+        ("cmd-1", Menu::Request),
+        ("cmd-,", Menu::Settings),
+        ("cmd-6", Menu::Environment),
+    ] {
+        right_click(&mut app, Menu::Git);
+        app.press(keys);
+        assert_eq!(app.menu(), shown, "{keys}");
+        assert!(!app.has("menu"), "{keys}");
+        assert!(app.is_focused(id(Git)), "{keys}");
+    }
+    check(&mut app, &fakes, FIRST);
+}
+
+#[gpui_kit::test]
+fn the_keys_that_the_right_click_menu_shows_work_while_it_is_open(cx: &mut TestAppContext) {
+    let fakes = Fakes::default();
+    let mut app = start(&fakes, cx);
+    right_click(&mut app, Menu::Git);
+    app.press("alt-up");
+    assert!(!app.has("menu"));
+    assert!(app.is_focused(id(Git)));
+    assert_eq!(said(&mut app).as_deref(), Some("Git is now 6 of 8"));
+    assert_eq!(seen(&mut app)[5], Git);
+    right_click(&mut app, Menu::Git);
+    app.press("alt-down");
+    assert!(!app.has("menu"));
+    check(&mut app, &fakes, FIRST);
+
+    right_click(&mut app, Menu::Request);
+    app.press("alt-up");
+    assert!(app.has("menu"), "the first menu cannot go up");
+    app.press("enter");
+    assert_eq!(said(&mut app).as_deref(), Some("Request is now 2 of 8"));
+}
+
+#[gpui_kit::test]
+fn a_move_is_told_once(cx: &mut TestAppContext) {
+    let move_git = |app: &mut Opened<'_>, keys: &str| {
+        app.click(id(Git));
+        app.press(keys);
+        assert!(said(app).is_some(), "{keys}");
+    };
+    let fakes = Fakes::default();
+    let mut app = start(&fakes, cx);
+
+    move_git(&mut app, "alt-up");
+    let shell = app.shell.clone();
+    app.cx.update(|_, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.choose(Chooser::default(), cx);
+            shell.leave_choosing(Chooser::default(), cx);
+        });
+    });
+    app.settle();
+    assert_eq!(said(&mut app), None, "after the workspace chooser");
+
+    move_git(&mut app, "alt-down");
+    let thai = LanguageCode::parse("th").expect("the code is valid");
+    app.send(Command::SwitchLanguage(thai));
+    assert_eq!(said(&mut app), None, "in another language");
+    app.send(Command::SwitchLanguage(LanguageCode::english()));
+    assert_eq!(said(&mut app), None, "back in the first language");
+
+    move_git(&mut app, "alt-up");
+    fakes.save(&Settings {
+        menu_order: MenuOrder::FIRST.moved(Git, 0).into(),
+        ..Settings::default()
+    });
+    app.send(Command::ReadSettingsAgain);
+    assert_eq!(seen(&mut app), GIT_ON_TOP);
+    assert_eq!(said(&mut app), None, "after a new order is read");
+}
+
 #[gpui_kit::test]
 fn an_order_that_is_read_again_replaces_the_one_on_screen(cx: &mut TestAppContext) {
     let fakes = Fakes::default();
     let mut app = start(&fakes, cx);
     fakes.save(&Settings {
-        menu_order: MenuOrder::FIRST.moved(Git, 0),
+        menu_order: MenuOrder::FIRST.moved(Git, 0).into(),
         ..Settings::default()
     });
     app.send(Command::ReadSettingsAgain);

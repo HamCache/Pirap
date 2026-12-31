@@ -7,18 +7,19 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, CursorStyle, Entity, FocusHandle,
-    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, Role, Size, Window, black, canvas, deferred, div, linear_color_stop, linear_gradient,
-    point, px,
+    FontWeight, KeyDownEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, Role, Size, Subscription, Window, black, canvas, deferred, div,
+    linear_color_stop, linear_gradient, point, px,
 };
 use pirap_components::{
-    ContextMenu, MenuEvent, MenuItem, MenuTone, Named as _, PopupSide, Press, menu_badge, spoken,
-    words,
+    ContextMenu, MenuEvent, MenuItem, MenuKeys, MenuTone, Named as _, PopupSide, Press, menu_badge,
+    spoken, when_a_modal_opens, words,
 };
 use pirap_domain::{MenuOrder, RailMenu};
-use pirap_text::{Msg, digits};
+use pirap_text::{Language, Msg, digits, language};
 use pirap_themes::tokens;
 
+use crate::actions::{About, OpenSettings, ShowMenuAt};
 use crate::shared::{Command, Menu, Outbox};
 use hold::{Hold, Lifted, Slots, Stage, gap_at, place_in};
 
@@ -33,8 +34,9 @@ pub struct Rail {
     slots: Slots,
     hold: Option<Hold>,
     menu: Option<OpenMenu>,
-    said: Option<Said>,
+    said: Option<(Said, &'static Language)>,
     slide: Option<Slide>,
+    _modals: Subscription,
 }
 
 struct OpenMenu {
@@ -106,6 +108,7 @@ impl Rail {
             menu: None,
             said: None,
             slide: None,
+            _modals: when_a_modal_opens(cx, Self::be_still),
         }
     }
 
@@ -123,6 +126,7 @@ impl Rail {
     pub fn be_still(&mut self, cx: &mut Context<Self>) {
         self.let_go();
         self.menu = None;
+        self.said = None;
         self.slide = None;
         cx.notify();
     }
@@ -143,7 +147,7 @@ impl Rail {
         said: Said,
         cx: &mut Context<Self>,
     ) {
-        self.said = Some(said);
+        self.said = Some((said, language(cx)));
         if self.order != order {
             self.slide = (!cx.reduce_motion()).then(|| Slide {
                 before: self.order,
@@ -288,8 +292,10 @@ impl Rail {
     }
 
     fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<RailMenu> {
-        let of = self.menu.take()?.of;
-        self.focus_of(of).focus(window, cx);
+        let OpenMenu { of, focus, .. } = self.menu.take()?;
+        if focus.is_focused(window) {
+            self.focus_of(of).focus(window, cx);
+        }
         cx.notify();
         Some(of)
     }
@@ -344,8 +350,8 @@ impl Rail {
                     rail.update(cx, |rail, cx| rail.on_menu(event, window, cx));
                 },
             )
-            .keys(0, "⌥↑")
-            .keys(1, "⌥↓")
+            .keys(0, with_option("⌥↑", "up"))
+            .keys(1, with_option("⌥↓", "down"))
             .group_from(2),
         )
     }
@@ -457,12 +463,22 @@ impl Rail {
         }
         let settings = item(Menu::Settings, cx)
             .on_click(move |_, window, cx| on_pick(Menu::Settings, window, cx));
-        let said = self.said.map(|said| said.message(cx).text(cx));
+        self.said.take_if(|(_, told_in)| *told_in != language(cx));
+        let said = self.said.map(|(said, _)| said.message(cx).text(cx));
         div()
             .id("rail")
             .test_support()
             .role(Role::TabList)
             .named(Msg::RailLabel.text(cx))
+            .capture_action(cx.listener(|rail, _: &ShowMenuAt, window, cx| {
+                rail.close_menu(window, cx);
+            }))
+            .capture_action(cx.listener(|rail, _: &OpenSettings, window, cx| {
+                rail.close_menu(window, cx);
+            }))
+            .capture_action(cx.listener(|rail, _: &About, window, cx| {
+                rail.close_menu(window, cx);
+            }))
             .relative()
             .flex()
             .flex_col()
@@ -481,6 +497,14 @@ impl Rail {
             .children(said.map(|said| spoken("rail-said", said)))
             .children(self.context_menu(cx))
             .into_any_element()
+    }
+}
+
+fn with_option(shown: &'static str, key: &'static str) -> MenuKeys {
+    MenuKeys {
+        shown,
+        held: Modifiers::alt(),
+        key,
     }
 }
 

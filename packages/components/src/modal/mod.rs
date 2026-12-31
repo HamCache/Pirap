@@ -1,8 +1,9 @@
 use gpui_kit::base::{FocusTrapElement as _, TestSupportExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, BoxShadow, FocusHandle, FontWeight, MouseButton, Overflow, Role, SharedString,
-    StyleRefinement, Window, anchored, black, deferred, div, point, px,
+    AnyElement, App, BoxShadow, Context, FocusHandle, FontWeight, Global, MouseButton, Overflow,
+    Role, SharedString, StyleRefinement, Subscription, Window, anchored, black, deferred, div,
+    point, px,
 };
 use pirap_themes::tokens;
 
@@ -17,6 +18,17 @@ pub enum ModalKind {
     Form,
 }
 
+struct ModalOpened;
+
+impl Global for ModalOpened {}
+
+pub fn when_a_modal_opens<T: 'static>(
+    cx: &mut Context<T>,
+    then: impl FnMut(&mut T, &mut Context<T>) + 'static,
+) -> Subscription {
+    cx.observe_global::<ModalOpened>(then)
+}
+
 pub struct ModalFocus {
     frame: FocusHandle,
     safe: FocusHandle,
@@ -28,6 +40,7 @@ impl ModalFocus {
         let before = window.focused(cx);
         let safe = cx.focus_handle();
         safe.focus(window, cx);
+        cx.set_global(ModalOpened);
         Self {
             frame: cx.focus_handle(),
             safe,

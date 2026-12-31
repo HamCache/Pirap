@@ -4,6 +4,7 @@ The building blocks of the screens. A component knows nothing about the use case
 
 - Each component has its own folder, `src/<component>/mod.rs`, and is exported from `src/lib.rs`.
 - `src/utilities/` holds helpers that are not components by themselves: the focus ring, the place of a popup, styled words, and keys that scroll or follow a list.
+- `ModalFocus::open` tells every `when_a_modal_opens`. A view with a menu or a drag of its own ends it there, so a new modal needs no list of them.
 - Something that needs `application`, a `Command` or the app's `Menu` goes to `ui/src/shared` or to its screen.
 - `cargo run -p pirap-components --example gallery -- <folder> <states|all> <width>` draws components off screen in both themes.
 

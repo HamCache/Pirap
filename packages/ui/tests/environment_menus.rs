@@ -6,6 +6,8 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{Document, FormatVersion};
+use pirap_ui::screens::environment::model::EnvironmentModel;
+use pirap_ui::screens::environment::states::guarded;
 use pirap_ui::shared::Menu;
 
 const BASE_URL: usize = 0;
@@ -309,6 +311,36 @@ fn a_menu_closes_and_gives_the_focus_back(cx: &mut TestAppContext) {
     });
     app.settle();
     assert!(!app.has("menu"));
+}
+
+#[gpui_kit::test]
+fn a_menu_closes_when_a_modal_opens_over_it(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    for (of, index) in [("variable", BASE_URL), ("environment", DEV)] {
+        for by in EACH_WAY {
+            open_menu(&mut app, of, index, by);
+            let screen = app
+                .shell
+                .read_with(app.cx, |shell, _| shell.environment.clone());
+            let set = |app: &mut Opened<'_>, model| {
+                app.cx.update(|window, cx| {
+                    screen.update(cx, |screen, cx| screen.set(model, window, cx));
+                });
+                app.settle();
+            };
+            let before = screen.read_with(app.cx, |screen, _| screen.model.clone());
+            let asking = EnvironmentModel {
+                guard: guarded().guard,
+                ..before.clone()
+            };
+            set(&mut app, asking);
+            assert!(app.has("modal-panel") && !app.has("menu"), "{of} {by:?}");
+            assert!(app.is_focused("label-and-save"), "{of} {by:?}");
+            set(&mut app, before);
+            assert!(!app.has("modal-panel") && !app.has("menu"), "{of} {by:?}");
+        }
+    }
 }
 
 #[gpui_kit::test]
