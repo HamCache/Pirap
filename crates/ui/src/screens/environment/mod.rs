@@ -50,6 +50,7 @@ enum NameFor {
 
 struct Naming {
     what: NameFor,
+    usual: String,
     before: Option<FocusHandle>,
     input: Entity<InputState>,
     problem: Option<Msg>,
@@ -167,6 +168,19 @@ impl EnvironmentScreen {
         self.naming.is_some()
     }
 
+    pub fn unused_name(&self, cx: &App) -> Option<SharedString> {
+        let elsewhere = self
+            .waiting
+            .values()
+            .filter_map(|(_, naming)| naming.as_ref());
+        self.naming.iter().chain(elsewhere).find_map(|naming| {
+            let typed = naming.input.read(cx).value();
+            let typed = typed.trim();
+            let is_new = !typed.is_empty() && typed != naming.usual;
+            is_new.then(|| typed.to_owned().into())
+        })
+    }
+
     pub fn has_modal(&self) -> bool {
         self.guard.is_some() || self.export.is_some() || self.deleting.is_some()
     }
@@ -244,7 +258,7 @@ impl EnvironmentScreen {
             NameFor::Rename(document) => self.model.title(document).to_string(),
             NameFor::Copy(document) => self.free_title(&self.model.title(document)),
         };
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(usual));
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(usual.clone()));
         input.update(cx, |input, cx| {
             input.focus(window, cx);
             input.select_all(window, cx);
@@ -265,6 +279,7 @@ impl EnvironmentScreen {
         );
         self.naming = Some(Naming {
             what,
+            usual,
             before,
             input,
             problem: None,

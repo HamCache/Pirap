@@ -95,9 +95,10 @@ impl Desk {
     fn lost_drafts(&mut self, cx: &mut Context<Self>) -> Option<Loss> {
         self.unwritten_drafts(cx).or_else(|| {
             let screen = self.shell.read(cx).environment.read(cx);
-            let document = screen.text_without_a_name()?;
-            let environment = document_name(document);
-            Some(Loss::NoName { environment })
+            let without_a_name = screen.text_without_a_name().map(|document| Loss::NoName {
+                environment: document_name(document),
+            });
+            without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
         })
     }
 

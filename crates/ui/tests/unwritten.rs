@@ -252,3 +252,45 @@ fn a_workspace_that_was_not_entered_is_closed(cx: &mut TestAppContext) {
     app.click("stay-here");
     assert_eq!(listening(), [0, 0]);
 }
+
+#[gpui_kit::test]
+fn a_name_that_is_not_used_yet_is_not_lost_when_the_app_quits(cx: &mut TestAppContext) {
+    let about = "The name you typed, extra, is not used yet. Press Enter in its field to use it.";
+    let shop = Shop::usual();
+    shop.fakes.add_workspace(OTHER);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("new-environment");
+    app.write("extra");
+    app.press("cmd-q");
+    assert!(is_asked(&mut app, QUIT, about), "{:?}", app.texts());
+    app.click("stay-here");
+    assert!(app.is_focused("environment-name"));
+    app.send(Command::OpenWorkspace(root(OTHER)));
+    assert!(is_in(&mut app, OTHER));
+    app.press("cmd-q");
+    assert!(is_asked(&mut app, QUIT, about), "{:?}", app.texts());
+    leave_anyway(&mut app);
+    assert!(!has_a_window(&app));
+}
+
+#[gpui_kit::test]
+fn a_name_field_that_was_only_opened_asks_nothing(cx: &mut TestAppContext) {
+    for item in [
+        None,
+        Some("menu-rename-environment"),
+        Some("menu-duplicate"),
+    ] {
+        let shop = Shop::usual();
+        let mut app = shop.open(Menu::Environment, cx);
+        match item {
+            None => app.click("new-environment"),
+            Some(item) => {
+                app.click(("environment-menu", 0_usize));
+                app.click(item);
+            }
+        }
+        assert!(app.is_focused("environment-name"), "{item:?}");
+        app.cx.simulate_keystrokes("cmd-q");
+        assert!(!has_a_window(&app), "{item:?}");
+    }
+}
