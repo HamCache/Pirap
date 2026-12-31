@@ -68,14 +68,14 @@ fn a_place_on_a_missing_screen_is_not_used(cx: &mut TestAppContext) {
     let window = open_with(&fakes, Some(placed(9000, 90)), &Launch::default(), cx);
     let (x, _, room) = seen(window, cx);
     assert!(x < px(1900.));
-    assert_eq!(room, size(px(980.), px(620.)));
+    assert_eq!(room, size(px(980.), px(650.)));
 }
 
 #[gpui_kit::test]
 fn the_place_is_saved_only_with_a_workspace(cx: &mut TestAppContext) {
     let fakes = Fakes::default();
     let window = open_with(&fakes, None, &Launch::default(), cx);
-    cx.simulate_window_resize(window, size(px(950.), px(600.)));
+    cx.simulate_window_resize(window, size(px(950.), px(640.)));
     cx.run_until_parked();
     assert_eq!(saved(&fakes), None);
 

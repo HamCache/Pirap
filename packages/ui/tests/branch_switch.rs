@@ -151,12 +151,12 @@ fn a_refused_switch_tells_why_until_the_user_goes_on(cx: &mut gpui_kit::TestAppC
         if ends_with.1 == 0 {
             app.click(ends_with);
         } else {
-            app.click("branch");
+            app.click("close-branches");
             app.click("branch");
         }
         app.click(("branch", 1_usize));
         assert!(!app.has("switch-problem"));
-        app.click("branch");
+        app.click("close-branches");
     }
 }
 

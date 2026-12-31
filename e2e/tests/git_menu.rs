@@ -510,7 +510,7 @@ fn the_button_switches_the_branch_and_overwrites_nothing(cx: &mut TestAppContext
     assert_eq!(made.answer(&["branch", "--show-current"]).trim(), "main");
 
     fs::remove_file(root.join(SECRET)).expect("the test may delete it");
-    app.click("branch");
+    app.click("close-branches");
     switch(&mut app);
     app.wait_until("the screen follows", |app| {
         app.settle();
