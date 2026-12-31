@@ -20,6 +20,7 @@ mod text_area;
 mod tip;
 mod toast;
 mod utilities;
+mod variable_card;
 mod variable_field;
 
 pub use badge::{chip, count_badge, dot, menu_badge};
@@ -50,4 +51,10 @@ pub use utilities::{
     KeyScroll, LeavePopup, Named, POPUP_CONTEXT, PopupSide, Reach, code, focus_ring, popup, rich,
     rich_on_muted, spoken, styled, words,
 };
-pub use variable_field::{KnownNames, VariableEvent, VariableField, VariablePlace, VariableText};
+pub use variable_card::{
+    CardAnswer, CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide,
+    CardSlot, CardStanding, CardValue, CopiedSecret, FollowedByACard, NoCollection, VariableCard,
+};
+pub use variable_field::{
+    HoldsVariables, KnownNames, VariableEvent, VariableField, VariablePlace, VariableText,
+};

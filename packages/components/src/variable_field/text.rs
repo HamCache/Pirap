@@ -12,6 +12,8 @@ use pirap_domain::VarName;
 use pirap_domain::template::{Placeholder, placeholders};
 use pirap_themes::{Scheme, Tokens, look};
 
+use super::attention::{Attention, place_in};
+
 #[derive(Debug, Clone, Default)]
 pub struct KnownNames(Option<Rc<BTreeSet<VarName>>>);
 
@@ -40,6 +42,10 @@ pub struct VariablePlace {
     pub name: VarName,
     pub range: Range<usize>,
     pub bounds: Bounds<Pixels>,
+}
+
+pub trait HoldsVariables: Focusable + EventEmitter<VariableEvent> + Sized {
+    fn place_now(&self, place: &VariablePlace, cx: &App) -> Option<VariablePlace>;
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -73,9 +79,7 @@ pub struct VariableText {
     has_variables: bool,
     variables: Vec<Placeholder>,
     painted: Option<Paint>,
-    mouse: Option<Point<Pixels>>,
-    pointed: Option<VariablePlace>,
-    reached: Option<VariablePlace>,
+    attention: Attention,
     _typing: Subscription,
 }
 
@@ -141,9 +145,7 @@ impl VariableText {
             has_variables,
             variables: Vec::new(),
             painted: None,
-            mouse: None,
-            pointed: None,
-            reached: None,
+            attention: Attention::default(),
             _typing: typing,
         };
         text.read_variables(cx);
@@ -248,17 +250,11 @@ impl VariableText {
     }
 
     fn place(&self, variable: &Placeholder, cx: &App) -> Option<VariablePlace> {
-        let input = self.input.read(cx);
-        let bounds = input.range_to_bounds(&variable.range)?;
-        Some(VariablePlace {
-            name: variable.name.clone(),
-            range: variable.range.clone(),
-            bounds: bounds.intersect(&input.input_bounds()),
-        })
+        place_in(self.input.read(cx), variable)
     }
 
     fn under_the_mouse(&self, cx: &App) -> Option<VariablePlace> {
-        let mouse = self.mouse?;
+        let mouse = self.attention.mouse?;
         self.variables
             .iter()
             .filter_map(|variable| self.place(variable, cx))
@@ -279,28 +275,34 @@ impl VariableText {
     }
 
     pub(super) fn point(&mut self, mouse: Option<Point<Pixels>>, cx: &mut Context<Self>) {
-        self.mouse = mouse;
+        self.attention.mouse = mouse;
         let pointed = self.under_the_mouse(cx);
-        if self.pointed != pointed {
-            self.pointed.clone_from(&pointed);
-            cx.emit(VariableEvent::Pointed(pointed));
+        if let Some(event) = self.attention.point(pointed) {
+            cx.emit(event);
         }
     }
 
     pub(super) fn look_again(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.point(self.mouse, cx);
+        self.point(self.attention.mouse, cx);
         let reached = self.at_the_caret(window, cx);
-        if self.reached != reached {
-            self.reached.clone_from(&reached);
-            cx.emit(VariableEvent::Reached(reached));
+        if let Some(event) = self.attention.reach(reached) {
+            cx.emit(event);
         }
     }
 
     pub(super) fn enter(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(place) = self.reached.clone() else {
+        let Some(place) = self.attention.reached.clone() else {
             return false;
         };
         cx.emit(VariableEvent::Entered(place));
         true
+    }
+}
+
+impl HoldsVariables for VariableText {
+    fn place_now(&self, place: &VariablePlace, cx: &App) -> Option<VariablePlace> {
+        let mut variables = self.variables.iter();
+        let same = variables.find(|one| one.range == place.range && one.name == place.name)?;
+        self.place(same, cx)
     }
 }

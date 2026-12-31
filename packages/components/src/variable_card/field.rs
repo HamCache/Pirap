@@ -1,0 +1,269 @@
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Context, Entity, Focusable as _, SharedString, Subscription, Window};
+use pirap_domain::SecretValue;
+use pirap_text::{Msg, without_word_ends};
+
+use super::VariableCard;
+use super::data::{CardSlot, CardValue};
+use crate::EnterKey;
+
+const DOTS: SharedString = SharedString::new_static("••••••••••••");
+
+#[derive(Clone)]
+pub(super) enum Typed {
+    Line(Entity<InputState>),
+    Lines(Entity<TextareaState>),
+}
+
+impl Typed {
+    fn text(&self, cx: &App) -> SharedString {
+        match self {
+            Self::Line(line) => line.read(cx).value(),
+            Self::Lines(lines) => lines.read(cx).value(),
+        }
+    }
+
+    pub(super) fn focus(&self, window: &mut Window, cx: &mut App) {
+        match self {
+            Self::Line(line) => line.update(cx, |line, cx| line.focus(window, cx)),
+            Self::Lines(lines) => lines.update(cx, |lines, cx| lines.focus(window, cx)),
+        }
+    }
+
+    fn is_focused(&self, window: &Window, cx: &App) -> bool {
+        match self {
+            Self::Line(line) => line.focus_handle(cx).is_focused(window),
+            Self::Lines(lines) => lines.focus_handle(cx).is_focused(window),
+        }
+    }
+}
+
+fn needs_an_area(text: &str) -> bool {
+    text.contains(['\r', '\n', '\t'])
+}
+
+fn written(slot: &CardSlot) -> SharedString {
+    match &slot.value {
+        Some(CardValue::Plain(text)) => text.clone(),
+        Some(CardValue::Secret { .. }) | None => SharedString::default(),
+    }
+}
+
+fn hint(slot: &CardSlot, cx: &App) -> SharedString {
+    let hint = match slot.value {
+        Some(CardValue::Secret {
+            is_on_this_computer: true,
+        }) => return DOTS,
+        Some(CardValue::Secret { .. }) => Msg::CardNotHere,
+        Some(CardValue::Plain(_)) => return SharedString::default(),
+        None => Msg::CardEmpty,
+    };
+    without_word_ends(&hint.text(cx))
+}
+
+fn line(
+    text: SharedString,
+    hint: SharedString,
+    is_masked: bool,
+    window: &mut Window,
+    cx: &mut Context<VariableCard>,
+) -> (Typed, Subscription) {
+    let line = cx.new(|cx| {
+        let mut line = InputState::new(window, cx)
+            .masked(is_masked)
+            .placeholder(hint)
+            .default_value(text);
+        let end = line.text().len();
+        line.set_selected_range(end..end, cx);
+        line
+    });
+    let typing = cx.subscribe_in(&line, window, |card, _, event, window, cx| match event {
+        InputEvent::Change => card.heard_typing(cx),
+        InputEvent::PressEnter { .. } => card.save_or_close(window, cx),
+        InputEvent::Focus | InputEvent::Blur => {}
+    });
+    (Typed::Line(line), typing)
+}
+
+fn area(
+    text: SharedString,
+    window: &mut Window,
+    cx: &mut Context<VariableCard>,
+) -> (Typed, Subscription) {
+    let lines = cx.new(|cx| EnterKey::Finishes.text(text, window, cx));
+    let typing = cx.subscribe_in(&lines, window, |card, lines, event, window, cx| {
+        if EnterKey::Finishes.finishes(event, lines.read(cx)) {
+            card.save_or_close(window, cx);
+        } else if matches!(event, InputEvent::Change) {
+            card.heard_typing(cx);
+        }
+    });
+    (Typed::Lines(lines), typing)
+}
+
+pub(super) struct SlotField {
+    pub(super) typed: Typed,
+    before: SharedString,
+    hint: SharedString,
+    is_secret: bool,
+    is_stored_secret: bool,
+    is_revealed: bool,
+    is_masked: bool,
+    _typing: Subscription,
+}
+
+impl SlotField {
+    pub(super) fn new(
+        slot: &CardSlot,
+        is_secret: bool,
+        window: &mut Window,
+        cx: &mut Context<VariableCard>,
+    ) -> Self {
+        let (text, hint) = (written(slot), hint(slot, cx));
+        let (typed, typing) = if needs_an_area(&text) {
+            area(text.clone(), window, cx)
+        } else {
+            line(text.clone(), hint.clone(), is_secret, window, cx)
+        };
+        Self {
+            before: typed.text(cx),
+            typed,
+            hint,
+            is_secret,
+            is_stored_secret: is_secret && slot.value.is_some() && !slot.is_not_on_this_computer(),
+            is_revealed: false,
+            is_masked: is_secret,
+            _typing: typing,
+        }
+    }
+
+    pub(super) fn text(&self, cx: &App) -> SharedString {
+        self.typed.text(cx)
+    }
+
+    pub(super) fn is_changed(&self, cx: &App) -> bool {
+        self.text(cx) != self.before
+    }
+
+    pub(super) fn value(&self, cx: &App) -> SecretValue {
+        SecretValue::new(self.text(cx).as_ref())
+    }
+
+    pub(super) fn is_masked(&self) -> bool {
+        self.is_masked
+    }
+
+    pub(super) fn is_hidden(&self, cx: &App) -> bool {
+        self.is_stored_secret && !self.is_revealed && !self.is_changed(cx)
+    }
+
+    pub(super) fn has_an_eye(&self, cx: &App) -> bool {
+        let is_changed = self.is_changed(cx);
+        match self.typed {
+            Typed::Line(_) => self.is_secret && (self.is_stored_secret || is_changed),
+            Typed::Lines(_) => self.is_secret && !is_changed,
+        }
+    }
+
+    pub(super) fn can_be_copied(&self, cx: &App) -> bool {
+        self.is_stored_secret && !self.is_changed(cx)
+    }
+
+    pub(super) fn settle(&mut self, cx: &App) {
+        self.before = self.text(cx);
+    }
+
+    pub(super) fn refresh(
+        &mut self,
+        slot: &CardSlot,
+        is_secret: bool,
+        window: &mut Window,
+        cx: &mut Context<VariableCard>,
+    ) -> bool {
+        let now = written(slot);
+        if self.is_changed(cx) {
+            let is_other = !is_secret && !self.is_secret && now != self.before;
+            if is_other {
+                self.before = now;
+            }
+            return is_other;
+        }
+        let is_the_same = !self.is_revealed
+            && self.is_secret == is_secret
+            && self.before == now
+            && self.hint == hint(slot, cx);
+        if !is_the_same {
+            let was_focused = self.typed.is_focused(window, cx);
+            *self = Self::new(slot, is_secret, window, cx);
+            if was_focused {
+                self.typed.focus(window, cx);
+            }
+        }
+        false
+    }
+
+    pub(super) fn reveal(
+        &mut self,
+        value: &SecretValue,
+        window: &mut Window,
+        cx: &mut Context<VariableCard>,
+    ) {
+        if !self.is_hidden(cx) {
+            return;
+        }
+        let was_focused = self.typed.is_focused(window, cx);
+        let text = SharedString::from(value.expose().to_owned());
+        (self.typed, self._typing) = if needs_an_area(&text) {
+            area(text, window, cx)
+        } else {
+            line(text, self.hint.clone(), false, window, cx)
+        };
+        self.before = self.text(cx);
+        self.is_revealed = true;
+        self.is_masked = false;
+        if was_focused {
+            self.typed.focus(window, cx);
+        }
+    }
+
+    pub(super) fn mask(
+        &mut self,
+        is_masked: bool,
+        window: &mut Window,
+        cx: &mut Context<VariableCard>,
+    ) {
+        if let Typed::Line(line) = &self.typed {
+            self.is_masked = is_masked;
+            line.update(cx, |line, cx| line.set_masked(is_masked, window, cx));
+        }
+    }
+
+    pub(super) fn paste(
+        &mut self,
+        clip: &str,
+        window: &mut Window,
+        cx: &mut Context<VariableCard>,
+    ) -> bool {
+        let Typed::Line(line) = &self.typed else {
+            return false;
+        };
+        if !needs_an_area(clip.trim_end_matches(['\r', '\n'])) {
+            return false;
+        }
+        let (mut text, selected) = {
+            let line = line.read(cx);
+            (line.value().to_string(), line.selected_range())
+        };
+        text.replace_range(selected.clone(), clip);
+        let caret = selected.start + clip.len();
+        let (typed, typing) = area(text.into(), window, cx);
+        if let Typed::Lines(lines) = &typed {
+            lines.update(cx, |lines, cx| lines.set_selected_range(caret..caret, cx));
+        }
+        (self.typed, self._typing) = (typed, typing);
+        self.is_masked = false;
+        self.typed.focus(window, cx);
+        true
+    }
+}
