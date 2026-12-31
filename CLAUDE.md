@@ -34,7 +34,7 @@ Status: Phase 1 (workspace, git, Environment, secrets, History) is version 0.1.0
 - Hexagonal Architecture: `crates/domain` must not call UI, network or file code, and `crates/application` must not depend on an adapter.
 - Secret values live only in `*.secret` files, which stay out of git. They must never appear in history, logs, drafts, exports or MCP answers.
 - Values set by scripts live in `*.local`, which stays out of git. They go into YAML only when the user saves them to the Environment.
-- Pirap writes to the workspace's git only when the user presses git init, stage, unstage or Commit. Never push, switch branch, amend, skip a hook, or overwrite files the user has edited.
+- Pirap writes to the workspace's git only when the user presses git init, switch branch, stage, unstage or Commit. Never push, force a switch, amend, skip a hook, or overwrite files the user has edited.
 - NFT in this project means Non-Functional Test.
 - Start the next phase only when every test gate of the previous phase has passed.
 - Change the UI draft before changing the UI.
