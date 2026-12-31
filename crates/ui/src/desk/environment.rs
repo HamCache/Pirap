@@ -656,6 +656,7 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let visit = self.shell.read(cx).environment.read(cx).visit();
         let (asked, wanted) = (document.clone(), name.clone());
         self.in_background(
             window,
@@ -664,7 +665,9 @@ impl Desk {
             move |desk, value, _, cx| match value {
                 Ok(value) => {
                     let screen = desk.shell.read(cx).environment.clone();
-                    screen.update(cx, |screen, cx| screen.reveal(&document, &name, value, cx));
+                    screen.update(cx, |screen, cx| {
+                        screen.reveal(&document, &name, value, visit, cx)
+                    });
                 }
                 Err(error) => desk.complain(&error, cx),
             },

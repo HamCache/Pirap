@@ -90,6 +90,7 @@ pub struct EnvironmentScreen {
     side_scroll: UniformListScrollHandle,
     has_copied_command: bool,
     strays: Strays,
+    visit: usize,
 }
 
 impl EnvironmentScreen {
@@ -109,6 +110,7 @@ impl EnvironmentScreen {
             side_scroll: UniformListScrollHandle::new(),
             has_copied_command: false,
             strays: Strays::default(),
+            visit: 0,
         }
     }
 
@@ -160,6 +162,7 @@ impl EnvironmentScreen {
             (Some(_), true) | (None, false) => {}
         }
         if self.model.shown != model.shown {
+            self.visit += 1;
             self.editing = None;
             self.scroll = UniformListScrollHandle::new();
             let mut items = model.items.iter();
@@ -186,15 +189,21 @@ impl EnvironmentScreen {
         self.guard.is_some() || self.export.is_some() || self.deleting.is_some()
     }
 
+    pub fn visit(&self) -> usize {
+        self.visit
+    }
+
     pub fn reveal(
         &mut self,
         document: &DocPath,
         name: &VarName,
         value: SecretValue,
+        visit: usize,
         cx: &mut Context<Self>,
     ) {
         let row = self.model.rows.iter_mut().find(|row| row.name == *name);
-        if let Some(row) = row.filter(|_| self.model.shown.as_ref() == Some(document)) {
+        let is_same_visit = self.visit == visit && self.model.shown.as_ref() == Some(document);
+        if let Some(row) = row.filter(|_| is_same_visit) {
             row.value = Shown::Revealed(value);
             cx.notify();
         }
@@ -213,6 +222,7 @@ impl EnvironmentScreen {
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
+        self.visit += 1;
         for row in &mut self.model.rows {
             if matches!(row.value, Shown::Revealed(_)) {
                 row.value = Shown::Hidden;
