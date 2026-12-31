@@ -1002,14 +1002,21 @@ fn refused_switch() -> BranchModel {
 fn recents() -> Vec<Recent> {
     let home = std::env::home_dir().unwrap_or_default();
     [
-        ("work/axum-shop", Some(named("feat/checkout"))),
-        ("work/payment-api", Some(named("main"))),
-        ("Documents/sandbox", Some(BranchKey::NoGit)),
+        ("work/axum-shop", named("feat/checkout"), Msg::CommonToday),
+        ("work/payment-api", named("main"), Msg::CommonYesterday),
+        (
+            "Documents/sandbox",
+            BranchKey::NoGit,
+            Msg::CommonDaysAgo {
+                count: "3".to_owned(),
+            },
+        ),
     ]
     .into_iter()
-    .map(|(path, branch)| Recent {
+    .map(|(path, branch, opened)| Recent {
         root: root(&home.join(path).display().to_string()),
-        branch,
+        branch: Some(branch),
+        opened,
     })
     .collect()
 }

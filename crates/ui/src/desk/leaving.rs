@@ -358,7 +358,7 @@ impl Desk {
             self.tell_not_started(&place, cx);
             self.quit_without_the_commit(window, cx);
         }
-        self.chooser.recent = self.recent();
+        self.chooser.recent = self.recent(cx);
         self.refresh_chooser(cx);
         if self.settings().window.is_none() {
             let (width, height) = crate::window::FULL;

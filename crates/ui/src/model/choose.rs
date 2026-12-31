@@ -3,10 +3,13 @@ use std::path::PathBuf;
 use pirap_application::ports::Inspection;
 use pirap_domain::{BranchKey, FormatVersion, WorkspaceRoot};
 
+use crate::text::Msg;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recent {
     pub root: WorkspaceRoot,
     pub branch: Option<BranchKey>,
+    pub opened: Msg,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

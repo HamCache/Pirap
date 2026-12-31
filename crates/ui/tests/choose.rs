@@ -58,6 +58,25 @@ fn only_a_file_this_version_can_import_is_offered(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_list_tells_the_day_a_folder_was_opened(cx: &mut TestAppContext) {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let mut settings = Settings::default();
+    for (days, path) in [(3, "/work/old"), (1, "/work/shop"), (0, "/work/new")] {
+        let opened_at = Timestamp::from_millis(common::NOW - days * DAY);
+        settings.remember_workspace(root(path), opened_at);
+    }
+    let mut app = open(&Fakes::with(settings.clone()), settings, cx);
+    for age in ["Today", "Yesterday", "3 days ago"] {
+        assert!(app.says(age), "{age}: {:?}", app.texts());
+    }
+    let labels = app.labels();
+    assert!(
+        labels.contains(&"shop, /work/shop, Yesterday".to_owned()),
+        "{labels:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn a_missing_folder_can_leave_the_list(cx: &mut TestAppContext) {
     let mut settings = Settings::default();
     settings.remember_workspace(root("/work/gone"), Timestamp::from_millis(common::NOW));

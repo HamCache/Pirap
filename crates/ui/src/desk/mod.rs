@@ -28,7 +28,7 @@ use crate::model::{
 };
 use crate::parts::Toast;
 use crate::shell::Shell;
-use crate::text::{Language, Msg, speak};
+use crate::text::{Language, Moment, Msg, speak};
 use crate::theme::{Scheme, wear};
 use leaving::{Arrival, Departure, Leave, Quitting};
 use running::GitRuns;
@@ -121,7 +121,7 @@ impl Desk {
             _appearance: appearance,
             _activation: activation,
         };
-        desk.chooser.recent = desk.recent();
+        desk.chooser.recent = desk.recent(cx);
         desk.show_chooser(cx);
         desk.show_settings(window, cx);
         desk.look_at_recent(cx);
@@ -139,7 +139,8 @@ impl Desk {
         self.read_import_again(window, cx);
     }
 
-    fn recent(&self) -> Vec<Recent> {
+    fn recent(&self, cx: &gpui_kit::App) -> Vec<Recent> {
+        let now = Moment::new(self.backend.clock.now(), cx);
         self.settings()
             .recent_workspaces
             .into_iter()
@@ -150,6 +151,7 @@ impl Desk {
                     .iter()
                     .find(|known| known.root == recent.root)
                     .and_then(|known| known.branch.clone()),
+                opened: Moment::new(recent.opened_at, cx).day_age(&now),
                 root: recent.root,
             })
             .collect()
@@ -397,7 +399,7 @@ impl Desk {
             Command::ForgetWorkspace(root) => {
                 self.change_settings(SettingChange::WorkspaceForgotten(root), window, cx);
                 self.chooser.trouble = None;
-                self.chooser.recent = self.recent();
+                self.chooser.recent = self.recent(cx);
                 self.refresh_chooser(cx);
             }
             Command::LeaveApp => self.leave_the_app(window, cx),

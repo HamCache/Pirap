@@ -119,7 +119,8 @@ impl ChooseScreen {
             BranchKey::NoGit => (false, Msg::ChooseNoGit.text(cx)),
         });
         let root = recent.root.clone();
-        Press::new(("recent", index), format!("{name}, {path}"))
+        let opened = recent.opened.text(cx);
+        Press::new(("recent", index), format!("{name}, {path}, {opened}"))
             .radius(10.)
             .ring_inside()
             .w_full()
@@ -157,6 +158,14 @@ impl ChooseScreen {
                     .children(has_git.then(|| Icon::Branch.sized(14.).text_color(tokens.muted)))
                     .child(words(name).truncate())
             }))
+            .child(
+                words(opened)
+                    .flex_none()
+                    .min_w(px(62.))
+                    .text_right()
+                    .text_size(px(12.))
+                    .text_color(tokens.muted),
+            )
             .into_any_element()
     }
 
