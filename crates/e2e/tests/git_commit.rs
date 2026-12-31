@@ -150,11 +150,9 @@ impl Work {
     }
 
     fn assert_no_temporary_file(&self) {
-        let left: Vec<PathBuf> = hashes_below(&self.repo.join(".git"))
-            .into_keys()
-            .filter(|file| file.to_string_lossy().contains("pirap-commit-"))
-            .collect();
-        assert_eq!(left, Vec::<PathBuf>::new());
+        let mut left = names_in(&self.repo.join(".git"));
+        left.retain(|name| name.starts_with("pirap-commit-"));
+        assert_eq!(left, Vec::<String>::new());
     }
 }
 
@@ -1020,13 +1018,13 @@ fn a_repository_hidden_in_a_clone_is_not_used() {
 }
 
 #[test]
-fn a_hook_works_in_another_repository_as_after_a_plain_commit() {
+fn a_hook_works_in_a_new_repository_without_the_index_of_the_commit() {
     let work = Work::new();
     let other = work.folder.join("other-repo");
     work.hook(
         "pre-commit",
         &format!(
-            "env > \"$(git rev-parse --git-dir)/seen\"\n\
+            "env > \"$(git rev-parse --git-dir)/seen\"\nunset GIT_INDEX_FILE\n\
              git init -q '{0}' && cd '{0}' && echo x > theirs && git add theirs &&\n\
              git commit -q -m 'test: theirs'",
             other.display()
@@ -1041,7 +1039,230 @@ fn a_hook_works_in_another_repository_as_after_a_plain_commit() {
     assert_eq!(String::from_utf8_lossy(&theirs), "test: theirs\n\ntheirs\n");
     let seen = fs::read_to_string(work.repo.join(".git/seen")).expect("the hook ran");
     let is_set = |name: &str| seen.lines().any(|line| line.starts_with(name));
+    assert!(is_set("GIT_INDEX_FILE="));
     assert!(!is_set("GIT_DIR=") && !is_set("GIT_WORK_TREE="));
+}
+
+fn in_a_linked_worktree(work: Work) -> Work {
+    let linked = work.folder.join("linked");
+    work.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "linked",
+        linked.to_str().expect("a temp folder is text"),
+    ]);
+    let app = TestFolder::new("commit-app");
+    let session = open_at(&app, &linked, surroundings());
+    Work {
+        repo: linked,
+        session,
+        app,
+        ..work
+    }
+}
+
+#[test]
+fn a_hook_never_harms_another_repository() {
+    for (hook, is_linked) in [
+        ("pre-commit", false),
+        ("post-commit", false),
+        ("pre-commit", true),
+        ("post-commit", true),
+    ] {
+        let choices: &[bool] = if is_linked { &[true] } else { &[false, true] };
+        for &drops_the_index in choices {
+            let place = format!("{hook}, linked {is_linked}, unset {drops_the_index}");
+            let main = Work::new();
+            let of_git = main.repo.join(".git");
+            let hooks = of_git.join("hooks");
+            let work = if is_linked {
+                in_a_linked_worktree(main)
+            } else {
+                main
+            };
+            let other = work.folder.join("other-repo");
+            git(
+                work.folder.path(),
+                &["clone", "-q", text_of(&work.repo), text_of(&other)],
+            );
+            let unset = match (drops_the_index, is_linked) {
+                (true, false) => "unset GIT_INDEX_FILE;",
+                (true, true) => "unset $(git rev-parse --local-env-vars);",
+                (false, _) => "",
+            };
+            let script = format!(
+                "[ -n \"$AGAIN\" ] && exit 1; export AGAIN=1; {unset}\n\
+                 cd '{}' && echo x > theirs && git add theirs && \
+                 git commit -q -m 'test: theirs'",
+                other.display()
+            );
+            program(&hooks.join(hook), &script);
+            let look = || {
+                let of = |arguments: &[&str]| {
+                    String::from_utf8_lossy(&git(&other, arguments)).into_owned()
+                };
+                let log = of(&["log", "--format=%s", "--name-status", "HEAD"]);
+                let index = fs::read(other.join(".git/index")).expect("there is an index");
+                (log, index, names_in(&other.join(".git")))
+            };
+            let before = look();
+            work.write(NOTES, "new\n");
+            work.stage(&[NOTES]);
+            let told = work.try_commit();
+            let after = look();
+            if drops_the_index {
+                assert!(told.is_ok_and(|made| is_made(&made)), "{place}");
+                let theirs = format!("test: theirs\n\nA\ttheirs\n{}", before.0);
+                assert_eq!(after.0, theirs, "{place}");
+            } else {
+                assert!(after == before, "{place}: {}", after.0);
+                match (hook, told) {
+                    ("post-commit", Ok(made)) => assert!(is_made(&made), "{place}"),
+                    ("pre-commit", Err(ChangesError::HookRefused { output, .. })) => {
+                        assert!(output.as_str().contains("index.lock"), "{output:?}");
+                    }
+                    (_, told) => panic!("{place}: {told:?}"),
+                }
+            }
+            let of_the_worktree = of_git.join("worktrees/linked");
+            let folder = if is_linked {
+                of_the_worktree
+            } else {
+                of_git.clone()
+            };
+            let left = names_in(&folder).into_iter();
+            let left = left.filter(|name| name.starts_with("pirap-commit-"));
+            assert_eq!(left.count(), 0, "{place}");
+        }
+    }
+}
+
+struct Teammate {
+    shared: PathBuf,
+}
+
+impl Teammate {
+    fn who_pushed_first(work: &Work) -> Self {
+        let shared = work.folder.join("shared.git");
+        let theirs = work.folder.join("teammate");
+        let folder = work.folder.path();
+        git(
+            folder,
+            &["init", "-q", "--bare", "-b", "main", text_of(&shared)],
+        );
+        work.git(&["remote", "add", "origin", text_of(&shared)]);
+        work.git(&["push", "-q", "-u", "origin", "main"]);
+        git(folder, &["clone", "-q", text_of(&shared), text_of(&theirs)]);
+        write(&theirs, "pirap/teammate.txt", "x\n");
+        commit_all(&theirs, "test: teammate");
+        git(&theirs, &["push", "-q"]);
+        Self { shared }
+    }
+}
+
+const PULL_AND_PUSH: &str = "git pull -q --rebase && git push -q";
+
+#[test]
+fn a_hook_that_rebases_our_commit_leaves_the_index_as_git_does() {
+    for unset in ["unset GIT_INDEX_FILE\n", ""] {
+        let work = Work::new();
+        let teammate = Teammate::who_pushed_first(&work);
+        work.hook("post-commit", &format!("{unset}{PULL_AND_PUSH}"));
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        let told = work.try_commit();
+        let Err(ChangesError::HeadMoved { commit }) = told else {
+            panic!("{told:?}");
+        };
+        let named = work.git(&["show", "-s", "--format=%s", commit.as_str()]);
+        assert_eq!(named, "test: try it\n");
+        let log = "test: try it\ntest: teammate\ntest: first\n";
+        assert_eq!(work.git(&["log", "--format=%s"]), log);
+        let shared = git(&teammate.shared, &["log", "--format=%s"]);
+        assert_eq!(String::from_utf8_lossy(&shared), log);
+        assert_eq!(work.git(&["status", "--porcelain"]), "", "{unset:?}");
+
+        work.hook("post-commit", "");
+        work.write("pirap/next.txt", "next\n");
+        work.stage(&["pirap/next.txt"]);
+        assert!(is_made(&work.commit("feat: next")));
+        let shown = work.git(&["show", "--format=", "--name-status", "HEAD"]);
+        assert_eq!(shown, "A\tpirap/next.txt\n");
+    }
+}
+
+#[test]
+fn a_stop_during_a_rebase_of_a_hook_does_not_take_the_commit_of_another() {
+    let work = Work::new();
+    let _teammate = Teammate::who_pushed_first(&work);
+    let started = work.folder.join("started");
+    work.hook(
+        "pre-commit",
+        &format!("echo formatted >> {NOTES}; git add {NOTES}"),
+    );
+    work.hook(
+        "post-commit",
+        &format!("{PULL_AND_PUSH}; echo > '{}'; sleep 100", started.display()),
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let stop = StopSwitch::default();
+    let told = thread::scope(|scope| {
+        let commit = scope.spawn(|| work.session.commit("test: try it", None, &stop));
+        wait_until("the hook", LONG, || started.exists());
+        stop.stop();
+        commit.join().expect("nobody panics")
+    });
+    let Err(ChangesError::HeadMoved { commit }) = told else {
+        panic!("{told:?}");
+    };
+    let named = work.git(&["show", "-s", "--format=%s", commit.as_str()]);
+    assert_eq!(named, "test: try it\n");
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_commit_that_a_hook_made_before_ours_is_not_taken_for_ours() {
+    let work = Work::new();
+    work.hook(
+        "pre-commit",
+        "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; git commit -q -m 'test: by the hook'",
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let told = work.try_commit();
+    assert_eq!(told, Err(ChangesError::NothingStaged));
+    let log = work.git(&["log", "--format=%s"]);
+    assert_eq!(log, "test: by the hook\ntest: first\n");
+
+    work.hook(
+        "pre-commit",
+        "[ -n \"$AGAIN\" ] && exit 0; export AGAIN=1; echo 2 > VERSION; git add VERSION\n\
+         git commit -m 'test: bump' -- VERSION",
+    );
+    work.write(NOTES, "newer\n");
+    work.stage(&[NOTES]);
+    let told = work.try_commit();
+    let is_a_failure = matches!(told, Err(ChangesError::Failed { .. }));
+    assert!(is_a_failure, "{told:?}");
+    let status = work.git(&["status", "--porcelain"]);
+    assert_eq!(status, format!("M  {NOTES}\n"));
+}
+
+#[test]
+fn what_a_hook_stages_after_the_commit_stays_staged() {
+    let work = Work::new();
+    work.hook("post-commit", "echo 2 > VERSION; git add VERSION");
+    write(&work.repo, "src/main.rs", "fn main() { staged() }\n");
+    work.git(&["add", "src"]);
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let made = work.commit("feat: ours");
+    assert!(is_made(&made), "{made:?}");
+    let status = work.git(&["status", "--porcelain"]);
+    assert_eq!(status, "A  VERSION\nM  src/main.rs\n");
 }
 
 #[test]

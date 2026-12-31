@@ -3,6 +3,7 @@ mod filters;
 mod index_lock;
 mod init;
 mod lines;
+mod our_commit;
 mod place;
 mod program;
 mod renames;
@@ -11,6 +12,7 @@ mod staged;
 mod switch;
 mod trace;
 mod user_config;
+mod workbench;
 mod worktree;
 mod write;
 

@@ -2,20 +2,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::path::Path;
+use std::time::Duration;
 
-use gix::bstr::{BString, ByteSlice};
+use gix::bstr::{BStr, BString, ByteSlice};
+use gix::index::entry::Stage;
 use gix::{ObjectId, Repository};
 use pirap_application::ports::{ChangesError, GitError, NewCommit, PrivateFile, StopSwitch};
 use pirap_domain::{IndexId, RawText, WorkspacePath};
 
 use super::index_lock::IndexLock;
+use super::our_commit::{Evidence, HeadLog};
 use super::place::{Place, path_of};
 use super::run::Ran;
 use super::staged::{Version, differences};
 use super::trace::{Culprit, culprit};
+use super::workbench::Workbench;
 use super::worktree::Reader;
 use super::{
     Part, RepositoryChanges, Staged, commit_id, operation, private_files, refs, unreadable,
@@ -23,55 +25,8 @@ use super::{
 
 const PATIENCE_WITH_A_LOCK: Duration = Duration::from_secs(1);
 const PATIENCE_AFTER_A_COMMIT: Duration = Duration::from_secs(5);
-const OF_A_COMMIT: &str = "pirap-commit-";
-const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 
 type Written<T> = Result<T, ChangesError<RawText>>;
-
-struct Workbench {
-    index: PathBuf,
-    trace: PathBuf,
-}
-
-impl Workbench {
-    fn in_folder(folder: &Path) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        remove_what_a_crash_left(folder);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("{OF_A_COMMIT}{}-{number}", std::process::id());
-        Self {
-            index: folder.join(format!("{name}.index")),
-            trace: folder.join(format!("{name}.trace")),
-        }
-    }
-}
-
-impl Drop for Workbench {
-    fn drop(&mut self) {
-        let lock = self.index.with_extension("index.lock");
-        for file in [&self.index, &self.trace, &lock] {
-            let _ = fs::remove_file(file);
-        }
-    }
-}
-
-fn remove_what_a_crash_left(folder: &Path) {
-    let Ok(files) = fs::read_dir(folder) else {
-        return;
-    };
-    for file in files.filter_map(Result::ok) {
-        let name = file.file_name();
-        let is_ours = name.as_encoded_bytes().starts_with(OF_A_COMMIT.as_bytes());
-        let is_old = || {
-            let written = file.metadata().and_then(|metadata| metadata.modified());
-            let age = written.map(|written| SystemTime::now().duration_since(written));
-            age.is_ok_and(|age| age.is_ok_and(|age| age > OLD))
-        };
-        if is_ours && is_old() {
-            let _ = fs::remove_file(file.path());
-        }
-    }
-}
 
 pub(super) fn trees_of(
     repository: &Repository,
@@ -143,6 +98,27 @@ impl Work {
         let index = self.index_of_the_work()?;
         let found = differences(&self.place.repository, self.place.head_tree()?, &index)?;
         Ok(Staged::of(&self.place, found))
+    }
+
+    fn changed_since(&self, before: &gix::index::State) -> Option<Changed> {
+        self.bench.index.symlink_metadata().ok()?;
+        let after = self.index_of_the_work().ok()?;
+        let (before, after) = (versions_in(before)?, versions_in(&after)?);
+        let paths: BTreeSet<&BStr> = before.keys().chain(after.keys()).copied().collect();
+        let mut changed = Changed::new();
+        for path in paths {
+            let versions = (before.get(path).copied(), after.get(path).copied());
+            let is_a_folder =
+                |version: Option<Version>| version.is_some_and(|v| v.mode.is_sparse());
+            if versions.0 == versions.1 {
+                continue;
+            }
+            if is_a_folder(versions.0) || is_a_folder(versions.1) {
+                return None;
+            }
+            changed.insert(path.to_owned(), versions);
+        }
+        Some(changed)
     }
 }
 
@@ -244,6 +220,7 @@ impl RepositoryChanges {
                 .is_ok_and(|on_the_way| on_the_way == branch);
             Some((now, is_on_the_branch))
         };
+        let log = HeadLog::from_now_on(repository);
         let mut moved_to = None;
         let mut traced = 0;
         let mut look_at_the_head = || {
@@ -266,44 +243,70 @@ impl RepositoryChanges {
         let moved_to = moved_to.or_else(|| moved(&work.place));
         work.lock.release();
         let ran = ran?;
-        let Some((moved_to, is_on_the_branch)) = moved_to else {
-            return Err(why_not(&ran, &work.bench.trace));
-        };
         let now = self.expect_place()?;
-        let newest = refs::head_commit(&now.repository)?.unwrap_or(moved_to);
+        let evidence = Evidence {
+            ran: &ran,
+            trace: &work.bench.trace,
+            log: &log,
+            head,
+        };
+        let newest = refs::head_commit(&now.repository)?;
         let commits = commits_since(&now.repository, newest, head)?;
-        let told = told_by_git(&ran.readable(), &commits);
-        let made = told.or_else(|| commits.last()).unwrap_or(&moved_to);
-        if !is_on_the_branch || commits.last() != Some(made) {
-            let commit = commit_id(*made);
-            return Err(ChangesError::HeadMoved { commit });
+        let is_as_checked = |commit: ObjectId| {
+            let (tree, _) = trees_of(&now.repository, commit)?;
+            let differences = differences(&now.repository, Some(tree), &to_commit)?;
+            Ok::<_, GitError>(differences.is_empty())
+        };
+        let mut ours = evidence.commit(&now.repository);
+        if let Some(oldest) = commits.last()
+            && ours.is_none()
+            && !evidence.is_a_refusal()
+            && is_as_checked(*oldest)?
+        {
+            ours = Some(*oldest);
         }
-        let (tree, _) = trees_of(&now.repository, *made)?;
-        let changed: Changed = differences(&now.repository, Some(tree), &to_commit)?
-            .into_iter()
-            .map(|change| (change.path, (change.now, change.before)))
-            .collect();
-        let is_followed = changed.is_empty() || self.follow_the_hook(&changed).unwrap_or(false);
-        Ok(NewCommit {
-            id: commit_id(*made),
-            is_the_checked_index: changed.is_empty(),
-            index_is_behind: !is_followed,
-        })
+        if ours.is_none() && moved_to.is_none() {
+            return Err(why_not(&ran, &work.bench.trace));
+        }
+        let is_followed = work
+            .changed_since(&to_commit)
+            .is_some_and(|changed| self.follow_the_hook(&changed).unwrap_or(false));
+        let made = ours.map(|ours| log.after_amends(ours));
+        let is_on_the_branch = moved_to.is_none_or(|(_, is_on_the_branch)| is_on_the_branch);
+        if let Some(made) = made.filter(|made| is_on_the_branch && commits.last() == Some(made)) {
+            let is_the_checked_index = is_as_checked(made)?;
+            return Ok(NewCommit {
+                id: commit_id(made),
+                is_the_checked_index,
+                index_is_behind: !is_the_checked_index && !is_followed,
+            });
+        }
+        let moved_to = moved_to.filter(|_| !evidence.is_a_refusal());
+        let commit = ours.or(moved_to.map(|(commit, _)| commit));
+        Err(commit.map_or_else(
+            || why_not(&ran, &work.bench.trace),
+            |commit| ChangesError::HeadMoved {
+                commit: commit_id(commit),
+            },
+        ))
     }
 
     fn follow_the_hook(&self, changed: &Changed) -> Written<bool> {
+        if changed.is_empty() {
+            return Ok(true);
+        }
         let stop = StopSwitch::default();
         let work = self.start_work(&stop, PATIENCE_AFTER_A_COMMIT)?;
         let index = work.index_of_the_work()?;
         let entry_of = |path: &BString| index.entry_by_path(path.as_bstr()).and_then(Version::of);
-        let is_followed = changed.iter().all(|(path, (committed_from, committed))| {
+        let is_followed = changed.iter().all(|(path, (before, after))| {
             let entry = entry_of(path);
-            entry == *committed_from || entry == *committed
+            entry == *before || entry == *after
         });
         let versions = changed
             .iter()
-            .filter(|(path, (committed_from, _))| entry_of(path) == *committed_from)
-            .map(|(path, (_, committed))| (path.clone(), *committed))
+            .filter(|(path, (before, _))| entry_of(path) == *before)
+            .map(|(path, (_, after))| (path.clone(), *after))
             .collect();
         self.put_in_the_work(&work, &versions, &stop)?;
         self.finish(work, &stop)?;
@@ -314,6 +317,7 @@ impl RepositoryChanges {
         let place = self.place()?.ok_or(ChangesError::NoRepository)?;
         self.check_the_repository_of_git(&place, stop)?;
         let bench = Workbench::in_folder(place.repository.git_dir());
+        let bench = bench.map_err(unreadable(Part::Index))?;
         let lock = IndexLock::take(&place.repository, stop, patience)?;
         match copy_with_its_time(lock.index(), &bench.index) {
             Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -397,6 +401,19 @@ impl RepositoryChanges {
 
 type Changed = BTreeMap<BString, (Option<Version>, Option<Version>)>;
 
+fn versions_in(index: &gix::index::State) -> Option<BTreeMap<&BStr, Version>> {
+    let entries = index.entries();
+    let has_no_conflict = entries
+        .iter()
+        .all(|entry| entry.stage() == Stage::Unconflicted);
+    has_no_conflict.then(|| {
+        let versions = entries.iter();
+        versions
+            .filter_map(|entry| Some((entry.path(index), Version::of(entry)?)))
+            .collect()
+    })
+}
+
 fn copy_with_its_time(from: &Path, to: &Path) -> io::Result<()> {
     let written = from.metadata()?.modified()?;
     fs::copy(from, to)?;
@@ -405,13 +422,13 @@ fn copy_with_its_time(from: &Path, to: &Path) -> io::Result<()> {
 
 fn commits_since(
     repository: &Repository,
-    newest: ObjectId,
+    newest: Option<ObjectId>,
     before: Option<ObjectId>,
 ) -> Result<Vec<ObjectId>, GitError> {
     const MOST_COMMITS_OF_A_HOOK: usize = 100;
 
     let mut commits = Vec::new();
-    let mut next = Some(newest);
+    let mut next = newest;
     while next != before {
         let Some(commit) = next.filter(|_| commits.len() < MOST_COMMITS_OF_A_HOOK) else {
             return Ok(Vec::new());
@@ -423,18 +440,6 @@ fn commits_since(
         next = found.parent_ids().next().map(gix::Id::detach);
     }
     Ok(commits)
-}
-
-fn told_by_git<'a>(output: &str, commits: &'a [ObjectId]) -> Option<&'a ObjectId> {
-    let ids = output.lines().filter_map(|line| {
-        let (place, _) = line.strip_prefix('[')?.split_once("] ")?;
-        place.rsplit(' ').next().filter(|id| id.len() >= 4)
-    });
-    let mut found = ids.filter_map(|id| {
-        let mut commits = commits.iter();
-        commits.find(|commit| commit.to_string().starts_with(id))
-    });
-    found.next_back()
 }
 
 fn is_the_same_folder(a: &Path, b: &Path) -> bool {

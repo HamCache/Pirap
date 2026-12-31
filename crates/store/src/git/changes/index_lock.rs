@@ -10,6 +10,7 @@ use pirap_application::ports::{ChangesError, StopSwitch};
 use pirap_domain::RawText;
 
 use super::{Part, unreadable};
+use crate::regular_file::{self, Links};
 
 const RETRY: Duration = Duration::from_millis(50);
 const MARK_OF_PIRAP: &[u8] = b"held by Pirap\n";
@@ -84,9 +85,15 @@ fn lock_of(index: &Path) -> PathBuf {
 }
 
 pub(crate) fn is_a_lock_of_pirap(lock: &Path) -> bool {
-    let size = lock.symlink_metadata().map(|metadata| metadata.len());
-    size.is_ok_and(|size| size == MARK_OF_PIRAP.len() as u64)
-        && fs::read(lock).is_ok_and(|content| content == MARK_OF_PIRAP)
+    open_our_lock(lock).is_some()
+}
+
+fn open_our_lock(lock: &Path) -> Option<File> {
+    let mut file = regular_file::open_to_read(lock, Links::Refuse).ok()?;
+    let mut start = [0; MARK_OF_PIRAP.len()];
+    let is_the_whole_size = file.metadata().ok()?.len() == MARK_OF_PIRAP.len() as u64;
+    let is_ours = is_the_whole_size && file.read_exact(&mut start).is_ok();
+    (is_ours && start == MARK_OF_PIRAP).then_some(file)
 }
 
 fn hold(mut file: File) -> Option<File> {
@@ -96,16 +103,62 @@ fn hold(mut file: File) -> Option<File> {
 }
 
 fn remove_a_dead_lock_of_pirap(lock: &Path) -> bool {
-    let Ok(mut file) = File::open(lock) else {
+    let Some(file) = open_our_lock(lock).filter(|file| file.try_lock().is_ok()) else {
         return false;
     };
-    let mut content = Vec::new();
-    let is_marked = file.read_to_end(&mut content).is_ok() && content == MARK_OF_PIRAP;
-    if !is_marked || file.try_lock().is_err() {
-        return false;
-    }
     let place = |metadata: fs::Metadata| (metadata.dev(), metadata.ino());
     let opened = file.metadata().map(place).ok();
     let on_disk = lock.symlink_metadata().map(place).ok();
     opened.is_some() && opened == on_disk && fs::remove_file(lock).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use std::process::Command;
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    #[test]
+    fn only_a_plain_file_with_the_mark_is_a_lock_of_pirap() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        let at = |name: &str| folder.join(name);
+        fs::write(at("ours"), MARK_OF_PIRAP).unwrap();
+        fs::write(at("longer"), [MARK_OF_PIRAP, b"x"].concat()).unwrap();
+        fs::write(at("shorter"), &MARK_OF_PIRAP[1..]).unwrap();
+        fs::write(at("other"), "DIRC is not Pir").unwrap();
+        symlink(at("ours"), at("link")).unwrap();
+        fs::create_dir(at("folder")).unwrap();
+        let made = Command::new("mkfifo").arg(at("pipe")).status();
+        assert!(made.unwrap().success());
+
+        let (sender, answers) = channel();
+        let there = folder.clone();
+        thread::spawn(move || {
+            for name in ["longer", "shorter", "other", "link", "folder", "pipe"] {
+                let lock = there.join(name);
+                let answer = (
+                    is_a_lock_of_pirap(&lock),
+                    remove_a_dead_lock_of_pirap(&lock),
+                );
+                sender.send((name, answer)).unwrap();
+            }
+        });
+        for _ in 0..6 {
+            let answer = answers.recv_timeout(Duration::from_secs(20));
+            let (name, answer) = answer.expect("nothing waits on a pipe");
+            assert_eq!(answer, (false, false), "{name}");
+            assert!(at(name).symlink_metadata().is_ok(), "{name}");
+        }
+
+        assert!(is_a_lock_of_pirap(&at("ours")));
+        let held = File::open(at("ours")).unwrap();
+        held.try_lock().unwrap();
+        assert!(!remove_a_dead_lock_of_pirap(&at("ours")));
+        drop(held);
+        assert!(remove_a_dead_lock_of_pirap(&at("ours")));
+        assert!(!at("ours").exists());
+    }
 }

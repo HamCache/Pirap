@@ -82,12 +82,13 @@ impl Place {
     }
 
     pub(super) fn named_for_git(&self, file: &Path) -> PathBuf {
-        let folder = file.parent().and_then(|folder| folder.canonicalize().ok());
-        let is_usual = folder.is_some_and(|folder| folder == self.worktree.join(".git"));
-        match file.file_name() {
-            Some(name) if is_usual => Path::new(".git").join(name),
-            Some(_) | None => file.to_owned(),
-        }
+        let usual = self.worktree.join(".git");
+        let in_the_usual_folder = || {
+            let folder = file.parent()?.canonicalize().ok()?;
+            let inside = folder.strip_prefix(&usual).ok()?;
+            Some(Path::new(".git").join(inside).join(file.file_name()?))
+        };
+        in_the_usual_folder().unwrap_or_else(|| file.to_owned())
     }
 
     pub(super) fn head_tree(&self) -> Result<Option<ObjectId>, GitError> {

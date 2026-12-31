@@ -20,15 +20,27 @@ pub(super) fn culprit(trace: &Path) -> Option<Culprit> {
     find(&std::fs::read_to_string(trace).ok()?)
 }
 
-fn find(trace: &str) -> Option<Culprit> {
-    let events: Vec<Value> = trace
+pub(super) fn has_come_to_the_post_commit_hook(trace: &Path) -> bool {
+    std::fs::read_to_string(trace).is_ok_and(|trace| {
+        events_of_the_commit(&trace)
+            .iter()
+            .any(|event| event["event"] == "child_start" && event["hook_name"] == "post-commit")
+    })
+}
+
+fn events_of_the_commit(trace: &str) -> Vec<Value> {
+    trace
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .filter(|event: &Value| {
             let session = event["sid"].as_str();
             session.is_some_and(|session| !session.contains('/'))
         })
-        .collect();
+        .collect()
+}
+
+fn find(trace: &str) -> Option<Culprit> {
+    let events = events_of_the_commit(trace);
     let failed = events.iter().filter(|event| {
         event["event"] == "child_exit" && event["code"].as_i64().is_some_and(|code| code != 0)
     });
