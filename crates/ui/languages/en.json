@@ -614,7 +614,9 @@
       "reloaded": "{file} changed outside Pirap and was read again",
       "not_remembered": "Opened, but Pirap could not add this workspace to the recent list",
       "newer_answers": "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again.",
-      "source_gone": "`{file}` no longer points to this file"
+      "source_gone": "`{file}` no longer points to this file",
+      "secrets_unread": "Pirap can't read `{file}` so it can't tell which values are secret. Nothing was saved. Repair the file, or remove it if you don't need its values, then try again.",
+      "secrets_newer": "A newer Pirap saved `{file}` so this version can't tell which values are secret. Nothing was saved. Update Pirap, or remove the file if you don't need its values, then try again."
     },
     "date": {
       "jan": "Jan",

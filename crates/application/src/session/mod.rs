@@ -79,6 +79,8 @@ pub enum SessionError {
     NoSuchSource(DocPath),
     #[error("the branch changed before this was done")]
     BranchMoved,
+    #[error("which values are secret is unknown: {0}")]
+    SecretsUnread(#[source] StoreError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

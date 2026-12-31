@@ -119,7 +119,7 @@ impl WorkspaceSession {
     pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Passed, Stopped> {
         self.reload_unread_secrets(notices);
         if let Some(error) = self.state().unread_secrets() {
-            return Err(error.clone().into());
+            return Err(SessionError::SecretsUnread(error.clone()).into());
         }
         let (ready, finder) = {
             let state = self.state();

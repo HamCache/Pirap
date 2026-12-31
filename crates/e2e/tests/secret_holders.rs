@@ -141,7 +141,7 @@ fn nothing_is_saved_or_exported_while_a_secret_file_cannot_be_read() {
         }
         let session = open(&start(app_folder.path()), root);
         let refused = type_a_copy(&session);
-        let Err(SessionError::Store(
+        let Err(SessionError::SecretsUnread(
             StoreError::Parse { file, .. } | StoreError::NewerFormat { file, .. },
         )) = refused
         else {
@@ -272,7 +272,7 @@ fn a_draft_with_secrets_that_cannot_be_read_stops_a_save_on_every_branch() {
     let session = open(&app, root);
     let refused = type_a_copy(&session);
     assert!(
-        matches!(&refused, Err(SessionError::Store(StoreError::Parse { file, .. })) if file.contains("drafts/")),
+        matches!(&refused, Err(SessionError::SecretsUnread(StoreError::Parse { file, .. })) if file.contains("drafts/")),
         "{refused:?}"
     );
     fs::write(secret_file, whole).expect("it is writable");

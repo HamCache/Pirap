@@ -303,7 +303,7 @@ impl WorkspaceSession {
         let (page, holders, finder) = {
             let state = self.state();
             if let Some(error) = state.unread_secrets() {
-                return Err(error.clone().into());
+                return Err(SessionError::SecretsUnread(error.clone()));
             }
             (
                 state.page(path),

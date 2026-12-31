@@ -307,3 +307,86 @@ fn a_text_without_a_field_stays_until_it_is_discarded(cx: &mut TestAppContext) {
     assert_eq!(shop.on_disk(&dev())[0].1, "http://localhost:4000");
     assert!(!has_label(&mut app, "dev, needs a look"));
 }
+
+fn broken_secrets(is_newer: bool) -> StoreError {
+    let file = "environments/staging.secret".to_owned();
+    if is_newer {
+        let needed = FormatVersion::CURRENT;
+        return StoreError::NewerFormat { file, needed };
+    }
+    StoreError::Parse {
+        file,
+        line: Some(3),
+    }
+}
+
+const REPAIR: &str = "Pirap can't read pirap/environments/staging.secret so it can't tell which values are secret. Nothing was saved. Repair the file, or remove it if you don't need its values, then try again.";
+const UPDATE: &str = "A newer Pirap saved pirap/environments/staging.secret so this version can't tell which values are secret. Nothing was saved. Update Pirap, or remove the file if you don't need its values, then try again.";
+
+#[gpui_kit::test]
+fn a_save_that_a_broken_secret_file_stops_names_that_file(cx: &mut TestAppContext) {
+    let locked = Path::new(SHOP).join("pirap/environments/staging.secret");
+    let whole_path = REPAIR.replace("pirap/environments", "/work/shop/pirap/environments");
+    for (error, message) in [
+        (broken_secrets(false), REPAIR),
+        (broken_secrets(true), UPDATE),
+        (StoreError::Permission(locked), &whole_path),
+    ] {
+        let shop = Shop::usual();
+        let documents = &shop.workspace.documents;
+        documents.break_private_values(&staging(), Some(error));
+        let mut app = shop.open(Menu::Environment, cx);
+        app.write_value(LOG, "debug");
+        app.click("save");
+        assert!(app.says(message), "{:?}", app.texts());
+        assert!(shop.has_draft("main", &dev()));
+        documents.break_private_values(&staging(), None);
+        app.click("save");
+        assert!(
+            shop.on_disk(&dev())
+                .contains(&("LOG".into(), "debug".into()))
+        );
+        close(app);
+    }
+}
+
+#[gpui_kit::test]
+fn an_export_that_a_broken_secret_file_stops_names_that_file(cx: &mut TestAppContext) {
+    for (is_newer, message) in [(false, REPAIR), (true, UPDATE)] {
+        let shop = Shop::usual();
+        let documents = &shop.workspace.documents;
+        let mut app = shop.open(Menu::Environment, cx);
+        app.click("export");
+        app.click("choose-destination");
+        documents.break_private_values(&staging(), Some(broken_secrets(is_newer)));
+        shop.reads_again(&staging());
+        app.settle();
+        assert!(!app.has("modal-panel"));
+        assert!(app.says(message), "{:?}", app.texts());
+
+        app.click("dismiss-toast");
+        let file = PathBuf::from("/out/dev.env");
+        app.cx.simulate_new_path_selection(|_| Some(file.clone()));
+        app.settle();
+        assert!(app.says(message), "{:?}", app.texts());
+        assert!(shop.fakes.files.text(&file).is_none());
+
+        app.click("dismiss-toast");
+        app.click("export");
+        assert!(!app.has("modal-panel"));
+        assert!(app.says(message), "{:?}", app.texts());
+
+        app.click("dismiss-toast");
+        shop.edit_outside(&dev(), values(&[("base_url", "http://localhost:5000")]));
+        app.settle();
+        assert!(app.says("http://localhost:5000"));
+        assert!(!app.has("toast"), "it is said once");
+
+        documents.break_private_values(&staging(), None);
+        shop.reads_again(&staging());
+        app.settle();
+        app.click("export");
+        assert!(app.has("modal-panel"));
+        close(app);
+    }
+}

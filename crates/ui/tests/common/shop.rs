@@ -129,6 +129,10 @@ impl Shop {
         self.watch(&WatchEvent::DocumentsChanged(vec![document.clone()]));
     }
 
+    pub fn reads_again(&self, document: &DocPath) {
+        self.watch(&WatchEvent::DocumentsChanged(vec![document.clone()]));
+    }
+
     pub fn delete_outside(&self, document: &DocPath) {
         self.workspace.documents.delete_outside(document);
         self.watch(&WatchEvent::DocumentsChanged(vec![document.clone()]));

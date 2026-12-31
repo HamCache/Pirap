@@ -115,7 +115,7 @@ fn nothing_readable_is_written_until_every_secret_file_is_read() {
     assert!(!draft.contains("blue-horse-7"), "{draft}");
     let refused = save(&session);
     assert!(
-        matches!(&refused, Err(SessionError::Store(StoreError::Parse { file, .. })) if file == "environments/dev.secret"),
+        matches!(&refused, Err(SessionError::SecretsUnread(StoreError::Parse { file, .. })) if file == "environments/dev.secret"),
         "{refused:?}"
     );
     documents.break_private_values(&dev(), None);

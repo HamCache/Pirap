@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use pirap_application::session::{DocumentView, ExportPreview, Overview, WorkspaceSession};
+use pirap_application::session::{
+    DocumentView, ExportPreview, Overview, SessionError, WorkspaceSession,
+};
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
 use pirap_domain::{DocPath, SecretValue, TabMenu};
 
@@ -34,7 +36,7 @@ pub(super) struct Sight {
     pub view: Option<DocumentView>,
     pub edited: BTreeSet<String>,
     pub strays: BTreeMap<DocPath, Vec<SecretValue>>,
-    pub export: Option<(Exported, ExportPreview)>,
+    pub export: Option<(Exported, Result<ExportPreview, SessionError>)>,
 }
 
 impl Sight {
@@ -80,9 +82,9 @@ impl Sight {
                 differences.map(|change| change.field.to_string()).collect()
             })
             .unwrap_or_default();
-        let export = question.export.and_then(|export| {
+        let export = question.export.map(|export| {
             let preview = session.preview_export(&export.document, export.format, export.secrets());
-            Some((export, preview.ok()?))
+            (export, preview)
         });
         let drafts = (overview.environments.iter()).filter(|summary| summary.draft.is_some());
         let strays = drafts

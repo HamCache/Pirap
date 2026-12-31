@@ -5,7 +5,8 @@ use gpui_kit::{ClipboardItem, Context, SharedString, Window};
 use pirap_application::ports::FoundFile;
 use pirap_application::save_guard::{Answer, Answers, Finding, Remedy};
 use pirap_application::session::{
-    Conflict, DocumentSummary, DocumentView, NewName, SaveOutcome, SourceState, SourceView,
+    Conflict, DocumentSummary, DocumentView, NewName, SaveOutcome, SessionError, SourceState,
+    SourceView,
 };
 use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
@@ -240,9 +241,19 @@ impl EnvironmentDesk {
         }
     }
 
+    fn take_refused_export(&mut self) -> Option<SessionError> {
+        let (_, preview) = self.sight.export.as_ref()?;
+        let Err(error @ SessionError::SecretsUnread(_)) = preview else {
+            return None;
+        };
+        let error = error.clone();
+        self.export.take().map(|_| error)
+    }
+
     fn export_model(&self) -> Option<ExportModel> {
         let export = self.export.as_ref()?;
         let (what, preview) = self.sight.export.as_ref()?;
+        let preview = preview.as_ref().ok()?;
         if what.document != export.what.document {
             return None;
         }
@@ -349,6 +360,9 @@ impl Desk {
                 if environments.last_look < look {
                     environments.last_look = look;
                     environments.see(sight);
+                    if let Some(error) = environments.take_refused_export() {
+                        desk.complain(&error, cx);
+                    }
                     desk.show_environments(window, cx);
                 }
             },
@@ -810,6 +824,10 @@ impl Desk {
                             secrets: preview.secrets(),
                             with_secrets,
                         });
+                    }
+                    Err(error @ SessionError::SecretsUnread(_)) => {
+                        environments.export = None;
+                        desk.complain(&error, cx);
                     }
                     Err(error) => {
                         if let Some(export) = &mut environments.export {

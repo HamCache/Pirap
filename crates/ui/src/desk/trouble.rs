@@ -86,6 +86,7 @@ pub(super) fn of_opening(error: &SessionError) -> TroubleReason {
         | SessionError::NameLooksSecret
         | SessionError::NoValue(_)
         | SessionError::TwoVariablesShareAName(_)
+        | SessionError::SecretsUnread(_)
         | SessionError::BranchMoved => TroubleReason::Unreadable,
     }
 }
@@ -162,6 +163,7 @@ pub(super) fn of_an_import(error: &SessionError) -> ImportProblem {
         | SessionError::NameLooksSecret
         | SessionError::NoValue(_)
         | SessionError::TwoVariablesShareAName(_)
+        | SessionError::SecretsUnread(_)
         | SessionError::BranchMoved => plain(ImportReason::Unreadable),
     }
 }
@@ -190,6 +192,7 @@ pub(super) fn of_an_export(error: &SessionError) -> WriteFailure {
         | SessionError::NameLooksSecret
         | SessionError::NoValue(_)
         | SessionError::TwoVariablesShareAName(_)
+        | SessionError::SecretsUnread(_)
         | SessionError::BranchMoved => WriteFailure::Other,
     }
 }
@@ -236,6 +239,7 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
             name: name.to_string(),
         },
         SessionError::BranchMoved => Msg::ToastBranchMoved,
+        SessionError::SecretsUnread(error) => unread_secrets(error).unwrap_or_else(other),
         SessionError::NoSuchSource(document) => Msg::ToastSourceGone {
             file: format!("{}.yaml", document.file_stem()),
         },
@@ -253,5 +257,23 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         | SessionError::Edit(_)
         | SessionError::Name(_)
         | SessionError::NotOpen(_) => other(),
+    }
+}
+
+fn unread_secrets(error: &StoreError) -> Option<Msg> {
+    let below = |file: &str| format!("pirap/{file}");
+    match error {
+        StoreError::NewerFormat { file, .. } => Some(Msg::ToastSecretsNewer { file: below(file) }),
+        StoreError::Parse { file, .. } => Some(Msg::ToastSecretsUnread { file: below(file) }),
+        StoreError::Permission(path)
+        | StoreError::Symlink(path)
+        | StoreError::NotFound(path)
+        | StoreError::Io { path, .. } => Some(Msg::ToastSecretsUnread {
+            file: home_path(path).to_string(),
+        }),
+        StoreError::Conflict { .. }
+        | StoreError::UnsupportedKind(_)
+        | StoreError::NotPrivate { .. }
+        | StoreError::DiskFull => None,
     }
 }
