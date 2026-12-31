@@ -825,3 +825,48 @@ fn a_hidden_name_that_was_typed_over_a_script_value_survives_a_restart() {
         assert_eq!(session.texts_without_a_place(&dev()).len(), 0);
     }
 }
+
+#[test]
+fn a_guessed_secret_of_a_closed_draft_is_hidden_wherever_it_was_typed() {
+    let typed = [
+        ("door-one-77", "api_key/prod"),
+        ("door-two-88", "api/key"),
+        ("door-three-99", "X-Api-Key"),
+        ("door-four-11", "password"),
+    ];
+    let [variable, own_field, pair, field] = typed;
+    let lab = Lab::new([
+        (collection(), Document::Collection(Group::default())),
+        (dev(), environment(&[("note", "x")])),
+    ]);
+    let session = lab.open();
+    let text = |text: &str| serde_json::Value::from(text);
+    let list = serde_json::json!([{ "key": pair.1, "value": pair.0 }]);
+    let fields = [
+        (own_field.1.to_owned(), text(own_field.0)),
+        ("more".to_owned(), list),
+        (field.1.to_owned(), text(field.0)),
+    ];
+    session
+        .edit_document(&collection(), |document| {
+            *document = Document::Collection(Group {
+                auth: Some(AuthData(fields.into())),
+                variables: vec![Variable::plain(name(variable.1), variable.0)],
+                ..Group::default()
+            });
+        })
+        .unwrap();
+    session.flush().unwrap();
+    let (draft, _) = lab.draft_on_disk("main", &collection()).unwrap();
+    for (secret, _) in typed {
+        assert!(!draft.contains(secret), "{draft}");
+    }
+    lab.switch_git_to("feature");
+    let all = typed.map(|(secret, _)| secret).join(" ");
+    session.edit_variable(&dev(), set("note", &all)).unwrap();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let history = lab.history_text();
+    assert!(history.contains("*** *** *** ***"), "{history}");
+}

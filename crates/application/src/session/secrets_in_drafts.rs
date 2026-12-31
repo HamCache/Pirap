@@ -3,6 +3,7 @@ use std::sync::Arc;
 use pirap_domain::{BranchKey, DocPath, SecretMap, SecretValue};
 
 use super::{OpenDraft, State, WorkspaceSession};
+use crate::draft_secrets::hint_of;
 use crate::ports::{DraftSecrets, StoreError};
 use crate::save_guard::SecretHolder;
 use crate::secret_finder::SecretFinder;
@@ -100,8 +101,8 @@ pub(super) fn known_in_a_draft(file: &DraftSecrets, finder: &SecretFinder) -> Ve
                 return vec![value.clone()];
             }
             let text = value.expose();
-            let hint = slot.as_str().rsplit('/').next();
-            let parts = finder.parts(hint, text).into_iter();
+            let hint = hint_of(slot);
+            let parts = finder.parts(hint.as_deref(), text).into_iter();
             parts.map(|part| SecretValue::new(&text[part])).collect()
         })
         .collect()

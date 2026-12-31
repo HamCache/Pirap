@@ -12,8 +12,9 @@ const FIELD: &str = "field/";
 const NUMBER: &str = "number/";
 const VALUE: &str = "value/";
 const NAME: &str = "name/";
-const OVER_A_SCRIPT: &str = "typed/over_a_script/";
+const OVER_A_SCRIPT: &str = "over_a_script/";
 const NO_KEY: &str = "%";
+const HINT: &str = "%=";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Restored {
@@ -58,8 +59,7 @@ pub fn take_names_out(
         .cloned()
         .partition(|name| privacy.finds_a_secret_in(None, name.as_str()));
     for (index, name) in hidden.iter().enumerate() {
-        let slot = SecretSlot::parse(&format!("{OVER_A_SCRIPT}{index}"));
-        let slot = slot.expect("a number has no control characters");
+        let slot = typed_slot(OVER_A_SCRIPT, &index.to_string());
         secrets.insert(slot, SecretValue::new(name.as_str()));
     }
     clean
@@ -67,7 +67,9 @@ pub fn take_names_out(
 
 pub fn take_names_back(secrets: &mut SecretMap) -> BTreeSet<VarName> {
     let hidden = secrets.extract_if(.., |slot, name| {
-        slot.as_str().starts_with(OVER_A_SCRIPT) && VarName::parse(name.expose()).is_ok()
+        let key = slot.as_str().strip_prefix(TYPED);
+        key.is_some_and(|key| key.starts_with(OVER_A_SCRIPT))
+            && VarName::parse(name.expose()).is_ok()
     });
     hidden
         .filter_map(|(_, name)| VarName::parse(name.expose()).ok())
@@ -240,7 +242,8 @@ fn slot_of(field: &TextField) -> SecretSlot {
         return typed_slot(VALUE, &format!("{earlier}/{name}"));
     }
     let area = if field.is_a_number { NUMBER } else { FIELD };
-    typed_slot(area, &key_of(&field.pointer))
+    let hint = escaped(field.hint.as_deref().unwrap_or_default());
+    typed_slot(area, &format!("{}{HINT}{hint}", key_of(&field.pointer)))
 }
 
 fn typed_slot(area: &str, key: &str) -> SecretSlot {
@@ -252,7 +255,11 @@ fn key_of(pointer: &str) -> String {
     if key.is_empty() {
         return NO_KEY.to_owned();
     }
-    key.chars().fold(String::new(), |mut key, character| {
+    escaped(key)
+}
+
+fn escaped(text: &str) -> String {
+    text.chars().fold(String::new(), |mut key, character| {
         if character.is_control() || character == '%' {
             key.push_str(&format!("%{:x};", u32::from(character)));
         } else {
@@ -263,17 +270,42 @@ fn key_of(pointer: &str) -> String {
 }
 
 fn pointer_from(key: &str) -> Option<String> {
+    let (key, _) = key.split_once(HINT).unwrap_or((key, ""));
     if key == NO_KEY {
         return Some("/".to_owned());
     }
+    Some(format!("/{}", unescaped(key)?))
+}
+
+fn unescaped(key: &str) -> Option<String> {
     let mut parts = key.split('%');
-    let mut pointer = format!("/{}", parts.next()?);
+    let mut text = parts.next()?.to_owned();
     for part in parts {
         let (code, rest) = part.split_once(';')?;
-        pointer.push(char::from_u32(u32::from_str_radix(code, 16).ok()?)?);
-        pointer.push_str(rest);
+        text.push(char::from_u32(u32::from_str_radix(code, 16).ok()?)?);
+        text.push_str(rest);
     }
-    Some(pointer)
+    Some(text)
+}
+
+pub fn hint_of(slot: &SecretSlot) -> Option<String> {
+    let slot = slot.as_str();
+    let kept = slot.strip_prefix(WITHOUT_A_PLACE);
+    let kept = kept.and_then(|kept| Some(kept.split_once('/')?.1));
+    let key = kept.or_else(|| slot.strip_prefix(TYPED)).unwrap_or(slot);
+    if let Some(value) = key.strip_prefix(VALUE) {
+        return value.split_once('/').map(|(_, name)| name.to_owned());
+    }
+    if [NAME, OVER_A_SCRIPT]
+        .iter()
+        .any(|area| key.starts_with(area))
+    {
+        return None;
+    }
+    match key.split_once(HINT) {
+        Some((_, hint)) => unescaped(hint).filter(|hint| !hint.is_empty()),
+        None => key.rsplit('/').next().map(str::to_owned),
+    }
 }
 
 #[cfg(test)]
@@ -366,6 +398,30 @@ mod tests {
             ("typed/name/hidden_name_1", "b"),
         ];
         assert_eq!(secrets, parked(&left));
+    }
+
+    #[test]
+    fn a_slot_gives_the_name_that_its_text_was_judged_by() {
+        for (slot, hint) in [
+            ("typed/value/0/api_key/prod", Some("api_key/prod")),
+            (
+                "without_a_place/7/value/12/api_key/prod",
+                Some("api_key/prod"),
+            ),
+            (
+                "typed/field/auth/more/0/value%=X-Api%25;/Key",
+                Some("X-Api%/Key"),
+            ),
+            ("without_a_place/7/field/auth/a~1b%=a/b", Some("a/b")),
+            ("typed/number/auth/pin%=pin", Some("pin")),
+            ("typed/field/scripts/before_request%=", None),
+            ("typed/field/auth/password", Some("password")),
+            ("typed/name/hidden_name_1", None),
+            ("typed/over_a_script/0", None),
+        ] {
+            let slot = SecretSlot::parse(slot).unwrap();
+            assert_eq!(hint_of(&slot).as_deref(), hint, "{slot:?}");
+        }
     }
 
     #[test]
