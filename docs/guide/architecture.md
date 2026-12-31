@@ -18,7 +18,9 @@ Pirap is a Rust workspace with a Hexagonal architecture. The rules are in the mi
 | --- | --- |
 | `domain` | Rules and types. No UI, network or file code |
 | `application` | Use cases, the check before a save, hiding of secrets, and the ports that adapters implement |
-| `ui` | The desktop interface, in English and Thai |
+| `ui` | The window and its screens |
+| `components` | The building blocks of the screens, such as buttons and menus |
+| `icons`, `themes`, `text` | Icons, colours, and the words in English and Thai |
 | `store` | Files, git, history and watching for changes |
 | `codec` | Import and export formats |
 | `pirap` | The program, which wires the others together |
@@ -26,7 +28,7 @@ Pirap is a Rust workspace with a Hexagonal architecture. The rules are in the mi
 
 `application` does not depend on any adapter. A test reads the code and fails when `domain` uses files, the network or processes, or when a crate depends on one it should not.
 
-The crates' own [README](https://github.com/HamCache/Pirap/blob/main/crates/README.md) has the details for contributors.
+The [README of the packages](https://github.com/HamCache/Pirap/blob/main/packages/README.md) has the details for contributors.
 
 ## One way to save
 
