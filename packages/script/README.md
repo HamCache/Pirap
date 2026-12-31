@@ -15,13 +15,17 @@ The engine that runs `pm` scripts, on QuickJS. It implements `ScriptRunner`: one
 - Return from `ScriptHost::send` soon after its `StopSwitch` is pressed. A script ends only after its sends have ended.
 - Read `outcome.changes` in order. A change without a value removes the variable.
 
+## Lines
+
+An error, a test and a printed text have their exact line. A script that is stopped inside a loop can name the statement before the loop, or no line, because QuickJS keeps no place for a jump.
+
 ## Add a name
 
 Names that Pirap does not support yet are in the `forbid` lists of `src/js/pm.js`, `request.js`, `response.js`, `web.js` and `start.js`. Reading one ends the script with `NotSupported` and the line, also inside `try`. To support it, take it off the list, write it in `src/js/`, and add it to `src/api.rs`.
 
 ## Libraries
 
-`libraries/` has each library as it was published, with its licence. `libraries.json` has the version, source and SHA-256, and `tasks/licences.py` reads it for the file of licences in the app. A script loads a library only when it uses it. `_` is lodash 3 and `require('lodash')` is lodash 4, the same as in Postman.
+`libraries/` has each library as it was published, with its licence. `libraries.json` has the version, source and SHA-256, and `tasks/licences.py` reads it for the file of licences in the app. A script loads a library only when it uses it. `src/js/schema.js` spares `jsonSchema` the slow check of a schema that is plainly sound. `tests/schema.rs` compares it with ajv. `_` is lodash 3 and `require('lodash')` is lodash 4, the same as in Postman.
 
 ## Tests
 

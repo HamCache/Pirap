@@ -87,19 +87,19 @@ fn rows(entries: &[HeaderEntry]) -> Vec<Value> {
 fn body_facts(body: &Body) -> Value {
     match body {
         Body::None => json!({ "mode": "none" }),
-        Body::FormData { rows } => json!({
+        Body::FormData { rows, .. } => json!({
             "mode": "formdata",
             "rows": rows.iter().enumerate().map(|(at, row)| form_row(at, row)).collect::<Vec<_>>(),
         }),
-        Body::Urlencoded { rows: entries } => {
+        Body::Urlencoded { rows: entries, .. } => {
             json!({ "mode": "urlencoded", "rows": rows(entries) })
         }
-        Body::Raw { language, text } => json!({
+        Body::Raw { language, text, .. } => json!({
             "mode": "raw",
             "raw": text,
             "options": { "raw": { "language": language } },
         }),
-        Body::Binary { file } => json!({ "mode": "file", "file": { "src": file } }),
+        Body::Binary { file, .. } => json!({ "mode": "file", "file": { "src": file } }),
         Body::GraphQl(graphql) => json!({
             "mode": "graphql",
             "graphql": {
@@ -247,19 +247,21 @@ fn new_body(original: &Body, body: NewBody) -> Result<Body, ScriptFault> {
                 .and_then(|name| serde_json::from_value(name).ok())
                 .unwrap_or(RawLanguage::Text),
             text: raw,
+            extra: Extra::new(),
         },
         NewBody::Urlencoded { rows } => {
             let known = match original {
-                Body::Urlencoded { rows } => rows.as_slice(),
+                Body::Urlencoded { rows, .. } => rows.as_slice(),
                 _ => &[],
             };
             Body::Urlencoded {
                 rows: entries(known, rows),
+                extra: Extra::new(),
             }
         }
         NewBody::Formdata { rows } => {
             let known = match original {
-                Body::FormData { rows } => rows.as_slice(),
+                Body::FormData { rows, .. } => rows.as_slice(),
                 _ => &[],
             };
             let is_chosen = |file: &String| {
@@ -279,6 +281,7 @@ fn new_body(original: &Body, body: NewBody) -> Result<Body, ScriptFault> {
                     .into_iter()
                     .map(|row| new_form_row(known, row))
                     .collect(),
+                extra: Extra::new(),
             }
         }
         NewBody::Graphql {
@@ -289,9 +292,10 @@ fn new_body(original: &Body, body: NewBody) -> Result<Body, ScriptFault> {
             query,
             variables,
             operation: operation_name,
+            extra: Extra::new(),
         }),
         NewBody::File { file } => match original {
-            Body::Binary { file: chosen } if *chosen == file => original.clone(),
+            Body::Binary { file: chosen, .. } if *chosen == file => original.clone(),
             _ => return Err(new_file()),
         },
     })

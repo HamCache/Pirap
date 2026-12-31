@@ -105,6 +105,7 @@ pub fn answer(status: u16, reason: &str, headers: &[(&str, &str)], body: &str) -
         body: body.as_bytes().to_vec(),
         body_size: body.len() as u64,
         is_body_cut: false,
+        is_maybe_incomplete: false,
         timings: Timings {
             total: Duration::from_millis(12),
             ..Timings::default()

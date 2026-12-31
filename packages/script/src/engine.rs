@@ -515,7 +515,9 @@ fn describe(reason: &Value<'_>) -> String {
 }
 
 fn place_of(reason: &Value<'_>) -> Option<Place> {
+    let opening = OPENING.len();
     Place::in_stack(&exception(reason)?.stack()?)
+        .filter(|place| place.line > 1 || place.column as usize > opening)
 }
 
 #[derive(Clone, Default)]

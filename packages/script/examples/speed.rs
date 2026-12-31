@@ -65,6 +65,7 @@ fn answer() -> Answer {
         body_size: body.len() as u64,
         body: body.into_bytes(),
         is_body_cut: false,
+        is_maybe_incomplete: false,
         timings: Timings::default(),
         hops: Vec::new(),
         sent: Sent {

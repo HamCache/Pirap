@@ -70,9 +70,11 @@ fn body(given: &Value) -> Body {
             language: serde_json::from_value(given["options"]["raw"]["language"].clone())
                 .unwrap_or(RawLanguage::Text),
             text: text(&given["raw"]),
+            extra: Extra::new(),
         },
         Some("urlencoded") => Body::Urlencoded {
             rows: rows(&given["urlencoded"]).map(entry).collect(),
+            extra: Extra::new(),
         },
         Some("formdata") => Body::FormData {
             rows: rows(&given["formdata"])
@@ -85,11 +87,13 @@ fn body(given: &Value) -> Body {
                     extra: Extra::new(),
                 })
                 .collect(),
+            extra: Extra::new(),
         },
         Some("graphql") => Body::GraphQl(GraphQl {
             query: text(&given["graphql"]["query"]),
             variables: text(&given["graphql"]["variables"]),
             operation: text(&given["graphql"]["operationName"]),
+            extra: Extra::new(),
         }),
         Some(mode) => panic!("no body of mode {mode}"),
     }
@@ -124,7 +128,7 @@ fn echo(request: &Request, path: &str) -> Answer {
     let body = match &request.body {
         Body::None => String::new(),
         Body::Raw { text, .. } => text.clone(),
-        Body::Urlencoded { rows } => {
+        Body::Urlencoded { rows, .. } => {
             headers.insert(
                 "content-type".to_owned(),
                 json!("application/x-www-form-urlencoded"),
@@ -243,8 +247,8 @@ fn sent(outcome: &ScriptOutcome) -> Value {
     let body = match &request.body {
         Body::None => json!(""),
         Body::Raw { text, .. } => json!(filled(text, &values)),
-        Body::Urlencoded { rows } => json!(filled(&form(rows, str::to_owned), &values)),
-        Body::FormData { rows } => rows
+        Body::Urlencoded { rows, .. } => json!(filled(&form(rows, str::to_owned), &values)),
+        Body::FormData { rows, .. } => rows
             .iter()
             .map(|row| match &row.value {
                 FormValue::Value(value) => json!([row.name, value]),
@@ -259,7 +263,7 @@ fn sent(outcome: &ScriptOutcome) -> Value {
             })
             .to_string()
         ),
-        Body::Binary { file } => json!(file),
+        Body::Binary { file, .. } => json!(file),
     };
     json!({ "method": request.method, "target": target, "headers": headers, "body": body })
 }

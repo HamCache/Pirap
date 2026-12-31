@@ -25,7 +25,10 @@ pirap-text = { path = "packages/text" }
 pirap-themes = { path = "packages/themes" }
 pirap-ui = { path = "packages/ui" }
 
+brotli-decompressor = "6.4.2"
+bytes = "1.12.2"
 encoding_rs = "0.8.44"
+flate2 = "1.2.0"
 futures-channel = "0.3.34"
 getrandom = "0.4.4"
 gix = { version = "0.90.0", default-features = false, features = ["blob-diff", "excludes", "sha1", "sha256"] }
@@ -49,6 +52,7 @@ psl = "2.1.284"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
 rquickjs = { version = "0.15.0", default-features = false, features = ["allocator", "array-buffer", "std"] }
+security-framework = "3.7.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.2.0"
 rustix = { version = "1.1.7", default-features = false, features = ["std", "time"] }
@@ -62,6 +66,7 @@ tokio-openssl = "0.6.5"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "std"] }
 unicode-normalization = "0.1.26"
 url = "2.5.9"
+zstd = { version = "0.14.6", default-features = false }
 
 [workspace.lints.rust]
 unused_must_use = "deny"

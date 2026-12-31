@@ -210,7 +210,7 @@ pub trait ScriptRunner: Send + Sync {
 
 #[cfg(test)]
 mod tests {
-    use pirap_domain::request::Body;
+    use pirap_domain::request::{Body, RawLanguage};
 
     use super::*;
     use crate::ports::{Sent, Timings};
@@ -221,10 +221,7 @@ mod tests {
         Request {
             name: "Get order".to_owned(),
             url: format!("http://a.test/?key={SECRET}"),
-            body: Body::Raw {
-                language: Default::default(),
-                text: SECRET.to_owned(),
-            },
+            body: Body::raw(RawLanguage::default(), SECRET),
             ..Request::default()
         }
     }
@@ -238,6 +235,7 @@ mod tests {
             body: SECRET.as_bytes().to_vec(),
             body_size: SECRET.len() as u64,
             is_body_cut: false,
+            is_maybe_incomplete: false,
             timings: Timings::default(),
             hops: Vec::new(),
             sent: Sent {

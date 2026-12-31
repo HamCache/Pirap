@@ -14,10 +14,7 @@ fn order_of(moment: ScriptMoment, source: &str) -> ScriptOrder {
         ScriptMoment::BeforeRequest => order(source),
         ScriptMoment::AfterAnswer => after(source, json_answer("{\"id\":7}")),
     };
-    made.request.body = Body::Raw {
-        language: RawLanguage::Text,
-        text: "text".to_owned(),
-    };
+    made.request.body = Body::raw(RawLanguage::Text, "text");
     made
 }
 
