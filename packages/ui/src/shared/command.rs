@@ -5,7 +5,7 @@ use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
     BranchKey, BranchName, DocPath, FilesLayout, HistoryLimits, HistoryMenu, ImportKind,
-    LanguageCode, SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
+    LanguageCode, MenuOrder, SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
 };
 
 use crate::screens::environment::model::{Edit, Kept};
@@ -21,6 +21,7 @@ pub enum Command {
     SwitchTheme(Theme),
     ResizeSidebar(SidebarWidth),
     HideSidebar(bool),
+    ArrangeMenus(MenuOrder),
     ReadSettingsAgain,
     InspectFolder(PathBuf),
     LeaveInspection,

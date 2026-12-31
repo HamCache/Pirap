@@ -112,7 +112,7 @@ impl Desk {
     fn use_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.settings();
         pirap_text::speak(pirap_text::Language::of(&settings.language), cx);
-        crate::actions::set_menu_bar(settings.sidebar_is_hidden, cx);
+        self.set_menu_bar(cx);
         self.wear(window.appearance(), cx);
         let sidebar = self.shell.read(cx).sidebar.clone();
         sidebar.update(cx, |sidebar, cx| {

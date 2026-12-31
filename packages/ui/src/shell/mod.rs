@@ -1,5 +1,5 @@
 mod footer;
-mod rail;
+pub(crate) mod rail;
 mod top_bar;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -12,7 +12,7 @@ use pirap_domain::{Settings, WorkspaceRoot};
 use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
 use crate::actions::{
-    About, CloseWindow, Minimize, OpenFolder, OpenSettings, Quit, ShowMenu, ToggleSidebar, Zoom,
+    About, CloseWindow, Minimize, OpenFolder, OpenSettings, Quit, ShowMenuAt, ToggleSidebar, Zoom,
 };
 use crate::screens::choose::model::Chooser;
 use crate::screens::leaving::model::Leaving;
@@ -24,7 +24,7 @@ use crate::screens::{
 use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
 pub use footer::{FOOTER_HEIGHT, Footer, footer_button};
-pub use rail::{RAIL_WIDTH, rail};
+pub use rail::{RAIL_WIDTH, Rail};
 pub use top_bar::{TOP_BAR_HEIGHT, TopBar, brand_controls, language_dropdown, theme_button};
 
 const TEXT_FIELD: &str = "Input";
@@ -40,6 +40,7 @@ pub struct Shell {
     pub settings: Entity<SettingsScreen>,
     pub branches: Entity<BranchPanel>,
     pub sidebar: Entity<Sidebar>,
+    pub rail: Entity<Rail>,
     pub toasts: Entity<Toasts>,
     version: SharedString,
     is_choosing: bool,
@@ -83,6 +84,7 @@ impl Shell {
             branches: cx.new(|cx| BranchPanel::new(outbox.clone(), window, cx)),
             toasts: cx.new(|_| Toasts::default()),
             sidebar,
+            rail: cx.new(|cx| Rail::new(outbox.clone(), settings.menu_order, cx)),
             outbox,
             version,
             workspace: WorkspaceModel::default(),
@@ -137,6 +139,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.rail.update(cx, Rail::be_still);
         if let Some((_, focus)) = self.leaving.take() {
             focus.close(window, cx);
         }
@@ -155,6 +158,7 @@ impl Shell {
 
     pub fn choose(&mut self, model: Chooser, cx: &mut Context<Self>) {
         self.is_choosing = true;
+        self.rail.update(cx, Rail::be_still);
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
         self.chooser
@@ -185,6 +189,12 @@ impl Shell {
         }
         self.outbox.send(Command::OpenedMenu(menu), cx);
         cx.notify();
+    }
+
+    fn show_menu_at(&mut self, place: usize, cx: &mut Context<Self>) {
+        if let Some(menu) = self.rail.read(cx).order().at(place) {
+            self.show(menu.into(), cx);
+        }
     }
 
     pub fn show_changes(&mut self, cx: &mut Context<Self>) {
@@ -304,12 +314,15 @@ impl Shell {
         });
         let waiting = self.workspace.waiting_for_you;
         let shell = cx.entity();
-        let rail = rail(
-            self.menu,
-            move |menu| if menu == Menu::Mcp { waiting } else { 0 },
-            move |menu, _, cx| shell.update(cx, |shell, cx| shell.show(menu, cx)),
-            cx,
-        );
+        let rail = self.rail.update(cx, |rail, cx| {
+            rail.draw(
+                self.menu,
+                move |menu| if menu == Menu::Mcp { waiting } else { 0 },
+                move |menu, _, cx| shell.update(cx, |shell, cx| shell.show(menu, cx)),
+                window,
+                cx,
+            )
+        });
         div()
             .relative()
             .flex()
@@ -408,7 +421,9 @@ impl Render for Shell {
             .text_size(px(TEXT_SIZE))
             .line_height(relative(LINE_HEIGHT))
             .text_color(tokens.ink)
-            .on_action(cx.listener(|shell, action: &ShowMenu, _, cx| shell.show(action.0, cx)))
+            .on_action(cx.listener(|shell, action: &ShowMenuAt, _, cx| {
+                shell.show_menu_at(action.0, cx);
+            }))
             .on_action(cx.listener(|shell, _: &OpenSettings, _, cx| {
                 shell.show(Menu::Settings, cx);
             }))

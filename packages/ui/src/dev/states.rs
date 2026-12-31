@@ -5,7 +5,7 @@ use pirap_domain::{
 
 use crate::screens::{branches, choose, environment, git, history, settings};
 use crate::shared::Menu;
-use crate::shell::Shell;
+use crate::shell::{Shell, rail};
 
 pub const NOW: i64 = 1_798_641_200_000;
 pub(crate) const MINUTE: i64 = 60_000;
@@ -117,6 +117,8 @@ pub const STATES: &[&str] = &[
     "branch-long",
     "footer-none",
     "footer-long",
+    "rail-drag",
+    "rail-menu",
     "soon",
 ];
 
@@ -177,6 +179,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "git" => return git::states::show(shell, name, window, cx),
         "branch" => return branches::states::show(shell, name, window, cx),
         "footer" => return branches::states::show_closed(shell, name, cx),
+        "rail" => return rail::states::show(shell, name, window, cx),
         "soon" => shell.show(Menu::Request, cx),
         _ => return false,
     }

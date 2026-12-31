@@ -111,7 +111,13 @@
       "git": "Git",
       "mcp": "MCP",
       "settings": "Settings",
-      "waiting": "{menu}, {count} waiting for you"
+      "waiting": "{menu}, {count} waiting for you",
+      "arrange": "Arrange menus",
+      "move_up": "Move up",
+      "move_down": "Move down",
+      "reset": "Reset order",
+      "moved": "{menu} is now {place} of {total}",
+      "was_reset": "Order reset"
     },
     "soon": {
       "title": "{menu} is not available yet",

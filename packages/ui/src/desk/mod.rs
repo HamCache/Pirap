@@ -71,7 +71,7 @@ impl Desk {
             settings.theme,
             cx,
         );
-        set_menu_bar(settings.sidebar_is_hidden, cx);
+        set_menu_bar(&settings, cx);
         let version = backend.version.clone();
         let shell = cx.new(|cx| Shell::new(outbox.clone(), version, &settings, window, cx));
         let requests =
@@ -384,8 +384,8 @@ impl Desk {
             }
             Command::SwitchLanguage(code) => {
                 speak(Language::of(&code), cx);
-                set_menu_bar(self.settings().sidebar_is_hidden, cx);
                 self.change_settings(SettingChange::Language(code), window, cx);
+                self.set_menu_bar(cx);
             }
             Command::SwitchTheme(theme) => {
                 self.change_settings(SettingChange::Theme(theme), window, cx);
@@ -394,7 +394,11 @@ impl Desk {
             Command::ResizeSidebar(width) => self.resize_sidebar(width, window, cx),
             Command::HideSidebar(is_hidden) => {
                 self.change_settings(SettingChange::SidebarHidden(is_hidden), window, cx);
-                set_menu_bar(is_hidden, cx);
+                self.set_menu_bar(cx);
+            }
+            Command::ArrangeMenus(order) => {
+                self.change_settings(SettingChange::MenuOrder(order), window, cx);
+                self.set_menu_bar(cx);
             }
             Command::ReadSettingsAgain => self.read_settings_again(window, cx),
             Command::InspectFolder(folder) => {
@@ -542,6 +546,13 @@ impl Desk {
             Command::MeasureClearing(clearing) => self.measure_clearing(clearing, window, cx),
             Command::ClearHistory(clearing) => self.clear_history(clearing, window, cx),
         }
+    }
+
+    pub(crate) fn set_menu_bar(&self, cx: &mut Context<Self>) {
+        let settings = self.settings();
+        let rail = self.shell.read(cx).rail.clone();
+        rail.update(cx, |rail, cx| rail.set_order(settings.menu_order, cx));
+        set_menu_bar(&settings, cx);
     }
 
     fn resize_sidebar(&mut self, width: SidebarWidth, window: &mut Window, cx: &mut Context<Self>) {

@@ -20,6 +20,7 @@ pub mod history;
 pub mod json_text;
 pub mod labels;
 pub mod lookup;
+pub mod menu_order;
 pub mod name;
 pub mod pkce;
 pub mod redact;
@@ -55,6 +56,7 @@ pub use history::{
 };
 pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
+pub use menu_order::{MenuOrder, RailMenu};
 pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot};

@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::document::Extra;
+use crate::menu_order::MenuOrder;
 use crate::state::WorkspaceRoot;
 use crate::text::text_value;
 use crate::time::Timestamp;
@@ -186,6 +187,8 @@ pub struct Settings {
     pub sidebar_is_hidden: bool,
     #[serde(skip_serializing_if = "FilesLayout::is_list")]
     pub changed_files: FilesLayout,
+    #[serde(skip_serializing_if = "MenuOrder::is_first")]
+    pub menu_order: MenuOrder,
     pub history: HistoryLimits,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history_limits_need_an_answer: bool,
@@ -214,6 +217,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu_order::RailMenu;
 
     fn root(name: &str) -> WorkspaceRoot {
         WorkspaceRoot::new(format!("/work/{name}")).unwrap()
@@ -313,6 +317,17 @@ mod tests {
         settings.changed_files = FilesLayout::Tree;
         let text = serde_json::to_string(&settings).unwrap();
         assert!(text.contains(r#""changed_files":"tree""#));
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_order_of_the_menus_is_written_once_the_user_changes_it() {
+        let mut settings = Settings::default();
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(!text.contains("menu_order"));
+        settings.menu_order = settings.menu_order.moved(RailMenu::Git, 0);
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(text.contains(r#""menu_order":["git","request""#));
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     }
 
