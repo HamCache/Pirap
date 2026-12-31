@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STANDARD_TEXTS = ROOT / "packaging" / "licence-texts"
+SCRIPT_LIBRARIES = ROOT / "packages" / "script" / "libraries"
 TARGETS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 
@@ -220,6 +221,25 @@ def app_packages() -> list[Package]:
     ]
 
 
+def script_packages(folder: Path = SCRIPT_LIBRARIES) -> list[Package]:
+    listed = json.loads((folder / "libraries.json").read_text(encoding="utf-8"))
+    return [
+        Package(
+            name=library["name"],
+            version=library["version"],
+            licence=library["licence"],
+            authors=library["authors"],
+            source=library["source"],
+            notices=tuple(
+                Notice(f"{library['folder']}/{name}", read_text(folder / library["folder"] / name))
+                for name in [library.get("notice")]
+                if name
+            ),
+        )
+        for library in listed
+    ]
+
+
 def field(name: str, page: str) -> str:
     found = re.search(rf"<b>{name}:</b>(.*?)</p>", page, re.DOTALL)
     return html.unescape(found.group(1)).strip() if found else ""
@@ -336,12 +356,16 @@ def render(packages: list[Package]) -> str:
     return "\n".join(["THIRD-PARTY LICENCES\n", introduction + "\n", *entries, *sections])
 
 
+def every_package() -> list[Package]:
+    return std_packages() + app_packages() + script_packages()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Write the licence texts of everything built into Pirap to one file.")
     parser.add_argument("output", type=Path)
     output = parser.parse_args().output
     try:
-        unique = {(package.label, package.source): package for package in std_packages() + app_packages()}
+        unique = {(package.label, package.source): package for package in every_package()}
         packages = [with_every_declared_text(package) for package in unique.values()]
     except (LicenceError, OSError) as error:
         print(f"licences: {error}", file=sys.stderr)

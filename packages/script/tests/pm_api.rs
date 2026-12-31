@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
 mod common;
 
 use std::collections::BTreeMap;

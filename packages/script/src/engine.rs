@@ -367,7 +367,7 @@ fn run_script<'js>(
             .call::<_, ()>((reason,))?;
     }
     let parts: String = api.get::<_, Function<'js>>("finish")?.call(())?;
-    Ok(Some(parts).filter(|_| !state.is_over()))
+    Ok((!state.is_over()).then_some(parts))
 }
 
 fn compile<'js>(ctx: &Ctx<'js>, source: &str, state: &State) -> Option<Function<'js>> {
