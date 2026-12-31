@@ -24,7 +24,7 @@ The first version. It manages environments, secrets and history in a folder you 
 - History: who changed what, when and on which branch, without secret values. It keeps 90 days or 500 MB, and you can change both.
 - Settings for the language, the theme, the sidebar width and the history limits.
 - A button in the top bar, and ⌘B, that hide the sidebar and leave more room for the page.
-- English and Thai, in a light and a dark theme.
+- English and Thai, in a light and a dark theme. The app starts light, and the settings can make it dark or follow macOS.
 - One DMG for Apple silicon and Intel Macs with macOS 13.0 or later. The app is not notarized by Apple, so the first start needs [Open Anyway](https://pirap.hamcache.work/guide/install).
 - The documentation site at [pirap.hamcache.work](https://pirap.hamcache.work/).
 - The licence: MIT or Apache-2.0, at your option.

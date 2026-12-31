@@ -46,7 +46,7 @@ fn open_settings<'a>(fakes: &Fakes, cx: &'a mut TestAppContext) -> Opened<'a> {
 fn a_change_applies_at_once_and_is_saved(cx: &mut TestAppContext) {
     let fakes = Fakes::default();
     let mut app = open_settings(&fakes, cx);
-    assert_eq!(app.label("settings-theme"), "Theme: System");
+    assert_eq!(app.label("settings-theme"), "Theme: Light");
     app.pick("settings-theme", 2);
     assert!(app.cx.update(|_, cx| look(cx).scheme == Scheme::Dark));
     assert_eq!(app.label("settings-theme"), "Theme: Dark");

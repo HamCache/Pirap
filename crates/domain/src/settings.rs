@@ -11,9 +11,9 @@ use crate::time::Timestamp;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Theme {
+    #[default]
     Light,
     Dark,
-    #[default]
     System,
 }
 
@@ -224,7 +224,7 @@ mod tests {
         let settings: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings, Settings::default());
         assert_eq!(settings.language.as_str(), "en");
-        assert_eq!(settings.theme, Theme::System);
+        assert_eq!(settings.theme, Theme::Light);
         assert_eq!(settings.sidebar_width.pixels(), 238);
         assert_eq!(settings.history.max_bytes(), 500_000_000);
         let day = 24 * 60 * 60 * 1000;
