@@ -12,7 +12,7 @@ use crate::icons::Assets;
 
 pub(crate) const FULL: (f32, f32) = (1280., 800.);
 const CHOOSER: (f32, f32) = (980., 620.);
-const SMALLEST: (f32, f32) = (900., 560.);
+pub const SMALLEST: (f32, f32) = (900., 600.);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Launch {

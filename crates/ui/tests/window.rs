@@ -1,9 +1,10 @@
 mod common;
 
-use common::{Fakes, start};
+use common::{Fakes, open as open_desk, start};
 use gpui_kit::{AppContext as _, Pixels, Size, TestAppContext, px, size};
 use pirap_domain::{Settings, WindowPlace};
-use pirap_ui::window::{Launch, open};
+use pirap_ui::model::Menu;
+use pirap_ui::window::{Launch, SMALLEST, open};
 
 fn open_with(
     fakes: &Fakes,
@@ -90,4 +91,20 @@ fn the_place_is_saved_only_with_a_workspace(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let place = saved(&fakes).expect("the place is saved");
     assert_eq!((place.width, place.height), (1205, 705));
+}
+
+#[gpui_kit::test]
+fn every_menu_fits_in_the_smallest_window(cx: &mut TestAppContext) {
+    let fakes = Fakes::default();
+    let mut app = open_desk(&fakes, Settings::default(), cx);
+    app.show("git-changes");
+    let window = app.cx.update(|window, _| window.window_handle());
+    let (width, height) = SMALLEST;
+    app.cx
+        .simulate_window_resize(window, size(px(width), px(height)));
+    app.settle();
+    for menu in Menu::ALL {
+        let place = app.find(("menu", menu as usize)).bounds();
+        assert!(place.bottom() <= px(height), "{menu:?} ends at {place:?}");
+    }
 }
