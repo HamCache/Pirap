@@ -267,7 +267,7 @@ impl HistoryScreen {
             model: HistoryModel::default(),
             outbox,
             selected: None,
-            list: cx.focus_handle(),
+            list: cx.focus_handle().tab_stop(true),
             has_copied_command: false,
             scroll: UniformListScrollHandle::new(),
         }
@@ -596,7 +596,6 @@ impl HistoryScreen {
             .role(Role::Table)
             .named(Msg::RailHistory.text(cx))
             .track_focus(&self.list)
-            .tab_index(0)
             .on_key_down(cx.listener(Self::on_key))
             .relative()
             .flex()

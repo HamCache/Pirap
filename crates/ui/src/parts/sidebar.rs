@@ -48,7 +48,7 @@ impl Sidebar {
             width,
             is_hidden,
             drag: None,
-            handle: cx.focus_handle(),
+            handle: cx.focus_handle().tab_stop(true),
         }
     }
 
@@ -174,7 +174,6 @@ impl Sidebar {
             .aria_min_numeric_value(SidebarWidth::MIN.pixels().into())
             .aria_max_numeric_value(SidebarWidth::MAX.pixels().into())
             .track_focus(&self.handle)
-            .tab_index(0)
             .group("sidebar-width")
             .absolute()
             .top_0()

@@ -66,7 +66,7 @@ impl FileList {
             sizes: Rc::default(),
             cursor: None,
             opened: None,
-            list: cx.focus_handle(),
+            list: cx.focus_handle().tab_stop(true),
             scroll: VirtualListScrollHandle::new(),
         }
     }
@@ -612,10 +612,14 @@ fn file_name(file: &ChangedFile, is_in_a_tree: bool, cx: &App) -> impl IntoEleme
 }
 
 impl Render for FileList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let role = match self.layout {
             FilesLayout::List => Role::List,
             FilesLayout::Tree => Role::Tree,
+        };
+        let ring = match self.cursor {
+            Some(_) => None,
+            None => focus_ring(&self.list, 6., -2., window, cx),
         };
         div()
             .id("changed-files")
@@ -623,8 +627,8 @@ impl Render for FileList {
             .role(role)
             .named(Msg::GitFiles.text(cx))
             .track_focus(&self.list)
-            .tab_index(0)
             .on_key_down(cx.listener(Self::on_key))
+            .relative()
             .size_full()
             .child(
                 v_virtual_list(
@@ -640,5 +644,6 @@ impl Render for FileList {
                 )
                 .track_scroll(&self.scroll),
             )
+            .children(ring.map(|ring| ring.id("changed-files-ring").test_support()))
     }
 }
