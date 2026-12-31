@@ -1,3 +1,4 @@
+use pirap_application::VariableEdit;
 use pirap_application::ports::StoreError;
 use pirap_application::save_guard::{Answers, SecretHolder};
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
@@ -152,4 +153,42 @@ fn a_secret_of_a_draft_is_known_until_the_draft_is_gone() {
     assert_eq!(holder_of_the_copy(&session, copy), in_dev("pin"));
     session.discard_draft(&dev(), &Actor::User).unwrap();
     assert_eq!(holder_of_the_copy(&session, copy), None);
+}
+
+#[test]
+fn a_secret_of_a_draft_that_cannot_be_written_is_known_on_another_branch() {
+    let variables = [("pin", "file"), ("door", "file"), ("note", "x")];
+    let lab = Lab::new([
+        (dev(), environment(&variables)),
+        (staging(), environment(&[("note", "x")])),
+    ]);
+    lab.put_local(&dev(), "door", "green-owl-9");
+    let session = lab.open();
+    for variable in ["pin", "door"] {
+        let label = VariableEdit::LabelSecret(name(variable));
+        session.edit_variable(&dev(), label).unwrap();
+    }
+    session
+        .edit_variable(&dev(), set("pin", "blue-horse-7"))
+        .unwrap();
+    let documents = &lab.workspace.documents;
+    documents.refuse_drafts(Some(StoreError::DiskFull));
+    lab.switch_git_to("feature");
+    for (copy, variable) in [("a blue-horse-7", "pin"), ("a green-owl-9", "door")] {
+        assert_eq!(holder_of_the_copy(&session, copy), in_dev(variable));
+    }
+    let both = "blue-horse-7 green-owl-9";
+    session.edit_variable(&dev(), set("note", both)).unwrap();
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(
+        matches!(saved, Ok(SaveOutcome::NeedsAnswer(_))),
+        "{saved:?}"
+    );
+    session
+        .edit_variable(&staging(), set("note", both))
+        .unwrap();
+    let switched = session.switch_environment(Some(&staging()), &Actor::User);
+    assert_eq!(switched, Err(StoreError::DiskFull.into()));
+    let history = lab.history_text();
+    assert!(history.contains("*** ***"), "{history}");
 }

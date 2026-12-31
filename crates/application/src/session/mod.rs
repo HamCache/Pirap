@@ -454,9 +454,9 @@ impl State {
             Entry::Broken(_) => None,
         });
         let here = self.drafts.keys().map(|path| self.page(path));
-        let elsewhere = self.waiting_elsewhere().map(|(_, open)| Page {
+        let elsewhere = self.waiting_elsewhere().map(|((_, path), open)| Page {
             open: Some(open.clone()),
-            ready: None,
+            ready: self.ready(path).cloned(),
         });
         SecretHolders {
             ready: ready.collect(),

@@ -249,6 +249,10 @@ impl WorkspaceSession {
             let files = files.map(|other| (other, state.ready(other).map(|ready| ready.sheet())));
             let drafts = state.drafts.keys().map(|other| (other, state.sheet(other)));
             let others = files.chain(drafts).filter(|(other, _)| *other != path);
+            let elsewhere = state.waiting_elsewhere().map(|((_, other), open)| {
+                let ready = state.ready(other).map(Arc::as_ref);
+                (other, Some(open.sheet(ready)))
+            });
             let without_a_document = state
                 .values_without_a_document
                 .iter()
@@ -274,6 +278,7 @@ impl WorkspaceSession {
             first
                 .into_iter()
                 .chain(others)
+                .chain(elsewhere)
                 .filter_map(|(document, sheet)| Some((document, sheet?)))
                 .flat_map(|(document, sheet)| {
                     let from_scripts = sheet.labelled_script_values();
