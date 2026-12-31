@@ -26,25 +26,55 @@ impl Toast {
             Self::Done(message) | Self::Committed(message) | Self::Problem(message) => message,
         }
     }
+
+    fn is_problem(&self) -> bool {
+        matches!(self, Self::Problem(_))
+    }
 }
 
 #[derive(Default)]
 pub struct Toasts {
     shown: Option<Toast>,
-    leaving: Option<Task<()>>,
+    waiting: Vec<Toast>,
+    showing: Option<Task<()>>,
 }
 
 impl Toasts {
     pub fn show(&mut self, toast: Toast, cx: &mut Context<Self>) {
-        self.leaving = match toast {
-            Toast::Done(_) | Toast::Committed(_) => Some(cx.spawn(async move |toasts, cx| {
+        let is_new_problem =
+            self.showing.is_some() && self.shown.as_ref().is_some_and(Toast::is_problem);
+        if !is_new_problem {
+            self.present(Some(toast), cx);
+        } else if self.shown.as_ref() != Some(&toast) && !self.waiting.contains(&toast) {
+            self.waiting.retain(Toast::is_problem);
+            self.waiting.push(toast);
+        }
+    }
+
+    fn present(&mut self, toast: Option<Toast>, cx: &mut Context<Self>) {
+        self.showing = toast.is_some().then(|| {
+            cx.spawn(async move |toasts, cx| {
                 cx.background_executor().timer(SHOWN_FOR).await;
-                let _ = toasts.update(cx, |toasts, cx| toasts.dismiss(cx));
-            })),
-            Toast::Problem(_) => None,
-        };
-        self.shown = Some(toast);
+                let _ = toasts.update(cx, |toasts, cx| toasts.time_is_up(cx));
+            })
+        });
+        self.shown = toast;
         cx.notify();
+    }
+
+    fn time_is_up(&mut self, cx: &mut Context<Self>) {
+        self.showing = None;
+        let stays = self.shown.as_ref().is_some_and(Toast::is_problem);
+        if !stays || !self.waiting.is_empty() {
+            self.dismiss(cx);
+        }
+    }
+
+    pub fn withdraw(&mut self, is_about: impl Fn(&Msg) -> bool, cx: &mut Context<Self>) {
+        self.waiting.retain(|toast| !is_about(toast.message()));
+        if self.shown().map(Toast::message).is_some_and(is_about) {
+            self.dismiss(cx);
+        }
     }
 
     pub fn shown(&self) -> Option<&Toast> {
@@ -52,9 +82,8 @@ impl Toasts {
     }
 
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
-        self.shown = None;
-        self.leaving = None;
-        cx.notify();
+        let next = (!self.waiting.is_empty()).then(|| self.waiting.remove(0));
+        self.present(next, cx);
     }
 }
 

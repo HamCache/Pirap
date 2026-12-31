@@ -115,18 +115,20 @@ impl Desk {
 
     fn hear_the_opening(
         &mut self,
-        notices: Vec<Notice>,
+        mut notices: Vec<Notice>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.hear(notices, window, cx);
         let settings = self.backend.app.settings();
         let is_newer = settings
             .trouble()
             .is_some_and(|trouble| trouble.is_newer_format());
-        if !is_newer && !settings.is_written() {
+        let is_remembered = is_newer || settings.is_written();
+        if !is_remembered {
+            notices.retain(|notice| !matches!(notice, Notice::Trouble(SessionError::App(_))));
             self.toast(Toast::Problem(Msg::ToastNotRemembered), cx);
         }
+        self.hear(notices, window, cx);
     }
 
     pub(super) fn in_background<T: Send + 'static>(
@@ -201,16 +203,16 @@ impl Desk {
     }
 
     fn tell_exposed(&self, files: &[ExposedFile], cx: &mut Context<Self>) {
-        let Some(message) = trouble::of_exposed_files(files) else {
-            let is_about = |told: &Msg| {
-                matches!(
-                    told,
-                    Msg::LeakFoundTracked { .. } | Msg::LeakFoundOpen { .. }
-                )
-            };
-            return self.withdraw(is_about, cx);
+        let is_about = |told: &Msg| {
+            matches!(
+                told,
+                Msg::LeakFoundTracked { .. } | Msg::LeakFoundOpen { .. }
+            )
         };
-        self.toast(Toast::Problem(message), cx);
+        self.withdraw(is_about, cx);
+        if let Some(message) = trouble::of_exposed_files(files) {
+            self.toast(Toast::Problem(message), cx);
+        }
     }
 
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {

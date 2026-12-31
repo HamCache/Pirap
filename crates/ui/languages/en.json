@@ -788,6 +788,7 @@
     },
     "toast": {
       "branch_switched": "Now on {branch}",
+      "draft_unread": "Pirap can't read the draft `{file}`. The file is kept, and this page shows what was last saved. Repair the file, then open this workspace again.",
       "draft_kept": "Another window also has a draft of {name}. It is kept in `{file}`",
       "kept_drafts": {
         "one": "Now on {branch}. {count} draft of the last branch is kept there.",

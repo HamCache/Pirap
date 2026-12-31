@@ -33,6 +33,7 @@ pub(super) fn leak_of_the_history(error: &SessionError) -> Option<Leak> {
 }
 
 const SETTINGS: &str = "settings.yaml";
+const DRAFTS: &str = "drafts/";
 
 pub(super) struct NewerDraft {
     pub branch_folder: String,
@@ -43,7 +44,7 @@ pub(super) fn newer_draft(error: &SessionError) -> Option<NewerDraft> {
     let SessionError::Store(StoreError::NewerFormat { file, .. }) = error else {
         return None;
     };
-    let (branch_folder, file) = file.strip_prefix("drafts/")?.split_once('/')?;
+    let (branch_folder, file) = file.strip_prefix(DRAFTS)?.split_once('/')?;
     let document = match file.strip_suffix(".secret") {
         Some(stem) => format!("{stem}.yaml").parse(),
         None => file.parse(),
@@ -246,6 +247,11 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         }
         SessionError::Store(StoreError::NewerFormat { file, .. }) if saving.is_none() => {
             Msg::ToastNewerFormat {
+                file: format!("pirap/{file}"),
+            }
+        }
+        SessionError::Store(StoreError::Parse { file, .. }) if file.starts_with(DRAFTS) => {
+            Msg::ToastDraftUnread {
                 file: format!("pirap/{file}"),
             }
         }

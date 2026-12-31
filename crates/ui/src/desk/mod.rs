@@ -215,11 +215,7 @@ impl Desk {
 
     fn withdraw(&self, is_about: impl Fn(&Msg) -> bool, cx: &mut Context<Self>) {
         let toasts = self.shell.read(cx).toasts.clone();
-        toasts.update(cx, |toasts, cx| {
-            if toasts.shown().map(Toast::message).is_some_and(is_about) {
-                toasts.dismiss(cx);
-            }
-        });
+        toasts.update(cx, |toasts, cx| toasts.withdraw(is_about, cx));
     }
 
     pub fn remember_window(
