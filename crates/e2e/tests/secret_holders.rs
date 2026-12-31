@@ -278,3 +278,25 @@ fn a_draft_with_secrets_that_cannot_be_read_stops_a_save_on_every_branch() {
     fs::write(secret_file, whole).expect("it is writable");
     asks_for(&session, VALUE, Some(("environments/staging.yaml", "pin")));
 }
+
+#[test]
+fn a_secret_file_of_no_draft_is_named_until_it_is_gone() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("stray");
+    let root = folder.path();
+    workspace(root);
+    let stray = "drafts/@nogit/notes/pin.secret";
+    write(root, &format!("pirap/{stray}"), DEV_SECRET);
+    let session = open(&start(app_folder.path()), root);
+    let refused = type_a_copy(&session);
+    let named = StoreError::Parse {
+        file: stray.to_owned(),
+        line: None,
+    };
+    assert!(
+        matches!(&refused, Err(SessionError::SecretsUnread(error)) if *error == named),
+        "{refused:?}"
+    );
+    fs::remove_file(root.join("pirap").join(stray)).expect("it is there");
+    save_now(&session, &staging());
+}

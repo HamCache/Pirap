@@ -1397,7 +1397,7 @@ fn the_secrets_of_every_draft_are_listed() {
         let mut listed: Vec<_> = listed
             .into_iter()
             .map(|file| {
-                assert_eq!(file.document, dev());
+                assert_eq!(file.document, Some(dev()));
                 (file.branch, file.secrets.ok())
             })
             .collect();
@@ -1423,6 +1423,131 @@ fn the_secrets_of_every_draft_are_listed() {
     assert_eq!(listed(&documents), with_a_copy);
     write(&copy, "pirap: 1\nsecrets: \"cut");
     assert_eq!(listed(&documents), with_a_copy[1..]);
+}
+
+#[test]
+fn the_secrets_of_a_draft_belong_to_the_document_its_name_tells() {
+    let on_disk = |files: &[(&str, &str)]| {
+        let folder = temporary();
+        for (file, text) in files {
+            write(&folder.path().join("pirap/drafts").join(file), text);
+        }
+        let documents = open(folder.path()).documents;
+        let mut found: Vec<_> = documents
+            .list_draft_secrets()
+            .unwrap()
+            .into_iter()
+            .map(|file| {
+                let value = file
+                    .secrets
+                    .map(|secrets| secrets[&token()].expose().to_owned());
+                let document = file.document.map(|document| document.to_string());
+                (
+                    document,
+                    file.branch.is_some(),
+                    value.map_err(|error| error.to_string()),
+                )
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    const WHOLE: &str = "pirap: 1\nsecrets:\n  variables/api_token: blue-horse-7\n";
+    const CUT: &str = "pirap: 1\nsecrets: \"cut";
+    let known = |document: &str, is_the_draft: bool| {
+        let value = Ok("blue-horse-7".to_owned());
+        (Some(document.to_owned()), is_the_draft, value)
+    };
+    let (dev, dev_v2) = ("environments/dev.yaml", "environments/dev.yaml.v2.yaml");
+    for (file, belongs_to) in [
+        (
+            "collections/shop.yaml.v2/collection.secret",
+            known("collections/shop.yaml.v2/collection.yaml", true),
+        ),
+        (
+            "collections/shop.yaml.kept-1/create.secret",
+            known("collections/shop.yaml.kept-1/create.yaml", true),
+        ),
+        ("environments/dev.yaml.v2.secret", known(dev_v2, true)),
+        ("environments/dev.yaml.kept-1.secret", known(dev, false)),
+        (
+            "environments/dev.yaml.unreadable-12.secret",
+            known(dev, false),
+        ),
+        (
+            "environments/dev.yaml.v2.yaml.kept-1.secret",
+            known(dev_v2, false),
+        ),
+        (
+            "environments/dev.yaml.kept-01.secret",
+            known("environments/dev.yaml.kept-01.yaml", true),
+        ),
+        (
+            "environments/dev.yaml.kept-.secret",
+            known("environments/dev.yaml.kept-.yaml", true),
+        ),
+        (
+            "environments/dev.kept-1.secret",
+            known("environments/dev.kept-1.yaml", true),
+        ),
+    ] {
+        let file = format!("main/{file}");
+        assert_eq!(on_disk(&[(&file, WHOLE)]), [belongs_to], "{file}");
+    }
+
+    let named_like_a_copy = "main/environments/dev.yaml.kept-1";
+    let its_draft = format!("{named_like_a_copy}.yaml");
+    let its_secret = format!("{named_like_a_copy}.secret");
+    let own = known("environments/dev.yaml.kept-1.yaml", true);
+    assert_eq!(on_disk(&[(&its_draft, "x"), (&its_secret, WHOLE)]), [own]);
+
+    let unread = |file: &str| Err(format!("drafts/{file} cannot be read at line None"));
+    let cut = "main/environments/dev.yaml.v2.secret";
+    let found = on_disk(&[(cut, CUT)]);
+    let of_dev_v2 = unread(cut).map_err(|told: String| told.replace("None", "Some(2)"));
+    assert_eq!(found, [(Some(dev_v2.to_owned()), true, of_dev_v2)]);
+    for stray in [
+        "main/notes/x.secret",
+        "main/environments/a/b.secret",
+        "main/environments/.secret/x.secret",
+        "x.secret",
+    ] {
+        let found = on_disk(&[(stray, WHOLE)]);
+        let is_hidden = stray.contains("/.");
+        let expected = (!is_hidden).then(|| (None, false, unread(stray)));
+        assert_eq!(found, Vec::from_iter(expected), "{stray}");
+    }
+    assert_eq!(on_disk(&[("main/environments/._dev.secret", CUT)]), []);
+}
+
+#[test]
+fn a_copy_of_a_draft_leaves_the_secrets_of_a_document_with_its_name_alone() {
+    let folder = temporary();
+    let (ours, theirs) = (open(folder.path()).documents, open(folder.path()).documents);
+    let namesakes = ["kept", "unreadable"].map(|why| Draft {
+        path: path(&format!("environments/dev.yaml.{why}-1.yaml")),
+        ..draft("branch:main", "x")
+    });
+    for namesake in &namesakes {
+        ours.save_draft(namesake, &secret("white-crow-5")).unwrap();
+    }
+    let of_dev = |value: &str| draft("branch:main", value);
+    theirs
+        .save_draft(&of_dev("theirs"), &secret("blue-horse-7"))
+        .unwrap();
+    let kept = ours.save_draft(&of_dev("ours"), &secret("green-owl-99"));
+    let kept = kept.unwrap().expect("the caller hears of it");
+    assert!(kept.file.ends_with("dev.yaml.kept-2"), "{kept:?}");
+
+    let drafts = folder.path().join("pirap/drafts/main/environments");
+    write(&drafts.join("dev.yaml"), "pirap: 1\ndraft: \"cut");
+    ours.save_draft(&of_dev("ours"), &secret("green-owl-99"))
+        .unwrap();
+    assert!(drafts.join("dev.yaml.unreadable-2").is_file());
+    for namesake in &namesakes {
+        let left = ours.load_draft(&namesake.branch, &namesake.path).unwrap();
+        assert_eq!(left.unwrap().secrets, secret("white-crow-5"));
+    }
 }
 
 #[derive(Debug)]

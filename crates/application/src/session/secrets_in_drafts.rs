@@ -29,8 +29,9 @@ impl SecretsInDrafts {
 
     fn forget(&mut self, branch: &BranchKey, document: &DocPath) -> bool {
         let before = self.files.len();
-        self.files
-            .retain(|file| file.branch.as_ref() != Some(branch) || file.document != *document);
+        self.files.retain(|file| {
+            file.branch.as_ref() != Some(branch) || file.document.as_ref() != Some(document)
+        });
         self.files.len() != before
     }
 }
@@ -38,12 +39,11 @@ impl SecretsInDrafts {
 impl State {
     pub(super) fn secrets_in_closed_drafts(&self) -> impl Iterator<Item = &Arc<DraftSecrets>> {
         self.secrets_in_drafts.files.iter().filter(|file| {
-            let Some(branch) = &file.branch else {
+            let (Some(branch), Some(document)) = (&file.branch, &file.document) else {
                 return true;
             };
-            let is_open_here =
-                *branch == self.head.branch && self.drafts.contains_key(&file.document);
-            let key = (branch.clone(), file.document.clone());
+            let is_open_here = *branch == self.head.branch && self.drafts.contains_key(document);
+            let key = (branch.clone(), document.clone());
             !is_open_here && !self.unsaved_elsewhere.contains_key(&key)
         })
     }
@@ -65,7 +65,7 @@ impl State {
         self.secrets_in_drafts.forget(branch, document);
         if !secrets.is_empty() {
             self.secrets_in_drafts.files.push(Arc::new(DraftSecrets {
-                document: document.clone(),
+                document: Some(document.clone()),
                 branch: Some(branch.clone()),
                 secrets: Ok(secrets),
             }));
@@ -111,7 +111,7 @@ pub(super) fn labelled_in_a_draft(
 ) -> impl Iterator<Item = (SecretValue, SecretHolder)> + '_ {
     file.secrets.iter().flatten().filter_map(|(slot, value)| {
         let holder = SecretHolder {
-            document: file.document.clone(),
+            document: file.document.clone()?,
             variable: slot.as_variable()?,
         };
         Some((value.clone(), holder))

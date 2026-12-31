@@ -276,7 +276,7 @@ impl DocumentStore for MemoryDocuments {
         let with_secrets = (inner.drafts.values()).filter(|loaded| !loaded.secrets.is_empty());
         Ok(with_secrets
             .map(|loaded| DraftSecrets {
-                document: loaded.draft.path.clone(),
+                document: Some(loaded.draft.path.clone()),
                 branch: Some(loaded.draft.branch.clone()),
                 secrets: Ok(loaded.secrets.clone()),
             })

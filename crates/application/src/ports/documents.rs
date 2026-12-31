@@ -86,7 +86,7 @@ pub enum DiscardedDraft {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftSecrets {
-    pub document: DocPath,
+    pub document: Option<DocPath>,
     pub branch: Option<BranchKey>,
     pub secrets: Result<SecretMap, StoreError>,
 }

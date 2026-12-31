@@ -30,6 +30,9 @@ struct ReadDraftFile {
 }
 
 const SECRET: &str = ".secret";
+const YAML: &str = ".yaml";
+const KEPT: &str = "kept";
+const UNREADABLE: &str = "unreadable";
 
 fn file_in(branch: &BranchKey, file: &str) -> String {
     format!("{DRAFTS}/{}/{file}", branch.directory_name())
@@ -137,11 +140,11 @@ fn make_room(
         Err(StoreError::Parse { .. }) => {}
         Err(error) => return Err(error),
     }
-    let copy = numbered(&file, "unreadable")
+    let copy = numbered(&file, UNREADABLE)
         .find_map(|copy| {
-            is_free(folder, &copy)
-                .map(|free| free.then_some(copy))
-                .transpose()
+            let is_usable = is_of_a_document(folder, &copy)
+                .and_then(|is_taken| Ok(!is_taken && is_free(folder, &copy)?));
+            is_usable.map(|usable| usable.then_some(copy)).transpose()
         })
         .expect("numbers never run out before files do")?;
     copy_aside(folder, &file, &secret_file, &copy)?;
@@ -187,14 +190,14 @@ fn keep_the_draft_of_another(
     if is_the_same {
         return Ok(None);
     }
-    for copy in numbered(&file, "kept") {
+    for copy in numbered(&file, KEPT) {
         let is_an_older_one = || {
             let kept = read(folder, &formats, &ours.path, &copy);
             kept.is_ok_and(|kept| {
                 kept.is_some_and(|kept| !kept.writer.is_empty() && kept.writer == theirs.writer)
             })
         };
-        if is_free(folder, &copy)? || is_an_older_one() {
+        if !is_of_a_document(folder, &copy)? && (is_free(folder, &copy)? || is_an_older_one()) {
             copy_aside(folder, &file, &secret_file, &copy)?;
             return Ok(Some(KeptDraft {
                 file: format!("{PIRAP}/{copy}"),
@@ -205,11 +208,26 @@ fn keep_the_draft_of_another(
 }
 
 fn secret_copy(copy: &str) -> String {
-    format!("{copy}.secret")
+    format!("{copy}{SECRET}")
 }
 
 fn numbered(file: &str, why: &str) -> impl Iterator<Item = String> {
     (1_u32..).map(move |number| format!("{file}.{why}-{number}"))
+}
+
+fn copied_from(copy: &str) -> Option<&str> {
+    let (file, ending) = copy.rsplit_once('.')?;
+    let number = [KEPT, UNREADABLE]
+        .iter()
+        .find_map(|why| ending.strip_prefix(why)?.strip_prefix('-'))?;
+    let is_one_of_ours = number
+        .parse::<u32>()
+        .is_ok_and(|parsed| parsed > 0 && parsed.to_string() == number);
+    (is_one_of_ours && file.ends_with(YAML)).then_some(file)
+}
+
+fn is_of_a_document(folder: &WorkspaceFolder, copy: &str) -> Result<bool, StoreError> {
+    Ok(!is_free(folder, &format!("{copy}{YAML}"))?)
 }
 
 fn is_free(folder: &WorkspaceFolder, copy: &str) -> Result<bool, StoreError> {
@@ -302,37 +320,62 @@ pub(crate) fn list(
 
 pub(crate) fn list_secrets(folder: &WorkspaceFolder) -> Result<Vec<DraftSecrets>, StoreError> {
     let mut found = Vec::new();
-    for (branch_directory, entry) in entries(&folder.locate(DRAFTS)?)? {
-        if entry != Entry::Folder {
-            continue;
-        }
-        let branch = BranchKey::from_directory_name(&branch_directory).ok();
-        let mut files = Vec::new();
-        collect_files(folder, &branch_directory, "", &mut files)?;
-        for file in files.iter().filter(|file| file.ends_with(SECRET)) {
-            let Some((document, is_a_copy)) = document_of(file) else {
-                continue;
-            };
-            let secrets =
-                sidecar::load_secrets(folder, &format!("{DRAFTS}/{branch_directory}/{file}"));
-            if is_a_copy && matches!(secrets, Err(StoreError::Parse { .. })) {
-                continue;
-            }
-            found.push(DraftSecrets {
-                document,
-                branch: branch.clone().filter(|_| !is_a_copy),
-                secrets,
-            });
+    for (name, entry) in entries(&folder.locate(DRAFTS)?)? {
+        match entry {
+            Entry::Folder => list_secrets_of(folder, &name, &mut found)?,
+            Entry::File => found.extend(of_no_document(&name)),
+            Entry::Link => {}
         }
     }
     Ok(found)
 }
 
-fn document_of(secret_file: &str) -> Option<(DocPath, bool)> {
-    match secret_file.split_once(".yaml.") {
-        Some((document, _)) => Some((format!("{document}.yaml").parse().ok()?, true)),
+fn list_secrets_of(
+    folder: &WorkspaceFolder,
+    branch_directory: &str,
+    found: &mut Vec<DraftSecrets>,
+) -> Result<(), StoreError> {
+    let branch = BranchKey::from_directory_name(branch_directory).ok();
+    let mut files = Vec::new();
+    collect_files(folder, branch_directory, "", &mut files)?;
+    for file in files.iter().filter(|file| file.ends_with(SECRET)) {
+        let below_drafts = format!("{branch_directory}/{file}");
+        let Some((document, is_a_copy)) = document_of(file, &files) else {
+            found.extend(of_no_document(&below_drafts));
+            continue;
+        };
+        let secrets = sidecar::load_secrets(folder, &format!("{DRAFTS}/{below_drafts}"));
+        if is_a_copy && matches!(secrets, Err(StoreError::Parse { .. })) {
+            continue;
+        }
+        found.push(DraftSecrets {
+            document: Some(document),
+            branch: branch.clone().filter(|_| !is_a_copy),
+            secrets,
+        });
+    }
+    Ok(())
+}
+
+fn document_of(secret_file: &str, files: &[String]) -> Option<(DocPath, bool)> {
+    let copy = secret_file.strip_suffix(SECRET)?;
+    let has_a_draft = || files.contains(&format!("{copy}{YAML}"));
+    match copied_from(copy).filter(|_| !has_a_draft()) {
+        Some(document) => Some((document.parse().ok()?, true)),
         None => Some((DocPath::from_any_file(secret_file).ok()?, false)),
     }
+}
+
+fn of_no_document(below_drafts: &str) -> Option<DraftSecrets> {
+    let is_hidden = below_drafts.split('/').any(|name| name.starts_with('.'));
+    (below_drafts.ends_with(SECRET) && !is_hidden).then(|| DraftSecrets {
+        document: None,
+        branch: None,
+        secrets: Err(StoreError::Parse {
+            file: format!("{DRAFTS}/{below_drafts}"),
+            line: None,
+        }),
+    })
 }
 
 fn collect_files(
