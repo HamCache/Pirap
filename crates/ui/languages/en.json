@@ -324,6 +324,7 @@
       "too_deep": "The file is nested too deeply.",
       "not_text": "The file is not UTF-8 text.",
       "missing": "The file is not there any more.",
+      "outside": "A link in the workspace leads to a file outside it. You can choose the real file.",
       "no_permission": "macOS does not let Pirap read it.",
       "unclosed_command": "A command is opened but never closed.",
       "text_after_quote": "There is text after the closing quote.",

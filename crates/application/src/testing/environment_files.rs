@@ -6,7 +6,7 @@ use pirap_domain::env_file::{
     BrokenReason, ExportFormat, ExportRow, ExportedFile, ImportError, ImportWarning, ImportedFile,
     ImportedGroup, ImportedVariable, LeftOut, LeftOutReason, SecretsInExport, WarningReason,
 };
-use pirap_domain::{ImportKind, SecretValue, VarName};
+use pirap_domain::{ImportKind, SecretValue, VarName, WorkspaceRoot};
 
 use super::lock;
 use crate::ports::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReaders};
@@ -51,7 +51,11 @@ impl MemoryFiles {
 }
 
 impl ExternalFiles for MemoryFiles {
-    fn read_text(&self, path: &Path) -> Result<SecretValue, ExternalFileError> {
+    fn read_text(
+        &self,
+        path: &Path,
+        _workspace: &WorkspaceRoot,
+    ) -> Result<SecretValue, ExternalFileError> {
         lock(&self.read).push(path.to_owned());
         self.take_failure()?;
         self.text(path)

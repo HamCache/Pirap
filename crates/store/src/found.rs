@@ -4,6 +4,7 @@ use pirap_application::ports::{FoundFile, StoreError};
 use pirap_domain::ImportKind;
 
 use crate::documents::{Entry, entries};
+use crate::source_file::SourceFile;
 
 const OPENAPI: [&str; 6] = [
     "openapi.json",
@@ -40,6 +41,11 @@ pub(crate) fn found_in(root: &Path) -> Result<Vec<FoundFile>, StoreError> {
         kind: ImportKind::Cargo,
         path: cargo.join(name),
     }));
+    found.retain(|found| match found {
+        FoundFile::Variables { path, .. } | FoundFile::OpenApi(path) => {
+            matches!(SourceFile::find(path, root), Ok(SourceFile::At { .. }))
+        }
+    });
     Ok(found)
 }
 

@@ -209,9 +209,8 @@ mod tests {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, "old").unwrap();
         let (signals, inbox) = channel();
-        let mut worker =
-            Worker::start_watching(root, signals.clone(), Arc::new(SourceFiles::default()))
-                .unwrap();
+        let sources = Arc::new(SourceFiles::of(root.clone()));
+        let mut worker = Worker::start_watching(root, signals.clone(), sources).unwrap();
         worker.read_first_state().unwrap();
         for (path, _) in worker.layout.watched().to_vec() {
             worker.watcher.unwatch(&path).unwrap();

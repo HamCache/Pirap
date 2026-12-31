@@ -14,6 +14,7 @@ mod lock;
 mod regular_file;
 mod replace;
 mod sidecar;
+mod source_file;
 mod stamp;
 mod state;
 mod user_files;

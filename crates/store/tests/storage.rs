@@ -1072,6 +1072,31 @@ fn a_look_at_a_folder_writes_nothing_and_opening_it_makes_a_workspace() {
 }
 
 #[test]
+fn a_look_at_a_folder_offers_no_file_that_lies_outside_it() {
+    let folder = temporary();
+    let at = |name: &str| folder.path().join(name);
+    write(&at("other/.env"), "KEY=hunter2");
+    write(&at("other/config.toml"), "x");
+    write(&at("shop/config/real.env"), "INSIDE=1");
+    for (to, name) in [
+        ("../other/.env", "shop/.env"),
+        ("../other/.env", "shop/openapi.json"),
+        ("../other", "shop/.cargo"),
+        ("config/real.env", "shop/.env.local"),
+    ] {
+        symlink(to, at(name)).unwrap();
+    }
+    let inspection = FolderWorkspaces::default()
+        .inspect(&root(&at("shop")))
+        .unwrap();
+    let offered = FoundFile::Variables {
+        kind: ImportKind::Dotenv,
+        path: fs::canonicalize(at("shop")).unwrap().join(".env.local"),
+    };
+    assert_eq!(inspection.found, [offered]);
+}
+
+#[test]
 fn secrets_change_without_touching_the_yaml() {
     let folder = temporary();
     let documents = open(folder.path()).documents;

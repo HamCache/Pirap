@@ -145,6 +145,9 @@ pub(super) fn of_an_import(error: &SessionError) -> ImportProblem {
         }
         SessionError::Import(ImportError::UnsupportedKind(_)) => plain(ImportReason::NotThisFormat),
         SessionError::ExternalFile(ExternalFileError::NotFound(_)) => plain(ImportReason::Missing),
+        SessionError::ExternalFile(ExternalFileError::OutsideWorkspace(_)) => {
+            plain(ImportReason::OutsideWorkspace)
+        }
         SessionError::ExternalFile(ExternalFileError::Permission(_)) => {
             plain(ImportReason::NoPermission)
         }

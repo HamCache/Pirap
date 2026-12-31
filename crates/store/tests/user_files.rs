@@ -2,6 +2,7 @@ mod files;
 
 use std::fs::{self, File};
 use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -13,8 +14,8 @@ use pirap_domain::env_file::MAX_IMPORT_BYTES;
 use pirap_store::UserFiles;
 
 use files::{
-    FullDisk, Running, StallAtWrite, git, is_in_index, mode, new_repository, open, role, snapshot,
-    temporary, write,
+    FullDisk, Running, StallAtWrite, git, is_in_index, mode, new_repository, open, role, root,
+    snapshot, temporary, write,
 };
 
 #[test]
@@ -138,32 +139,86 @@ fn only_a_text_file_under_the_limit_is_read() {
     let folder = temporary();
     let at = |name: &str| folder.path().join(name);
     let files = UserFiles::default();
+    let read = |path: &Path| files.read_text(path, &root(folder.path()));
     write(&at(".env"), "A=ก");
-    assert_eq!(files.read_text(&at(".env")).unwrap().expose(), "A=ก");
+    assert_eq!(read(&at(".env")).unwrap().expose(), "A=ก");
     fs::write(at("full"), vec![b'a'; MAX_IMPORT_BYTES]).unwrap();
-    assert!(files.read_text(&at("full")).is_ok());
+    assert!(read(&at("full")).is_ok());
     fs::write(at("large"), vec![b'a'; MAX_IMPORT_BYTES + 1]).unwrap();
     fs::write(at("binary"), [0xff, 0xfe]).unwrap();
     let fifo = Command::new("mkfifo").arg(at("fifo")).status().unwrap();
     assert!(fifo.success());
     assert!(matches!(
-        files.read_text(&at("large")),
+        read(&at("large")),
         Err(ExternalFileError::TooLarge { .. })
     ));
     assert_eq!(
-        files.read_text(&at("binary")),
+        read(&at("binary")),
         Err(ExternalFileError::NotText(at("binary")))
     );
     assert_eq!(
-        files.read_text(&at("none")),
+        read(&at("none")),
         Err(ExternalFileError::NotFound(at("none")))
     );
     for not_a_file in [folder.path().to_owned(), at("fifo")] {
         assert!(matches!(
-            files.read_text(&not_a_file),
+            read(&not_a_file),
             Err(ExternalFileError::Io { .. })
         ));
     }
+}
+
+#[test]
+fn a_file_of_the_workspace_is_never_read_from_outside_it() {
+    let folder = temporary();
+    let at = |name: &str| folder.path().join(name);
+    let shop = root(&at("shop"));
+    let read = |name: &str| {
+        let text = UserFiles::default().read_text(&at(name), &shop);
+        text.map(|text| text.expose().to_owned())
+    };
+    write(&at("shop/config/real.env"), "INSIDE=1");
+    write(&at("other/.env"), "KEY=hunter2");
+    let link = |to: &str, name: &str| symlink(to, at(name)).unwrap();
+    link("../other/.env", "shop/.env");
+    link(".env", "shop/again.env");
+    link("../other", "shop/folder");
+    link("..", "shop/up");
+    link("shop", "alias");
+    for name in [
+        "shop/.env",
+        "shop/again.env",
+        "shop/folder/.env",
+        "shop/folder/../other/.env",
+        "shop/up/other/.env",
+        "other/../shop/.env",
+        "alias/.env",
+    ] {
+        let refused = ExternalFileError::OutsideWorkspace(at(name));
+        assert_eq!(read(name), Err(refused), "{name}");
+    }
+
+    link("config/real.env", "shop/inside.env");
+    link("../shop/config", "shop/around");
+    link("../other/.env", "other/picked.env");
+    link("other", "chosen");
+    for (name, text) in [
+        ("shop/config/real.env", "INSIDE=1"),
+        ("shop/inside.env", "INSIDE=1"),
+        ("shop/around/real.env", "INSIDE=1"),
+        ("alias/inside.env", "INSIDE=1"),
+        ("other/.env", "KEY=hunter2"),
+        ("other/picked.env", "KEY=hunter2"),
+        ("chosen/.env", "KEY=hunter2"),
+        ("shop/../other/.env", "KEY=hunter2"),
+    ] {
+        assert_eq!(read(name).as_deref(), Ok(text), "{name}");
+    }
+    link("gone.env", "shop/dangling.env");
+    let missing = ExternalFileError::NotFound(at("shop/dangling.env"));
+    assert_eq!(read("shop/dangling.env"), Err(missing));
+    let relative = UserFiles::default().read_text(Path::new("inside.env"), &shop);
+    assert_eq!(relative.unwrap().expose(), "INSIDE=1");
 }
 
 #[test]

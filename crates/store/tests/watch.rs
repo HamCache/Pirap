@@ -529,7 +529,7 @@ fn git_and_the_folder_of_pirap_may_arrive_later() {
 fn source_files_outside_pirap_are_followed_one_by_one() {
     let (sandbox, folder) = folder_with(&[("environments/dev.yaml", "x")]);
     let env = folder.join(".env");
-    let far = sandbox.path().join("elsewhere/real.env");
+    let far = folder.join("config/real.env");
     let link = folder.join("linked.env");
     write(&env, "PORT=1");
     write(&far, "PORT=1");
@@ -574,6 +574,38 @@ fn source_files_outside_pirap_are_followed_one_by_one() {
         .unwrap();
     write(&env, "PORT=5");
     assert_eq!(watch.until_last_change(), []);
+}
+
+#[test]
+fn a_source_file_that_leads_outside_is_not_followed() {
+    let (sandbox, folder) = folder_with(&[("environments/dev.yaml", "x")]);
+    let env = folder.join(".env");
+    let below = folder.join("folder/.env");
+    let far = sandbox.path().join("elsewhere/.env");
+    write(&env, "PORT=1");
+    write(&far, "KEY=1");
+    std::os::unix::fs::symlink(far.parent().unwrap(), folder.join("folder")).unwrap();
+    let watch = Watch::start(&folder);
+    let changed = |file: &Path| WatchEvent::SourceFileChanged(file.to_owned());
+    watch
+        .handle
+        .watch_source_files(&[env.clone(), below])
+        .unwrap();
+    fs::remove_file(&env).unwrap();
+    std::os::unix::fs::symlink(&far, &env).unwrap();
+    assert_eq!(watch.next(), changed(&env));
+    write(&far, "KEY=2");
+    let mut later = watch.until_last_change();
+    later.extend(watch.until_last_change());
+    assert_eq!(later, []);
+    watch
+        .handle
+        .watch_source_files(std::slice::from_ref(&env))
+        .unwrap();
+    assert_eq!(watch.until_last_change(), []);
+    fs::remove_file(&env).unwrap();
+    write(&env, "PORT=1");
+    assert_eq!(watch.next(), changed(&env));
 }
 
 #[test]

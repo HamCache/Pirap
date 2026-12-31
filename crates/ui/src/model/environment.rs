@@ -147,6 +147,7 @@ pub enum ImportReason {
     TooDeep,
     NotText,
     Missing,
+    OutsideWorkspace,
     NoPermission,
     Unreadable,
 }

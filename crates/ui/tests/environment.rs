@@ -312,6 +312,7 @@ fn every_import_problem_has_its_own_words(cx: &mut TestAppContext) {
         ImportReason::TooDeep,
         ImportReason::NotText,
         ImportReason::Missing,
+        ImportReason::OutsideWorkspace,
         ImportReason::NoPermission,
     ];
     let mut seen = std::collections::BTreeSet::new();
@@ -671,6 +672,19 @@ fn an_import_closes_when_another_environment_is_shown(cx: &mut TestAppContext) {
     app.click(("environment", 1_usize));
     assert!(!app.has("import-chosen"));
     assert!(app.says("https://staging.test"));
+}
+
+#[gpui_kit::test]
+fn an_import_that_leads_outside_the_workspace_says_so(cx: &mut TestAppContext) {
+    use pirap_application::ports::ExternalFileError;
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    let refused = ExternalFileError::OutsideWorkspace(env_file());
+    shop.fakes.files.fail_next(refused);
+    app.click("import");
+    assert!(app.says("Can't read .env"));
+    let reason = "A link in the workspace leads to a file outside it.";
+    assert!(app.texts().iter().any(|text| text.starts_with(reason)));
 }
 
 #[gpui_kit::test]

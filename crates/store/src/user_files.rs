@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pirap_application::ports::{ExternalFileError, ExternalFiles, FileReaders};
-use pirap_domain::SecretValue;
 use pirap_domain::env_file::MAX_IMPORT_BYTES;
+use pirap_domain::{SecretValue, WorkspaceRoot};
 
 use crate::disk::{Disk, RealDisk, if_present, is_full, is_refused};
 use crate::export_folder::{self, ExportFolder};
-use crate::regular_file::{self, Links};
+use crate::regular_file;
 use crate::replace::Prepared;
+use crate::source_file::SourceFile;
 
 #[derive(Debug, Clone)]
 pub struct UserFiles {
@@ -58,9 +59,17 @@ fn check_is_a_file(path: &Path, metadata: &fs::Metadata) -> Result<(), ExternalF
 }
 
 impl ExternalFiles for UserFiles {
-    fn read_text(&self, path: &Path) -> Result<SecretValue, ExternalFileError> {
+    fn read_text(
+        &self,
+        path: &Path,
+        workspace: &WorkspaceRoot,
+    ) -> Result<SecretValue, ExternalFileError> {
         let failed = error_at(path);
-        let file = regular_file::open_to_read(path, Links::Follow).map_err(&failed)?;
+        let found = SourceFile::find(path, workspace.as_path()).map_err(&failed)?;
+        let SourceFile::At { path: real, links } = found else {
+            return Err(ExternalFileError::OutsideWorkspace(path.to_owned()));
+        };
+        let file = regular_file::open_to_read(&real, links).map_err(&failed)?;
         let mut bytes = Vec::new();
         file.take(Self::LIMIT + 1)
             .read_to_end(&mut bytes)

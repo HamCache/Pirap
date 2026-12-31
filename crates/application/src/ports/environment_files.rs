@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use pirap_domain::env_file::{
     ExportFormat, ExportRow, ExportedFile, ImportError, ImportedFile, SecretsInExport,
 };
-use pirap_domain::{ImportKind, SecretValue};
+use pirap_domain::{ImportKind, SecretValue, WorkspaceRoot};
 
 pub trait EnvironmentFiles: Send + Sync {
     fn kind_of(&self, path: &Path) -> Option<ImportKind>;
@@ -30,6 +30,8 @@ pub enum ExternalFileError {
     NotFound(PathBuf),
     #[error("no permission for {0}")]
     Permission(PathBuf),
+    #[error("{0} is in the workspace, but leads to a file outside it")]
+    OutsideWorkspace(PathBuf),
     #[error("{path} is larger than {limit_bytes} bytes")]
     TooLarge { path: PathBuf, limit_bytes: u64 },
     #[error("{0} is not text")]
@@ -50,7 +52,11 @@ pub enum FileReaders {
 }
 
 pub trait ExternalFiles: Send + Sync {
-    fn read_text(&self, path: &Path) -> Result<SecretValue, ExternalFileError>;
+    fn read_text(
+        &self,
+        path: &Path,
+        workspace: &WorkspaceRoot,
+    ) -> Result<SecretValue, ExternalFileError>;
 
     fn write_whole_file(
         &self,

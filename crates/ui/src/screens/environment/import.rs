@@ -71,6 +71,7 @@ fn reason(problem: &ImportProblem) -> Msg {
         ImportReason::TooDeep => Msg::ImportTooDeep,
         ImportReason::NotText => Msg::ImportNotText,
         ImportReason::Missing => Msg::ImportMissing,
+        ImportReason::OutsideWorkspace => Msg::ImportOutside,
         ImportReason::NoPermission => Msg::ImportNoPermission,
         ImportReason::Unreadable => Msg::ImportUnreadable,
     }

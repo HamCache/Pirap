@@ -38,7 +38,7 @@ impl Watcher for WorkspaceWatcher {
         let unwatchable = || WatchError::Unwatchable(self.root.clone());
         let root = self.root.canonicalize().map_err(|_| unwatchable())?;
         let (signals, inbox) = channel();
-        let sources = Arc::new(SourceFiles::default());
+        let sources = Arc::new(SourceFiles::of(root.clone()));
         let mut worker = Worker::start_watching(root, signals.clone(), Arc::clone(&sources))
             .map_err(|_| unwatchable())?;
         self.own_writes

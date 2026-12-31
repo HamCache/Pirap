@@ -6,7 +6,8 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{
-    ChosenRow, ImportPreview, Notice, SaveOutcome, SessionError, SourceState, WorkspaceSession,
+    ChosenRow, ImportPreview, Notice, SaveOutcome, SessionError, SourceProblem, SourceState,
+    WorkspaceSession,
 };
 use pirap_application::testing::MemoryApp;
 use pirap_domain::env_file::{
@@ -494,4 +495,28 @@ fn an_import_is_refused_when_the_answer_cannot_be_kept() {
         assert_eq!(refused, Err(SessionError::App(error.clone())));
         assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
     }
+}
+
+#[test]
+fn a_confirmed_source_that_leads_outside_is_not_called_missing() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    lab.files.put(env_file(), "A=1");
+    let session = lab.open();
+    session
+        .import(
+            &dev(),
+            &preview(&session),
+            &choose(&[("A", false)]),
+            &Actor::User,
+        )
+        .unwrap();
+    let outside = ExternalFileError::OutsideWorkspace(env_file());
+    lab.files.fail_next(outside.clone());
+    change_env_file(&lab, "A=2");
+    assert_eq!(
+        source_state(&session),
+        [SourceState::Unreadable(SourceProblem::ExternalFile(
+            outside
+        ))]
+    );
 }

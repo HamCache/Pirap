@@ -474,7 +474,8 @@ impl WorkspaceSession {
     }
 
     fn read_source(&self, kind: &ImportKind, file: &Path) -> Result<SourceText, SourceProblem> {
-        let text = (self.app.files.read_text(file)).map_err(SourceProblem::ExternalFile)?;
+        let text =
+            (self.app.files.read_text(file, &self.root)).map_err(SourceProblem::ExternalFile)?;
         let text = text.expose();
         let read = self.app.codec.import(kind, file, text);
         Ok(SourceText {
