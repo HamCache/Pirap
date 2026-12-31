@@ -49,7 +49,7 @@ impl<T> Idle<T> {
 #[derive(Default)]
 struct Shelves {
     one: Vec<Idle<Box<Wire>>>,
-    two: Vec<Idle<h2::Sender>>,
+    two: Vec<Idle<h2::Connection>>,
 }
 
 #[derive(Clone, Default)]
@@ -79,11 +79,13 @@ impl Pool {
                     (idle.link.clone(), idle.facts.clone())
                 })
         };
-        if let Some((sender, facts)) = shared {
-            if h2::is_open(&sender).await {
-                return Some((Link::Two(sender), facts));
+        if let Some((connection, facts)) = shared {
+            if connection.is_usable().await {
+                return Some((Link::Two(connection), facts));
             }
-            self.forget_two(key);
+            self.shelves()
+                .two
+                .retain(|idle| !idle.link.is_the_same_as(&connection));
         }
         loop {
             let mut idle = {

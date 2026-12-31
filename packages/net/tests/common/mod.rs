@@ -2,6 +2,7 @@
 
 pub mod certificates;
 pub mod h2_server;
+pub mod relay;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};

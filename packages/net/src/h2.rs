@@ -1,14 +1,17 @@
 use std::future::poll_fn;
+use std::sync::{Arc, Weak};
 use std::task::Poll;
+use std::time::Duration;
 
 use bytes::Bytes;
 use h2::client::{ResponseFuture, SendRequest};
-use h2::{Reason, RecvStream, SendStream};
+use h2::{Ping, PingPong, Reason, RecvStream, SendStream};
 use http::header::{HeaderName, HeaderValue};
 use http::{Method, Request, Uri};
 use pirap_application::ports::SendError;
+use tokio::sync::watch;
 
-use crate::body::Feed;
+use crate::body::{Feed, Tally};
 use crate::h1::{AnyIo, Head, UploadFault, lost};
 use crate::headers::{Headers, find, text_of};
 use crate::wire::Target;
@@ -16,6 +19,8 @@ use crate::wire::Target;
 const STREAM_WINDOW: u32 = 4 * 1024 * 1024;
 const CONNECTION_WINDOW: u32 = 16 * 1024 * 1024;
 const LONGEST_HEAD: u32 = 1024 * 1024;
+const MOST_WAITING_TO_GO_OUT: usize = 64 * 1024;
+const PROOF_OF_LIFE_TAKES: Duration = Duration::from_millis(250);
 const ONLY_IN_HTTP_1: [&str; 7] = [
     "connection",
     "host",
@@ -26,17 +31,95 @@ const ONLY_IN_HTTP_1: [&str; 7] = [
     "upgrade",
 ];
 
-pub type Sender = SendRequest<Bytes>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Life {
+    Sound,
+    InDoubt,
+    Dead,
+}
+
+#[derive(Clone)]
+pub struct Connection {
+    sender: SendRequest<Bytes>,
+    life: Arc<watch::Sender<Life>>,
+}
+
+impl Connection {
+    pub fn is_the_same_as(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.life, &other.life)
+    }
+
+    pub async fn is_usable(&self) -> bool {
+        let mut sender = self.sender.clone();
+        let is_open =
+            poll_fn(|cx| Poll::Ready(!matches!(sender.poll_ready(cx), Poll::Ready(Err(_))))).await;
+        let mut life = self.life.subscribe();
+        is_open
+            && life
+                .wait_for(|life| *life != Life::InDoubt)
+                .await
+                .is_ok_and(|life| *life == Life::Sound)
+    }
+
+    fn doubt(&self) {
+        self.life.send_if_modified(|life| {
+            let was_sound = *life == Life::Sound;
+            if was_sound {
+                *life = Life::InDoubt;
+            }
+            was_sound
+        });
+    }
+}
+
+async fn prove_when_in_doubt(
+    mut pings: PingPong,
+    mut life: watch::Receiver<Life>,
+    tell: Weak<watch::Sender<Life>>,
+) {
+    while life.wait_for(|life| *life == Life::InDoubt).await.is_ok() {
+        let answered = tokio::time::timeout(PROOF_OF_LIFE_TAKES, pings.ping(Ping::opaque())).await;
+        let Some(tell) = tell.upgrade() else { return };
+        if !matches!(answered, Ok(Ok(_))) {
+            tell.send_replace(Life::Dead);
+            return;
+        }
+        tell.send_replace(Life::Sound);
+    }
+}
+
+pub struct Lent(Option<Connection>);
+
+impl Lent {
+    pub fn of(connection: Connection) -> Self {
+        Self(Some(connection))
+    }
+
+    pub fn give_back(mut self) -> Option<Connection> {
+        self.0.take()
+    }
+}
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        if let Some(connection) = &self.0 {
+            connection.doubt();
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Fault {
     pub error: SendError,
     pub was_never_read: bool,
+    pub needs_http_1: bool,
 }
 
 impl From<h2::Error> for Fault {
     fn from(error: h2::Error) -> Self {
-        let was_never_read = error.reason() == Some(Reason::REFUSED_STREAM)
+        let needs_http_1 = error.is_remote() && error.reason() == Some(Reason::HTTP_1_1_REQUIRED);
+        let was_never_read = needs_http_1
+            || error.reason() == Some(Reason::REFUSED_STREAM)
             || (error.is_go_away()
                 && error.is_remote()
                 && error.reason() == Some(Reason::NO_ERROR));
@@ -52,26 +135,31 @@ impl From<h2::Error> for Fault {
         Self {
             error: sent,
             was_never_read,
+            needs_http_1,
         }
     }
 }
 
-pub async fn open(io: AnyIo) -> Result<Sender, SendError> {
-    let (sender, connection) = h2::client::Builder::new()
+pub async fn open(io: AnyIo) -> Result<Connection, SendError> {
+    let (sender, mut connection) = h2::client::Builder::new()
         .enable_push(false)
         .initial_window_size(STREAM_WINDOW)
         .initial_connection_window_size(CONNECTION_WINDOW)
         .max_header_list_size(LONGEST_HEAD)
+        .max_send_buffer_size(MOST_WAITING_TO_GO_OUT)
         .handshake(io)
         .await
         .map_err(|error| Fault::from(error).error)?;
+    let life = Arc::new(watch::Sender::new(Life::Sound));
+    if let Some(pings) = connection.ping_pong() {
+        tokio::spawn(prove_when_in_doubt(
+            pings,
+            life.subscribe(),
+            Arc::downgrade(&life),
+        ));
+    }
     tokio::spawn(connection);
-    Ok(sender)
-}
-
-pub async fn is_open(sender: &Sender) -> bool {
-    let mut sender = sender.clone();
-    poll_fn(|cx| Poll::Ready(!matches!(sender.poll_ready(cx), Poll::Ready(Err(_))))).await
+    Ok(Connection { sender, life })
 }
 
 pub struct Asked {
@@ -81,7 +169,7 @@ pub struct Asked {
 }
 
 pub async fn ask(
-    sender: &Sender,
+    connection: &Connection,
     method: &str,
     target: &Target,
     headers: &[(String, String)],
@@ -90,6 +178,7 @@ pub async fn ask(
     let refused = |error| Fault {
         error,
         was_never_read: false,
+        needs_http_1: false,
     };
     let authority = find(headers, "Host").map_or_else(|| target.authority(), str::to_owned);
     let uri = Uri::builder()
@@ -121,10 +210,15 @@ pub async fn ask(
         request.headers_mut().append(key, content);
         sent.push((lower, value.clone()));
     }
-    let mut ready = sender.clone().ready().await.map_err(|error| Fault {
-        was_never_read: true,
-        ..Fault::from(error)
-    })?;
+    let mut ready = connection
+        .sender
+        .clone()
+        .ready()
+        .await
+        .map_err(|error| Fault {
+            was_never_read: true,
+            ..Fault::from(error)
+        })?;
     let (answer, upload) = ready.send_request(request, is_empty)?;
     Ok(Asked {
         headers: sent,
@@ -133,7 +227,11 @@ pub async fn ask(
     })
 }
 
-pub async fn upload(mut stream: SendStream<Bytes>, mut feed: Feed) -> Result<(), UploadFault> {
+pub async fn upload(
+    mut stream: SendStream<Bytes>,
+    mut feed: Feed,
+    tally: Tally,
+) -> Result<(), UploadFault> {
     loop {
         let next = feed.next().await.map_err(|error| {
             stream.send_reset(Reason::CANCEL);
@@ -149,9 +247,11 @@ pub async fn upload(mut stream: SendStream<Bytes>, mut feed: Feed) -> Result<(),
                 Some(Err(_)) | None => return Err(UploadFault::Wire),
             };
             let block = bytes.split_to(free.min(bytes.len()));
+            let size = block.len() as u64;
             stream
                 .send_data(block, false)
                 .map_err(|_| UploadFault::Wire)?;
+            tally.add(size);
         }
     }
     stream
@@ -184,9 +284,6 @@ pub async fn next(body: &mut RecvStream) -> Result<Option<Bytes>, Fault> {
         Some(Ok(bytes)) => {
             body.flow_control().release_capacity(bytes.len())?;
             Ok(Some(bytes))
-        }
-        Some(Err(error)) if error.is_reset() && error.reason() == Some(Reason::NO_ERROR) => {
-            Ok(None)
         }
         Some(Err(error)) => Err(error.into()),
     }

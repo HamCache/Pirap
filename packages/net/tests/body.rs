@@ -6,14 +6,18 @@ use std::fs;
 use std::io::{ErrorKind, Write as _};
 use std::path::Path;
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
+use bytes::Bytes;
 use common::certificates::{HTTP_2, Rules, acceptor};
 use common::h2_server::{H2Server, echo};
 use common::{Seen, Server, answer, http, listen, ok, order, pairs, read_request, send};
 use flate2::Compression;
 use flate2::write::{DeflateEncoder, GzEncoder, ZlibEncoder};
+use http::Response;
 use pirap_application::ports::{Answer, Part, PartContent, Payload, SendError, SendOrder};
+use pirap_domain::request::HttpChoice;
 
 const KEPT: usize = 100 * 1024 * 1024;
 
@@ -404,6 +408,40 @@ mod receiving {
         for bytes in short {
             assert_eq!(raw(bytes), Err(SendError::ConnectionLost));
         }
+    }
+
+    fn over_http_2(length: Option<&'static str>, end: bool) -> Result<Answer, SendError> {
+        let server = H2Server::start(
+            None,
+            Arc::new(move |_, mut respond| {
+                Box::pin(async move {
+                    let mut head = Response::builder();
+                    if let Some(length) = length {
+                        head = head.header("Content-Length", length);
+                    }
+                    let head = head.body(()).unwrap();
+                    let mut stream = respond.send_response(head, false).unwrap();
+                    stream.send_data(Bytes::from_static(b"half"), end).unwrap();
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    stream.send_reset(h2::Reason::NO_ERROR);
+                })
+            }),
+        );
+        let mut order = post(server.url("/"), Payload::Empty);
+        order.settings.http = HttpChoice::Http2;
+        send(&http(), &order)
+    }
+
+    #[test]
+    fn an_http_2_body_ends_only_with_the_end_of_its_stream() {
+        for length in [None, Some("10")] {
+            let cut = over_http_2(length, false);
+            assert!(matches!(cut, Err(SendError::BadAnswer(_))), "{cut:?}");
+        }
+        for length in [None, Some("4")] {
+            assert_eq!(over_http_2(length, true).unwrap().body, b"half");
+        }
+        assert!(over_http_2(Some("10"), true).is_err());
     }
 
     #[test]

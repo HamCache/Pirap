@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytes::Bytes;
 use openssl::hash::{Hasher, MessageDigest};
@@ -182,6 +183,19 @@ fn still_left(path: &Path, left: u64, read: usize) -> Result<u64, SendError> {
     }
     left.checked_sub(read as u64)
         .ok_or_else(|| changed(path, ErrorKind::InvalidData))
+}
+
+#[derive(Clone, Default)]
+pub struct Tally(Arc<AtomicU64>);
+
+impl Tally {
+    pub fn add(&self, bytes: u64) {
+        self.0.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    pub fn sum(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 pub struct Feed {

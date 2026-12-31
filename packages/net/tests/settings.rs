@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::certificates::{
     self, EITHER, ELSEWHERE, HTTP_2, Rules, STRANGER, acceptor, write_old_pfx, write_pem, write_pfx,
@@ -721,6 +721,62 @@ mod redirects {
             server.seen()[1].header("Authorization"),
             Some("Bearer made-up")
         );
+    }
+
+    #[test]
+    fn a_typed_header_that_carries_a_secret_stays_at_home_too() {
+        for sends_on in [false, true] {
+            let other = Arc::new(Server::start(|_| ok("other")));
+            let place = other.url("/to");
+            let server = redirecting("307 Temporary Redirect", move || place.clone());
+            posted(&server, |order| {
+                order.headers = pairs(&[("X-Api-Key", "made-up"), ("X-Other", "stays")]);
+                order.private_headers = vec!["x-api-key".to_owned()];
+                order.settings.send_auth_to_other_hosts = sends_on;
+            });
+            assert_eq!(server.only().header("X-Api-Key"), Some("made-up"));
+            let seen = other.only();
+            assert_eq!(seen.header("X-Api-Key").is_some(), sends_on);
+            assert_eq!(seen.header("X-Other"), Some("stays"));
+        }
+        let server = redirecting("307 Temporary Redirect", || "/to".to_owned());
+        posted(&server, |order| {
+            order.headers = pairs(&[("X-Api-Key", "made-up")]);
+            order.private_headers = vec!["X-Api-Key".to_owned()];
+        });
+        assert_eq!(server.seen()[1].header("X-Api-Key"), Some("made-up"));
+    }
+
+    #[test]
+    fn a_typed_host_never_goes_to_another_origin() {
+        for sends_on in [false, true] {
+            let other = Arc::new(Server::start(|_| ok("other")));
+            let place = other.url("/to");
+            let server = redirecting("307 Temporary Redirect", move || place.clone());
+            posted(&server, |order| {
+                order.headers = pairs(&[("Host", "typed.test")]);
+                order.settings.send_auth_to_other_hosts = sends_on;
+            });
+            assert_eq!(server.only().header("Host"), Some("typed.test"));
+            let address = other.address.to_string();
+            assert_eq!(other.only().header("Host"), Some(address.as_str()));
+        }
+    }
+
+    #[test]
+    fn a_redirect_is_followed_although_its_body_never_ends() {
+        let other = Server::start(|_| ok("arrived"));
+        let place = other.url("/to");
+        let address = listen(move |mut stream, index| {
+            read_request(&mut stream, &mut Vec::new(), index).unwrap();
+            let head = format!("HTTP/1.1 302 Found\r\nLocation: {place}\r\n\r\n");
+            stream.write_all(head.as_bytes()).unwrap();
+            let _ = stream.read(&mut [0; 1]);
+        });
+        let started = Instant::now();
+        let answer = send(&http(), &order("GET", format!("http://{address}/"))).unwrap();
+        assert_eq!((text(&answer).as_str(), answer.hops.len()), ("arrived", 1));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

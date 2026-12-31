@@ -139,11 +139,11 @@ pub fn drop_what_belongs_to_the_origin(headers: &mut Headers) {
     drop_named(headers, &ONLY_FOR_THIS_ORIGIN);
 }
 
-pub fn drop_named(headers: &mut Headers, names: &[&str]) {
+pub fn drop_named(headers: &mut Headers, names: &[impl AsRef<str>]) {
     headers.retain(|(name, _)| {
         !names
             .iter()
-            .any(|dropped| name.eq_ignore_ascii_case(dropped))
+            .any(|dropped| name.eq_ignore_ascii_case(dropped.as_ref().trim()))
     });
 }
 

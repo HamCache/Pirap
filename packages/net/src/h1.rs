@@ -1,4 +1,5 @@
 use std::io;
+use std::ops::Range;
 use std::pin::Pin;
 use std::task::Poll;
 
@@ -7,7 +8,7 @@ use httparse::{EMPTY_HEADER, ParserConfig, Status};
 use pirap_application::ports::SendError;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, ReadHalf, WriteHalf};
 
-use crate::body::Feed;
+use crate::body::{Feed, Tally};
 use crate::headers::{Headers, all, find, has_word, is_chunked, text_of};
 
 const BLOCK: usize = 64 * 1024;
@@ -140,6 +141,7 @@ pub async fn upload(
     head: Vec<u8>,
     mut feed: Feed,
     is_chunked: bool,
+    tally: Tally,
 ) -> Result<WriteHalf<AnyIo>, UploadFault> {
     let mut block = head;
     let is_lost = |_: io::Error| UploadFault::Wire;
@@ -147,11 +149,15 @@ pub async fn upload(
         if is_chunked {
             block.extend_from_slice(format!("{:x}\r\n", bytes.len()).as_bytes());
         }
+        let start = block.len();
         block.extend_from_slice(&bytes);
+        let of_the_body = start..block.len();
         if is_chunked {
             block.extend_from_slice(b"\r\n");
         }
-        write.write_all(&block).await.map_err(is_lost)?;
+        write_counting(&mut write, &block, of_the_body, &tally)
+            .await
+            .map_err(is_lost)?;
         block.clear();
     }
     if is_chunked {
@@ -160,6 +166,25 @@ pub async fn upload(
     write.write_all(&block).await.map_err(is_lost)?;
     write.flush().await.map_err(is_lost)?;
     Ok(write)
+}
+
+async fn write_counting(
+    write: &mut WriteHalf<AnyIo>,
+    block: &[u8],
+    of_the_body: Range<usize>,
+    tally: &Tally,
+) -> io::Result<()> {
+    let body_in = |written: usize| written.clamp(of_the_body.start, of_the_body.end);
+    let mut written = 0;
+    while written < block.len() {
+        let more = write.write(&block[written..]).await?;
+        if more == 0 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+        tally.add((body_in(written + more) - body_in(written)) as u64);
+        written += more;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,6 +258,10 @@ impl Reading {
             && !has_word(&head.headers, "Connection", "close")
             && (head.http == "HTTP/1.1" || has_word(&head.headers, "Connection", "keep-alive"));
         Ok(head)
+    }
+
+    pub fn may_be_kept_later(&self) -> bool {
+        self.can_be_kept
     }
 
     pub fn can_be_kept(&self) -> bool {
