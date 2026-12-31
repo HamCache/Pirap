@@ -99,6 +99,37 @@ impl LabelledSecrets {
             && (self.long_enough.get_or_init(long_enough)).finds_a_secret_in(text)
     }
 
+    pub(crate) fn lines_with_a_copy(
+        &self,
+        text: &str,
+        before: &str,
+    ) -> Vec<(usize, Option<SecretHolder>)> {
+        if !self.finds_a_copy_in(text) {
+            return Vec::new();
+        }
+        let known: BTreeSet<&str> = before.lines().collect();
+        let mut found = Vec::new();
+        let mut is_in_a_line = false;
+        let mut last = None;
+        for (index, line) in text.lines().enumerate() {
+            if !self.finds_a_copy_in(line) {
+                continue;
+            }
+            is_in_a_line = true;
+            if known.contains(line) {
+                continue;
+            }
+            if last.is_none_or(|last| last + 1 < index) {
+                found.push((index + 1, self.copies_in(line).1.cloned()));
+            }
+            last = Some(index);
+        }
+        if !is_in_a_line && !self.finds_a_copy_in(before) {
+            found.push((1, self.copies_in(text).1.cloned()));
+        }
+        found
+    }
+
     fn copies_in(&self, text: &str) -> (Vec<Range<usize>>, Option<&SecretHolder>) {
         if !self.finds_a_copy_in(text) {
             return (Vec::new(), None);

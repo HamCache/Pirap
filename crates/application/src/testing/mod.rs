@@ -1,4 +1,5 @@
 mod app;
+mod changes;
 mod documents;
 mod environment_files;
 mod git;
@@ -10,6 +11,7 @@ mod workspaces;
 use crate::lock;
 
 pub use app::MemoryApp;
+pub use changes::MemoryChanges;
 pub use documents::MemoryDocuments;
 pub use environment_files::{LineCodec, MemoryFiles};
 pub use git::MemoryGit;

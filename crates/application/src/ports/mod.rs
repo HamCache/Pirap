@@ -1,4 +1,5 @@
 mod app;
+mod changes;
 mod documents;
 mod environment_files;
 mod git;
@@ -8,6 +9,10 @@ mod watch;
 mod workspaces;
 
 pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
+pub use changes::{
+    ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitChanges, NewCommit,
+    PrivateFile, StopSwitch,
+};
 pub use documents::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, KeptDraft, Listing,
     LoadedDocument, LoadedDraft, LocalChanges, NotPrivate, PrivateFiles, PrivateValues,

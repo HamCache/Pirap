@@ -2,6 +2,7 @@
 
 mod text;
 
+pub mod changes;
 pub mod doc_path;
 pub mod document;
 pub mod draft;
@@ -22,6 +23,10 @@ pub mod state;
 pub mod time;
 pub mod variable;
 
+pub use changes::{
+    ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, DiffLine, FileDiff, Hunk, IndexId,
+    LineDiff, Operation, WorkspacePath, WorkspacePathError,
+};
 pub use doc_path::{DocKind, DocPath, PathError};
 pub use document::{
     AuthData, Document, Environment, Extra, Globals, Group, HeaderEntry, HeaderSet, ImportSource,

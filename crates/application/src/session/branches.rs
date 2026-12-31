@@ -23,7 +23,9 @@ impl WorkspaceSession {
                     self.check_sources(notices);
                     self.check_exposed(notices);
                 }
+                notices.push(Notice::WorktreeChanged);
             }
+            WatchEvent::WorktreeChanged => notices.push(Notice::WorktreeChanged),
             WatchEvent::RefsChanged => notices.push(Notice::BranchesChanged),
             WatchEvent::SourceFileChanged(_) => self.check_sources(notices),
             WatchEvent::IgnoreRulesChanged => self.check_exposed(notices),

@@ -51,6 +51,22 @@ impl MemoryGit {
         inner.commits = commits;
     }
 
+    pub fn last_commit(&self) -> Option<CommitInfo> {
+        let inner = lock(&self.inner);
+        let id = inner.head.commit.as_ref()?;
+        let mut commits = inner.commits.iter();
+        commits.find(|commit| commit.id == *id).cloned()
+    }
+
+    pub fn add_commit(&self, commit: CommitInfo) {
+        let mut inner = lock(&self.inner);
+        inner.head.commit = Some(commit.id.clone());
+        if let BranchKey::Detached(id) = &mut inner.head.branch {
+            *id = commit.id.clone();
+        }
+        inner.commits.insert(0, commit);
+    }
+
     pub fn put_on_another_branch(&self, document: DocPath) {
         lock(&self.inner).on_other_branches.insert(document);
     }

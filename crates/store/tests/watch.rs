@@ -109,6 +109,7 @@ fn heads(events: &[WatchEvent]) -> Vec<BranchKey> {
             WatchEvent::HeadMoved(head) => Some(head.branch.clone()),
             WatchEvent::DocumentsChanged(_)
             | WatchEvent::RefsChanged
+            | WatchEvent::WorktreeChanged
             | WatchEvent::IgnoreRulesChanged
             | WatchEvent::SourceFileChanged(_)
             | WatchEvent::EventsWereLost => None,

@@ -92,6 +92,8 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |
 | Read the file an Environment came from | A source in the YAML is read and watched only after this user confirmed it on this computer. An import by the user confirms its file. Any other source is `SourceState::Unconfirmed`: show the path, ask, then `confirm_source` with the `key` of its `SourceView`. A `#` or `%` in the path is escaped in the key, so two sources never share one. |
 | Export | `preview_export` gives the rows and the `left_out` names, `export` writes the file. |
+| Show the Git menu | `changes` gives both lists, `diff` one file. See below. |
+| Stage, unstage, commit | `stage` and `unstage` take many files, `commit` takes the message. See below. |
 | Search history | Pass the text to `history` and `history_counts`. |
 | Delete old history | `preview_removal`, ask, then `remove_history`. |
 | Close a workspace or quit | `close` writes the drafts and the history that waits. |
@@ -118,6 +120,26 @@ These calls only touch memory, so the UI thread can make them. Everything else o
 - `change_labels` reads, changes and writes `labels.yaml` under the documents lock, so two windows keep each other's branches. It follows the rule of `state.yaml` for a newer format and for a file that does not parse. In both cases the labels in that file are not known until their branches are loaded again.
 - A script that sets a secret needs its own slot name: `variables/…` belongs to labelled variables.
 - A later kind of document needs no new check: the save guard reads every text of the YAML. Tell it which fields accept `{{variable}}` in `document_fields.rs`.
+
+### Git menu
+
+The Git menu holds the files of the workspace only: `belongs_to_the_workspace` in `domain/src/changes.rs` is the one rule. A `WorkspacePath` cannot name another file, and starts at the workspace folder, also when the repository starts above it.
+
+Every call here blocks: `changes` and `diff` read the disk, `stage` and `unstage` wait for git, and `commit` waits for the hooks, which can take minutes. Call them from a background thread. `StopSwitch::stop` is the only one for the UI thread.
+
+- `Notice::WorktreeChanged` tells that a file or the index changed, here or in another tool. Read `changes` and the open `diff` again then, and also after `BranchesChanged`, for the branch and the last commit. `stage`, `unstage` and `commit` tell it once, so do not read again when they return.
+- `changes` answers `None` when there is no repository. A list holds at most `ChangeList::MOST_FILES` files, and `total` counts all. A branch without a commit has no `last_commit`; a branch without an upstream has no `ahead`. `staged_outside` counts what another tool staged outside the workspace: it stays out of the commit and stays staged.
+- A file that was edited again after it was staged is in both lists. A new file is `Added`. A renamed file is one row under its new path, and `unstage` of that path also puts the old one back.
+- `ChangeKind::MaybeModified` and `FileDiff::NeedsFilter` name a filter, such as `lfs`, that only the git program may run. Reading never runs a program.
+- Private files are not in the unstaged list. One that another tool staged is in the staged list, so that the user can unstage it. Its `diff` is `Private`.
+- `stage` and `unstage` do all files or none. `stage` refuses a file with `ChangeKind::Conflicted`.
+- `commit(message, None, &stop)` searches what it will commit. `NeedsAnswer` says where a value looks secret, and which files are too large to search. Ask, then call again with `Some(&index)`: the answer counts for exactly that content, so other content is asked about again.
+- `FindingPlace::Field` names the field of a document, and its `line` counts inside the text of the field. `FindingPlace::Line` counts in the file. `WorkspacePath::document` gives the `DocPath` to open.
+- `changed_by_hook` is there when a hook changed what was committed. It says what a search of the commit found, because nobody was asked; `secrets` is `None` when the commit could not be searched. `index_is_behind` tells that git may show this change as staged the wrong way round, until the user unstages it.
+- `ChangesError::PrivateFiles` names the files. One with `is_in_last_commit` leaves git with `git rm --cached <path>`; any other is taken out with `unstage`.
+- The `output` of an error is what the hook or git printed: the end of it when it is long, with known secrets hidden.
+- `Busy` means that a stage, unstage or commit of this session is running.
+- Tests use `MemoryChanges`, which is `changes` of `MemoryWorkspace`: `put_committed`, `put_staged` and `put_on_disk` make the files, `fail_next_write` gives the next error, and `start_a_long_hook` holds a write until `end_the_long_hook` or the `StopSwitch`.
 
 ## Performance
 

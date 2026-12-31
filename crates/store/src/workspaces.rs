@@ -12,7 +12,7 @@ use crate::export_folder;
 use crate::folder::WorkspaceFolder;
 use crate::format::Formats;
 use crate::found::found_in;
-use crate::git::{RepositoryReader, kind_of_failure};
+use crate::git::{RepositoryChanges, RepositoryReader, kind_of_failure};
 use crate::history::FileHistory;
 use crate::ignore_rules::RepositoryRules;
 use crate::watch::{OwnWrites, WorkspaceWatcher};
@@ -38,6 +38,7 @@ pub struct WorkspaceFiles {
     pub documents: FileDocuments,
     pub history: FileHistory,
     pub git: RepositoryReader,
+    pub changes: RepositoryChanges,
     pub watcher: WorkspaceWatcher,
 }
 
@@ -56,6 +57,7 @@ impl WorkspaceFiles {
         }
         Ok(Self {
             git: RepositoryReader::new(root, ignore_lines(folder.root())),
+            changes: RepositoryChanges::new(root),
             watcher: WorkspaceWatcher::new(root, own_writes),
             documents: FileDocuments::new(folder.clone(), options.formats),
             history: FileHistory::new(folder, options.history_segment_bytes),
@@ -110,6 +112,7 @@ impl Workspaces for FolderWorkspaces {
             documents: Arc::new(files.documents),
             history: Arc::new(files.history),
             git: Arc::new(files.git),
+            changes: Arc::new(files.changes),
             watcher: Arc::new(files.watcher),
         })
     }

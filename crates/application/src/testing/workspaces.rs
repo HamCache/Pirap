@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::WorkspaceRoot;
 
-use super::{ManualWatcher, MemoryDocuments, MemoryGit, MemoryHistory, lock};
+use super::{ManualWatcher, MemoryChanges, MemoryDocuments, MemoryGit, MemoryHistory, lock};
 use crate::ports::{FoundFile, GitReader, Inspection, OpenWorkspace, StoreError, Workspaces};
 
 #[derive(Clone)]
@@ -11,6 +11,7 @@ pub struct MemoryWorkspace {
     pub documents: Arc<MemoryDocuments>,
     pub history: Arc<MemoryHistory>,
     pub git: Arc<MemoryGit>,
+    pub changes: Arc<MemoryChanges>,
     pub watcher: Arc<ManualWatcher>,
     pub is_pirap_workspace: bool,
     pub found: Vec<FoundFile>,
@@ -18,10 +19,12 @@ pub struct MemoryWorkspace {
 
 impl MemoryWorkspace {
     pub fn new(documents: MemoryDocuments, git: MemoryGit) -> Self {
+        let git = Arc::new(git);
         Self {
             documents: Arc::new(documents),
             history: Arc::default(),
-            git: Arc::new(git),
+            changes: Arc::new(MemoryChanges::of(git.clone())),
+            git,
             watcher: Arc::default(),
             is_pirap_workspace: true,
             found: Vec::new(),
@@ -73,6 +76,7 @@ impl Workspaces for MemoryWorkspaces {
             documents: workspace.documents,
             history: workspace.history,
             git: workspace.git,
+            changes: workspace.changes,
             watcher: workspace.watcher,
         })
     }

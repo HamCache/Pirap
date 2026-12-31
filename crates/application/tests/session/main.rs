@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod branches;
 #[cfg(test)]
+mod changes;
+#[cfg(test)]
 mod drafts;
 #[cfg(test)]
 mod history;

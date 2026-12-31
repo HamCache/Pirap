@@ -1,3 +1,4 @@
+mod changes;
 mod ignore_lines;
 mod privacy;
 mod refs;
@@ -17,6 +18,7 @@ use pirap_domain::{
     BranchInfo, BranchKey, CommitId, CommitInfo, DocPath, Head, Timestamp, WorkspaceRoot,
 };
 
+pub use changes::RepositoryChanges;
 pub(crate) use privacy::PrivacyCheck;
 pub(crate) use refs::GitState;
 pub(crate) use repository::{GitFolders, kind_of_failure, worktree_around};

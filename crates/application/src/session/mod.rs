@@ -1,4 +1,5 @@
 mod branches;
+mod changes;
 mod environments;
 mod labels;
 mod place;
@@ -20,6 +21,7 @@ use pirap_domain::{
     SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
+pub use changes::{ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretsInCommit};
 pub use environments::{Deletion, NewName};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
@@ -42,8 +44,9 @@ use crate::draft_secrets::{
 use crate::lock;
 use crate::ports::{
     AppStoreError, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
-    ExternalFileError, GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument,
-    OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
+    ExternalFileError, GitChanges, GitError, GitReader, HistoryError, HistoryStore, KeptDraft,
+    LoadedDocument, OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent,
+    WatchHandle,
 };
 use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
@@ -106,6 +109,7 @@ pub enum Notice {
         restored_drafts: usize,
     },
     BranchesChanged,
+    WorktreeChanged,
     EnvironmentSwitched(Option<DocPath>),
     TabsChanged,
     SourcesChanged,
@@ -122,10 +126,12 @@ pub struct WorkspaceSession {
     documents: Arc<dyn DocumentStore>,
     history: Arc<dyn HistoryStore>,
     git: Arc<dyn GitReader>,
+    changes: Arc<dyn GitChanges>,
     app: AppPorts,
     settings: Arc<SettingsBook>,
     notify: NoticeSink,
     disk_work: Mutex<()>,
+    git_writes: Mutex<()>,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
 }
@@ -553,6 +559,7 @@ impl WorkspaceSession {
             documents,
             history,
             git,
+            changes,
             watcher,
         } = app.workspaces.open(root)?;
         let not_secret = app.store.values_that_are_not_secret(&root)?;
@@ -564,10 +571,12 @@ impl WorkspaceSession {
             documents,
             history,
             git,
+            changes,
             app: app.clone(),
             settings,
             notify,
             disk_work: Mutex::new(()),
+            git_writes: Mutex::new(()),
             state: Mutex::new(State {
                 head: Head {
                     branch: workspace

@@ -258,6 +258,7 @@ impl Desk {
                     (documents, branches) = (true, true);
                 }
                 Notice::BranchesChanged => branches = true,
+                Notice::WorktreeChanged => {}
                 Notice::HistoryAdded => {
                     history = true;
                     self.history_leaks(None, window, cx);

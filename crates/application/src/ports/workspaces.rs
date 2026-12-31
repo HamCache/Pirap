@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use pirap_domain::{BranchKey, ImportKind, WorkspaceRoot};
 
-use super::{DocumentStore, GitReader, HistoryStore, StoreError, Watcher};
+use super::{DocumentStore, GitChanges, GitReader, HistoryStore, StoreError, Watcher};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FoundFile {
@@ -25,6 +25,7 @@ pub struct OpenWorkspace {
     pub documents: Arc<dyn DocumentStore>,
     pub history: Arc<dyn HistoryStore>,
     pub git: Arc<dyn GitReader>,
+    pub changes: Arc<dyn GitChanges>,
     pub watcher: Arc<dyn Watcher>,
 }
 
