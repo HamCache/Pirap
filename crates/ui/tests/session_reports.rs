@@ -568,5 +568,7 @@ fn a_source_that_cannot_be_read_is_told(cx: &mut TestAppContext) {
 fn a_source_that_is_not_on_this_mac_is_not_told(cx: &mut TestAppContext) {
     let shop = Shop::with([(dev(), with_sources(&[".env"]))]);
     let mut app = shop.open(Menu::Environment, cx);
+    app.click("confirm-source");
+    assert!(!app.has("confirm-source"));
     assert!(!app.has("review"));
 }
