@@ -4,8 +4,8 @@ use std::rc::Rc;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, BoxShadow, FocusHandle, FontWeight, KeyDownEvent, Pixels, Role,
-    SharedString, Window, black, div, px, relative,
+    AnyElement, App, Bounds, BoxShadow, FocusHandle, FontWeight, KeyDownEvent, Keystroke,
+    Modifiers, Pixels, Role, SharedString, Window, black, div, px, relative,
 };
 use pirap_themes::tokens;
 
@@ -32,6 +32,19 @@ pub struct MenuItem {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MenuKeys {
+    pub shown: &'static str,
+    pub held: Modifiers,
+    pub key: &'static str,
+}
+
+impl MenuKeys {
+    fn are_pressed(self, pressed: &Keystroke) -> bool {
+        self.key == pressed.key && self.held == pressed.modifiers
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuEvent {
     Highlight(usize),
     Pick(usize),
@@ -45,7 +58,7 @@ pub struct ContextMenu {
     label: SharedString,
     note: Option<SharedString>,
     items: Vec<MenuItem>,
-    keys: BTreeMap<usize, SharedString>,
+    keys: BTreeMap<usize, MenuKeys>,
     groups: BTreeSet<usize>,
     highlighted: usize,
     place: (Bounds<Pixels>, PopupSide),
@@ -80,8 +93,8 @@ impl ContextMenu {
         self
     }
 
-    pub fn keys(mut self, item: usize, keys: impl Into<SharedString>) -> Self {
-        self.keys.insert(item, keys.into());
+    pub fn keys(mut self, item: usize, keys: MenuKeys) -> Self {
+        self.keys.insert(item, keys);
         self
     }
 
@@ -102,7 +115,7 @@ impl ContextMenu {
             None => item.title.clone(),
         };
         let pick = self.on_event.clone();
-        let keys = self.keys.get(&index).cloned();
+        let keys = self.keys.get(&index).map(|keys| keys.shown);
         let title = words(item.title.clone()).text_color(ink);
         div()
             .id(item.id)
@@ -124,7 +137,7 @@ impl ContextMenu {
                     .on_click(move |_, window, cx| pick(MenuEvent::Pick(index), window, cx))
             })
             .map(|item| match keys {
-                Some(keys) => item.aria_keyshortcuts(keys.clone()).child(
+                Some(keys) => item.aria_keyshortcuts(keys).child(
                     div()
                         .flex()
                         .justify_between()
@@ -168,7 +181,18 @@ impl RenderOnce for ContextMenu {
         let on_key = {
             let (now, tell) = (self.highlighted, self.on_event.clone());
             let is_open: Vec<bool> = self.items.iter().map(|item| !item.is_disabled).collect();
+            let keys = self.keys.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                let mut shown = keys.iter();
+                if let Some((item, _)) = shown.find(|(_, keys)| keys.are_pressed(&event.keystroke))
+                {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    if is_open.get(*item) == Some(&true) {
+                        tell(MenuEvent::Pick(*item), window, cx);
+                    }
+                    return;
+                }
                 let told = match event.keystroke.key.as_str() {
                     "down" if now == last => MenuEvent::Highlight(0),
                     "down" => MenuEvent::Highlight(now + 1),

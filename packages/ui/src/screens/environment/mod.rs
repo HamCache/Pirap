@@ -26,7 +26,7 @@ use gpui_kit::{
 use pirap_application::session::NewName;
 use pirap_components::{
     Button, ButtonKind, Field, IconButton, ModalFocus, Notice, Reach, SideRow, Tone, banner, chip,
-    dot, heading, problem, rich, words,
+    dot, heading, problem, rich, when_a_modal_opens, words,
 };
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, ImportKind, SecretValue, VarName, WorkspaceRoot};
@@ -93,10 +93,11 @@ pub struct EnvironmentScreen {
     has_copied_command: bool,
     strays: Strays,
     visit: usize,
+    _modals: Subscription,
 }
 
 impl EnvironmentScreen {
-    pub fn new(outbox: Outbox) -> Self {
+    pub fn new(outbox: Outbox, cx: &mut Context<Self>) -> Self {
         Self {
             model: EnvironmentModel::default(),
             outbox,
@@ -122,6 +123,10 @@ impl EnvironmentScreen {
             has_copied_command: false,
             strays: Strays::default(),
             visit: 0,
+            _modals: when_a_modal_opens(cx, |screen, cx| {
+                screen.menu = None;
+                cx.notify();
+            }),
         }
     }
 

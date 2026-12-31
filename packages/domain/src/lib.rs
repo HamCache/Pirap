@@ -59,7 +59,7 @@ pub use history::{
 };
 pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
-pub use menu_order::{MenuOrder, RailMenu};
+pub use menu_order::{MenuOrder, RailMenu, SavedMenuOrder};
 pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot};

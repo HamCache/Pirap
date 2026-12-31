@@ -29,9 +29,21 @@ impl RailMenu {
     ];
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(from = "Written", into = "[RailMenu; RailMenu::ALL.len()]")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MenuOrder([RailMenu; RailMenu::ALL.len()]);
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "Written", into = "Vec<WrittenMenu>")]
+pub struct SavedMenuOrder {
+    menus: MenuOrder,
+    of_a_newer_app: Vec<MenuOfANewerApp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct MenuOfANewerApp {
+    place: usize,
+    name: String,
+}
 
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -40,19 +52,17 @@ enum Written {
     Unreadable(IgnoredAny),
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(untagged)]
 enum WrittenMenu {
     Known(RailMenu),
-    Unknown(IgnoredAny),
+    OfANewerApp(String),
+    #[serde(skip_serializing)]
+    Unreadable(IgnoredAny),
 }
 
 impl MenuOrder {
     pub const FIRST: Self = Self(RailMenu::ALL);
-
-    pub fn is_first(&self) -> bool {
-        *self == Self::FIRST
-    }
 
     pub fn at(&self, place: usize) -> Option<RailMenu> {
         self.0.get(place).copied()
@@ -105,16 +115,66 @@ impl IntoIterator for MenuOrder {
     }
 }
 
-impl From<Written> for MenuOrder {
+impl SavedMenuOrder {
+    pub fn menus(&self) -> MenuOrder {
+        self.menus
+    }
+
+    pub fn arrange(&mut self, menus: MenuOrder) {
+        self.menus = menus;
+    }
+
+    pub fn is_first(&self) -> bool {
+        self.menus == MenuOrder::FIRST && self.of_a_newer_app.is_empty()
+    }
+}
+
+impl From<MenuOrder> for SavedMenuOrder {
+    fn from(menus: MenuOrder) -> Self {
+        Self {
+            menus,
+            of_a_newer_app: Vec::new(),
+        }
+    }
+}
+
+impl From<Written> for SavedMenuOrder {
     fn from(written: Written) -> Self {
         let listed = match written {
             Written::Menus(menus) => menus,
             Written::Unreadable(_) => Vec::new(),
         };
-        Self::completed(listed.into_iter().filter_map(|menu| match menu {
-            WrittenMenu::Known(menu) => Some(menu),
-            WrittenMenu::Unknown(_) => None,
-        }))
+        let mut known = Vec::new();
+        let mut of_a_newer_app: Vec<MenuOfANewerApp> = Vec::new();
+        for menu in listed {
+            match menu {
+                WrittenMenu::Known(menu) if !known.contains(&menu) => known.push(menu),
+                WrittenMenu::OfANewerApp(name)
+                    if of_a_newer_app.iter().all(|menu| menu.name != name) =>
+                {
+                    let place = known.len() + of_a_newer_app.len();
+                    of_a_newer_app.push(MenuOfANewerApp { place, name });
+                }
+                WrittenMenu::Known(_)
+                | WrittenMenu::OfANewerApp(_)
+                | WrittenMenu::Unreadable(_) => {}
+            }
+        }
+        Self {
+            menus: MenuOrder::completed(known),
+            of_a_newer_app,
+        }
+    }
+}
+
+impl From<SavedMenuOrder> for Vec<WrittenMenu> {
+    fn from(saved: SavedMenuOrder) -> Self {
+        let mut written: Self = saved.menus.into_iter().map(WrittenMenu::Known).collect();
+        for MenuOfANewerApp { place, name } in saved.of_a_newer_app {
+            let place = place.min(written.len());
+            written.insert(place, WrittenMenu::OfANewerApp(name));
+        }
+        written
     }
 }
 
@@ -129,10 +189,16 @@ mod tests {
     use super::*;
     use RailMenu::{Environment, Flows, Git, History, LoadTest, Mcp, Nfts, Request};
 
+    fn saved(text: &str) -> SavedMenuOrder {
+        serde_json::from_str(text).expect("an order is always readable")
+    }
+
     fn read(text: &str) -> [RailMenu; 8] {
-        serde_json::from_str::<MenuOrder>(text)
-            .expect("an order is always readable")
-            .into()
+        saved(text).menus().into()
+    }
+
+    fn written(order: &SavedMenuOrder) -> String {
+        serde_json::to_string(order).expect("an order is always writable")
     }
 
     #[test]
@@ -194,9 +260,26 @@ mod tests {
     #[test]
     fn an_order_comes_back_as_it_was_written() {
         let order = MenuOrder::FIRST.moved(Mcp, 1).moved(Request, 7);
-        let text = serde_json::to_string(&order).expect("an order is always writable");
+        let text = written(&order.into());
         assert!(text.starts_with(r#"["mcp","flows","nfts","load_test""#));
         assert_eq!(read(&text), <[RailMenu; 8]>::from(order));
+    }
+
+    #[test]
+    fn a_menu_of_a_newer_app_keeps_its_place_whatever_moves() {
+        let text = r#"["request","teams","flows","nfts","load_test","history","environment","git","mcp","later"]"#;
+        let mut order = saved(text);
+        assert!(!order.is_first());
+        assert_eq!(written(&order), text);
+        order.arrange(order.menus().moved(Mcp, 0));
+        assert!(written(&order).starts_with(r#"["mcp","teams","request","flows""#));
+        assert!(written(&order).ends_with(r#""git","later"]"#));
+        order.arrange(MenuOrder::FIRST);
+        assert_eq!(written(&order), text);
+        assert_eq!(
+            written(&saved(r#"["mcp","teams","mcp",7,"teams"]"#)),
+            r#"["request","teams","flows","nfts","load_test","history","environment","git","mcp"]"#
+        );
     }
 
     #[test]

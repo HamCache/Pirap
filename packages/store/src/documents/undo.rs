@@ -209,7 +209,7 @@ impl FileDocuments {
         }
     }
 
-    fn refuse_read_only(&self, file: &str) -> Result<(), StoreError> {
+    pub(super) fn refuse_read_only(&self, file: &str) -> Result<(), StoreError> {
         let path = self.folder.locate(file)?;
         let found = if_present(fs::metadata(&path)).at(&path)?;
         if found.is_some_and(|found| found.permissions().readonly()) {

@@ -551,7 +551,9 @@ impl Desk {
     pub(crate) fn set_menu_bar(&self, cx: &mut Context<Self>) {
         let settings = self.settings();
         let rail = self.shell.read(cx).rail.clone();
-        rail.update(cx, |rail, cx| rail.set_order(settings.menu_order, cx));
+        rail.update(cx, |rail, cx| {
+            rail.set_order(settings.menu_order.menus(), cx)
+        });
         set_menu_bar(&settings, cx);
     }
 

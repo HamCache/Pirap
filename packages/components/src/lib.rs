@@ -36,8 +36,8 @@ pub use key_values::{
     KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, RowId, RowValue, text_switch,
 };
 pub use markdown_view::MarkdownView;
-pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuTone};
-pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind};
+pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuKeys, MenuTone};
+pub use modal::{Modal, ModalFocus, ModalFrame, ModalKind, when_a_modal_opens};
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
 pub use split::{Split, SplitDirection, SplitEvent, SplitPanes, SplitShares};
 pub use switch::{Switch, SwitchChoice};

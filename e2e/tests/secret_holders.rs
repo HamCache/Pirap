@@ -414,3 +414,45 @@ fn a_script_value_labelled_in_an_open_draft_stays_a_secret_when_the_file_breaks(
         }
     }
 }
+
+#[test]
+fn a_renamed_secret_leaves_the_value_of_another_branch_to_that_branch() {
+    let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("renamed"));
+    let root = folder.path();
+    let app = start(app_folder.path());
+    let both = "pirap: 1\nvariables:\n- name: token\n  secret: true\n- name: pin\n  secret: true\n";
+    git(root, &["init", "-q", "-b", "main"]);
+    write(root, "pirap/environments/dev.yaml", both);
+    drop(open(&app, root));
+    commit_all(root, "main");
+    write(root, "pirap/environments/dev.secret", DEV_SECRET);
+    git(root, &["switch", "-q", "-c", "feature"]);
+
+    let dev = environment("dev");
+    let session = open(&app, root);
+    let (from, to) = (name("token"), name("pin"));
+    for edit in [
+        VariableEdit::Remove(to.clone()),
+        VariableEdit::Rename { from, to },
+    ] {
+        session.edit_variable(&dev, edit).expect("it is there");
+    }
+    save_now(&session, &dev);
+    commit_all(root, "feature");
+    let shown = |session: &WorkspaceSession| {
+        let pin = session.reveal_secret(&dev, &name("pin")).ok();
+        pin.map(|value| value.expose().to_owned())
+    };
+    assert_eq!(shown(&session), None);
+    session.close().expect("everything is written");
+    drop(session);
+
+    let session = open(&start(app_folder.path()), root);
+    assert_eq!(shown(&session), None, "after a restart");
+    git(root, &["switch", "-q", "main"]);
+    session.refresh();
+    assert_eq!(shown(&session).as_deref(), Some(VALUE));
+    git(root, &["switch", "-q", "feature"]);
+    session.refresh();
+    assert_eq!(shown(&session), None, "back on the branch");
+}

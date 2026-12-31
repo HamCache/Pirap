@@ -69,7 +69,7 @@ pub fn set_menu_bar(settings: &Settings, cx: &mut App) {
             checked: false,
             disabled: false,
         };
-    let screens = settings.menu_order.into_iter().enumerate();
+    let screens = settings.menu_order.menus().into_iter().enumerate();
     let screens =
         screens.map(|(place, menu)| item(Menu::from(menu).name(), Box::new(ShowMenuAt(place)), cx));
     let sidebar = if settings.sidebar_is_hidden {

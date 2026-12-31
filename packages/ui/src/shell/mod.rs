@@ -77,14 +77,14 @@ impl Shell {
         });
         Self {
             chooser: cx.new(|_| ChooseScreen::new(outbox.clone())),
-            environment: cx.new(|_| EnvironmentScreen::new(outbox.clone())),
+            environment: cx.new(|cx| EnvironmentScreen::new(outbox.clone(), cx)),
             history: cx.new(|cx| HistoryScreen::new(outbox.clone(), cx)),
             git: cx.new(|cx| GitScreen::new(outbox.clone(), settings.changed_files, window, cx)),
             settings: cx.new(|cx| SettingsScreen::new(outbox.clone(), window, cx)),
             branches: cx.new(|cx| BranchPanel::new(outbox.clone(), window, cx)),
             toasts: cx.new(|_| Toasts::default()),
             sidebar,
-            rail: cx.new(|cx| Rail::new(outbox.clone(), settings.menu_order, cx)),
+            rail: cx.new(|cx| Rail::new(outbox.clone(), settings.menu_order.menus(), cx)),
             outbox,
             version,
             workspace: WorkspaceModel::default(),
@@ -139,7 +139,6 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.rail.update(cx, Rail::be_still);
         if let Some((_, focus)) = self.leaving.take() {
             focus.close(window, cx);
         }

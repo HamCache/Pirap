@@ -14,7 +14,9 @@ use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
 };
-use pirap_application::{FileUse, Missing, SendPorts, SendProblem, SentAnswer, WhyMissing};
+use pirap_application::{
+    FileUse, Missing, SendPorts, SendProblem, SentAnswer, VariableEdit, WhyMissing,
+};
 use pirap_domain::history::SendResult;
 use pirap_domain::request::AuthError;
 use pirap_domain::{
@@ -248,6 +250,34 @@ fn every_value_that_is_missing_is_named_and_nothing_is_sent() {
             .iter()
             .all(|(_, event)| !matches!(event, Event::RequestSent { .. }))
     );
+}
+
+#[test]
+fn a_value_that_only_another_branch_chose_is_not_sent_after_a_save() {
+    let mut secrets = environment(&[]);
+    let labelled = ["a", "b"].map(|variable| Variable::secret(name(variable)));
+    secrets.variables_mut().unwrap().extend(labelled);
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"http://a.test/{{b}}"}"#)),
+        (dev(), secrets),
+    ]);
+    lab.put_secret(&dev(), "b", "of-the-other-branch");
+    lab.workspace.git.put_on_another_branch(dev());
+    let session = lab.open();
+    use_dev(&session);
+    let rename = VariableEdit::Rename {
+        from: name("a"),
+        to: name("b"),
+    };
+    for edit in [VariableEdit::Remove(name("b")), rename] {
+        session.edit_variable(&dev(), edit).unwrap();
+    }
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+    let SendProblem::Missing(found) = problem_of(&session) else {
+        panic!("the value is missing");
+    };
+    assert_eq!(found, [missing("b", WhyMissing::NotOnThisComputer)]);
 }
 
 #[test]

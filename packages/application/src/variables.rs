@@ -411,6 +411,20 @@ impl<'a> Sheet<'a> {
         SecretChanges { set, remove }
     }
 
+    pub fn values_not_taken_over(self) -> SecretMap {
+        let labelled = self.variables().iter().filter(|v| v.is_secret());
+        let still_stored = labelled.filter(|v| {
+            self.stored_secrets()
+                .contains_key(&SecretSlot::variable(&v.name))
+        });
+        still_stored
+            .filter_map(|v| {
+                let (mark, value) = self.edited.get_key_value(&without_a_value(&v.name))?;
+                Some((mark.clone(), value.clone()))
+            })
+            .collect()
+    }
+
     pub fn local_changes(self) -> LocalChanges {
         let shown_as_script_values: BTreeSet<&VarName> = self
             .locals()

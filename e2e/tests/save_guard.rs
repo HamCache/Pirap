@@ -1,20 +1,22 @@
 mod support;
 
-use std::fs::{self, File};
+use std::fs::{self, File, Permissions};
 use std::io::{self, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pirap_application::save_guard::Answer;
-use pirap_application::session::{ChosenRow, SaveOutcome};
-use pirap_domain::{Actor, ImportKind, TabMenu};
+use pirap_application::ports::StoreError;
+use pirap_application::save_guard::{Answer, Answers};
+use pirap_application::session::{ChosenRow, SaveOutcome, SessionError};
+use pirap_domain::{Actor, DocPath, Document, ImportKind, TabMenu};
 use pirap_store::{Disk, FileOptions, FolderWorkspaces};
 
 use support::{
     TestFolder, add, answer, assert_index_is_clean, assert_only_in_secret_files, child_folder,
-    environment, files_that_hold, git, name, open, save, save_now, set, start, start_with,
-    this_test_in_a_child, wait_until, write,
+    environment, files_that_hold, git, hashes_below, name, open, save, save_now, set, start,
+    start_with, this_test_in_a_child, wait_until, write,
 };
 
 const EMPTY: &str = "pirap: 1\nvariables: []\n";
@@ -97,6 +99,52 @@ fn every_button_does_what_it_says_without_git() {
     let app_folder = TestFolder::new("app");
     let folder = TestFolder::new("guard");
     check_every_button(folder.path(), app_folder.path());
+}
+
+#[test]
+fn a_save_of_a_read_only_file_writes_nothing_and_keeps_the_draft() {
+    let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("read-only"));
+    let root = folder.path();
+    let header = |value: &str| {
+        format!(
+            "pirap: 1\nheader_sets:\n- name: api\n  headers:\n  - name: Authorization\n    value: {value}\n"
+        )
+    };
+    write(root, "pirap/workspace.yaml", &header("none"));
+    write(root, "pirap/globals.yaml", EMPTY);
+    let session = open(&start(app_folder.path()), root);
+    let workspace = DocPath::workspace();
+    session
+        .edit_document(&workspace, |document| {
+            let Document::Workspace(workspace) = document else {
+                panic!("this is the workspace file");
+            };
+            workspace.header_sets[0].headers[0].value = format!("Bearer {VALUE}");
+        })
+        .expect("the edit fits");
+    session.flush().expect("the draft is written");
+    let SaveOutcome::NeedsAnswer(findings) = save(&session, &workspace) else {
+        panic!("the guard asks first");
+    };
+
+    let file = root.join("pirap/workspace.yaml");
+    let set_mode = |mode| fs::set_permissions(&file, Permissions::from_mode(mode));
+    set_mode(0o444).expect("the mode changes");
+    let (files, answers) = (hashes_below(root), hashes_below(app_folder.path()));
+    for answer in [Answer::KeepSecret, Answer::NotASecret] {
+        let answer = Answers::the_same_for(&findings, answer);
+        let refused = session.save(&workspace, &answer, &Actor::User);
+        let no_permission = StoreError::Permission(file.clone());
+        assert_eq!(refused, Err(SessionError::Store(no_permission)));
+        assert_eq!(hashes_below(root), files);
+        assert_eq!(hashes_below(app_folder.path()), answers);
+    }
+    let view = session.document(&workspace).expect("the document is open");
+    assert!(view.summary.draft.is_some());
+
+    set_mode(0o644).expect("the mode changes");
+    answer(&session, &workspace, Answer::KeepSecret);
+    assert_only_in_secret_files(root, VALUE);
 }
 
 #[test]
