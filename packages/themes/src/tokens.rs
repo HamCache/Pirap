@@ -52,6 +52,7 @@ pub struct Tokens {
     pub switch: Rgba,
     pub switch_on: Rgba,
     pub opened: Rgba,
+    pub lifted: Rgba,
 }
 
 pub static LIGHT: Tokens = Tokens {
@@ -91,6 +92,7 @@ pub static LIGHT: Tokens = Tokens {
     switch: rgba(0xffffff, 0.45),
     switch_on: rgb(0xffffff),
     opened: rgba(0xffffff, 0.92),
+    lifted: rgb(0xffffff),
 };
 
 pub static DARK: Tokens = Tokens {
@@ -130,4 +132,5 @@ pub static DARK: Tokens = Tokens {
     switch: rgba(0x040810, 0.4),
     switch_on: rgb(0x0f2747),
     opened: rgba(0xffffff, 0.15),
+    lifted: rgb(0x13213a),
 };

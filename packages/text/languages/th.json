@@ -99,7 +99,13 @@
       "git": "Git",
       "mcp": "MCP",
       "settings": "ตั้งค่า",
-      "waiting": "{menu}, รอคุณอนุมัติ {count} รายการ"
+      "waiting": "{menu}, รอคุณอนุมัติ {count} รายการ",
+      "arrange": "จัดลำดับเมนู",
+      "move_up": "เลื่อนขึ้น",
+      "move_down": "เลื่อนลง",
+      "reset": "กลับเป็นลำดับเดิม",
+      "moved": "{menu} อยู่ลำดับ {place} จาก {total}",
+      "was_reset": "กลับเป็นลำดับเดิมแล้ว"
     },
     "soon": {
       "title": "ยังใช้ {menu} ไม่ได้",

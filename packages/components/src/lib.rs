@@ -34,5 +34,5 @@ pub use tip::tip;
 pub use toast::{Toast, Toasts};
 pub use utilities::{
     KeyScroll, LeavePopup, Named, POPUP_CONTEXT, PopupSide, Reach, code, focus_ring, popup, rich,
-    rich_on_muted, styled, words,
+    rich_on_muted, spoken, styled, words,
 };

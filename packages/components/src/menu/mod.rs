@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -44,6 +45,8 @@ pub struct ContextMenu {
     label: SharedString,
     note: Option<SharedString>,
     items: Vec<MenuItem>,
+    keys: BTreeMap<usize, SharedString>,
+    groups: BTreeSet<usize>,
     highlighted: usize,
     place: (Bounds<Pixels>, PopupSide),
     focus: FocusHandle,
@@ -63,6 +66,8 @@ impl ContextMenu {
             label: label.into(),
             note: None,
             items,
+            keys: BTreeMap::new(),
+            groups: BTreeSet::new(),
             highlighted,
             place,
             focus: focus.clone(),
@@ -72,6 +77,16 @@ impl ContextMenu {
 
     pub fn note(mut self, note: Option<SharedString>) -> Self {
         self.note = note;
+        self
+    }
+
+    pub fn keys(mut self, item: usize, keys: impl Into<SharedString>) -> Self {
+        self.keys.insert(item, keys.into());
+        self
+    }
+
+    pub fn group_from(mut self, item: usize) -> Self {
+        self.groups.insert(item);
         self
     }
 
@@ -87,6 +102,8 @@ impl ContextMenu {
             None => item.title.clone(),
         };
         let pick = self.on_event.clone();
+        let keys = self.keys.get(&index).cloned();
+        let title = words(item.title.clone()).text_color(ink);
         div()
             .id(item.id)
             .test_support()
@@ -106,7 +123,17 @@ impl ContextMenu {
                     .hover(|style| style.bg(tokens.tint))
                     .on_click(move |_, window, cx| pick(MenuEvent::Pick(index), window, cx))
             })
-            .child(words(item.title.clone()).text_color(ink))
+            .map(|item| match keys {
+                Some(keys) => item.aria_keyshortcuts(keys.clone()).child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap(px(20.))
+                        .child(title)
+                        .child(words(keys).text_color(tokens.muted)),
+                ),
+                None => item.child(title),
+            })
             .children(item.about.clone().map(|about| {
                 words(about)
                     .text_size(px(11.5))
@@ -124,7 +151,8 @@ impl RenderOnce for ContextMenu {
         let last = self.items.len().saturating_sub(1);
         let mut rows = Vec::new();
         for (index, item) in self.items.iter().enumerate() {
-            if index > 0 && item.tone == MenuTone::Danger {
+            let starts_a_group = item.tone == MenuTone::Danger || self.groups.contains(&index);
+            if index > 0 && starts_a_group {
                 rows.push(
                     div()
                         .h(px(1.))
