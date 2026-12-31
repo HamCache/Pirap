@@ -68,7 +68,8 @@ fn enabled() -> bool {
 #[serde(rename_all = "snake_case")]
 pub enum FormValue {
     Value(String),
-    File(String),
+    #[serde(rename = "file")]
+    Attached(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

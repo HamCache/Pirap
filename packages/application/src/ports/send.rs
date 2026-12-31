@@ -52,7 +52,7 @@ pub enum Payload {
     },
     Form(Vec<(String, String)>),
     Multipart(Vec<Part>),
-    File(PathBuf),
+    Attached(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +65,7 @@ pub struct Part {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PartContent {
     Text(String),
-    File(PathBuf),
+    Attached(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,7 +200,7 @@ pub enum SendError {
     #[error("the server closed the connection")]
     ConnectionLost,
     #[error("{path}: {kind}")]
-    File {
+    Unreadable {
         path: PathBuf,
         kind: std::io::ErrorKind,
     },
