@@ -34,7 +34,11 @@ fn git_comes(lab: &Lab, session: &WorkspaceSession) {
 }
 
 fn drafts_on_disk(lab: &Lab) -> Vec<(BranchKey, String)> {
-    let drafts = lab.workspace.documents.list_drafts().unwrap();
+    let drafts = lab
+        .workspace
+        .documents
+        .list_drafts()
+        .expect("the drafts can be listed");
     drafts
         .into_iter()
         .map(|draft| (draft.branch, draft.path.to_string()))
@@ -44,8 +48,10 @@ fn drafts_on_disk(lab: &Lab) -> Vec<(BranchKey, String)> {
 fn with_a_draft_on_main(lab: &Lab) -> Arc<WorkspaceSession> {
     lab.workspace.git.switch_to(head("main"));
     let session = lab.open();
-    session.edit_variable(&dev(), set("a", "of main")).unwrap();
-    session.flush().unwrap();
+    session
+        .edit_variable(&dev(), set("a", "of main"))
+        .expect("the draft is made");
+    session.flush().expect("the draft is written");
     lab.workspace.git.switch_to(no_git());
     session.refresh();
     assert_eq!(shown(&session, &dev()), pairs(&[("a", "1")]));
