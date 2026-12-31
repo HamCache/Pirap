@@ -101,8 +101,12 @@ impl FileStem {
     }
 
     pub fn clash_key(&self) -> String {
-        self.0.nfd().flat_map(folded_as_on_a_mac).nfc().collect()
+        clash_key(&self.0)
     }
+}
+
+pub fn clash_key(file: &str) -> String {
+    file.nfd().flat_map(folded_as_on_a_mac).nfc().collect()
 }
 
 fn folded_as_on_a_mac(c: char) -> impl Iterator<Item = char> {

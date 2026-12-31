@@ -35,7 +35,7 @@ pub use history::{
     LoggedEntry, LoggedEvent, StoredEntry,
 };
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
-pub use name::{FileStem, NameError, VarName};
+pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
 pub use settings::{

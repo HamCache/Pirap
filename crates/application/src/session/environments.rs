@@ -4,7 +4,7 @@ use std::sync::Arc;
 use pirap_domain::history::Change;
 use pirap_domain::{
     Actor, DocKind, DocPath, Document, Environment, Event, FileStem, NameError, SecretMap,
-    SecretSlot, SecretValue, VarName,
+    SecretSlot, SecretValue, VarName, clash_key,
 };
 
 use super::saving::{Job, Stopped};
@@ -208,10 +208,10 @@ impl WorkspaceSession {
     fn free_environment_path(&self, name: &NewName) -> Result<DocPath, SessionError> {
         let taken: BTreeSet<String> = {
             let state = self.state();
-            let skipped = state.skipped.iter().map(|file| file.file.to_lowercase());
+            let skipped = state.skipped.iter().map(|file| clash_key(&file.file));
             let known = state.documents.keys().chain(state.drafts.keys());
             known
-                .map(|path| path.as_str().to_lowercase())
+                .map(|path| clash_key(path.as_str()))
                 .chain(skipped)
                 .collect()
         };
@@ -224,7 +224,7 @@ impl WorkspaceSession {
         let path = std::iter::once(first)
             .chain(numbered)
             .map(|stem| DocPath::environment(&stem))
-            .find(|path| !taken.contains(&path.as_str().to_lowercase()));
+            .find(|path| !taken.contains(&clash_key(path.as_str())));
         Ok(path.expect("numbers never run out before file names do"))
     }
 

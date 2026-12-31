@@ -797,3 +797,25 @@ fn a_save_that_would_not_be_private_changes_nothing() {
         &session.save(&dev(), &answers, &Actor::User).unwrap()
     ));
 }
+
+#[test]
+fn a_new_environment_never_gets_a_file_that_macos_takes_for_another() {
+    let lab = Lab::new([]);
+    let session = lab.open();
+    let mut keys = std::collections::BTreeSet::new();
+    for title in [
+        "stra\u{df}e",
+        "strasse",
+        "Strasse!",
+        "x-\u{fb02}ow",
+        "x-flow",
+        "gross",
+        "gro\u{df}",
+    ] {
+        let title = NewName::parse(title).unwrap();
+        let path = session.create_environment(&title, &Actor::User).unwrap();
+        let stem = path.as_str().trim_start_matches("environments/");
+        let stem = pirap_domain::FileStem::parse(stem.trim_end_matches(".yaml")).unwrap();
+        assert!(keys.insert(stem.clash_key()), "{path}");
+    }
+}
