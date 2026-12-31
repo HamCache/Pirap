@@ -1,0 +1,169 @@
+mod credentials;
+mod fill;
+mod order;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use pirap_domain::request::AuthError;
+use pirap_domain::{
+    AddressError, AuthData, BranchKey, ContentHash, DocPath, Document, Head, LocalMap, SecretMap,
+    SecretSlot, VarName, Variable,
+};
+
+pub(crate) use credentials::{Login, with_token};
+pub(crate) use order::{Prepared, prepare, prepare_login, usable};
+
+use crate::ports::{
+    Answer, BrowserError, BrowserOpener, CallbackError, CallbackListener, ExternalFileError,
+    Randomness, SendError, Sender,
+};
+use crate::session::SessionError;
+use crate::variables::Sheet;
+
+#[derive(Clone)]
+pub struct SendPorts {
+    pub sender: Arc<dyn Sender>,
+    pub browser: Arc<dyn BrowserOpener>,
+    pub callbacks: Arc<dyn CallbackListener>,
+    pub random: Arc<dyn Randomness>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentAnswer {
+    pub branch: BranchKey,
+    pub answer: Answer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WhyMissing {
+    NoValue,
+    NotOnThisComputer,
+    RefersToItself,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Missing {
+    Variable { name: VarName, why: WhyMissing },
+    PathVariable(String),
+    SecretField(SecretSlot),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SendProblem {
+    #[error(transparent)]
+    Session(#[from] SessionError),
+    #[error("{0} is not a request")]
+    NotARequest(DocPath),
+    #[error("some values are missing: {0:?}")]
+    Missing(Vec<Missing>),
+    #[error(transparent)]
+    BadUrl(#[from] AddressError),
+    #[error("the proxy has no usable address")]
+    BadProxy,
+    #[error(transparent)]
+    BadAuth(#[from] AuthError),
+    #[error("the variables of GraphQL are not a JSON object")]
+    BadGraphQlVariables,
+    #[error("nobody chose {0:?} on this computer")]
+    FileNotChosen(PathBuf),
+    #[error(transparent)]
+    ExternalFile(#[from] ExternalFileError),
+    #[error(transparent)]
+    Login(#[from] LoginProblem),
+    #[error("{error}")]
+    NotAnswered { branch: BranchKey, error: SendError },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LoginProblem {
+    #[error("this request asks for no token")]
+    NoLogin,
+    #[error("there is no token yet")]
+    NeedsToken,
+    #[error("the token is over")]
+    TokenIsOver,
+    #[error("the login has no {0}")]
+    NotFilled(&'static str),
+    #[error("the callback URL is not an address on this computer")]
+    BadCallback,
+    #[error("the address of the login cannot be used")]
+    BadAddress(#[source] AddressError),
+    #[error("the login was stopped")]
+    Stopped,
+    #[error(transparent)]
+    Browser(#[from] BrowserError),
+    #[error(transparent)]
+    Callback(CallbackError),
+    #[error("the answer of the browser belongs to another login")]
+    WrongState,
+    #[error("the login server refused: {error} {description}")]
+    Refused { error: String, description: String },
+    #[error("the login server answered {status} without a token")]
+    NoToken { status: u16 },
+    #[error("the discovery document cannot be used")]
+    BadDiscovery,
+    #[error("the login server says it is another one")]
+    WrongIssuer,
+    #[error("the ID token is not for this login")]
+    WrongIdToken,
+    #[error(transparent)]
+    NotAnswered(SendError),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FileUse {
+    Body,
+    Certificate,
+}
+
+impl FileUse {
+    pub(crate) fn key(self, real: &Path) -> ContentHash {
+        let purpose = match self {
+            Self::Body => "body",
+            Self::Certificate => "certificate",
+        };
+        let text = serde_json::json!([purpose, real.to_string_lossy()]);
+        ContentHash::of(text.to_string().as_bytes())
+    }
+}
+
+pub(crate) struct Level {
+    pub path: DocPath,
+    pub variables: Vec<Variable>,
+    pub locals: LocalMap,
+    pub secrets: SecretMap,
+    pub auth: Option<AuthData>,
+    pub fields: SecretMap,
+    pub token: SecretMap,
+}
+
+impl Level {
+    pub fn of(path: &DocPath, sheet: Sheet<'_>) -> Self {
+        Self {
+            path: path.clone(),
+            variables: sheet.document.variables().to_vec(),
+            locals: sheet.locals_in_use(),
+            secrets: sheet.secrets_in_use(),
+            auth: sheet.document.auth().cloned(),
+            fields: sheet.field_secrets_in_use(),
+            token: sheet.token(),
+        }
+    }
+}
+
+pub(crate) struct OnScreen {
+    pub head: Head,
+    pub document: Document,
+    pub own: Level,
+    pub environment: Option<Level>,
+    pub groups: Vec<Level>,
+    pub globals: Option<Level>,
+}
+
+impl OnScreen {
+    pub fn auth(&self) -> Option<(&Level, &AuthData)> {
+        let mut levels = std::iter::once(&self.own).chain(&self.groups);
+        levels.find_map(|level| Some((level, level.auth.as_ref()?)))
+    }
+}

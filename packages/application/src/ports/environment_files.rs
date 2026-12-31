@@ -58,6 +58,8 @@ pub trait ExternalFiles: Send + Sync {
         workspace: &WorkspaceRoot,
     ) -> Result<SecretValue, ExternalFileError>;
 
+    fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError>;
+
     fn write_whole_file(
         &self,
         path: &Path,

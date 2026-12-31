@@ -1,14 +1,18 @@
 mod branches;
 mod changes;
+mod cookies;
 mod environments;
 mod following;
 mod labels;
 mod place;
 mod records;
+mod requests;
 mod saving;
 mod secret_sources;
 mod secrets_in_drafts;
+mod sending;
 mod sources;
+mod tokens;
 mod views;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,8 +24,8 @@ use std::thread;
 
 use pirap_domain::env_file::ImportError;
 use pirap_domain::{
-    BranchKey, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor, SecretMap,
-    SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
+    BranchKey, Cookies, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor,
+    SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
 pub use changes::{
@@ -30,10 +34,12 @@ pub use changes::{
 pub use environments::{Deletion, NewName};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
+pub use requests::{FieldState, SecretFieldView};
 pub use saving::SaveOutcome;
 pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
 };
+pub use tokens::TokenView;
 pub use views::{
     BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
 };
@@ -44,6 +50,7 @@ use following::Followed;
 use labels::Labels;
 use secret_sources::{SecretSources, secret_script_values};
 use secrets_in_drafts::SecretsInDrafts;
+use tokens::Logins;
 
 use crate::draft_secrets::{
     Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
@@ -55,6 +62,7 @@ use crate::ports::{
     OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
+use crate::secret_fields::{keep_apart, typed_in};
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
 use crate::tabs;
@@ -89,6 +97,8 @@ pub enum SessionError {
     NameLooksSecret,
     #[error("there is no value for {0} on this computer")]
     NoValue(VarName),
+    #[error("this document has no secret field {0}")]
+    NoSuchField(SecretSlot),
     #[error("two variables are named {0}")]
     TwoVariablesShareAName(VarName),
     #[error("{0} does not name this source")]
@@ -145,6 +155,7 @@ pub struct WorkspaceSession {
     folder: PathBuf,
     notify: NoticeSink,
     disk_work: Mutex<()>,
+    logins: Logins,
     git_writes: Mutex<()>,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
@@ -167,6 +178,7 @@ struct State {
     workspace: WorkspaceState,
     workspace_is_changed: bool,
     workspace_stays_in_memory: bool,
+    cookies: Result<Cookies, StoreError>,
     finder: Arc<SecretFinder>,
     known_secrets: Option<Arc<Redactor>>,
     secrets_version: u64,
@@ -217,15 +229,14 @@ impl ReadyDocument {
 }
 
 fn secret_texts(document: &Document, finder: &SecretFinder) -> Vec<SecretValue> {
-    text_fields(document)
-        .iter()
-        .flat_map(|field| {
-            finder
-                .parts(field.hint.as_deref(), &field.text)
-                .into_iter()
-                .map(|part| SecretValue::new(&field.text[part]))
-        })
-        .collect()
+    let fields = text_fields(document);
+    let guessed = fields.iter().flat_map(|field| {
+        finder
+            .parts(field.hint.as_deref(), &field.text)
+            .into_iter()
+            .map(|part| SecretValue::new(&field.text[part]))
+    });
+    guessed.chain(typed_in(document).into_values()).collect()
 }
 
 #[derive(Clone)]
@@ -433,7 +444,10 @@ impl State {
         let private = self.values_without_a_document.values();
         let unread = private.filter_map(|read| read.as_ref().err());
         let unlisted = self.unlisted.as_ref().into_iter();
-        (unlisted.chain(unread).next()).or_else(|| self.unread_secrets_in_drafts())
+        let in_files = unlisted.chain(unread).next();
+        in_files
+            .or_else(|| self.unread_secrets_in_drafts())
+            .or_else(|| self.unread_cookies())
     }
 
     fn put_values_without_a_document(&mut self, path: &DocPath, read: Option<PrivateRead>) {
@@ -547,6 +561,7 @@ impl WorkspaceSession {
             folder,
             notify,
             disk_work: Mutex::new(()),
+            logins: Logins::default(),
             git_writes: Mutex::new(()),
             state: Mutex::new(State {
                 head: Head {
@@ -571,6 +586,7 @@ impl WorkspaceSession {
                 workspace,
                 workspace_is_changed: false,
                 workspace_stays_in_memory: false,
+                cookies: Ok(Cookies::default()),
                 finder,
                 known_secrets: None,
                 secrets_version: 0,
@@ -593,6 +609,7 @@ impl WorkspaceSession {
                 Ok(handle) => *lock(&session.watch) = Some(handle),
                 Err(error) => notices.push(Notice::Trouble(error.into())),
             }
+            session.read_cookies(notices);
             session.load_first_time(head, notices);
             session.prune_when_due(notices);
         });
@@ -699,8 +716,12 @@ impl WorkspaceSession {
         path: &DocPath,
         change: impl FnOnce(&mut Document),
     ) -> Result<(), SessionError> {
-        self.edit_draft(path, |open, _| {
+        self.edit_draft(path, |open, ready| {
+            let nothing = SecretMap::new();
+            let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
+            let before = open.draft.document.clone();
             change(&mut open.draft.document);
+            keep_apart(&mut open.draft.document, &before, &mut open.edited, stored);
             Ok(())
         })?;
         self.tell(Notice::DraftChanged(path.clone()));

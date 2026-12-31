@@ -62,7 +62,8 @@ fn changes_of(event: &mut Event) -> Option<&mut Vec<Change<RedactedText>>> {
     match event {
         Event::EnvironmentSwitched { differences, .. } => Some(differences),
         Event::Saved { changes, .. } => Some(changes),
-        Event::VariableChanged { .. }
+        Event::RequestSent { .. }
+        | Event::VariableChanged { .. }
         | Event::SecretViewed { .. }
         | Event::SecretCopied { .. }
         | Event::BranchSwitched { .. }

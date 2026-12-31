@@ -1,8 +1,13 @@
 #![forbid(unsafe_code)]
 
+mod secret_field;
 mod text;
 
+pub mod address;
+pub mod base64url;
 pub mod changes;
+pub mod cookie;
+pub mod delivery;
 pub mod doc_path;
 pub mod document;
 pub mod draft;
@@ -12,22 +17,29 @@ pub mod git;
 pub mod graph;
 pub mod hash;
 pub mod history;
+pub mod json_text;
 pub mod labels;
 pub mod lookup;
 pub mod name;
+pub mod pkce;
 pub mod redact;
 pub mod request;
 pub mod secret;
 pub mod secret_guess;
 pub mod settings;
 pub mod state;
+pub mod template;
 pub mod time;
+pub mod url_text;
 pub mod variable;
 
+pub use address::{Address, AddressError};
 pub use changes::{
     CannotConvert, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, DiffLine, FileDiff,
     Hunk, IndexId, LineDiff, Operation, WorkspacePath, WorkspacePathError,
 };
+pub use cookie::{Cookie, CookieRefusal, Cookies, SameSite};
+pub use delivery::{Carried, Delivery, Destination, Through};
 pub use doc_path::{DocKind, DocPath, PathError};
 pub use document::{
     AuthData, Document, Environment, Extra, Globals, Group, HeaderEntry, HeaderSet, ImportSource,
@@ -45,7 +57,8 @@ pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
 pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
-pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
+pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot};
+pub use secret_field::SecretField;
 pub use settings::{
     FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,
     Theme, WindowPlace,

@@ -5,7 +5,9 @@ use pirap_application::session::{
     CommitOutcome, NewName, SaveOutcome, SessionError, WorkspaceSession,
 };
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
-use pirap_domain::{Actor, Document, FormatVersion, SecretSlot, SecretValue, VariableValue};
+use pirap_domain::{
+    Actor, DocPath, Document, FormatVersion, SecretSlot, SecretValue, VariableValue,
+};
 
 use crate::lab::{Lab, dev, environment, name, set, staging};
 
@@ -221,6 +223,31 @@ fn a_secret_that_is_not_a_variable_is_known_while_its_document_is_broken() {
         (&holder.document, &holder.variable),
         (&dev(), &name("auth_token"))
     );
+}
+
+#[test]
+fn a_secret_of_a_form_and_a_token_are_known_wherever_they_are() {
+    let create: DocPath = "collections/orders/create.yaml".parse().unwrap();
+    let json = r#"{"auth":{"type":"oauth2","client_id":"a"}}"#;
+    let request = Document::Request(Box::new(serde_json::from_str(json).unwrap()));
+    for slot in ["auth/client_secret", "oauth2/access_token"] {
+        for is_deleted in [false, true] {
+            let note = environment(&[("note", "x")]);
+            let lab = Lab::new([(create.clone(), request.clone()), (staging(), note)]);
+            let slot = SecretSlot::parse(slot).unwrap();
+            let changes = SecretChanges {
+                set: [(slot.clone(), SecretValue::new(TYPED))].into(),
+                ..SecretChanges::default()
+            };
+            let documents = &lab.workspace.documents;
+            documents.change_secrets(&create, changes).unwrap();
+            if is_deleted {
+                documents.delete_outside(&create);
+            }
+            let leaks = leaks(&lab, &lab.open(), TYPED);
+            assert!(leaks.is_empty(), "{slot} {is_deleted}: {leaks:?}");
+        }
+    }
 }
 
 #[test]

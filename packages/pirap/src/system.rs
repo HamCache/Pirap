@@ -103,7 +103,7 @@ pub struct DefaultBrowser {
 }
 
 impl DefaultBrowser {
-    const SCHEME: &str = "https://";
+    const SCHEMES: [&str; 2] = ["https://", "http://"];
 
     pub fn opened_by(open: impl Into<PathBuf>) -> Self {
         Self { open: open.into() }
@@ -118,7 +118,10 @@ impl Default for DefaultBrowser {
 
 impl BrowserOpener for DefaultBrowser {
     fn open_page(&self, address: &str) -> Result<(), BrowserError> {
-        if !address.starts_with(Self::SCHEME) {
+        if !Self::SCHEMES
+            .iter()
+            .any(|scheme| address.starts_with(scheme))
+        {
             return Err(BrowserError(ErrorKind::InvalidInput));
         }
         match run(&self.open, [address]) {

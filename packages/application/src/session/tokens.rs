@@ -1,0 +1,657 @@
+use std::collections::BTreeSet;
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Duration;
+
+use pirap_domain::request::OAuth2Grant;
+use pirap_domain::url_text::{form_encoded, pairs_in, with_params};
+use pirap_domain::{
+    Actor, DocPath, SecretMap, SecretSlot, SecretValue, Timestamp, TokenSlot, base64url, pkce,
+};
+use serde_json::{Map, Value};
+
+use super::{SessionError, WorkspaceSession};
+use crate::lock;
+use crate::ports::{
+    Answer, CallbackError, Credentials, Payload, SecretChanges, SendError, SendOrder, SendSettings,
+    StopSwitch,
+};
+use crate::sending::{Login, LoginProblem, SendPorts, SendProblem, prepare_login, usable};
+
+const SOONER_BY_MILLIS: i64 = 10_000;
+const LOOK_AGAIN_AFTER: Duration = Duration::from_millis(25);
+const WELL_KNOWN: &str = "/.well-known/openid-configuration";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TokenView {
+    pub holder: DocPath,
+    pub is_there: bool,
+    pub is_for_this_login: bool,
+    pub expires_at: Option<Timestamp>,
+    pub can_refresh: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Logins {
+    running: Mutex<BTreeSet<DocPath>>,
+    ended: Condvar,
+}
+
+struct RunningLogin<'a> {
+    logins: &'a Logins,
+    holder: DocPath,
+}
+
+impl Logins {
+    fn start(&self, holder: &DocPath, stop: &StopSwitch) -> Result<RunningLogin<'_>, LoginProblem> {
+        let mut running = lock(&self.running);
+        while running.contains(holder) {
+            if stop.is_stopped() {
+                return Err(LoginProblem::Stopped);
+            }
+            let waited = self.ended.wait_timeout(running, LOOK_AGAIN_AFTER);
+            running = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        running.insert(holder.clone());
+        Ok(RunningLogin {
+            logins: self,
+            holder: holder.clone(),
+        })
+    }
+}
+
+impl Drop for RunningLogin<'_> {
+    fn drop(&mut self) {
+        lock(&self.logins.running).remove(&self.holder);
+        self.logins.ended.notify_all();
+    }
+}
+
+struct Endpoints {
+    auth_url: String,
+    token_url: String,
+    issuer: Option<String>,
+}
+
+struct Tokens {
+    access: Option<String>,
+    refresh: Option<String>,
+    id: Option<String>,
+    expires_at: Option<Timestamp>,
+}
+
+struct Asking<'a> {
+    session: &'a WorkspaceSession,
+    ports: &'a SendPorts,
+    login: &'a Login,
+    settings: SendSettings,
+    stop: &'a StopSwitch,
+}
+
+fn kept(tokens: &SecretMap, slot: TokenSlot) -> Option<&str> {
+    let value = tokens.get(&SecretSlot::oauth2(slot))?;
+    Some(value.expose()).filter(|text| !text.is_empty())
+}
+
+fn end_of(tokens: &SecretMap) -> Option<Timestamp> {
+    let millis = kept(tokens, TokenSlot::ExpiresAt)?.parse().ok()?;
+    Some(Timestamp::from_millis(millis))
+}
+
+fn is_for(login: &Login, tokens: &SecretMap) -> bool {
+    kept(tokens, TokenSlot::MadeFor) == Some(login.made_for.to_string().as_str())
+}
+
+fn is_over(tokens: &SecretMap, now: Timestamp) -> bool {
+    end_of(tokens).is_some_and(|end| end.as_millis() - SOONER_BY_MILLIS <= now.as_millis())
+}
+
+fn for_a_login(settings: &SendSettings) -> SendSettings {
+    SendSettings {
+        follow_redirects: false,
+        client_certificate: None,
+        ..settings.clone()
+    }
+}
+
+impl WorkspaceSession {
+    pub fn token(&self, path: &DocPath) -> Result<TokenView, SendProblem> {
+        let on_screen = self.state().on_screen(path)?;
+        let (login, ..) = prepare_login(&on_screen)?;
+        Ok(TokenView {
+            is_there: kept(&login.kept, login.token_slot()).is_some(),
+            is_for_this_login: is_for(&login, &login.kept),
+            expires_at: end_of(&login.kept),
+            can_refresh: kept(&login.kept, TokenSlot::Refresh).is_some(),
+            holder: login.holder,
+        })
+    }
+
+    pub fn get_token(
+        &self,
+        ports: &SendPorts,
+        path: &DocPath,
+        actor: &Actor,
+        stop: &StopSwitch,
+    ) -> Result<TokenView, SendProblem> {
+        let on_screen = self.state().on_screen(path)?;
+        let (login, settings, deliveries) = prepare_login(&on_screen)?;
+        let _one_at_a_time = self.logins.start(&login.holder, stop)?;
+        let asking = Asking {
+            session: self,
+            ports,
+            login: &login,
+            settings: for_a_login(&settings),
+            stop,
+        };
+        let tokens = asking.ask()?;
+        if *actor == Actor::User {
+            self.work_on_private_files(|notices| self.remember_deliveries(&deliveries, notices));
+        }
+        self.keep_token(&login, tokens)?;
+        self.token(path)
+    }
+
+    pub fn forget_token(&self, path: &DocPath) -> Result<(), SendProblem> {
+        let on_screen = self.state().on_screen(path)?;
+        let (login, ..) = prepare_login(&on_screen)?;
+        Ok(self.write_token(&login.holder, SecretMap::new())?)
+    }
+
+    pub(super) fn token_for(
+        &self,
+        ports: &SendPorts,
+        path: &DocPath,
+        login: &Login,
+        settings: &SendSettings,
+        stop: &StopSwitch,
+    ) -> Result<(SecretValue, bool), SendProblem> {
+        let usable_token = |tokens: &SecretMap| {
+            let token = kept(tokens, login.token_slot())?;
+            let is_good = is_for(login, tokens) && !is_over(tokens, self.app.clock.now());
+            is_good.then(|| SecretValue::new(token))
+        };
+        if let Some(token) = usable_token(&login.kept) {
+            return Ok((token, false));
+        }
+        if !is_for(login, &login.kept) || kept(&login.kept, login.token_slot()).is_none() {
+            return Err(LoginProblem::NeedsToken.into());
+        }
+        if !login.oauth2.refreshes_itself {
+            return Err(LoginProblem::TokenIsOver.into());
+        }
+        let _one_at_a_time = self.logins.start(&login.holder, stop)?;
+        let now_kept = match self.state().on_screen(path) {
+            Ok(on_screen) => on_screen.auth().map(|(holder, _)| holder.token.clone()),
+            Err(_) => None,
+        };
+        let now_kept = now_kept.unwrap_or_else(|| login.kept.clone());
+        if let Some(token) = usable_token(&now_kept) {
+            return Ok((token, false));
+        }
+        let asking = Asking {
+            session: self,
+            ports,
+            login,
+            settings: for_a_login(settings),
+            stop,
+        };
+        let needs_no_user = matches!(
+            login.oauth2.grant,
+            OAuth2Grant::ClientCredentials | OAuth2Grant::Password
+        );
+        let tokens = match kept(&now_kept, TokenSlot::Refresh) {
+            Some(refresh) => asking.refresh(refresh, &now_kept)?,
+            None if needs_no_user => asking.ask()?,
+            None => return Err(LoginProblem::TokenIsOver.into()),
+        };
+        let token = match login.token_slot() {
+            TokenSlot::Id => tokens.id.clone(),
+            _ => tokens.access.clone(),
+        };
+        self.keep_token(login, tokens)?;
+        let token = token.ok_or(LoginProblem::NoToken { status: 200 })?;
+        Ok((SecretValue::new(token), true))
+    }
+
+    fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<(), SessionError> {
+        let end = tokens.expires_at.map(|end| end.as_millis().to_string());
+        let values = [
+            (TokenSlot::Access, tokens.access),
+            (TokenSlot::Refresh, tokens.refresh),
+            (TokenSlot::Id, tokens.id),
+            (TokenSlot::ExpiresAt, end),
+            (TokenSlot::MadeFor, Some(login.made_for.to_string())),
+        ];
+        let given = values.into_iter().filter_map(|(slot, value)| {
+            let value = value.filter(|value| !value.is_empty())?;
+            Some((SecretSlot::oauth2(slot), SecretValue::new(value)))
+        });
+        self.write_token(&login.holder, given.collect())
+    }
+
+    fn write_token(&self, holder: &DocPath, set: SecretMap) -> Result<(), SessionError> {
+        self.work_on_private_files(|notices| {
+            let slots = TokenSlot::ALL.map(SecretSlot::oauth2);
+            let is_on_disk = self.state().ready(holder).is_some();
+            if !is_on_disk {
+                self.state().change_draft(holder, |open| {
+                    open.edited.retain(|slot, _| !slots.contains(slot));
+                    open.edited.extend(set);
+                });
+                return self.write_what_waits(notices);
+            }
+            let remove = slots.iter().filter(|slot| !set.contains_key(*slot));
+            let changes = SecretChanges {
+                remove: remove.cloned().collect(),
+                set,
+            };
+            self.documents.change_secrets(holder, changes)?;
+            self.state().change_draft(holder, |open| {
+                open.edited.retain(|slot, _| !slots.contains(slot));
+            });
+            self.reload(std::slice::from_ref(holder), notices);
+            Ok(())
+        })
+    }
+}
+
+impl Asking<'_> {
+    fn ask(&self) -> Result<Tokens, LoginProblem> {
+        let login = &self.login.oauth2;
+        if login.client_id.is_empty() {
+            return Err(LoginProblem::NotFilled("client_id"));
+        }
+        let endpoints = self.endpoints()?;
+        match login.grant {
+            OAuth2Grant::ClientCredentials => {
+                self.exchange(&endpoints, "client_credentials", self.scope(), None)
+            }
+            OAuth2Grant::Password => {
+                let mut fields = vec![
+                    ("username".to_owned(), login.username.clone()),
+                    ("password".to_owned(), login.password.expose().to_owned()),
+                ];
+                fields.extend(self.scope());
+                self.exchange(&endpoints, "password", fields, None)
+            }
+            OAuth2Grant::AuthorizationCodeWithPkce
+            | OAuth2Grant::AuthorizationCode
+            | OAuth2Grant::Implicit => self.ask_in_the_browser(&endpoints),
+        }
+    }
+
+    fn is_openid(&self) -> bool {
+        self.login.discovery_url.is_some()
+    }
+
+    fn scope(&self) -> Vec<(String, String)> {
+        let written = self.login.oauth2.scope.trim();
+        let has_openid = written.split_whitespace().any(|scope| scope == "openid");
+        let scope = match (self.is_openid() && !has_openid, written) {
+            (true, "") => "openid".to_owned(),
+            (true, written) => format!("openid {written}"),
+            (false, written) => written.to_owned(),
+        };
+        let scope = (!scope.is_empty()).then(|| ("scope".to_owned(), scope));
+        scope.into_iter().collect()
+    }
+
+    fn random_text(&self) -> String {
+        base64url::encode(&self.ports.random.bytes())
+    }
+
+    fn endpoints(&self) -> Result<Endpoints, LoginProblem> {
+        let login = &self.login.oauth2;
+        let mut endpoints = Endpoints {
+            auth_url: login.auth_url.clone(),
+            token_url: login.token_url.clone(),
+            issuer: None,
+        };
+        let Some(discovery) = &self.login.discovery_url else {
+            return Ok(endpoints);
+        };
+        if discovery.trim().is_empty() {
+            return Err(LoginProblem::NotFilled("discovery_url"));
+        }
+        let (url, address) = usable(discovery)?;
+        let order = self.order("GET", url.clone(), Credentials::None, Payload::Empty);
+        let answer = self.send(&order)?;
+        let found = json_object(&answer).filter(|_| answer.status == 200);
+        let found = found.ok_or(LoginProblem::BadDiscovery)?;
+        let text = |field: &str| found.get(field).and_then(Value::as_str);
+        let issuer = text("issuer").ok_or(LoginProblem::BadDiscovery)?;
+        if format!("{}{WELL_KNOWN}", issuer.trim_end_matches('/')) != url {
+            return Err(LoginProblem::WrongIssuer);
+        }
+        let endpoint = |field: &str| {
+            let found = text(field).unwrap_or_default();
+            let is_as_safe = found.is_empty()
+                || usable(found).is_ok_and(|(_, found)| found.is_tls || !address.is_tls);
+            is_as_safe
+                .then(|| found.to_owned())
+                .ok_or(LoginProblem::BadDiscovery)
+        };
+        if endpoints.auth_url.is_empty() {
+            endpoints.auth_url = endpoint("authorization_endpoint")?;
+        }
+        if endpoints.token_url.is_empty() {
+            endpoints.token_url = endpoint("token_endpoint")?;
+        }
+        endpoints.issuer = Some(issuer.to_owned());
+        Ok(endpoints)
+    }
+
+    fn ask_in_the_browser(&self, endpoints: &Endpoints) -> Result<Tokens, LoginProblem> {
+        let login = &self.login.oauth2;
+        if endpoints.auth_url.is_empty() {
+            return Err(LoginProblem::NotFilled("auth_url"));
+        }
+        let is_implicit = login.grant == OAuth2Grant::Implicit;
+        if !is_implicit && endpoints.token_url.is_empty() {
+            return Err(LoginProblem::NotFilled("token_url"));
+        }
+        if login.callback_url.is_empty() {
+            return Err(LoginProblem::NotFilled("callback_url"));
+        }
+        let (callback_url, callback) =
+            usable(&login.callback_url).map_err(|_| LoginProblem::BadCallback)?;
+        if callback.is_tls || !callback.is_on_this_computer() {
+            return Err(LoginProblem::BadCallback);
+        }
+        let (auth_url, _) = usable(&endpoints.auth_url)?;
+        let state = if login.state.is_empty() {
+            self.random_text()
+        } else {
+            login.state.clone()
+        };
+        let verifier = (login.grant == OAuth2Grant::AuthorizationCodeWithPkce)
+            .then(|| pkce::verifier(&self.ports.random.bytes()));
+        let nonce = self.is_openid().then(|| self.random_text());
+        let response = match (is_implicit, self.is_openid()) {
+            (false, _) => "code",
+            (true, false) => "token",
+            (true, true) => "id_token token",
+        };
+        let mut fields = vec![
+            ("response_type", response.to_owned()),
+            ("client_id", login.client_id.clone()),
+            ("redirect_uri", callback_url.clone()),
+            ("state", state.clone()),
+        ];
+        if let Some(verifier) = &verifier {
+            let (method, challenge) = if login.plain_challenge {
+                ("plain", verifier.clone())
+            } else {
+                ("S256", pkce::challenge(verifier))
+            };
+            fields.push(("code_challenge", challenge));
+            fields.push(("code_challenge_method", method.to_owned()));
+        }
+        fields.extend(nonce.clone().map(|nonce| ("nonce", nonce)));
+        let fields = fields
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value));
+        let encoded: Vec<(String, String)> = fields
+            .chain(self.scope())
+            .map(|(name, value)| (name, form_encoded(&value)))
+            .collect();
+        let waiting = self
+            .ports
+            .callbacks
+            .listen(&callback)
+            .map_err(from_callback)?;
+        self.check_stop()?;
+        self.ports
+            .browser
+            .open_page(&with_params(&auth_url, &encoded, false))?;
+        let answered = waiting.wait(self.stop).map_err(from_callback)?;
+        self.check_stop()?;
+        let answered: Map<String, Value> = answered
+            .into_iter()
+            .map(|(name, value)| (name, Value::String(value)))
+            .collect();
+        let text = |field: &str| answered.get(field).and_then(Value::as_str);
+        if text("state") != Some(state.as_str()) {
+            return Err(LoginProblem::WrongState);
+        }
+        let is_another = |issuer: &String| text("iss").is_some_and(|other| other != issuer);
+        if endpoints.issuer.as_ref().is_some_and(is_another) {
+            return Err(LoginProblem::WrongIssuer);
+        }
+        self.check_refusal(&answered)?;
+        if is_implicit {
+            return self.read_tokens(&answered, 200, endpoints, nonce.as_deref());
+        }
+        let code = text("code").ok_or(LoginProblem::NoToken { status: 200 })?;
+        let mut fields = vec![
+            ("code".to_owned(), code.to_owned()),
+            ("redirect_uri".to_owned(), callback_url),
+        ];
+        fields.extend(verifier.map(|verifier| ("code_verifier".to_owned(), verifier)));
+        self.exchange(endpoints, "authorization_code", fields, nonce.as_deref())
+    }
+
+    fn refresh(&self, refresh: &str, before: &SecretMap) -> Result<Tokens, LoginProblem> {
+        let login = &self.login.oauth2;
+        let endpoints = if login.refresh_url.is_empty() {
+            self.endpoints()?
+        } else {
+            Endpoints {
+                auth_url: String::new(),
+                token_url: login.refresh_url.clone(),
+                issuer: None,
+            }
+        };
+        let fields = vec![("refresh_token".to_owned(), refresh.to_owned())];
+        let mut tokens = self.exchange(&endpoints, "refresh_token", fields, None)?;
+        tokens.refresh.get_or_insert_with(|| refresh.to_owned());
+        if tokens.id.is_none() && self.login.token_slot() == TokenSlot::Access {
+            tokens.id = kept(before, TokenSlot::Id).map(str::to_owned);
+        }
+        Ok(tokens)
+    }
+
+    fn exchange(
+        &self,
+        endpoints: &Endpoints,
+        grant: &str,
+        fields: Vec<(String, String)>,
+        nonce: Option<&str>,
+    ) -> Result<Tokens, LoginProblem> {
+        let login = &self.login.oauth2;
+        if endpoints.token_url.is_empty() {
+            return Err(LoginProblem::NotFilled("token_url"));
+        }
+        let (url, _) = usable(&endpoints.token_url)?;
+        let secret = login.client_secret.expose();
+        let mut form = vec![("grant_type".to_owned(), grant.to_owned())];
+        form.extend(fields);
+        let credentials = if login.sends_client_in_body || secret.is_empty() {
+            form.push(("client_id".to_owned(), login.client_id.clone()));
+            if !secret.is_empty() {
+                form.push(("client_secret".to_owned(), secret.to_owned()));
+            }
+            Credentials::None
+        } else {
+            Credentials::Basic {
+                username: form_encoded(&login.client_id),
+                password: SecretValue::new(form_encoded(secret)),
+            }
+        };
+        form.extend(login.more_token_fields.iter().cloned());
+        let order = self.order("POST", url, credentials, Payload::Form(form));
+        let answer = self.send(&order)?;
+        let read = json_object(&answer).or_else(|| form_object(&answer));
+        let read = read.unwrap_or_default();
+        self.check_refusal(&read)?;
+        if !(200..300).contains(&answer.status) {
+            return Err(LoginProblem::NoToken {
+                status: answer.status,
+            });
+        }
+        self.read_tokens(&read, answer.status, endpoints, nonce)
+    }
+
+    fn order(
+        &self,
+        method: &str,
+        url: String,
+        credentials: Credentials,
+        payload: Payload,
+    ) -> SendOrder {
+        SendOrder {
+            method: method.to_owned(),
+            url,
+            headers: vec![("Accept".to_owned(), "application/json".to_owned())],
+            private_headers: Vec::new(),
+            added_headers_off: Vec::new(),
+            credentials,
+            payload,
+            settings: self.settings.clone(),
+            cookies: None,
+        }
+    }
+
+    fn send(&self, order: &SendOrder) -> Result<Answer, LoginProblem> {
+        self.check_stop()?;
+        let answer = self.ports.sender.send(order, self.stop);
+        answer.map_err(|error| match error {
+            SendError::Stopped => LoginProblem::Stopped,
+            error => LoginProblem::NotAnswered(error),
+        })
+    }
+
+    fn check_stop(&self) -> Result<(), LoginProblem> {
+        if self.stop.is_stopped() {
+            Err(LoginProblem::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn check_refusal(&self, answered: &Map<String, Value>) -> Result<(), LoginProblem> {
+        const MOST_CHARACTERS: usize = 500;
+
+        let text = |field: &str| {
+            let text = answered.get(field).and_then(Value::as_str);
+            let text = text.unwrap_or_default();
+            let hidden = self.session.hidden(text, &self.login.known.secrets);
+            hidden.chars().take(MOST_CHARACTERS).collect::<String>()
+        };
+        match answered.get("error") {
+            None | Some(Value::Null) => Ok(()),
+            Some(_) => Err(LoginProblem::Refused {
+                error: text("error"),
+                description: text("error_description"),
+            }),
+        }
+    }
+
+    fn read_tokens(
+        &self,
+        read: &Map<String, Value>,
+        status: u16,
+        endpoints: &Endpoints,
+        nonce: Option<&str>,
+    ) -> Result<Tokens, LoginProblem> {
+        let text = |field: &str| {
+            let text = read.get(field).and_then(Value::as_str);
+            text.filter(|text| !text.is_empty()).map(str::to_owned)
+        };
+        let now = self.session.app.clock.now().as_millis();
+        let after = |seconds: i64| now.checked_add(seconds.checked_mul(1000)?);
+        let mut tokens = Tokens {
+            access: text("access_token"),
+            refresh: text("refresh_token"),
+            id: text("id_token"),
+            expires_at: read
+                .get("expires_in")
+                .and_then(whole_number)
+                .and_then(after)
+                .map(Timestamp::from_millis),
+        };
+        let wanted = match self.login.token_slot() {
+            TokenSlot::Id => &tokens.id,
+            _ => &tokens.access,
+        };
+        if wanted.is_none() {
+            return Err(LoginProblem::NoToken { status });
+        }
+        if let (Some(id), true) = (&tokens.id, self.is_openid()) {
+            let end = self.check_id_token(id, endpoints, nonce)?;
+            if self.login.token_slot() == TokenSlot::Id {
+                tokens.expires_at = Some(end);
+            }
+        }
+        Ok(tokens)
+    }
+
+    fn check_id_token(
+        &self,
+        token: &str,
+        endpoints: &Endpoints,
+        nonce: Option<&str>,
+    ) -> Result<Timestamp, LoginProblem> {
+        let claims = claims_of(token).ok_or(LoginProblem::WrongIdToken)?;
+        let text = |field: &str| claims.get(field).and_then(Value::as_str);
+        let client = self.login.oauth2.client_id.as_str();
+        let is_for_the_client = match claims.get("aud") {
+            Some(Value::String(one)) => one == client,
+            Some(Value::Array(all)) => all.iter().any(|one| one.as_str() == Some(client)),
+            _ => false,
+        };
+        let is_from_the_issuer =
+            (endpoints.issuer.as_deref()).is_none_or(|issuer| text("iss") == Some(issuer));
+        let has_the_nonce = nonce.is_none_or(|nonce| text("nonce") == Some(nonce));
+        let end = claims.get("exp").and_then(whole_number);
+        let end = end.and_then(|seconds| seconds.checked_mul(1000));
+        let end = end.map(Timestamp::from_millis);
+        let is_running = end.is_some_and(|end| end > self.session.app.clock.now());
+        match end {
+            Some(end) if is_for_the_client && is_from_the_issuer && has_the_nonce && is_running => {
+                Ok(end)
+            }
+            _ => Err(LoginProblem::WrongIdToken),
+        }
+    }
+}
+
+fn from_callback(error: CallbackError) -> LoginProblem {
+    match error {
+        CallbackError::Stopped => LoginProblem::Stopped,
+        error => LoginProblem::Callback(error),
+    }
+}
+
+fn json_object(answer: &Answer) -> Option<Map<String, Value>> {
+    match serde_json::from_slice(&answer.body) {
+        Ok(Value::Object(object)) => Some(object),
+        Ok(_) | Err(_) => None,
+    }
+}
+
+fn form_object(answer: &Answer) -> Option<Map<String, Value>> {
+    let text = std::str::from_utf8(&answer.body).ok()?;
+    let pairs = pairs_in(text.trim()).into_iter();
+    let read: Map<String, Value> = pairs
+        .map(|(name, value)| (name, Value::String(value)))
+        .collect();
+    let is_an_answer = read.contains_key("access_token") || read.contains_key("error");
+    is_an_answer.then_some(read)
+}
+
+fn whole_number(value: &Value) -> Option<i64> {
+    match value {
+        Value::Number(number) => number.as_i64(),
+        Value::String(text) => text.trim().parse().ok(),
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
+    }
+}
+
+fn claims_of(token: &str) -> Option<Map<String, Value>> {
+    let payload = token.split('.').nth(1)?;
+    match serde_json::from_slice(&base64url::decode(payload)?) {
+        Ok(Value::Object(claims)) => Some(claims),
+        Ok(_) | Err(_) => None,
+    }
+}

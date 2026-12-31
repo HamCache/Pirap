@@ -1,0 +1,780 @@
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use pirap_application::ports::{
+    Certificate, Credentials, ExternalFileError, Part, PartContent, Payload, Proxy, SendError,
+    SendOrder, StopSwitch, StoreError,
+};
+use pirap_application::session::{SessionError, WorkspaceSession};
+use pirap_application::testing::{
+    CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
+};
+use pirap_application::{FileUse, Missing, SendPorts, SendProblem, SentAnswer, WhyMissing};
+use pirap_domain::history::SendResult;
+use pirap_domain::request::AuthError;
+use pirap_domain::{
+    Actor, AddressError, CommitId, DocPath, Document, Event, Globals, Group, Head, SecretSlot,
+    SecretValue, Variable,
+};
+
+use crate::lab::{Lab, branch, dev, environment, name, set, staging};
+
+pub fn path(text: &str) -> DocPath {
+    text.parse().unwrap()
+}
+
+pub fn create() -> DocPath {
+    path("collections/orders/new/create.yaml")
+}
+
+pub fn collection() -> DocPath {
+    path("collections/orders/collection.yaml")
+}
+
+fn folder() -> DocPath {
+    path("collections/orders/new/folder.yaml")
+}
+
+pub fn request(json: &str) -> Document {
+    Document::Request(Box::new(serde_json::from_str(json).unwrap()))
+}
+
+fn group(values: &[(&str, &str)], auth: &str) -> Group {
+    let variables = values.iter();
+    Group {
+        variables: variables
+            .map(|(variable, value)| Variable::plain(name(variable), *value))
+            .collect(),
+        auth: serde_json::from_str(auth).unwrap(),
+        ..Group::default()
+    }
+}
+
+pub fn ports(sender: &Arc<FakeSender>) -> SendPorts {
+    SendPorts {
+        sender: sender.clone(),
+        browser: Arc::new(RecordingBrowser::default()),
+        callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
+        random: Arc::new(CountingBytes::default()),
+    }
+}
+
+pub fn send_with(
+    session: &WorkspaceSession,
+    sender: &Arc<FakeSender>,
+) -> Result<SentAnswer, SendProblem> {
+    let stop = StopSwitch::default();
+    session.send(&ports(sender), &create(), &Actor::User, &stop)
+}
+
+fn order_of(session: &WorkspaceSession) -> SendOrder {
+    let sender = Arc::new(FakeSender::default());
+    send_with(session, &sender).unwrap();
+    sender.orders().remove(0)
+}
+
+fn problem_of(session: &WorkspaceSession) -> SendProblem {
+    let sender = Arc::new(FakeSender::default());
+    let problem = send_with(session, &sender).unwrap_err();
+    assert!(sender.orders().is_empty(), "nothing is sent");
+    problem
+}
+
+fn order_for(json: &str) -> SendOrder {
+    order_of(&Lab::new([(create(), request(json))]).open())
+}
+
+fn text_of(payload: &Payload) -> &str {
+    let Payload::Bytes { bytes, .. } = payload else {
+        panic!("{payload:?}");
+    };
+    std::str::from_utf8(bytes).unwrap()
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let pairs = pairs.iter();
+    pairs
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+fn use_dev(session: &WorkspaceSession) {
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+}
+
+fn missing(variable: &str, why: WhyMissing) -> Missing {
+    let name = name(variable);
+    Missing::Variable { name, why }
+}
+
+#[test]
+fn every_field_takes_variables_and_only_enabled_rows_are_sent() {
+    let json = r#"{
+        "method": " PATCH ", "url": "{{v}}.test/{{v}}/:id/x:y#end",
+        "params": [{"name":"{{v}}","value":"a&{{v}}"},{"name":"off","value":"1","enabled":false},{"name":"","value":"1"}],
+        "path_variables": [{"name":"id","value":"{{v}}/2"}],
+        "headers": [{"name":"X-{{v}}","value":"{{v}}"},{"name":"Off","value":"1","enabled":false}],
+        "added_headers_off": ["accept"],
+        "auth": {"type":"basic","username":"{{v}}","password":"{{v}}"},
+        "body": {"kind":"urlencoded","rows":[{"name":"{{v}}","value":"{{v}}"},{"name":"off","value":"1","enabled":false}]},
+        "settings": {"timeout_ms":1500,"proxy":{"custom":{"url":"{{v}}:1","username":"{{v}}","password":"{{v}}","bypass":["{{v}}"]}}}
+    }"#;
+    let lab = Lab::new([
+        (create(), request(json)),
+        (dev(), environment(&[("v", "a")])),
+    ]);
+    let session = lab.open();
+    use_dev(&session);
+    let order = order_of(&session);
+    assert_eq!(order.method, "PATCH");
+    assert_eq!(order.url, "http://a.test/a/a%2F2/x:y?a=a%26a#end");
+    assert_eq!(order.headers, pairs(&[("X-a", "a")]));
+    assert_eq!(order.added_headers_off, ["accept"]);
+    let (username, password) = ("a".to_owned(), SecretValue::new("a"));
+    assert_eq!(
+        order.credentials,
+        Credentials::Basic {
+            username: username.clone(),
+            password: password.clone()
+        }
+    );
+    assert_eq!(order.payload, Payload::Form(pairs(&[("a", "a")])));
+    assert_eq!(order.settings.timeout, Some(Duration::from_millis(1500)));
+    let proxy = Proxy::Custom {
+        url: "http://a:1".to_owned(),
+        username,
+        password,
+        bypass: vec!["a".to_owned()],
+    };
+    assert_eq!(order.settings.proxy, proxy);
+}
+
+#[test]
+fn the_request_goes_out_as_it_is_on_screen() {
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"http://{{host}}/saved"}"#)),
+        (dev(), environment(&[("host", "saved.test")])),
+    ]);
+    lab.put_local(&dev(), "host", "script.test");
+    let session = lab.open();
+    use_dev(&session);
+    assert_eq!(order_of(&session).url, "http://script.test/saved");
+    session
+        .edit_variable(&dev(), set("host", "typed.test"))
+        .unwrap();
+    session
+        .edit_document(&create(), |document| {
+            *document = request(r#"{"url":"http://{{host}}/typed"}"#);
+        })
+        .unwrap();
+    assert_eq!(order_of(&session).url, "http://typed.test/typed");
+}
+
+#[test]
+fn the_nearest_level_gives_the_value_and_a_value_may_name_another() {
+    let lab = Lab::new([
+        (
+            create(),
+            request(r#"{"url":"http://a.test/{{a}}/{{b}}/{{c}}/{{d}}"}"#),
+        ),
+        (dev(), environment(&[("a", "environment")])),
+        (
+            folder(),
+            Document::Folder(group(&[("a", "x"), ("b", "folder")], "null")),
+        ),
+        (
+            collection(),
+            Document::Collection(group(&[("a", "x"), ("b", "x"), ("c", "of-{{d}}")], "null")),
+        ),
+        (
+            DocPath::globals(),
+            Document::Globals(Globals {
+                variables: vec![
+                    Variable::plain(name("c"), "x"),
+                    Variable::plain(name("d"), "global"),
+                ],
+                ..Globals::default()
+            }),
+        ),
+    ]);
+    let session = lab.open();
+    use_dev(&session);
+    assert_eq!(
+        order_of(&session).url,
+        "http://a.test/environment/folder/of-global/global"
+    );
+    session.switch_environment(None, &Actor::User).unwrap();
+    assert_eq!(
+        order_of(&session).url,
+        "http://a.test/x/folder/of-global/global"
+    );
+}
+
+#[test]
+fn every_value_that_is_missing_is_named_and_nothing_is_sent() {
+    let json = r#"{
+        "url": "http://{{none}}/:id/:gone/:typed/:off", "headers": [{"name":"A","value":"{{secret}} {{loop}}"}],
+        "path_variables": [{"name":"id","value":""},{"name":"typed","value":"1"},{"name":"off","value":"","enabled":false}],
+        "auth": {"type":"bearer"}
+    }"#;
+    let mut secrets = environment(&[("loop", "{{back}}"), ("back", "{{loop}}")]);
+    let variables = secrets.variables_mut().unwrap();
+    variables.push(Variable::secret(name("secret")));
+    let lab = Lab::new([(create(), request(json)), (dev(), secrets)]);
+    let session = lab.open();
+    use_dev(&session);
+    let SendProblem::Missing(found) = problem_of(&session) else {
+        panic!("the values are missing");
+    };
+    let expected = [
+        missing("none", WhyMissing::NoValue),
+        missing("secret", WhyMissing::NotOnThisComputer),
+        missing("loop", WhyMissing::RefersToItself),
+        Missing::PathVariable("id".to_owned()),
+        Missing::PathVariable("gone".to_owned()),
+        Missing::SecretField(SecretSlot::parse("auth/token").unwrap()),
+    ];
+    let found: BTreeSet<Missing> = found.into_iter().collect();
+    assert_eq!(found, expected.into());
+    assert!(
+        lab.events()
+            .iter()
+            .all(|(_, event)| !matches!(event, Event::RequestSent { .. }))
+    );
+}
+
+#[test]
+fn a_document_that_cannot_be_read_is_told_and_not_skipped() {
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"http://a.test/{{a}}"}"#)),
+        (
+            collection(),
+            Document::Collection(group(&[("a", "1")], "null")),
+        ),
+        (staging(), environment(&[])),
+    ]);
+    let broken = StoreError::Parse {
+        file: "collection.yaml".to_owned(),
+        line: Some(3),
+    };
+    lab.workspace
+        .documents
+        .break_document(&collection(), Some(broken.clone()));
+    let session = lab.open();
+    let expected = SendProblem::Session(SessionError::Store(broken));
+    assert_eq!(problem_of(&session), expected);
+    let stop = StopSwitch::default();
+    let sender = Arc::new(FakeSender::default());
+    let not_a_request = session.send(&ports(&sender), &staging(), &Actor::User, &stop);
+    assert_eq!(not_a_request, Err(SendProblem::NotARequest(staging())));
+}
+
+#[test]
+fn a_path_variable_that_is_switched_off_goes_as_it_is_typed() {
+    let order = order_for(
+        r#"{"url":"a.test/:id/:no","path_variables":[{"name":"id","value":"7"},{"name":"no","value":"8","enabled":false}]}"#,
+    );
+    assert_eq!(order.url, "http://a.test/7/:no");
+}
+
+#[test]
+fn a_url_that_leads_nowhere_is_refused() {
+    let refused = |url: &str| {
+        let json = serde_json::json!({ "url": url }).to_string();
+        problem_of(&Lab::new([(create(), request(&json))]).open())
+    };
+    assert_eq!(refused(""), SendProblem::BadUrl(AddressError::Empty));
+    assert_eq!(
+        refused("ftp://a.test"),
+        SendProblem::BadUrl(AddressError::Scheme)
+    );
+    assert_eq!(
+        refused("http://a.test:99999"),
+        SendProblem::BadUrl(AddressError::Port)
+    );
+}
+
+#[test]
+fn comments_leave_a_json_body_before_the_variables_come_in() {
+    let body = r#"{"url":"a.test","body":{"kind":"raw","language":"json","text":"{\n  // {{gone}}\n  \"a\": \"//b\", /* c */ \"n\": {{n}}\n}"}}"#;
+    let lab = Lab::new([
+        (create(), request(body)),
+        (dev(), environment(&[("n", "\"// kept\"")])),
+    ]);
+    let session = lab.open();
+    use_dev(&session);
+    let order = order_of(&session);
+    assert_eq!(
+        text_of(&order.payload),
+        "{\n  \n  \"a\": \"//b\",  \"n\": \"// kept\"\n}"
+    );
+    let text =
+        order_for(r#"{"url":"a.test","body":{"kind":"raw","language":"text","text":"a // b"}}"#);
+    let expected = Payload::Bytes {
+        content_type: Some("text/plain".to_owned()),
+        bytes: b"a // b".to_vec(),
+    };
+    assert_eq!(text.payload, expected);
+}
+
+#[test]
+fn a_graphql_body_has_the_query_the_variables_and_the_operation() {
+    let body = |fields: &str| format!(r#"{{"url":"a.test","body":{{"kind":"graphql",{fields}}}}}"#);
+    let order = order_for(&body(
+        r#""query":"query A { a(b: \"c\") }","variables":"{ \"n\": 12345678901234567890.10 /* x */ }","operation":"A""#,
+    ));
+    assert_eq!(
+        text_of(&order.payload),
+        r#"{"query":"query A { a(b: \"c\") }","variables":{ "n": 12345678901234567890.10  },"operationName":"A"}"#
+    );
+    let order = order_for(&body(r#""query":"{ a }""#));
+    assert_eq!(
+        text_of(&order.payload),
+        r#"{"query":"{ a }","variables":{}}"#
+    );
+    for variables in ["[1]", "{", "1"] {
+        let json = body(&format!(r#""query":"{{ a }}","variables":"{variables}""#));
+        let session = Lab::new([(create(), request(&json))]).open();
+        assert_eq!(problem_of(&session), SendProblem::BadGraphQlVariables);
+    }
+}
+
+#[test]
+fn auth_comes_from_the_nearest_group_and_none_stops_it() {
+    let bearer = |token: &str| format!(r#"{{"type":"bearer","token":"{{{{{token}}}}}"}}"#);
+    let sent = |own: &str, of_the_folder: &str| {
+        let json = format!(r#"{{"url":"a.test","auth":{own}}}"#);
+        let lab = Lab::new([
+            (create(), request(&json)),
+            (
+                folder(),
+                Document::Folder(group(&[("f", "folder")], of_the_folder)),
+            ),
+            (
+                collection(),
+                Document::Collection(group(&[("c", "collection")], &bearer("c"))),
+            ),
+        ]);
+        match order_of(&lab.open()).credentials {
+            Credentials::Text { value, .. } => value.expose().to_owned(),
+            Credentials::None => "none".to_owned(),
+            other => format!("{other:?}"),
+        }
+    };
+    let none = r#"{"type":"none"}"#;
+    assert_eq!(sent("null", "null"), "Bearer collection");
+    assert_eq!(sent("null", &bearer("f")), "Bearer folder");
+    assert_eq!(sent("null", none), "none");
+    assert_eq!(sent(none, "null"), "none");
+    assert_eq!(sent(&bearer("c"), &bearer("f")), "Bearer collection");
+}
+
+#[test]
+fn a_secret_of_the_collections_auth_form_is_used_by_its_requests() {
+    let auth = r#"{"type":"api_key","key":"X-Key","place":"query"}"#;
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"a.test"}"#)),
+        (collection(), Document::Collection(group(&[], auth))),
+    ]);
+    let session = lab.open();
+    let slot = SecretSlot::parse("auth/value").unwrap();
+    session
+        .set_secret_field(&collection(), &slot, SecretValue::new("hunter2"))
+        .unwrap();
+    let Credentials::Text { name, value, .. } = order_of(&session).credentials else {
+        panic!("an API key is a text");
+    };
+    assert_eq!((name.as_str(), value.expose()), ("X-Key", "hunter2"));
+}
+
+#[test]
+fn an_auth_that_cannot_be_read_is_refused_without_its_secrets() {
+    let refused = |auth: &str| {
+        let json = format!(r#"{{"url":"a.test","auth":{auth}}}"#);
+        let mut labelled = environment(&[]);
+        let variables = labelled.variables_mut().unwrap();
+        variables.push(Variable::secret(name("pin")));
+        let lab = Lab::new([(create(), request(&json)), (dev(), labelled)]);
+        lab.put_secret(&dev(), "pin", "hunter2");
+        let session = lab.open();
+        use_dev(&session);
+        problem_of(&session)
+    };
+    let choice = |value: &str| {
+        SendProblem::BadAuth(AuthError::UnknownChoice {
+            field: "algorithm",
+            value: value.to_owned(),
+        })
+    };
+    assert_eq!(
+        refused(r#"{"type":"jwt","algorithm":"HS1"}"#),
+        choice("HS1")
+    );
+    assert_eq!(
+        refused(r#"{"type":"jwt","algorithm":"a {{pin}}"}"#),
+        choice("a ***")
+    );
+    let unknown = AuthError::UnknownKind("future".to_owned());
+    assert_eq!(
+        refused(r#"{"type":"future"}"#),
+        SendProblem::BadAuth(unknown)
+    );
+}
+
+#[test]
+fn headers_whose_value_is_a_secret_are_named_for_a_redirect() {
+    let json = r#"{"url":"a.test","headers":[
+        {"name":"Accept","value":"{{plain}}"},
+        {"name":"X-{{plain}}","value":"n {{pin}}"},
+        {"name":"X-Through","value":"{{through}}"},
+        {"name":"X-Api-Key","value":"sk_live_51demoNOTREAL00000000"},
+        {"name":"X-Api-Key","value":"sk_live_51demoNOTREAL00000000"},
+        {"name":"Off","value":"{{pin}}","enabled":false}
+    ]}"#;
+    let mut labelled = environment(&[("plain", "a"), ("through", "{{pin}}")]);
+    let variables = labelled.variables_mut().unwrap();
+    variables.push(Variable::secret(name("pin")));
+    let lab = Lab::new([(create(), request(json)), (dev(), labelled)]);
+    lab.put_secret(&dev(), "pin", "12");
+    let session = lab.open();
+    use_dev(&session);
+    let order = order_of(&session);
+    assert_eq!(order.private_headers, ["X-a", "X-Through", "X-Api-Key"]);
+    assert_eq!(order.headers.len(), 5);
+}
+
+const WITH_FILES: &str = r#"{
+    "url": "a.test",
+    "body": {"kind":"form_data","rows":[
+        {"name":"note","value":"x","content_type":"text/markdown"},
+        {"name":"receipt","file":"files/r.pdf"},
+        {"name":"off","file":"files/never.pdf","enabled":false}
+    ]},
+    "settings": {"client_certificate":{"pem":{"certificate":"/keys/me.pem","key":"/keys/me.key"}}}
+}"#;
+
+#[test]
+fn a_file_is_sent_only_after_the_user_chose_it_for_that_use() {
+    let lab = Lab::new([(create(), request(WITH_FILES))]);
+    let inside = Path::new("/work/shop/files/r.pdf");
+    let session = lab.open();
+    let missing = ExternalFileError::NotFound(inside.to_owned());
+    assert_eq!(problem_of(&session), SendProblem::ExternalFile(missing));
+    let keys = ["/keys/me.pem", "/keys/me.key"].map(Path::new);
+    for file in [inside, keys[0], keys[1]] {
+        lab.files.put(file, "x");
+    }
+    let refused = |file: &Path| SendProblem::FileNotChosen(file.to_owned());
+    assert_eq!(problem_of(&session), refused(inside));
+    let choose = |purpose, file: &Path| session.choose_file(purpose, file).unwrap();
+    choose(FileUse::Certificate, inside);
+    assert_eq!(problem_of(&session), refused(inside));
+    assert_eq!(choose(FileUse::Body, inside), "files/r.pdf");
+    assert_eq!(problem_of(&session), refused(keys[0]));
+    assert_eq!(choose(FileUse::Certificate, keys[0]), "/keys/me.pem");
+    choose(FileUse::Certificate, keys[1]);
+
+    let order = order_of(&lab.open());
+    let part = |name: &str, content_type: Option<&str>, content| Part {
+        name: name.to_owned(),
+        content_type: content_type.map(str::to_owned),
+        content,
+    };
+    let parts = vec![
+        part(
+            "note",
+            Some("text/markdown"),
+            PartContent::Text("x".to_owned()),
+        ),
+        part("receipt", None, PartContent::Attached(inside.to_owned())),
+    ];
+    assert_eq!(order.payload, Payload::Multipart(parts));
+    let certificate = Certificate::Pem {
+        certificate: keys[0].to_owned(),
+        key: keys[1].to_owned(),
+        passphrase: SecretValue::new(""),
+    };
+    assert_eq!(order.settings.client_certificate, Some(certificate));
+}
+
+#[test]
+fn a_chosen_name_that_now_leads_to_another_file_is_refused() {
+    let json = r#"{"url":"a.test","body":{"kind":"binary","file":"files/data"}}"#;
+    let lab = Lab::new([(create(), request(json))]);
+    let session = lab.open();
+    let (link, safe, private) = ("/work/shop/files/data", "/data/safe", "/home/me/id_rsa");
+    lab.files.put(safe, "x");
+    lab.files.put(private, "x");
+    lab.files.link(link, safe);
+    session.choose_file(FileUse::Body, Path::new(link)).unwrap();
+    let sent = Payload::Attached(PathBuf::from(safe));
+    assert_eq!(order_of(&session).payload, sent);
+    lab.files.link(link, private);
+    let refused = SendProblem::FileNotChosen(PathBuf::from(link));
+    assert_eq!(problem_of(&session), refused);
+}
+
+#[test]
+fn cookies_are_kept_after_the_answer_and_go_with_the_next_request() {
+    let lab = Lab::new([(create(), request(r#"{"url":"http://a.test/x"}"#))]);
+    let session = lab.open();
+    let sender = Arc::new(FakeSender::new(|order, _| {
+        let set = [
+            ("set-cookie", "id=blue-horse-7"),
+            ("X-Echo", "blue-horse-7"),
+            ("Set-Cookie", "b=2; Domain=other.test"),
+        ];
+        Ok(answer_to(order, 200, &set, ""))
+    }));
+    send_with(&session, &sender).unwrap();
+    send_with(&session, &sender).unwrap();
+    let id = Some("id=blue-horse-7".to_owned());
+    assert_eq!(sender.cookie_headers(), [None, id]);
+    assert!(!lab.history_text().contains("blue-horse"));
+    assert_eq!(session.cookies().unwrap().iter().count(), 1);
+    session
+        .edit_document(&create(), |document| {
+            *document = request(r#"{"url":"http://a.test/x","settings":{"use_cookies":false}}"#);
+        })
+        .unwrap();
+    assert!(order_of(&session).cookies.is_none());
+}
+
+fn sent_events(lab: &Lab) -> Vec<Event> {
+    let events = lab.events().into_iter().map(|(_, event)| event);
+    events
+        .filter(|event| matches!(event, Event::RequestSent { .. }))
+        .collect()
+}
+
+#[test]
+fn history_tells_what_was_sent_and_hides_every_secret() {
+    const TOKEN: &str = "blue horse/7";
+    let json = r#"{
+        "method":"POST","url":"http://a.test/orders","params":[{"name":"k","value":"{{token}}"}],
+        "headers":[{"name":"Cookie","value":"plain=1"},{"name":"Accept","value":"text/html"},{"name":"X-Note","value":"n {{token}}"}],
+        "auth":{"type":"bearer","token":"{{token}}"},
+        "body":{"kind":"raw","language":"text","text":"12345"}}"#;
+    let lab = Lab::new([
+        (create(), request(json)),
+        (dev(), environment(&[("token", "")])),
+    ]);
+    lab.put_secret(&dev(), "token", TOKEN);
+    let mut labelled = environment(&[]);
+    labelled
+        .variables_mut()
+        .unwrap()
+        .push(Variable::secret(name("token")));
+    lab.edit_outside(&dev(), labelled);
+    let session = lab.open();
+    use_dev(&session);
+    let sender = Arc::new(FakeSender::new(|order, _| {
+        let Credentials::Text { name, value, .. } = &order.credentials else {
+            panic!("{:?}", order.credentials);
+        };
+        let headers = [
+            ("Set-Cookie", "s=1"),
+            ("X-Echo", value.expose()),
+            ("X-Id", "7"),
+        ];
+        let mut answer = answer_to(order, 201, &headers, "made");
+        answer.reason = "Created".to_owned();
+        answer
+            .sent
+            .headers
+            .push((name.clone(), value.expose().to_owned()));
+        Ok(answer)
+    }));
+    let sent = send_with(&session, &sender).unwrap();
+    assert_eq!(sent.branch, branch("main"));
+    assert_eq!(sent.answer.status, 201);
+    let events = sent_events(&lab);
+    let [
+        Event::RequestSent {
+            document,
+            environment,
+            method,
+            url,
+            headers,
+            body_bytes,
+            millis,
+            result,
+        },
+    ] = &events[..]
+    else {
+        panic!("{events:?}");
+    };
+    assert_eq!((document, environment.as_ref()), (&create(), Some(&dev())));
+    assert_eq!((method.as_str(), *body_bytes, *millis), ("POST", 5, 84));
+    assert_eq!(url.as_str(), "http://a.test/orders?k=***");
+    let shown = |headers: &[pirap_domain::history::HeaderLine<pirap_domain::RedactedText>]| {
+        let lines = headers
+            .iter()
+            .map(|line| format!("{}: {}", line.name, line.value));
+        lines.collect::<Vec<_>>()
+    };
+    let expected = [
+        "Cookie: ***",
+        "Accept: text/html",
+        "X-Note: n ***",
+        "Authorization: ***",
+    ];
+    assert_eq!(shown(headers), expected);
+    let SendResult::Answered {
+        status,
+        reason,
+        headers,
+        body_bytes,
+    } = result
+    else {
+        panic!("{result:?}");
+    };
+    assert_eq!((*status, reason.as_str(), *body_bytes), (201, "Created", 4));
+    assert_eq!(
+        shown(headers),
+        ["Set-Cookie: ***", "X-Echo: Bearer ***", "X-Id: 7"]
+    );
+}
+
+#[test]
+fn a_secret_that_was_changed_while_the_answer_came_is_hidden_too() {
+    let json = r#"{"url":"a.test","auth":{"type":"bearer"}}"#;
+    let lab = Lab::new([(create(), request(json))]);
+    let session = lab.open();
+    let slot = SecretSlot::parse("auth/token").unwrap();
+    let put = |session: &WorkspaceSession, text: &str| {
+        session
+            .set_secret_field(&create(), &slot, SecretValue::new(text))
+            .unwrap();
+    };
+    put(&session, "blue-horse-7");
+    let edited = Mutex::new(Some(session.clone()));
+    let again = slot.clone();
+    let sender = Arc::new(FakeSender::new(move |_, _| {
+        let session = edited.lock().unwrap().take().unwrap();
+        session
+            .set_secret_field(&create(), &again, SecretValue::new("other"))
+            .unwrap();
+        Err(SendError::BadAnswer("echo blue-horse-7".to_owned()))
+    }));
+    send_with(&session, &sender).unwrap_err();
+    let text = lab.history_text();
+    assert!(!text.contains("blue-horse"), "{text}");
+    assert!(
+        text.contains("the answer is not valid HTTP: echo ***"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_stop_and_an_error_each_leave_an_entry() {
+    let lab = Lab::new([(create(), request(r#"{"url":"a.test"}"#))]);
+    let session = lab.open();
+    let clock = lab.clock.clone();
+    let failing = Arc::new(FakeSender::new(move |_, _| {
+        clock.advance_millis(250);
+        Err(SendError::ConnectionLost)
+    }));
+    let problem = send_with(&session, &failing).unwrap_err();
+    let error = SendError::ConnectionLost;
+    let branch = branch("main");
+    assert_eq!(problem, SendProblem::NotAnswered { branch, error });
+
+    let sender = Arc::new(FakeSender::default());
+    let stop = StopSwitch::default();
+    stop.stop();
+    let stopped = session.send(&ports(&sender), &create(), &Actor::User, &stop);
+    assert!(matches!(
+        stopped,
+        Err(SendProblem::NotAnswered {
+            error: SendError::Stopped,
+            ..
+        })
+    ));
+    assert!(sender.orders().is_empty());
+    let results = sent_events(&lab).into_iter().map(|event| match event {
+        Event::RequestSent { result, millis, .. } => (result, millis),
+        other => panic!("{other:?}"),
+    });
+    let results: Vec<_> = results.collect();
+    assert!(
+        matches!(&results[0], (SendResult::Failed { error }, 250) if error.as_str() == "the server closed the connection"),
+        "{results:?}"
+    );
+    assert_eq!(results[1].0, SendResult::Stopped);
+}
+
+#[test]
+fn sends_run_side_by_side_and_leave_the_session_free() {
+    let other = path("collections/orders/new/list.yaml");
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"a.test/1"}"#)),
+        (other.clone(), request(r#"{"url":"a.test/2"}"#)),
+        (dev(), environment(&[("a", "")])),
+    ]);
+    let session = lab.open();
+    let (arrived, both) = channel();
+    let (release, released) = channel::<()>();
+    let (arrived, released) = (Mutex::new(arrived), Mutex::new(released));
+    let sender = Arc::new(FakeSender::new(move |order, _| {
+        arrived.lock().unwrap().send(order.url.clone()).unwrap();
+        released.lock().unwrap().recv().unwrap();
+        Ok(answer_to(order, 200, &[], ""))
+    }));
+    thread::scope(|scope| {
+        let sends = [&create(), &other].map(|path| {
+            let (path, session, ports) = (path.clone(), &session, ports(&sender));
+            scope.spawn(move || {
+                let stop = StopSwitch::default();
+                session.send(&ports, &path, &Actor::User, &stop)
+            })
+        });
+        let wait = || both.recv_timeout(Duration::from_secs(10)).unwrap();
+        let urls: BTreeSet<String> = [wait(), wait()].into();
+        assert_eq!(urls.len(), 2);
+        session.edit_variable(&dev(), set("a", "1")).unwrap();
+        session.flush().unwrap();
+        lab.switch_git_to("other");
+        assert_eq!(session.current_branch(), branch("other"));
+        for _ in 0..2 {
+            release.send(()).unwrap();
+        }
+        for send in sends {
+            assert_eq!(send.join().unwrap().unwrap().branch, branch("main"));
+        }
+    });
+    let sent = lab.workspace.history.written().into_iter();
+    let sent = sent.filter(|entry| matches!(entry.event, Event::RequestSent { .. }));
+    let branches: Vec<_> = sent.map(|entry| entry.stamp.branch).collect();
+    assert_eq!(branches, [branch("main"), branch("main")]);
+}
+
+#[test]
+fn an_entry_names_the_commit_that_was_out_when_the_request_left() {
+    let lab = Lab::new([(create(), request(r#"{"url":"a.test"}"#))]);
+    let commit = |digit: &str| CommitId::parse(&digit.repeat(40)).unwrap();
+    let head = |digit: &str| Head {
+        branch: branch("main"),
+        commit: Some(commit(digit)),
+    };
+    lab.workspace.git.switch_to(head("a"));
+    let session = lab.open();
+    let (git, watcher) = (lab.workspace.git.clone(), lab.workspace.watcher.clone());
+    let next = head("b");
+    let sender = Arc::new(FakeSender::new(move |order, _| {
+        git.switch_to(next.clone());
+        watcher.send(&pirap_application::ports::WatchEvent::HeadMoved(
+            next.clone(),
+        ));
+        Ok(answer_to(order, 200, &[], ""))
+    }));
+    send_with(&session, &sender).unwrap();
+    let last = lab.workspace.history.written().pop().unwrap();
+    assert_eq!(last.stamp.commit, Some(commit("a")));
+}

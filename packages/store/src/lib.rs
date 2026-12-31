@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod app;
+mod cookies;
 mod disk;
 mod documents;
 mod drafts;

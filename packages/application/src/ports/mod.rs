@@ -4,6 +4,7 @@ mod documents;
 mod environment_files;
 mod git;
 mod history;
+mod login;
 mod script;
 mod send;
 mod system;
@@ -26,6 +27,7 @@ pub use history::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
     PruneReport, PruneRule, TextSearch,
 };
+pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
     ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, TestResult,

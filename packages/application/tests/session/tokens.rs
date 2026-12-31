@@ -1,0 +1,819 @@
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use pirap_application::ports::{
+    Answer, BrowserError, CallbackError, Credentials, Payload, SendError, SendOrder, StopSwitch,
+};
+use pirap_application::session::{TokenView, WorkspaceSession};
+use pirap_application::testing::{
+    CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
+};
+use pirap_application::{LoginProblem, SendPorts, SendProblem};
+use pirap_domain::request::{Place, ProxyChoice, ProxyServer};
+use pirap_domain::url_text::pairs_in;
+use pirap_domain::{
+    Actor, DocPath, Document, Event, Group, SecretSlot, SecretValue, Timestamp, base64url, pkce,
+};
+use serde_json::{Value, json};
+
+use crate::lab::{DAY, Lab, branch, dev, environment, staging};
+use crate::sending::{collection, create, request, send_with};
+
+const API: &str = "http://api.test/orders";
+const NOW: i64 = 100 * DAY;
+
+fn auth(more: Value) -> Value {
+    let mut auth = json!({
+        "type": "oauth2",
+        "grant": "client_credentials",
+        "auth_url": "https://login.test/authorize?tenant=1",
+        "token_url": "https://login.test/token",
+        "callback_url": "http://127.0.0.1:7473/callback",
+        "client_id": "shop app",
+        "scope": "orders read",
+    });
+    let more = more.as_object().unwrap().clone();
+    auth.as_object_mut().unwrap().extend(more);
+    auth
+}
+
+fn lab(more: Value) -> Lab {
+    let json = json!({ "url": API, "auth": auth(more) }).to_string();
+    let lab = Lab::new([
+        (create(), request(&json)),
+        (dev(), environment(&[])),
+        (staging(), environment(&[])),
+    ]);
+    let session = lab.open();
+    put(&session, "auth/client_secret", "s&cret");
+    put(&session, "auth/password", "pass word");
+    session.flush().unwrap();
+    lab
+}
+
+fn put(session: &WorkspaceSession, slot: &str, value: &str) {
+    let slot = SecretSlot::parse(slot).unwrap();
+    session
+        .set_secret_field(&create(), &slot, SecretValue::new(value))
+        .unwrap();
+}
+
+struct Login {
+    sender: Arc<FakeSender>,
+    browser: Arc<RecordingBrowser>,
+    callbacks: Arc<FakeCallbacks>,
+    ports: SendPorts,
+}
+
+type Answering = dyn Fn(&SendOrder) -> (u16, Value) + Send + Sync;
+
+fn is_for_the_api(order: &SendOrder) -> bool {
+    order.url.starts_with(API)
+}
+
+fn answering(answers: Arc<Answering>) -> Arc<FakeSender> {
+    Arc::new(FakeSender::new(move |order, _| {
+        Ok(if is_for_the_api(order) {
+            answer_to(order, 200, &[], "")
+        } else {
+            let (status, body) = answers(order);
+            answer_to(order, status, &[], body.to_string())
+        })
+    }))
+}
+
+fn login(
+    answers: impl Fn(&SendOrder) -> (u16, Value) + Send + Sync + 'static,
+    callback: impl Fn(&[(String, String)]) -> Vec<(&'static str, String)> + Send + Sync + 'static,
+) -> Login {
+    login_with(answering(Arc::new(answers)), callback)
+}
+
+fn login_with(
+    sender: Arc<FakeSender>,
+    callback: impl Fn(&[(String, String)]) -> Vec<(&'static str, String)> + Send + Sync + 'static,
+) -> Login {
+    let browser = Arc::new(RecordingBrowser::default());
+    let opened = browser.clone();
+    let callbacks = Arc::new(FakeCallbacks::new(move |_| {
+        let url = opened.opened().pop().expect("the browser is open");
+        let query = url.split_once('?').unwrap().1.to_owned();
+        let answered = callback(&pairs_in(&query)).into_iter();
+        Ok(answered
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect())
+    }));
+    let ports = SendPorts {
+        sender: sender.clone(),
+        browser: browser.clone(),
+        callbacks: callbacks.clone(),
+        random: Arc::new(CountingBytes::default()),
+    };
+    Login {
+        sender,
+        browser,
+        callbacks,
+        ports,
+    }
+}
+
+fn no_browser(_: &[(String, String)]) -> Vec<(&'static str, String)> {
+    panic!("this grant needs no browser");
+}
+
+fn field(pairs: &[(String, String)], name: &str) -> Option<String> {
+    let found = pairs.iter().find(|(field, _)| field == name)?;
+    Some(found.1.clone())
+}
+
+fn get(session: &WorkspaceSession, login: &Login) -> Result<TokenView, LoginProblem> {
+    let stop = StopSwitch::default();
+    match session.get_token(&login.ports, &create(), &Actor::User, &stop) {
+        Ok(token) => Ok(token),
+        Err(SendProblem::Login(problem)) => Err(problem),
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+fn form(order: &SendOrder) -> Vec<(String, String)> {
+    let Payload::Form(fields) = &order.payload else {
+        panic!("{:?}", order.payload);
+    };
+    fields.clone()
+}
+
+fn shown(fields: &[(String, String)]) -> String {
+    let fields = fields.iter().map(|(name, value)| format!("{name}={value}"));
+    fields.collect::<Vec<_>>().join("|")
+}
+
+fn stored(lab: &Lab, slot: &str) -> Option<String> {
+    let secrets = lab.on_disk(&create()).unwrap().1;
+    let value = secrets.get(&SecretSlot::parse(slot).unwrap())?;
+    Some(value.expose().to_owned())
+}
+
+fn sent_token(session: &WorkspaceSession, sender: &Arc<FakeSender>) -> Result<String, SendProblem> {
+    send_with(session, sender)?;
+    let order = sender.orders().pop().unwrap();
+    assert!(is_for_the_api(&order));
+    match order.credentials {
+        Credentials::Text { value, .. } => Ok(value.expose().to_owned()),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn silent() -> Arc<FakeSender> {
+    answering(Arc::new(|order| panic!("{} is not asked", order.url)))
+}
+
+#[test]
+fn a_program_asks_with_its_own_name_and_the_token_goes_to_the_secret_file() {
+    let lab = lab(json!({ "more_token_fields": "audience = shop\nresource=a=b" }));
+    let session = lab.open();
+    let before = Err(SendProblem::Login(LoginProblem::NeedsToken));
+    assert_eq!(sent_token(&session, &silent()), before);
+    let login = login(
+        |_| {
+            (
+                200,
+                json!({ "access_token": "blue-horse-7", "expires_in": "3600" }),
+            )
+        },
+        no_browser,
+    );
+    let token = get(&session, &login).unwrap();
+    assert!(token.is_there && token.is_for_this_login && !token.can_refresh);
+    assert_eq!(
+        token.expires_at,
+        Some(Timestamp::from_millis(NOW + 3_600_000))
+    );
+    let order = login.sender.orders().remove(0);
+    assert_eq!(
+        (order.method.as_str(), order.url.as_str()),
+        ("POST", "https://login.test/token")
+    );
+    assert_eq!(
+        shown(&form(&order)),
+        "grant_type=client_credentials|scope=orders read|audience=shop|resource=a=b"
+    );
+    let basic = Credentials::Basic {
+        username: "shop%20app".to_owned(),
+        password: SecretValue::new("s%26cret"),
+    };
+    assert_eq!(order.credentials, basic);
+    assert!(order.cookies.is_none() && !order.settings.follow_redirects);
+
+    assert_eq!(
+        sent_token(&session, &silent()).unwrap(),
+        "Bearer blue-horse-7"
+    );
+    assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "blue-horse-7");
+    let yaml = serde_json::to_string(&lab.on_disk(&create()).unwrap().0).unwrap();
+    assert!(!yaml.contains("blue-horse") && !yaml.contains("oauth2/"));
+    assert!(!lab.history_text().contains("blue-horse"));
+    assert_eq!(
+        sent_token(&lab.open(), &silent()).unwrap(),
+        "Bearer blue-horse-7"
+    );
+    session.forget_token(&create()).unwrap();
+    assert_eq!(stored(&lab, "oauth2/access_token"), None);
+    assert_eq!(stored(&lab, "oauth2/made_for"), None);
+}
+
+#[test]
+fn a_password_goes_with_the_client_in_the_body_when_asked() {
+    let more = json!({ "grant": "password", "username": "ann", "sends_client_in_body": true, "prefix": "Token" });
+    let lab = lab(more);
+    let session = lab.open();
+    let login = login(|_| (200, json!({ "access_token": "t" })), no_browser);
+    assert_eq!(get(&session, &login).unwrap().expires_at, None);
+    let order = login.sender.orders().remove(0);
+    assert_eq!(order.credentials, Credentials::None);
+    assert_eq!(
+        shown(&form(&order)),
+        "grant_type=password|username=ann|password=pass word|scope=orders read|client_id=shop app|client_secret=s&cret"
+    );
+    assert_eq!(sent_token(&session, &silent()).unwrap(), "Token t");
+}
+
+fn redirect_with_a_code(asked: &[(String, String)]) -> Vec<(&'static str, String)> {
+    let state = field(asked, "state").unwrap();
+    vec![("code", "c0de".to_owned()), ("state", state)]
+}
+
+#[test]
+fn a_login_in_the_browser_proves_itself_with_pkce() {
+    let lab = lab(json!({ "grant": "authorization_code_pkce" }));
+    let session = lab.open();
+    put(&session, "auth/client_secret", "");
+    let login = login(
+        |_| (200, json!({ "access_token": "t" })),
+        redirect_with_a_code,
+    );
+    get(&session, &login).unwrap();
+    let listened = login.callbacks.listened().remove(0);
+    assert_eq!((listened.host.as_str(), listened.port), ("127.0.0.1", 7473));
+    let url = login.browser.opened().remove(0);
+    let (address, query) = url.split_once('?').unwrap();
+    assert_eq!(address, "https://login.test/authorize");
+    let asked = pairs_in(query);
+    let (state, verifier) = (base64url::encode(&[0; 32]), pkce::verifier(&[1; 32]));
+    let expected = format!(
+        "tenant=1|response_type=code|client_id=shop app|redirect_uri=http://127.0.0.1:7473/callback|state={state}|code_challenge={}|code_challenge_method=S256|scope=orders read",
+        pkce::challenge(&verifier)
+    );
+    assert_eq!(shown(&asked), expected);
+    let order = login.sender.orders().remove(0);
+    assert_eq!(order.credentials, Credentials::None);
+    let expected = format!(
+        "grant_type=authorization_code|code=c0de|redirect_uri=http://127.0.0.1:7473/callback|code_verifier={verifier}|client_id=shop app"
+    );
+    assert_eq!(shown(&form(&order)), expected);
+}
+
+#[test]
+fn a_plain_challenge_a_typed_state_and_no_pkce_are_sent_as_chosen() {
+    let asked_with = |more: Value| {
+        let session = lab(more).open();
+        let login = login(
+            |_| (200, json!({ "access_token": "t" })),
+            redirect_with_a_code,
+        );
+        get(&session, &login).unwrap();
+        let url = login.browser.opened().remove(0);
+        let order = login.sender.orders().remove(0);
+        (pairs_in(url.split_once('?').unwrap().1), form(&order))
+    };
+    let (asked, form) = asked_with(json!({
+        "grant": "authorization_code_pkce", "plain_challenge": true, "state": "typed"
+    }));
+    assert_eq!(field(&asked, "state").unwrap(), "typed");
+    assert_eq!(field(&asked, "code_challenge_method").unwrap(), "plain");
+    assert_eq!(
+        field(&asked, "code_challenge"),
+        field(&form, "code_verifier")
+    );
+    let (asked, form) = asked_with(json!({ "grant": "authorization_code" }));
+    assert_eq!(field(&asked, "code_challenge"), None);
+    assert_eq!(field(&form, "code_verifier"), None);
+}
+
+#[test]
+fn an_answer_with_another_state_is_never_used() {
+    for (typed, state) in [("", None), ("", Some("x")), ("typed", Some("other"))] {
+        let more = json!({ "grant": "authorization_code", "state": typed });
+        let session = lab(more).open();
+        let login = login_with(silent(), move |_| {
+            let state = state.map(|state| ("state", state.to_owned()));
+            let code = ("code", "stolen".to_owned());
+            state.into_iter().chain([code]).collect()
+        });
+        assert_eq!(get(&session, &login), Err(LoginProblem::WrongState));
+    }
+}
+
+#[test]
+fn an_implicit_login_reads_the_token_from_the_browser() {
+    let lab = lab(json!({ "grant": "implicit", "place": "query" }));
+    let session = lab.open();
+    let login = login_with(silent(), |asked| {
+        assert_eq!(field(asked, "response_type").unwrap(), "token");
+        let state = field(asked, "state").unwrap();
+        vec![
+            ("access_token", "t".to_owned()),
+            ("expires_in", "60".to_owned()),
+            ("state", state),
+        ]
+    });
+    let token = get(&session, &login).unwrap();
+    assert_eq!(token.expires_at, Some(Timestamp::from_millis(NOW + 60_000)));
+    let sender = silent();
+    send_with(&session, &sender).unwrap();
+    let expected = Credentials::Text {
+        place: Place::Query,
+        name: "access_token".to_owned(),
+        value: SecretValue::new("t"),
+    };
+    assert_eq!(sender.orders()[0].credentials, expected);
+}
+
+#[test]
+fn a_refusal_is_told_without_the_secrets_it_repeats() {
+    let refused = |answer: fn(&SendOrder) -> (u16, Value)| {
+        let session = lab(json!({})).open();
+        get(&session, &login(answer, no_browser)).unwrap_err()
+    };
+    let error = refused(|_| {
+        let description = "client s&cret is unknown";
+        (
+            401,
+            json!({ "error": "invalid_client", "error_description": description }),
+        )
+    });
+    let expected = LoginProblem::Refused {
+        error: "invalid_client".to_owned(),
+        description: "client *** is unknown".to_owned(),
+    };
+    assert_eq!(error, expected);
+    assert_eq!(
+        refused(|_| (500, json!({}))),
+        LoginProblem::NoToken { status: 500 }
+    );
+    assert_eq!(
+        refused(|_| (200, json!({ "access_token": "" }))),
+        LoginProblem::NoToken { status: 200 }
+    );
+
+    let session = lab(json!({ "grant": "authorization_code" })).open();
+    let denied = login_with(silent(), |asked| {
+        let state = field(asked, "state").unwrap();
+        vec![("error", "access_denied".to_owned()), ("state", state)]
+    });
+    assert!(matches!(
+        get(&session, &denied),
+        Err(LoginProblem::Refused { error, .. }) if error == "access_denied"
+    ));
+}
+
+#[test]
+fn a_token_answered_as_a_form_is_read() {
+    let session = lab(json!({})).open();
+    let sender = Arc::new(FakeSender::new(|order, _| {
+        Ok(answer_to(
+            order,
+            200,
+            &[],
+            "access_token=a%2Bb&token_type=bearer",
+        ))
+    }));
+    get(&session, &login_with(sender.clone(), no_browser)).unwrap();
+    assert_eq!(sent_token(&session, &sender).unwrap(), "Bearer a+b");
+}
+
+#[test]
+fn a_token_that_is_over_is_renewed_before_the_request_goes() {
+    let lab =
+        lab(json!({ "grant": "authorization_code", "refresh_url": "https://login.test/renew" }));
+    let session = lab.open();
+    let first = login(
+        |_| {
+            (
+                200,
+                json!({ "access_token": "one", "refresh_token": "r1", "expires_in": 60 }),
+            )
+        },
+        redirect_with_a_code,
+    );
+    assert!(get(&session, &first).unwrap().can_refresh);
+    assert_eq!(sent_token(&session, &silent()).unwrap(), "Bearer one");
+    lab.clock.advance_millis(55_000);
+    let renewing = answering(Arc::new(|order| {
+        assert_eq!(order.url, "https://login.test/renew");
+        assert_eq!(
+            shown(&form(order)),
+            "grant_type=refresh_token|refresh_token=r1"
+        );
+        (200, json!({ "access_token": "two", "expires_in": 60 }))
+    }));
+    assert_eq!(sent_token(&session, &renewing).unwrap(), "Bearer two");
+    assert_eq!(sent_token(&session, &silent()).unwrap(), "Bearer two");
+    assert_eq!(stored(&lab, "oauth2/refresh_token").unwrap(), "r1");
+    assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "two");
+}
+
+#[test]
+fn a_token_is_not_renewed_when_the_user_switched_that_off() {
+    let lab = lab(json!({ "refreshes_itself": false }));
+    let session = lab.open();
+    let once = login(
+        |_| (200, json!({ "access_token": "one", "expires_in": 60 })),
+        no_browser,
+    );
+    get(&session, &once).unwrap();
+    lab.clock.advance_millis(60_000);
+    let entries = lab.events().len();
+    let over = Err(SendProblem::Login(LoginProblem::TokenIsOver));
+    assert_eq!(sent_token(&session, &silent()), over);
+    assert_eq!(lab.events().len(), entries);
+}
+
+#[test]
+fn a_program_without_a_refresh_token_asks_again() {
+    let lab = lab(json!({}));
+    let session = lab.open();
+    let numbered = |token: &'static str| {
+        answering(Arc::new(move |order| {
+            assert_eq!(
+                field(&form(order), "grant_type").unwrap(),
+                "client_credentials"
+            );
+            (200, json!({ "access_token": token, "expires_in": 60 }))
+        }))
+    };
+    get(&session, &login_with(numbered("one"), no_browser)).unwrap();
+    lab.clock.advance_millis(60_000);
+    assert_eq!(
+        sent_token(&session, &numbered("two")).unwrap(),
+        "Bearer two"
+    );
+}
+
+#[test]
+fn a_renewal_that_fails_or_is_stopped_leaves_an_entry_and_sends_nothing() {
+    let lab = lab(json!({}));
+    let session = lab.open();
+    let once = login(
+        |_| (200, json!({ "access_token": "one", "expires_in": 60 })),
+        no_browser,
+    );
+    get(&session, &once).unwrap();
+    lab.clock.advance_millis(60_000);
+    for error in [SendError::ConnectionLost, SendError::Stopped] {
+        let expected = match &error {
+            SendError::Stopped => LoginProblem::Stopped,
+            other => LoginProblem::NotAnswered(other.clone()),
+        };
+        let sender = Arc::new(FakeSender::new(move |order, _| {
+            assert!(!is_for_the_api(order));
+            Err(error.clone())
+        }));
+        let sent = send_with(&session, &sender);
+        assert_eq!(sent, Err(SendProblem::Login(expected)));
+    }
+    let sent = lab
+        .events()
+        .into_iter()
+        .filter(|(_, event)| matches!(event, Event::RequestSent { .. }));
+    assert_eq!(sent.count(), 2);
+}
+
+#[test]
+fn two_requests_renew_a_token_once() {
+    let lab = lab(json!({}));
+    let session = lab.open();
+    let once = login(
+        |_| (200, json!({ "access_token": "one", "expires_in": 60 })),
+        no_browser,
+    );
+    get(&session, &once).unwrap();
+    lab.clock.advance_millis(60_000);
+    let sender = answering(Arc::new(|_| {
+        thread::sleep(Duration::from_millis(50));
+        (200, json!({ "access_token": "two", "expires_in": 60 }))
+    }));
+    thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| send_with(&session, &sender).unwrap());
+        }
+    });
+    let orders = sender.orders();
+    let asked = orders.iter().filter(|order| !is_for_the_api(order));
+    assert_eq!((asked.count(), orders.len()), (1, 5));
+}
+
+#[test]
+fn a_token_belongs_to_the_login_and_the_environment_it_was_made_for() {
+    let lab = lab(json!({}));
+    let session = lab.open();
+    let switch = |to: &DocPath| session.switch_environment(Some(to), &Actor::User).unwrap();
+    switch(&dev());
+    let once = login(|_| (200, json!({ "access_token": "one" })), no_browser);
+    get(&session, &once).unwrap();
+    assert_eq!(sent_token(&session, &silent()).unwrap(), "Bearer one");
+    let needs_one = Err(SendProblem::Login(LoginProblem::NeedsToken));
+    switch(&staging());
+    assert!(!session.token(&create()).unwrap().is_for_this_login);
+    assert_eq!(sent_token(&session, &silent()), needs_one);
+    switch(&dev());
+    session
+        .edit_document(&create(), |document| {
+            let Document::Request(request) = document else {
+                panic!("a request is open");
+            };
+            let auth = request.auth.as_mut().unwrap();
+            auth.0.insert("client_id".to_owned(), "other".into());
+        })
+        .unwrap();
+    assert_eq!(sent_token(&session, &silent()), needs_one);
+}
+
+#[test]
+fn the_token_of_a_collection_serves_its_requests_and_stays_with_it() {
+    let group = Group {
+        auth: serde_json::from_value(auth(json!({}))).unwrap(),
+        ..Group::default()
+    };
+    let lab = Lab::new([
+        (create(), request(&json!({ "url": API }).to_string())),
+        (collection(), Document::Collection(group)),
+    ]);
+    let session = lab.open();
+    let login = login(|_| (200, json!({ "access_token": "one" })), no_browser);
+    let stop = StopSwitch::default();
+    let token = session
+        .get_token(&login.ports, &collection(), &Actor::User, &stop)
+        .unwrap();
+    assert_eq!(token.holder, collection());
+    assert_eq!(sent_token(&session, &silent()).unwrap(), "Bearer one");
+    assert_eq!(stored(&lab, "oauth2/access_token"), None);
+    assert_eq!(lab.on_disk(&collection()).unwrap().1.len(), 2);
+}
+
+#[test]
+fn a_login_can_be_stopped_while_the_browser_is_open() {
+    let lab = lab(json!({ "grant": "authorization_code" }));
+    let session = lab.open();
+    let stop = StopSwitch::default();
+    let from_the_user = stop.clone();
+    let mut login = login_with(silent(), no_browser);
+    login.ports.callbacks = Arc::new(FakeCallbacks::new(move |stop| {
+        from_the_user.stop();
+        assert!(stop.is_stopped());
+        Err(CallbackError::Stopped)
+    }));
+    let stopped = session.get_token(&login.ports, &create(), &Actor::User, &stop);
+    assert_eq!(stopped, Err(SendProblem::Login(LoginProblem::Stopped)));
+    assert_eq!(login.browser.opened().len(), 1);
+    let refused = BrowserError(std::io::ErrorKind::NotFound);
+    login.browser.refuse(Some(refused.clone()));
+    assert_eq!(get(&session, &login), Err(LoginProblem::Browser(refused)));
+}
+
+#[test]
+fn a_login_that_is_not_filled_in_is_told_before_anything_opens() {
+    let problem = |more: Value| {
+        let session = lab(more).open();
+        let login = login_with(silent(), no_browser);
+        let problem = get(&session, &login).unwrap_err();
+        assert!(login.browser.opened().is_empty());
+        problem
+    };
+    let code = "authorization_code";
+    let missing = LoginProblem::NotFilled;
+    assert_eq!(problem(json!({ "client_id": "" })), missing("client_id"));
+    assert_eq!(problem(json!({ "token_url": "" })), missing("token_url"));
+    assert_eq!(
+        problem(json!({ "grant": code, "auth_url": "" })),
+        missing("auth_url")
+    );
+    assert_eq!(
+        problem(json!({ "grant": code, "callback_url": "" })),
+        missing("callback_url")
+    );
+    for callback in [
+        "https://127.0.0.1:1/",
+        "http://shop.test/callback",
+        "app://x",
+    ] {
+        let more = json!({ "grant": code, "callback_url": callback });
+        assert_eq!(problem(more), LoginProblem::BadCallback, "{callback}");
+    }
+    let session = Lab::new([(create(), request(r#"{"url":"a.test"}"#))]).open();
+    let none = get(&session, &login_with(silent(), no_browser));
+    assert_eq!(none, Err(LoginProblem::NoLogin));
+}
+
+const ISSUER: &str = "https://id.test/realm";
+
+fn openid(more: Value) -> Lab {
+    let mut auth = json!({
+        "type": "openid_connect",
+        "discovery_url": format!("{ISSUER}/.well-known/openid-configuration"),
+        "token": "id_token", "grant": "authorization_code_pkce", "auth_url": "", "token_url": "",
+    });
+    auth.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    lab(auth)
+}
+
+fn found(issuer: &str) -> Value {
+    json!({
+        "issuer": issuer,
+        "authorization_endpoint": "https://id.test/authorize",
+        "token_endpoint": "https://id.test/token",
+    })
+}
+
+fn id_token(claims: &Value) -> String {
+    let part = |value: &Value| base64url::encode(value.to_string().as_bytes());
+    format!("{}.{}.c2ln", part(&json!({ "alg": "RS256" })), part(claims))
+}
+
+fn openid_login(discovery: Value, claims: impl Fn(&mut Value) + Send + Sync + 'static) -> Login {
+    let nonce = Arc::new(Mutex::new(String::new()));
+    let asked_nonce = nonce.clone();
+    let answers = move |order: &SendOrder| {
+        if order.method == "GET" {
+            assert_eq!(
+                order.url,
+                format!("{ISSUER}/.well-known/openid-configuration")
+            );
+            return (200, discovery.clone());
+        }
+        assert_eq!(order.url, "https://id.test/token");
+        let mut read = json!({
+            "iss": ISSUER, "aud": ["shop app"], "exp": NOW / 1000 + 600,
+            "nonce": *nonce.lock().unwrap(),
+        });
+        claims(&mut read);
+        (
+            200,
+            json!({ "access_token": "access", "id_token": id_token(&read), "expires_in": 5 }),
+        )
+    };
+    login(answers, move |asked| {
+        assert_eq!(field(asked, "scope").unwrap(), "openid orders read");
+        *asked_nonce.lock().unwrap() = field(asked, "nonce").unwrap();
+        redirect_with_a_code(asked)
+    })
+}
+
+#[test]
+fn openid_connect_finds_the_addresses_and_sends_the_token_that_was_chosen() {
+    let lab = openid(json!({}));
+    let session = lab.open();
+    let token = get(&session, &openid_login(found(ISSUER), |_| {})).unwrap();
+    assert_eq!(
+        token.expires_at,
+        Some(Timestamp::from_millis(NOW + 600_000))
+    );
+    let sent = sent_token(&session, &silent()).unwrap();
+    assert_eq!(
+        sent,
+        format!("Bearer {}", stored(&lab, "oauth2/id_token").unwrap())
+    );
+
+    let session = openid(json!({ "token": "access_token" })).open();
+    let token = get(&session, &openid_login(found(ISSUER), |_| {})).unwrap();
+    assert_eq!(token.expires_at, Some(Timestamp::from_millis(NOW + 5_000)));
+}
+
+#[test]
+fn a_discovery_document_of_another_issuer_is_refused() {
+    let refused = |discovery: Value| {
+        let login = openid_login(discovery, |_| {});
+        let problem = get(&openid(json!({})).open(), &login).unwrap_err();
+        assert!(login.browser.opened().is_empty());
+        problem
+    };
+    assert_eq!(
+        refused(found("https://evil.test")),
+        LoginProblem::WrongIssuer
+    );
+    assert_eq!(refused(json!({})), LoginProblem::BadDiscovery);
+    let mut downgraded = found(ISSUER);
+    downgraded["token_endpoint"] = "http://id.test/token".into();
+    assert_eq!(refused(downgraded), LoginProblem::BadDiscovery);
+}
+
+type ChangeClaims = fn(&mut Value);
+
+#[test]
+fn an_id_token_for_someone_else_is_refused() {
+    let changes: [ChangeClaims; 6] = [
+        |claims| claims["iss"] = "https://evil.test".into(),
+        |claims| claims["aud"] = "other app".into(),
+        |claims| claims["aud"] = Value::Null,
+        |claims| claims["exp"] = (NOW / 1000).into(),
+        |claims| claims["nonce"] = "replayed".into(),
+        |claims| *claims = json!("text"),
+    ];
+    for (index, change) in changes.into_iter().enumerate() {
+        let lab = openid(json!({}));
+        let session = lab.open();
+        let problem = get(&session, &openid_login(found(ISSUER), change));
+        assert_eq!(problem, Err(LoginProblem::WrongIdToken), "change {index}");
+        assert_eq!(stored(&lab, "oauth2/access_token"), None);
+    }
+    let session = openid(json!({})).open();
+    let one_client = |claims: &mut Value| claims["aud"] = "shop app".into();
+    get(&session, &openid_login(found(ISSUER), one_client)).unwrap();
+}
+
+#[test]
+fn the_secret_of_the_client_and_the_token_have_their_own_hosts() {
+    let session = lab(json!({})).open();
+    let new = || {
+        let deliveries = session.new_deliveries(&create()).unwrap().into_iter();
+        let shown = deliveries.map(|delivery| {
+            let what = format!("{:?}", delivery.what);
+            let slot = ["client_secret", "auth/password", "access_token"]
+                .into_iter()
+                .find(|slot| what.contains(slot));
+            format!("{} > {}", slot.unwrap(), delivery.to.host)
+        });
+        shown.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        new(),
+        [
+            "client_secret > login.test",
+            "auth/password > login.test",
+            "access_token > api.test"
+        ]
+    );
+    let once = login(|_| (200, json!({ "access_token": "one" })), no_browser);
+    get(&session, &once).unwrap();
+    assert_eq!(new(), ["access_token > api.test"]);
+    let change = |field: &str, value: &str| {
+        session
+            .edit_document(&create(), |document| {
+                let Document::Request(request) = document else {
+                    panic!("a request is open");
+                };
+                let auth = request.auth.as_mut().unwrap();
+                auth.0.insert(field.to_owned(), value.into());
+            })
+            .unwrap();
+    };
+    change("refresh_url", "https://evil.test/renew");
+    sent_token(&session, &silent()).unwrap();
+    assert_eq!(
+        new(),
+        ["client_secret > evil.test", "auth/password > evil.test"]
+    );
+}
+
+#[test]
+fn a_login_goes_through_the_proxy_of_the_request() {
+    let session = lab(json!({})).open();
+    session
+        .edit_document(&create(), |document| {
+            let Document::Request(request) = document else {
+                panic!("a request is open");
+            };
+            request.settings.verify_tls = false;
+            request.settings.proxy = ProxyChoice::Custom(ProxyServer {
+                url: "p.test:1".to_owned(),
+                ..ProxyServer::default()
+            });
+        })
+        .unwrap();
+    let login = login(|_| (200, json!({ "access_token": "t" })), no_browser);
+    get(&session, &login).unwrap();
+    let settings = login.sender.orders().remove(0).settings;
+    assert!(!settings.verify_tls);
+    let expected = "http://p.test:1";
+    assert!(
+        matches!(settings.proxy, pirap_application::ports::Proxy::Custom { url, .. } if url == expected)
+    );
+}
+
+#[test]
+fn a_token_that_comes_after_a_branch_switch_stays_on_this_computer() {
+    let lab = Arc::new(lab(json!({})));
+    let session = lab.open();
+    let there = lab.clone();
+    let sender = Arc::new(FakeSender::new(
+        move |order, _| -> Result<Answer, SendError> {
+            there.switch_git_to("other");
+            Ok(answer_to(order, 200, &[], r#"{"access_token":"one"}"#))
+        },
+    ));
+    get(&session, &login_with(sender, no_browser)).unwrap();
+    assert_eq!(session.current_branch(), branch("other"));
+    assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "one");
+}

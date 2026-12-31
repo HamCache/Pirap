@@ -68,7 +68,7 @@ pub enum HttpChoice {
     Http2,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyChoice {
     #[default]
@@ -77,20 +77,51 @@ pub enum ProxyChoice {
     Custom(ProxyServer),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct ProxyServer {
     pub url: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub username: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub password: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bypass: Vec<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientCertificate {
-    Pem { certificate: String, key: String },
-    Pfx { file: String },
+    Pem {
+        certificate: String,
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        passphrase: String,
+        #[serde(flatten)]
+        extra: Extra,
+    },
+    Pfx {
+        file: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        passphrase: String,
+        #[serde(flatten)]
+        extra: Extra,
+    },
+}
+
+impl ClientCertificate {
+    pub fn passphrase(&self) -> &str {
+        match self {
+            Self::Pem { passphrase, .. } | Self::Pfx { passphrase, .. } => passphrase,
+        }
+    }
+
+    pub fn passphrase_mut(&mut self) -> &mut String {
+        match self {
+            Self::Pem { passphrase, .. } | Self::Pfx { passphrase, .. } => passphrase,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

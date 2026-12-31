@@ -182,8 +182,39 @@ pub enum SettingName {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeaderLine<T> {
+    pub name: T,
+    pub value: T,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SendResult<T> {
+    Answered {
+        status: u16,
+        reason: T,
+        headers: Vec<HeaderLine<T>>,
+        body_bytes: u64,
+    },
+    Stopped,
+    Failed {
+        error: T,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event<T = RedactedText> {
+    RequestSent {
+        document: DocPath,
+        environment: Option<DocPath>,
+        method: T,
+        url: T,
+        headers: Vec<HeaderLine<T>>,
+        body_bytes: u64,
+        millis: u64,
+        result: SendResult<T>,
+    },
     EnvironmentSwitched {
         from: Option<DocPath>,
         to: Option<DocPath>,
@@ -248,7 +279,8 @@ impl<T> Event<T> {
             | Self::BranchSwitched { .. }
             | Self::SettingChanged { .. }
             | Self::HistoryPruned { .. } => HistoryMenu::Workspace,
-            Self::VariableChanged { document, .. }
+            Self::RequestSent { document, .. }
+            | Self::VariableChanged { document, .. }
             | Self::SecretViewed { document, .. }
             | Self::SecretCopied { document, .. }
             | Self::Imported { into: document, .. }
@@ -269,7 +301,48 @@ impl<T> Event<T> {
                 })
                 .collect::<Vec<_>>()
         };
+        let lines = |list: Vec<HeaderLine<T>>, text: &mut dyn FnMut(T) -> U| {
+            list.into_iter()
+                .map(|line| HeaderLine {
+                    name: text(line.name),
+                    value: text(line.value),
+                })
+                .collect::<Vec<_>>()
+        };
         match self {
+            Self::RequestSent {
+                document,
+                environment,
+                method,
+                url,
+                headers,
+                body_bytes,
+                millis,
+                result,
+            } => Event::RequestSent {
+                document,
+                environment,
+                method: text(method),
+                url: text(url),
+                headers: lines(headers, &mut text),
+                body_bytes,
+                millis,
+                result: match result {
+                    SendResult::Answered {
+                        status,
+                        reason,
+                        headers,
+                        body_bytes,
+                    } => SendResult::Answered {
+                        status,
+                        reason: text(reason),
+                        headers: lines(headers, &mut text),
+                        body_bytes,
+                    },
+                    SendResult::Stopped => SendResult::Stopped,
+                    SendResult::Failed { error } => SendResult::Failed { error: text(error) },
+                },
+            },
             Self::EnvironmentSwitched {
                 from,
                 to,
@@ -491,7 +564,31 @@ mod tests {
             to: None,
         };
         let slot = SecretSlot::parse("variables/api_token").unwrap();
+        let line = || HeaderLine {
+            name: text("Accept"),
+            value: text("text/html"),
+        };
+        let sent = |result| Event::RequestSent {
+            document: "collections/orders/create.yaml".parse().unwrap(),
+            environment: Some(dev()),
+            method: text("POST"),
+            url: text("http://a.test/"),
+            headers: vec![line()],
+            body_bytes: 7,
+            millis: 84,
+            result,
+        };
         vec![
+            sent(SendResult::Answered {
+                status: 201,
+                reason: text("Created"),
+                headers: vec![line()],
+                body_bytes: 9,
+            }),
+            sent(SendResult::Stopped),
+            sent(SendResult::Failed {
+                error: text("no address"),
+            }),
             Event::EnvironmentSwitched {
                 from: None,
                 to: Some(dev()),

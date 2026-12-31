@@ -1,4 +1,4 @@
-use pirap_domain::{Document, VarName};
+use pirap_domain::{DocKind, Document, VarName};
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -6,7 +6,17 @@ pub enum FieldKind {
     VariableValue,
     AcceptsVariables,
     VariableName,
+    Choice,
     Prose,
+}
+
+impl FieldKind {
+    fn can_hold_any_text(self) -> bool {
+        match self {
+            Self::VariableValue | Self::AcceptsVariables | Self::Prose => true,
+            Self::VariableName | Self::Choice => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,11 +53,12 @@ enum Step {
 
 pub fn text_fields(document: &Document) -> Vec<TextField> {
     let body = body_of(document);
+    let is_a_request = document.kind() == DocKind::Request;
     let mut leaves = Vec::new();
     collect_text(&body, &mut Vec::new(), &mut leaves);
     leaves
         .into_iter()
-        .map(|leaf| describe(&body, leaf))
+        .map(|leaf| describe(&body, is_a_request, leaf))
         .collect()
 }
 
@@ -63,7 +74,7 @@ pub fn with_changed_text(
 ) -> Document {
     let changes: Vec<(String, String)> = text_fields(document)
         .iter()
-        .filter(|field| field.kind != FieldKind::VariableName)
+        .filter(|field| field.kind.can_hold_any_text())
         .filter_map(|field| Some((field.pointer.clone(), change(field)?)))
         .collect();
     if changes.is_empty() {
@@ -75,7 +86,7 @@ pub fn with_changed_text(
             *field = Value::String(text);
         }
     }
-    serde_json::from_value(whole).expect("text that is not a variable name can hold any text")
+    serde_json::from_value(whole).expect("only a text that can be any text was changed")
 }
 
 fn whole_value(document: &Document) -> Value {
@@ -132,7 +143,7 @@ fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<Leaf>) {
     }
 }
 
-fn describe(body: &Value, leaf: Leaf) -> TextField {
+fn describe(body: &Value, is_a_request: bool, leaf: Leaf) -> TextField {
     let Leaf {
         steps,
         text,
@@ -154,7 +165,11 @@ fn describe(body: &Value, leaf: Leaf) -> TextField {
     let beside = |key: &str| text_beside(body, steps, key);
     let named_beside = || (field == "value").then(|| beside("name").or_else(|| beside("key")));
     let hint = named_beside().flatten().unwrap_or_else(|| field.clone());
+    let in_a_request = is_a_request
+        .then(|| describe_in_a_request(&names, &hint))
+        .flatten();
     let (place, kind, hint) = match names[..] {
+        _ if let Some(described) = in_a_request => described,
         ["variables", _, "value"] => (
             FieldPlace::Variable(hint.clone()),
             FieldKind::VariableValue,
@@ -204,6 +219,49 @@ fn describe(body: &Value, leaf: Leaf) -> TextField {
         hint,
         text,
     }
+}
+
+fn describe_in_a_request(
+    names: &[&str],
+    hint: &str,
+) -> Option<(FieldPlace, FieldKind, Option<String>)> {
+    let header = || FieldPlace::Header {
+        set: String::new(),
+        header: hint.to_owned(),
+    };
+    let other = || FieldPlace::Other {
+        field: hint.to_owned(),
+    };
+    let is_a_choice = matches!(
+        names,
+        ["settings", "http" | "proxy"]
+            | ["settings", "tls_versions_off", _]
+            | ["body", "kind" | "language"]
+    );
+    if is_a_choice {
+        return Some((other(), FieldKind::Choice, None));
+    }
+    let (place, hint) = match names {
+        ["headers", _, "value"] => (header(), Some(hint)),
+        ["headers", _, "name"] => (header(), None),
+        ["params" | "path_variables", _, "value"]
+        | ["url"]
+        | ["body", "rows", _, "value"]
+        | ["body", "text" | "query" | "variables" | "operation"]
+        | [
+            "settings",
+            "proxy",
+            "custom",
+            "url" | "username" | "password",
+        ]
+        | ["settings", "proxy", "custom", "bypass", _]
+        | ["settings", "client_certificate", _, "passphrase"] => (other(), Some(hint)),
+        ["params" | "path_variables", _, "name"] | ["body", "rows", _, "name" | "content_type"] => {
+            (other(), None)
+        }
+        _ => return None,
+    };
+    Some((place, FieldKind::AcceptsVariables, hint.map(str::to_owned)))
 }
 
 fn earlier_variables_named(body: &Value, steps: &[Step], name: &str) -> usize {

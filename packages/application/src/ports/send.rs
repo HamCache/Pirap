@@ -15,6 +15,7 @@ pub struct SendOrder {
     pub method: String,
     pub url: String,
     pub headers: Vec<(String, String)>,
+    pub private_headers: Vec<String>,
     pub added_headers_off: Vec<String>,
     pub credentials: Credentials,
     pub payload: Payload,

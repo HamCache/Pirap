@@ -83,4 +83,26 @@ pub trait AppStore: Send + Sync {
         workspace: &WorkspaceRoot,
         source: ContentHash,
     ) -> Result<(), AppStoreError>;
+
+    fn known_deliveries(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError>;
+
+    fn remember_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
+    fn chosen_files(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError>;
+
+    fn choose_file(
+        &self,
+        workspace: &WorkspaceRoot,
+        file: ContentHash,
+    ) -> Result<(), AppStoreError>;
 }

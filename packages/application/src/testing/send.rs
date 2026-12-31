@@ -1,0 +1,155 @@
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use pirap_domain::{Address, SecretValue};
+
+use super::lock;
+use crate::ports::{
+    Answer, CallbackError, CallbackListener, Payload, Randomness, SendError, SendOrder, Sender,
+    Sent, StopSwitch, Timings, WaitingCallback,
+};
+
+type Respond = dyn Fn(&SendOrder, &StopSwitch) -> Result<Answer, SendError> + Send + Sync;
+
+pub struct FakeSender {
+    respond: Box<Respond>,
+    sent: Mutex<Vec<(SendOrder, Option<SecretValue>)>>,
+}
+
+impl Default for FakeSender {
+    fn default() -> Self {
+        Self::new(|order, _| Ok(answer_to(order, 200, &[], "")))
+    }
+}
+
+pub fn answer_to(
+    order: &SendOrder,
+    status: u16,
+    headers: &[(&str, &str)],
+    body: impl Into<Vec<u8>>,
+) -> Answer {
+    let body = body.into();
+    let sent_bytes = match &order.payload {
+        Payload::Bytes { bytes, .. } => bytes.len(),
+        Payload::Empty | Payload::Form(_) | Payload::Multipart(_) | Payload::Attached(_) => 0,
+    };
+    let size = |bytes: usize| u64::try_from(bytes).unwrap_or(u64::MAX);
+    Answer {
+        status,
+        reason: String::new(),
+        http: "HTTP/1.1".to_owned(),
+        headers: headers
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect(),
+        body_size: size(body.len()),
+        body,
+        is_body_cut: false,
+        timings: Timings {
+            total: Duration::from_millis(84),
+            ..Timings::default()
+        },
+        hops: Vec::new(),
+        sent: Sent {
+            method: order.method.clone(),
+            url: order.url.clone(),
+            headers: order.headers.clone(),
+            body_size: size(sent_bytes),
+        },
+        remote: None,
+        tls: None,
+    }
+}
+
+impl FakeSender {
+    pub fn new(
+        respond: impl Fn(&SendOrder, &StopSwitch) -> Result<Answer, SendError> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            respond: Box::new(respond),
+            sent: Mutex::default(),
+        }
+    }
+
+    pub fn orders(&self) -> Vec<SendOrder> {
+        let sent = lock(&self.sent);
+        sent.iter().map(|(order, _)| order.clone()).collect()
+    }
+
+    pub fn cookie_headers(&self) -> Vec<Option<String>> {
+        let sent = lock(&self.sent);
+        let headers = sent.iter().map(|(_, cookie)| cookie.as_ref());
+        headers
+            .map(|cookie| Some(cookie?.expose().to_owned()))
+            .collect()
+    }
+}
+
+impl Sender for FakeSender {
+    fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError> {
+        let jar = order.cookies.as_ref();
+        let cookie = jar.and_then(|jar| jar.header_for(&order.url));
+        lock(&self.sent).push((order.clone(), cookie));
+        let answer = (self.respond)(order, stop)?;
+        let set: Vec<String> = answer
+            .headers
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("set-cookie"))
+            .map(|(_, value)| value.clone())
+            .collect();
+        if let Some(jar) = jar {
+            jar.take(&order.url, &set);
+        }
+        Ok(answer)
+    }
+}
+
+type Waiting = dyn Fn(&StopSwitch) -> Result<Vec<(String, String)>, CallbackError> + Send + Sync;
+
+pub struct FakeCallbacks {
+    wait: Arc<Waiting>,
+    listened: Mutex<Vec<Address>>,
+}
+
+impl FakeCallbacks {
+    pub fn new(
+        wait: impl Fn(&StopSwitch) -> Result<Vec<(String, String)>, CallbackError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self {
+            wait: Arc::new(wait),
+            listened: Mutex::default(),
+        }
+    }
+
+    pub fn listened(&self) -> Vec<Address> {
+        lock(&self.listened).clone()
+    }
+}
+
+struct FakeWait(Arc<Waiting>);
+
+impl WaitingCallback for FakeWait {
+    fn wait(self: Box<Self>, stop: &StopSwitch) -> Result<Vec<(String, String)>, CallbackError> {
+        (self.0)(stop)
+    }
+}
+
+impl CallbackListener for FakeCallbacks {
+    fn listen(&self, callback: &Address) -> Result<Box<dyn WaitingCallback>, CallbackError> {
+        lock(&self.listened).push(callback.clone());
+        Ok(Box::new(FakeWait(self.wait.clone())))
+    }
+}
+
+#[derive(Default)]
+pub struct CountingBytes(AtomicU8);
+
+impl Randomness for CountingBytes {
+    fn bytes(&self) -> [u8; 32] {
+        [self.0.fetch_add(1, Ordering::Relaxed); 32]
+    }
+}

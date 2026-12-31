@@ -60,6 +60,22 @@ impl AppStore for BrokenThenGood {
     fn confirm_source(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
         Ok(())
     }
+
+    fn known_deliveries(&self, _: &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn remember_delivery(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn chosen_files(&self, _: &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn choose_file(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        Ok(())
+    }
 }
 
 #[test]

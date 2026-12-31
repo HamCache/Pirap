@@ -10,8 +10,8 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
-    BranchKey, ContentHash, DocPath, Document, Draft, LabelsOfBranches, PathError, SecretMap,
-    WorkspaceState,
+    BranchKey, ContentHash, Cookies, DocPath, Document, Draft, LabelsOfBranches, PathError,
+    SecretMap, WorkspaceState,
 };
 use serde::{Serialize, Serializer};
 
@@ -20,7 +20,7 @@ use crate::drafts::{self, OwnDrafts};
 use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{labels, sidecar, state, yaml};
+use crate::{cookies, labels, sidecar, state, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -392,5 +392,15 @@ impl DocumentStore for FileDocuments {
     ) -> Result<LabelsOfBranches, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         labels::change(&self.folder, change)
+    }
+
+    fn load_cookies(&self) -> Result<Cookies, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        cookies::load(&self.folder)
+    }
+
+    fn change_cookies(&self, change: &dyn Fn(&mut Cookies)) -> Result<Cookies, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        cookies::change(&self.folder, change)
     }
 }

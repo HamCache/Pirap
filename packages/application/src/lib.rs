@@ -6,7 +6,9 @@ mod draft_secrets;
 pub mod ports;
 mod privacy;
 pub mod save_guard;
+mod secret_fields;
 mod secret_finder;
+mod sending;
 pub mod session;
 mod settings;
 mod tabs;
@@ -21,6 +23,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 pub use app::{App, AppPorts, LimitChange};
 pub use document_fields::FieldPlace;
 pub use secret_finder::SecretFinder;
+pub use sending::{FileUse, LoginProblem, Missing, SendPorts, SendProblem, SentAnswer, WhyMissing};
 pub use settings::{SettingChange, SettingsBook};
 pub use variables::{EditError, RowValue, VariableEdit, VariableRow};
 

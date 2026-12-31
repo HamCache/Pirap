@@ -5,6 +5,8 @@ mod branches;
 #[cfg(test)]
 mod changes;
 #[cfg(test)]
+mod cookies;
+#[cfg(test)]
 mod drafts;
 #[cfg(test)]
 mod git_buttons;
@@ -22,8 +24,14 @@ mod own_commits;
 #[cfg(test)]
 mod private_values;
 #[cfg(test)]
+mod requests;
+#[cfg(test)]
 mod saving;
+#[cfg(test)]
+mod sending;
 #[cfg(test)]
 mod settings;
 #[cfg(test)]
 mod sources;
+#[cfg(test)]
+mod tokens;

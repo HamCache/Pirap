@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use pirap_domain::{
-    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, SecretMap, SecretSlot,
-    SecretValue, VarName, Variable, VariableValue,
+    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, SecretField, SecretMap,
+    SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
 use crate::ports::{LoadedDocument, LocalChanges, SecretChanges};
+use crate::secret_fields;
 use crate::secret_finder::SecretFinder;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -127,6 +128,34 @@ impl<'a> Sheet<'a> {
 
     pub fn secret(self, name: &VarName) -> Option<&'a SecretValue> {
         value_of_secret(name, self.edited, self.stored_secrets())
+    }
+
+    pub fn field_secret(self, slot: &SecretSlot) -> Option<&'a SecretValue> {
+        secret_fields::value_of(slot, self.edited, self.stored_secrets())
+    }
+
+    pub fn field_secrets_in_use(self) -> SecretMap {
+        let kept_apart = |field: SecretField| {
+            let is_apart = !field.is_typed() && !field.is_filled_by_a_variable();
+            let value = self.field_secret(&field.slot).filter(|_| is_apart)?;
+            Some((field.slot, value.clone()))
+        };
+        let fields = self.document.secret_fields().into_iter();
+        fields.filter_map(kept_apart).collect()
+    }
+
+    pub fn token(self) -> SecretMap {
+        let of_a_token = |slot: &SecretSlot| slot.is_of_a_token();
+        let stored = self.stored_secrets().iter();
+        let kept = stored
+            .chain(self.edited)
+            .filter(|(slot, _)| of_a_token(slot));
+        let copied = kept.map(|(slot, value)| (slot.clone(), value.clone()));
+        if secret_fields::asks_for_a_token(self.document) {
+            copied.collect()
+        } else {
+            SecretMap::new()
+        }
     }
 
     pub fn secrets_in_use(self) -> SecretMap {
@@ -324,7 +353,11 @@ impl<'a> Sheet<'a> {
 
     pub fn was_saved_already(self) -> bool {
         self.stored.is_some_and(|stored| {
+            let is_stored = |(slot, value)| stored.secrets.get(slot) == Some(value);
+            let of_fields = self.edited.iter();
+            let mut of_fields = of_fields.filter(|(slot, _)| !is_of_a_variable(slot));
             !self.forgets_a_script_value()
+                && of_fields.all(is_stored)
                 && without_values(self.document) == without_values(&stored.document)
                 && differences_in_the_file(Self::of_the_file(stored), self)
                     .iter()
@@ -349,9 +382,19 @@ impl<'a> Sheet<'a> {
                 in_use.insert(slot);
             }
         }
+        let of_fields = self.field_secrets_in_use().into_iter().chain(self.token());
+        for (slot, value) in of_fields {
+            if self.edited.contains_key(&slot) {
+                set.entry(slot.clone()).or_insert(value);
+            }
+            in_use.insert(slot);
+        }
         let declared = cleared.variables().iter().chain(self.stored_variables());
+        let of_fields = self.stored_secrets().keys();
+        let of_fields = of_fields.filter(|slot| slot.is_of_a_field() || slot.is_of_a_token());
         let mut remove: BTreeSet<SecretSlot> = declared
             .map(|variable| SecretSlot::variable(&variable.name))
+            .chain(of_fields.cloned())
             .collect();
         remove.retain(|slot| {
             let is_stored = self.stored_secrets().contains_key(slot);
@@ -382,6 +425,10 @@ fn without_a_value(name: &VarName) -> SecretSlot {
     SecretSlot::parse(&format!("without_a_value/{name}")).expect("a variable name fits in a slot")
 }
 
+fn is_of_a_variable(slot: &SecretSlot) -> bool {
+    slot.as_variable().is_some() || slot.as_str().starts_with("without_a_value/")
+}
+
 fn value_of_secret<'a>(
     name: &VarName,
     edited: &'a SecretMap,
@@ -405,7 +452,7 @@ fn forget_unused(edited: &mut SecretMap, variables: &[Variable]) {
         })
         .flatten()
         .collect();
-    edited.retain(|slot, _| in_use.contains(slot));
+    edited.retain(|slot, _| in_use.contains(slot) || !is_of_a_variable(slot));
 }
 
 fn without_values(document: &Document) -> Document {

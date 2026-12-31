@@ -323,3 +323,22 @@ fn an_export_that_fails_leaves_the_old_file_and_nothing_else() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "old");
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn the_real_place_of_a_file_is_told_and_a_folder_or_nothing_is_refused() {
+    let folder = temporary();
+    let folder = fs::canonicalize(folder.path()).unwrap();
+    let (file, link) = (folder.join("a.pem"), folder.join("b.pem"));
+    write(&file, "x");
+    symlink(&file, &link).unwrap();
+    let files = UserFiles::default();
+    assert_eq!(files.real_file(&link), Ok(file.clone()));
+    assert_eq!(files.real_file(&folder.join("./a.pem")), Ok(file));
+    let gone = folder.join("gone");
+    let missing = Err(ExternalFileError::NotFound(gone.clone()));
+    assert_eq!(files.real_file(&gone), missing);
+    assert!(matches!(
+        files.real_file(&folder),
+        Err(ExternalFileError::Io { .. })
+    ));
+}
