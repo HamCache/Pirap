@@ -226,3 +226,28 @@ fn a_short_secret_does_not_empty_every_value_that_has_its_letters() {
         "uses longer-secret here"
     );
 }
+
+#[test]
+fn an_encoded_copy_of_a_labelled_secret_is_hidden_in_an_export() {
+    let variables = [
+        Variable::secret(name("door")),
+        Variable::plain(name("base64"), "Ymx1ZS1ob3JzZS03"),
+        Variable::plain(name("in_a_url"), "https://a.test/?q=blue%2Dhorse%2D7"),
+        Variable::plain(name("other_file"), "Z3JlZW4tb3dsLTk5"),
+        Variable::plain(name("harmless"), "blue-horses"),
+        Variable::plain(name("marked"), "Ymx1ZS1ob3JzZS03"),
+    ];
+    let values = LevelValues {
+        variables: &variables,
+        locals: &LocalMap::new(),
+        secrets: &secrets(&[("door", "blue-horse-7")]),
+    };
+    let others = [SecretValue::new("green-owl-99"), SecretValue::new("short")];
+    let rows = export_rows(values, &others, |name, _| name.as_str() == "marked");
+    let hidden: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.sensitivity != Sensitivity::Plain)
+        .map(|row| row.name.as_str())
+        .collect();
+    assert_eq!(hidden, ["door", "base64", "in_a_url", "other_file"]);
+}

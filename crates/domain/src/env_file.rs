@@ -1,9 +1,10 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use crate::document::{Environment, ImportSource};
 pub use crate::history::ExportFormat;
 use crate::lookup::LevelValues;
 use crate::name::{NameError, VarName};
+use crate::redact::Redactor;
 use crate::secret::{SecretMap, SecretSlot, SecretValue};
 use crate::secret_guess::{SecretPart, guess};
 use crate::variable::{ImportKind, Origin, Variable, VariableValue};
@@ -305,29 +306,29 @@ fn mark_copies_of_secrets<'a>(
 ) {
     const SHORTEST_COPY: usize = 6;
 
-    let mut needles: BTreeSet<String> = secrets.map(|secret| secret.expose().to_owned()).collect();
+    let mut known: Vec<SecretValue> = secrets.cloned().collect();
     for row in rows.iter() {
         let text = row.value.as_ref().map_or("", SecretValue::expose);
         match row.sensitivity {
             Sensitivity::Secret => {
-                needles.insert(text.to_owned());
+                known.push(SecretValue::new(text));
             }
-            Sensitivity::LooksSecret => needles.extend(
+            Sensitivity::LooksSecret => known.extend(
                 guess(row.name.as_str(), text)
                     .into_iter()
-                    .map(|part| text[part.range].to_owned()),
+                    .map(|part| SecretValue::new(&text[part.range])),
             ),
             Sensitivity::Plain => {}
         }
     }
-    needles.retain(|needle| needle.len() >= SHORTEST_COPY);
+    known.retain(|secret| secret.expose().len() >= SHORTEST_COPY);
+    let known = Redactor::new(&known);
     for row in rows
         .iter_mut()
         .filter(|row| row.sensitivity == Sensitivity::Plain)
     {
         let text = row.value.as_ref().map_or("", SecretValue::expose);
-        let has_a_copy = needles.iter().any(|needle| text.contains(needle));
-        if has_a_copy && !is_not_secret(&row.name, text) {
+        if known.finds_a_secret_in(text) && !is_not_secret(&row.name, text) {
             row.sensitivity = Sensitivity::LooksSecret;
         }
     }
