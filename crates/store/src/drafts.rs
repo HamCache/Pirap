@@ -44,7 +44,13 @@ pub(crate) struct OwnDrafts {
     started: u64,
     writers: BTreeMap<String, String>,
     seen: BTreeMap<String, ContentHash>,
-    not_told: BTreeMap<String, KeptDraft>,
+    not_told: BTreeMap<String, NotTold>,
+}
+
+#[derive(Debug)]
+struct NotTold {
+    of: ContentHash,
+    kept: KeptDraft,
 }
 
 impl OwnDrafts {
@@ -208,15 +214,20 @@ fn copy_aside(
 
 fn keep_the_draft_of_another(
     folder: &WorkspaceFolder,
+    not_told: Option<&NotTold>,
     ours: &Draft,
     our_secrets: &SecretMap,
-) -> Result<Option<KeptDraft>, StoreError> {
+) -> Result<Option<NotTold>, StoreError> {
     let formats = Formats::default();
     let file = file_in(&ours.branch, ours.path.as_str());
     let secret_file = file_in(&ours.branch, &ours.path.secret_file());
     let Some(theirs) = read(folder, &formats, &ours.path, &file)? else {
         return Ok(None);
     };
+    let of = ContentHash::of(&folder.read_private(&file)?.unwrap_or_default());
+    if not_told.is_some_and(|earlier| earlier.of == of) {
+        return Ok(None);
+    }
     let is_the_same = theirs.draft.base == ours.base
         && theirs.draft.document == ours.document
         && theirs.draft.typed_over_scripts == ours.typed_over_scripts
@@ -233,9 +244,10 @@ fn keep_the_draft_of_another(
         };
         if !is_of_a_document(folder, &copy)? && (is_free(folder, &copy)? || grew_into_theirs()) {
             copy_aside(folder, &file, &secret_file, &copy)?;
-            return Ok(Some(KeptDraft {
+            let kept = KeptDraft {
                 file: format!("{PIRAP}/{copy}"),
-            }));
+            };
+            return Ok(Some(NotTold { of, kept }));
         }
     }
     Ok(None)
@@ -280,10 +292,11 @@ pub(crate) fn save(
         folder.check_private(&secret_file)?;
     }
     folder.check_private(&file)?;
-    let is_replaced = make_room(folder, &draft.branch, &draft.path)?;
-    if !is_replaced
-        && own.is_of_another(folder, &draft.branch, &draft.path)?
-        && let Some(kept) = keep_the_draft_of_another(folder, draft, secrets)?
+    let is_moved_aside = make_room(folder, &draft.branch, &draft.path)?;
+    let is_of_another = !is_moved_aside && own.is_of_another(folder, &draft.branch, &draft.path)?;
+    if is_of_another
+        && let Some(kept) =
+            keep_the_draft_of_another(folder, own.not_told.get(&file), draft, secrets)?
     {
         own.not_told.insert(file.clone(), kept);
     }
@@ -292,8 +305,14 @@ pub(crate) fn save(
     }
     let writer = own.writer_of(&file);
     let written = write(folder, &writer, draft, secrets);
-    own.see(folder, &draft.branch, &draft.path);
-    written.map(|()| own.not_told.remove(&file))
+    let is_ours = || {
+        let on_disk = read(folder, &Formats::default(), &draft.path, &file);
+        on_disk.is_ok_and(|on_disk| on_disk.is_some_and(|on_disk| on_disk.writer == writer))
+    };
+    if written.is_ok() || !is_of_another || is_ours() {
+        own.see(folder, &draft.branch, &draft.path);
+    }
+    written.map(|()| own.not_told.remove(&file).map(|told| told.kept))
 }
 
 fn write(
@@ -310,8 +329,12 @@ fn write(
         draft,
     })
     .map_err(|error| unreadable(&file, error))?;
-    sidecar::add_secrets(folder, &secret_file, secrets)?;
-    folder.replace(&file, text.as_bytes(), FileReaders::OnlyTheOwner)?;
+    folder.replace_after(
+        || sidecar::add_secrets(folder, &secret_file, secrets),
+        &file,
+        text.as_bytes(),
+        FileReaders::OnlyTheOwner,
+    )?;
     let no_longer_used = sidecar::load_secrets(folder, &secret_file)?
         .into_keys()
         .filter(|slot| !secrets.contains_key(slot))

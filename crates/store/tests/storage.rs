@@ -1709,3 +1709,71 @@ fn a_kept_draft_is_replaced_only_by_one_that_grew_from_it() {
         assert_eq!(save(&two, "two"), Some(second), "it grew from its own");
     }
 }
+
+#[test]
+fn a_draft_of_another_session_stays_theirs_after_a_failed_write() {
+    let main = branch("branch:main");
+    let ours_and_theirs = || {
+        let folder = temporary();
+        let theirs = open(folder.path()).documents;
+        theirs
+            .save_draft(&draft("branch:main", "theirs"), &secret("blue-horse-7"))
+            .unwrap();
+        (folder, theirs)
+    };
+    let of_ours = draft("branch:main", "ours");
+    for number in 1..=4 {
+        let (folder, theirs) = ours_and_theirs();
+        let disk = Arc::new(FullAtWrite(AtomicUsize::new(number)));
+        let ours = open_on(folder.path(), disk).documents;
+        let failed = ours.save_draft(&of_ours, &secret("green-owl-99"));
+        assert_eq!(failed, Err(StoreError::DiskFull), "{number}");
+        let left = ours.discard_draft(&main, &dev());
+        assert_eq!(left, Ok(DiscardedDraft::LeftToAnotherSession), "{number}");
+        let there = theirs.load_draft(&main, &dev()).unwrap().unwrap();
+        assert_eq!(there.draft.document, environment("theirs"));
+        assert_eq!(there.secrets, secret("blue-horse-7"), "{number}");
+        let kept = ours.save_draft(&of_ours, &secret("green-owl-99")).unwrap();
+        assert!(kept.is_some(), "{number}");
+        assert_eq!(ours.save_draft(&of_ours, &secret("green-owl-99")), Ok(None));
+    }
+
+    for number in 1..=4 {
+        let (folder, _theirs) = ours_and_theirs();
+        let disk = Arc::new(FailingFolderSync::default());
+        let ours = open_on(folder.path(), disk.clone()).documents;
+        let save = |value: &str, secret_value: &str| {
+            ours.save_draft(&draft("branch:main", value), &secret(secret_value))
+        };
+        disk.fail_at(number);
+        assert!(save("ours", "green-owl-99").is_err(), "{number}");
+        let kept = save("ours and more", "green-owl-99").unwrap();
+        let kept = kept.expect("the caller hears of it");
+        let copy = folder.path().join(format!("{}.secret", kept.file));
+        let its_secret = fs::read_to_string(copy).unwrap();
+        assert!(
+            its_secret.contains("blue-horse-7"),
+            "{number}: {its_secret}"
+        );
+
+        disk.fail_at(number);
+        let is_failed = save("ours again", "white-crow-5").is_err();
+        assert_eq!(is_failed, number <= 2, "{number}");
+        disk.fail_at(0);
+        assert_eq!(save("ours at last", "red-fox-11"), Ok(None), "{number}");
+        let copies = snapshot(&folder.path().join("pirap/drafts")).len();
+        assert_eq!(copies, 4, "{number}");
+        let removed = ours.discard_draft(&main, &dev());
+        assert_eq!(removed, Ok(DiscardedDraft::Removed));
+    }
+    let (folder, earlier) = ours_and_theirs();
+    drop(earlier);
+    let disk = Arc::new(FailingFolderSync::default());
+    let ours = open_on(folder.path(), disk.clone()).documents;
+    ours.load_draft(&main, &dev()).unwrap();
+    disk.fail_at(1);
+    let failed = ours.save_draft(&of_ours, &secret("green-owl-99"));
+    assert!(failed.is_err());
+    let saved = ours.save_draft(&of_ours, &secret("green-owl-99"));
+    assert_eq!(saved, Ok(None), "what it showed is not of another");
+}

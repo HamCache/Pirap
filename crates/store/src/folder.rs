@@ -213,6 +213,29 @@ impl WorkspaceFolder {
         readers: FileReaders,
         check_at_the_last_moment: impl FnOnce() -> Result<(), StoreError>,
     ) -> Result<(), StoreError> {
+        let target = self.place_for(relative, readers)?;
+        self.own_writes.record(relative, Some(bytes), || {
+            let prepared = self.replacer.prepare(&target, bytes, readers).at(&target)?;
+            check_at_the_last_moment()?;
+            prepared.finish().at(&target)
+        })
+    }
+
+    pub(crate) fn replace_after(
+        &self,
+        first: impl FnOnce() -> Result<(), StoreError>,
+        relative: &str,
+        bytes: &[u8],
+        readers: FileReaders,
+    ) -> Result<(), StoreError> {
+        let target = self.place_for(relative, readers)?;
+        let prepared = self.replacer.prepare(&target, bytes, readers).at(&target)?;
+        first()?;
+        self.own_writes
+            .record(relative, Some(bytes), || prepared.finish().at(&target))
+    }
+
+    fn place_for(&self, relative: &str, readers: FileReaders) -> Result<PathBuf, StoreError> {
         self.private_directory(STATE)?;
         self.locate(&format!("{STATE}/{TEMPORARY}"))?;
         if relative.starts_with(&format!("{DRAFTS}/")) {
@@ -225,11 +248,7 @@ impl WorkspaceFolder {
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder).at(folder)?;
         }
-        self.own_writes.record(relative, Some(bytes), || {
-            let prepared = self.replacer.prepare(&target, bytes, readers).at(&target)?;
-            check_at_the_last_moment()?;
-            prepared.finish().at(&target)
-        })
+        Ok(target)
     }
 
     pub(crate) fn remove(&self, relative: &str) -> Result<(), StoreError> {
