@@ -37,6 +37,7 @@ pub const STATES: &[&str] = &[
     "ws-found",
     "ws-error",
     "env-list",
+    "env-no-side",
     "env-changed",
     "env-import",
     "env-compose",
@@ -486,7 +487,7 @@ fn with_notice(model: EnvironmentModel, notice: EnvironmentNotice) -> Environmen
 
 pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
     let model = match state {
-        "list" => dev(),
+        "list" | "no-side" => dev(),
         "changed" => {
             let mut model = with_notice(
                 dev(),
@@ -973,6 +974,9 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
             shell.environment.update(cx, |screen, cx| {
                 screen.set(model, window, cx);
                 screen.show_state(name, window, cx);
+            });
+            shell.sidebar.update(cx, |sidebar, cx| {
+                sidebar.set_hidden(name == "no-side", cx);
             });
             let message = match name {
                 "import-newer" => Some(Msg::ToastNewerAnswers),

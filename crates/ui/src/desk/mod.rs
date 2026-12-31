@@ -62,8 +62,8 @@ impl Desk {
             settings.theme,
             cx,
         );
-        set_menu_bar(cx);
-        let shell = cx.new(|cx| Shell::new(outbox.clone(), settings.sidebar_width, window, cx));
+        set_menu_bar(settings.sidebar_is_hidden, cx);
+        let shell = cx.new(|cx| Shell::new(outbox.clone(), &settings, window, cx));
         let requests =
             cx.subscribe_in(outbox.requests(), window, |desk, _, command, window, cx| {
                 desk.obey(command.clone(), window, cx);
@@ -310,7 +310,7 @@ impl Desk {
             Command::OpenedMenu(menu) => self.opened_menu(menu, window, cx),
             Command::SwitchLanguage(code) => {
                 speak(Language::of(&code), cx);
-                set_menu_bar(cx);
+                set_menu_bar(self.settings().sidebar_is_hidden, cx);
                 self.change_settings(SettingChange::Language(code), window, cx);
             }
             Command::SwitchTheme(theme) => {
@@ -318,6 +318,10 @@ impl Desk {
                 self.wear(window.appearance(), cx);
             }
             Command::ResizeSidebar(width) => self.resize_sidebar(width, window, cx),
+            Command::HideSidebar(is_hidden) => {
+                self.change_settings(SettingChange::SidebarHidden(is_hidden), window, cx);
+                set_menu_bar(is_hidden, cx);
+            }
             Command::ReadSettingsAgain => self.read_settings_again(window, cx),
             Command::InspectFolder(folder) => self.inspect(folder, cx),
             Command::LeaveInspection => self.leave_chooser(cx),

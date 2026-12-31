@@ -14,6 +14,7 @@ pub enum SettingChange {
     Theme(Theme),
     Language(LanguageCode),
     SidebarWidth(SidebarWidth),
+    SidebarHidden(bool),
     HistoryLimits(HistoryLimits),
     WindowPlace(WindowPlace),
     WorkspaceOpened { root: WorkspaceRoot, at: Timestamp },
@@ -39,6 +40,7 @@ impl SettingChange {
             Self::Theme(theme) => settings.theme = *theme,
             Self::Language(language) => settings.language = language.clone(),
             Self::SidebarWidth(width) => settings.sidebar_width = *width,
+            Self::SidebarHidden(is_hidden) => settings.sidebar_is_hidden = *is_hidden,
             Self::HistoryLimits(limits) => {
                 settings.history = *limits;
                 settings.history_limits_need_an_answer = false;

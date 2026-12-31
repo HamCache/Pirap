@@ -113,7 +113,8 @@
     },
     "sidebar": {
       "width": "Sidebar width. Use the left and right arrow keys. Double-click to reset.",
-      "drag": "Drag to resize"
+      "hide": "Hide sidebar",
+      "show": "Show sidebar"
     },
     "choose": {
       "title": "Pirap",

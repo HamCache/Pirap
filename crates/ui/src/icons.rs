@@ -56,6 +56,7 @@ icons! {
     Search => "search",
     Send => "send",
     Settings => "settings",
+    Sidebar => "sidebar",
     Shield => "shield",
     Sliders => "sliders",
     Sun => "sun",

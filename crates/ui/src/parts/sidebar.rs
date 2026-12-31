@@ -19,6 +19,7 @@ const HANDLE_WIDTH: f32 = 11.;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarEvent {
     Resized(SidebarWidth),
+    Hidden(bool),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +30,7 @@ struct Drag {
 
 pub struct Sidebar {
     width: SidebarWidth,
+    is_hidden: bool,
     drag: Option<Drag>,
     handle: FocusHandle,
 }
@@ -41,9 +43,10 @@ fn moved(width: SidebarWidth, by: i32) -> SidebarWidth {
 }
 
 impl Sidebar {
-    pub fn new(width: SidebarWidth, cx: &mut Context<Self>) -> Self {
+    pub fn new(width: SidebarWidth, is_hidden: bool, cx: &mut Context<Self>) -> Self {
         Self {
             width,
+            is_hidden,
             drag: None,
             handle: cx.focus_handle(),
         }
@@ -58,6 +61,23 @@ impl Sidebar {
             self.width = width;
             cx.notify();
         }
+    }
+
+    pub fn is_hidden(&self) -> bool {
+        self.is_hidden
+    }
+
+    pub fn set_hidden(&mut self, is_hidden: bool, cx: &mut Context<Self>) {
+        if self.is_hidden != is_hidden {
+            self.is_hidden = is_hidden;
+            self.drag = None;
+            cx.notify();
+        }
+    }
+
+    pub fn toggle(&mut self, cx: &mut Context<Self>) {
+        self.set_hidden(!self.is_hidden, cx);
+        cx.emit(SidebarEvent::Hidden(self.is_hidden));
     }
 
     fn choose(&mut self, width: SidebarWidth, cx: &mut Context<Self>) {

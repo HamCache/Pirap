@@ -22,6 +22,7 @@ The first version. It manages environments, secrets and history in a folder you 
 - Secrets: values labelled secret are stored in `*.secret` files that git ignores. Pirap asks before it saves a value that looks like a credential to a YAML file, refuses to write a secret to a file that git tracks, and names the private files that git could take.
 - History: who changed what, when and on which branch, without secret values. It keeps 90 days or 500 MB, and you can change both.
 - Settings for the language, the theme, the sidebar width and the history limits.
+- A button in the top bar, and ⌘B, that hide the sidebar and leave more room for the page.
 - English and Thai, in a light and a dark theme.
 - One DMG for Apple silicon and Intel Macs with macOS 13.0 or later. The app is not notarized by Apple, so the first start needs [Open Anyway](https://pirap.hamcache.work/guide/install).
 - The documentation site at [pirap.hamcache.work](https://pirap.hamcache.work/).

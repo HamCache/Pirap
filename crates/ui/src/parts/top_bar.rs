@@ -1,11 +1,11 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, IntoElement, MouseButton, SharedString, Window, WindowControlArea, div,
-    px,
+    AnyElement, App, Div, Entity, IntoElement, MouseButton, SharedString, Window,
+    WindowControlArea, div, px,
 };
 use pirap_domain::{DocPath, WorkspaceRoot};
 
-use super::{Choice, Dropdown, PopupSide, Press, words};
+use super::{Choice, Dropdown, PopupSide, Press, Sidebar, words};
 use crate::icons::Icon;
 use crate::model::{Command, EnvironmentItem, Outbox, Recent, home_path};
 use crate::text::{LANGUAGES, Msg, digits, language};
@@ -55,6 +55,28 @@ pub fn theme_button(outbox: &Outbox, cx: &App) -> impl IntoElement {
         .child(icon.sized(16.).text_color(tokens.ink))
 }
 
+fn sidebar_button(sidebar: Entity<Sidebar>, cx: &App) -> impl IntoElement {
+    let is_hidden = sidebar.read(cx).is_hidden();
+    let label = if is_hidden {
+        Msg::SidebarShow
+    } else {
+        Msg::SidebarHide
+    };
+    let tokens = tokens(cx);
+    Press::new("toggle-sidebar", label.text(cx))
+        .radius(9.)
+        .flex_none()
+        .w(px(34.))
+        .h(px(30.))
+        .border_1()
+        .border_color(tokens.line)
+        .bg(tokens.pill)
+        .aria_expanded(!is_hidden)
+        .hover(|style| style.border_color(tokens.accent))
+        .on_click(move |_, _, cx| sidebar.update(cx, Sidebar::toggle))
+        .child(Icon::Sidebar.sized(16.).text_color(tokens.ink))
+}
+
 pub fn brand_controls(outbox: &Outbox, cx: &App) -> Div {
     div()
         .flex()
@@ -81,6 +103,7 @@ pub struct TopBar {
     environments: Vec<EnvironmentItem>,
     active: Option<DocPath>,
     branch: AnyElement,
+    sidebar: Option<Entity<Sidebar>>,
     on_open_another: OnOpenAnother,
 }
 
@@ -98,8 +121,14 @@ impl TopBar {
             environments: Vec::new(),
             active: None,
             branch: branch.into_any_element(),
+            sidebar: None,
             on_open_another: Box::new(on_open_another),
         }
+    }
+
+    pub fn sidebar(mut self, sidebar: Entity<Sidebar>) -> Self {
+        self.sidebar = Some(sidebar);
+        self
     }
 
     pub fn recent(mut self, recent: Vec<Recent>) -> Self {
@@ -219,6 +248,7 @@ impl RenderOnce for TopBar {
             } else {
                 ROOM_FOR_TRAFFIC_LIGHTS - 10.
             })))
+            .children(self.sidebar.map(|sidebar| sidebar_button(sidebar, cx)))
             .child(
                 Dropdown::new(
                     "workspace",

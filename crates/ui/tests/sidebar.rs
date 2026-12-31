@@ -152,3 +152,61 @@ fn quitting_in_the_middle_of_a_save_keeps_the_last_width(cx: &mut gpui_kit::Test
     app.settle();
     assert_eq!(saved(&fakes), 311);
 }
+
+#[gpui_kit::test]
+fn the_sidebar_hides_and_comes_back_with_its_width(cx: &mut gpui_kit::TestAppContext) {
+    let fakes = Fakes::default();
+    let settings = Settings {
+        sidebar_width: SidebarWidth::clamped(300),
+        ..Settings::default()
+    };
+    let mut app = open(&fakes, settings, cx);
+    app.show("env-list");
+    let before = app.find("export").bounds();
+    assert_eq!(app.label("toggle-sidebar"), "Hide sidebar");
+    app.click("toggle-sidebar");
+    assert!(!app.has("sidebar") && !app.has("sidebar-width"));
+    assert_eq!(app.label("toggle-sidebar"), "Show sidebar");
+    assert_eq!(app.find("export").bounds(), before);
+    assert!(fakes.saved().sidebar_is_hidden);
+    app.press("cmd-5");
+    assert!(!app.has("sidebar"), "every menu follows the same choice");
+    app.press("cmd-b");
+    assert_eq!(width(&mut app), 300);
+    assert!(!fakes.saved().sidebar_is_hidden);
+}
+
+#[gpui_kit::test]
+fn a_hidden_sidebar_stays_hidden_at_the_next_start(cx: &mut gpui_kit::TestAppContext) {
+    let settings = Settings {
+        sidebar_is_hidden: true,
+        ..Settings::default()
+    };
+    let mut app = open(&Fakes::default(), settings, cx);
+    app.show("env-list");
+    assert!(!app.has("sidebar"));
+    assert_eq!(app.label("toggle-sidebar"), "Show sidebar");
+}
+
+#[gpui_kit::test]
+fn a_name_is_typed_in_the_sidebar_even_when_it_is_hidden(cx: &mut gpui_kit::TestAppContext) {
+    let settings = Settings {
+        sidebar_is_hidden: true,
+        ..Settings::default()
+    };
+    let mut app = open(&Fakes::default(), settings, cx);
+    app.show("env-empty");
+    assert!(!app.has("sidebar"));
+    app.click("create-by-hand");
+    assert!(app.has("sidebar"));
+    app.press("escape");
+    assert!(!app.has("sidebar"));
+}
+
+#[gpui_kit::test]
+fn the_sidebar_keeps_still_behind_a_question(cx: &mut gpui_kit::TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("env-leak");
+    app.press("cmd-b");
+    assert!(app.has("sidebar"));
+}

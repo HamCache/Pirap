@@ -252,6 +252,7 @@ impl BranchPanel {
         };
         let hint = div()
             .id("branch-hint")
+            .test_support()
             .role(Role::Status)
             .flex_1()
             .min_w_0()

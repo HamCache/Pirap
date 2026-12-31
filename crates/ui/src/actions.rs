@@ -13,6 +13,7 @@ actions!(
         OpenSettings,
         OpenFolder,
         CloseWindow,
+        ToggleSidebar,
         Hide,
         HideOthers,
         ShowAll,
@@ -30,6 +31,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-o", OpenFolder, None),
+        KeyBinding::new("cmd-b", ToggleSidebar, None),
         KeyBinding::new("cmd-w", CloseWindow, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
@@ -48,7 +50,7 @@ pub fn bind_keys(cx: &mut App) {
     );
 }
 
-pub fn set_menu_bar(cx: &mut App) {
+pub fn set_menu_bar(is_sidebar_hidden: bool, cx: &mut App) {
     let item = |message: Msg, action: Box<dyn Action>, cx: &App| MenuItem::Action {
         name: without_word_ends(&message.text(cx)),
         action,
@@ -68,6 +70,17 @@ pub fn set_menu_bar(cx: &mut App) {
         .into_iter()
         .filter(|menu| *menu != Menu::Settings)
         .map(|menu| item(menu.name(), Box::new(ShowMenu(menu)), cx));
+    let sidebar = if is_sidebar_hidden {
+        Msg::SidebarShow
+    } else {
+        Msg::SidebarHide
+    };
+    let view = [
+        item(sidebar, Box::new(ToggleSidebar), cx),
+        MenuItem::separator(),
+    ]
+    .into_iter()
+    .chain(screens);
     let menus = vec![
         MenuBar::new(Msg::AppName.text(cx)).items([
             item(Msg::MenuAbout, Box::new(About), cx),
@@ -99,7 +112,7 @@ pub fn set_menu_bar(cx: &mut App) {
                 cx,
             ),
         ]),
-        MenuBar::new(Msg::MenuView.text(cx)).items(screens.collect::<Vec<_>>()),
+        MenuBar::new(Msg::MenuView.text(cx)).items(view.collect::<Vec<_>>()),
         MenuBar::new(Msg::MenuWindow.text(cx)).items([
             item(Msg::MenuMinimize, Box::new(Minimize), cx),
             item(Msg::MenuZoom, Box::new(Zoom), cx),

@@ -1,8 +1,11 @@
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Entity, FocusHandle, Subscription, Window, div, px, relative};
-use pirap_domain::{SidebarWidth, WorkspaceRoot};
+use pirap_domain::{Settings, WorkspaceRoot};
 
-use crate::actions::{About, CloseWindow, Minimize, OpenFolder, OpenSettings, ShowMenu, Zoom};
+use crate::actions::{
+    About, CloseWindow, Minimize, OpenFolder, OpenSettings, ShowMenu, ToggleSidebar, Zoom,
+};
 use crate::model::{Chooser, Command, Menu, Outbox, SettingsPage, WorkspaceModel};
 use crate::parts::{RAIL_WIDTH, Sidebar, SidebarEvent, Toasts, TopBar, rail};
 use crate::screens::{
@@ -32,14 +35,19 @@ pub struct Shell {
 impl Shell {
     pub fn new(
         outbox: Outbox,
-        width: SidebarWidth,
+        settings: &Settings,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let sidebar = cx.new(|cx| Sidebar::new(width, cx));
+        let sidebar =
+            cx.new(|cx| Sidebar::new(settings.sidebar_width, settings.sidebar_is_hidden, cx));
         let moves = cx.subscribe(&sidebar, |shell, _, event, cx| match event {
             SidebarEvent::Resized(width) => {
                 shell.outbox.send(Command::ResizeSidebar(*width), cx);
+            }
+            SidebarEvent::Hidden(is_hidden) => {
+                shell.outbox.send(Command::HideSidebar(*is_hidden), cx);
+                cx.notify();
             }
         });
         let root = cx.focus_handle();
@@ -130,6 +138,20 @@ impl Shell {
         }
     }
 
+    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        if !self.has_modal(cx) && !self.is_choosing() {
+            self.sidebar.update(cx, Sidebar::toggle);
+        }
+    }
+
+    fn room_of_the_sidebar(&self, cx: &Context<Self>) -> Option<f32> {
+        let sidebar = self.sidebar.read(cx);
+        let has_a_field_open =
+            self.menu == Menu::Environment && self.environment.read(cx).is_naming();
+        let is_shown = !sidebar.is_hidden() || has_a_field_open;
+        is_shown.then(|| f32::from(sidebar.width().pixels()))
+    }
+
     fn top_bar(&self, root: WorkspaceRoot, cx: &mut Context<Self>) -> TopBar {
         let environment = self.environment.read(cx);
         let (items, active) = (
@@ -146,6 +168,7 @@ impl Shell {
                 shell.update(cx, |shell, cx| shell.open_folder(cx));
             },
         )
+        .sidebar(self.sidebar.clone())
         .recent(recent)
         .environments(items, active)
     }
@@ -166,7 +189,7 @@ impl Shell {
         match self.menu {
             Menu::Environment => self.environment.update(cx, |screen, cx| screen.main(cx)),
             Menu::History => {
-                let width = f32::from(self.sidebar.read(cx).width().pixels());
+                let width = self.room_of_the_sidebar(cx).unwrap_or_default();
                 let room = f32::from(window.viewport_size().width) - RAIL_WIDTH - width;
                 let on_shrink = move |page, _: &mut Window, cx: &mut gpui_kit::App| {
                     shell.update(cx, |shell, cx| shell.show_settings(page, cx));
@@ -197,12 +220,14 @@ impl Shell {
     ) -> AnyElement {
         let tokens = tokens(cx);
         let top_bar = self.top_bar(root, cx);
-        let side = self.side(cx);
+        let width = self.room_of_the_sidebar(cx);
+        let side = width.map(|_| self.side(cx));
         let main = self.main(window, cx);
-        let handle = self.sidebar.update(cx, |sidebar, cx| {
-            sidebar.handle(RAIL_WIDTH, window, cx).into_any_element()
+        let handle = width.map(|_| {
+            self.sidebar.update(cx, |sidebar, cx| {
+                sidebar.handle(RAIL_WIDTH, window, cx).into_any_element()
+            })
         });
-        let width = f32::from(self.sidebar.read(cx).width().pixels());
         let waiting = self.workspace.waiting_for_you;
         let shell = cx.entity();
         let rail = rail(
@@ -224,9 +249,10 @@ impl Shell {
                     .flex_1()
                     .min_h_0()
                     .child(rail)
-                    .child(
+                    .children(width.zip(side).map(|(width, side)| {
                         div()
                             .id("sidebar")
+                            .test_support()
                             .flex_none()
                             .w(px(width))
                             .h_full()
@@ -235,8 +261,8 @@ impl Shell {
                             .py(px(10.))
                             .border_r_1()
                             .border_color(tokens.line)
-                            .child(side),
-                    )
+                            .child(side)
+                    }))
                     .child(
                         div()
                             .relative()
@@ -247,7 +273,7 @@ impl Shell {
                             .children(panel_backdrop(look(cx)))
                             .child(div().relative().size_full().child(main)),
                     )
-                    .child(handle),
+                    .children(handle),
             )
             .into_any_element()
     }
@@ -295,6 +321,7 @@ impl Render for Shell {
             .on_action(cx.listener(|shell, _: &About, _, cx| {
                 shell.show_settings(SettingsPage::General, cx);
             }))
+            .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_action(cx.listener(|shell, _: &OpenFolder, _, cx| shell.open_folder(cx)))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &Minimize, window, _| window.minimize_window())

@@ -109,11 +109,12 @@ impl Desk {
     fn use_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = self.settings();
         crate::text::speak(crate::text::Language::of(&settings.language), cx);
-        crate::actions::set_menu_bar(cx);
+        crate::actions::set_menu_bar(settings.sidebar_is_hidden, cx);
         self.wear(window.appearance(), cx);
         let sidebar = self.shell.read(cx).sidebar.clone();
         sidebar.update(cx, |sidebar, cx| {
             sidebar.set_width(settings.sidebar_width, cx);
+            sidebar.set_hidden(settings.sidebar_is_hidden, cx);
         });
         self.chooser.recent = self.recent();
         self.refresh_chooser(cx);

@@ -168,6 +168,8 @@ pub struct Settings {
     pub theme: Theme,
     pub language: LanguageCode,
     pub sidebar_width: SidebarWidth,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sidebar_is_hidden: bool,
     pub history: HistoryLimits,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history_limits_need_an_answer: bool,

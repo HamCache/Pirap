@@ -16,6 +16,7 @@ pub enum Command {
     SwitchLanguage(LanguageCode),
     SwitchTheme(Theme),
     ResizeSidebar(SidebarWidth),
+    HideSidebar(bool),
     ReadSettingsAgain,
     InspectFolder(PathBuf),
     LeaveInspection,

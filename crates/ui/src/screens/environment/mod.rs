@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::time::Duration;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -167,6 +168,10 @@ impl EnvironmentScreen {
         self.model = model;
         self.keep_menu_open(window, cx);
         cx.notify();
+    }
+
+    pub fn is_naming(&self) -> bool {
+        self.naming.is_some()
     }
 
     pub fn has_modal(&self) -> bool {
@@ -452,8 +457,10 @@ impl EnvironmentScreen {
                 .mr(px(26.))
                 .children(item.needs_a_look.then(|| dot(cx)))
                 .child(
-                    words(digits(item.variables as u64))
+                    div()
                         .id(("environment-count", index))
+                        .test_support()
+                        .child(words(digits(item.variables as u64)))
                         .text_color(tokens.muted)
                         .font_weight(FontWeight::NORMAL),
                 ),
