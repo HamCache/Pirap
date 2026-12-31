@@ -5,6 +5,14 @@ use gpui_kit::{App, Div, FontWeight, HighlightStyle, SharedString, StyledText, d
 use crate::text::{Emphasis, Msg, language, without_word_ends};
 use crate::theme::{CODE_FAMILY, code_font, tokens};
 
+pub trait Named: StatefulInteractiveElement {
+    fn named(self, label: impl Into<SharedString>) -> Self {
+        self.aria_label(without_word_ends(&label.into()))
+    }
+}
+
+impl<E: StatefulInteractiveElement> Named for E {}
+
 pub fn words(text: impl Into<SharedString>) -> ObservedTextElement<Div> {
     let text = text.into();
     let plain = without_word_ends(&text);

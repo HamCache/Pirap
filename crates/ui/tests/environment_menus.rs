@@ -381,3 +381,21 @@ fn the_menu_button_of_a_row_stands_beside_its_count(cx: &mut TestAppContext) {
         assert!(count.right() <= more.left(), "{count:?} {more:?}");
     }
 }
+
+#[gpui_kit::test]
+fn the_name_field_says_what_it_names(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click("new-environment");
+    assert_eq!(app.label("environment-name"), "Name of the new environment");
+    app.press("escape");
+    for (item, label) in [
+        ("menu-rename-environment", "Rename dev"),
+        ("menu-duplicate", "Duplicate dev"),
+    ] {
+        app.click(("environment-menu", DEV));
+        app.click(item);
+        assert_eq!(app.label("environment-name"), label);
+        app.press("escape");
+    }
+}

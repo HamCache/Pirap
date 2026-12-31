@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use super::badge::{count_badge, dot};
-use super::{Press, words};
+use super::{Named as _, Press, words};
 use crate::icons::Icon;
 use crate::theme::tokens;
 
@@ -166,7 +166,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segments<T> {
         div()
             .id(self.id)
             .role(Role::TabList)
-            .aria_label(self.label)
+            .named(self.label)
             .flex()
             .flex_none()
             .max_w_full()
@@ -292,7 +292,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for DocumentTabs<T> {
         div()
             .id(self.id)
             .role(Role::TabList)
-            .aria_label(self.label)
+            .named(self.label)
             .flex()
             .flex_none()
             .px(px(10.))

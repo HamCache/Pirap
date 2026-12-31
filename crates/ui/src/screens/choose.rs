@@ -10,7 +10,7 @@ use crate::icons::{Icon, app_picture};
 use crate::model::{
     Chooser, Command, Outbox, Recent, Trouble, TroubleReason, home_path, importable_name,
 };
-use crate::parts::{Button, Press, brand_controls, rich, words};
+use crate::parts::{Button, Named as _, Press, brand_controls, rich, words};
 use crate::text::Msg;
 use crate::theme::tokens;
 
@@ -188,7 +188,7 @@ impl ChooseScreen {
                 div()
                     .id("recent")
                     .role(Role::List)
-                    .aria_label(Msg::ChooseRecent.text(cx))
+                    .named(Msg::ChooseRecent.text(cx))
                     .mt(px(8.))
                     .min_h_0()
                     .overflow_y_scroll()

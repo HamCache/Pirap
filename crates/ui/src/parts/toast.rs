@@ -4,7 +4,7 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{BoxShadow, Context, Role, Task, Window, black, deferred, div, px};
 
-use super::{IconButton, rich};
+use super::{IconButton, Named as _, rich};
 use crate::icons::Icon;
 use crate::text::Msg;
 use crate::theme::tokens;
@@ -109,7 +109,7 @@ impl Render for Toasts {
                         .id("toast")
                         .test_support()
                         .role(role)
-                        .aria_label(toast.message().text(cx))
+                        .named(toast.message().text(cx))
                         .occlude()
                         .flex()
                         .items_center()

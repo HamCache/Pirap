@@ -16,7 +16,7 @@ use crate::model::{
     ChangeKind, ChangedFile, ChangedFiles, Command, FileChoice, FileRow, Folded, GitPlace, Outbox,
     RowKey, RowKind, Side, as_written, file_rows, nearest_row, parent_of,
 };
-use crate::parts::{Press, code, dot, focus_ring, styled, tip, words};
+use crate::parts::{Named as _, Press, code, dot, focus_ring, styled, tip, words};
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
@@ -373,7 +373,7 @@ impl FileList {
             is_shown: has_focus,
         };
         frame
-            .aria_label(spoken.text(cx))
+            .named(spoken.text(cx))
             .pl(px(LEFT))
             .child(
                 words(name)
@@ -436,7 +436,7 @@ impl FileList {
             .tooltip(tip(kind.clone()))
             .child(last_slot(file.kind.letter(), ink_of(file.kind, cx)));
         frame
-            .aria_label(spoken_file(file, &kind))
+            .named(spoken_file(file, &kind))
             .aria_selected(is_opened)
             .pl(px(left + indent))
             .map(|frame| {
@@ -469,7 +469,7 @@ fn folder_row(frame: Frame, row: &FileRow, mover: AnyElement, cx: &App) -> Frame
     };
     let shown = as_written(name);
     frame
-        .aria_label(shown.clone())
+        .named(shown.clone())
         .pl(px(LEFT + INDENT * row.level as f32))
         .hover(|style| style.bg(tokens.hover))
         .child(chevron.sized(14.).text_color(tokens.muted))
@@ -484,7 +484,7 @@ fn more_row(frame: Stateful<Div>, count: usize, cx: &App) -> Stateful<Div> {
     };
     let text = text.text(cx);
     frame
-        .aria_label(text.clone())
+        .named(text.clone())
         .px(px(LEFT))
         .tooltip(tip(text.clone()))
         .child(
@@ -503,7 +503,7 @@ fn drafts_row(frame: Frame, count: usize, cx: &App) -> Frame {
     };
     let text = text.text(cx);
     frame
-        .aria_label(text.clone())
+        .named(text.clone())
         .px(px(LEFT))
         .gap(px(8.))
         .hover(|style| style.bg(tokens.hover))
@@ -621,7 +621,7 @@ impl Render for FileList {
             .id("changed-files")
             .test_support()
             .role(role)
-            .aria_label(Msg::GitFiles.text(cx))
+            .named(Msg::GitFiles.text(cx))
             .track_focus(&self.list)
             .tab_index(0)
             .on_key_down(cx.listener(Self::on_key))

@@ -17,7 +17,7 @@ use crate::icons::Icon;
 use crate::model::{
     BranchModel, BranchRow, Command, GitView, Outbox, git_command, head_of, tip_of,
 };
-use crate::parts::{Button, Field, Notice, PopupSide, Press, code, popup, rich, words};
+use crate::parts::{Button, Field, Named as _, Notice, PopupSide, Press, code, popup, rich, words};
 use crate::text::{Language, Moment, Msg, digits, language};
 use crate::theme::tokens;
 
@@ -159,7 +159,7 @@ impl BranchPanel {
         div()
             .id("branch-list")
             .role(Role::List)
-            .aria_label(Msg::BranchList.text(cx))
+            .named(Msg::BranchList.text(cx))
             .flex_1()
             .min_h_0()
             .child(list)
@@ -416,7 +416,7 @@ impl BranchPanel {
                 div()
                     .id("git-graph")
                     .role(Role::List)
-                    .aria_label(Msg::BranchGraph.text(cx))
+                    .named(Msg::BranchGraph.text(cx))
                     .flex_1()
                     .min_h_0()
                     .border_t_1()
@@ -478,7 +478,7 @@ impl BranchPanel {
             .id("branch-panel")
             .test_support()
             .role(Role::Dialog)
-            .aria_label(Msg::BranchPanel.text(cx))
+            .named(Msg::BranchPanel.text(cx))
             .flex()
             .w(px(WIDTH).min(window.viewport_size().width - px(16.)))
             .h(px(HEIGHT))

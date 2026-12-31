@@ -209,6 +209,7 @@ impl Button {
     }
 
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        let label = without_word_ends(&label.into());
         self.press.base = self.press.base.accessibility_label(label);
         self
     }

@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 
 use super::words::rich_in;
-use super::{rich, words};
+use super::{Named as _, rich, words};
 use crate::icons::Icon;
 use crate::text::Msg;
 use crate::theme::tokens;
@@ -33,7 +33,7 @@ pub fn banner(
     div()
         .id(id)
         .role(Role::Status)
-        .aria_label(message.text(cx))
+        .named(message.text(cx))
         .flex()
         .flex_none()
         .items_center()
@@ -71,7 +71,7 @@ pub fn problem_with(
     div()
         .id(id)
         .role(Role::Alert)
-        .aria_label(spoken)
+        .named(spoken)
         .flex()
         .gap(px(12.))
         .px(px(16.))
@@ -139,7 +139,7 @@ pub fn notes(id: &'static str, title: &Msg, notes: Vec<Note>, cx: &App) -> State
     div()
         .id(id)
         .role(Role::Status)
-        .aria_label(title.clone())
+        .named(title.clone())
         .flex()
         .flex_none()
         .gap(px(10.))

@@ -42,4 +42,4 @@ pub use text_area::{EnterKey, TextArea};
 pub use tip::tip;
 pub use toast::{Toast, Toasts};
 pub use top_bar::{TOP_BAR_HEIGHT, TopBar, brand_controls, language_dropdown, theme_button};
-pub use words::{code, rich, rich_on_muted, styled, words};
+pub use words::{Named, code, rich, rich_on_muted, styled, words};

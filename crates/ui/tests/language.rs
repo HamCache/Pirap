@@ -263,3 +263,18 @@ fn thai_words_stay_whole() {
         "แก้ตัวแปร TOKEN"
     );
 }
+
+#[gpui_kit::test]
+fn labels_hold_no_marks_for_line_breaks(cx: &mut gpui_kit::TestAppContext) {
+    for state in STATES {
+        let mut app = open(&Fakes::default(), speaking("th"), cx);
+        app.show(state);
+        let labels = app.labels();
+        let marked: Vec<_> = labels
+            .iter()
+            .filter(|label| label.contains('\u{200b}'))
+            .collect();
+        assert!(marked.is_empty(), "{state}: {marked:?}");
+        app.close();
+    }
+}

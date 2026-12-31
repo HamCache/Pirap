@@ -9,7 +9,7 @@ use super::table::HIDDEN_VALUE;
 use super::{COPIED_FOR, EnvironmentScreen};
 use crate::icons::Icon;
 use crate::model::Command;
-use crate::parts::{Button, ButtonKind, IconButton, code, words};
+use crate::parts::{Button, ButtonKind, IconButton, Named as _, code, words};
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
@@ -137,7 +137,7 @@ impl EnvironmentScreen {
                 .id("strays")
                 .test_support()
                 .role(Role::Status)
-                .aria_label(title.clone())
+                .named(title.clone())
                 .flex()
                 .flex_none()
                 .gap(px(10.))

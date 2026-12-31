@@ -15,8 +15,8 @@ use crate::model::{
     Stored, home_path,
 };
 use crate::parts::{
-    Button, ButtonKind, Choice, Dropdown, Field, Modal, ModalFocus, ModalKind, SideRow, Tone,
-    banner, code, heading, problem, rich, words,
+    Button, ButtonKind, Choice, Dropdown, Field, Modal, ModalFocus, ModalKind, Named as _, SideRow,
+    Tone, banner, code, heading, problem, rich, words,
 };
 use crate::text::{LANGUAGES, Msg, digits, megabytes};
 use crate::theme::{Tokens, tokens};
@@ -469,7 +469,7 @@ impl SettingsScreen {
         let bar = div()
             .id("history-space")
             .role(Role::Meter)
-            .aria_label(Msg::SettingsSpaceUsed.text(cx))
+            .named(Msg::SettingsSpaceUsed.text(cx))
             .aria_numeric_value((stored.bytes / BYTES_IN_A_MEGABYTE) as f64)
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(limits.megabytes.get().into())

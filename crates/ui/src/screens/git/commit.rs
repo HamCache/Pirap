@@ -12,7 +12,7 @@ use crate::model::{
     Command, CommitTrouble, FilePath, GitProblem, GitWork, LooksSecret, SecretPlace, Side,
     Unfinished, as_written,
 };
-use crate::parts::{Button, TextArea, code, rich, rich_on_muted, words};
+use crate::parts::{Button, Named as _, TextArea, code, rich, rich_on_muted, words};
 use crate::screens::branch_name;
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -43,7 +43,7 @@ fn band(
         .id(id)
         .test_support()
         .role(Role::Alert)
-        .aria_label(title.text(cx))
+        .named(title.text(cx))
         .flex()
         .flex_none()
         .items_center()
@@ -332,7 +332,7 @@ impl GitScreen {
         div()
             .id("commit-bar")
             .role(Role::Form)
-            .aria_label(label.clone())
+            .named(label.clone())
             .flex()
             .flex_col()
             .flex_none()
@@ -360,7 +360,7 @@ impl GitScreen {
                     .id("commit-missing")
                     .test_support()
                     .role(Role::Alert)
-                    .aria_label(text.clone())
+                    .named(text.clone())
                     .text_color(tokens.red)
                     .child(words(text))
             }))

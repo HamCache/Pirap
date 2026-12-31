@@ -13,8 +13,8 @@ use crate::model::{
     Command, ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure, document_name,
 };
 use crate::parts::{
-    Button, ButtonKind, Choice, Columns, Dropdown, Modal, ModalKind, Note, Track, notes, problem,
-    rich, words,
+    Button, ButtonKind, Choice, Columns, Dropdown, Modal, ModalKind, Named as _, Note, Track,
+    notes, problem, rich, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -307,7 +307,7 @@ fn export_status(sensitive: usize, real: usize, is_risky: bool, cx: &App) -> Any
     div()
         .id("export-status")
         .role(Role::Status)
-        .aria_label(title.text(cx))
+        .named(title.text(cx))
         .flex()
         .flex_none()
         .gap(px(10.))

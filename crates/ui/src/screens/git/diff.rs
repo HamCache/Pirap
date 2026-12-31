@@ -10,7 +10,7 @@ use gpui_kit::{
 use super::GitScreen;
 use crate::icons::Icon;
 use crate::model::{ChangedFile, Command, Diff, DiffRow, FileChoice, Lines, as_written};
-use crate::parts::{Button, Notice, code, rich, words};
+use crate::parts::{Button, Named as _, Notice, code, rich, words};
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
@@ -252,7 +252,7 @@ impl GitScreen {
         div()
             .id("diff")
             .role(Role::Region)
-            .aria_label(label.text(cx))
+            .named(label.text(cx))
             .flex_1()
             .min_h_0()
             .child(list)

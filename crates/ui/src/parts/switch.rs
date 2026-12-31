@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, ElementId, FontWeight, Role, SharedString, Window, div, px};
 
 use super::tabs::{OnPick, handles, on_arrow};
-use super::{Press, words};
+use super::{Named as _, Press, words};
 use crate::theme::tokens;
 
 #[derive(Debug, Clone)]
@@ -82,7 +82,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Switch<T> {
         div()
             .id(self.id)
             .role(Role::TabList)
-            .aria_label(self.label)
+            .named(self.label)
             .flex()
             .flex_1()
             .min_w_0()

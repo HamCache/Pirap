@@ -1,6 +1,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Role, SharedString, Stateful, div, px, relative};
 
+use super::Named as _;
 use super::words;
 use crate::theme::tokens;
 
@@ -61,7 +62,7 @@ impl<const N: usize> Columns<N> {
                 self.cell(column)
                     .id(("column", column))
                     .role(Role::ColumnHeader)
-                    .aria_label(label.clone())
+                    .named(label.clone())
                     .child(words(label).truncate())
             }))
     }

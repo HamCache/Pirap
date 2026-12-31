@@ -4,7 +4,7 @@ use gpui_kit::{
     AnyElement, App, FontWeight, Role, Window, div, linear_color_stop, linear_gradient, px,
 };
 
-use super::{Press, menu_badge, words};
+use super::{Named as _, Press, menu_badge, words};
 use crate::model::Menu;
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
@@ -80,7 +80,7 @@ pub fn rail(
         .id("rail")
         .test_support()
         .role(Role::TabList)
-        .aria_label(Msg::RailLabel.text(cx))
+        .named(Msg::RailLabel.text(cx))
         .flex()
         .flex_col()
         .flex_none()

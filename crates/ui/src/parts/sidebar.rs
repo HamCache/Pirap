@@ -8,7 +8,7 @@ use gpui_kit::{
 };
 use pirap_domain::SidebarWidth;
 
-use super::{Press, words};
+use super::{Named as _, Press, words};
 use crate::icons::Icon;
 use crate::text::Msg;
 use crate::theme::tokens;
@@ -168,7 +168,7 @@ impl Sidebar {
             .id("sidebar-width")
             .test_support()
             .role(Role::Splitter)
-            .aria_label(label)
+            .named(label)
             .aria_orientation(Orientation::Vertical)
             .aria_numeric_value(self.width.pixels().into())
             .aria_min_numeric_value(SidebarWidth::MIN.pixels().into())

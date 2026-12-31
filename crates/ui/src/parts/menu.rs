@@ -7,7 +7,7 @@ use gpui_kit::{
     SharedString, Window, black, div, px, relative,
 };
 
-use super::{POPUP_CONTEXT, PopupSide, popup, words};
+use super::{Named as _, POPUP_CONTEXT, PopupSide, popup, words};
 use crate::actions::LeavePopup;
 use crate::theme::tokens;
 
@@ -91,7 +91,7 @@ impl ContextMenu {
             .id(item.id)
             .test_support()
             .role(Role::MenuItem)
-            .aria_label(label)
+            .named(label)
             .px(px(8.))
             .py(px(4.))
             .rounded(px(7.))
@@ -162,7 +162,7 @@ impl RenderOnce for ContextMenu {
             .id("menu")
             .test_support()
             .role(Role::Menu)
-            .aria_label(self.label)
+            .named(self.label)
             .track_focus(&self.focus)
             .key_context(POPUP_CONTEXT)
             .on_action(move |_: &LeavePopup, window, cx| leave(MenuEvent::Close, window, cx))

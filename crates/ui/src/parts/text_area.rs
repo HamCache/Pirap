@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use super::words;
+use crate::text::without_word_ends;
 use crate::theme::{CODE_FAMILY, TEXT_SIZE, tokens};
 
 const SHORTEST: f32 = 34.;
@@ -172,7 +173,7 @@ impl RenderOnce for TextArea {
                 }
                 is_line
             })
-            .aria_label(self.label)
+            .aria_label(without_word_ends(&self.label))
             .appearance(false)
             .disabled(self.is_disabled)
             .with_size(Size::Small)

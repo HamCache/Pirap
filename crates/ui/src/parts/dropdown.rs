@@ -7,7 +7,7 @@ use gpui_kit::{
     Pixels, Role, ScrollHandle, SharedString, Window, black, div, px, relative,
 };
 
-use super::{POPUP_CONTEXT, PopupSide, Press, code, focus_ring, popup, words};
+use super::{Named as _, POPUP_CONTEXT, PopupSide, Press, code, focus_ring, popup, words};
 use crate::actions::LeavePopup;
 use crate::icons::Icon;
 use crate::theme::tokens;
@@ -311,7 +311,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
                     .id(("choice", index))
                     .test_support()
                     .role(Role::ListBoxOption)
-                    .aria_label(SharedString::from(format!(
+                    .named(SharedString::from(format!(
                         "{}: {}",
                         choice.title, choice.about
                     )))
@@ -402,7 +402,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
             .id("choices")
             .test_support()
             .role(Role::ListBox)
-            .aria_label(self.label.clone())
+            .named(self.label.clone())
             .track_focus(&list)
             .key_context(POPUP_CONTEXT)
             .on_action(move |_: &LeavePopup, window, cx| {

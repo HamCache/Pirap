@@ -5,6 +5,7 @@ use gpui_kit::{
     anchored, black, deferred, div, point, px,
 };
 
+use super::Named as _;
 use super::words;
 use crate::theme::tokens;
 
@@ -114,7 +115,7 @@ impl RenderOnce for Modal {
             .id("modal-panel")
             .test_support()
             .role(role)
-            .aria_label(self.title.clone())
+            .named(self.title.clone())
             .flex()
             .flex_col()
             .w(px(self.width))

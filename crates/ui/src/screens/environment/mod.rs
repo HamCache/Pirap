@@ -392,6 +392,10 @@ impl EnvironmentScreen {
                     Some(Msg::EnvironmentCopiesSaved),
                 ),
             };
+            let label = caption
+                .as_ref()
+                .unwrap_or(&Msg::EnvironmentNewName)
+                .text(cx);
             let caption = caption.map(|caption| {
                 words(caption.text(cx))
                     .px(px(8.))
@@ -416,12 +420,8 @@ impl EnvironmentScreen {
                 }))
                 .children(caption)
                 .child(
-                    Field::new(
-                        "environment-name",
-                        Msg::EnvironmentNewName.text(cx),
-                        &naming.input,
-                    )
-                    .wrong(naming.problem.is_some()),
+                    Field::new("environment-name", label, &naming.input)
+                        .wrong(naming.problem.is_some()),
                 )
                 .children(naming.problem.as_ref().map(|problem| {
                     words(problem.text(cx))

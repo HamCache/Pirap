@@ -6,6 +6,7 @@ use gpui_kit::{
 
 use super::{Press, words};
 use crate::icons::Icon;
+use crate::text::without_word_ends;
 use crate::theme::{CODE_FAMILY, TEXT_SIZE, tokens};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +83,7 @@ impl RenderOnce for Field {
         };
         let input = Input::new(&self.state)
             .id(self.id)
-            .aria_label(self.label)
+            .aria_label(without_word_ends(&self.label))
             .appearance(false)
             .disabled(self.is_disabled)
             .px(px(0.))

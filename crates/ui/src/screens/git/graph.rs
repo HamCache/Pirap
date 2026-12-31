@@ -7,7 +7,7 @@ use pirap_domain::{BranchKey, BranchName, CommitId};
 
 use super::{GitScreen, GitTab};
 use crate::model::{BranchRow, Command, GitView, head_of, tip_of};
-use crate::parts::{Button, Notice, Press, SideRow, heading, words};
+use crate::parts::{Button, Named as _, Notice, Press, SideRow, heading, words};
 use crate::screens::branch_name;
 use crate::screens::branches::commits_line;
 use crate::screens::graph::{Drawn, Graph, GraphPlace, ROW, unfinished_dot};
@@ -190,7 +190,7 @@ impl GitScreen {
                     .id("git-screen-graph")
                     .test_support()
                     .role(Role::List)
-                    .aria_label(Msg::BranchGraph.text(cx))
+                    .named(Msg::BranchGraph.text(cx))
                     .flex_1()
                     .min_h_0()
                     .child(list),

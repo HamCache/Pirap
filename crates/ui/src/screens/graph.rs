@@ -11,7 +11,7 @@ use gpui_kit::{
 use pirap_domain::graph::{GraphRow, Lanes};
 use pirap_domain::{CommitId, CommitInfo, RefLabel, Timestamp};
 
-use crate::parts::{code, words};
+use crate::parts::{Named as _, code, words};
 use crate::text::Moment;
 use crate::theme::{Tokens, tokens};
 
@@ -212,7 +212,7 @@ impl Rows {
         div()
             .id(("commit", index))
             .role(Role::ListItem)
-            .aria_label(SharedString::from(label.trim().to_owned()))
+            .named(SharedString::from(label.trim().to_owned()))
             .relative()
             .flex()
             .items_center()

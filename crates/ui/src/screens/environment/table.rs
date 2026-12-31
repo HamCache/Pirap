@@ -13,7 +13,8 @@ use super::menus::MenuOf;
 use crate::icons::Icon;
 use crate::model::{Command, Shown, Source, VariableKind, VariableRow};
 use crate::parts::{
-    Button, ButtonKind, Columns, Field, IconButton, Press, TextArea, Track, code, dot, rich, words,
+    Button, ButtonKind, Columns, Field, IconButton, Named as _, Press, TextArea, Track, code, dot,
+    rich, words,
 };
 use crate::text::Msg;
 use crate::theme::{code_font, tokens};
@@ -168,7 +169,7 @@ impl EnvironmentScreen {
                     dot(cx)
                         .id(("edited", index))
                         .role(Role::Status)
-                        .aria_label(Msg::EnvironmentEdited.text(cx))
+                        .named(Msg::EnvironmentEdited.text(cx))
                 }))
                 .into_any_element(),
         };
@@ -423,7 +424,7 @@ impl EnvironmentScreen {
         div()
             .id("variables-table")
             .role(Role::Table)
-            .aria_label(Msg::EnvironmentLabel.text(cx))
+            .named(Msg::EnvironmentLabel.text(cx))
             .flex()
             .flex_col()
             .flex_1()

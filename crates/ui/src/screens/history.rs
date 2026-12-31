@@ -20,8 +20,8 @@ use crate::model::{
     document_name,
 };
 use crate::parts::{
-    Button, Choice, Columns, Dropdown, LeakOf, Notice, Segment, Segments, Track, code, focus_ring,
-    heading, leak_box, rich, words,
+    Button, Choice, Columns, Dropdown, LeakOf, Named as _, Notice, Segment, Segments, Track, code,
+    focus_ring, heading, leak_box, rich, words,
 };
 use crate::text::{Moment, Msg, digits, megabytes};
 use crate::theme::tokens;
@@ -518,7 +518,7 @@ impl HistoryScreen {
             .id(("entry", index))
             .test_support()
             .role(Role::Row)
-            .aria_label(SharedString::from(format!("{clock}, {who}, {title}")))
+            .named(SharedString::from(format!("{clock}, {who}, {title}")))
             .aria_selected(is_shown)
             .h(px(ROW))
             .border_b_1()
@@ -594,7 +594,7 @@ impl HistoryScreen {
             .id("history-table")
             .test_support()
             .role(Role::Table)
-            .aria_label(Msg::RailHistory.text(cx))
+            .named(Msg::RailHistory.text(cx))
             .track_focus(&self.list)
             .tab_index(0)
             .on_key_down(cx.listener(Self::on_key))
@@ -710,7 +710,7 @@ impl HistoryScreen {
         div()
             .id("history-detail")
             .role(Role::Region)
-            .aria_label(Msg::HistoryDetails.text(cx))
+            .named(Msg::HistoryDetails.text(cx))
             .flex_none()
             .w(px(DETAIL_WIDTH))
             .h_full()
