@@ -46,6 +46,10 @@ Pirap is an API client that stores your work as files in a folder you choose, ne
 | AI access | None | A local MCP server, off until you turn it on |
 | Platform | macOS 13.0 or later | macOS first |
 
+## Inspired by
+
+Pirap is inspired by Postman and Bruno. It is an independent project, not affiliated with or endorsed by either. Postman and Bruno are trademarks of their owners.
+
 ## Common questions
 
 <Faq />

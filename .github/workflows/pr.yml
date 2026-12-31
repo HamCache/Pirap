@@ -22,5 +22,4 @@ jobs:
           BRANCH: ${{ github.head_ref }}
         shell: bash
         run: |
-          { git show origin/main:tasks/branch-check.sh || git show origin/main:scripts/branch-check.sh; } |
-            bash -s -- "$BRANCH" origin/main
+          git show origin/main:tasks/branch-check.sh | bash -s -- "$BRANCH" origin/main
