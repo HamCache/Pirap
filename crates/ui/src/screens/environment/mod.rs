@@ -175,7 +175,7 @@ impl EnvironmentScreen {
     }
 
     pub fn has_modal(&self) -> bool {
-        self.guard.is_some() || self.export.is_some()
+        self.guard.is_some() || self.export.is_some() || self.deleting.is_some()
     }
 
     pub fn reveal(

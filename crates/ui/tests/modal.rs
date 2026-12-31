@@ -4,12 +4,14 @@ use common::{Fakes, Opened, open};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{MouseButton, point, px};
 use pirap_domain::Settings;
-use pirap_ui::dev::states::environment;
+use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::model::{Command, Kept, Menu};
 
-const MODALS: [(&str, &str); 3] = [
+const MODALS: [(&str, &str); 5] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
+    ("env-export-all", "leave-export"),
+    ("env-delete", "leave-delete"),
     ("set-confirm", "leave-question"),
 ];
 
@@ -21,6 +23,23 @@ fn press_at(app: &mut Opened<'_>, x: f32, y: f32) {
     app.cx
         .simulate_click(point(px(x), px(y)), gpui_kit::Modifiers::default());
     app.settle();
+}
+
+#[gpui_kit::test]
+fn the_table_has_every_modal_of_the_app(cx: &mut gpui_kit::TestAppContext) {
+    let mut seen = std::collections::BTreeSet::new();
+    for state in STATES {
+        let mut app = open(&Fakes::default(), Settings::default(), cx);
+        app.show(state);
+        if app.has("modal-panel") {
+            assert!(is_open(&mut app), "{state} does not block the app");
+            let mut rows = MODALS.iter();
+            let row = rows.find(|(_, safe)| app.has(*safe) && app.is_focused(*safe));
+            seen.insert(row.unwrap_or_else(|| panic!("{state} is not in the table")));
+        }
+        app.close();
+    }
+    assert_eq!(seen.len(), MODALS.len());
 }
 
 #[gpui_kit::test]
