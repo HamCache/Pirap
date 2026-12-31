@@ -16,6 +16,7 @@ pub mod labels;
 pub mod lookup;
 pub mod name;
 pub mod redact;
+pub mod request;
 pub mod secret;
 pub mod secret_guess;
 pub mod settings;
