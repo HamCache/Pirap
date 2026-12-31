@@ -115,6 +115,51 @@ fn a_secret_that_would_be_removed_later_is_checked_before_the_yaml() {
 }
 
 #[test]
+fn a_line_that_git_reads_differently_does_not_count_as_a_rule() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let rules = [
+        "*.secret",
+        "*.local",
+        "/history/",
+        "/drafts/",
+        "/.state/",
+        "/.gitignore",
+    ];
+    for ending in ["\t", "\u{b}", "\u{c}", " \t", "\\ ", "\r\r"] {
+        let exceptions = rules.map(|rule| format!("!{rule}\n")).concat();
+        let lines = rules.map(|rule| format!("{rule}{ending}\n")).concat();
+        write(
+            &folder.path().join("pirap/.gitignore"),
+            &(exceptions + &lines),
+        );
+        let documents = open(folder.path()).documents;
+        let base = documents.load(&dev()).ok().map(|loaded| loaded.hash);
+        let saved = documents.save(save_with_secret("a", "hunter2", base));
+        assert!(saved.is_ok(), "{ending:?}: {saved:?}");
+        let taken = files::private_files_in_index(folder.path());
+        assert_eq!(taken, Vec::<String>::new(), "{ending:?}");
+    }
+}
+
+#[test]
+fn a_secret_is_not_written_through_a_temporary_file_that_git_could_take() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let documents = open(folder.path()).documents;
+    let base = documents.save(save("a", None)).unwrap();
+    let state = folder.path().join("pirap/.state");
+    git(&state, &["init", "--quiet"]);
+    let before = snapshot(&folder.path().join("pirap"));
+    let refused = refused("pirap/.state/tmp", NotIgnored);
+    let saved = documents.save(save_with_secret("b", "hunter2", Some(base)));
+    assert_eq!(saved, Err(refused.clone()));
+    let drafted = documents.save_draft(&draft(), &SecretMap::new());
+    assert_eq!(drafted, Err(refused));
+    assert_eq!(snapshot(&folder.path().join("pirap")), before);
+}
+
+#[test]
 fn every_private_place_is_checked() {
     let folder = temporary();
     new_repository(folder.path());

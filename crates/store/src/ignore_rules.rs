@@ -153,7 +153,7 @@ fn missing<'a>(existing: &[u8], wanted: &'a [Vec<u8>], user_rules: UserRules) ->
         .unwrap_or(existing);
     let lines: Vec<&[u8]> = existing
         .split(|byte| *byte == b'\n')
-        .map(<[u8]>::trim_ascii_end)
+        .map(as_git_reads)
         .collect();
     let last_exception = lines.iter().rposition(|line| line.starts_with(b"!"));
     wanted
@@ -167,6 +167,14 @@ fn missing<'a>(existing: &[u8], wanted: &'a [Vec<u8>], user_rules: UserRules) ->
             }
         })
         .collect()
+}
+
+fn as_git_reads(line: &[u8]) -> &[u8] {
+    let mut line = line.strip_suffix(b"\r").unwrap_or(line);
+    while let Some(shorter) = line.strip_suffix(b" ") {
+        line = shorter;
+    }
+    line
 }
 
 #[cfg(test)]
@@ -195,6 +203,9 @@ mod tests {
             ("b\nx\n", "b\nx\na\n"),
             ("\u{feff}a\r\nb  \r\n", "\u{feff}a\r\nb  \r\n"),
             ("#a\n b\n", "#a\n b\na\nb\n"),
+            ("b\r", "b\r\na\n"),
+            ("a\t\nb\u{c}\n", "a\t\nb\u{c}\na\nb\n"),
+            ("a\\ \nb\r\r\n", "a\\ \nb\r\r\na\nb\n"),
         ] {
             assert_eq!(after(existing, UserRules::MayComeAfter), expected);
         }

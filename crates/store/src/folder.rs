@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io::{ErrorKind, Read};
@@ -22,6 +23,7 @@ pub(crate) const PIRAP: &str = "pirap";
 pub(crate) const HISTORY: &str = "history";
 pub(crate) const DRAFTS: &str = "drafts";
 pub(crate) const STATE: &str = ".state";
+const TEMPORARY: &str = "tmp";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LockName {
@@ -64,7 +66,7 @@ impl WorkspaceFolder {
         if !root.is_dir() {
             return Err(StoreError::NotFound(given.to_owned()));
         }
-        let temporary = root.join(PIRAP).join(STATE).join("tmp");
+        let temporary = root.join(PIRAP).join(STATE).join(TEMPORARY);
         Ok(Self {
             replacer: Replacer::new(disk.clone(), temporary, Links::Refuse),
             root,
@@ -154,6 +156,14 @@ impl WorkspaceFolder {
 
     pub(crate) fn check_private(&self, relative: &str) -> Result<(), StoreError> {
         self.protect()?;
+        self.refuse_if_git_could_take(relative, relative)?;
+        let ending = Path::new(relative).extension().and_then(OsStr::to_str);
+        let temporary = format!("{STATE}/{TEMPORARY}");
+        let file = format!("{temporary}/file.{}", ending.unwrap_or_default());
+        self.refuse_if_git_could_take(&file, &temporary)
+    }
+
+    fn refuse_if_git_could_take(&self, relative: &str, named: &str) -> Result<(), StoreError> {
         let path = self.locate(relative)?;
         let reason = self.privacy.why_git_could_take(&path);
         match reason
@@ -162,7 +172,7 @@ impl WorkspaceFolder {
         {
             None => Ok(()),
             Some(reason) => Err(StoreError::NotPrivate {
-                file: format!("{PIRAP}/{relative}"),
+                file: format!("{PIRAP}/{named}"),
                 reason,
             }),
         }
@@ -185,7 +195,7 @@ impl WorkspaceFolder {
         check_at_the_last_moment: impl FnOnce() -> Result<(), StoreError>,
     ) -> Result<(), StoreError> {
         self.private_directory(STATE)?;
-        self.locate(&format!("{STATE}/tmp"))?;
+        self.locate(&format!("{STATE}/{TEMPORARY}"))?;
         if relative.starts_with(&format!("{DRAFTS}/")) {
             self.private_directory(DRAFTS)?;
         }
@@ -221,7 +231,7 @@ impl WorkspaceFolder {
     }
 
     pub(crate) fn remove_leftovers(&self) -> Result<(), StoreError> {
-        let state = self.locate(&format!("{STATE}/tmp"))?;
+        let state = self.locate(&format!("{STATE}/{TEMPORARY}"))?;
         self.replacer.remove_leftovers().at(&state)
     }
 }
