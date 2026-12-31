@@ -8,6 +8,7 @@ use pirap_domain::{
     WorkspaceState,
 };
 
+use super::{ManyChanges, SharedFilesBefore};
 use crate::save_guard::Cleared;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -182,6 +183,8 @@ pub trait DocumentStore: Send + Sync {
         base: &ContentHash,
         private: PrivateFiles,
     ) -> Result<(), StoreError>;
+
+    fn change_many(&self, changes: ManyChanges) -> Result<SharedFilesBefore, StoreError>;
 
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError>;
 

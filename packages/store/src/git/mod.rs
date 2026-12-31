@@ -102,6 +102,17 @@ impl GitReader for RepositoryReader {
         })
     }
 
+    fn on_other_branches(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError> {
+        let Some(repository) = repository::open(&self.root)? else {
+            return Ok(BTreeSet::new());
+        };
+        let files = refs::files_of_other_branches(&repository, &self.root, Path::new(PIRAP))?;
+        let is_there = |document: &&DocPath| {
+            files.contains(&privacy::spelling(document.as_str().as_bytes().as_bstr()))
+        };
+        Ok(documents.iter().filter(is_there).cloned().collect())
+    }
+
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError> {
         repository::open(&self.root)?.map_or(Ok(false), |repository| {
             ignore_lines::any_uncommitted(&repository, &self.root, &(self.ignore_lines)())

@@ -81,15 +81,19 @@ pub(crate) fn bytes_of_secrets(
     if secrets.is_empty() {
         return Ok(None);
     }
-    let text = yaml::write(&SecretFile {
+    let text = secret_text(file, secrets)?;
+    folder.replace(file, text.as_bytes(), FileReaders::OnlyTheOwner)
+}
+
+pub(crate) fn secret_text(file: &str, secrets: &SecretMap) -> Result<String, StoreError> {
+    yaml::write(&SecretFile {
         pirap: FormatVersion::CURRENT,
         secrets: secrets
             .iter()
             .map(|(slot, value)| (slot, value.expose()))
             .collect(),
-    });
-    let text = text.map_err(|error| unreadable(file, error))?;
-    Ok(Some(text.into_bytes()))
+    })
+    .map_err(|error| unreadable(file, error))
 }
 
 pub(crate) fn add_secrets(
@@ -167,5 +171,17 @@ pub(crate) fn change_locals(
     if after == before {
         return Ok(());
     }
-    put(folder, file, bytes_of_locals(file, &after)?)
+    if after.is_empty() {
+        return folder.remove(file);
+    }
+    let text = local_text(file, &after)?;
+    folder.replace(file, text.as_bytes(), FileReaders::OnlyTheOwner)
+}
+
+pub(crate) fn local_text(file: &str, values: &LocalMap) -> Result<String, StoreError> {
+    yaml::write(&LocalFile {
+        pirap: FormatVersion::CURRENT,
+        values,
+    })
+    .map_err(|error| unreadable(file, error))
 }

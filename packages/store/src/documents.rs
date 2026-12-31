@@ -7,8 +7,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pirap_application::ports::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FileReaders, KeptDraft,
-    Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
-    SecretChanges, SkippedFile, StoreError, UndoableSave,
+    Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges, PrivateFiles, PrivateValues,
+    SaveRequest, SecretChanges, SharedFilesBefore, SkippedFile, StoreError,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -22,7 +22,7 @@ use crate::drafts::{self, OwnDrafts};
 use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{cookies, labels, sidecar, state, yaml};
+use crate::{cookies, labels, many_documents, sidecar, state, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -34,7 +34,7 @@ pub struct FileDocuments {
     own_drafts: Mutex<OwnDrafts>,
 }
 
-struct ClearedFile<'a>(&'a Cleared<Document>);
+pub(crate) struct ClearedFile<'a>(pub(crate) &'a Cleared<Document>);
 
 impl Serialize for ClearedFile<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -321,6 +321,11 @@ impl DocumentStore for FileDocuments {
             self.folder.remove(file)?;
         }
         self.folder.remove_empty_directories(path.as_str(), "")
+    }
+
+    fn change_many(&self, changes: ManyChanges) -> Result<SharedFilesBefore, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        many_documents::change(&self.folder, &self.formats, &changes)
     }
 
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {

@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gix::bstr::ByteSlice;
 use gix::head::Kind;
 use gix::refs::TargetRef;
-use gix::{ObjectId, Repository};
+use gix::{ObjectId, Repository, Tree};
 use pirap_application::ports::GitError;
 use pirap_domain::{BranchInfo, BranchKey, BranchName, Head, RefLabel};
 
@@ -111,8 +111,40 @@ pub(super) fn is_on_another_branch(
     root: &Path,
     file: &Path,
 ) -> Result<bool, GitError> {
-    let Some(worktree) = repository.workdir() else {
+    let Some((file, trees)) = trees_of_other_branches(repository, root, file)? else {
         return Ok(false);
+    };
+    for tree in trees {
+        if tree::find(&tree, &file, Part::References)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn files_of_other_branches(
+    repository: &Repository,
+    root: &Path,
+    folder: &Path,
+) -> Result<HashSet<String>, GitError> {
+    let mut found = HashSet::new();
+    if let Some((folder, trees)) = trees_of_other_branches(repository, root, folder)? {
+        for tree in trees {
+            tree::collect_below(&tree, &folder, Part::References, &mut found)?;
+        }
+    }
+    Ok(found)
+}
+
+type FileAndTrees<'a> = (PathBuf, Vec<Tree<'a>>);
+
+fn trees_of_other_branches<'a>(
+    repository: &'a Repository,
+    root: &Path,
+    file: &Path,
+) -> Result<Option<FileAndTrees<'a>>, GitError> {
+    let Some(worktree) = repository.workdir() else {
+        return Ok(None);
     };
     let worktree = worktree
         .canonicalize()
@@ -141,17 +173,14 @@ pub(super) fn is_on_another_branch(
             tips.insert(tip.detach());
         }
     }
-    for tip in tips {
-        let tree = repository
+    let trees = tips.into_iter().map(|tip| {
+        repository
             .find_commit(tip)
             .map_err(unreadable(Part::References))?
             .tree()
-            .map_err(unreadable(Part::References))?;
-        if tree::find(&tree, &file, Part::References)?.is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+            .map_err(unreadable(Part::References))
+    });
+    Ok(Some((file, trees.collect::<Result<_, _>>()?)))
 }
 
 pub(super) struct RefSnapshot {

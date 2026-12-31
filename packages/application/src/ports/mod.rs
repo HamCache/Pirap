@@ -5,6 +5,7 @@ mod environment_files;
 mod git;
 mod history;
 mod login;
+mod many_documents;
 mod script;
 mod send;
 mod system;
@@ -28,6 +29,9 @@ pub use history::{
     PruneReport, PruneRule, TextSearch,
 };
 pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
+pub use many_documents::{
+    AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
+};
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
     ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptValue,

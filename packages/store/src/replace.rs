@@ -48,12 +48,17 @@ impl Replacer {
         bytes: &[u8],
         readers: FileReaders,
     ) -> io::Result<Prepared<'a>> {
-        create_private_directory(&self.temporary)?;
-        let in_use = FileLock::shared(&self.in_use, self.links)?;
-        let temporary = self.temporary.join(temporary_name(target));
+        let (folder, in_use) = self.hold()?;
+        let temporary = folder.join(temporary_name(target));
         let mut prepared = Prepared::write(&*self.disk, temporary, target, bytes, readers)?;
         prepared._in_use = Some(in_use);
         Ok(prepared)
+    }
+
+    pub(crate) fn hold(&self) -> io::Result<(PathBuf, FileLock)> {
+        create_private_directory(&self.temporary)?;
+        let in_use = FileLock::shared(&self.in_use, self.links)?;
+        Ok((self.temporary.clone(), in_use))
     }
 
     pub(crate) fn remove_leftovers(&self) -> io::Result<()> {
@@ -113,7 +118,7 @@ impl Drop for Prepared<'_> {
     }
 }
 
-fn write_temporary(
+pub(crate) fn write_temporary(
     disk: &dyn Disk,
     temporary: &Path,
     target: &Path,
@@ -138,7 +143,7 @@ fn write_temporary(
     file.sync_all()
 }
 
-fn temporary_name(target: &Path) -> String {
+pub(crate) fn temporary_name(target: &Path) -> String {
     let ending = target.extension().and_then(OsStr::to_str);
     ending.map_or_else(unique_name, |ending| format!("{}.{ending}", unique_name()))
 }
