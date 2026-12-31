@@ -95,7 +95,7 @@ impl Write for ZstdStage {
             let made = output.pos();
             self.is_between_frames = hint == 0;
             self.next.write_all(&block[..made])?;
-            if input.pos() == bytes.len() && made < BLOCK {
+            if input.pos() == bytes.len() && (made < BLOCK || self.is_between_frames) {
                 return Ok(bytes.len());
             }
         }
