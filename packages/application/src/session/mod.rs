@@ -9,6 +9,7 @@ mod place;
 mod records;
 mod requests;
 mod saving;
+mod search;
 mod secret_sources;
 mod secrets_in_drafts;
 mod sending;
@@ -39,6 +40,7 @@ pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
 pub use requests::{FieldState, SecretFieldView};
 pub use saving::SaveOutcome;
+pub use search::{Found, FoundKind};
 pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
 };
@@ -163,6 +165,7 @@ pub struct WorkspaceSession {
     notify: NoticeSink,
     disk_work: Mutex<()>,
     logins: Logins,
+    search_index: search::SearchIndex,
     git_writes: Mutex<()>,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
@@ -577,6 +580,7 @@ impl WorkspaceSession {
             notify,
             disk_work: Mutex::new(()),
             logins: Logins::default(),
+            search_index: search::SearchIndex::default(),
             git_writes: Mutex::new(()),
             state: Mutex::new(State {
                 head: Head {
@@ -749,7 +753,10 @@ impl WorkspaceSession {
     }
 
     pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
-        self.change_tabs(|workspace| tabs::open(workspace, menu, path));
+        self.change_tabs(|workspace| {
+            tabs::open(workspace, menu, path);
+            workspace.was_opened(path);
+        });
     }
 
     pub fn close_tab(&self, menu: TabMenu, path: &DocPath) {

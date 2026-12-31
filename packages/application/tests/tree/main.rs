@@ -1,0 +1,20 @@
+#![cfg(feature = "testing")]
+
+#[cfg(test)]
+mod carried;
+#[cfg(test)]
+mod deleting;
+#[cfg(test)]
+mod editing;
+#[cfg(test)]
+mod following;
+#[cfg(test)]
+#[path = "../session/lab.rs"]
+#[allow(dead_code, reason = "the tests of the session use the rest")]
+mod lab;
+#[cfg(test)]
+mod moving;
+#[cfg(test)]
+mod shop;
+#[cfg(test)]
+mod showing;
