@@ -90,8 +90,7 @@ impl FileDocuments {
         if document.get().kind() != path.kind() {
             return Err(StoreError::UnsupportedKind(path.kind()));
         }
-        let text = yaml::write(&ClearedFile(&document))
-            .map_err(|error| unreadable(path.as_str(), error))?;
+        let text = text_of(&path, &document)?;
         self.check_base(&path, base.as_ref())?;
         let _ = self.folder.protect_repository();
         let secret_file = path.secret_file();
@@ -192,6 +191,10 @@ pub(crate) fn entries(folder: &Path) -> Result<Vec<(String, Entry)>, StoreError>
     }
     found.sort_by(|(a, _), (b, _)| a.cmp(b));
     Ok(found)
+}
+
+fn text_of(path: &DocPath, document: &Cleared<Document>) -> Result<String, StoreError> {
+    yaml::write(&ClearedFile(document)).map_err(|error| unreadable(path.as_str(), error))
 }
 
 fn is_private(file: &str) -> bool {

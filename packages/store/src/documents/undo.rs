@@ -6,7 +6,7 @@ use pirap_application::ports::{
 };
 use pirap_domain::{ContentHash, DocPath};
 
-use super::FileDocuments;
+use super::{FileDocuments, text_of};
 use crate::disk::{At, if_present};
 use crate::folder::LockName;
 use crate::sidecar;
@@ -16,6 +16,16 @@ struct Step<'a> {
     from: &'a Option<Vec<u8>>,
     to: &'a Option<Vec<u8>>,
     readers: FileReaders,
+}
+
+impl Step<'_> {
+    fn back(self) -> Self {
+        Self {
+            from: self.to,
+            to: self.from,
+            ..self
+        }
+    }
 }
 
 fn steps<'a>(
@@ -61,6 +71,7 @@ impl FileDocuments {
             self.refuse_read_only(&path.local_file())?;
             self.folder.check_private(&path.local_file())?;
         }
+        let ours = text_of(&path, &request.document)?.into_bytes();
         let before = self.files_of(&path)?;
         let saved = self.save_alone(request).and_then(|_| {
             let file = path.local_file();
@@ -74,9 +85,11 @@ impl FileDocuments {
                 after,
             }),
             Err(error) => {
-                let _ = self
-                    .files_of(&path)
-                    .and_then(|now| self.change_files(&path, &now, &before));
+                if let Ok(now) = self.files_of(&path)
+                    && now.yaml.as_ref() == Some(&ours)
+                {
+                    let _ = self.change_files(&path, &now, &before);
+                }
                 Err(error)
             }
         }
@@ -109,10 +122,7 @@ impl FileDocuments {
         for step in steps(path, &now, &target) {
             self.refuse_read_only(&step.file)?;
         }
-        self.change_files(path, &now, &target).inspect_err(|_| {
-            let half_done = self.files_of(path);
-            let _ = half_done.and_then(|half_done| self.change_files(path, &half_done, &now));
-        })
+        self.change_files(path, &now, &target)
     }
 
     fn secret_taken_back(
@@ -163,33 +173,40 @@ impl FileDocuments {
         from: &FilesOfADocument,
         to: &FilesOfADocument,
     ) -> Result<(), StoreError> {
+        let mut tried = Vec::new();
         for step in steps(path, from, to) {
-            let is_still_there = || {
-                let now = self.folder.read(&step.file)?;
-                if now == *step.from {
-                    return Ok(());
+            let taken = self.take(path, &step);
+            tried.push(step);
+            if let Err(error) = taken {
+                for step in tried.into_iter().rev() {
+                    let _ = self.take(path, &step.back());
                 }
-                Err(StoreError::Conflict {
-                    path: path.clone(),
-                    on_disk: self
-                        .folder
-                        .read(path.as_str())?
-                        .as_deref()
-                        .map(ContentHash::of),
-                })
-            };
-            match step.to {
-                Some(bytes) => {
-                    self.folder
-                        .replace_if(&step.file, bytes, step.readers, is_still_there)?;
-                }
-                None => {
-                    is_still_there()?;
-                    self.folder.remove(&step.file)?;
-                }
+                return Err(error);
             }
         }
         Ok(())
+    }
+
+    fn take(&self, path: &DocPath, step: &Step<'_>) -> Result<(), StoreError> {
+        let is_still_there = || {
+            if self.folder.read(&step.file)? == *step.from {
+                return Ok(());
+            }
+            let yaml = self.folder.read(path.as_str())?;
+            Err(StoreError::Conflict {
+                path: path.clone(),
+                on_disk: yaml.as_deref().map(ContentHash::of),
+            })
+        };
+        match step.to {
+            Some(bytes) => {
+                (self.folder).replace_if(&step.file, bytes, step.readers, is_still_there)
+            }
+            None => {
+                is_still_there()?;
+                self.folder.remove(&step.file)
+            }
+        }
     }
 
     fn refuse_read_only(&self, file: &str) -> Result<(), StoreError> {
