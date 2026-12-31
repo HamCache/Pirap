@@ -105,17 +105,25 @@ impl Worker {
                 continue;
             }
             match self.report(inbox, waiting) {
-                Report::Ready(events) => {
-                    pending = None;
-                    events.into_iter().for_each(|event| sink(event));
-                    if self.follow_layout() {
-                        note(&mut pending, Signal::Changed);
-                    }
-                }
+                Report::Ready {
+                    events,
+                    has_moved_since,
+                } => pending = self.tell(events, has_moved_since, sink),
                 Report::MovedWhileReading => {}
                 Report::Stopped => return,
             }
         }
+    }
+
+    fn tell(
+        &mut self,
+        events: Vec<WatchEvent>,
+        has_moved_since: bool,
+        sink: &WatchSink,
+    ) -> Option<Pending> {
+        events.into_iter().for_each(|event| sink(event));
+        let has_a_new_layout = self.follow_layout();
+        (has_a_new_layout || has_moved_since).then(|| Pending::starting(Instant::now()))
     }
 
     fn report(&mut self, inbox: &Receiver<Signal>, waiting: &mut Pending) -> Report {
@@ -124,15 +132,19 @@ impl Worker {
         let shared = self.documents();
         let mut documents = lock(&shared);
         let scan = documents.scan(&self.layout.pirap);
+        let mut has_moved_since = false;
+        let mut files_have_moved = false;
         for signal in inbox.try_iter() {
             match signal {
                 Signal::Stop => return Report::Stopped,
                 Signal::FilesChanged | Signal::Changed | Signal::GitIsWriting => {
-                    self.files_have_changed |= signal == Signal::FilesChanged;
+                    has_moved_since |= signal != Signal::GitIsWriting;
+                    files_have_moved |= signal == Signal::FilesChanged;
                     waiting.touch(Instant::now());
                 }
             }
         }
+        self.files_have_changed |= files_have_moved;
         let activity = self.layout.git_activity(SystemTime::now());
         let now = Instant::now();
         waiting.observe(now, activity);
@@ -181,10 +193,14 @@ impl Worker {
         let before = std::mem::replace(&mut self.index, index);
         let is_the_index_of_another =
             before != self.index && !self.index.differs_by_our_write(&before, &self.own_index);
-        if std::mem::take(&mut self.files_have_changed) || is_the_index_of_another {
+        let files_have_changed = std::mem::replace(&mut self.files_have_changed, files_have_moved);
+        if files_have_changed || is_the_index_of_another {
             events.push(WatchEvent::WorktreeChanged);
         }
-        Report::Ready(events)
+        Report::Ready {
+            events,
+            has_moved_since,
+        }
     }
 
     fn follow_layout(&mut self) -> bool {
@@ -208,7 +224,10 @@ impl Worker {
 }
 
 enum Report {
-    Ready(Vec<WatchEvent>),
+    Ready {
+        events: Vec<WatchEvent>,
+        has_moved_since: bool,
+    },
     MovedWhileReading,
     Stopped,
 }
@@ -249,6 +268,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_change_during_a_look_that_cannot_wait_leads_to_another_look() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        fs::create_dir(root.join("pirap")).unwrap();
+        let (signals, _) = channel();
+        let sources = Arc::new(SourceFiles::of(root.clone()));
+        let mut worker = Worker::start_watching(root, signals, sources, Arc::default()).unwrap();
+        worker.read_first_state().unwrap();
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        for (signal, is_looked_at_again) in [
+            (None, false),
+            (Some(Signal::GitIsWriting), false),
+            (Some(Signal::Changed), true),
+            (Some(Signal::FilesChanged), true),
+        ] {
+            let (during_the_look, inbox) = channel();
+            signal
+                .into_iter()
+                .for_each(|signal| during_the_look.send(signal).unwrap());
+            let report = worker.report(&inbox, &mut Pending::starting(long_ago));
+            let Report::Ready {
+                events,
+                has_moved_since,
+            } = report
+            else {
+                panic!("it has waited long enough");
+            };
+            let sink: WatchSink = Arc::new(|_| {});
+            let next = worker.tell(events, has_moved_since, &sink);
+            assert_eq!(next.is_some(), is_looked_at_again, "{signal:?}");
+            let files_have_moved = signal == Some(Signal::FilesChanged);
+            assert_eq!(worker.files_have_changed, files_have_moved, "{signal:?}");
+        }
+    }
+
+    #[test]
     fn a_loss_of_events_leads_to_a_look_at_every_file() {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
@@ -263,6 +318,7 @@ mod tests {
         for (path, _) in worker.layout.watched().to_vec() {
             worker.watcher.unwatch(&path).unwrap();
         }
+        inbox.try_iter().for_each(drop);
         fs::write(&file, "new").unwrap();
 
         let (seen, events) = channel();
