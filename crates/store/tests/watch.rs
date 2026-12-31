@@ -511,8 +511,11 @@ fn git_and_the_folder_of_pirap_may_arrive_later() {
     watch.write("environments/dev.yaml", "second");
     assert_eq!(watch.next(), documents(&["environments/dev.yaml"]));
 
+    fs::create_dir(folder.join(".git")).unwrap();
+    assert_eq!(watch.next(), WatchEvent::EventsWereLost);
     sandbox.git(&folder, &["init", "--quiet", "--initial-branch=trunk"]);
     assert_eq!(heads(&[watch.next()]), [named("trunk")]);
+    assert_eq!(watch.next(), WatchEvent::RefsChanged);
     sandbox.commit(&folder, "first");
     assert_eq!(heads(&[watch.next()]), [named("trunk")]);
     assert_eq!(watch.next(), WatchEvent::RefsChanged);
@@ -524,6 +527,35 @@ fn git_and_the_folder_of_pirap_may_arrive_later() {
 
     fs::remove_dir_all(folder.join(".git")).unwrap();
     assert_eq!(heads(&[watch.next()]), [BranchKey::NoGit]);
+}
+
+#[test]
+fn a_repository_seen_half_made_is_followed_once_it_is_complete() {
+    let sandbox = Sandbox::new();
+    let folder = sandbox.path().join("shop");
+    write(&folder.join("pirap/environments/dev.yaml"), "x");
+    let watch = Watch::start(&folder);
+    let settled = || {
+        let mut seen = watch.until_last_change();
+        seen.extend(watch.until_last_change());
+        seen
+    };
+    fs::create_dir(folder.join(".git")).unwrap();
+    assert_eq!(settled(), [WatchEvent::EventsWereLost]);
+    write(&folder.join(".git/info/exclude"), "");
+    assert_eq!(settled(), []);
+    let init = ["init", "--quiet", "--initial-branch=trunk"];
+    sandbox.git(&folder, &init);
+    assert_eq!(heads(&[watch.next()]), [named("trunk")]);
+    assert_eq!(watch.next(), WatchEvent::RefsChanged);
+    assert_eq!(settled(), []);
+
+    fs::remove_dir_all(folder.join(".git")).unwrap();
+    assert_eq!(heads(&settled()), [BranchKey::NoGit]);
+    sandbox.git(&folder, &init);
+    let seen = settled();
+    assert_eq!(heads(&seen), [named("trunk")]);
+    assert!(!seen.contains(&WatchEvent::IgnoreRulesChanged), "{seen:?}");
 }
 
 #[test]

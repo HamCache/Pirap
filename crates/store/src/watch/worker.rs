@@ -144,12 +144,14 @@ impl Worker {
             if !changed.is_empty() {
                 events.push(WatchEvent::DocumentsChanged(changed));
             }
-            let mut ignore_files = documents.ignore_files().clone();
-            ignore_files.extend(self.layout.ignore_files());
-            if std::mem::replace(&mut self.ignore_files, ignore_files) != self.ignore_files
-                && !events.iter().any(is_a_move_of_the_head)
-            {
-                events.push(WatchEvent::IgnoreRulesChanged);
+            if self.git.is_some() {
+                let mut ignore_files = documents.ignore_files().clone();
+                ignore_files.extend(self.layout.ignore_files());
+                let has_changed = ignore_files != self.ignore_files;
+                self.ignore_files = ignore_files;
+                if has_changed && !events.iter().any(is_a_move_of_the_head) {
+                    events.push(WatchEvent::IgnoreRulesChanged);
+                }
             }
         }
         drop(documents);
@@ -171,6 +173,12 @@ impl Worker {
             return false;
         };
         self.watcher = watcher;
+        let mut ignore_files = lock(&self.documents).ignore_files().clone();
+        ignore_files.extend(layout.ignore_files().into_iter().map(|(file, now)| {
+            let before = self.ignore_files.get(&file).copied();
+            (file, before.unwrap_or(now))
+        }));
+        self.ignore_files = ignore_files;
         self.layout = layout;
         true
     }

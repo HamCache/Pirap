@@ -110,7 +110,7 @@ pub(super) struct KnownDocuments {
     ignore_files: IgnoreFiles,
 }
 
-pub(super) type IgnoreFiles = BTreeMap<PathBuf, Stamp>;
+pub(super) type IgnoreFiles = BTreeMap<PathBuf, Option<Stamp>>;
 
 pub(super) struct DocumentScan {
     found: KnownDocuments,
@@ -194,9 +194,7 @@ impl KnownDocuments {
             }
             if name == ignore_rules::FILE {
                 let stamp = Stamp::at(&entry.path());
-                found
-                    .ignore_files
-                    .extend(stamp.map(|stamp| (entry.path(), stamp)));
+                found.ignore_files.insert(entry.path(), stamp);
             }
             let Ok(path) = DocPath::from_any_file(&file) else {
                 continue;

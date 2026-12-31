@@ -43,7 +43,7 @@ impl Layout {
             Ok(real) if has_pirap => real,
             Ok(_) | Err(_) => named,
         };
-        let git = GitFolders::find(root);
+        let git = GitFolders::find(root).or_else(|| unfinished_git(root));
         let mut watched = Vec::new();
         if has_pirap {
             watched.push((pirap.clone(), RecursiveMode::Recursive));
@@ -89,9 +89,7 @@ impl Layout {
 
     pub(super) fn ignore_files(&self) -> IgnoreFiles {
         let files = self.ignore_files.iter();
-        files
-            .filter_map(|file| Some((file.clone(), Stamp::at(file)?)))
-            .collect()
+        files.map(|file| (file.clone(), Stamp::at(file))).collect()
     }
 
     pub(super) fn meaning_of(&self, path: &Path) -> Option<Signal> {
@@ -124,6 +122,14 @@ impl Layout {
             GitActivity::Idle
         }
     }
+}
+
+fn unfinished_git(root: &Path) -> Option<GitFolders> {
+    let folder = root.join(DOT_GIT).canonicalize().ok()?;
+    folder.is_dir().then(|| GitFolders {
+        own: folder.clone(),
+        shared: folder,
+    })
 }
 
 fn folders_of_the_worktree(root: &Path) -> impl Iterator<Item = &Path> {
