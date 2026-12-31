@@ -46,10 +46,6 @@ const OLD_FOLDERS: [(&str, &str); 2] = [("crates/", "packages/"), ("scripts/", "
 const OLD_NAMES_ARE_FINE_IN: [&str; 3] =
     ["CHANGELOG.md", ".hamcache/history/", "e2e/tests/folders.rs"];
 const SCRIPTS_ARE_FINE_IN: [&str; 4] = ["tasks/", "prototype/", ".hamcache/", ".claude/"];
-const UNTIL_MAIN_HAS_TASKS: (&str, &str) = (
-    ".github/workflows/pr.yml",
-    "origin/main:scripts/branch-check.sh",
-);
 
 struct File {
     path: String,
@@ -198,12 +194,8 @@ fn old_names(file: &File) -> Vec<String> {
     }
     let mut wrong = Vec::new();
     for (index, line) in file.text.lines().enumerate() {
-        let mut line = line.to_owned();
-        if path == UNTIL_MAIN_HAS_TASKS.0 {
-            line = line.replace(UNTIL_MAIN_HAS_TASKS.1, "");
-        }
         for (old, new) in OLD_FOLDERS {
-            if names_the_folder(&line, old) {
+            if names_the_folder(line, old) {
                 wrong.push(format!("{path}:{}: {old} is now {new}", index + 1));
             }
         }
@@ -408,10 +400,6 @@ fn a_file_in_its_place_is_left_alone() {
         file("packages/ui/src/screens/mod.rs", ""),
         file("packages/ui/src/screens/git/files.rs", ""),
         file("tasks/licences.py", "https://crates.io/crates/serde"),
-        file(
-            ".github/workflows/pr.yml",
-            "git show origin/main:scripts/branch-check.sh",
-        ),
     ];
     assert_eq!(misplaced(&files), [""; 0]);
 }
