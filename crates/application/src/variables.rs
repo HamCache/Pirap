@@ -584,6 +584,7 @@ pub fn edit(
         VariableEdit::Remove(name) => {
             let index = index_of(variables, &name)?;
             variables.remove(index);
+            typed_over_scripts.remove(&name);
         }
     }
     forget_unused(edited, variables);

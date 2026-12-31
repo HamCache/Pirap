@@ -870,3 +870,18 @@ fn a_guessed_secret_of_a_closed_draft_is_hidden_wherever_it_was_typed() {
     let history = lab.history_text();
     assert!(history.contains("*** *** *** ***"), "{history}");
 }
+
+#[test]
+fn an_added_variable_that_is_removed_again_leaves_its_script_value() {
+    let lab = Lab::new([(dev(), environment(&[("a", "one")]))]);
+    lab.put_local(&dev(), "order", "from-script-9");
+    let session = lab.open();
+    let before = shown(&session, &dev());
+    let (order, value) = (name("order"), SecretValue::new("7"));
+    let add = VariableEdit::Add { name: order, value };
+    for step in [add, VariableEdit::Remove(name("order"))] {
+        session.edit_variable(&dev(), step).unwrap();
+    }
+    assert_eq!(shown(&session, &dev()), before);
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+}
