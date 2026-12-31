@@ -108,7 +108,7 @@ impl<'a> Trip<'a> {
             (_, chosen) => chosen,
         };
         let boundary = match find(&typed, "Content-Type").and_then(headers::boundary_in) {
-            Some(typed) => typed.to_owned(),
+            Some(typed) => typed,
             None => format!("pirap-{}", hex(&random()?[..16])),
         };
         Ok(Self {

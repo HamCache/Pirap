@@ -108,12 +108,31 @@ mod sending {
 
     #[test]
     fn a_typed_multipart_type_and_the_body_agree_on_the_boundary() {
-        for (typed, sent) in [
+        for (typed, sent, boundary) in [
+            ("multipart/form-data; boundary=mine", None, "mine"),
+            ("multipart/form-data; boundary=\"a;b\"", None, "a;b"),
             (
-                "multipart/form-data; boundary=mine",
-                Some("multipart/form-data; boundary=mine"),
+                "multipart/form-data; boundary=\"my boundary\"",
+                None,
+                "my boundary",
             ),
-            ("multipart/mixed", None),
+            (
+                "multipart/form-data; boundary=\"a\\\"b\"; x=1",
+                None,
+                "a\"b",
+            ),
+            (
+                "multipart/form-data; x=\"; boundary=no\"; Boundary=yes",
+                None,
+                "yes",
+            ),
+            ("multipart/mixed", Some("multipart/mixed; boundary="), ""),
+            ("multipart/mixed;", Some("multipart/mixed; boundary="), ""),
+            (
+                "multipart/mixed; boundary=\"\"; x=\"a;b\"",
+                Some("multipart/mixed; x=\"a;b\"; boundary="),
+                "",
+            ),
         ] {
             let server = Server::start(|_| ok(""));
             let text = PartContent::Text("v".to_owned());
@@ -125,11 +144,46 @@ mod sending {
             send(&http(), &order).unwrap();
             let seen = server.only();
             let content_type = seen.header("Content-Type").unwrap();
-            assert!(sent.is_none_or(|sent| sent == content_type));
-            assert!(content_type.starts_with(typed));
-            let boundary = content_type.split_once("boundary=").unwrap().1;
-            assert!(seen.text().starts_with(&format!("--{boundary}\r\n")));
+            let boundary = match sent {
+                None => {
+                    assert_eq!(content_type, typed);
+                    boundary
+                }
+                Some(start) => content_type.strip_prefix(start).unwrap(),
+            };
+            assert!(!boundary.is_empty());
+            let text = seen.text();
+            assert!(
+                text.starts_with(&format!("--{boundary}\r\n")),
+                "{typed}: {text}"
+            );
+            assert!(
+                text.ends_with(&format!("\r\n--{boundary}--\r\n")),
+                "{typed}: {text}"
+            );
         }
+    }
+
+    #[test]
+    fn the_boundary_is_quoted_again_when_the_typed_type_stays_at_home() {
+        let other = Arc::new(Server::start(|_| ok("")));
+        let place = other.url("/to");
+        let server =
+            Server::start(move |_| answer("307 Temporary Redirect", &[("Location", &place)], ""));
+        let text = PartContent::Text("v".to_owned());
+        let mut order = post(
+            server.url("/"),
+            Payload::Multipart(vec![part("n", None, text)]),
+        );
+        order.headers = pairs(&[("Content-Type", "multipart/form-data; boundary=\"a;\\\"b\"")]);
+        order.private_headers = vec!["Content-Type".to_owned()];
+        send(&http(), &order).unwrap();
+        let seen = other.only();
+        assert_eq!(
+            seen.header("Content-Type"),
+            Some("multipart/form-data; boundary=\"a;\\\"b\"")
+        );
+        assert!(seen.text().starts_with("--a;\"b\r\n"));
     }
 
     #[test]

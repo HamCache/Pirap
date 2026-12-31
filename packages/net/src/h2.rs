@@ -19,6 +19,7 @@ use crate::wire::Target;
 const STREAM_WINDOW: u32 = 4 * 1024 * 1024;
 const CONNECTION_WINDOW: u32 = 16 * 1024 * 1024;
 const LONGEST_HEAD: u32 = 1024 * 1024;
+const LONGEST_PLACE: usize = 65_534;
 const MOST_WAITING_TO_GO_OUT: usize = 64 * 1024;
 const PROOF_OF_LIFE_TAKES: Duration = Duration::from_millis(250);
 const ONLY_IN_HTTP_1: [&str; 7] = [
@@ -181,10 +182,17 @@ pub async fn ask(
         needs_http_1: false,
     };
     let authority = find(headers, "Host").map_or_else(|| target.authority(), str::to_owned);
+    let place = target.path_and_query();
+    if place.len() > LONGEST_PLACE {
+        return Err(refused(SendError::BadUrl(format!(
+            "its path and query have {} bytes, and HTTP/2 carries at most {LONGEST_PLACE} here",
+            place.len()
+        ))));
+    }
     let uri = Uri::builder()
         .scheme(target.scheme())
         .authority(authority.as_str())
-        .path_and_query(target.path_and_query())
+        .path_and_query(place)
         .build()
         .map_err(|_| {
             refused(SendError::BadUrl(

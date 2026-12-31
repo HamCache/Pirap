@@ -10,6 +10,7 @@ use openssl::hash::{Hasher, MessageDigest};
 use pirap_application::ports::{Part, PartContent, Payload, SendError};
 use tokio::io::AsyncReadExt;
 
+use crate::headers::quoted_when_needed;
 use crate::watch::Watch;
 use crate::wire::Body;
 
@@ -70,7 +71,10 @@ impl Outgoing {
             },
             Payload::Multipart(parts) => Self {
                 pieces: multipart(parts, boundary).await?,
-                content_type: Some(format!("multipart/form-data; boundary={boundary}")),
+                content_type: Some(format!(
+                    "multipart/form-data; boundary={}",
+                    quoted_when_needed(boundary)
+                )),
                 ..nothing
             },
             Payload::Attached(path) => Self {

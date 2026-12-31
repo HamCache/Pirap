@@ -168,6 +168,111 @@ mod headers {
         assert_eq!(listed, expected);
     }
 
+    fn listed_as_sent(order: &SendOrder) -> Vec<(String, Option<String>)> {
+        added_headers(order)
+            .into_iter()
+            .filter(|header| header.state == AddedState::Sent)
+            .map(|header| {
+                let value = match header.value {
+                    AddedValue::Text(text) => Some(text),
+                    AddedValue::FoundWhenSent | AddedValue::FromTheCookies => None,
+                };
+                (header.name.to_owned(), value)
+            })
+            .collect()
+    }
+
+    fn check_the_list(order: &SendOrder, seen: &[(String, String)]) {
+        let added: Vec<_> = seen
+            .iter()
+            .filter(|(name, value)| {
+                !order
+                    .headers
+                    .iter()
+                    .any(|(typed, text)| typed.eq_ignore_ascii_case(name) && text == value)
+            })
+            .collect();
+        let listed = listed_as_sent(order);
+        let names = |rows: Vec<&String>| {
+            let mut names: Vec<_> = rows.iter().map(|name| name.to_ascii_lowercase()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            names(listed.iter().map(|(name, _)| name).collect()),
+            names(added.iter().map(|(name, _)| name).collect()),
+            "{order:?}"
+        );
+        for (name, value) in listed {
+            let found = added
+                .iter()
+                .find(|(added, _)| added.eq_ignore_ascii_case(&name));
+            assert!(
+                value.is_none_or(|value| found.unwrap().1 == value),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_headers_tab_lists_exactly_what_is_sent() {
+        let typed: [&[(&str, &str)]; 5] = [
+            &[],
+            &[("transfer-encoding", "chunked")],
+            &[("Transfer-Encoding", "made-up")],
+            &[("Content-Length", "5")],
+            &[("accept", "text/x"), ("Content-Type", "text/x")],
+        ];
+        let off: [&[&str]; 4] = [
+            &[],
+            &["Content-Length"],
+            &["content-length", "Transfer-Encoding"],
+            &["Host", "User-Agent", "Accept-Encoding", "Connection"],
+        ];
+        let address = listen(|mut stream, index| {
+            let mut buffer = Vec::new();
+            if let Some(seen) = read_request(&mut stream, &mut buffer, index) {
+                let closes = [("Connection", "close")];
+                stream
+                    .write_all(&answer("200 OK", &closes, seen.head))
+                    .unwrap();
+            }
+        });
+        let second = H2Server::start(None, echo());
+        let http = http();
+        for (method, body) in [
+            ("GET", ""),
+            ("POST", ""),
+            ("GET", "hello"),
+            ("POST", "hello"),
+        ] {
+            let fits = |rows: &&&[(&str, &str)]| {
+                !rows.contains(&("Content-Length", "5")) || body.len() == 5
+            };
+            for typed in typed.iter().filter(fits) {
+                for off in off {
+                    let mut order = text_order(method, format!("http://{address}/"), body);
+                    order.headers = pairs(typed);
+                    order.added_headers_off = off.iter().map(|name| (*name).to_owned()).collect();
+                    let answer = send(&http, &order).unwrap();
+                    check_the_list(&order, &answer.sent.headers);
+                    let head = text(&answer);
+                    for (name, value) in &answer.sent.headers {
+                        assert!(head.contains(&format!("\r\n{name}: {value}\r\n")), "{head}");
+                    }
+                    order.url = second.url("/");
+                    order.settings.http = HttpChoice::Http2;
+                    let mut sent = send(&http, &order).unwrap().sent.headers;
+                    let (_, authority) = sent.remove(0);
+                    if !off.contains(&"Host") {
+                        sent.push(("host".to_owned(), authority));
+                    }
+                    check_the_list(&order, &sent);
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_login_in_the_url_becomes_basic_authentication() {
         let server = Server::start(|_| ok(""));
@@ -293,6 +398,24 @@ mod versions {
         assert_eq!(answer.http, "HTTP/2");
         assert!(text(&answer).starts_with(&format!("GET http://{}/plain\n", server.address)));
         assert_eq!(answer.tls, None);
+    }
+
+    #[test]
+    fn a_url_too_long_for_http_2_is_refused_for_its_length() {
+        let server = H2Server::start(None, echo());
+        let mut order = order("GET", server.url(&format!("/?q={}", "a".repeat(66_000))));
+        order.settings.http = HttpChoice::Http2;
+        let Err(SendError::BadUrl(reason)) = send(&http(), &order) else {
+            panic!("a URL of 66 KB was sent");
+        };
+        assert!(
+            reason.contains("66004") && reason.contains("65534"),
+            "{reason}"
+        );
+        assert!(
+            !reason.contains("aaa") && !reason.contains("character that"),
+            "{reason}"
+        );
     }
 
     #[test]
