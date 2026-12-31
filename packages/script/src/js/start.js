@@ -16,6 +16,7 @@ add({
   tests: legacyTests,
   data: {},
   iteration: info.iteration,
+  Intl: makeIntl(),
   setTimeout: setTimer,
   setInterval: addTimer('setInterval', true),
   setImmediate: (action, ...inputs) => setTimer(action, 0, ...inputs),

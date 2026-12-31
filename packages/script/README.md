@@ -41,6 +41,17 @@ Names that Pirap does not support yet are in the `forbid` lists of `src/js/pm.js
 
 `libraries/` has each library as it was published, with its licence. `libraries.json` has the version, source and SHA-256, and `tasks/licences.py` reads it for the file of licences in the app. A script loads a library only when it uses it. `src/js/schema.js` spares `jsonSchema` the slow check of a schema that is plainly sound. `tests/schema.rs` compares it with ajv. `_` is lodash 3 and `require('lodash')` is lodash 4, the same as in Postman.
 
+## Dates, numbers and the order of words
+
+QuickJS has no `Intl`. `src/js/intl.js` has `DateTimeFormat`, `NumberFormat`, `Collator`, `localeCompare` and every `toLocale…String` for `en-US`, `en`, `en-CA` and `en-GB`, with each time zone that the computer knows. No locale means `en-US`. Everything else ends the script with `NotSupported` and the line, never with a wrong text:
+
+- another locale, calendar, digits or rounding
+- `timeZoneName`, `era`, `dayPeriod`, a `timeStyle` of `long` or `full`, `h11` and `h24`, a year before 1
+- a rare set of parts, such as an hour without its minute but with seconds, or a weekday beside a year alone
+- `unit`, compact and scientific notation, `narrowSymbol` and the name of a currency
+- `localeCompare` with a letter outside Latin
+- `formatRange`, `PluralRules`, `RelativeTimeFormat`, `ListFormat`, `DisplayNames`, `Segmenter`, `Locale`, `DurationFormat`, `getCanonicalLocales` and `supportedValuesOf`
+
 ## What differs from Newman
 
 `tests/pm_api/cases.json` has the reason and the result of each difference that a case shows. In short:
@@ -52,6 +63,7 @@ Names that Pirap does not support yet are in the `forbid` lists of `src/js/pm.js
 - `responseCode.detail` and `details().detail` have words of Pirap for each code.
 - The words of an error of the language come from QuickJS.
 - `{{name}}` of a variable that holds an object or a list becomes its JSON. Newman writes `[object Object]`.
+- `Intl` is there. The sandbox of Newman has only the `toLocale…String` methods.
 - `Buffer` is not there. `typeof Buffer` is `'undefined'`, and a script that uses it ends with `NotSupported`.
 - A value that is no text, such as a number or a list, keeps its type between the scripts of one send. `undefined`, `NaN` and a function become `null` and a date becomes text, the same as in Newman. A `BigInt`, on which Newman breaks, becomes text.
 

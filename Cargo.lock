@@ -6549,6 +6549,7 @@ version = "0.1.1"
 dependencies = [
  "encoding_rs",
  "getrandom 0.4.4",
+ "jiff 1.1.1",
  "pirap-application",
  "pirap-domain",
  "rquickjs",

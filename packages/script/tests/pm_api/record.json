@@ -710,6 +710,69 @@
       "error": null,
       "changes": {}
     },
+    "after-locales": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "1/5/2024, 8:04:05 PM | 1/5/2024 | 8:04:05 PM"
+        },
+        {
+          "kind": "log",
+          "text": "2024-01-05 | 05/01/2024 | 1/5/2024, 8:04:05 PM"
+        },
+        {
+          "kind": "log",
+          "text": "1/5/2024, 08:04:05"
+        },
+        {
+          "kind": "log",
+          "text": "Friday, January 5, 2024 at 8:04 PM"
+        },
+        {
+          "kind": "log",
+          "text": "Fri, January 05, 2024"
+        },
+        {
+          "kind": "log",
+          "text": "7/5/2024, 7:00:00 PM"
+        },
+        {
+          "kind": "log",
+          "text": "Invalid Date"
+        },
+        {
+          "kind": "log",
+          "text": "1,234,567.891 $1,234.50 ¥5,000"
+        },
+        {
+          "kind": "log",
+          "text": "26% 1.00 1.01 12,345,678,901,234,567,890"
+        },
+        {
+          "kind": "log",
+          "text": "[\"_x\",\"Ångström\",\"apple\",\"file10\",\"file9\",\"resume\",\"Resume\",\"résumé\",\"Zoo\"]"
+        },
+        {
+          "kind": "log",
+          "text": "-1 -1 0 1"
+        },
+        {
+          "kind": "log",
+          "text": "RangeError"
+        },
+        {
+          "kind": "log",
+          "text": "TypeError"
+        },
+        {
+          "kind": "log",
+          "text": "RangeError"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
     "after-lodash": {
       "tests": [],
       "console": [

@@ -2,6 +2,8 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use encoding_rs::{Encoding, UTF_8};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use pirap_application::ports::{LineKind, NextRequest, ScriptFault, ScriptValue, TestVerdict};
 use pirap_domain::Level;
 use rquickjs::function::Opt;
@@ -251,7 +253,33 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
             change_url(&href, &part, &value).map(UrlParts)
         }),
     )?;
+    give(
+        "zoneName",
+        Function::new(ctx.clone(), |typed: Option<String>| zone_name(typed)),
+    )?;
+    give(
+        "zoneOffset",
+        Function::new(ctx.clone(), |zone: String, milliseconds: f64| {
+            zone_offset(&zone, milliseconds)
+        }),
+    )?;
     Ok(native)
+}
+
+fn zone_name(typed: Option<String>) -> Option<String> {
+    let zone = match typed {
+        Some(typed) => TimeZone::get(&typed).ok()?,
+        None => TimeZone::system(),
+    };
+    match zone.iana_name() {
+        Some("GMT" | "Etc/UTC" | "Etc/GMT") | None => Some("UTC".to_owned()),
+        Some(name) => Some(name.to_owned()),
+    }
+}
+
+fn zone_offset(zone: &str, milliseconds: f64) -> Option<i32> {
+    let moment = Timestamp::from_millisecond(milliseconds as i64).ok()?;
+    Some(TimeZone::get(zone).ok()?.to_offset(moment).seconds())
 }
 
 fn line_in(stack: &str) -> Option<u32> {
