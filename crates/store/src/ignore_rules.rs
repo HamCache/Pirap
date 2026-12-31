@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::disk::{Disk, if_present};
+use crate::git;
 use crate::lock::FileLock;
 use crate::regular_file::{self, Links};
 
@@ -41,8 +42,12 @@ pub struct RepositoryRules {
 impl RepositoryRules {
     pub fn for_workspace(root: &Path) -> Option<Self> {
         let repository = root.ancestors().find(|folder| is_repository(folder))?;
+        let mut folder = root.strip_prefix(repository).ok()?.to_owned();
+        if !folder.as_os_str().is_ascii() {
+            folder = git::as_git_names(repository, &folder);
+        }
         let mut prefix = b"/".to_vec();
-        for part in root.strip_prefix(repository).ok()?.components() {
+        for part in folder.components() {
             let Component::Normal(name) = part else {
                 return None;
             };

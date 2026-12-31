@@ -226,6 +226,73 @@ fn private_files_that_git_could_take_are_named() {
     assert_eq!(documents.exposed_files(), Ok(everything.collect()));
 }
 
+const COMPOSED: &str = "caf\u{e9}";
+const DECOMPOSED: &str = "cafe\u{301}";
+
+#[test]
+fn the_rules_of_a_repository_name_the_folder_as_git_does() {
+    let rules = |name: &str| {
+        [
+            "**/*.secret",
+            "**/*.local",
+            "history/",
+            "drafts/",
+            ".state/",
+        ]
+        .map(|rule| format!("/{name}/pirap/{rule}\n"))
+        .concat()
+    };
+    for (composes, spelling, other) in [
+        ("true", COMPOSED, DECOMPOSED),
+        ("false", DECOMPOSED, COMPOSED),
+    ] {
+        let folder = temporary();
+        new_repository(folder.path());
+        git(
+            folder.path(),
+            &["config", "core.precomposeunicode", composes],
+        );
+        let shop = folder.path().join(DECOMPOSED);
+        write(&shop.join("pirap/environments/dev.secret"), "hunter2");
+        let file = folder.path().join(".gitignore");
+        write(&file, &rules(other));
+        for _ in 0..2 {
+            drop(open(&shop));
+            let expected = rules(other) + &rules(spelling);
+            assert_eq!(fs::read_to_string(&file).unwrap(), expected, "{composes}");
+        }
+        fs::remove_file(shop.join("pirap/.gitignore")).unwrap();
+        git(folder.path(), &["add", "-A"]);
+        assert_eq!(git(folder.path(), &["ls-files"]), ".gitignore\n");
+    }
+}
+
+#[test]
+fn a_rule_for_a_file_is_read_in_the_spelling_of_git() {
+    for composes in ["true", "false"] {
+        let folder = temporary();
+        new_repository(folder.path());
+        git(
+            folder.path(),
+            &["config", "core.precomposeunicode", composes],
+        );
+        let documents = open(folder.path()).documents;
+        let environments = folder.path().join("pirap/environments");
+        write(
+            &environments.join(format!("{DECOMPOSED}.secret")),
+            "hunter2",
+        );
+        let line = format!("!{COMPOSED}.secret\n");
+        write(&environments.join(".gitignore"), &line);
+        git(folder.path(), &["add", "-A"]);
+        let is_taken = git(folder.path(), &["ls-files"]).contains(".secret");
+        git(folder.path(), &["reset", "--quiet"]);
+        let found = documents.exposed_files().unwrap();
+        assert_eq!(!found.is_empty(), is_taken, "{composes}: {found:?}");
+        assert_eq!(is_taken, composes == "true");
+    }
+}
+
 #[test]
 fn a_repository_inside_the_private_folder_exposes_what_is_in_it() {
     let folder = temporary();

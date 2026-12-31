@@ -146,7 +146,7 @@ impl PrivacyCheck {
                 continue;
             }
             let at_file = rules
-                .at_path(relative, Some(Mode::FILE))
+                .at_path(as_git_names(&repository, relative), Some(Mode::FILE))
                 .map_err(unreadable(Part::Index))?;
             if !at_file.is_excluded() {
                 found.push(((*file).to_owned(), NotPrivate::NotIgnored));
@@ -214,6 +214,18 @@ pub(super) fn spelling(path: &BStr) -> String {
         .flat_map(char::to_lowercase)
         .nfd()
         .collect()
+}
+
+pub(super) fn as_git_names(repository: &Repository, path: &Path) -> PathBuf {
+    let config = repository.config_snapshot();
+    match path.to_str() {
+        Some(name)
+            if !name.is_ascii() && config.boolean("core.precomposeUnicode") == Some(true) =>
+        {
+            name.nfc().collect::<String>().into()
+        }
+        Some(_) | None => path.to_owned(),
+    }
 }
 
 fn is_ignored(repository: &Repository, file: &Path) -> Result<bool, GitError> {
