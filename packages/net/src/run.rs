@@ -98,15 +98,12 @@ impl<'a> Trip<'a> {
         {
             typed.push(("Authorization".to_owned(), basic(&login)));
         }
-        let http = match (&order.credentials, order.settings.http) {
-            (Credentials::Ntlm(_), HttpChoice::Http2) => {
-                return Err(SendError::BadCredentials(
-                    "NTLM does not work over HTTP/2".to_owned(),
-                ));
-            }
-            (Credentials::Ntlm(_), _) => HttpChoice::Http1,
-            (_, chosen) => chosen,
-        };
+        let http = version_for(&order.credentials, order.settings.http);
+        if http != HttpChoice::Http2 && order.settings.http == HttpChoice::Http2 {
+            return Err(SendError::BadCredentials(
+                "NTLM does not work over HTTP/2".to_owned(),
+            ));
+        }
         let boundary = match find(&typed, "Content-Type").and_then(headers::boundary_in) {
             Some(typed) => typed,
             None => format!("pirap-{}", hex(&random()?[..16])),
@@ -200,37 +197,40 @@ impl<'a> Trip<'a> {
 
     async fn ask(&mut self, held: Option<Live>) -> Result<Reply, SendError> {
         let is_held = held.is_some();
-        let live = match held {
+        let mut live = match held {
             Some(live) => live,
             None => self.connect(self.key().await?, true).await?,
         };
-        let may_repeat = live.is_reused && !is_held;
-        let key = live.key.clone();
-        match self.ask_on(live).await {
-            Ok(reply) => Ok(reply),
-            Err(failure) if failure.needs_http_1 && self.http == HttpChoice::Automatic => {
+        loop {
+            let may_repeat = live.is_reused && !is_held;
+            let key = live.key.clone();
+            let failure = match self.ask_on(live).await {
+                Ok(reply) => return Ok(reply),
+                Err(failure) => failure,
+            };
+            if failure.needs_http_1 && self.http == HttpChoice::Automatic {
                 self.http = HttpChoice::Http1;
-                let live = self.connect(self.key().await?, true).await?;
-                self.ask_on(live).await.map_err(|failure| failure.error)
+                live = self.connect(self.key().await?, true).await?;
+                continue;
             }
-            Err(failure) => {
-                let is_harmless = match failure.reached {
-                    Reached::Never => true,
-                    Reached::Maybe => {
-                        failure.error == SendError::ConnectionLost
-                            && SAFE_TO_REPEAT.contains(&self.method.as_str())
-                    }
-                    Reached::Yes => false,
-                };
-                if failure.reached == Reached::Never || failure.error == SendError::ConnectionLost {
-                    self.shared.pool.forget_two(&key);
-                }
-                if !may_repeat || !is_harmless {
-                    return Err(failure.error);
-                }
-                let live = self.connect(key, false).await?;
-                self.ask_on(live).await.map_err(|failure| failure.error)
+            if failure.reached == Reached::Never || failure.error == SendError::ConnectionLost {
+                self.shared.pool.forget_two(&key);
             }
+            if !may_repeat || !self.is_harmless_to_repeat(&failure) {
+                return Err(failure.error);
+            }
+            live = self.connect(key, false).await?;
+        }
+    }
+
+    fn is_harmless_to_repeat(&self, failure: &Failure) -> bool {
+        match failure.reached {
+            Reached::Never => true,
+            Reached::Maybe => {
+                failure.error == SendError::ConnectionLost
+                    && SAFE_TO_REPEAT.contains(&self.method.as_str())
+            }
+            Reached::Yes => false,
         }
     }
 
@@ -423,6 +423,13 @@ impl<'a> Trip<'a> {
             self.signer = Signer::new(Credentials::None);
             self.trusts_the_origin = false;
         }
+        if !stays {
+            self.http = if self.trusts_the_origin {
+                version_for(&self.order.credentials, settings.http)
+            } else {
+                settings.http
+            };
+        }
         let loses_tls = self.target.is_tls && !next.is_tls;
         headers::drop_named(&mut self.typed, &["Referer"]);
         self.referer = if settings.drop_referer || loses_tls {
@@ -482,6 +489,14 @@ impl<'a> Trip<'a> {
             remote: facts.remote,
             tls: facts.tls,
         })
+    }
+}
+
+fn version_for(credentials: &Credentials, chosen: HttpChoice) -> HttpChoice {
+    if matches!(credentials, Credentials::Ntlm(_)) {
+        HttpChoice::Http1
+    } else {
+        chosen
     }
 }
 
