@@ -975,9 +975,11 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
                 screen.set(model, window, cx);
                 screen.show_state(name, window, cx);
             });
-            shell.sidebar.update(cx, |sidebar, cx| {
-                sidebar.set_hidden(name == "no-side", cx);
-            });
+            if name == "no-side" {
+                shell
+                    .sidebar
+                    .update(cx, |sidebar, cx| sidebar.set_hidden(true, cx));
+            }
             let message = match name {
                 "import-newer" => Some(Msg::ToastNewerAnswers),
                 "recent" => Some(Msg::ToastNotRemembered),

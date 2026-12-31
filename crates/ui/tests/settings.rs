@@ -7,8 +7,8 @@ use common::{Fakes, NOW, Opened, open, open_as_saved};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::HistoryStore as _;
 use pirap_domain::{
-    Actor, EntryId, Event, EventStamp, FormatVersion, HistoryEntry, HistoryLimits, Settings, Theme,
-    Timestamp,
+    Actor, EntryId, Event, EventStamp, FormatVersion, HistoryEntry, HistoryLimits, LanguageCode,
+    Settings, Theme, Timestamp,
 };
 use pirap_ui::dev::states::{over, settings};
 use pirap_ui::model::{Clearing, Command, Menu, SettingsModel, Stored};
@@ -366,4 +366,23 @@ fn settings_of_a_newer_app_are_told_once_and_last_until_the_end(cx: &mut TestApp
     assert_eq!(toast(&app).as_deref(), Some(TOLD_AT_OPENING));
     assert!(shop.fakes.is_broken());
     assert_eq!(kept(&shop), 2);
+}
+
+#[gpui_kit::test]
+fn the_buttons_of_the_general_page_have_one_width(cx: &mut gpui_kit::TestAppContext) {
+    for language in ["en", "th"] {
+        let settings = Settings {
+            language: LanguageCode::parse(language).unwrap(),
+            ..Settings::default()
+        };
+        let mut app = open(&Fakes::default(), settings, cx);
+        app.show("set-general");
+        let mut bounds = |id: &'static str| app.find(id).bounds();
+        let widest = bounds("reset-sidebar");
+        for id in ["licences", "show-settings"] {
+            let button = bounds(id);
+            assert_eq!(button.size.width, widest.size.width, "{id} in {language}");
+            assert_eq!(button.origin.x, widest.origin.x, "{id} in {language}");
+        }
+    }
 }

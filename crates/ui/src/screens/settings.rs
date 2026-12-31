@@ -21,6 +21,7 @@ use crate::parts::{
 use crate::text::{LANGUAGES, Msg, digits, megabytes};
 use crate::theme::{Tokens, tokens};
 
+const LINE_BUTTON_WIDTH: f32 = 140.;
 const DAYS: Range = Range {
     min: HistoryLimits::DAYS.start().get(),
     max: HistoryLimits::DAYS.end().get(),
@@ -272,6 +273,7 @@ impl SettingsScreen {
             .child(words(format!("{} px", width.pixels())).text_color(tokens.muted))
             .child(
                 Button::new("reset-sidebar", Msg::SettingsReset.text(cx))
+                    .w(px(LINE_BUTTON_WIDTH))
                     .disabled(width == SidebarWidth::DEFAULT)
                     .on_click(cx.listener(|screen, _, _, cx| {
                         screen
@@ -343,6 +345,7 @@ impl SettingsScreen {
                     .text(cx),
                 ),
                 Button::new("licences", Msg::SettingsViewLicences.text(cx))
+                    .w(px(LINE_BUTTON_WIDTH))
                     .disabled(licences.is_none())
                     .on_click(move |_, _, cx| {
                         if let Some(licences) = &licences {
@@ -356,6 +359,7 @@ impl SettingsScreen {
                 Msg::SettingsFile,
                 code(shown_file).truncate(),
                 Button::new("show-settings", Msg::CommonShowInFinder.text(cx))
+                    .w(px(LINE_BUTTON_WIDTH))
                     .on_click(move |_, _, cx| cx.reveal_path(&file)),
                 false,
                 cx,
