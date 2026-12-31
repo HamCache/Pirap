@@ -55,6 +55,10 @@ impl fmt::Debug for WorkspaceFolder {
     }
 }
 
+pub(crate) fn without_links(folder: &Path) -> PathBuf {
+    fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned())
+}
+
 impl WorkspaceFolder {
     pub(crate) fn at(
         root: &WorkspaceRoot,

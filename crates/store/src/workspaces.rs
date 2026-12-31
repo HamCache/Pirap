@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pirap_application::ports::{
@@ -9,7 +9,7 @@ use pirap_domain::WorkspaceRoot;
 use crate::disk::{Disk, RealDisk};
 use crate::documents::FileDocuments;
 use crate::export_folder;
-use crate::folder::WorkspaceFolder;
+use crate::folder::{WorkspaceFolder, without_links};
 use crate::format::Formats;
 use crate::found::found_in;
 use crate::git::{GitProgram, OwnIndex, RepositoryChanges, RepositoryReader, kind_of_failure};
@@ -95,6 +95,10 @@ impl FolderWorkspaces {
 }
 
 impl Workspaces for FolderWorkspaces {
+    fn folder_without_links(&self, root: &WorkspaceRoot) -> PathBuf {
+        without_links(root.as_path())
+    }
+
     fn inspect(&self, root: &WorkspaceRoot) -> Result<Inspection, StoreError> {
         let folder = WorkspaceFolder::at(root, self.options.disk.clone(), Arc::default())?;
         let head = RepositoryReader::new(root, ignore_lines(folder.root()))

@@ -45,7 +45,7 @@ pub struct Backend {
     pub version: SharedString,
 }
 
-const TIME_TO_STOP_GIT: Duration = Duration::from_secs(5);
+const TIME_TO_END_GIT: Duration = Duration::from_secs(60);
 
 pub struct Desk {
     pub shell: Entity<Shell>,
@@ -324,7 +324,10 @@ impl Desk {
     pub fn finish(&mut self, cx: &mut Context<Self>) {
         self.keep_the_last_edit(cx);
         let _ = self.backend.app.settings().write();
-        self.git_runs.stop_and_wait(TIME_TO_STOP_GIT);
+        if let Some(open) = &self.open {
+            let _ = open.session.flush();
+        }
+        self.git_runs.stop_and_wait(TIME_TO_END_GIT);
         self.close_what_was_not_entered();
         if let Some(open) = self.open.take() {
             let _ = open.session.close();

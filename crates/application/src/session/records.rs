@@ -26,7 +26,7 @@ const DAY_IN_MILLIS: i64 = 24 * 60 * 60 * 1000;
 
 impl WorkspaceSession {
     pub(crate) fn record(&self, actor: &Actor, event: impl FnOnce(&Privacy) -> Event) {
-        self.work(|notices| self.record_now(actor, event, notices));
+        self.work_on_private_files(|notices| self.record_now(actor, event, notices));
     }
 
     pub(super) fn record_now(
@@ -114,7 +114,7 @@ impl WorkspaceSession {
     }
 
     pub fn retry_history(&self) -> Result<(), SessionError> {
-        self.work(|notices| {
+        self.work_on_private_files(|notices| {
             let appended = self.history.write_waiting()?;
             self.note_waiting(appended, notices);
             Ok(())
@@ -127,11 +127,11 @@ impl WorkspaceSession {
     }
 
     pub fn remove_history(&self, rule: PruneRule) -> Result<PruneReport, SessionError> {
-        self.work(|notices| self.prune(rule, Actor::User, notices))
+        self.work_on_private_files(|notices| self.prune(rule, Actor::User, notices))
     }
 
     pub(crate) fn apply_limits(&self) -> Result<PruneReport, SessionError> {
-        self.work(|notices| self.prune_to_limits(Actor::User, notices))
+        self.work_on_private_files(|notices| self.prune_to_limits(Actor::User, notices))
     }
 
     fn prune_to_limits(
@@ -172,7 +172,7 @@ impl WorkspaceSession {
 
     pub fn do_regular_work(&self) -> Result<(), SessionError> {
         let retried = self.retry_history();
-        let written = self.work(|notices| {
+        let written = self.work_on_private_files(|notices| {
             self.prune_when_due(notices);
             self.write_what_waits(notices)
         });

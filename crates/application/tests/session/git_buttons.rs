@@ -213,6 +213,30 @@ fn an_action_pressed_during_a_switch_waits_and_then_does_nothing() {
 }
 
 #[test]
+fn text_typed_during_a_switch_that_never_ends_is_written() {
+    let lab = lab_at(head("main"));
+    let session = lab.open();
+    while_git_switches(&lab, &session, || {
+        session.edit_variable(&dev(), set("a", "typed")).unwrap();
+        thread::scope(|scope| {
+            let _ends = EndsTheHook(&lab);
+            let closing = scope.spawn(|| session.close());
+            let started = Instant::now();
+            while !closing.is_finished() && started.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            assert!(closing.is_finished(), "close waits for git");
+            assert_eq!(closing.join().unwrap(), Ok(()));
+            assert!(lab.workspace.changes.waits_for_the_hook());
+            let (draft, _) = lab.draft_on_disk("main", &dev()).unwrap();
+            assert!(draft.contains("typed"), "{draft}");
+        });
+    });
+    assert_eq!(session.overview().head.branch, branch("feature"));
+    assert_eq!(shown(&session, &dev())[0].1, "1");
+}
+
+#[test]
 fn a_save_pressed_during_a_switch_that_git_refuses_is_done() {
     let lab = lab_at(head("main"));
     let session = lab.open();

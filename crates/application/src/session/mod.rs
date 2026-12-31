@@ -14,6 +14,7 @@ mod views;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::panic::resume_unwind;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, TryLockError, Weak};
 use std::thread;
 
@@ -57,7 +58,7 @@ use crate::privacy::Privacy;
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
 use crate::tabs;
-use crate::turns::Turns;
+use crate::turns::{Taken, Turns};
 use crate::variables::{self, EditError, Sheet, VariableEdit};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -141,6 +142,7 @@ pub struct WorkspaceSession {
     app: AppPorts,
     settings: Arc<SettingsBook>,
     turns: Arc<Turns>,
+    folder: PathBuf,
     notify: NoticeSink,
     disk_work: Mutex<()>,
     git_writes: Mutex<()>,
@@ -516,8 +518,9 @@ impl WorkspaceSession {
         root: &WorkspaceRoot,
         notify: NoticeSink,
     ) -> Result<Arc<Self>, SessionError> {
+        let folder = app.workspaces.folder_without_links(root);
         let opened = {
-            let _turn = turns.work_in(root.as_path());
+            let _turn = turns.work_in(&folder);
             app.workspaces.open(root)?
         };
         let OpenWorkspace {
@@ -541,6 +544,7 @@ impl WorkspaceSession {
             app: app.clone(),
             settings,
             turns,
+            folder,
             notify,
             disk_work: Mutex::new(()),
             git_writes: Mutex::new(()),
@@ -600,14 +604,28 @@ impl WorkspaceSession {
     }
 
     fn work<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
+        let turn = self.turns.work_in(&self.folder);
+        self.work_in_turn(turn, |notices| self.alone_on_the_disk(|| task(notices)))
+    }
+
+    fn work_in_turn<T>(&self, turn: Taken<'_>, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
         let mut notices = Vec::new();
-        let result = {
-            let _one_at_a_time = lock(&self.disk_work);
-            let _turn = self.turns.work_in(self.root.as_path());
-            task(&mut notices)
-        };
+        let result = task(&mut notices);
+        drop(turn);
         self.tell_all(notices);
         result
+    }
+
+    fn work_on_private_files<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
+        let mut notices = Vec::new();
+        let result = self.alone_on_the_disk(|| task(&mut notices));
+        self.tell_all(notices);
+        result
+    }
+
+    fn alone_on_the_disk<T>(&self, task: impl FnOnce() -> T) -> T {
+        let _one_at_a_time = lock(&self.disk_work);
+        task()
     }
 
     fn work_on_this_branch<T>(
@@ -629,16 +647,9 @@ impl WorkspaceSession {
     }
 
     fn work_while_git_switches<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
-        let mut notices = Vec::new();
-        let result = {
-            let _one_at_a_time = lock(&self.disk_work);
-            let worktree = self.changes.worktree();
-            let worktree = worktree.as_deref().unwrap_or(self.root.as_path());
-            let _turn = self.turns.switch_files_of(worktree);
-            task(&mut notices)
-        };
-        self.tell_all(notices);
-        result
+        let worktree = self.changes.worktree();
+        let worktree = worktree.as_deref().unwrap_or(&self.folder);
+        self.work_in_turn(self.turns.switch_files_of(worktree), task)
     }
 
     fn tell_all(&self, notices: Vec<Notice>) {
@@ -721,12 +732,12 @@ impl WorkspaceSession {
     }
 
     pub fn flush(&self) -> Result<(), SessionError> {
-        self.work(|notices| self.write_what_waits(notices))
+        self.work_on_private_files(|notices| self.write_what_waits(notices))
     }
 
     pub fn is_at_rest(&self) -> bool {
         let is_working = matches!(self.disk_work.try_lock(), Err(TryLockError::WouldBlock));
-        !is_working && self.turns.is_free(self.root.as_path()) && !self.has_unwritten_drafts()
+        !is_working && self.turns.is_free(&self.folder) && !self.has_unwritten_drafts()
     }
 
     pub fn has_unwritten_drafts(&self) -> bool {

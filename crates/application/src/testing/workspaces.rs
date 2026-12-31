@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use pirap_domain::WorkspaceRoot;
@@ -55,6 +56,10 @@ impl MemoryWorkspaces {
 }
 
 impl Workspaces for MemoryWorkspaces {
+    fn folder_without_links(&self, root: &WorkspaceRoot) -> PathBuf {
+        root.as_path().to_owned()
+    }
+
     fn inspect(&self, root: &WorkspaceRoot) -> Result<Inspection, StoreError> {
         let workspace = self.find(root)?;
         let head = workspace

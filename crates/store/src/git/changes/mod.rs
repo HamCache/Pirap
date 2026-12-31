@@ -38,6 +38,7 @@ pub use program::{GitProgram, GitSurroundings, SearchPath};
 pub use user_config::UserConfig;
 
 use super::{Part, commit_id, head_info, refs, repository, unreadable};
+use crate::folder::without_links;
 use crate::format::Formats;
 use crate::regular_file::{self, Links};
 use crate::stamp::Stamp;
@@ -540,7 +541,7 @@ impl GitChanges for RepositoryChanges {
     }
 
     fn worktree(&self) -> Option<PathBuf> {
-        repository::worktree_around(&self.root).map(Path::to_owned)
+        repository::worktree_around(&self.root).map(without_links)
     }
 
     fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {

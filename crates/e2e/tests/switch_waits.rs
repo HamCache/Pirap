@@ -120,6 +120,10 @@ impl Repository {
         head.trim_ascii() == branch.as_bytes()
     }
 
+    fn is_done(&self) -> bool {
+        self.is_on("work") && !self.path().join(".git/index.lock").exists()
+    }
+
     fn is_clean(&self) -> bool {
         git(self.path(), &["status", "--porcelain"]).is_empty()
     }
@@ -260,6 +264,27 @@ fn another_workspace_of_the_repository_waits_too() {
     assert_eq!(port(&two), "9999");
 }
 
+#[test]
+fn a_workspace_that_is_opened_through_a_link_waits_too() {
+    let made = Repository::with_a_slow_switch(&["services/one", "services/two"]);
+    let app = start(made.app.path());
+    let links = TestFolder::new("links");
+    let link = links.path().join("repo");
+    std::os::unix::fs::symlink(made.path(), &link).expect("a link");
+    let one = open(&app, &made.workspaces[0]);
+    let two = open(&app, &link.join("services/two"));
+    thread::scope(|scope| {
+        let switching = scope.spawn(|| switch(&one, "work"));
+        wait_until("git writes files", LONG, || made.started().exists());
+        assert!(!two.is_at_rest());
+        set(&two, &environment("dev"), "port", "9999");
+        assert_eq!(save(&two), Err(SessionError::BranchMoved));
+        assert_eq!(switching.join().expect("the switch ends"), Ok(()));
+    });
+    assert_eq!(switch(&two, "main"), Ok(()));
+    assert_eq!(port(&two), "9999");
+}
+
 type Step<'a> = &'a dyn Fn(&mut Window, &mut App);
 
 fn longest_answer(app: &mut Opened<'_>, steps: &[Step<'_>]) -> Duration {
@@ -308,6 +333,11 @@ fn the_window_answers_while_git_switches(cx: &mut TestAppContext) {
         app.settle();
         app.label("workspace").contains("elsewhere")
     });
+    assert!(made.is_on("main"), "the other workspace waited for git");
+    app.wait_until("git is done", |app| {
+        app.settle();
+        made.is_done()
+    });
     drop(work);
     app.settle();
     assert_eq!(made.on_disk(0), dev_with("4000"));
@@ -317,7 +347,7 @@ fn the_window_answers_while_git_switches(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_quit_during_a_switch_waits_without_blocking_the_window(cx: &mut TestAppContext) {
+fn a_quit_during_a_switch_does_not_wait_for_git(cx: &mut TestAppContext) {
     let made = Repository::with_a_slow_switch(&[""]);
     let mut app = made.window(cx);
     let work = WorkInBackground::start(app.cx);
@@ -334,13 +364,14 @@ fn a_quit_during_a_switch_waits_without_blocking_the_window(cx: &mut TestAppCont
     );
     assert!(longest < SLOW / 2, "{longest:?}");
     assert!(made.is_on("main"), "git was done before the last answer");
-    assert_eq!(app.cx.windows().len(), 1);
     let started = Instant::now();
     while !app.cx.windows().is_empty() {
         assert!(started.elapsed() < LONG, "the window stays");
         thread::sleep(Duration::from_millis(5));
         app.cx.run_until_parked();
     }
+    assert!(made.is_on("main"), "the window waited for git");
+    wait_until("git is done", LONG, || made.is_done());
     drop(work);
     assert_eq!(made.on_disk(0), dev_with("4000"));
     git(made.path(), &["switch", "-q", "main"]);

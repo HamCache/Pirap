@@ -314,11 +314,12 @@ impl WorkspaceSession {
     pub fn switch_to(&self, branch: &BranchName, stop: &StopSwitch) -> Result<(), ChangesError> {
         let _alone = self.write_to_git()?;
         let switched = self.work_while_git_switches(|notices| {
-            if self.write_what_waits(notices).is_err() && self.has_unwritten_drafts() {
+            let written = self.alone_on_the_disk(|| self.write_what_waits(notices));
+            if written.is_err() && self.has_unwritten_drafts() {
                 return Err(ChangesError::DraftsUnwritten);
             }
             let switched = self.changes.switch(branch, stop);
-            self.follow_git(notices);
+            self.alone_on_the_disk(|| self.follow_git(notices));
             notices.push(Notice::WorktreeChanged);
             switched
         });

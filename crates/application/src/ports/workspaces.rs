@@ -33,4 +33,6 @@ pub trait Workspaces: Send + Sync {
     fn inspect(&self, root: &WorkspaceRoot) -> Result<Inspection, StoreError>;
 
     fn open(&self, root: &WorkspaceRoot) -> Result<OpenWorkspace, StoreError>;
+
+    fn folder_without_links(&self, root: &WorkspaceRoot) -> PathBuf;
 }
