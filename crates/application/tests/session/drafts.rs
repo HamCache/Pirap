@@ -776,3 +776,19 @@ fn a_removed_label_shows_the_script_value_and_asks_before_the_hidden_one_is_save
         assert_eq!(loaded.locals[&name("pin")], "blue-horse-7");
     }
 }
+
+#[test]
+fn a_variable_that_is_removed_and_added_again_wins_over_its_script_value() {
+    let lab = Lab::new([(dev(), environment(&[("a", "one")]))]);
+    lab.put_local(&dev(), "a", "from-script-9");
+    let session = lab.open();
+    let (a, value) = (name("a"), SecretValue::new("one"));
+    let steps = [
+        VariableEdit::Remove(a.clone()),
+        VariableEdit::Add { name: a, value },
+    ];
+    for step in steps {
+        session.edit_variable(&dev(), step).unwrap();
+    }
+    assert_eq!(shown(&session, &dev()), pairs(&[("a", "one")]));
+}

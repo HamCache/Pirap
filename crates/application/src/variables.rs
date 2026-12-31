@@ -499,9 +499,15 @@ pub fn edit(
             Ok(())
         }
     };
+    let mut is_typed = |name: &VarName| {
+        if stored.is_some_and(|stored| stored.locals.contains_key(name)) {
+            typed_over_scripts.insert(name.clone());
+        }
+    };
     match change {
         VariableEdit::Add { name, value } => {
             check_is_free(variables, &name)?;
+            is_typed(&name);
             variables.push(Variable::plain(name, value.expose()));
         }
         VariableEdit::Rename { from, to } => {
@@ -522,9 +528,7 @@ pub fn edit(
         }
         VariableEdit::SetValue { name, value } => {
             let index = index_of(variables, &name)?;
-            if stored.is_some_and(|stored| stored.locals.contains_key(&name)) {
-                typed_over_scripts.insert(name.clone());
-            }
+            is_typed(&name);
             match &mut variables[index].value {
                 VariableValue::Plain(text) => value.expose().clone_into(text),
                 VariableValue::Secret => {
