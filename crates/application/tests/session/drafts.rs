@@ -210,6 +210,7 @@ fn a_script_value_is_shown_first_and_can_be_kept() {
     let lab = Lab::new([(dev(), environment(&[("order_id", "1"), ("off", "1")]))]);
     lab.put_local(&dev(), "order_id", "1042");
     lab.put_local(&dev(), "extra", "9");
+    lab.put_local(&dev(), "off", "1");
     lab.put_secret(&dev(), "of_another_branch", "t0k");
     let session = lab.open();
     assert_eq!(
@@ -689,4 +690,89 @@ fn a_draft_that_types_over_a_script_value_stays_when_its_other_change_arrives() 
     lab.edit_outside(&dev(), environment(&[("a", "one"), ("b", "2")]));
     let expected = pairs(&[("a", "one"), ("b", "2")]);
     assert_eq!(shown(&session, &dev()), expected);
+}
+
+fn with_a_script_value() -> Lab {
+    let lab = Lab::new([(dev(), environment(&[("pin", "in-the-file"), ("note", "x")]))]);
+    lab.put_local(&dev(), "pin", "blue-horse-7");
+    lab
+}
+
+fn edit(session: &WorkspaceSession, change: fn(pirap_domain::VarName) -> VariableEdit) {
+    session.edit_variable(&dev(), change(name("pin"))).unwrap();
+}
+
+fn revealed(session: &WorkspaceSession) -> String {
+    let secret = session.reveal_secret(&dev(), &name("pin")).unwrap();
+    secret.expose().to_owned()
+}
+
+fn save_dev(session: &WorkspaceSession) -> SaveOutcome {
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    saved.unwrap()
+}
+
+#[test]
+fn a_label_keeps_the_script_value_and_hides_both_values() {
+    let lab = with_a_script_value();
+    let session = lab.open();
+    edit(&session, VariableEdit::LabelSecret);
+    let is_a_secret_from_the_script = |session: &WorkspaceSession| {
+        let row = session.document(&dev()).unwrap().rows.remove(0);
+        assert_eq!(shown(session, &dev())[0], ("pin".into(), "***".into()));
+        assert!(row.is_from_script);
+        assert_eq!(revealed(session), "blue-horse-7");
+    };
+    is_a_secret_from_the_script(&session);
+    session.flush().unwrap();
+    let (draft, _) = lab.draft_on_disk("main", &dev()).unwrap();
+    let saved = save_dev(&session);
+    assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+    is_a_secret_from_the_script(&session);
+
+    let loaded = lab.workspace.documents.load(&dev()).unwrap();
+    assert!(loaded.document.variables()[0].is_secret());
+    assert_eq!(loaded.secrets[&slot("pin")].expose(), "in-the-file");
+    assert_eq!(loaded.locals[&name("pin")], "blue-horse-7");
+    let yaml = serde_json::to_string(&loaded.document).unwrap();
+    for written in [draft, yaml, lab.history_text()] {
+        for value in ["in-the-file", "blue-horse-7"] {
+            assert!(!written.contains(value), "{value}: {written}");
+        }
+    }
+}
+
+#[test]
+fn a_removed_label_shows_the_script_value_and_asks_before_the_hidden_one_is_saved() {
+    for has_a_value_here in [true, false] {
+        let lab = with_a_script_value();
+        let mut labelled = environment(&[("pin", ""), ("note", "x")]);
+        labelled.variables_mut().unwrap()[0].value = VariableValue::Secret;
+        lab.workspace.documents.edit_outside(dev(), labelled);
+        if has_a_value_here {
+            lab.put_secret(&dev(), "pin", "in-the-file");
+        }
+        let session = lab.open();
+        edit(&session, VariableEdit::RemoveSecretLabel);
+        let plain = ("pin".to_owned(), "script:blue-horse-7".to_owned());
+        assert_eq!(shown(&session, &dev())[0], plain);
+        let saved = save_dev(&session);
+        if has_a_value_here {
+            let SaveOutcome::NeedsAnswer(findings) = saved else {
+                panic!("the user never saw this value: {saved:?}");
+            };
+            assert!(lab.on_disk(&dev()).unwrap().0.variables()[0].is_secret());
+            let answers = Answers::the_same_for(&findings, Answer::SaveAsItIs);
+            let saved = session.save(&dev(), &answers, &Actor::User).unwrap();
+            assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+        } else {
+            assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
+        }
+        assert_eq!(shown(&session, &dev())[0], plain);
+        let loaded = lab.workspace.documents.load(&dev()).unwrap();
+        let expected = if has_a_value_here { "in-the-file" } else { "" };
+        let value = VariableValue::Plain(expected.to_owned());
+        assert_eq!(loaded.document.variables()[0].value, value);
+        assert_eq!(loaded.locals[&name("pin")], "blue-horse-7");
+    }
 }

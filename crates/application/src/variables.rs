@@ -140,11 +140,12 @@ impl<'a> Sheet<'a> {
         let kept = self.stored_secrets().iter();
         kept.filter_map(move |(slot, value)| {
             let variable = slot.as_variable()?;
+            let is_covered = self.script_value(&variable).is_some();
             let here = self.effective(&variable).map(|here| self.seen(here));
             let is_seen_here = here
                 .and_then(SeenValue::text)
                 .is_some_and(|text| text.contains(value.expose()));
-            (!is_seen_here).then(|| (variable, value.clone()))
+            (is_covered || !is_seen_here).then(|| (variable, value.clone()))
         })
     }
 
@@ -213,9 +214,9 @@ impl<'a> Sheet<'a> {
         let in_the_file = self
             .stored
             .map(Self::of_the_file)
-            .and_then(|file| Some(file.seen(file.effective(name)?)));
-        let is_kept = self.seen(here).text() == Some(local);
-        (!is_kept && in_the_file == Some(self.seen(here))).then_some(local)
+            .and_then(|file| Some(file.seen(file.effective(name)?).text().unwrap_or_default()));
+        let here = self.seen(here).text().unwrap_or_default();
+        (here != local && in_the_file == Some(here)).then_some(local)
     }
 
     pub fn rows(self, finder: &SecretFinder) -> Vec<VariableRow> {
