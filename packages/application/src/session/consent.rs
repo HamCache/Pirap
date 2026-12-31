@@ -12,7 +12,6 @@ pub(super) struct Gate<'a> {
     session: &'a WorkspaceSession,
     consent: &'a dyn Consent,
     actor: &'a Actor,
-    stop: &'a StopSwitch,
     branch: BranchKey,
     one_question_at_a_time: Mutex<()>,
 }
@@ -22,20 +21,18 @@ impl<'a> Gate<'a> {
         session: &'a WorkspaceSession,
         consent: &'a dyn Consent,
         actor: &'a Actor,
-        stop: &'a StopSwitch,
         branch: BranchKey,
     ) -> Self {
         Self {
             session,
             consent,
             actor,
-            stop,
             branch,
             one_question_at_a_time: Mutex::default(),
         }
     }
 
-    pub fn pass(&self, wanted: &BTreeSet<Delivery>) -> Result<(), SendProblem> {
+    pub fn pass(&self, wanted: &BTreeSet<Delivery>, stop: &StopSwitch) -> Result<(), SendProblem> {
         if wanted.is_empty() {
             return Ok(());
         }
@@ -44,14 +41,14 @@ impl<'a> Gate<'a> {
         if new.is_empty() {
             return Ok(());
         }
-        self.check_stop()?;
+        self.check_stop(stop)?;
         let is_the_user = *self.actor == Actor::User;
-        if is_the_user && self.consent.may_deliver(&new, self.stop) {
+        if is_the_user && self.consent.may_deliver(&new, stop) {
             let session = self.session;
             session.work_on_private_files(|notices| session.remember_deliveries(&new, notices));
-            return self.check_stop();
+            return self.check_stop(stop);
         }
-        self.check_stop()?;
+        self.check_stop(stop)?;
         Err(SendProblem::NotAgreed(new))
     }
 
@@ -63,8 +60,8 @@ impl<'a> Gate<'a> {
         Ok(new.cloned().collect())
     }
 
-    fn check_stop(&self) -> Result<(), SendProblem> {
-        if self.stop.is_stopped() {
+    fn check_stop(&self, stop: &StopSwitch) -> Result<(), SendProblem> {
+        if stop.is_stopped() {
             Err(SendProblem::NotAnswered {
                 branch: self.branch.clone(),
                 error: SendError::Stopped,

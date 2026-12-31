@@ -7,9 +7,9 @@ use std::sync::Arc;
 use pirap_application::ports::{AppStoreError, SendError, StopSwitch};
 use pirap_application::session::WorkspaceSession;
 use pirap_application::testing::{
-    CountingBytes, CountingIds, FakeCallbacks, FakeConsent, FakeSender, LineCodec, ManualClock,
-    MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace, MemoryWorkspaces,
-    RecordingBrowser, RecordingEditor,
+    CountingBytes, CountingIds, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, LineCodec,
+    ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace,
+    MemoryWorkspaces, RecordingBrowser, RecordingEditor, RecordingWatcher,
 };
 use pirap_application::{App, AppPorts, FileUse, SendPorts, SendProblem, VariableEdit};
 use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
@@ -145,6 +145,8 @@ fn ports(sender: FakeSender) -> SendPorts {
         browser: Arc::new(RecordingBrowser::default()),
         callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
         random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     }
 }
 

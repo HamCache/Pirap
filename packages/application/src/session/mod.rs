@@ -10,7 +10,7 @@ mod place;
 mod records;
 mod requests;
 mod saving;
-mod search;
+mod scripts;
 mod secret_sources;
 mod secrets_in_drafts;
 mod sending;

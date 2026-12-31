@@ -14,11 +14,10 @@ use pirap_domain::{
 use serde_json::Value;
 
 use super::credentials::{self, Login};
-use super::fill::{Filled, Filling};
+use super::fill::{Around, Filled, Filling};
 use super::{FileUse, LoginProblem, Missing, OnScreen, SendProblem};
 use crate::ports::{
     Certificate, Credentials, Part, PartContent, Payload, Proxy, SendOrder, SendSettings,
-    StopSwitch,
 };
 use crate::secret_finder::SecretFinder;
 
@@ -71,12 +70,12 @@ pub(crate) fn prepare(
     on_screen: &OnScreen,
     finder: &SecretFinder,
     find_file: FindFile<'_>,
-    stop: &StopSwitch,
+    around: Around<'_>,
 ) -> Result<Prepared, SendProblem> {
     let Document::Request(request) = &on_screen.document else {
         return Err(SendProblem::NotARequest(on_screen.own.path.clone()));
     };
-    let mut filling = Filling::new(on_screen, stop);
+    let mut filling = Filling::new(on_screen, around);
     let mut filled = Filled::default();
     let mut of_the_payload = Filled::default();
     let mut of_the_proxy = Filled::default();
@@ -149,9 +148,9 @@ pub(crate) fn prepare(
 
 pub(crate) fn prepare_login(
     on_screen: &OnScreen,
-    stop: &StopSwitch,
+    around: Around<'_>,
 ) -> Result<PreparedLogin, SendProblem> {
-    let mut filling = Filling::new(on_screen, stop);
+    let mut filling = Filling::new(on_screen, around);
     let environment = on_screen.environment.as_ref().map(|level| &level.path);
     let (holder, data) = on_screen.auth().ok_or(LoginProblem::NoLogin)?;
     let (mut ignored, mut of_the_proxy) = (Filled::default(), Filled::default());
@@ -338,9 +337,7 @@ fn payload(
         Body::Binary { file, .. } if file.is_empty() => Payload::Empty,
         Body::Binary { file, .. } => Payload::Attached(files.body(file, into)),
         Body::FormData { rows, .. } => {
-            let used = rows
-                .iter()
-                .filter(|row| row.enabled && !row.name.trim().is_empty());
+            let used = rows.iter().filter(|row| row.is_sent());
             let parts = used.map(|row| {
                 let content_type = filling.fill(row.content_type.trim(), into);
                 Part {

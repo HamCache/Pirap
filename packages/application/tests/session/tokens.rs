@@ -9,7 +9,8 @@ use pirap_application::ports::{
 };
 use pirap_application::session::{TokenView, WorkspaceSession};
 use pirap_application::testing::{
-    CountingBytes, FakeCallbacks, FakeConsent, FakeSender, RecordingBrowser, answer_to,
+    CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
+    RecordingWatcher, answer_to,
 };
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_domain::request::{Place, ProxyChoice, ProxyServer};
@@ -112,6 +113,8 @@ fn login_with(
         browser: browser.clone(),
         callbacks: callbacks.clone(),
         random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     };
     Login {
         sender,
@@ -1037,4 +1040,42 @@ fn a_token_is_forgotten_while_a_variable_of_the_login_has_no_value() {
     let plain = Lab::new([(create(), request(r#"{"url":"a.test"}"#))]).open();
     let none = SendProblem::Login(LoginProblem::NoLogin);
     assert_eq!(plain.forget_token(&create()), Err(none));
+}
+
+#[test]
+fn a_script_with_a_secret_in_reach_asks_for_the_login_server_too() {
+    let lab = lab(json!({ "refreshes_itself": true }));
+    lab.edit_outside(
+        &create(),
+        request(
+            &json!({
+                "url": API, "auth": auth(json!({ "refreshes_itself": true })),
+                "scripts": { "before_request": "read" },
+            })
+            .to_string(),
+        ),
+    );
+    let mut with_a_secret = environment(&[]);
+    let pin = Variable::secret(name("pin"));
+    with_a_secret.variables_mut().unwrap().push(pin);
+    lab.edit_outside(&dev(), with_a_secret);
+    lab.put_secret(&dev(), "pin", "blue-horse");
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let answer = json!({ "access_token": "t", "expires_in": 60 });
+    let login = login(move |_| (200, answer.clone()), no_browser);
+    get(&session, &login).unwrap();
+    lab.clock.advance_millis(60_000);
+    let consent = FakeConsent::yes();
+    let stop = StopSwitch::default();
+    session
+        .send(&login.ports, &create(), &Actor::User, &consent, &stop)
+        .unwrap();
+    let asked: Vec<_> = questions(&consent).concat();
+    let script = Carried::Script { document: create() };
+    let to = |host: &str| format!("{script:?} > {host}");
+    assert!(asked.contains(&to("login.test")), "{asked:?}");
+    assert!(asked.contains(&to("api.test")), "{asked:?}");
 }

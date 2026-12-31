@@ -12,6 +12,7 @@ use pirap_domain::{
 use serde_json::{Map, Value};
 
 use super::consent::Gate;
+use super::scripts::Reached;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
@@ -93,6 +94,7 @@ pub(super) struct Asking<'a> {
     pub environment: Option<&'a DocPath>,
     pub to_the_proxy: &'a BTreeSet<Delivery>,
     pub gate: &'a Gate<'a>,
+    pub reached: Option<&'a Reached>,
     pub stop: &'a StopSwitch,
 }
 
@@ -148,7 +150,8 @@ pub(super) fn for_a_login(settings: &SendSettings) -> SendSettings {
 impl WorkspaceSession {
     pub fn token(&self, path: &DocPath) -> Result<TokenView, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
-        let PreparedLogin { login, .. } = prepare_login(&on_screen, &StopSwitch::default())?;
+        let PreparedLogin { login, .. } =
+            prepare_login(&on_screen, self.around(None, &StopSwitch::default()))?;
         Ok(view_of(&login, &login.kept))
     }
 
@@ -161,13 +164,13 @@ impl WorkspaceSession {
         stop: &StopSwitch,
     ) -> Result<TokenView, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
-        let gate = Gate::new(self, consent, actor, stop, on_screen.head.branch.clone());
+        let gate = Gate::new(self, consent, actor, on_screen.head.branch.clone());
         let PreparedLogin {
             login,
             settings,
             environment,
             to_the_proxy,
-        } = prepare_login(&on_screen, stop)?;
+        } = prepare_login(&on_screen, self.around(Some(ports), stop))?;
         let _one_at_a_time = self.logins.start(&login.holder, stop)?;
         let asking = Asking {
             session: self,
@@ -177,6 +180,7 @@ impl WorkspaceSession {
             environment: environment.as_ref(),
             to_the_proxy: &to_the_proxy,
             gate: &gate,
+            reached: None,
             stop,
         };
         let tokens = asking.ask()?;
@@ -347,14 +351,24 @@ impl Asking<'_> {
         }
     }
 
+    fn with_what_scripts_reached(
+        &self,
+        to: &Address,
+        mut carried: BTreeSet<Carried>,
+    ) -> BTreeSet<Carried> {
+        carried.extend(self.reached.and_then(|reached| reached.carried_to(to)));
+        carried
+    }
+
     fn agree(&self, to: &Address, carried: BTreeSet<Carried>) -> Result<(), SendProblem> {
+        let carried = self.with_what_scripts_reached(to, carried);
         let mut deliveries = deliveries_to(to, &self.settings, carried, self.environment);
         deliveries.extend(self.to_the_proxy.iter().cloned());
         self.pass(&deliveries)
     }
 
     fn pass(&self, deliveries: &BTreeSet<Delivery>) -> Result<(), SendProblem> {
-        self.gate.pass(deliveries).map_err(|problem| {
+        self.gate.pass(deliveries, self.stop).map_err(|problem| {
             let was_stopped = self.check_stop().err();
             was_stopped.map_or(problem, SendProblem::from)
         })
@@ -478,6 +492,7 @@ impl Asking<'_> {
             .collect();
         let on_the_page = ["auth_url", "client_id", "callback_url", "scope", "state"];
         let carried = self.login.carried_by(&on_the_page);
+        let carried = self.with_what_scripts_reached(&address, carried);
         self.pass(&deliveries_to_the_browser(
             &address,
             carried,
@@ -640,8 +655,12 @@ impl Asking<'_> {
         let text = |field: &str| {
             let text = answered.get(field).and_then(Value::as_str);
             let text = text.unwrap_or_default();
-            let hidden = self.session.hidden(text, &self.login.known.secrets);
-            hidden.chars().take(MOST_CHARACTERS).collect::<String>()
+            let hidden = self.session.hide_used(text, &self.login.known.secrets);
+            hidden
+                .as_str()
+                .chars()
+                .take(MOST_CHARACTERS)
+                .collect::<String>()
         };
         match answered.get("error") {
             None | Some(Value::Null) => Ok(()),

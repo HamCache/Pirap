@@ -1,0 +1,698 @@
+use std::sync::{Arc, Mutex};
+
+use pirap_application::ports::{
+    Answer, CookieJar, DocumentStore, KeptIn, LineKind, ScriptError, ScriptEvent, ScriptFault,
+    ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue, StopSwitch,
+    TestResult, TestVerdict, ValueChange,
+};
+use pirap_application::session::WorkspaceSession;
+use pirap_application::testing::{
+    CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
+    RecordingWatcher, answer_to, outcome_of,
+};
+use pirap_application::{SendPorts, SendProblem, SentAnswer, WhyStopped};
+use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
+use pirap_domain::request::Request;
+use pirap_domain::{
+    Actor, Address, Carried, Cookies, DocPath, Document, Event, Group, Level, Scripts, Timestamp,
+    Variable,
+};
+use serde_json::json;
+
+use crate::lab::{Lab, dev, environment, name, pairs};
+use crate::sending::{collection, create, path, request};
+
+const LOGIN_TOKEN: &str = "ghx_9fK2mQ7vR4tY8uI3oP6a";
+
+fn folder() -> DocPath {
+    path("collections/orders/new/folder.yaml")
+}
+
+fn scripts(before: &str, after: &str) -> Scripts {
+    Scripts {
+        before_request: before.to_owned(),
+        after_response: after.to_owned(),
+        ..Scripts::default()
+    }
+}
+
+fn group(title: &str, before: &str, after: &str) -> Group {
+    Group {
+        name: title.to_owned(),
+        scripts: scripts(before, after),
+        ..Group::default()
+    }
+}
+
+fn shop(url: &str) -> Vec<(DocPath, Document)> {
+    let request = json!({
+        "name": "Create order", "url": url,
+        "scripts": {"before_request": "own before", "after_response": "own after"},
+    });
+    vec![
+        (dev(), environment(&[("host", "api.test")])),
+        (
+            collection(),
+            Document::Collection(group("Orders", "collection before", "collection after")),
+        ),
+        (
+            folder(),
+            Document::Folder(group("New", "folder before", "folder after")),
+        ),
+        (create(), self::request(&request.to_string())),
+    ]
+}
+
+struct Bench {
+    lab: Lab,
+    session: Arc<WorkspaceSession>,
+    sender: Arc<FakeSender>,
+    scripts: Arc<FakeScripts>,
+    watcher: Arc<RecordingWatcher>,
+    consent: FakeConsent,
+    stop: StopSwitch,
+}
+
+type Work = dyn Fn(&ScriptOrder, &dyn ScriptHost, &mut ScriptOutcome) + Send + Sync;
+
+impl Bench {
+    fn new(documents: Vec<(DocPath, Document)>, work: Box<Work>) -> Self {
+        Self::in_a(Lab::new(documents), work)
+    }
+
+    fn in_a(lab: Lab, work: Box<Work>) -> Self {
+        let session = lab.open();
+        session
+            .switch_environment(Some(&dev()), &Actor::User)
+            .unwrap();
+        Self {
+            session,
+            lab,
+            sender: Arc::default(),
+            scripts: Arc::new(FakeScripts::new(move |order, host, _| {
+                let mut outcome = outcome_of(order);
+                work(order, host, &mut outcome);
+                outcome
+            })),
+            watcher: Arc::default(),
+            consent: FakeConsent::yes(),
+            stop: StopSwitch::default(),
+        }
+    }
+
+    fn send(&self) -> Result<SentAnswer, SendProblem> {
+        let ports = SendPorts {
+            sender: self.sender.clone(),
+            browser: Arc::new(RecordingBrowser::default()),
+            callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
+            random: Arc::new(CountingBytes::default()),
+            scripts: self.scripts.clone(),
+            watcher: self.watcher.clone(),
+        };
+        self.session
+            .send(&ports, &create(), &Actor::User, &self.consent, &self.stop)
+    }
+
+    fn urls(&self) -> Vec<String> {
+        let orders = self.sender.orders();
+        orders.into_iter().map(|order| order.url).collect()
+    }
+
+    fn ran(&self) -> Vec<String> {
+        let ran = self.scripts.ran();
+        ran.into_iter().map(|order| order.source).collect()
+    }
+
+    fn sent(&self) -> (SendResult<String>, Option<TestCount>) {
+        let events = self.lab.events().into_iter().rev();
+        let mut sent = events.filter_map(|(_, event)| match event {
+            Event::RequestSent { result, tests, .. } => Some((result, tests)),
+            _ => None,
+        });
+        let (result, tests) = sent.next().unwrap();
+        let text = serde_json::to_string(&result).unwrap();
+        (serde_json::from_str(&text).unwrap(), tests)
+    }
+
+    fn private(&self, document: &DocPath) -> (Vec<(String, String)>, Vec<(String, String)>) {
+        let documents = &self.lab.workspace.documents;
+        let loaded = documents.load(document).unwrap();
+        let locals = loaded.locals.iter();
+        let secrets = loaded.secrets.iter();
+        (
+            locals
+                .map(|(name, value)| (name.to_string(), value.clone()))
+                .collect(),
+            secrets
+                .map(|(slot, value)| (slot.to_string(), value.expose().to_owned()))
+                .collect(),
+        )
+    }
+}
+
+fn nothing() -> Box<Work> {
+    Box::new(|_, _, _| {})
+}
+
+fn on(
+    source: &'static str,
+    work: impl Fn(&dyn ScriptHost, &mut ScriptOutcome) + Send + Sync + 'static,
+) -> Box<Work> {
+    Box::new(move |order, host, outcome| {
+        if order.source == source {
+            work(host, outcome);
+        }
+    })
+}
+
+fn change(level: Level, name: &str, value: Option<&str>) -> ValueChange {
+    ValueChange {
+        level,
+        name: name.to_owned(),
+        value: value.map(ScriptValue::from),
+    }
+}
+
+fn thrown(text: &str, line: u32) -> ScriptError {
+    ScriptError {
+        fault: ScriptFault::Thrown(text.to_owned()),
+        line: Some(line),
+        column: None,
+    }
+}
+
+fn line(text: impl Into<String>) -> ScriptLine {
+    ScriptLine {
+        kind: LineKind::Log,
+        text: text.into(),
+        line: Some(1),
+    }
+}
+
+fn test(title: &str, passes: bool) -> TestResult {
+    let verdict = if passes {
+        TestVerdict::Passed
+    } else {
+        TestVerdict::Failed {
+            reason: format!("expected {LOGIN_TOKEN}"),
+            line: Some(2),
+        }
+    };
+    TestResult {
+        name: title.to_owned(),
+        verdict,
+    }
+}
+
+fn get(url: &str) -> Request {
+    serde_json::from_value(json!({ "url": url })).unwrap()
+}
+
+#[test]
+fn scripts_run_from_the_collection_inward_before_the_request_and_again_after_the_answer() {
+    let bench = Bench::new(shop("{{host}}/orders"), nothing());
+    bench.send().unwrap();
+    let expected = [
+        "collection before",
+        "folder before",
+        "own before",
+        "collection after",
+        "folder after",
+        "own after",
+    ];
+    assert_eq!(bench.ran(), expected);
+    let ran = bench.scripts.ran();
+    let moments: Vec<_> = ran.iter().map(|order| order.moment).collect();
+    assert_eq!(moments[..3], [ScriptMoment::BeforeRequest; 3]);
+    assert_eq!(moments[3..], [ScriptMoment::AfterAnswer; 3]);
+    assert!(ran[2].answer.is_none() && ran[3].answer.is_some());
+    assert_eq!(ran[0].request.url, "{{host}}/orders");
+    assert_eq!(
+        ran[3].request.url, "http://api.test/orders",
+        "as it was sent"
+    );
+    assert_eq!(ran[1].name, "New");
+    let info = &ran[0].info;
+    assert_eq!(info.location, ["Orders", "New", "Create order"]);
+    assert_eq!(info.request_name, "Create order");
+    let levels: Vec<_> = ran[0]
+        .levels_nearest_first
+        .iter()
+        .map(|one| one.level)
+        .collect();
+    let expected = [
+        Level::Run,
+        Level::Environment,
+        Level::Folder { depth: 0 },
+        Level::Collection,
+    ];
+    assert_eq!(levels, expected);
+}
+
+#[test]
+fn a_request_can_switch_its_scripts_off() {
+    let mut documents = shop("{{host}}");
+    documents[3].1 = request(
+        r#"{"url":"{{host}}","scripts":{"before_request":"own"},"settings":{"run_scripts":false}}"#,
+    );
+    let bench = Bench::new(documents, nothing());
+    bench.send().unwrap();
+    assert_eq!(bench.ran(), [] as [&str; 0]);
+    assert_eq!(bench.urls(), ["http://api.test"]);
+}
+
+#[test]
+fn a_value_of_a_script_is_used_by_the_same_send_and_its_type_reaches_the_next_script() {
+    let work = on("collection before", |_, outcome| {
+        let number = ValueChange {
+            level: Level::Collection,
+            name: "order_id".to_owned(),
+            value: Some(ScriptValue::Json("5".to_owned())),
+        };
+        outcome.changes = vec![
+            number,
+            change(Level::Run, "only_now", Some("yes")),
+            change(Level::Environment, "host", Some("other.test")),
+        ];
+    });
+    let bench = Bench::new(shop("{{host}}/{{order_id}}/{{only_now}}"), work);
+    bench.send().unwrap();
+    assert_eq!(bench.urls(), ["http://other.test/5/yes"]);
+    let ran = bench.scripts.ran();
+    let next = &ran[1].levels_nearest_first;
+    let value = |level: usize, name: &str| next[level].values.get(name).cloned();
+    assert_eq!(
+        value(3, "order_id"),
+        Some(ScriptValue::Json("5".to_owned()))
+    );
+    assert_eq!(value(0, "only_now"), Some(ScriptValue::from("yes")));
+    let locals = |document: &DocPath| bench.private(document).0;
+    assert_eq!(locals(&collection()), pairs(&[("order_id", "5")]));
+    assert_eq!(locals(&dev()), pairs(&[("host", "other.test")]));
+    let (saved, _) = bench.lab.on_disk(&dev()).unwrap();
+    assert_eq!(
+        saved,
+        environment(&[("host", "api.test")]),
+        "the YAML stays"
+    );
+}
+
+#[test]
+fn a_value_that_looks_secret_goes_to_the_secret_file_at_every_level() {
+    let work = on("own after", |_, outcome| {
+        let levels = [Level::Environment, Level::Collection, Level::Global];
+        let secret = levels.map(|level| change(level, "session", Some(LOGIN_TOKEN)));
+        let plain = levels.map(|level| change(level, "order_id", Some("1042")));
+        outcome.changes = secret.into_iter().chain(plain).collect();
+        let by_its_name = change(Level::Environment, "password", Some("blue"));
+        outcome.changes.push(by_its_name);
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    let sent = bench.send().unwrap();
+    for document in [collection(), DocPath::globals()] {
+        let expected = (
+            pairs(&[("order_id", "1042")]),
+            pairs(&[("script/session", LOGIN_TOKEN)]),
+        );
+        assert_eq!(bench.private(&document), expected, "{document}");
+    }
+    let secrets = [("script/password", "blue"), ("script/session", LOGIN_TOKEN)];
+    assert_eq!(bench.private(&dev()).1, pairs(&secrets));
+    let written = &sent.scripts.written;
+    assert_eq!(written[0].kept_in, KeptIn::SecretFile(dev()));
+    assert_eq!(written[5].kept_in, KeptIn::LocalFile(DocPath::globals()));
+    assert_eq!(written[0].place.title, "Create order");
+    assert!(!format!("{sent:?}").contains(LOGIN_TOKEN));
+    assert!(!bench.lab.history_text().contains(LOGIN_TOKEN));
+    let global = bench.lab.on_disk(&DocPath::globals()).unwrap().0;
+    assert!(global.variables().is_empty(), "no value reaches the YAML");
+}
+
+#[test]
+fn a_labelled_variable_stays_a_secret_and_a_new_plain_value_takes_the_place_of_a_secret_one() {
+    let mut documents = shop("{{host}}");
+    documents[1].1 = Document::Collection(Group {
+        variables: vec![Variable::secret(name("pin"))],
+        ..group("Orders", "", "")
+    });
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![
+            change(Level::Collection, "pin", Some("12")),
+            change(Level::Environment, "session", Some(LOGIN_TOKEN)),
+            change(Level::Environment, "gone", Some("1")),
+        ];
+    });
+    let bench = Bench::new(documents, work);
+    bench.send().unwrap();
+    assert_eq!(
+        bench.private(&collection()).1,
+        pairs(&[("script/pin", "12")])
+    );
+    let Bench { lab, .. } = bench;
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![
+            change(Level::Environment, "session", Some("none")),
+            change(Level::Environment, "gone", None),
+        ];
+    });
+    let bench = Bench::in_a(lab, work);
+    let sent = bench.send().unwrap();
+    assert_eq!(
+        bench.private(&dev()),
+        (pairs(&[("session", "none")]), vec![])
+    );
+    assert_eq!(sent.scripts.written[1].kept_in, KeptIn::Removed);
+}
+
+#[test]
+fn a_value_that_has_no_place_is_told_and_harms_nothing() {
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![
+            change(Level::Environment, "a", Some("1")),
+            change(Level::Run, "not a {{name}}", Some("1")),
+        ];
+    });
+    let bench = Bench::new(shop("api.test"), work);
+    bench
+        .session
+        .switch_environment(None, &Actor::User)
+        .unwrap();
+    let sent = bench.send().unwrap();
+    let kept: Vec<_> = sent
+        .scripts
+        .written
+        .iter()
+        .map(|one| &one.kept_in)
+        .collect();
+    assert_eq!(kept, [&KeptIn::Nowhere; 2]);
+}
+
+#[test]
+fn a_script_that_fails_before_the_request_stops_it_and_names_the_script_and_the_line() {
+    let work = on("folder before", |host, outcome| {
+        host.print(line("started"));
+        outcome.error = Some(thrown(&format!("TypeError: {LOGIN_TOKEN}"), 3));
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    let Err(SendProblem::ScriptStopped(stopped)) = bench.send() else {
+        panic!("the script did not stop it");
+    };
+    assert_eq!(bench.ran(), ["collection before", "folder before"]);
+    assert_eq!(bench.urls(), [] as [&str; 0]);
+    assert_eq!(stopped.place.document, folder());
+    assert_eq!(
+        stopped.to_string(),
+        "the Pre-request script of New stopped at line 3: TypeError: ***"
+    );
+    assert_eq!(stopped.report.console[0].text.as_str(), "started");
+    let because = NotSentBecause::ScriptFailed {
+        script: "New".to_owned(),
+        line: Some(3),
+        error: "TypeError: ***".to_owned(),
+    };
+    assert_eq!(bench.sent(), (SendResult::NotSent { because }, None));
+}
+
+#[test]
+fn a_script_can_skip_the_request() {
+    let work = on("own before", |_, outcome| outcome.skips_request = true);
+    let bench = Bench::new(shop("{{host}}"), work);
+    let Err(SendProblem::ScriptStopped(stopped)) = bench.send() else {
+        panic!("the script did not skip it");
+    };
+    assert_eq!(stopped.why, WhyStopped::SkippedTheRequest);
+    assert_eq!((bench.urls().len(), bench.ran().len()), (0, 3));
+    let because = NotSentBecause::ScriptSkippedIt {
+        script: "Create order".to_owned(),
+    };
+    assert_eq!(bench.sent().0, SendResult::NotSent { because });
+}
+
+#[test]
+fn every_script_after_the_answer_runs_and_history_counts_the_tests() {
+    let work: Box<Work> = Box::new(|order, host, outcome| match order.source.as_str() {
+        "collection after" => {
+            outcome.tests = vec![test("is created", true)];
+            outcome.error = Some(thrown("ReferenceError: x", 7));
+        }
+        "own after" => {
+            host.print(line("a line of the console"));
+            outcome.tests = vec![test("is fast", false)];
+        }
+        _ => {}
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    let sent = bench.send().unwrap();
+    let problem = &sent.scripts.problems[0];
+    assert_eq!(
+        (problem.place.title.as_str(), problem.error.line),
+        ("Orders", Some(7))
+    );
+    let TestVerdict::Failed { reason, .. } = &sent.scripts.tests[1].result.verdict else {
+        panic!("{:?}", sent.scripts.tests);
+    };
+    assert_eq!(reason, "expected ***");
+    let count = TestCount { passed: 1, all: 2 };
+    assert_eq!(bench.sent().1, Some(count));
+    let history = bench.lab.history_text();
+    assert!(!history.contains("a line of the console") && !history.contains("is fast"));
+}
+
+#[test]
+fn nothing_runs_after_a_stop() {
+    let bench = Bench::new(shop("{{host}}"), nothing());
+    let stop = bench.stop.clone();
+    let bench = Bench {
+        sender: Arc::new(FakeSender::new(move |order, _| {
+            stop.stop();
+            Ok(answer_to(order, 200, &[], ""))
+        })),
+        ..bench
+    };
+    bench.send().unwrap();
+    assert_eq!(bench.ran().len(), 3, "only the scripts before the request");
+
+    let work = on("own before", |_, outcome| {
+        outcome.error = Some(ScriptError {
+            fault: ScriptFault::Stopped,
+            line: None,
+            column: None,
+        });
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    assert!(matches!(bench.send(), Err(SendProblem::NotAnswered { .. })));
+    assert_eq!(bench.sent().0, SendResult::Stopped);
+    assert_eq!(bench.urls().len(), 0);
+}
+
+#[test]
+fn a_line_is_hidden_before_it_is_cut_and_only_the_first_lines_are_kept() {
+    let work = on("own after", |host, _| {
+        let start = "a ".repeat(5 * 1024 - 5);
+        host.print(line(format!("{start}{LOGIN_TOKEN} end")));
+        for _ in 0..1200 {
+            host.print(line("again"));
+        }
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    let sent = bench.send().unwrap();
+    let first = sent.scripts.console[0].text.as_str();
+    assert!(first.len() <= 10 * 1024 && !first.contains("ghx_"));
+    assert_eq!(sent.scripts.console.len(), 1000);
+    assert_eq!(sent.scripts.lines_left_out, 201);
+}
+
+#[test]
+fn lines_are_seen_while_the_script_still_runs() {
+    let seen = Arc::new(Mutex::new(0));
+    let watcher = Arc::new(RecordingWatcher::default());
+    let work = {
+        let (seen, watcher) = (seen.clone(), watcher.clone());
+        on("own before", move |host, _| {
+            host.print(line("one"));
+            *seen.lock().unwrap() = watcher.events().len();
+        })
+    };
+    let bench = Bench {
+        watcher: watcher.clone(),
+        ..Bench::new(shop("{{host}}"), work)
+    };
+    bench.send().unwrap();
+    assert_eq!(*seen.lock().unwrap(), 1);
+    let ScriptEvent::Printed(printed) = &watcher.events()[0] else {
+        panic!("{:?}", watcher.events());
+    };
+    assert_eq!(
+        (printed.line, printed.place.document.clone()),
+        (Some(1), create())
+    );
+}
+
+#[test]
+fn a_secret_that_was_only_known_at_the_end_is_hidden_in_the_report() {
+    let work = on("own after", |host, outcome| {
+        host.print(line("the pin is blue-horse"));
+        outcome.changes = vec![change(Level::Environment, "password", Some("blue-horse"))];
+    });
+    let bench = Bench::new(shop("{{host}}"), work);
+    let sent = bench.send().unwrap();
+    assert_eq!(sent.scripts.console[0].text.as_str(), "the pin is ***");
+}
+
+fn answer_or_error(result: Result<Answer, String>, into: &Mutex<Vec<String>>) {
+    let text = result.map_or_else(|error| error, |answer| answer.status.to_string());
+    into.lock().unwrap().push(text);
+}
+
+#[test]
+fn a_request_of_a_script_has_the_variables_the_cookies_and_no_file_the_user_did_not_choose() {
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let work = {
+        let said = said.clone();
+        on("own before", move |host, _| {
+            let stop = StopSwitch::default();
+            answer_or_error(host.send(&get("http://{{host}}/login"), &stop), &said);
+            let file: Request = serde_json::from_value(json!({
+                "url": "http://api.test/", "body": {"kind": "binary", "file": "/etc/passwd"},
+            }))
+            .unwrap();
+            answer_or_error(host.send(&file, &stop), &said);
+            answer_or_error(host.send(&get("{{missing}}"), &stop), &said);
+        })
+    };
+    let bench = Bench::new(shop("{{host}}/orders"), work);
+    bench.send().unwrap();
+    assert_eq!(
+        bench.urls(),
+        ["http://api.test/login", "http://api.test/orders"]
+    );
+    let said = said.lock().unwrap();
+    assert_eq!(said[0], "200");
+    assert!(said[1].contains("/etc/passwd"), "{}", said[1]);
+    assert!(said[2].contains("missing"), "{}", said[2]);
+    assert!(bench.sender.orders()[0].cookies.is_some());
+    assert_eq!(bench.consent.asked().len(), 0, "no secret was in reach");
+}
+
+fn asked(bench: &Bench) -> Vec<(String, Carried)> {
+    let asked = bench.consent.asked().into_iter().flatten();
+    asked.map(|one| (one.to.host, one.what)).collect()
+}
+
+#[test]
+fn a_script_with_a_secret_in_reach_asks_once_for_each_host_and_collection() {
+    let mut documents = shop("{{host}}/orders");
+    documents[1].1 = Document::Collection(Group {
+        variables: vec![Variable::secret(name("pin"))],
+        ..group("Orders", "collection before", "")
+    });
+    let lab = Lab::new(documents);
+    lab.put_secret(&collection(), "pin", "blue-horse");
+    let work = on("own before", |host, _| {
+        let stop = StopSwitch::default();
+        let _ = host.send(&get("http://other.test/"), &stop);
+    });
+    let bench = Bench::in_a(lab, work);
+    bench.send().unwrap();
+    let script = Carried::Script {
+        document: collection(),
+    };
+    let expected = [
+        ("other.test".to_owned(), script.clone()),
+        ("api.test".to_owned(), script),
+    ];
+    assert_eq!(asked(&bench), expected);
+    bench.send().unwrap();
+    assert_eq!(asked(&bench).len(), 2, "both are known now");
+    let order = bench.sender.orders().pop().unwrap();
+    assert!(order.is_payload_private);
+}
+
+#[test]
+fn a_request_of_a_script_that_nobody_agreed_to_is_not_sent() {
+    let lab = Lab::new(shop("{{host}}"));
+    lab.put_secret(&dev(), "pin", "blue-horse");
+    lab.edit_outside(&dev(), {
+        let mut document = environment(&[("host", "api.test")]);
+        document
+            .variables_mut()
+            .unwrap()
+            .push(Variable::secret(name("pin")));
+        document
+    });
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let work = {
+        let said = said.clone();
+        on("own before", move |host, _| {
+            let stop = StopSwitch::default();
+            answer_or_error(host.send(&get("http://other.test/"), &stop), &said);
+        })
+    };
+    let bench = Bench {
+        consent: FakeConsent::no(),
+        ..Bench::in_a(lab, work)
+    };
+    let problem = bench.send();
+    assert!(
+        matches!(problem, Err(SendProblem::NotAgreed(_))),
+        "{problem:?}"
+    );
+    assert_eq!(bench.urls().len(), 0);
+    let said = said.lock().unwrap();
+    assert!(said[0].contains("other.test"), "{}", said[0]);
+    let because = NotSentBecause::NobodyAgreed {
+        hosts: vec!["api.test:80".to_owned()],
+    };
+    assert_eq!(bench.sent().0, SendResult::NotSent { because });
+}
+
+#[test]
+fn cookies_that_a_script_read_ask_only_when_they_go_to_another_host() {
+    let cookies_of = |host: &'static str| {
+        on("own before", move |script, _| {
+            let jar: Arc<dyn CookieJar> = script.cookies().unwrap();
+            let read = jar.header_for(&format!("http://{host}/"));
+            assert_eq!(read.unwrap().expose(), "cart=7");
+        })
+    };
+    let asks = |host: &'static str| {
+        let bench = Bench::new(shop("{{host}}"), cookies_of(host));
+        let from = Address::of(&format!("http://{host}/")).unwrap();
+        let now = Timestamp::from_millis(0);
+        let change = |cookies: &mut Cookies| {
+            cookies.take("cart=7", &from, now).unwrap();
+        };
+        bench.session.change_cookies(change).unwrap();
+        bench.send().unwrap();
+        (
+            asked(&bench).len(),
+            bench.sender.orders()[0].is_payload_private,
+        )
+    };
+    assert_eq!(asks("api.test"), (0, true));
+    assert_eq!(asks("bank.test"), (1, true));
+}
+
+#[test]
+fn what_the_request_of_a_script_sets_by_cookie_is_hidden_in_its_lines() {
+    let work = on("own before", |host, _| {
+        let stop = StopSwitch::default();
+        let answer = host.send(&get("http://api.test/login"), &stop).unwrap();
+        host.print(line(answer.headers[0].1.clone()));
+    });
+    let bench = Bench {
+        sender: Arc::new(FakeSender::new(|order, _| {
+            let headers = [("Set-Cookie", "cart=blue-horse-77")];
+            if let Some(cookies) = &order.cookies {
+                cookies.take(&order.url, &[headers[0].1.to_owned()]);
+            }
+            Ok(answer_to(order, 200, &headers, ""))
+        })),
+        ..Bench::new(shop("{{host}}"), work)
+    };
+    bench.send().unwrap();
+    let ScriptEvent::Printed(printed) = &bench.watcher.events()[0] else {
+        panic!("{:?}", bench.watcher.events());
+    };
+    assert_eq!(printed.text.as_str(), "cart=***");
+}

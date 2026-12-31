@@ -11,6 +11,7 @@ pub mod delivery;
 pub mod doc_path;
 pub mod document;
 pub mod draft;
+pub mod dynamic;
 pub mod env_file;
 pub mod format;
 pub mod git;
@@ -50,6 +51,7 @@ pub use document::{
     Scripts, Workspace,
 };
 pub use draft::Draft;
+pub use dynamic::DynamicVariable;
 pub use format::FormatVersion;
 pub use git::{BranchInfo, BranchKey, BranchName, CommitId, CommitInfo, Head, RefLabel};
 pub use hash::{ContentHash, ContentHasher};

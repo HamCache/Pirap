@@ -2,17 +2,24 @@ use std::collections::BTreeSet;
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    Carried, DocKind, DocPath, LevelValues, LookupScope, ResolvedValue, SecretSlot, SecretValue,
-    VarName,
+    Carried, DocKind, DocPath, DynamicVariable, LevelValues, LookupScope, ResolvedValue,
+    SecretSlot, SecretValue, Timestamp, VarName,
 };
 use pirap_domain::{Level as LevelName, Resolved};
 
 use super::{Level, Missing, OnScreen, SendProblem, WhyMissing};
-use crate::ports::{SendError, StopSwitch};
+use crate::ports::{Randomness, SendError, StopSwitch};
 
 const MOST_FILLED_BYTES: usize = 32 * 1024 * 1024;
 const BYTES_OF_ONE_STEP: usize = 64;
 const MOST_LEVELS_OF_VALUES: usize = 32;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Around<'a> {
+    pub stop: &'a StopSwitch,
+    pub now: Timestamp,
+    pub random: Option<&'a dyn Randomness>,
+}
 
 #[derive(Default)]
 pub(super) struct Filled {
@@ -23,7 +30,7 @@ pub(super) struct Filled {
 pub(super) struct Filling<'a> {
     on_screen: &'a OnScreen,
     scope: LookupScope<'a>,
-    stop: &'a StopSwitch,
+    around: Around<'a>,
     filled_bytes: usize,
     trouble: Option<SendProblem>,
     pub missing: BTreeSet<Missing>,
@@ -38,7 +45,7 @@ fn values(level: &Level) -> LevelValues<'_> {
 }
 
 impl<'a> Filling<'a> {
-    pub fn new(on_screen: &'a OnScreen, stop: &'a StopSwitch) -> Self {
+    pub fn new(on_screen: &'a OnScreen, around: Around<'a>) -> Self {
         let (collections, folders): (Vec<_>, Vec<_>) =
             (on_screen.groups.iter()).partition(|level| level.path.kind() == DocKind::Collection);
         let scope = LookupScope {
@@ -46,12 +53,13 @@ impl<'a> Filling<'a> {
             folders_innermost_first: folders.into_iter().map(values).collect(),
             collection: collections.into_iter().next().map(values),
             global: on_screen.globals.as_ref().map(values),
+            run: on_screen.run.clone(),
             ..LookupScope::default()
         };
         Self {
             on_screen,
             scope,
-            stop,
+            around,
             filled_bytes: 0,
             trouble: None,
             missing: BTreeSet::new(),
@@ -71,7 +79,7 @@ impl<'a> Filling<'a> {
             .filled_bytes
             .saturating_add(more_bytes)
             .saturating_add(BYTES_OF_ONE_STEP);
-        if self.trouble.is_none() && self.stop.is_stopped() {
+        if self.trouble.is_none() && self.around.stop.is_stopped() {
             self.trouble = Some(SendProblem::NotAnswered {
                 branch: self.on_screen.head.branch.clone(),
                 error: SendError::Stopped,
@@ -88,7 +96,7 @@ impl<'a> Filling<'a> {
         let level = match level {
             LevelName::Environment => self.on_screen.environment.as_ref(),
             LevelName::Folder { depth } => self.on_screen.groups.get(depth),
-            LevelName::Collection => self.on_screen.groups.last(),
+            LevelName::Collection => self.on_screen.collection(),
             LevelName::Global => self.on_screen.globals.as_ref(),
             LevelName::Run | LevelName::Flow => None,
         };
@@ -116,7 +124,15 @@ impl<'a> Filling<'a> {
             return self.miss(name, WhyMissing::RefersToItself);
         }
         let Some(Resolved { value, level, .. }) = self.scope.resolve(name) else {
-            return self.miss(name, WhyMissing::NoValue);
+            let dynamic = DynamicVariable::named(name.as_str());
+            return match dynamic {
+                Some(variable) if self.may_go_on(0, inside.len()) => {
+                    let random = self.around.random.map(Randomness::bytes);
+                    variable.value(self.around.now, &random.unwrap_or_default())
+                }
+                Some(_) => String::new(),
+                None => self.miss(name, WhyMissing::NoValue),
+            };
         };
         let more_bytes = match &value {
             ResolvedValue::Plain(text) => text.len(),

@@ -11,6 +11,7 @@ mod script;
 mod send;
 mod system;
 mod watch;
+mod watching;
 mod workspaces;
 
 pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
@@ -47,4 +48,7 @@ pub use system::{
     BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
 };
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
+pub use watching::{
+    ConsoleLine, FinishedTest, KeptIn, ScriptEvent, ScriptPlace, ScriptWatcher, WrittenValue,
+};
 pub use workspaces::{FoundFile, Inspection, OpenWorkspace, Workspaces};

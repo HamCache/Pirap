@@ -12,7 +12,8 @@ use pirap_application::ports::{
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{
-    CountingBytes, FakeCallbacks, FakeConsent, FakeSender, RecordingBrowser, answer_to,
+    CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
+    RecordingWatcher, answer_to,
 };
 use pirap_application::{
     FileUse, Missing, SendPorts, SendProblem, SentAnswer, VariableEdit, WhyMissing,
@@ -24,7 +25,7 @@ use pirap_domain::{
     SecretValue, Variable,
 };
 
-use crate::lab::{Lab, branch, dev, environment, name, set, staging};
+use crate::lab::{DAY, Lab, branch, dev, environment, name, set, staging};
 
 pub fn path(text: &str) -> DocPath {
     text.parse().unwrap()
@@ -63,6 +64,8 @@ pub fn ports(sender: &Arc<FakeSender>) -> SendPorts {
         browser: Arc::new(RecordingBrowser::default()),
         callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
         random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     }
 }
 
@@ -223,6 +226,31 @@ fn the_nearest_level_gives_the_value_and_a_value_may_name_another() {
         order_of(&session).url,
         "http://a.test/x/folder/of-global/global"
     );
+}
+
+#[test]
+fn a_dynamic_variable_gets_a_new_value_each_time_unless_a_variable_has_its_name() {
+    let json = r#"{"url":"http://a.test/{{$timestamp}}/{{$guid}}/{{$randomUUID}}/{{mine}}","headers":[{"name":"At","value":"{{$isoTimestamp}}"}]}"#;
+    let lab = Lab::new([
+        (create(), request(json)),
+        (dev(), environment(&[("mine", "x{{$randomInt}}")])),
+    ]);
+    let session = lab.open();
+    use_dev(&session);
+    let order = order_of(&session);
+    let parts: Vec<&str> = order.url.split('/').skip(3).collect();
+    assert_eq!(parts[0], (100 * DAY / 1000).to_string());
+    assert_eq!(parts[1].len(), 36);
+    assert_ne!(parts[1], parts[2]);
+    assert!(parts[3].starts_with('x') && parts[3][1..].parse::<u16>().unwrap() <= 1000);
+    assert_eq!(order.headers[0].1, "1970-04-11T00:00:00.000Z");
+
+    let json = r#"{"url":"http://a.test/{{$randomEmail}}"}"#;
+    let session = Lab::new([(create(), request(json))]).open();
+    let SendProblem::Missing(names) = problem_of(&session) else {
+        panic!("an unknown name is missing");
+    };
+    assert_eq!(names, [missing("$randomEmail", WhyMissing::NoValue)]);
 }
 
 #[test]
