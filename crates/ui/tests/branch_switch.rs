@@ -2,8 +2,8 @@ mod common;
 
 use common::shop::{Shop, dev, dev_document, no_git, values};
 use common::{Fakes, Opened, open};
-use pirap_application::ports::ChangesError;
-use pirap_domain::{BranchInfo, BranchKey, CommitInfo, RawText, Settings, Timestamp};
+use pirap_application::ports::{ChangesError, SwitchRefusal};
+use pirap_domain::{BranchInfo, BranchKey, CommitInfo, Operation, RawText, Settings, Timestamp};
 use pirap_ui::dev::states::{branch_name, commit, git, root};
 use pirap_ui::model::{BranchModel, BranchRow, Command, GitView, Menu};
 
@@ -156,6 +156,94 @@ fn a_refused_switch_tells_why_until_the_user_goes_on(cx: &mut gpui_kit::TestAppC
         assert!(!app.has("switch-problem"));
         app.click("branch");
     }
+}
+
+#[gpui_kit::test]
+fn every_refusal_says_its_reason_and_what_git_said(cx: &mut gpui_kit::TestAppContext) {
+    let shop = shop_with_two_branches();
+    let changes = &shop.workspace.changes;
+    let mut app = shop.open(Menu::Environment, cx);
+    let file = |number: usize| format!("src/{number}.rs");
+    let reasons: [(SwitchRefusal, &str, &[&str]); 6] = [
+        (
+            SwitchRefusal::NotCommitted(vec![file(1)]),
+            "git did not switch, because it would overwrite files that are not committed",
+            &["src/1.rs", "Commit this file, then switch again."],
+        ),
+        (
+            SwitchRefusal::NotCommitted((1..=7).map(file).collect()),
+            "git did not switch, because it would overwrite files that are not committed",
+            &[
+                "src/5.rs",
+                "and 2 more files",
+                "Commit these 7 files, then switch again.",
+            ],
+        ),
+        (
+            SwitchRefusal::InTheWay((1..=5).map(file).collect()),
+            "git did not switch, because files that git does not keep are in the way",
+            &[
+                "src/5.rs",
+                "work has files with the same names. Move yours away, then switch again.",
+            ],
+        ),
+        (
+            SwitchRefusal::Unfinished(Operation::Merge),
+            "A merge is in progress",
+            &["Finish or abort it in your git tool first. Then switch again."],
+        ),
+        (
+            SwitchRefusal::Unfinished(Operation::Rebase),
+            "A rebase is in progress",
+            &["Finish or abort it in your git tool first. Then switch again."],
+        ),
+        (
+            SwitchRefusal::OpenIn("/work/other".into()),
+            "git did not switch, because work is open in another folder",
+            &[
+                "/work/other",
+                "Use that folder, or switch it to another branch first.",
+            ],
+        ),
+    ];
+    app.click("branch");
+    for (why, title, texts) in reasons {
+        app.click(("branch", 1_usize));
+        let output = RawText::new("fatal: no");
+        changes.fail_next_write(ChangesError::SwitchRefused { why, output });
+        app.click("switch-branch");
+        assert_eq!(app.label("switch-problem"), title);
+        for text in texts.iter().chain(&["fatal: no"]) {
+            assert!(app.says(text), "{text} {:?}", app.texts());
+        }
+        assert!(!app.says("src/6.rs"));
+        assert!(!app.says("and 0 more files"));
+        app.click(("branch", 0_usize));
+    }
+}
+
+#[gpui_kit::test]
+fn the_longest_refusal_leaves_the_buttons_in_the_panel(cx: &mut gpui_kit::TestAppContext) {
+    let shop = shop_with_two_branches();
+    let mut app = shop.open(Menu::Environment, cx);
+    let files = (1..=9).map(|number| format!("src/{number}.rs")).collect();
+    let why = SwitchRefusal::NotCommitted(files);
+    let output = RawText::new("no\n".repeat(40));
+    let changes = &shop.workspace.changes;
+    changes.fail_next_write(ChangesError::SwitchRefused { why, output });
+    app.click("branch");
+    app.click(("branch", 1_usize));
+    app.click("switch-branch");
+    let mut model = app
+        .shell
+        .read_with(app.cx, |shell, cx| shell.branches.read(cx).model.clone());
+    model.must_commit_ignore_line = true;
+    model.not_committed = 3;
+    set(&mut app, model);
+    assert!(app.has("switch-problem"));
+    let panel = app.find("branch-panel").bounds();
+    let switch = app.find("switch-branch").bounds();
+    assert!(switch.bottom() <= panel.bottom(), "{switch:?} {panel:?}");
 }
 
 #[gpui_kit::test]

@@ -315,12 +315,19 @@ impl BranchPanel {
     }
 
     fn trouble(&self, cx: &App) -> Option<AnyElement> {
-        if let Some(problem) = &self.model.init_trouble {
-            return Some(problem_band("init-problem", problem, cx));
-        }
-        let trouble = self.model.switch_trouble.as_ref()?;
-        let is_shown = self.shown().as_ref() == Some(&trouble.branch);
-        is_shown.then(|| problem_band("switch-problem", &trouble.problem, cx))
+        let band = if let Some(problem) = &self.model.init_trouble {
+            problem_band("init-problem", problem, cx)
+        } else {
+            let trouble = self.model.switch_trouble.as_ref()?;
+            let is_shown = self.shown().as_ref() == Some(&trouble.branch);
+            is_shown.then(|| problem_band("switch-problem", &trouble.problem, cx))?
+        };
+        let trouble = div()
+            .id("branch-trouble")
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(band);
+        Some(trouble.into_any_element())
     }
 
     fn leave_the_trouble(&self, cx: &mut Context<Self>) {

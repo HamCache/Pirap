@@ -196,30 +196,24 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
         ),
         "unchecked" => looks_secret(Vec::new(), vec![FilePath::new(CREATE_ORDER)], model),
         "private" => with_problems(
-            vec![GitProblem {
-                title: Msg::GitPrivateStaged {
+            vec![GitProblem::new(
+                Msg::GitPrivateStaged {
                     file: "dev.secret".to_owned(),
                     count: "1".to_owned(),
                 },
-                about: Msg::GitPrivateTrackedAbout {
+                Msg::GitPrivateTrackedAbout {
                     command: "git rm --cached pirap/environments/dev.secret".to_owned(),
                 },
-                output: SharedString::default(),
-            }],
+            )],
             model,
         ),
         "by-hook" => with_problems(
             vec![
                 GitProblem {
-                    title: Msg::GitHookAddedSecrets,
-                    about: Msg::GitHookAddedAbout,
                     output: "pirap/environments/staging.yaml: currency_api_key".into(),
+                    ..GitProblem::new(Msg::GitHookAddedSecrets, Msg::GitHookAddedAbout)
                 },
-                GitProblem {
-                    title: Msg::GitIndexBehind,
-                    about: Msg::GitIndexBehindAbout,
-                    output: SharedString::default(),
-                },
+                GitProblem::new(Msg::GitIndexBehind, Msg::GitIndexBehindAbout),
             ],
             model,
         ),
@@ -263,9 +257,8 @@ pub(super) fn show(
     let branches = if name.starts_with("nogit") {
         BranchModel {
             init_trouble: (name == "nogit-failed").then(|| GitProblem {
-                title: Msg::GitInitFailed,
-                about: Msg::GitInitFailedAbout,
                 output: "fatal: cannot mkdir .git: Permission denied".into(),
+                ..GitProblem::new(Msg::GitInitFailed, Msg::GitInitFailedAbout)
             }),
             view: GitView::NoRepository,
             root: shell.workspace.root.clone(),

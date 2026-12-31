@@ -162,6 +162,17 @@
       "switching": "กำลังสลับ…",
       "not_switched": "git ไม่ได้สลับไป `{branch}`",
       "not_switched_about": "ยังอยู่ branch เดิม อ่านที่ git บอกด้านบน แล้วลองอีกครั้ง",
+      "switch_would_overwrite": "git ไม่ยอมสลับ เพราะจะทับไฟล์ที่ยังไม่ commit",
+      "switch_would_overwrite_about": {
+        "one": "commit ไฟล์นี้ก่อน แล้วสลับอีกครั้ง",
+        "other": "commit ทั้ง {count} ไฟล์นี้ก่อน แล้วสลับอีกครั้ง"
+      },
+      "switch_in_the_way": "git ไม่ยอมสลับ เพราะมีไฟล์ที่ git ไม่เก็บขวางอยู่",
+      "switch_in_the_way_about": "`{branch}` มีไฟล์ชื่อเดียวกัน ย้ายไฟล์ของคุณออกก่อน แล้วสลับอีกครั้ง",
+      "switch_unfinished_about": "จบหรือยกเลิกในเครื่องมือ git ของคุณก่อน แล้วสลับอีกครั้ง",
+      "switch_open_elsewhere": "git ไม่ยอมสลับ เพราะ `{branch}` เปิดอยู่ในโฟลเดอร์อื่น",
+      "switch_open_elsewhere_about": "ใช้โฟลเดอร์นั้น หรือสลับโฟลเดอร์นั้นไป branch อื่นก่อน",
+      "more_files": "และอีก {count} ไฟล์",
       "hook_after_switch": "ตอนนี้อยู่ที่ `{branch}` แล้ว แต่ git hook หลังสลับไม่สำเร็จ",
       "hook_after_switch_about": "อ่านที่ hook บอกด้านบน",
       "drafts_unwritten": "พิราบไม่ได้สลับ เพราะเขียนร่างของคุณลงดิสก์ไม่ได้",

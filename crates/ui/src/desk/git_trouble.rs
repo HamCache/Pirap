@@ -1,5 +1,5 @@
 use gpui_kit::{App, SharedString};
-use pirap_application::ports::{ChangesError, PrivateFile};
+use pirap_application::ports::{ChangesError, PrivateFile, SwitchRefusal};
 use pirap_application::session::{ChangedByHook, FindingPlace, SecretsInCommit};
 use pirap_domain::{BranchName, DocKind, DocPath, Operation, WorkspacePath};
 
@@ -11,12 +11,10 @@ use crate::model::{
 use crate::screens::place_line;
 use crate::text::{Msg, digits};
 
+const FILES_SHOWN: usize = 5;
+
 fn problem(title: Msg, about: Msg) -> GitProblem {
-    GitProblem {
-        title,
-        about,
-        output: SharedString::default(),
-    }
+    GitProblem::new(title, about)
 }
 
 fn lines<T: ToString>(items: impl Iterator<Item = T>) -> SharedString {
@@ -160,7 +158,9 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
             Msg::GitSigningAbout,
             output.as_str().to_owned(),
         ),
-        ChangesError::Failed { output } | ChangesError::HookFailedAfterSwitch { output } => told(
+        ChangesError::Failed { output }
+        | ChangesError::SwitchRefused { output, .. }
+        | ChangesError::HookFailedAfterSwitch { output } => told(
             Msg::GitFailed,
             Msg::GitFailedAbout,
             output.as_str().to_owned(),
@@ -192,8 +192,57 @@ pub(super) fn of_an_init(error: ChangesError) -> CommitTrouble {
     }])
 }
 
-pub(super) fn of_a_switch(branch: &BranchName, error: ChangesError) -> GitProblem {
+fn first_files(files: &[String], cx: &App) -> SharedString {
+    let mut shown: Vec<String> = files.iter().take(FILES_SHOWN).cloned().collect();
+    let rest = files.len() - shown.len();
+    if rest > 0 {
+        let count = digits(rest as u64);
+        shown.push(Msg::BranchMoreFiles { count }.text(cx).to_string());
+    }
+    shown.join("\n").into()
+}
+
+fn of_a_refusal(branch: String, why: &SwitchRefusal, cx: &App) -> GitProblem {
+    match why {
+        SwitchRefusal::NotCommitted(files) => {
+            let count = digits(files.len() as u64);
+            GitProblem {
+                output: first_files(files, cx),
+                ..problem(
+                    Msg::BranchSwitchWouldOverwrite,
+                    Msg::BranchSwitchWouldOverwriteAbout { count },
+                )
+            }
+        }
+        SwitchRefusal::InTheWay(files) => GitProblem {
+            output: first_files(files, cx),
+            ..problem(
+                Msg::BranchSwitchInTheWay,
+                Msg::BranchSwitchInTheWayAbout { branch },
+            )
+        },
+        SwitchRefusal::Unfinished(operation) => problem(
+            unfinished_title(*operation),
+            Msg::BranchSwitchUnfinishedAbout,
+        ),
+        SwitchRefusal::OpenIn(folder) => GitProblem {
+            output: home_path(folder),
+            ..problem(
+                Msg::BranchSwitchOpenElsewhere { branch },
+                Msg::BranchSwitchOpenElsewhereAbout,
+            )
+        },
+    }
+}
+
+pub(super) fn of_a_switch(branch: &BranchName, error: ChangesError, cx: &App) -> GitProblem {
     let branch = branch.to_string();
+    if let ChangesError::SwitchRefused { why, output } = &error {
+        return GitProblem {
+            words_of_git: output.as_str().to_owned().into(),
+            ..of_a_refusal(branch, why, cx)
+        };
+    }
     let (title, about, output) = match &error {
         ChangesError::Failed { output } => (
             Msg::BranchNotSwitched { branch },

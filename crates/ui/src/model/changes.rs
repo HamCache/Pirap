@@ -292,6 +292,18 @@ pub struct GitProblem {
     pub title: Msg,
     pub about: Msg,
     pub output: SharedString,
+    pub words_of_git: SharedString,
+}
+
+impl GitProblem {
+    pub fn new(title: Msg, about: Msg) -> Self {
+        Self {
+            title,
+            about,
+            output: SharedString::default(),
+            words_of_git: SharedString::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

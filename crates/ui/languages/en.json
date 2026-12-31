@@ -183,6 +183,20 @@
       "switching": "Switching…",
       "not_switched": "git did not switch to `{branch}`",
       "not_switched_about": "The branch is the same as before. Read what git says above, then try again.",
+      "switch_would_overwrite": "git did not switch, because it would overwrite files that are not committed",
+      "switch_would_overwrite_about": {
+        "one": "Commit this file, then switch again.",
+        "other": "Commit these {count} files, then switch again."
+      },
+      "switch_in_the_way": "git did not switch, because files that git does not keep are in the way",
+      "switch_in_the_way_about": "`{branch}` has files with the same names. Move yours away, then switch again.",
+      "switch_unfinished_about": "Finish or abort it in your git tool first. Then switch again.",
+      "switch_open_elsewhere": "git did not switch, because `{branch}` is open in another folder",
+      "switch_open_elsewhere_about": "Use that folder, or switch it to another branch first.",
+      "more_files": {
+        "one": "and {count} more file",
+        "other": "and {count} more files"
+      },
       "hook_after_switch": "The branch is now `{branch}`, but a git hook failed after the switch",
       "hook_after_switch_about": "Read what the hook says above.",
       "drafts_unwritten": "Pirap did not switch, because it could not write your drafts",

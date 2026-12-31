@@ -18,6 +18,7 @@ use crate::text::{Msg, digits, without_word_ends};
 use crate::theme::tokens;
 
 const TALLEST: f32 = 110.;
+const TALLEST_BELOW_THE_ADVICE: f32 = 74.;
 const LINES_SHOWN: usize = 400;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +108,14 @@ pub(in crate::screens) fn problem_band(
 ) -> AnyElement {
     let has_text = !problem.output.trim().is_empty();
     let text = has_text.then(|| output("git-output", &problem.output, cx));
-    let about = div().children(text).child(about(&problem.about, cx));
+    let has_words = !problem.words_of_git.trim().is_empty();
+    let words = has_words.then(|| {
+        output("words-of-git", &problem.words_of_git, cx).max_h(px(TALLEST_BELOW_THE_ADVICE))
+    });
+    let about = div()
+        .children(text)
+        .child(about(&problem.about, cx))
+        .children(words);
     band(id, Tone::Stop, &problem.title, about, Vec::new(), cx)
 }
 

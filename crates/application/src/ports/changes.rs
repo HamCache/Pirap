@@ -16,6 +16,14 @@ pub struct PrivateFile {
     pub is_in_last_commit: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwitchRefusal {
+    NotCommitted(Vec<String>),
+    InTheWay(Vec<String>),
+    Unfinished(Operation),
+    OpenIn(PathBuf),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ChangesError<Output = RedactedText> {
     #[error(transparent)]
@@ -55,6 +63,8 @@ pub enum ChangesError<Output = RedactedText> {
     DraftsUnwritten,
     #[error("git init failed and {git:?} is left")]
     InitLeftGit { git: PathBuf, output: Output },
+    #[error("git refused to switch: {why:?}")]
+    SwitchRefused { why: SwitchRefusal, output: Output },
     #[error("the branch was switched, but then a hook failed")]
     HookFailedAfterSwitch { output: Output },
     #[error("git knows no name or email for the commit")]
@@ -94,6 +104,10 @@ impl<Before> ChangesError<Before> {
             Self::DraftsUnwritten => ChangesError::DraftsUnwritten,
             Self::InitLeftGit { git, output } => ChangesError::InitLeftGit {
                 git,
+                output: change(output),
+            },
+            Self::SwitchRefused { why, output } => ChangesError::SwitchRefused {
+                why,
                 output: change(output),
             },
             Self::HookFailedAfterSwitch { output } => ChangesError::HookFailedAfterSwitch {

@@ -11,7 +11,7 @@ mod workspaces;
 pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
 pub use changes::{
     ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitChanges, NewCommit,
-    PrivateFile, StopSwitch,
+    PrivateFile, StopSwitch, SwitchRefusal,
 };
 pub use documents::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, KeptDraft, Listing,

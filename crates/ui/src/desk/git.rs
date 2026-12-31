@@ -609,7 +609,7 @@ impl Desk {
             return;
         }
         if open.git.work.is_some() {
-            let problem = of_a_switch(&branch, ChangesError::Busy);
+            let problem = of_a_switch(&branch, ChangesError::Busy, cx);
             open.git.switch_trouble = Some(SwitchTrouble { branch, problem });
             self.show_branches(cx);
             return;
@@ -867,7 +867,7 @@ impl Desk {
             (Ok(()), None) => {}
             (Ok(()), Some(_)) => panel.update(cx, |panel, cx| panel.close(window, cx)),
             (Err(error), open) => {
-                let problem = of_a_switch(&branch, error);
+                let problem = of_a_switch(&branch, error, cx);
                 match open.filter(|_| panel.read(cx).is_open()) {
                     Some(open) => {
                         open.git.switch_trouble = Some(SwitchTrouble { branch, problem });

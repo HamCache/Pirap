@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pirap_application::RowValue;
-use pirap_application::ports::{ChangesError, StopSwitch};
+use pirap_application::ports::{ChangesError, StopSwitch, SwitchRefusal};
 use pirap_application::session::WorkspaceSession;
-use pirap_domain::{BranchKey, BranchName, WorkspacePath};
+use pirap_domain::{BranchKey, BranchName, Operation, WorkspacePath};
 use pirap_store::git::{GitProgram, GitSurroundings, SearchPath, UserConfig};
 use pirap_store::{FileOptions, FolderWorkspaces};
 
@@ -155,6 +155,42 @@ fn words(told: Told) -> String {
     output.as_str().to_owned()
 }
 
+fn refusal(told: Told) -> (SwitchRefusal, String) {
+    let Err(ChangesError::SwitchRefused { why, output }) = told else {
+        panic!("{told:?}");
+    };
+    (why, output.as_str().to_owned())
+}
+
+fn changed(file: &str) -> SwitchRefusal {
+    SwitchRefusal::NotCommitted(vec![file.to_owned()])
+}
+
+fn in_the_way(file: &str) -> SwitchRefusal {
+    SwitchRefusal::InTheWay(vec![file.to_owned()])
+}
+
+fn conflict(root: &Path, start: &[&str]) {
+    git(root, &["switch", "-q", "-c", "other"]);
+    write(root, CODE, "theirs\n");
+    commit_all(root, "theirs");
+    git(root, &["switch", "-q", "main"]);
+    write(root, CODE, "ours\n");
+    commit_all(root, "ours");
+    write(root, CODE, "ours again\n");
+    commit_all(root, "ours again");
+    let ran = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(start)
+        .env("GIT_CONFIG_GLOBAL", NOBODY)
+        .env("GIT_COMMITTER_NAME", "Test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.test")
+        .output()
+        .expect("git runs");
+    assert!(!ran.status.success(), "{ran:?}");
+}
+
 fn has_port(session: &WorkspaceSession, port: &str) -> bool {
     let shown = session.document(&environment("dev"));
     let row = &shown.expect("dev is there").rows[0];
@@ -292,15 +328,18 @@ fn a_switch_goes_there_and_back_and_the_draft_waits() {
 
 #[test]
 fn a_switch_that_would_lose_a_file_is_refused_with_its_name() {
-    let changes: [(&str, Change); 5] = [
-        (DEV, |root| write(root, DEV, &dev_with("9000"))),
-        (DEV, |root| {
+    let changes: [(SwitchRefusal, Change); 6] = [
+        (changed(DEV), |root| write(root, DEV, &dev_with("9000"))),
+        (changed(DEV), |root| {
             write(root, DEV, &dev_with("9000"));
             git(root, &["add", DEV]);
         }),
-        (CODE, |root| write(root, CODE, "mine\n")),
-        (NEW, |root| write(root, NEW, "mine\n")),
-        (SECRET, |root| {
+        (changed(CODE), |root| write(root, CODE, "mine\n")),
+        (in_the_way(NEW), |root| write(root, NEW, "mine\n")),
+        (in_the_way(NEW), |root| {
+            write(root, "src/new.rs/mine", "x\n")
+        }),
+        (in_the_way(SECRET), |root| {
             git(root, &["switch", "-q", "work"]);
             write(root, SECRET, "theirs\n");
             git(root, &["add", "-f", SECRET]);
@@ -309,7 +348,7 @@ fn a_switch_that_would_lose_a_file_is_refused_with_its_name() {
             write(root, SECRET, "port: made-up-value\n");
         }),
     ];
-    for (file, change) in changes {
+    for (reason, change) in changes {
         let made = Place::with_two_branches("");
         change(&made.root);
         let session = made.open();
@@ -319,12 +358,82 @@ fn a_switch_that_would_lose_a_file_is_refused_with_its_name() {
             files
         };
         let before = files();
-        let told = words(switch(&session, "work"));
-        assert!(told.contains("would be overwritten"), "{told}");
-        assert!(told.contains(file), "{told}");
-        assert_eq!(files(), before, "{file}");
+        let (why, output) = refusal(switch(&session, "work"));
+        assert!(output.starts_with("error: "), "{output}");
+        assert_eq!(why, reason);
+        assert_eq!(files(), before, "{reason:?}");
         assert_eq!(made.head(), "refs/heads/main");
     }
+}
+
+#[test]
+fn files_of_both_kinds_are_told_with_the_changed_ones_first() {
+    let made = Place::with_two_branches("");
+    write(&made.root, DEV, &dev_with("9000"));
+    write(&made.root, CODE, "mine\n");
+    write(&made.root, NEW, "mine\n");
+    let (why, output) = refusal(switch(&made.open(), "work"));
+    let both = vec![DEV.to_owned(), CODE.to_owned()];
+    assert_eq!(why, SwitchRefusal::NotCommitted(both));
+    assert!(output.contains(NEW), "{output}");
+}
+
+#[test]
+fn a_switch_during_an_operation_is_refused_with_the_operation() {
+    let starts: [(Operation, Change); 4] = [
+        (Operation::Merge, |root| conflict(root, &["merge", "other"])),
+        (Operation::Rebase, |root| {
+            conflict(root, &["rebase", "other"]);
+        }),
+        (Operation::CherryPick, |root| {
+            conflict(root, &["cherry-pick", "other"]);
+        }),
+        (Operation::Revert, |root| {
+            conflict(root, &["revert", "--no-edit", "HEAD~1"]);
+        }),
+    ];
+    for (operation, start) in starts {
+        let made = Place::with_two_branches("");
+        start(&made.root);
+        let session = made.open();
+        let status = made.answer(&["status", "--porcelain"]);
+        let (why, output) = refusal(switch(&session, "work"));
+        assert_eq!(why, SwitchRefusal::Unfinished(operation));
+        assert!(!output.is_empty());
+        assert_eq!(made.answer(&["status", "--porcelain"]), status);
+    }
+    let made = Place::with_two_branches("");
+    git(&made.root, &["bisect", "start"]);
+    write(&made.root, CODE, "mine\n");
+    let session = made.open();
+    let (why, _) = refusal(switch(&session, "work"));
+    assert_eq!(why, changed(CODE));
+}
+
+#[test]
+fn a_branch_that_is_open_in_another_folder_is_told_with_the_folder() {
+    let made = Place::with_two_branches("");
+    let other = made.app.join("other");
+    let folder = other.display().to_string();
+    git(&made.root, &["worktree", "add", "-q", &folder, "work"]);
+    let (why, output) = refusal(switch(&made.open(), "work"));
+    let SwitchRefusal::OpenIn(found) = why else {
+        panic!("{why:?}");
+    };
+    let real = |path: &Path| path.canonicalize().expect("the folder is there");
+    assert_eq!(real(&found), real(&other));
+    assert!(output.contains("work"));
+}
+
+#[test]
+fn a_switch_beside_another_git_waits_for_the_user() {
+    let made = Place::with_two_branches("");
+    let lock = made.root.join(".git/index.lock");
+    fs::write(&lock, "").expect("the folder is writable");
+    let session = made.open();
+    assert_eq!(switch(&session, "work"), Err(ChangesError::IndexLocked));
+    assert!(lock.exists());
+    assert_eq!(made.head(), "refs/heads/main");
 }
 
 #[test]

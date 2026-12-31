@@ -979,13 +979,15 @@ Aborting";
 
 fn refused_switch() -> BranchModel {
     let branch = branch_name("main");
-    let title = Msg::BranchNotSwitched {
-        branch: branch.to_string(),
-    };
     let problem = GitProblem {
-        title,
-        about: Msg::BranchNotSwitchedAbout,
-        output: REFUSED_SWITCH.into(),
+        output: "pirap/environments/dev.yaml".into(),
+        words_of_git: REFUSED_SWITCH.into(),
+        ..GitProblem::new(
+            Msg::BranchSwitchWouldOverwrite,
+            Msg::BranchSwitchWouldOverwriteAbout {
+                count: "1".to_owned(),
+            },
+        )
     };
     BranchModel {
         switch_trouble: Some(SwitchTrouble { branch, problem }),
