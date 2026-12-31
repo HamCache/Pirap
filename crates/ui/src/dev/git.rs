@@ -175,7 +175,7 @@ fn model(name: &str, place: GitPlace) -> Option<GitModel> {
             unfinished: Some(Unfinished::Merge),
             ..model
         },
-        "nogit" => GitModel {
+        "nogit" | "nogit-failed" => GitModel {
             view: ChangesView::NoRepository,
             files: ChangedFiles::default(),
             drafts: 0,
@@ -259,9 +259,15 @@ pub(super) fn show(
     let Some(model) = model(name, place) else {
         return false;
     };
-    let branches = if name == "nogit" {
+    let branches = if name.starts_with("nogit") {
         BranchModel {
+            init_trouble: (name == "nogit-failed").then(|| GitProblem {
+                title: Msg::GitInitFailed,
+                about: Msg::GitInitFailedAbout,
+                output: "fatal: cannot mkdir .git: Permission denied".into(),
+            }),
             view: GitView::NoRepository,
+            root: shell.workspace.root.clone(),
             ..BranchModel::default()
         }
     } else {

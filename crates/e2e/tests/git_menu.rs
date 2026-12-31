@@ -439,3 +439,77 @@ fn a_secret_that_a_hook_adds_is_told_and_keeps_the_app_open(cx: &mut TestAppCont
     assert_eq!(app.label(("git-problem", 1_usize)), private);
     assert!(app.says("pirap/environments/dev.secret"));
 }
+
+#[gpui_kit::test]
+fn the_button_starts_git_and_the_first_file_can_be_committed(cx: &mut TestAppContext) {
+    let made = Repository {
+        app: TestFolder::new("app"),
+        folder: TestFolder::new("git-init"),
+    };
+    let root = made.path();
+    write(root, DEV, &environment("3000"));
+    write(root, SECRET, "token: made-up-value\n");
+    let mut app = made.open(cx);
+    app.wait_until("the button is there", |app| {
+        app.settle();
+        app.has("git-init")
+    });
+    assert!(!root.join(".git").exists());
+    app.click("git-init");
+    app.wait_until("the files are there", |app| {
+        app.settle();
+        app.has("commit-changes")
+    });
+    assert!(made.answer(&["for-each-ref"]).is_empty());
+    assert!(made.answer(&["diff", "--cached", "--name-only"]).is_empty());
+    let ignored = made.answer(&["check-ignore", SECRET]);
+    assert_eq!(ignored.trim(), SECRET);
+    let branch = made.answer(&["symbolic-ref", "--short", "HEAD"]);
+    assert_eq!(app.label("branch"), format!("Branch: {}", branch.trim()));
+}
+
+const SECRET: &str = "pirap/environments/dev.secret";
+
+#[gpui_kit::test]
+fn the_button_switches_the_branch_and_overwrites_nothing(cx: &mut TestAppContext) {
+    let made = Repository::new();
+    let root = made.path();
+    git(root, &["restore", "."]);
+    git(root, &["switch", "-q", "-c", "work"]);
+    write(root, STAGING, &environment("4000"));
+    write(root, SECRET, "theirs\n");
+    git(root, &["add", "-f", STAGING, SECRET]);
+    git(root, &["commit", "-q", "-m", "test: work"]);
+    git(root, &["switch", "-q", "main"]);
+    let mine = "token: made-up-value\n";
+    write(root, SECRET, mine);
+    let mut app = made.open(cx);
+    let switch = |app: &mut Opened<'_>| {
+        app.click("branch");
+        app.wait_until("the branches are there", |app| {
+            app.settle();
+            app.has(("branch", 1_usize))
+        });
+        app.click(("branch", 1_usize));
+        app.click("switch-branch");
+    };
+    switch(&mut app);
+    app.wait_until("git refuses", |app| {
+        app.settle();
+        app.has("switch-problem")
+    });
+    assert_eq!(app.label("switch-problem"), "git did not switch to work");
+    assert!(app.says(&format!("\t{SECRET}").replace('\t', "    ")));
+    let on_disk = || fs::read_to_string(root.join(SECRET)).expect("the secrets are there");
+    assert_eq!(on_disk(), mine);
+    assert_eq!(made.answer(&["branch", "--show-current"]).trim(), "main");
+
+    fs::remove_file(root.join(SECRET)).expect("the test may delete it");
+    app.click("branch");
+    switch(&mut app);
+    app.wait_until("the screen follows", |app| {
+        app.settle();
+        app.label("branch") == "Branch: work"
+    });
+    assert_eq!(made.answer(&["branch", "--show-current"]).trim(), "work");
+}

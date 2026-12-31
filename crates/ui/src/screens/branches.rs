@@ -5,19 +5,17 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, BoxShadow, ClipboardItem, Context, Div, Entity, FontWeight, Pixels,
-    Role, SharedString, Subscription, UniformListScrollHandle, Window, black, div, px,
-    uniform_list,
+    AnyElement, App, Bounds, BoxShadow, Context, Div, Entity, FontWeight, Pixels, Role,
+    SharedString, Subscription, UniformListScrollHandle, Window, black, div, px, uniform_list,
 };
 use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitInfo, Timestamp};
 
+use super::git::{no_repository, problem_band};
 use super::graph::{Drawn, Graph, GraphPlace};
 use crate::icons::Icon;
-use crate::model::{
-    BranchModel, BranchRow, Command, GitView, Outbox, git_command, head_of, tip_of,
-};
-use crate::parts::{Button, Field, Named as _, Notice, PopupSide, Press, code, popup, rich, words};
+use crate::model::{BranchModel, BranchRow, Command, GitView, GitWork, Outbox, head_of, tip_of};
+use crate::parts::{Button, Field, Named as _, Notice, PopupSide, Press, popup, rich, words};
 use crate::text::{Language, Moment, Msg, digits, language};
 use crate::theme::tokens;
 
@@ -36,7 +34,6 @@ pub struct BranchPanel {
     place: Bounds<Pixels>,
     scroll: UniformListScrollHandle,
     drawn: Option<Drawn>,
-    has_copied: bool,
     placeholder_in: Option<&'static Language>,
     _typing: Subscription,
 }
@@ -60,7 +57,6 @@ impl BranchPanel {
             place: Bounds::default(),
             scroll: UniformListScrollHandle::new(),
             drawn: None,
-            has_copied: false,
             placeholder_in: None,
             _typing: typing,
         }
@@ -74,7 +70,6 @@ impl BranchPanel {
     pub fn set(&mut self, model: BranchModel, cx: &mut Context<Self>) {
         if self.model.current != model.current {
             self.picked = None;
-            self.has_copied = false;
         }
         self.model = model;
         self.drawn = None;
@@ -82,8 +77,10 @@ impl BranchPanel {
     }
 
     pub fn pick(&mut self, name: BranchName, cx: &mut Context<Self>) {
+        if self.shown().as_ref() != Some(&name) {
+            self.leave_the_trouble(cx);
+        }
         self.picked = Some(name);
-        self.has_copied = false;
         cx.notify();
     }
 
@@ -93,7 +90,6 @@ impl BranchPanel {
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_open = true;
-        self.has_copied = false;
         self.outbox.send(Command::LoadBranches, cx);
         self.search.update(cx, |search, cx| {
             search.set_value("", window, cx);
@@ -105,6 +101,7 @@ impl BranchPanel {
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_open {
             self.is_open = false;
+            self.leave_the_trouble(cx);
             self.trigger.focus(window, cx);
             cx.notify();
         }
@@ -233,24 +230,18 @@ impl BranchPanel {
 
     fn footer(&self, cx: &mut Context<Self>) -> Div {
         let tokens = tokens(cx);
-        let other = self
-            .shown()
-            .filter(|shown| !self.is_current(shown))
-            .map(|name| git_command("switch", name.as_ref()));
-        let message = match (&other, self.has_copied, self.model.must_commit_ignore_line) {
-            (None, ..) => match self.model.current {
-                BranchKey::Named(_) => Msg::BranchShown,
-                BranchKey::Detached(_) | BranchKey::NoGit => Msg::BranchFollows,
-            },
-            (Some(_), _, true) => Msg::BranchCommitIgnore,
-            (Some(_), true, false) => Msg::BranchCommandCopied,
-            (Some(_), false, false) => Msg::BranchFollows,
+        let other = self.shown().filter(|shown| !self.is_current(shown));
+        let has_a_long_hint = other.is_some() && self.model.must_commit_ignore_line;
+        let message = match (&other, &self.model.current) {
+            (Some(_), _) if has_a_long_hint => Msg::BranchCommitIgnore,
+            (Some(_), _) => Msg::BranchSwitchesAll,
+            (None, BranchKey::Named(_)) => Msg::BranchShown,
+            (None, BranchKey::Detached(_) | BranchKey::NoGit) => Msg::BranchFollows,
         };
         let hint = div()
             .id("branch-hint")
             .test_support()
             .role(Role::Status)
-            .flex_1()
             .min_w_0()
             .text_color(tokens.muted)
             .child(rich(&message, cx));
@@ -259,6 +250,7 @@ impl BranchPanel {
             .on_click(cx.listener(|panel, _, _, cx| {
                 panel.outbox.send(Command::OpenEditor, cx);
             }));
+        let switch = other.and_then(|branch| self.switch_button(branch, cx));
         let line = div().flex().items_center().gap(px(8.));
         let footer = div()
             .flex()
@@ -267,53 +259,52 @@ impl BranchPanel {
             .justify_center()
             .gap(px(8.))
             .min_h(px(48.))
+            .py(px(8.))
             .pl(px(16.))
             .pr(px(12.))
             .border_t_1()
             .border_color(tokens.line);
-        match other {
-            Some(command) => footer
-                .pt(px(10.))
-                .pb(px(12.))
-                .child(hint.flex_none())
-                .child(line.child(self.command(command, cx)).child(editor)),
-            None => footer.py(px(8.)).child(line.child(hint).child(editor)),
+        if has_a_long_hint {
+            let buttons = line.child(div().flex_1()).child(editor).children(switch);
+            footer.child(hint).child(buttons)
+        } else {
+            footer.child(line.child(hint.flex_1()).child(editor).children(switch))
         }
     }
 
-    fn command(&self, command: String, cx: &mut Context<Self>) -> Press {
-        let tokens = tokens(cx);
-        let label = Msg::BranchCopyCommand {
-            command: command.clone(),
-        };
-        let (icon, ink) = if self.has_copied {
-            (Icon::Check, tokens.accent)
+    fn switch_button(&self, branch: BranchName, cx: &mut Context<Self>) -> Option<Button> {
+        let root = self.model.root.clone()?;
+        let is_slow = self.model.work == Some(GitWork::Switching { is_slow: true });
+        let label = if is_slow {
+            Msg::BranchSwitching
         } else {
-            (Icon::Copy, tokens.muted)
+            Msg::BranchSwitch
         };
-        Press::new("copy-switch", label.text(cx))
-            .flex_1()
-            .min_w_0()
-            .min_h(px(32.))
-            .px(px(10.))
-            .gap(px(8.))
-            .border_1()
-            .border_color(tokens.line)
-            .bg(tokens.sunk)
-            .hover(|style| style.border_color(tokens.accent))
-            .child(
-                code(command.clone())
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.)),
-            )
-            .child(icon.sized(16.).flex_none().text_color(ink))
+        let switch = Button::new("switch-branch", label.text(cx))
+            .primary()
+            .working(is_slow)
             .on_click(cx.listener(move |panel, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
-                panel.has_copied = true;
-                cx.notify();
-            }))
+                let (root, branch) = (root.clone(), branch.clone());
+                panel
+                    .outbox
+                    .send(Command::SwitchBranch { root, branch }, cx);
+            }));
+        Some(switch)
+    }
+
+    fn trouble(&self, cx: &App) -> Option<AnyElement> {
+        if let Some(problem) = &self.model.init_trouble {
+            return Some(problem_band("init-problem", problem, cx));
+        }
+        let trouble = self.model.switch_trouble.as_ref()?;
+        let is_shown = self.shown().as_ref() == Some(&trouble.branch);
+        is_shown.then(|| problem_band("switch-problem", &trouble.problem, cx))
+    }
+
+    fn leave_the_trouble(&self, cx: &mut Context<Self>) {
+        if self.model.switch_trouble.is_some() {
+            self.outbox.send(Command::LeaveSwitchTrouble, cx);
+        }
     }
 
     fn not_committed(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -448,11 +439,9 @@ impl BranchPanel {
             GitView::Loading => {
                 Notice::new(Msg::CommonLoading.text(cx), Msg::BranchFollows).into_any_element()
             }
-            GitView::NoRepository => Notice::new(
-                Msg::BranchNoRepository.text(cx),
-                Msg::BranchNoRepositoryAbout,
-            )
-            .into_any_element(),
+            GitView::NoRepository => {
+                no_repository(self.model.root.as_ref(), self.model.work, &self.outbox, cx)
+            }
             GitView::Unreadable(_) => {
                 Notice::new(Msg::BranchUnreadable.text(cx), Msg::BranchFollows)
                     .action(
@@ -527,6 +516,7 @@ impl BranchPanel {
                     .flex_1()
                     .min_w_0()
                     .child(main)
+                    .children(self.trouble(cx))
                     .child(self.footer(cx)),
             )
             .into_any_element()
@@ -596,23 +586,5 @@ impl Render for BranchPanel {
             .on_prepaint(move |bounds, _, cx| {
                 this.update(cx, |panel, _| panel.place = bounds);
             })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_command_can_be_pasted_as_it_is() {
-        for (name, word) in [
-            ("feat/checkout", "feat/checkout"),
-            ("งาน/ใหม่", "'งาน/ใหม่'"),
-            ("a b", "'a b'"),
-            ("it's", r"'it'\''s'"),
-            ("x;rm", "'x;rm'"),
-        ] {
-            assert_eq!(git_command("switch", name), format!("git switch {word}"));
-        }
     }
 }

@@ -1,12 +1,14 @@
 mod content;
 mod filters;
 mod index_lock;
+mod init;
 mod lines;
 mod place;
 mod program;
 mod renames;
 mod run;
 mod staged;
+mod switch;
 mod trace;
 mod user_config;
 mod worktree;
@@ -25,8 +27,8 @@ use pirap_application::ports::{
     PrivateFile, StopSwitch,
 };
 use pirap_domain::{
-    CannotConvert, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, ContentHasher,
-    FileDiff, IndexId, Operation, RawText, WorkspacePath, WorkspaceRoot,
+    BranchName, CannotConvert, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes,
+    ContentHasher, FileDiff, IndexId, Operation, RawText, WorkspacePath, WorkspaceRoot,
 };
 
 pub(crate) use index_lock::is_a_lock_of_pirap;
@@ -533,6 +535,14 @@ impl GitChanges for RepositoryChanges {
                 })
             }
         }
+    }
+
+    fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {
+        self.init_here(stop)
+    }
+
+    fn switch(&self, branch: &BranchName, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {
+        self.switch_to(branch, stop)
     }
 
     fn stage(

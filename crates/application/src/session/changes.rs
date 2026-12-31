@@ -3,8 +3,8 @@ use std::ops::Range;
 use std::sync::{Arc, MutexGuard, TryLockError};
 
 use pirap_domain::{
-    BranchKey, ChangeSide, Changes, CommitId, DocPath, Document, FileDiff, Globals, IndexId,
-    RawText, RedactedText, SecretMap, WorkspacePath,
+    BranchKey, BranchName, ChangeSide, Changes, CommitId, DocPath, Document, FileDiff, Globals,
+    IndexId, RawText, RedactedText, SecretMap, WorkspacePath,
 };
 
 use super::{Notice, WorkspaceSession};
@@ -301,6 +301,38 @@ impl WorkspaceSession {
         let unstaged = self.changes.unstage(files, stop);
         self.tell(Notice::WorktreeChanged);
         unstaged.map_err(|error| self.masked(error))
+    }
+
+    pub fn init_git(&self, stop: &StopSwitch) -> Result<(), ChangesError> {
+        let _alone = self.write_to_git()?;
+        self.write_the_drafts()?;
+        let made = self.changes.init(stop);
+        self.follow_our_git();
+        made.map_err(|error| self.masked(error))
+    }
+
+    pub fn switch_to(&self, branch: &BranchName, stop: &StopSwitch) -> Result<(), ChangesError> {
+        let _alone = self.write_to_git()?;
+        self.write_the_drafts()?;
+        let switched = self.changes.switch(branch, stop);
+        self.follow_our_git();
+        switched.map_err(|error| self.masked(error))
+    }
+
+    fn write_the_drafts(&self) -> Result<(), ChangesError> {
+        let _ = self.flush();
+        if self.has_unwritten_drafts() {
+            Err(ChangesError::DraftsUnwritten)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn follow_our_git(&self) {
+        self.work(|notices| {
+            self.follow_git(notices);
+            notices.push(Notice::WorktreeChanged);
+        });
     }
 
     pub fn commit(

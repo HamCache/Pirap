@@ -1,10 +1,11 @@
 use std::fmt;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use pirap_domain::{
-    ChangeSide, Changes, CommitId, Document, FileDiff, IndexId, Operation, RawText, RedactedText,
-    SecretValue, WorkspacePath,
+    BranchName, ChangeSide, Changes, CommitId, Document, FileDiff, IndexId, Operation, RawText,
+    RedactedText, SecretValue, WorkspacePath,
 };
 
 use super::{GitError, StoreError};
@@ -21,6 +22,8 @@ pub enum ChangesError<Output = RedactedText> {
     Git(#[from] GitError),
     #[error("this folder has no git repository")]
     NoRepository,
+    #[error("{0:?} is there already")]
+    GitIsThere(PathBuf),
     #[error("the git program is not on this computer")]
     GitMissing,
     #[error("another git program works on the index")]
@@ -45,6 +48,12 @@ pub enum ChangesError<Output = RedactedText> {
     SecretsUnread(#[source] StoreError),
     #[error("the commit {commit} was made, but not on the last commit that was checked")]
     HeadMoved { commit: CommitId },
+    #[error("the drafts could not be written")]
+    DraftsUnwritten,
+    #[error("git init failed and {git:?} is left")]
+    InitLeftGit { git: PathBuf, output: Output },
+    #[error("the branch was switched, but then a hook failed")]
+    HookFailedAfterSwitch { output: Output },
     #[error("git knows no name or email for the commit")]
     NoIdentity,
     #[error("the commit could not be signed")]
@@ -60,6 +69,7 @@ impl<Before> ChangesError<Before> {
         match self {
             Self::Git(error) => ChangesError::Git(error),
             Self::NoRepository => ChangesError::NoRepository,
+            Self::GitIsThere(path) => ChangesError::GitIsThere(path),
             Self::GitMissing => ChangesError::GitMissing,
             Self::IndexLocked => ChangesError::IndexLocked,
             Self::Busy => ChangesError::Busy,
@@ -72,6 +82,14 @@ impl<Before> ChangesError<Before> {
             Self::IndexMoved => ChangesError::IndexMoved,
             Self::SecretsUnread(error) => ChangesError::SecretsUnread(error),
             Self::HeadMoved { commit } => ChangesError::HeadMoved { commit },
+            Self::DraftsUnwritten => ChangesError::DraftsUnwritten,
+            Self::InitLeftGit { git, output } => ChangesError::InitLeftGit {
+                git,
+                output: change(output),
+            },
+            Self::HookFailedAfterSwitch { output } => ChangesError::HookFailedAfterSwitch {
+                output: change(output),
+            },
             Self::NoIdentity => ChangesError::NoIdentity,
             Self::SigningFailed { output } => ChangesError::SigningFailed {
                 output: change(output),
@@ -158,6 +176,10 @@ pub trait GitChanges: Send + Sync {
         source: &CommitSource,
         visit: &mut dyn FnMut(CommittedFile),
     ) -> Result<CommitContent, ChangesError<RawText>>;
+
+    fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>>;
+
+    fn switch(&self, branch: &BranchName, stop: &StopSwitch) -> Result<(), ChangesError<RawText>>;
 
     fn stage(
         &self,

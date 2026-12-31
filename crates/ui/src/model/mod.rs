@@ -16,7 +16,7 @@ use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
 pub use changes::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
     FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, LooksSecret, OpenedFile,
-    SecretPlace, Side, Unfinished,
+    SecretPlace, Side, SwitchTrouble, Unfinished,
 };
 pub use choose::{Chooser, Recent, Trouble, TroubleReason};
 pub use command::{Command, Outbox, Requests};
@@ -29,7 +29,7 @@ pub use environment::{
 pub use file_rows::{FileRow, Folded, RowKey, RowKind, file_rows, nearest_row, parent_of};
 pub use git::{BranchModel, BranchRow, GitView, head_of, tip_of};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
-pub use leak::{Exposed, Leak, git_command};
+pub use leak::{Exposed, Leak};
 pub use leaving::{Leaving, Loss};
 pub use settings::{BrokenSettings, Clearing, LimitChange, SettingsModel, SettingsPage, Stored};
 

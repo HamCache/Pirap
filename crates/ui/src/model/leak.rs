@@ -41,7 +41,7 @@ impl Leak {
     }
 }
 
-pub fn git_command(action: &str, name: &str) -> String {
+fn git_command(action: &str, name: &str) -> String {
     let end_of_options = if name.starts_with('-') { "-- " } else { "" };
     format!("git {action} {end_of_options}{}", shell_word(name))
 }

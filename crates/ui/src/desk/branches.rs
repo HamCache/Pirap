@@ -44,11 +44,11 @@ impl BranchDesk {
     }
 
     fn view(&self, current: &BranchKey) -> GitView {
-        if *current == BranchKey::NoGit {
-            return GitView::NoRepository;
-        }
         if let Some(error) = &self.trouble {
             return GitView::Unreadable(error.to_string().into());
+        }
+        if *current == BranchKey::NoGit {
+            return GitView::NoRepository;
         }
         let Some(panel) = &self.panel else {
             return GitView::Loading;
@@ -157,11 +157,17 @@ impl Desk {
         };
         let current = open.branch.clone();
         let panel = open.branches.panel.as_ref();
+        let has_no_git = current == BranchKey::NoGit;
+        let init_trouble = has_no_git.then(|| open.git.first_problem());
         let model = BranchModel {
             view: open.branches.view(&current),
             must_commit_ignore_line: panel.is_some_and(|panel| panel.must_commit_ignore_line),
             current,
             not_committed: open.git.not_committed(),
+            root: Some(open.session.root().clone()),
+            work: open.git.work(),
+            init_trouble: init_trouble.flatten(),
+            switch_trouble: open.git.switch_trouble.clone(),
         };
         let now: Timestamp = self.backend.clock.now();
         let git = self.shell.read(cx).git.clone();

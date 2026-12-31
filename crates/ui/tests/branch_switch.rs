@@ -2,9 +2,9 @@ mod common;
 
 use common::shop::{Shop, dev, dev_document, no_git, values};
 use common::{Fakes, Opened, open};
-use gpui_kit::ClipboardItem;
-use pirap_domain::{BranchInfo, BranchKey, CommitInfo, Settings, Timestamp};
-use pirap_ui::dev::states::{branch_name, commit, git};
+use pirap_application::ports::ChangesError;
+use pirap_domain::{BranchInfo, BranchKey, CommitInfo, RawText, Settings, Timestamp};
+use pirap_ui::dev::states::{branch_name, commit, git, root};
 use pirap_ui::model::{BranchModel, BranchRow, Command, GitView, Menu};
 
 fn set(app: &mut Opened<'_>, model: BranchModel) {
@@ -19,12 +19,6 @@ fn has_draft(app: &mut Opened<'_>) -> bool {
     app.texts().iter().any(|text| text.starts_with("Draft, "))
 }
 
-fn clipboard(app: &mut Opened<'_>) -> Option<String> {
-    app.cx
-        .read_from_clipboard()
-        .and_then(|item: ClipboardItem| item.text())
-}
-
 #[gpui_kit::test]
 fn the_screen_follows_the_branch_git_is_on(cx: &mut gpui_kit::TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
@@ -32,14 +26,14 @@ fn the_screen_follows_the_branch_git_is_on(cx: &mut gpui_kit::TestAppContext) {
     assert_eq!(app.label("branch"), "Branch: feat/checkout");
     assert!(app.says("5 commits, current"));
     app.click(("branch", 2_usize));
-    assert!(app.has("copy-switch"));
+    assert!(app.has("switch-branch"));
 
     let mut model = git();
     model.current = BranchKey::Named(branch_name("main"));
     set(&mut app, model.clone());
     assert_eq!(app.label("branch"), "Branch: main");
     assert!(app.says("5 commits, current"));
-    assert!(!app.has("copy-switch"));
+    assert!(!app.has("switch-branch"));
     assert_eq!(app.label(("branch", 0_usize)), "main, Current, no drafts");
 
     model.current = BranchKey::Detached(commit("5d2e8aa"));
@@ -54,37 +48,37 @@ fn the_screen_follows_the_branch_git_is_on(cx: &mut gpui_kit::TestAppContext) {
         },
     );
     assert_eq!(app.label("branch"), "Branch: No git");
-    assert!(app.says("This folder is not a git repository"));
+    assert!(app.says("This folder has no git repository"));
     assert!(!app.says("No branch with this name"));
 }
 
-#[gpui_kit::test]
-fn another_branch_gives_a_command_to_copy_and_runs_nothing(cx: &mut gpui_kit::TestAppContext) {
-    let mut app = open(&Fakes::default(), Settings::default(), cx);
-    app.show("branch");
-    let sent = app.sent();
-    assert!(!app.has("copy-switch"));
-    app.click(("branch", 1_usize));
-    app.click("copy-switch");
-    assert_eq!(clipboard(&mut app).as_deref(), Some("git switch main"));
-    assert!(app.says("Command copied"));
-    assert_eq!(sent.take(), []);
+fn switch_to(name: &str) -> Command {
+    Command::SwitchBranch {
+        root: root("/work/axum-shop"),
+        branch: branch_name(name),
+    }
 }
 
 #[gpui_kit::test]
-fn a_branch_name_cannot_add_a_second_command(cx: &mut gpui_kit::TestAppContext) {
+fn another_branch_has_a_button_that_switches(cx: &mut gpui_kit::TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("branch");
-    for (name, command) in [
-        ("a;rm", "git switch 'a;rm'"),
-        ("a$(b)", "git switch 'a$(b)'"),
-        ("it's", r"git switch 'it'\''s'"),
-        ("งาน/ใหม่", "git switch 'งาน/ใหม่'"),
-        ("-Cmain", "git switch -- -Cmain"),
-        ("--detach", "git switch -- --detach"),
-        ("-C;main", "git switch -- '-C;main'"),
-        ("a-b", "git switch a-b"),
-    ] {
+    let sent = app.sent();
+    assert!(!app.has("switch-branch"));
+    app.click(("branch", 1_usize));
+    assert_eq!(sent.take(), []);
+    assert_eq!(app.label("switch-branch"), "Switch to this branch");
+    assert!(app.says("Switches the whole repository"));
+    app.click("switch-branch");
+    assert_eq!(sent.take(), [switch_to("main")]);
+}
+
+#[gpui_kit::test]
+fn a_strange_branch_name_is_sent_as_it_is(cx: &mut gpui_kit::TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("branch");
+    let sent = app.sent();
+    for name in ["a;rm", "it's", "งาน/ใหม่", "-Cmain", "--detach"] {
         let mut model = git();
         if let GitView::Ready { branches, .. } = &mut model.view {
             branches.push(BranchRow {
@@ -96,9 +90,82 @@ fn a_branch_name_cannot_add_a_second_command(cx: &mut gpui_kit::TestAppContext) 
         }
         set(&mut app, model);
         app.click(("branch", 3_usize));
-        app.click("copy-switch");
-        assert_eq!(clipboard(&mut app).as_deref(), Some(command));
+        app.click("switch-branch");
+        assert_eq!(sent.take(), [switch_to(name)]);
     }
+}
+
+fn shop_with_two_branches() -> Shop {
+    let shop = Shop::usual();
+    let branches = ["main", "work"].map(|name| BranchInfo {
+        name: branch_name(name),
+        tip: commit("a41c9e2"),
+    });
+    shop.workspace.git.set_history(branches.into(), Vec::new());
+    shop
+}
+
+fn refused(output: &str) -> ChangesError<RawText> {
+    ChangesError::Failed {
+        output: RawText::new(output),
+    }
+}
+
+#[gpui_kit::test]
+fn the_button_switches_and_the_drafts_stay_with_their_branch(cx: &mut gpui_kit::TestAppContext) {
+    let shop = shop_with_two_branches();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, "http://localhost:9000");
+    app.click("branch");
+    app.click(("branch", 1_usize));
+    app.click("switch-branch");
+    assert_eq!(shop.workspace.changes.switches(), [branch_name("work")]);
+    assert_eq!(app.label("branch"), "Branch: work");
+    assert!(!app.has("branch-panel"));
+    assert!(shop.has_draft("main", &dev()));
+    assert!(!has_draft(&mut app));
+
+    app.click("branch");
+    app.click(("branch", 1_usize));
+    app.click("switch-branch");
+    assert_eq!(app.label("branch"), "Branch: main");
+    assert!(has_draft(&mut app));
+}
+
+#[gpui_kit::test]
+fn a_refused_switch_tells_why_until_the_user_goes_on(cx: &mut gpui_kit::TestAppContext) {
+    let shop = shop_with_two_branches();
+    let changes = &shop.workspace.changes;
+    let mut app = shop.open(Menu::Environment, cx);
+    let words = "error: Your local changes would be overwritten";
+    for ends_with in [("branch", 0_usize), ("branch", 9)] {
+        app.click("branch");
+        app.click(("branch", 1_usize));
+        changes.fail_next_write(refused(words));
+        app.click("switch-branch");
+        assert_eq!(app.label("switch-problem"), "git did not switch to work");
+        assert!(app.says(words));
+        assert_eq!(app.label("branch"), "Branch: main");
+        if ends_with.1 == 0 {
+            app.click(ends_with);
+        } else {
+            app.click("branch");
+            app.click("branch");
+        }
+        app.click(("branch", 1_usize));
+        assert!(!app.has("switch-problem"));
+        app.click("branch");
+    }
+}
+
+#[gpui_kit::test]
+fn a_switch_that_fails_behind_the_panel_is_told(cx: &mut gpui_kit::TestAppContext) {
+    let shop = shop_with_two_branches();
+    let mut app = shop.open(Menu::Environment, cx);
+    shop.workspace.changes.fail_next_write(refused("no"));
+    let (root, branch) = (shop.root.clone(), branch_name("work"));
+    app.send(Command::SwitchBranch { root, branch });
+    assert_eq!(app.label("toast"), "git did not switch to work");
 }
 
 #[gpui_kit::test]
@@ -276,10 +343,9 @@ fn the_note_of_the_panel_has_a_line_of_its_own(cx: &mut gpui_kit::TestAppContext
     set(&mut app, model);
     app.click(("branch", 1_usize));
     let hint = app.find("branch-hint").bounds();
-    let command = app.find("copy-switch").bounds();
+    let switch = app.find("switch-branch").bounds();
     let editor = app.find("open-editor").bounds();
-    assert!(hint.bottom() <= command.top(), "{hint:?} {command:?}");
-    assert_eq!(hint.right(), editor.right());
-    assert!(command.right() < editor.left());
-    assert!(command.size.width > editor.size.width);
+    assert!(hint.bottom() <= switch.top(), "{hint:?} {switch:?}");
+    assert_eq!(hint.right(), switch.right());
+    assert!(editor.right() < switch.left());
 }

@@ -1,11 +1,12 @@
 use gpui_kit::{App, SharedString};
 use pirap_application::ports::{ChangesError, PrivateFile};
 use pirap_application::session::{ChangedByHook, FindingPlace, SecretsInCommit};
-use pirap_domain::{DocKind, DocPath, Operation, WorkspacePath};
+use pirap_domain::{BranchName, DocKind, DocPath, Operation, WorkspacePath};
 
 use super::environment::place_name;
 use crate::model::{
     CommitTrouble, FilePath, GitProblem, LooksSecret, SecretPlace, Unfinished, as_written,
+    home_path,
 };
 use crate::screens::place_line;
 use crate::text::{Msg, digits};
@@ -101,6 +102,21 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
         }
         ChangesError::Git(_) => problem(Msg::BranchUnreadable, Msg::GitUnreadableAbout),
         ChangesError::NoRepository => problem(Msg::GitNoRepository, Msg::GitNoRepositoryAbout),
+        ChangesError::GitIsThere(git) => {
+            let path = home_path(&git).to_string();
+            problem(Msg::GitGitIsThere { path }, Msg::GitInitFailedAbout)
+        }
+        ChangesError::DraftsUnwritten => {
+            problem(Msg::BranchDraftsUnwritten, Msg::BranchDraftsUnwrittenAbout)
+        }
+        ChangesError::InitLeftGit { git, output } => {
+            let path = home_path(&git).to_string();
+            told(
+                Msg::GitInitFailed,
+                Msg::GitInitLeft { path },
+                output.as_str().to_owned(),
+            )
+        }
         ChangesError::GitMissing => problem(Msg::GitGitMissing, Msg::GitGitMissingAbout),
         ChangesError::IndexLocked => problem(Msg::GitLocked, Msg::GitLockedAbout),
         ChangesError::Busy => problem(Msg::GitBusy, Msg::GitBusyAbout),
@@ -136,13 +152,63 @@ pub(super) fn of_git(error: ChangesError) -> CommitTrouble {
             Msg::GitSigningAbout,
             output.as_str().to_owned(),
         ),
-        ChangesError::Failed { output } => told(
+        ChangesError::Failed { output } | ChangesError::HookFailedAfterSwitch { output } => told(
             Msg::GitFailed,
             Msg::GitFailedAbout,
             output.as_str().to_owned(),
         ),
     };
     CommitTrouble::Problems(vec![problem])
+}
+
+fn single(error: ChangesError) -> GitProblem {
+    match of_git(error) {
+        CommitTrouble::Problems(mut problems) if !problems.is_empty() => problems.remove(0),
+        _ => problem(Msg::GitFailed, Msg::GitFailedAbout),
+    }
+}
+
+pub(super) fn of_an_init(error: ChangesError) -> CommitTrouble {
+    let output = match &error {
+        ChangesError::Failed { output } => output.as_str().to_owned(),
+        ChangesError::Stopped => String::new(),
+        ChangesError::DraftsUnwritten => {
+            let about = Msg::BranchDraftsUnwrittenAbout;
+            return CommitTrouble::Problems(vec![problem(Msg::GitInitDraftsUnwritten, about)]);
+        }
+        _ => return CommitTrouble::Problems(vec![single(error)]),
+    };
+    CommitTrouble::Problems(vec![GitProblem {
+        output: output.into(),
+        ..problem(Msg::GitInitFailed, Msg::GitInitFailedAbout)
+    }])
+}
+
+pub(super) fn of_a_switch(branch: &BranchName, error: ChangesError) -> GitProblem {
+    let branch = branch.to_string();
+    let (title, about, output) = match &error {
+        ChangesError::Failed { output } => (
+            Msg::BranchNotSwitched { branch },
+            Msg::BranchNotSwitchedAbout,
+            output.as_str().to_owned(),
+        ),
+        ChangesError::HookFailedAfterSwitch { output } => (
+            Msg::BranchHookAfterSwitch { branch },
+            Msg::BranchHookAfterSwitchAbout,
+            output.as_str().to_owned(),
+        ),
+        ChangesError::Stopped => (
+            Msg::BranchNotSwitched { branch },
+            Msg::BranchNotSwitchedYet,
+            String::new(),
+        ),
+        ChangesError::Busy => (Msg::GitBusy, Msg::BranchNotSwitchedYet, String::new()),
+        _ => return single(error),
+    };
+    GitProblem {
+        output: output.into(),
+        ..problem(title, about)
+    }
 }
 
 pub(super) fn title(trouble: &CommitTrouble) -> Option<Msg> {

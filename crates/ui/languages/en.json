@@ -168,19 +168,26 @@
       "commits_more_current": "{count}+ commits, current",
       "graph": "git graph",
       "shown": "The screen shows this branch's files",
-      "follows": "Pirap does not switch branches. Switch, and the screen follows.",
+      "follows": "The screen follows the branch, also when you switch in another tool.",
       "commit_ignore": "If git refuses to switch, commit the lines Pirap added to `.gitignore` first.",
       "copy_command": "Copy the command {command}",
-      "command_copied": "Command copied",
       "open_editor": "Open in VS Code",
       "opening": "Opening {path} in VS Code",
       "no_editor": "VS Code was not found on this Mac",
       "editor_failed": "VS Code did not start",
       "detached": "Commit {commit}",
-      "no_repository": "This folder is not a git repository",
-      "no_repository_about": "Drafts and history still work. Run `git init` when you want branches.",
       "no_commits": "No commits yet",
-      "unreadable": "Can't read this git repository"
+      "unreadable": "Can't read this git repository",
+      "switches_all": "Switches the whole repository",
+      "switch": "Switch to this branch",
+      "switching": "Switching…",
+      "not_switched": "git did not switch to `{branch}`",
+      "not_switched_about": "The branch is the same as before. Read what git says above, then try again.",
+      "hook_after_switch": "The branch is now `{branch}`, but a git hook failed after the switch",
+      "hook_after_switch_about": "Read what the hook says above.",
+      "drafts_unwritten": "Pirap did not switch, because it could not write your drafts",
+      "drafts_unwritten_about": "Make room on the disk or check the folder, then try again.",
+      "not_switched_yet": "Nothing was switched. Wait until it is done, then try again."
     },
     "git": {
       "views": "Git views",
@@ -281,7 +288,7 @@
       },
       "show_graph": "Show the graph",
       "no_repository": "This folder has no git repository",
-      "no_repository_about": "Run `git init` in the workspace folder. This page then updates by itself.",
+      "no_repository_about": "Start using git to commit and to work in branches.",
       "not_committed": {
         "one": "{count} file not committed",
         "other": "{count} files not committed"
@@ -358,7 +365,14 @@
       "late_first_about": "The disk is slow to answer. The list appears when it does.",
       "head_moved": "commit `{commit}` is made, but another tool moved the branch at the same time",
       "head_moved_about": "It may not be where you expect it. Look at the graph before you go on.",
-      "not_started": "Nothing was committed, because another workspace opened first"
+      "not_started": "Nothing was committed, because another workspace opened first",
+      "init_about": "This creates `.git` in `{folder}` and commits nothing.",
+      "init": "Run git init",
+      "init_failed": "git init did not work",
+      "init_failed_about": "Nothing changed in this folder.",
+      "git_is_there": "git init was not run, because `{path}` is already there",
+      "init_left": "`{path}` is still there. Look at it before you try again.",
+      "init_drafts_unwritten": "Pirap did not run git init, because it could not write your drafts"
     },
     "environment": {
       "label": "Environment",

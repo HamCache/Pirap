@@ -370,7 +370,11 @@ impl RepositoryChanges {
         }
     }
 
-    fn check_the_repository_of_git(&self, place: &Place, stop: &StopSwitch) -> Written<()> {
+    pub(super) fn check_the_repository_of_git(
+        &self,
+        place: &Place,
+        stop: &StopSwitch,
+    ) -> Written<()> {
         let arguments = ["rev-parse", "--absolute-git-dir"];
         let worktree = &place.worktree;
         let ran = self

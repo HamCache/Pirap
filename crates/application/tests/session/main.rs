@@ -7,6 +7,7 @@ mod changes;
 #[cfg(test)]
 mod drafts;
 #[cfg(test)]
+mod git_buttons;
 mod git_found;
 #[cfg(test)]
 mod history;

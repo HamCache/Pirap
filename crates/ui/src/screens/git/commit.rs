@@ -100,6 +100,17 @@ fn output(id: impl Into<ElementId>, text: &str, cx: &App) -> Stateful<Div> {
         .children(lines[first..].iter().map(line))
 }
 
+pub(in crate::screens) fn problem_band(
+    id: impl Into<ElementId>,
+    problem: &GitProblem,
+    cx: &App,
+) -> AnyElement {
+    let has_text = !problem.output.trim().is_empty();
+    let text = has_text.then(|| output("git-output", &problem.output, cx));
+    let about = div().children(text).child(about(&problem.about, cx));
+    band(id, Tone::Stop, &problem.title, about, Vec::new(), cx)
+}
+
 fn title_of_the_secrets(values: &[LooksSecret]) -> Option<Msg> {
     let (first, rest) = values.split_first()?;
     let file = as_written(first.file.name()).to_string();
@@ -200,7 +211,7 @@ impl GitScreen {
             Some(CommitTrouble::Problems(problems)) => {
                 let problems = problems.iter().enumerate();
                 problems
-                    .map(|(index, problem)| Self::problem(index, problem, cx))
+                    .map(|(index, problem)| problem_band(("git-problem", index), problem, cx))
                     .collect()
             }
         };
@@ -280,14 +291,6 @@ impl GitScreen {
         let about = about(&Msg::GitHeadMovedAbout, cx);
         let graph = vec![Self::graph_button(cx)];
         band("head-moved", Tone::Look, &title, about, graph, cx)
-    }
-
-    fn problem(index: usize, problem: &GitProblem, cx: &App) -> AnyElement {
-        let has_text = !problem.output.trim().is_empty();
-        let text = has_text.then(|| output(("git-output", index), &problem.output, cx));
-        let about = div().children(text).child(about(&problem.about, cx));
-        let id = ("git-problem", index);
-        band(id, Tone::Stop, &problem.title, about, Vec::new(), cx)
     }
 
     pub(super) fn commit_bar(&self, cx: &mut Context<Self>) -> AnyElement {

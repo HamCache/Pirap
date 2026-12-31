@@ -421,6 +421,9 @@ impl Desk {
                 self.load_branches(window, cx);
                 self.read_changes(window, cx);
             }
+            Command::InitGit(root) => self.init_git(&root, window, cx),
+            Command::SwitchBranch { root, branch } => self.switch_git(&root, branch, window, cx),
+            Command::LeaveSwitchTrouble => self.leave_switch_trouble(cx),
             Command::LoadMoreCommits => self.load_more_commits(window, cx),
             Command::UseEnvironment(document) => self.use_environment(document, window, cx),
             Command::ShowEnvironment(document) => self.show_environment(document, window, cx),

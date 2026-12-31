@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use gpui_kit::SharedString;
 use pirap_domain::graph::GraphRow;
-use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, Timestamp};
+use pirap_domain::{BranchKey, BranchName, CommitId, CommitInfo, Timestamp, WorkspaceRoot};
+
+use super::{GitProblem, GitWork, SwitchTrouble};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchRow {
@@ -32,6 +34,10 @@ pub struct BranchModel {
     pub view: GitView,
     pub must_commit_ignore_line: bool,
     pub not_committed: usize,
+    pub root: Option<WorkspaceRoot>,
+    pub work: Option<GitWork>,
+    pub init_trouble: Option<GitProblem>,
+    pub switch_trouble: Option<SwitchTrouble>,
 }
 
 impl Default for BranchModel {
@@ -41,6 +47,10 @@ impl Default for BranchModel {
             view: GitView::Loading,
             must_commit_ignore_line: false,
             not_committed: 0,
+            root: None,
+            work: None,
+            init_trouble: None,
+            switch_trouble: None,
         }
     }
 }

@@ -6,17 +6,21 @@ use gpui_kit::{AppContext as _, Context, Window};
 use pirap_application::ports::{ChangesError, GitError, StopSwitch};
 use pirap_application::session::{CommitOutcome, WorkspaceSession};
 use pirap_domain::{
-    BranchKey, ChangeKind as GitChangeKind, ChangeList, ChangeSide, Changes, CommitInfo, DiffLine,
-    FileDiff, IndexId, LineDiff, Operation, WorkspacePath,
+    BranchKey, BranchName, ChangeKind as GitChangeKind, ChangeList, ChangeSide, Changes,
+    CommitInfo, DiffLine, FileDiff, IndexId, LineDiff, Operation, WorkspacePath, WorkspaceRoot,
 };
 
 use super::Desk;
-use super::git_trouble::{after_a_hook, busy, environment_of, of_git, question, title, unfinished};
+use super::git_trouble::{
+    after_a_hook, busy, environment_of, of_a_switch, of_an_init, of_git, question, title,
+    unfinished,
+};
 use super::running::Running;
 use super::session::Open;
 use crate::model::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, CommitTrouble, Diff, DiffRow, FileChoice,
-    FilePath, GitModel, GitPlace, GitWork, LastCommit, Lines, Menu, OpenedFile, Side,
+    FilePath, GitModel, GitPlace, GitProblem, GitWork, LastCommit, Lines, Menu, OpenedFile, Side,
+    SwitchTrouble,
 };
 use crate::parts::Toast;
 use crate::screens::{GitTab, branch_name};
@@ -64,12 +68,16 @@ enum JobKind {
         message: String,
         confirmed: Option<IndexId>,
     },
+    Init,
+    Switch(BranchName),
 }
 
 enum Done {
     Moved(Result<(), ChangesError>),
     Committed(Result<CommitOutcome, ChangesError>),
     BranchMoved(BranchKey),
+    Initialized(Result<(), ChangesError>),
+    Switched(BranchName, Result<(), ChangesError>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +107,7 @@ pub(super) struct GitDesk {
     waiting: VecDeque<Job>,
     trouble: Option<CommitTrouble>,
     question: Option<IndexId>,
+    pub switch_trouble: Option<SwitchTrouble>,
 }
 
 fn side_of(side: Side) -> ChangeSide {
@@ -222,6 +231,8 @@ fn run(session: &WorkspaceSession, job: &Job, stop: &StopSwitch) -> Done {
             }
             Done::Committed(session.commit(message, confirmed.as_ref(), stop))
         }
+        JobKind::Init => Done::Initialized(session.init_git(stop)),
+        JobKind::Switch(branch) => Done::Switched(branch.clone(), session.switch_to(branch, stop)),
     }
 }
 
@@ -235,6 +246,24 @@ impl GitDesk {
 
     pub fn not_committed(&self) -> usize {
         self.seen().map_or(0, |seen| seen.files.count())
+    }
+
+    pub fn work(&self) -> Option<GitWork> {
+        self.work.as_ref().map(|work| work.kind)
+    }
+
+    pub fn first_problem(&self) -> Option<GitProblem> {
+        match &self.trouble {
+            Some(CommitTrouble::Problems(problems)) => problems.first().cloned(),
+            _ => None,
+        }
+    }
+
+    fn is_moving_the_head(&self) -> bool {
+        matches!(
+            self.work(),
+            Some(GitWork::Starting | GitWork::Switching { .. })
+        )
     }
 
     fn is_committing(&self) -> bool {
@@ -320,7 +349,7 @@ impl Open {
                 summary: commit.summary.clone().into(),
             }),
             not_pushed: seen.and_then(|seen| seen.ahead).unwrap_or(0),
-            work: git.work.as_ref().map(|work| work.kind),
+            work: git.work(),
             is_late: matches!(git.reading, Reading::Late(_)),
         }
     }
@@ -483,7 +512,7 @@ impl Desk {
         let Some(git) = self.git_at(&place) else {
             return;
         };
-        if git.is_committing() {
+        if git.is_committing() || git.is_moving_the_head() {
             git.trouble = Some(busy());
             self.show_git(window, cx);
             return;
@@ -509,10 +538,66 @@ impl Desk {
         if git.is_committing() {
             return;
         }
+        if git.is_moving_the_head() {
+            git.trouble = Some(busy());
+            self.show_git(window, cx);
+            return;
+        }
         let confirmed = git.question.take().filter(|_| is_confirmed);
         let kind = JobKind::Commit { message, confirmed };
         git.waiting.push_back(Job { place, kind });
         self.work_on_git(window, cx);
+    }
+
+    pub(super) fn init_git(
+        &mut self,
+        root: &WorkspaceRoot,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.keep_the_last_edit(cx);
+        let open = self.open.as_mut();
+        let Some(open) = open.filter(|open| open.session.root() == root) else {
+            return;
+        };
+        if open.git.work.is_none() {
+            let (place, kind) = (open.git_place(), JobKind::Init);
+            open.git.waiting.push_back(Job { place, kind });
+            self.work_on_git(window, cx);
+        }
+    }
+
+    pub(super) fn switch_git(
+        &mut self,
+        root: &WorkspaceRoot,
+        branch: BranchName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.keep_the_last_edit(cx);
+        let open = self.open.as_mut();
+        let Some(open) = open.filter(|open| open.session.root() == root) else {
+            return;
+        };
+        if open.git.is_moving_the_head() {
+            return;
+        }
+        if open.git.work.is_some() {
+            let problem = of_a_switch(&branch, ChangesError::Busy);
+            open.git.switch_trouble = Some(SwitchTrouble { branch, problem });
+            self.show_branches(cx);
+            return;
+        }
+        let (place, kind) = (open.git_place(), JobKind::Switch(branch));
+        open.git.waiting.push_back(Job { place, kind });
+        self.work_on_git(window, cx);
+    }
+
+    pub(super) fn leave_switch_trouble(&mut self, cx: &mut Context<Self>) {
+        let git = self.open.as_mut().map(|open| &mut open.git);
+        if git.is_some_and(|git| git.switch_trouble.take().is_some()) {
+            self.show_branches(cx);
+        }
     }
 
     pub(super) fn stop_commit(&mut self) {
@@ -539,13 +624,15 @@ impl Desk {
         git.works += 1;
         git.trouble = None;
         git.question = None;
+        git.switch_trouble = None;
         let number = git.works;
         git.work = Some(Work {
             number,
-            kind: if is_a_commit {
-                GitWork::Committing { is_slow: false }
-            } else {
-                GitWork::Moving
+            kind: match &job.kind {
+                JobKind::Move { .. } => GitWork::Moving,
+                JobKind::Commit { .. } => GitWork::Committing { is_slow: false },
+                JobKind::Init => GitWork::Starting,
+                JobKind::Switch(_) => GitWork::Switching { is_slow: false },
             },
             run: running.clone(),
         });
@@ -569,18 +656,23 @@ impl Desk {
             });
         })
         .detach();
-        if is_a_commit {
-            self.watch_a_slow_commit(number, window, cx);
-        }
+        self.watch_slow_work(number, window, cx);
         self.show_git(window, cx);
+        self.show_branches(cx);
     }
 
-    fn watch_a_slow_commit(&self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
+    fn watch_slow_work(&self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.after(SLOW_AFTER, window, cx, move |desk, window, cx| {
             let work = desk.open.as_mut().and_then(|open| open.git.work.as_mut());
             if let Some(work) = work.filter(|work| work.number == number) {
-                work.kind = GitWork::Committing { is_slow: true };
+                match &mut work.kind {
+                    GitWork::Committing { is_slow } | GitWork::Switching { is_slow } => {
+                        *is_slow = true;
+                    }
+                    GitWork::Moving | GitWork::Starting => return,
+                }
                 desk.show_git(window, cx);
+                desk.show_branches(cx);
             }
         });
     }
@@ -621,7 +713,12 @@ impl Desk {
             git.update(cx, |git, cx| git.committed(place, window, cx));
         }
         let trouble = match done {
-            Done::Moved(Ok(())) => None,
+            Done::Moved(Ok(())) | Done::Initialized(Ok(())) => None,
+            Done::Initialized(Err(error)) => Some(of_an_init(error)),
+            Done::Switched(branch, done) => {
+                self.switch_is_done(session, place, branch, done, window, cx);
+                None
+            }
             Done::Moved(Err(error)) | Done::Committed(Err(error)) => Some(of_git(error)),
             Done::BranchMoved(branch) => {
                 let branch = branch_name(&branch, cx).to_string();
@@ -660,6 +757,7 @@ impl Desk {
         }
         if let Some(title) = trouble.as_ref().and_then(title)
             && !self.is_showing_changes_of(place, cx)
+            && !(place.branch == BranchKey::NoGit && self.is_showing_changes(cx))
         {
             self.tell_of_git(Toast::Problem, title, place, cx);
         }
@@ -671,9 +769,37 @@ impl Desk {
                 open.git.question = question_asked;
             }
             self.show_git(window, cx);
+            self.show_branches(cx);
             self.work_on_git(window, cx);
         }
         end
+    }
+
+    fn switch_is_done(
+        &mut self,
+        session: &Arc<WorkspaceSession>,
+        place: &GitPlace,
+        branch: BranchName,
+        done: Result<(), ChangesError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let panel = self.shell.read(cx).branches.clone();
+        let open = self.open.as_mut();
+        let open = open.filter(|open| Arc::ptr_eq(&open.session, session));
+        match (done, open) {
+            (Ok(()), None) => {}
+            (Ok(()), Some(_)) => panel.update(cx, |panel, cx| panel.close(window, cx)),
+            (Err(error), open) => {
+                let problem = of_a_switch(&branch, error);
+                match open.filter(|_| panel.read(cx).is_open()) {
+                    Some(open) => {
+                        open.git.switch_trouble = Some(SwitchTrouble { branch, problem });
+                    }
+                    None => self.tell_of_git(Toast::Problem, problem.title, place, cx),
+                }
+            }
+        }
     }
 
     fn is_showing_changes_of(&self, place: &GitPlace, cx: &Context<Self>) -> bool {

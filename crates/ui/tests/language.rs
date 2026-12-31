@@ -11,7 +11,7 @@ use pirap_ui::text::{LANGUAGES, Language, Msg};
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 30] = [
+const SAME_IN_BOTH: [&str; 29] = [
     "Branch",
     "Cargo",
     "Changes",
@@ -40,21 +40,22 @@ const SAME_IN_BOTH: [&str; 30] = [
     "Workspace",
     "git",
     "git graph",
-    "git switch main",
     "script",
 ];
 
-const IN_GIT: [&str; 16] = [
+const IN_GIT: [&str; 18] = [
     "",
     "    secret: true",
     "    value: THB",
     "+",
     "A",
+    "Aborting",
     "D",
     "James",
     "M",
     "Nok",
     "Ploy",
+    "error: Your local changes to the following files would be overwritten by checkout:",
     "feat(env): add staging",
     "name: dev",
     "orders",
@@ -174,7 +175,8 @@ fn switching_changes_every_text_of_every_screen_at_once(cx: &mut gpui_kit::TestA
         } else {
             assert!(switched.contains("axum-shop"), "{state}");
             assert!(
-                switched.contains("feat/checkout") || ["branch-none", "git-nogit"].contains(state),
+                switched.contains("feat/checkout")
+                    || ["branch-none", "git-nogit", "git-nogit-failed"].contains(state),
                 "{state}"
             );
         }

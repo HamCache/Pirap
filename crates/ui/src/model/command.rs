@@ -4,8 +4,8 @@ use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
-    BranchKey, DocPath, FilesLayout, HistoryLimits, HistoryMenu, ImportKind, LanguageCode,
-    SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
+    BranchKey, BranchName, DocPath, FilesLayout, HistoryLimits, HistoryMenu, ImportKind,
+    LanguageCode, SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
 };
 
 use super::{Clearing, Edit, FileChoice, FilePath, GitPlace, Kept, Menu, Period, Side, WhoFilter};
@@ -27,6 +27,12 @@ pub enum Command {
     LeaveAnyway,
     LoadBranches,
     LoadMoreCommits,
+    InitGit(WorkspaceRoot),
+    SwitchBranch {
+        root: WorkspaceRoot,
+        branch: BranchName,
+    },
+    LeaveSwitchTrouble,
     OpenEditor,
     ChangeFilesLayout(FilesLayout),
     OpenChanges,

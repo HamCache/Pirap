@@ -1014,7 +1014,12 @@ fn every_failure_says_what_happened_and_what_to_do(cx: &mut TestAppContext) {
         (
             ChangesError::NoRepository,
             "This folder has no git repository",
-            "git init",
+            "Start using git",
+        ),
+        (
+            ChangesError::GitIsThere("/work/shop/.git".into()),
+            "git init was not run, because /work/shop/.git is already there",
+            "Nothing changed",
         ),
         (
             ChangesError::GitMissing,
@@ -1394,4 +1399,72 @@ fn a_quit_can_drop_a_commit_that_still_waits(cx: &mut TestAppContext) {
     drop(work);
     app.cx.run_until_parked();
     assert!(changes.commit_messages().is_empty());
+}
+
+fn without_git() -> Shop {
+    let shop = Shop::usual();
+    shop.workspace.git.switch_to(Head {
+        branch: BranchKey::NoGit,
+        commit: None,
+    });
+    shop.workspace.changes.put_on_disk(DEV, Some("name: dev"));
+    shop
+}
+
+const INIT_FAILED: &str = "git init did not work";
+
+#[gpui_kit::test]
+fn a_folder_without_git_has_a_button_that_starts_it(cx: &mut TestAppContext) {
+    for place in ["changes", "graph", "panel"] {
+        let shop = without_git();
+        let changes = &shop.workspace.changes;
+        let menu = match place {
+            "panel" => Menu::Environment,
+            _ => Menu::Git,
+        };
+        let mut app = shop.open(menu, cx);
+        match place {
+            "graph" => {
+                let shell = app.shell.clone();
+                let git = shell.read_with(app.cx, |shell, _| shell.git.clone());
+                git.update(app.cx, |git, cx| git.show_tab(GitTab::Graph, cx));
+            }
+            "panel" => app.click("branch"),
+            _ => {}
+        }
+        assert!(app.says("This creates .git in /work/shop and commits nothing."));
+        assert_eq!(changes.inits(), 0);
+        let output = RawText::new("fatal: cannot mkdir .git: Permission denied");
+        changes.fail_next_write(ChangesError::Failed { output });
+        app.click("git-init");
+        assert_eq!(app.label("init-problem"), INIT_FAILED);
+        assert!(app.says("fatal: cannot mkdir .git: Permission denied"));
+        assert!(app.says("Nothing changed in this folder."));
+        app.click("git-init");
+        assert_eq!(app.label("branch"), "Branch: main");
+        assert!(!app.has("init-problem"));
+        assert!(!app.has("git-init"));
+        if place == "changes" {
+            assert_eq!(rows(&mut app)[1], "dev.yaml, pirap/environments, New");
+        }
+        assert!(changes.commit_messages().is_empty());
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_second_press_does_not_start_git_twice(cx: &mut TestAppContext) {
+    let shop = without_git();
+    let mut app = shop.open(Menu::Git, cx);
+    let init = || Command::InitGit(shop.root.clone());
+    send_at_once(&mut app, [init(), init()]);
+    app.settle();
+    assert_eq!(shop.workspace.changes.inits(), 1);
+    let to_work = || Command::SwitchBranch {
+        root: shop.root.clone(),
+        branch: branch_name("work"),
+    };
+    send_at_once(&mut app, [to_work(), to_work()]);
+    app.settle();
+    assert_eq!(shop.workspace.changes.switches().len(), 1);
 }

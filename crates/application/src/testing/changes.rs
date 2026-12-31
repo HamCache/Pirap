@@ -3,9 +3,9 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use pirap_domain::{
-    BranchKey, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, CommitId, CommitInfo,
-    ContentHash, DiffLine, Document, FileDiff, Hunk, IndexId, LineDiff, Operation, RawText,
-    SecretValue, Timestamp, WorkspacePath,
+    BranchKey, BranchName, ChangeKind, ChangeList, ChangeSide, ChangedFile, Changes, CommitId,
+    CommitInfo, ContentHash, DiffLine, Document, FileDiff, Head, Hunk, IndexId, LineDiff,
+    Operation, RawText, SecretValue, Timestamp, WorkspacePath,
 };
 
 use super::{MemoryGit, lock};
@@ -34,6 +34,8 @@ struct Inner {
     is_in_a_long_hook: bool,
     waits_for_the_hook: bool,
     commits: Vec<String>,
+    inits: usize,
+    switches: Vec<BranchName>,
     reads: usize,
     next_read_hangs: bool,
     is_hanging: bool,
@@ -145,6 +147,14 @@ impl MemoryChanges {
 
     pub fn commit_messages(&self) -> Vec<String> {
         lock(&self.inner).commits.clone()
+    }
+
+    pub fn inits(&self) -> usize {
+        lock(&self.inner).inits
+    }
+
+    pub fn switches(&self) -> Vec<BranchName> {
+        lock(&self.inner).switches.clone()
     }
 
     pub fn hang_the_next_read(&self) {
@@ -329,6 +339,33 @@ impl GitChanges for MemoryChanges {
             }
         }
         Ok(content)
+    }
+
+    fn init(&self, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {
+        lock(&self.inner).inits += 1;
+        self.wait_for_the_hook(stop)?;
+        if self.git.head()?.branch != BranchKey::NoGit {
+            return Err(ChangesError::GitIsThere(".git".into()));
+        }
+        let main = "main".parse().expect("main is a name");
+        self.git.switch_to(Head {
+            branch: BranchKey::Named(main),
+            commit: None,
+        });
+        Ok(())
+    }
+
+    fn switch(&self, branch: &BranchName, stop: &StopSwitch) -> Result<(), ChangesError<RawText>> {
+        lock(&self.inner).switches.push(branch.clone());
+        self.check_repository()?;
+        self.wait_for_the_hook(stop)?;
+        let branches = self.git.branches()?;
+        let tip = branches.into_iter().find(|known| known.name == *branch);
+        self.git.switch_to(Head {
+            branch: BranchKey::Named(branch.clone()),
+            commit: tip.map(|known| known.tip),
+        });
+        Ok(())
     }
 
     fn stage(

@@ -11,16 +11,19 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, Subscription, UniformListScrollHandle,
     Window, div, px,
 };
-use pirap_domain::{BranchName, FilesLayout, Timestamp};
+use pirap_domain::{BranchName, FilesLayout, Timestamp, WorkspaceRoot};
 
 use super::graph::Drawn;
 use crate::actions::CommitChanges;
 use crate::icons::Icon;
-use crate::model::{BranchModel, ChangesView, Command, Diff, GitModel, GitPlace, Outbox};
+use crate::model::{
+    BranchModel, ChangesView, Command, Diff, GitModel, GitPlace, GitWork, Outbox, home_path,
+};
 use crate::parts::{Button, EnterKey, Notice, Press, Switch, SwitchChoice, tip, words};
 use crate::text::{Language, Msg, digits, language};
 use crate::theme::tokens;
 pub(crate) use commit::place_line;
+pub(super) use commit::problem_band;
 use files::FileList;
 
 pub const GIT_CONTEXT: &str = "PirapGit";
@@ -331,7 +334,7 @@ impl GitScreen {
                     .into_any_element()
             }
             ChangesView::Loading => div().flex_1().into_any_element(),
-            ChangesView::NoRepository => no_repository(cx),
+            ChangesView::NoRepository => self.without_a_repository(cx),
             ChangesView::Unreadable => {
                 Notice::new(Msg::BranchUnreadable.text(cx), Msg::BranchFollows)
                     .action(self.read_again(cx))
@@ -346,16 +349,35 @@ impl GitScreen {
                 }
             }
         };
-        let bands = if self.model.view == ChangesView::Ready {
-            self.bands(cx)
-        } else {
-            Vec::new()
+        let bands = match self.model.view {
+            ChangesView::Ready => self.bands(cx),
+            ChangesView::Loading | ChangesView::NoRepository | ChangesView::Unreadable => {
+                Vec::new()
+            }
         };
         let bar = self.shows_the_commit_bar().then(|| self.commit_bar(cx));
         Self::frame(cx)
             .child(body)
             .children(bands)
             .children(bar)
+            .into_any_element()
+    }
+
+    fn without_a_repository(&self, cx: &App) -> AnyElement {
+        let model = &self.branches;
+        let trouble = model.init_trouble.as_ref();
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(no_repository(
+                model.root.as_ref(),
+                model.work,
+                &self.outbox,
+                cx,
+            ))
+            .children(trouble.map(|problem| problem_band("init-problem", problem, cx)))
             .into_any_element()
     }
 
@@ -382,8 +404,26 @@ impl GitScreen {
     }
 }
 
-fn no_repository(cx: &App) -> AnyElement {
-    Notice::new(Msg::GitNoRepository.text(cx), Msg::GitNoRepositoryAbout).into_any_element()
+pub(in crate::screens) fn no_repository(
+    root: Option<&WorkspaceRoot>,
+    work: Option<GitWork>,
+    outbox: &Outbox,
+    cx: &App,
+) -> AnyElement {
+    let notice = Notice::new(Msg::GitNoRepository.text(cx), Msg::GitNoRepositoryAbout);
+    let Some(root) = root.cloned() else {
+        return notice.into_any_element();
+    };
+    let folder = home_path(root.as_path()).to_string();
+    let outbox = outbox.clone();
+    let init = Button::new("git-init", Msg::GitInit.text(cx))
+        .primary()
+        .disabled(work.is_some())
+        .on_click(move |_, _, cx| outbox.send(Command::InitGit(root.clone()), cx));
+    notice
+        .also(Some(Msg::GitInitAbout { folder }))
+        .action(init)
+        .into_any_element()
 }
 
 fn hint(text: &Msg, cx: &App) -> impl IntoElement + use<> {

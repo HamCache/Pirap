@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui_kit::SharedString;
-use pirap_domain::{BranchKey, CommitId, WorkspacePath, WorkspaceRoot};
+use pirap_domain::{BranchKey, BranchName, CommitId, WorkspacePath, WorkspaceRoot};
 
 use crate::text::Msg;
 
@@ -295,6 +295,12 @@ pub struct GitProblem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchTrouble {
+    pub branch: BranchName,
+    pub problem: GitProblem,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommitTrouble {
     LooksSecret {
         values: Vec<LooksSecret>,
@@ -320,6 +326,8 @@ pub struct LastCommit {
 pub enum GitWork {
     Moving,
     Committing { is_slow: bool },
+    Starting,
+    Switching { is_slow: bool },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

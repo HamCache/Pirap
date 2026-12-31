@@ -5,10 +5,11 @@ use std::sync::Arc;
 use crate::model::{
     Access, BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, Deleting,
     EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
-    ExportedAs, Exposed, GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble,
-    ImportModel, ImportProblem, ImportReason, ImportRow, Imported, Leak, Leaving, LimitChange,
-    Loss, Menu, Original, Period, Recent, Saved, SettingsModel, SettingsPage, Shown, Source,
-    Stored, Trouble, TroubleReason, Usage, VariableKind, VariableRow, WriteFailure,
+    ExportedAs, Exposed, GitProblem, GitView, GuardModel, GuardedValue, HistoryModel,
+    HistoryTrouble, ImportModel, ImportProblem, ImportReason, ImportRow, Imported, Leak, Leaving,
+    LimitChange, Loss, Menu, Original, Period, Recent, Saved, SettingsModel, SettingsPage, Shown,
+    Source, Stored, SwitchTrouble, Trouble, TroubleReason, Usage, VariableKind, VariableRow,
+    WriteFailure,
 };
 use crate::parts::Toast;
 use crate::shell::Shell;
@@ -111,6 +112,7 @@ pub const STATES: &[&str] = &[
     "git-merge",
     "git-graph",
     "git-nogit",
+    "git-nogit-failed",
     "git-first",
     "git-binary",
     "git-large",
@@ -126,6 +128,7 @@ pub const STATES: &[&str] = &[
     "git-late-first",
     "branch",
     "branch-other",
+    "branch-refused",
     "branch-none",
     "soon",
 ];
@@ -962,8 +965,31 @@ pub fn git() -> BranchModel {
             graph: graph.into_iter().map(Arc::new).collect(),
             has_more: false,
         },
-        must_commit_ignore_line: false,
         not_committed: 5,
+        root: Some(root("/work/axum-shop")),
+        ..BranchModel::default()
+    }
+}
+
+const REFUSED_SWITCH: &str =
+    "error: Your local changes to the following files would be overwritten by checkout:
+\tpirap/environments/dev.yaml
+Please commit your changes or stash them before you switch branches.
+Aborting";
+
+fn refused_switch() -> BranchModel {
+    let branch = branch_name("main");
+    let title = Msg::BranchNotSwitched {
+        branch: branch.to_string(),
+    };
+    let problem = GitProblem {
+        title,
+        about: Msg::BranchNotSwitchedAbout,
+        output: REFUSED_SWITCH.into(),
+    };
+    BranchModel {
+        switch_trouble: Some(SwitchTrouble { branch, problem }),
+        ..git()
     }
 }
 
@@ -1102,13 +1128,17 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
                 branches.set(
                     BranchModel {
                         view: GitView::NoRepository,
+                        root: shell.workspace.root.clone(),
                         ..BranchModel::default()
                     },
                     cx,
                 );
             }
+            if name == "refused" {
+                branches.set(refused_switch(), cx);
+            }
             branches.open(window, cx);
-            if name == "other" {
+            if name == "other" || name == "refused" {
                 branches.pick(branch_name("main"), cx);
             }
         }),

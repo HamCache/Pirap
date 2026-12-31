@@ -89,7 +89,7 @@ impl GitScreen {
     fn graph_of(&mut self, view: &GitView, cx: &mut Context<Self>) -> AnyElement {
         let (branches, commits, rows, has_more) = match view {
             GitView::Loading => return div().flex_1().into_any_element(),
-            GitView::NoRepository => return super::no_repository(cx),
+            GitView::NoRepository => return self.without_a_repository(cx),
             GitView::Unreadable(_) => {
                 return Notice::new(Msg::BranchUnreadable.text(cx), Msg::BranchFollows)
                     .action(
