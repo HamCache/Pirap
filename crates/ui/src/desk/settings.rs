@@ -4,7 +4,7 @@ use pirap_application::{LimitChange as Changed, SettingChange};
 use pirap_domain::{HistoryFilter, HistoryLimits};
 
 use super::{Desk, trouble};
-use crate::model::{Clearing, LimitChange, Stored};
+use crate::model::{BrokenSettings, Clearing, LimitChange, Stored};
 use crate::parts::Toast;
 use crate::text::Msg;
 
@@ -86,7 +86,11 @@ impl Desk {
     fn settings_written(&mut self, is_ok: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_model.is_saved = is_ok;
         self.settings_model.save_failed = !is_ok;
-        if !is_ok {
+        let is_told = matches!(
+            self.settings_model.broken,
+            Some(BrokenSettings::NewerFormat(_))
+        );
+        if !is_ok && !is_told {
             self.toast(Toast::Problem(Msg::SettingsSaveFailed), cx);
         }
         self.show_settings(window, cx);

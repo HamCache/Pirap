@@ -150,6 +150,11 @@ impl SettingsBook {
         let written = self.store.update_settings(&|on_disk| {
             let before = on_disk.unwrap_or_else(|| with_limits_in_doubt(shown.clone()));
             with_changes(before, &waiting)
+        });
+        let written = written.inspect_err(|error| {
+            if error.is_newer_format() {
+                lock(&self.page).trouble = Some(error.clone());
+            }
         })?;
         let mut page = lock(&self.page);
         page.waiting.retain(|(number, _)| *number > last_change);

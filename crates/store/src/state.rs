@@ -42,10 +42,14 @@ pub(crate) fn load(folder: &WorkspaceFolder) -> Result<WorkspaceState, StoreErro
 
 pub(crate) fn save(folder: &WorkspaceFolder, state: &WorkspaceState) -> Result<(), StoreError> {
     let file = file();
-    if let Some(before) = folder.read_private(&file)?
-        && parsed(&before).is_err()
-    {
-        folder.replace(&unreadable_copy(), &before, FileReaders::OnlyTheOwner)?;
+    if let Some(before) = folder.read_private(&file)? {
+        match parsed(&before) {
+            Ok(_) => {}
+            Err(StoreError::Parse { .. }) => {
+                folder.replace(&unreadable_copy(), &before, FileReaders::OnlyTheOwner)?;
+            }
+            Err(error) => return Err(error),
+        }
     }
     let text = yaml::write(&StateFile {
         pirap: FormatVersion::CURRENT,

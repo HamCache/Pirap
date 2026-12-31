@@ -1,11 +1,14 @@
 mod common;
 
+use std::num::NonZeroU32;
+
 use common::shop::Shop;
 use common::{Fakes, NOW, Opened, open, open_as_saved};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::HistoryStore as _;
 use pirap_domain::{
-    Actor, EntryId, Event, EventStamp, HistoryEntry, HistoryLimits, Settings, Theme, Timestamp,
+    Actor, EntryId, Event, EventStamp, FormatVersion, HistoryEntry, HistoryLimits, Settings, Theme,
+    Timestamp,
 };
 use pirap_ui::dev::states::{over, settings};
 use pirap_ui::model::{Clearing, Command, Menu, SettingsModel, Stored};
@@ -334,4 +337,33 @@ fn a_mended_settings_file_is_read_again(cx: &mut TestAppContext) {
     app.click("read-settings");
     assert!(!app.has("read-settings"));
     assert!(app.cx.update(|_, cx| look(cx).scheme == Scheme::Dark));
+}
+
+fn toast(app: &Opened<'_>) -> Option<String> {
+    app.shell.read_with(app.cx, |shell, cx| {
+        let shown = shell.toasts.read(cx).shown();
+        shown.map(|toast| toast.message().text(cx).to_string())
+    })
+}
+
+const TOLD_AT_OPENING: &str = "A newer Pirap saved settings.yaml. This version cannot write to it, so the file stays as it is.";
+
+#[gpui_kit::test]
+fn settings_of_a_newer_app_are_told_once_and_last_until_the_end(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    put_old_entries(&shop, &[200, 2]);
+    let nine = FormatVersion::new(NonZeroU32::new(9).expect("nine is not zero"));
+    shop.fakes.app.put_settings_of_a_newer_app(nine);
+    let mut app = shop.open_as_saved(Menu::Settings, cx);
+    assert_eq!(toast(&app).as_deref(), Some(TOLD_AT_OPENING));
+    assert!(app.says("Until then Pirap leaves the file as it is and deletes no old history. A setting you change here lasts until you quit."));
+
+    app.pick("settings-theme", 2);
+    let theme = app.desk.read_with(app.cx, |desk, _| desk.settings().theme);
+    assert_eq!(theme, Theme::Dark);
+    assert!(app.says("Can't read the settings file. Defaults are in use."));
+    assert!(app.says("Not saved. Pirap could not write the settings file."));
+    assert_eq!(toast(&app).as_deref(), Some(TOLD_AT_OPENING));
+    assert!(shop.fakes.is_broken());
+    assert_eq!(kept(&shop), 2);
 }

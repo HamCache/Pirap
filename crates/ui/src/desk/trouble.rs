@@ -215,6 +215,17 @@ pub(super) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
                 path: home_path(path).to_string(),
             }
         }
+        SessionError::Store(StoreError::NewerFormat { file, .. }) if saving.is_none() => {
+            Msg::ToastNewerFormat {
+                file: format!("pirap/{file}"),
+            }
+        }
+        SessionError::App(AppStoreError::BrokenSettings {
+            path,
+            problem: SettingsProblem::NewerFormat { .. },
+        }) => Msg::ToastNewerFormat {
+            file: path.file_name().unwrap_or_default().display().to_string(),
+        },
         SessionError::TitleTaken
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::Edit(EditError::NameTaken(_)) => Msg::ToastNameTaken,

@@ -124,6 +124,7 @@ struct State {
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
     workspace: WorkspaceState,
     workspace_is_changed: bool,
+    workspace_stays_in_memory: bool,
     finder: Arc<SecretFinder>,
     known_secrets: Option<Arc<Redactor>>,
     secrets_version: u64,
@@ -441,6 +442,7 @@ impl WorkspaceSession {
                 drafts_to_discard: BTreeSet::new(),
                 workspace,
                 workspace_is_changed: false,
+                workspace_stays_in_memory: false,
                 finder,
                 known_secrets: None,
                 secrets_version: 0,
@@ -633,14 +635,21 @@ impl WorkspaceSession {
             let branch = Some(state.head.branch.clone());
             state.change_workspace(|workspace| workspace.branch = branch);
             let is_changed = std::mem::take(&mut state.workspace_is_changed);
-            is_changed.then(|| state.workspace.clone())
+            let is_written = is_changed && !state.workspace_stays_in_memory;
+            is_written.then(|| state.workspace.clone())
         };
         if let Some(workspace) = workspace {
-            let saved = self.documents.save_state(&workspace);
-            if saved.is_err() {
-                self.state().workspace_is_changed = true;
+            match self.documents.save_state(&workspace) {
+                Ok(()) => {}
+                Err(error @ StoreError::NewerFormat { .. }) => {
+                    self.state().workspace_stays_in_memory = true;
+                    notices.push(Notice::Trouble(error.into()));
+                }
+                Err(error) => {
+                    self.state().workspace_is_changed = true;
+                    check(Err(error));
+                }
             }
-            check(saved);
         }
         first_error
     }

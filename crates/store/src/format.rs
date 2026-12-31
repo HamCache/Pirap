@@ -71,7 +71,7 @@ impl Formats {
     }
 }
 
-fn version_of(text: &str) -> Result<FormatVersion, NotReadable> {
+pub(crate) fn version_of(text: &str) -> Result<FormatVersion, NotReadable> {
     if let Some(version) = version_on_the_first_line(text) {
         return Ok(version);
     }

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use pirap_domain::history::SettingName;
 use pirap_domain::{Actor, Event, HistoryLimits, WorkspaceRoot};
@@ -31,12 +32,17 @@ pub enum LimitChange {
 pub struct App {
     ports: AppPorts,
     settings: Arc<SettingsBook>,
+    newer_settings_are_told: AtomicBool,
 }
 
 impl App {
     pub fn start(ports: AppPorts) -> Self {
         let settings = Arc::new(SettingsBook::read(ports.store.clone()));
-        Self { ports, settings }
+        Self {
+            ports,
+            settings,
+            newer_settings_are_told: AtomicBool::new(false),
+        }
     }
 
     pub fn settings(&self) -> &Arc<SettingsBook> {
@@ -54,16 +60,23 @@ impl App {
     ) -> Result<Arc<WorkspaceSession>, SessionError> {
         let session =
             WorkspaceSession::open(&self.ports, self.settings.clone(), root, notify.clone())?;
-        if self.settings.trouble().is_none() {
+        let trouble = self.settings.trouble();
+        if trouble.is_none_or(|trouble| trouble.is_newer_format()) {
             self.settings.change(SettingChange::WorkspaceOpened {
                 root: root.clone(),
                 at: self.ports.clock.now(),
             });
-            if let Err(error) = self.settings.write() {
+            if let Err(error) = self.settings.write()
+                && !self.is_told_already(&error)
+            {
                 notify(Notice::Trouble(error.into()));
             }
         }
         Ok(session)
+    }
+
+    fn is_told_already(&self, error: &AppStoreError) -> bool {
+        error.is_newer_format() && self.newer_settings_are_told.swap(true, Ordering::Relaxed)
     }
 
     pub fn forget_workspace(&self, root: &WorkspaceRoot) -> Result<(), AppStoreError> {

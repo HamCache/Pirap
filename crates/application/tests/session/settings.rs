@@ -1,14 +1,15 @@
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem};
+use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem, StoreError};
 use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, Event, HistoryLimits, Settings, SidebarWidth, Theme, Timestamp,
-    WindowPlace, WorkspaceRoot,
+    Actor, ContentHash, Event, FormatVersion, HistoryLimits, LanguageCode, Settings, SidebarWidth,
+    TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};
@@ -265,4 +266,75 @@ fn a_workspace_opens_when_the_recent_list_cannot_be_written() {
     store.refuse_writes(false);
     lab.app.settings().write().unwrap();
     assert_eq!(store.load_settings().unwrap().recent_workspaces.len(), 1);
+}
+
+fn format_nine() -> FormatVersion {
+    FormatVersion::new(NonZeroU32::new(9).unwrap())
+}
+
+#[test]
+fn settings_of_a_newer_app_work_in_memory_and_the_user_hears_it_once() {
+    let store = Arc::new(MemoryApp::default());
+    store.put_settings_of_a_newer_app(format_nine());
+    let lab = Lab::with_store(store.clone(), [(dev(), environment(&[]))]);
+    for change in [
+        SettingChange::Theme(Theme::Dark),
+        SettingChange::Language(LanguageCode::parse("th").unwrap()),
+    ] {
+        lab.app.settings().change(change);
+        assert!(lab.app.settings().write().unwrap_err().is_newer_format());
+    }
+    for _ in 0..2 {
+        let session = lab.open();
+        assert!(session.document(&dev()).is_some());
+        session.do_regular_work().unwrap();
+    }
+    let settings = lab.app.settings().current();
+    assert_eq!(settings.theme, Theme::Dark);
+    assert_eq!(settings.language.as_str(), "th");
+    assert_eq!(settings.recent_workspaces.len(), 1);
+    assert_eq!(lab.app.settings().history_limits(), None);
+    let notices = lab.take_notices();
+    let told = notices.iter().filter(|notice| {
+        matches!(notice, Notice::Trouble(SessionError::App(error)) if error.is_newer_format())
+    });
+    assert_eq!(told.count(), 1, "{notices:?}");
+    assert!(store.load_settings().unwrap_err().is_newer_format());
+}
+
+#[test]
+fn settings_that_a_newer_app_writes_while_this_one_runs_stop_the_pruning() {
+    let store = Arc::new(MemoryApp::default());
+    let book = SettingsBook::read(store.clone());
+    assert!(book.history_limits().is_some());
+    store.put_settings_of_a_newer_app(format_nine());
+    book.change(SettingChange::Theme(Theme::Dark));
+    let refused = book.write().unwrap_err();
+    assert_eq!(book.trouble(), Some(refused));
+    assert_eq!(book.history_limits(), None);
+    assert_eq!(book.current().theme, Theme::Dark);
+}
+
+#[test]
+fn tabs_stay_in_memory_when_a_newer_app_wrote_the_list() {
+    let lab = Lab::new([(dev(), environment(&[]))]);
+    let documents = &lab.workspace.documents;
+    documents.put_state_of_a_newer_app(format_nine());
+    let session = lab.open();
+    session.open_tab(TabMenu::Environment, &dev());
+    assert_eq!(session.flush(), Ok(()));
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let shown = session.overview();
+    assert_eq!(shown.active_environment, Some(dev()));
+    assert_eq!(session.close(), Ok(()));
+    let notices = lab.take_notices();
+    let newer = |notice: &&Notice| {
+        matches!(
+            notice,
+            Notice::Trouble(SessionError::Store(StoreError::NewerFormat { .. }))
+        )
+    };
+    assert_eq!(notices.iter().filter(newer).count(), 1, "{notices:?}");
 }

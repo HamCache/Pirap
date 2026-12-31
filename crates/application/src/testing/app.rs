@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use pirap_domain::{ContentHash, Settings, WorkspaceRoot};
+use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
 
 use super::lock;
 use crate::ports::{AppStore, AppStoreError, SettingsProblem};
@@ -10,7 +10,7 @@ use crate::ports::{AppStore, AppStoreError, SettingsProblem};
 #[derive(Default)]
 pub struct MemoryApp {
     settings: Mutex<Settings>,
-    is_broken: Mutex<bool>,
+    problem: Mutex<Option<SettingsProblem>>,
     refuses_writes: Mutex<bool>,
     refuses_answers: Mutex<Option<AppStoreError>>,
     not_secret: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
@@ -38,18 +38,26 @@ impl MemoryApp {
     }
 
     pub fn break_the_settings(&self) {
-        *lock(&self.is_broken) = true;
+        *lock(&self.problem) = Some(SettingsProblem::Unreadable { line: None });
+    }
+
+    pub fn put_settings_of_a_newer_app(&self, needed: FormatVersion) {
+        *lock(&self.problem) = Some(SettingsProblem::NewerFormat { needed });
+    }
+
+    fn check_settings(&self) -> Result<(), AppStoreError> {
+        lock(&self.problem).map_or(Ok(()), |problem| {
+            Err(AppStoreError::BrokenSettings {
+                path: PathBuf::from("settings.yaml"),
+                problem,
+            })
+        })
     }
 }
 
 impl AppStore for MemoryApp {
     fn load_settings(&self) -> Result<Settings, AppStoreError> {
-        if *lock(&self.is_broken) {
-            return Err(AppStoreError::BrokenSettings {
-                path: PathBuf::from("settings.yaml"),
-                problem: SettingsProblem::Unreadable { line: None },
-            });
-        }
+        self.check_settings()?;
         Ok(lock(&self.settings).clone())
     }
 
@@ -57,8 +65,13 @@ impl AppStore for MemoryApp {
         if *lock(&self.refuses_writes) {
             return Err(AppStoreError::Permission(PathBuf::from("settings.yaml")));
         }
+        if let Err(error) = self.check_settings()
+            && error.is_newer_format()
+        {
+            return Err(error);
+        }
         *lock(&self.settings) = settings.clone();
-        *lock(&self.is_broken) = false;
+        *lock(&self.problem) = None;
         Ok(())
     }
 

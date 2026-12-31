@@ -46,6 +46,7 @@
 - `ExternalFiles` reads and writes files outside `pirap/`: the source of an import and the target of an export.
 - `commits(0, n)` takes a new picture of the repository. Later pages continue that picture, so start again from 0 after `RefsChanged`.
 - `load_settings` fails with `BrokenSettings` when the file cannot be read. `SettingsBook` then gives defaults and no history limits, so nothing is pruned. When a broken file is written again, `history_limits_need_an_answer` keeps automatic pruning off until the user sets or confirms the limits with `change_history_limits`. Ask when it is true.
+- Settings of a newer format are never written: `save_settings` and `update_settings` fail with `NewerFormat`. Changes then stay in memory until the app quits, and nothing is pruned. `App::open` tells it once.
 - `update_settings` reads the settings, applies a change and writes them, so a second process does not lose its own changes. The default body does this without a lock: a store on disk must do all three under its lock.
 - `delete` with `PrivateFiles::Keep` leaves the `*.secret` and `*.local` beside the document. `is_on_another_branch` asks the tips of the other local branches.
 - `search` looks only at text the `Redactor` leaves visible.
@@ -66,6 +67,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - An export is written in a new folder beside its target, `.pirap-export-…`, which holds a `.gitignore` with `*`. A kill can leave that folder and the secrets in it, and git still adds nothing. The next export to the same place removes it, and so does opening the workspace when the target was in its top folder.
 - The watcher passes over links, folders and pipes, and hashes at most 5 MB of a file.
 - A write or a discard of a draft in a newer format fails with `NewerFormat` and changes nothing. A draft that does not parse is copied to `<draft>.unreadable-<n>`, with its secrets beside it, before it is replaced.
+- `settings.yaml` and `.state/state.yaml` follow the same rule: a newer format is refused and keeps every byte, and a file that does not parse is copied aside before the first write. After `save_state` answers `NewerFormat`, the session tells it once and keeps the tabs in memory.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 

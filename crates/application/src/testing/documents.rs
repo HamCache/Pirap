@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use pirap_domain::{
-    BranchKey, ContentHash, DocPath, Document, Draft, LocalMap, SecretMap, WorkspaceState,
+    BranchKey, ContentHash, DocPath, Document, Draft, FormatVersion, LocalMap, SecretMap,
+    WorkspaceState,
 };
 
 use super::lock;
@@ -22,6 +23,7 @@ struct Inner {
     documents: BTreeMap<DocPath, LoadedDocument>,
     drafts: BTreeMap<(BranchKey, DocPath), LoadedDraft>,
     state: WorkspaceState,
+    format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     fail_next: Option<StoreError>,
     refuses_drafts: Option<StoreError>,
@@ -58,6 +60,10 @@ impl MemoryDocuments {
 
     pub fn refuse_drafts(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_drafts = error;
+    }
+
+    pub fn put_state_of_a_newer_app(&self, needed: FormatVersion) {
+        lock(&self.inner).format_of_state = Some(needed);
     }
 
     pub fn before_next_write(&self, interruption: impl FnOnce() + Send + 'static) {
@@ -245,6 +251,12 @@ impl DocumentStore for MemoryDocuments {
     fn save_state(&self, state: &WorkspaceState) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
+        if let Some(needed) = inner.format_of_state {
+            return Err(StoreError::NewerFormat {
+                file: ".state/state.yaml".to_owned(),
+                needed,
+            });
+        }
         inner.state = state.clone();
         Ok(())
     }

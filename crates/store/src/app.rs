@@ -15,6 +15,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::disk::{Disk, RealDisk, app_error, if_present};
+use crate::format::version_of;
 use crate::lock::FileLock;
 use crate::regular_file::Links;
 use crate::replace::{Replacer, create_private_directory};
@@ -36,12 +37,6 @@ struct SettingsFile<'a> {
     pirap: FormatVersion,
     #[serde(flatten)]
     settings: &'a Settings,
-}
-
-#[derive(Deserialize)]
-struct FormatLine {
-    #[serde(default)]
-    pirap: Option<FormatVersion>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -153,10 +148,17 @@ impl AppFolder {
 
     fn write_settings(&self, settings: &Settings, _alone: &FileLock) -> Result<(), AppStoreError> {
         let file = self.settings_file();
-        if let Some(before) = if_present(fs::read(&file)).in_app(&file)?
-            && parsed(&before).is_err()
-        {
-            self.keep_aside(&file, &before)?;
+        if let Some(before) = if_present(fs::read(&file)).in_app(&file)? {
+            match parsed(&before) {
+                Ok(_) => {}
+                Err(SettingsProblem::Unreadable { .. }) => self.keep_aside(&file, &before)?,
+                Err(problem @ SettingsProblem::NewerFormat { .. }) => {
+                    return Err(AppStoreError::BrokenSettings {
+                        path: file,
+                        problem,
+                    });
+                }
+            }
         }
         let text = yaml::write(&SettingsFile {
             pirap: FormatVersion::CURRENT,
@@ -199,11 +201,11 @@ impl From<NotReadable> for SettingsProblem {
 
 fn readable<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, SettingsProblem> {
     let text = yaml::text(bytes)?;
-    let line: FormatLine = yaml::read(text)?;
-    match line.pirap.filter(|format| !format.is_readable()) {
-        Some(needed) => Err(SettingsProblem::NewerFormat { needed }),
-        None => Ok(yaml::read(text)?),
+    let needed = version_of(text)?;
+    if !needed.is_readable() {
+        return Err(SettingsProblem::NewerFormat { needed });
     }
+    Ok(yaml::read(text)?)
 }
 
 fn parsed(bytes: &[u8]) -> Result<Settings, SettingsProblem> {
@@ -234,7 +236,10 @@ impl AppStore for AppFolder {
         let alone = self.lock()?;
         let before = match self.load_settings() {
             Ok(settings) => Some(settings),
-            Err(AppStoreError::BrokenSettings { .. }) => None,
+            Err(AppStoreError::BrokenSettings {
+                problem: SettingsProblem::Unreadable { .. },
+                ..
+            }) => None,
             Err(error) => return Err(error),
         };
         let after = change(before);

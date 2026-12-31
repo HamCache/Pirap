@@ -21,6 +21,18 @@ pub enum AppStoreError {
     },
 }
 
+impl AppStoreError {
+    pub fn is_newer_format(&self) -> bool {
+        matches!(
+            self,
+            Self::BrokenSettings {
+                problem: SettingsProblem::NewerFormat { .. },
+                ..
+            }
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SettingsProblem {
     #[error("the settings cannot be read")]
@@ -39,7 +51,10 @@ pub trait AppStore: Send + Sync {
     fn update_settings(&self, change: SettingsUpdate<'_>) -> Result<Settings, AppStoreError> {
         let before = match self.load_settings() {
             Ok(settings) => Some(settings),
-            Err(AppStoreError::BrokenSettings { .. }) => None,
+            Err(AppStoreError::BrokenSettings {
+                problem: SettingsProblem::Unreadable { .. },
+                ..
+            }) => None,
             Err(error) => return Err(error),
         };
         let after = change(before);

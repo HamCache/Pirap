@@ -756,6 +756,24 @@ fn the_open_tabs_come_back_and_a_broken_list_is_kept_aside() {
 }
 
 #[test]
+fn a_list_of_tabs_in_a_newer_format_keeps_every_byte() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents.save_state(&WorkspaceState::default()).unwrap();
+    let file = folder.path().join("pirap/.state/state.yaml");
+    write(&file, "pirap: 9\r\nstate: {a: 1}\n# end");
+    let before = snapshot(folder.path());
+    let saved = documents.save_state(&WorkspaceState::default());
+    assert_eq!(snapshot(folder.path()), before);
+    let newer = StoreError::NewerFormat {
+        file: ".state/state.yaml".to_owned(),
+        needed: FormatVersion::new(NonZeroU32::new(9).unwrap()),
+    };
+    assert_eq!(saved, Err(newer));
+    assert_eq!(documents.load_state(), Ok(WorkspaceState::default()));
+}
+
+#[test]
 fn settings_come_back_and_values_of_a_newer_app_stay() {
     let folder = temporary();
     let app = AppFolder::at(folder.path().join("app"));
@@ -786,34 +804,47 @@ fn broken_settings_are_left_alone_until_the_first_write() {
     let folder = temporary();
     let app = AppFolder::at(folder.path());
     let file = folder.path().join("settings.yaml");
-    for (number, (text, problem)) in [
-        (
-            "pirap: 1\nlanguage: en\ntheme: \"dark\n",
-            SettingsProblem::Unreadable { line: Some(3) },
-        ),
-        (
-            "pirap: 9\ntheme: {new: shape}\n",
-            SettingsProblem::NewerFormat {
-                needed: serde_json::from_str("9").unwrap(),
-            },
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        write(&file, text);
+    for number in 1..=2 {
+        let text = format!("pirap: 1\nlanguage: en\ntheme: \"dark {number}\n");
+        write(&file, &text);
         let broken = AppStoreError::BrokenSettings {
             path: file.clone(),
-            problem,
+            problem: SettingsProblem::Unreadable { line: Some(3) },
         };
         assert_eq!(app.load_settings(), Err(broken));
         assert_eq!(fs::read_to_string(&file).unwrap(), text);
 
         app.save_settings(&Settings::default()).unwrap();
         assert_eq!(app.load_settings(), Ok(Settings::default()));
-        let aside = format!("settings.unreadable-{}.yaml", number + 1);
+        let aside = format!("settings.unreadable-{number}.yaml");
         let aside = fs::read_to_string(folder.path().join(aside)).unwrap();
         assert_eq!(aside, text);
+    }
+}
+
+#[test]
+fn settings_of_a_newer_format_keep_every_byte() {
+    for text in [
+        "pirap: 9\r\ntheme: {new: shape}\n# end",
+        "pirap: 9\ntheme: \"a line this version cannot read\n",
+    ] {
+        let folder = temporary();
+        let app = AppFolder::at(folder.path());
+        let file = folder.path().join("settings.yaml");
+        write(&file, text);
+        let before = snapshot(folder.path());
+        let newer = AppStoreError::BrokenSettings {
+            path: file,
+            problem: SettingsProblem::NewerFormat {
+                needed: FormatVersion::new(NonZeroU32::new(9).unwrap()),
+            },
+        };
+        let saved = app.save_settings(&Settings::default());
+        let updated = app.update_settings(&|before| before.unwrap_or_default());
+        assert_eq!(snapshot(folder.path()), before);
+        assert_eq!(saved, Err(newer.clone()));
+        assert_eq!(updated, Err(newer.clone()));
+        assert_eq!(app.load_settings(), Err(newer));
     }
 }
 
@@ -861,22 +892,21 @@ fn windows_that_change_settings_at_once_lose_nothing() {
 
 #[test]
 fn an_update_of_broken_settings_starts_from_nothing_and_keeps_a_copy() {
-    for text in ["theme: \"dark\n", "pirap: 9\ntheme: {new: shape}\n"] {
-        let folder = temporary();
-        let app = AppFolder::at(folder.path());
-        write(&folder.path().join("settings.yaml"), text);
-        let updated = app.update_settings(&|before| {
-            assert_eq!(before, None);
-            Settings {
-                theme: Theme::Dark,
-                ..Settings::default()
-            }
-        });
-        assert_eq!(updated.as_ref().unwrap().theme, Theme::Dark);
-        assert_eq!(app.load_settings(), updated);
-        let aside = folder.path().join("settings.unreadable-1.yaml");
-        assert_eq!(fs::read_to_string(aside).unwrap(), text);
-    }
+    let text = "theme: \"dark\n";
+    let folder = temporary();
+    let app = AppFolder::at(folder.path());
+    write(&folder.path().join("settings.yaml"), text);
+    let updated = app.update_settings(&|before| {
+        assert_eq!(before, None);
+        Settings {
+            theme: Theme::Dark,
+            ..Settings::default()
+        }
+    });
+    assert_eq!(updated.as_ref().unwrap().theme, Theme::Dark);
+    assert_eq!(app.load_settings(), updated);
+    let aside = folder.path().join("settings.unreadable-1.yaml");
+    assert_eq!(fs::read_to_string(aside).unwrap(), text);
 }
 
 #[test]

@@ -382,7 +382,13 @@ impl SettingsScreen {
             },
             BrokenSettings::NoPermission => Msg::SettingsBrokenAccess,
         };
-        let until = words(Msg::SettingsBrokenUntil.text(cx))
+        let until = match broken {
+            BrokenSettings::NewerFormat(_) => Msg::SettingsBrokenNewerUntil,
+            BrokenSettings::Invalid { .. } | BrokenSettings::NoPermission => {
+                Msg::SettingsBrokenUntil
+            }
+        };
+        let until = words(until.text(cx))
             .mt(px(10.))
             .mb(px(12.))
             .into_any_element();
