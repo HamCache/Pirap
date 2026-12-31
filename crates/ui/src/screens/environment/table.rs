@@ -3,11 +3,12 @@ use std::ops::Range;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, FontWeight, KeyDownEvent, ListSizingBehavior, Rgba, Role,
-    SharedString, Window, div, px, uniform_list,
+    AnyElement, App, Context, FontWeight, KeyDownEvent, ListSizingBehavior, MouseButton,
+    MouseDownEvent, Rgba, Role, SharedString, Window, div, px, uniform_list,
 };
 use pirap_domain::{DocPath, SecretValue, VarName};
 
+use super::menus::MenuOf;
 use super::{Cell, Editing, EnvironmentScreen};
 use crate::icons::Icon;
 use crate::model::{Command, NewVariable, Shown, Source, VariableEdit, VariableKind, VariableRow};
@@ -20,12 +21,13 @@ use crate::theme::{code_font, tokens};
 pub(super) const HIDDEN_VALUE: &str = "••••••••••••";
 const ROW: f32 = 42.;
 
-const COLUMNS: Columns<4> = Columns {
+const COLUMNS: Columns<5> = Columns {
     tracks: [
         Track::Share(162.),
         Track::Share(425.),
         Track::Fixed(125.),
-        Track::Fixed(212.),
+        Track::Fixed(210.),
+        Track::Fixed(30.),
     ],
     padding: 16.,
     gap: 0.,
@@ -89,7 +91,7 @@ fn source_label(source: &Source, cx: &App) -> SharedString {
 }
 
 impl EnvironmentScreen {
-    fn start_edit(
+    pub(super) fn start_edit(
         &mut self,
         document: DocPath,
         cell: Cell,
@@ -239,6 +241,7 @@ impl EnvironmentScreen {
     ) -> AnyElement {
         let tokens = tokens(cx);
         let name = row.name.to_string();
+        let name_of_row = SharedString::from(name.clone());
         let is_faint = row.is_off;
         let is_read_only = self.model.is_read_only();
         let edited = |cell: &Cell| {
@@ -320,9 +323,19 @@ impl EnvironmentScreen {
                     screen.outbox.send(command.clone(), cx);
                 }))
         });
+        let of = MenuOf::Variable(row.name.clone());
+        let more = self.more_button(("variable-menu", index), &of, name_of_row, is_read_only, cx);
         COLUMNS
             .row()
             .id(("variable", index))
+            .when(!is_read_only, |line| {
+                line.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
+                        screen.open_menu_at(of.clone(), event.position, window, cx);
+                    }),
+                )
+            })
             .role(Role::Row)
             .h(px(ROW))
             .border_b_1()
@@ -337,9 +350,11 @@ impl EnvironmentScreen {
                     .justify_between()
                     .gap(px(8.))
                     .text_color(tokens.muted)
+                    .pr(px(8.))
                     .child(words(source_label(&row.source, cx)).truncate())
                     .children(save),
             )
+            .child(COLUMNS.cell(4).child(more))
             .into_any_element()
     }
 
@@ -506,6 +521,7 @@ impl EnvironmentScreen {
                 Msg::EnvironmentValue.text(cx),
                 Msg::EnvironmentKind.text(cx),
                 Msg::EnvironmentSource.text(cx),
+                SharedString::default(),
             ],
             32.,
             cx,

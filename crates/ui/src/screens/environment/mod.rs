@@ -1,6 +1,8 @@
+mod delete;
 mod export;
 mod guard;
 mod import;
+mod menus;
 mod strays;
 mod table;
 
@@ -8,11 +10,12 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::time::Duration;
 
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, SelectAll};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Entity, FontWeight, KeyDownEvent, ScrollStrategy,
-    SharedString, Subscription, Task, UniformListScrollHandle, Window, div, px, uniform_list,
+    AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, FontWeight, KeyDownEvent,
+    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task,
+    UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
@@ -24,16 +27,26 @@ use crate::model::{
 };
 use crate::parts::{
     Button, ButtonKind, Field, LeakOf, ModalFocus, Notice, SideRow, Tone, banner, chip, dot,
-    heading, leak_box, problem, words,
+    heading, leak_box, problem, rich, words,
 };
 use crate::text::{Msg, digits};
 use crate::theme::tokens;
 
+use menus::{MenuOf, OpenMenu};
 use strays::Strays;
 
 const COPIED_FOR: Duration = Duration::from_secs(2);
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NameFor {
+    New,
+    Rename(DocPath),
+    Copy(DocPath),
+}
+
 struct Naming {
+    what: NameFor,
+    before: Option<FocusHandle>,
     input: Entity<InputState>,
     problem: Option<Msg>,
     _typing: Subscription,
@@ -68,6 +81,8 @@ pub struct EnvironmentScreen {
     editing: Option<Editing>,
     guard: Option<Asking>,
     export: Option<ModalFocus>,
+    deleting: Option<ModalFocus>,
+    menu: Option<OpenMenu>,
     copied: Option<(VarName, bool)>,
     copied_until: Option<Task<()>>,
     scroll: UniformListScrollHandle,
@@ -85,6 +100,8 @@ impl EnvironmentScreen {
             editing: None,
             guard: None,
             export: None,
+            deleting: None,
+            menu: None,
             copied: None,
             copied_until: None,
             scroll: UniformListScrollHandle::new(),
@@ -124,6 +141,15 @@ impl EnvironmentScreen {
             }
             (Some(_), true) | (None, false) => {}
         }
+        match (&model.deleting, self.deleting.is_some()) {
+            (Some(_), false) => self.deleting = Some(ModalFocus::open(window, cx)),
+            (None, true) => {
+                if let Some(focus) = self.deleting.take() {
+                    focus.close(window, cx);
+                }
+            }
+            (Some(_), true) | (None, false) => {}
+        }
         if self.model.shown != model.shown {
             self.editing = None;
             self.scroll = UniformListScrollHandle::new();
@@ -139,6 +165,7 @@ impl EnvironmentScreen {
             self.strays = Strays::default();
         }
         self.model = model;
+        self.keep_menu_open(window, cx);
         cx.notify();
     }
 
@@ -182,20 +209,50 @@ impl EnvironmentScreen {
         cx.notify();
     }
 
-    fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let input = cx.new(|cx| InputState::new(window, cx));
+    fn free_title(&self, title: &str) -> String {
+        let is_free = |wanted: &String| {
+            let mut items = self.model.items.iter();
+            items.all(|item| item.title.to_lowercase() != wanted.to_lowercase())
+        };
+        (2_u32..)
+            .map(|number| format!("{title} {number}"))
+            .find(is_free)
+            .unwrap_or_default()
+    }
+
+    fn start_naming(&mut self, what: NameFor, window: &mut Window, cx: &mut Context<Self>) {
+        let before = window.focused(cx);
+        let usual = match &what {
+            NameFor::New => String::new(),
+            NameFor::Rename(document) => self.model.title(document).to_string(),
+            NameFor::Copy(document) => self.free_title(&self.model.title(document)),
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(usual));
         input.update(cx, |input, cx| input.focus(window, cx));
-        let typing = cx.subscribe(&input, |screen, _, event: &InputEvent, cx| match event {
-            InputEvent::PressEnter { .. } => screen.finish_naming(cx),
-            InputEvent::Change => {
-                if let Some(naming) = &mut screen.naming {
-                    naming.problem = None;
-                    cx.notify();
+        if what != NameFor::New {
+            cx.on_next_frame(window, |_, window, cx| {
+                cx.on_next_frame(window, |_, window, cx| {
+                    window.dispatch_action(Box::new(SelectAll), cx);
+                });
+            });
+        }
+        let typing = cx.subscribe_in(
+            &input,
+            window,
+            |screen, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => screen.finish_naming(window, cx),
+                InputEvent::Change => {
+                    if let Some(naming) = &mut screen.naming {
+                        naming.problem = None;
+                        cx.notify();
+                    }
                 }
-            }
-            InputEvent::Focus | InputEvent::Blur => {}
-        });
+                InputEvent::Focus | InputEvent::Blur => {}
+            },
+        );
         self.naming = Some(Naming {
+            what,
+            before,
             input,
             problem: None,
             _typing: typing,
@@ -203,21 +260,39 @@ impl EnvironmentScreen {
         cx.notify();
     }
 
-    fn finish_naming(&mut self, cx: &mut Context<Self>) {
+    fn leave_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.naming.take().and_then(|naming| naming.before);
+        if let Some(before) = before {
+            before.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn finish_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(naming) = &mut self.naming else {
             return;
         };
         let typed = naming.input.read(cx).value().trim().to_owned();
         let name = NewName::parse(&typed).ok();
         let wanted = typed.to_lowercase();
-        let is_taken = (self.model.items.iter()).any(|item| item.title.to_lowercase() == wanted);
+        let what = naming.what.clone();
+        let is_itself = |path: &DocPath| what == NameFor::Rename(path.clone());
+        let is_taken = (self.model.items.iter())
+            .any(|item| item.title.to_lowercase() == wanted && !is_itself(&item.path));
+        let is_same = matches!(&what, NameFor::Rename(path) if self.model.title(path) == typed);
         match name {
+            _ if is_same => self.leave_naming(window, cx),
             _ if typed.is_empty() => naming.problem = Some(Msg::EnvironmentNameEmpty),
             None => naming.problem = Some(Msg::EnvironmentNameInvalid),
             Some(_) if is_taken => naming.problem = Some(Msg::EnvironmentNameTaken),
             Some(name) => {
-                self.naming = None;
-                self.outbox.send(Command::CreateEnvironment(name), cx);
+                self.leave_naming(window, cx);
+                let command = match what {
+                    NameFor::New => Command::CreateEnvironment(name),
+                    NameFor::Rename(document) => Command::RenameEnvironment { document, name },
+                    NameFor::Copy(document) => Command::DuplicateEnvironment { document, name },
+                };
+                self.outbox.send(command, cx);
             }
         }
         cx.notify();
@@ -245,17 +320,48 @@ impl EnvironmentScreen {
     pub fn sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let naming = self.naming.as_ref().map(|naming| {
+            let title = |document: &DocPath| self.model.title(document).to_string();
+            let (caption, about) = match &naming.what {
+                NameFor::New => (None, None),
+                NameFor::Rename(document) => {
+                    let file = format!("{}.yaml", document.file_stem());
+                    (
+                        Some(Msg::EnvironmentRenaming {
+                            name: title(document),
+                        }),
+                        Some(Msg::EnvironmentFileStays { file }),
+                    )
+                }
+                NameFor::Copy(document) => (
+                    Some(Msg::EnvironmentDuplicating {
+                        name: title(document),
+                    }),
+                    Some(Msg::EnvironmentCopiesSaved),
+                ),
+            };
+            let caption = caption.map(|caption| {
+                words(caption.text(cx))
+                    .px(px(8.))
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+            });
+            let about = about.map(|about| {
+                rich(&about, cx)
+                    .px(px(8.))
+                    .text_size(px(12.))
+                    .text_color(tokens.muted)
+            });
             div()
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .on_key_down(cx.listener(|screen, event: &KeyDownEvent, _, cx| {
+                .on_key_down(cx.listener(|screen, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
-                        screen.naming = None;
                         cx.stop_propagation();
-                        cx.notify();
+                        screen.leave_naming(window, cx);
                     }
                 }))
+                .children(caption)
                 .child(
                     Field::new(
                         "environment-name",
@@ -270,11 +376,14 @@ impl EnvironmentScreen {
                         .text_size(px(12.))
                         .text_color(tokens.red)
                 }))
+                .children(about.filter(|_| naming.problem.is_none()))
         });
         let start = Button::new("new-environment", Msg::EnvironmentNew.text(cx))
             .icon(Icon::Plus)
             .w_full()
-            .on_click(cx.listener(|screen, _, window, cx| screen.start_naming(window, cx)));
+            .on_click(
+                cx.listener(|screen, _, window, cx| screen.start_naming(NameFor::New, window, cx)),
+            );
         let screen = cx.entity();
         let list = uniform_list(
             "environments",
@@ -319,7 +428,11 @@ impl EnvironmentScreen {
         } else {
             name.clone()
         };
-        SideRow::new(
+        let of = MenuOf::Environment(item.path.clone());
+        let more = self.more_button(("environment-menu", index), &of, name.clone(), false, cx);
+        let is_open = self.menu.as_ref().is_some_and(|menu| menu.of == of);
+        let group = SharedString::from(format!("environment-{index}"));
+        let row = SideRow::new(
             ("environment", index),
             name,
             is_shown,
@@ -342,14 +455,46 @@ impl EnvironmentScreen {
                 .flex_none()
                 .items_center()
                 .gap(px(7.))
+                .when(is_open, |counts| counts.mr(px(22.)))
+                .group_hover(group.clone(), |style| style.mr(px(22.)))
                 .children(item.needs_a_look.then(|| dot(cx)))
                 .child(
                     words(digits(item.variables as u64))
                         .text_color(tokens.muted)
                         .font_weight(FontWeight::NORMAL),
                 ),
-        )
-        .into_any_element()
+        );
+        let (by_mouse, by_keys) = (of.clone(), of);
+        div()
+            .id(("environment-row", index))
+            .relative()
+            .group(group.clone())
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
+                    screen.open_menu_at(by_mouse.clone(), event.position, window, cx);
+                }),
+            )
+            .on_key_down(
+                cx.listener(move |screen, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "f10" && event.keystroke.modifiers.shift {
+                        screen.open_menu(by_keys.clone(), window, cx);
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .child(row)
+            .child(
+                div()
+                    .absolute()
+                    .top(px(3.))
+                    .right(px(4.))
+                    .when(!is_open, |more| more.opacity(0.))
+                    .group_hover(group, |style| style.opacity(1.))
+                    .in_focus(|style| style.opacity(1.))
+                    .child(more),
+            )
+            .into_any_element()
     }
 
     fn notice(&self, notice: &EnvironmentNotice, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -620,7 +765,9 @@ impl EnvironmentScreen {
             .action(
                 Button::new("create-by-hand", Msg::EnvironmentCreate.text(cx))
                     .icon(Icon::Plus)
-                    .on_click(cx.listener(|screen, _, window, cx| screen.start_naming(window, cx))),
+                    .on_click(cx.listener(|screen, _, window, cx| {
+                        screen.start_naming(NameFor::New, window, cx)
+                    })),
             )
             .into_any_element()
     }
@@ -700,6 +847,8 @@ impl EnvironmentScreen {
         let strays = self.strays(cx);
         let guard = self.guard_modal(cx);
         let export = self.export_modal(cx);
+        let deleting = self.delete_modal(cx);
+        let menu = self.menu(cx);
         frame
             .children(notice)
             .children(header)
@@ -708,6 +857,8 @@ impl EnvironmentScreen {
             .child(body)
             .children(guard)
             .children(export)
+            .children(deleting)
+            .children(menu)
             .into_any_element()
     }
 }

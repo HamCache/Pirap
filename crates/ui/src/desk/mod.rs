@@ -357,6 +357,18 @@ impl Desk {
             Command::SaveLocalValue { document, name } => {
                 self.save_local_value(document, name, window, cx);
             }
+            Command::ForgetScriptValue { document, name } => {
+                self.forget_script_value(document, name, window, cx);
+            }
+            Command::RenameEnvironment { document, name } => {
+                self.rename_environment(document, name, window, cx);
+            }
+            Command::DuplicateEnvironment { document, name } => {
+                self.duplicate_environment(document, name, window, cx);
+            }
+            Command::AskToDelete(document) => self.ask_to_delete(document, window, cx),
+            Command::LeaveDeletion => self.leave_deletion(window, cx),
+            Command::DeleteEnvironment(document) => self.delete_environment(document, window, cx),
             Command::SaveEnvironment(document) => self.save_environment(document, window, cx),
             Command::AnswerGuard { document, kept } => {
                 self.answer_guard(document, kept, window, cx);

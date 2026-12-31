@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
+use pirap_application::session::Deletion;
 use pirap_application::session::ImportGroup;
 use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
@@ -8,12 +9,28 @@ use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
 
 use super::Leak;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Free,
+    NewerDraft,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deleting {
+    pub document: DocPath,
+    pub title: SharedString,
+    pub edits: usize,
+    pub files: Deletion,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvironmentItem {
     pub path: DocPath,
     pub title: SharedString,
     pub variables: usize,
     pub needs_a_look: bool,
+    pub access: Access,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +64,7 @@ pub struct VariableRow {
     pub kind: VariableKind,
     pub source: Source,
     pub is_from_script: bool,
+    pub is_in_the_file: bool,
     pub is_edited: bool,
     pub is_off: bool,
 }
@@ -55,6 +73,9 @@ pub struct VariableRow {
 pub enum VariableEdit {
     Rename(VarName),
     Value(SecretValue),
+    Enabled(bool),
+    Secret(bool),
+    Remove,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -255,6 +276,7 @@ pub struct EnvironmentModel {
     pub broken: Option<BrokenFile>,
     pub notice: Option<EnvironmentNotice>,
     pub leak: Option<Leak>,
+    pub deleting: Option<Deleting>,
     pub strays: Vec<SecretValue>,
     pub import: Option<ImportModel>,
     pub guard: Option<GuardModel>,

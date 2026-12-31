@@ -29,7 +29,23 @@
       "view": "View",
       "window": "Window",
       "minimize": "Minimize",
-      "zoom": "Zoom"
+      "zoom": "Zoom",
+      "of": "Menu of {name}",
+      "rename": "Rename",
+      "turn_on": "Turn on",
+      "turn_off": "Turn off",
+      "turn_off_about": "Kept, but not used",
+      "label": "Label as secret",
+      "label_about": "Saving moves the value to the secret file",
+      "unlabel": "Remove secret label",
+      "unlabel_about": "The value goes into YAML, which git stores",
+      "forget": "Delete script value",
+      "forget_about": "Gone from this Mac at once",
+      "delete": "Delete",
+      "remove_about": "Takes effect when you save",
+      "duplicate": "Duplicate",
+      "newer_draft": "A newer Pirap keeps a draft of it",
+      "unreadable": "Pirap can't read this file"
     },
     "common": {
       "cancel": "Cancel",
@@ -239,7 +255,11 @@
       "source_asks": "**{file} points to** `{path}` Pirap opens this file only after you confirm it on this Mac.",
       "read_source": "Read this file",
       "draft_newer": "**The draft of {name} is from a newer Pirap** These values come from the file. Update Pirap to edit them. The draft is untouched.",
-      "draft_not_kept": "**A newer Pirap keeps a draft of {name}** Your edits here are not kept as a draft. Save them before you close Pirap."
+      "draft_not_kept": "**A newer Pirap keeps a draft of {name}** Your edits here are not kept as a draft. Save them before you close Pirap.",
+      "renaming": "Rename {name}",
+      "file_stays": "The file is still `{file}`",
+      "duplicating": "Duplicate {name}",
+      "copies_saved": "Copies the saved file and its secrets"
     },
     "import": {
       "from": "Import from",
@@ -616,7 +636,8 @@
       "newer_answers": "A newer Pirap saved the answers you gave on this Mac. Update Pirap, then try again.",
       "source_gone": "`{file}` no longer points to this file",
       "secrets_unread": "Pirap can't read `{file}` so it can't tell which values are secret. Nothing was saved. Repair the file, or remove it if you don't need its values, then try again.",
-      "secrets_newer": "A newer Pirap saved `{file}` so this version can't tell which values are secret. Nothing was saved. Update Pirap, or remove the file if you don't need its values, then try again."
+      "secrets_newer": "A newer Pirap saved `{file}` so this version can't tell which values are secret. Nothing was saved. Update Pirap, or remove the file if you don't need its values, then try again.",
+      "environment_deleted": "Deleted {name}"
     },
     "date": {
       "jan": "Jan",
@@ -661,6 +682,19 @@
       "show": "Show text {number}",
       "hide": "Hide text {number}",
       "copy": "Copy text {number}"
+    },
+    "delete": {
+      "title": "Delete {name}?",
+      "about": "Pirap deletes the files from this folder and commits nothing.",
+      "file": "Deleted. If it is committed, git can bring it back.",
+      "gone": "Deleted too. It can't be brought back.",
+      "stays": "Stays, because another branch may use it.",
+      "draft": "Draft",
+      "draft_gone": {
+        "one": "Your {count} edit goes too.",
+        "other": "Your {count} edits go too."
+      },
+      "go": "Delete environment"
     }
   }
 }

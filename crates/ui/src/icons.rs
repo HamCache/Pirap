@@ -49,6 +49,7 @@ icons! {
     History => "history",
     Lock => "lock",
     Moon => "moon",
+    More => "more",
     Panel => "panel",
     Plug => "plug",
     Plus => "plus",

@@ -13,10 +13,10 @@ use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
 pub use choose::{Chooser, Recent, Trouble, TroubleReason};
 pub use command::{Command, Outbox, Requests};
 pub use environment::{
-    BrokenFile, Compared, EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel,
-    ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, ImportModel, ImportProblem,
-    ImportReason, ImportRow, Imported, Kept, NewVariable, Original, Saved, Shown, Source,
-    VariableEdit, VariableKind, VariableRow, WriteFailure,
+    Access, BrokenFile, Compared, Deleting, EnvironmentItem, EnvironmentModel, EnvironmentNotice,
+    ExportModel, ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, ImportModel,
+    ImportProblem, ImportReason, ImportRow, Imported, Kept, NewVariable, Original, Saved, Shown,
+    Source, VariableEdit, VariableKind, VariableRow, WriteFailure,
 };
 pub use git::{BranchModel, BranchRow, GitView};
 pub use history::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};

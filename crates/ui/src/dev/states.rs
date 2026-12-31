@@ -2,18 +2,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::model::{
-    BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, EnvironmentItem,
-    EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow, ExportedAs,
-    GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel, ImportProblem,
-    ImportReason, ImportRow, Imported, Leak, LimitChange, Menu, Original, Period, Recent, Saved,
-    SettingsModel, SettingsPage, Shown, Source, Stored, Trouble, TroubleReason, Usage,
-    VariableKind, VariableRow, WriteFailure,
+    Access, BranchModel, BranchRow, BrokenFile, BrokenSettings, Chooser, Compared, Deleting,
+    EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
+    ExportedAs, GitView, GuardModel, GuardedValue, HistoryModel, HistoryTrouble, ImportModel,
+    ImportProblem, ImportReason, ImportRow, Imported, Leak, LimitChange, Menu, Original, Period,
+    Recent, Saved, SettingsModel, SettingsPage, Shown, Source, Stored, Trouble, TroubleReason,
+    Usage, VariableKind, VariableRow, WriteFailure,
 };
 use crate::parts::Toast;
 use crate::shell::Shell;
 use crate::text::Msg;
 use gpui_kit::{Context, Window};
 use pirap_application::ports::{FoundFile, Inspection, MenuCounts, NotPrivate};
+use pirap_application::session::Deletion;
 use pirap_application::session::{HistoryWaiting, ImportGroup};
 use pirap_domain::env_file::{ImportWarning, LeftOut, LeftOutReason, WarningReason};
 use pirap_domain::graph::Lanes;
@@ -42,6 +43,15 @@ pub const STATES: &[&str] = &[
     "env-error",
     "env-broken",
     "env-edit",
+    "env-row-menu",
+    "env-row-menu-secret",
+    "env-row-menu-local",
+    "env-row-off",
+    "env-env-menu",
+    "env-rename",
+    "env-duplicate",
+    "env-delete",
+    "env-delete-kept",
     "env-source-ask",
     "env-newer",
     "env-newer-edit",
@@ -113,6 +123,7 @@ fn row(name: &str, value: Option<&str>, kind: VariableKind, source: Source) -> V
         value: value.map_or(Shown::Hidden, |value| Shown::Plain(value.to_owned().into())),
         kind,
         is_from_script: source == Source::Script,
+        is_in_the_file: kind != VariableKind::ThisMacOnly,
         source,
         is_edited: false,
         is_off: false,
@@ -127,6 +138,7 @@ pub fn dev() -> EnvironmentModel {
         title: name.to_owned().into(),
         variables,
         needs_a_look: false,
+        access: Access::Free,
     };
     EnvironmentModel {
         items: vec![item("dev", 7), item("staging", 6), item("production", 5)],
@@ -217,6 +229,30 @@ pub fn guarded() -> EnvironmentModel {
             }],
         }),
         ..edited()
+    }
+}
+
+fn with_a_row_off() -> EnvironmentModel {
+    let mut model = dev();
+    for row in &mut model.rows {
+        row.is_off = row.name.as_str() == "RUST_LOG";
+    }
+    model
+}
+
+fn deleting(model: EnvironmentModel, keeps_private_files: bool) -> EnvironmentModel {
+    EnvironmentModel {
+        deleting: Some(Deleting {
+            document: environment("dev"),
+            title: "dev".into(),
+            edits: model.edits,
+            files: Deletion {
+                has_secrets: true,
+                has_script_values: true,
+                keeps_private_files,
+            },
+        }),
+        ..model
     }
 }
 
@@ -487,7 +523,11 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         ),
         "script-secret" => with_a_script_value_of_a_secret(),
         "import-newer" => importing(import_rows()),
-        "recent" => dev(),
+        "recent" | "row-menu" | "row-menu-secret" | "row-menu-local" | "env-menu" | "rename"
+        | "duplicate" => dev(),
+        "row-off" => with_a_row_off(),
+        "delete" => deleting(dev(), false),
+        "delete-kept" => deleting(edited(), true),
         "moved" => with_notice(
             with_stripe(dev(), VariableKind::Secret),
             EnvironmentNotice::Saved(Saved::Labelled(vec![variable("stripe_key")])),
@@ -923,9 +963,10 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
             let Some(model) = environment_state(name) else {
                 return false;
             };
-            shell
-                .environment
-                .update(cx, |screen, cx| screen.set(model, window, cx));
+            shell.environment.update(cx, |screen, cx| {
+                screen.set(model, window, cx);
+                screen.show_state(name, window, cx);
+            });
             let message = match name {
                 "import-newer" => Some(Msg::ToastNewerAnswers),
                 "recent" => Some(Msg::ToastNotRemembered),

@@ -32,6 +32,13 @@ impl NewName {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Deletion {
+    pub has_secrets: bool,
+    pub has_script_values: bool,
+    pub keeps_private_files: bool,
+}
+
 impl WorkspaceSession {
     pub fn create_environment(
         &self,
@@ -226,6 +233,15 @@ impl WorkspaceSession {
             .map(|stem| DocPath::environment(&stem))
             .find(|path| !taken.contains(&clash_key(path.as_str())));
         Ok(path.expect("numbers never run out before file names do"))
+    }
+
+    pub fn preview_deletion(&self, path: &DocPath) -> Result<Deletion, SessionError> {
+        let ready = self.state().expect_ready(path)?;
+        Ok(Deletion {
+            has_secrets: !ready.loaded.secrets.is_empty(),
+            has_script_values: !ready.loaded.locals.is_empty(),
+            keeps_private_files: self.is_on_another_branch(path),
+        })
     }
 
     pub fn delete_environment(&self, path: &DocPath, actor: &Actor) -> Result<(), SessionError> {

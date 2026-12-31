@@ -48,6 +48,21 @@ pub enum Command {
         document: DocPath,
         name: VarName,
     },
+    ForgetScriptValue {
+        document: DocPath,
+        name: VarName,
+    },
+    RenameEnvironment {
+        document: DocPath,
+        name: NewName,
+    },
+    DuplicateEnvironment {
+        document: DocPath,
+        name: NewName,
+    },
+    AskToDelete(DocPath),
+    LeaveDeletion,
+    DeleteEnvironment(DocPath),
     SaveEnvironment(DocPath),
     AnswerGuard {
         document: DocPath,

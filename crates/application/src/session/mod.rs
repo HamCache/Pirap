@@ -18,7 +18,7 @@ use pirap_domain::{
     SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
-pub use environments::NewName;
+pub use environments::{Deletion, NewName};
 pub use records::{HistoryView, HistoryWaiting};
 pub use saving::SaveOutcome;
 pub use sources::{

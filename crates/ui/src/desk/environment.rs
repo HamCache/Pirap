@@ -5,8 +5,8 @@ use gpui_kit::{ClipboardItem, Context, SharedString, Window};
 use pirap_application::ports::FoundFile;
 use pirap_application::save_guard::{Answer, Answers, Finding, Remedy};
 use pirap_application::session::{
-    Conflict, DocumentSummary, DocumentView, NewName, SaveOutcome, SessionError, SourceState,
-    SourceView,
+    Conflict, Deletion, DocumentSummary, DocumentView, NewName, SaveOutcome, SessionError,
+    SourceState, SourceView, WorkspaceSession,
 };
 use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
@@ -17,11 +17,13 @@ use super::sight::{Exported, Question, Sight};
 use super::trouble::NewerDraft;
 use super::{Desk, trouble};
 use crate::model::{
-    EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel, ExportProblem, ExportRow,
-    ExportedAs, GuardModel, GuardedValue, Kept, Leak, NewVariable, Original, Saved, Shown, Source,
-    VariableEdit, VariableKind, VariableRow, as_written, document_name,
+    Access, Deleting, EnvironmentItem, EnvironmentModel, EnvironmentNotice, ExportModel,
+    ExportProblem, ExportRow, ExportedAs, GuardModel, GuardedValue, Kept, Leak, NewVariable,
+    Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow, as_written,
+    document_name,
 };
 use crate::parts::Toast;
+use crate::text::Msg;
 
 pub(super) struct EnvironmentDesk {
     shown: Option<DocPath>,
@@ -31,6 +33,7 @@ pub(super) struct EnvironmentDesk {
     guard: Option<Guarding>,
     export: Option<Exporting>,
     leak: Option<Leak>,
+    deleting: Option<Deleting>,
     newer_drafts: BTreeSet<(String, DocPath)>,
     sight: Sight,
     looks: u64,
@@ -98,6 +101,7 @@ fn variable_row(row: &application::VariableRow, edited: &BTreeSet<String>) -> Va
         kind,
         source,
         is_from_script: row.is_from_script,
+        is_in_the_file: row.is_in_the_file,
         is_off: !row.enabled,
     }
 }
@@ -133,6 +137,7 @@ impl EnvironmentDesk {
             guard: None,
             export: None,
             leak: None,
+            deleting: None,
             newer_drafts: BTreeSet::new(),
             found: found
                 .into_iter()
@@ -147,6 +152,18 @@ impl EnvironmentDesk {
                 .collect(),
             asked: 0,
         }
+    }
+
+    fn ask_to_delete(&mut self, document: &DocPath, files: Deletion) {
+        let mut known = self.sight.overview.environments.iter();
+        self.deleting = known
+            .find(|summary| summary.path == *document)
+            .map(|summary| Deleting {
+                document: document.clone(),
+                title: summary.title.clone().into(),
+                edits: summary.draft.as_ref().map_or(0, |draft| draft.changes),
+                files,
+            });
     }
 
     pub fn newer_draft(&mut self, newer: NewerDraft) {
@@ -171,6 +188,7 @@ impl EnvironmentDesk {
             self.guard = None;
             self.export = None;
             self.leak = None;
+            self.deleting = None;
         }
         self.shown = document;
     }
@@ -212,6 +230,13 @@ impl EnvironmentDesk {
                 || self.sight.strays.contains_key(&summary.path)
                 || self.has_a_newer_draft(&summary.path)
                 || (summary.draft.as_ref()).is_some_and(|draft| draft.conflict.is_some()),
+            access: if summary.problem.is_some() {
+                Access::Unreadable
+            } else if self.has_a_newer_draft(&summary.path) {
+                Access::NewerDraft
+            } else {
+                Access::Free
+            },
         };
         let strays = view.and_then(|view| self.sight.strays.get(&view.summary.path));
         let has_only_strays = strays.is_some() && self.sight.edited.is_empty();
@@ -222,6 +247,7 @@ impl EnvironmentDesk {
             shown: self.shown.clone(),
             edits: draft.map_or(0, |draft| if has_only_strays { 0 } else { draft.changes }),
             strays: strays.cloned().unwrap_or_default(),
+            deleting: self.deleting.clone(),
             broken: view
                 .filter(|_| draft.is_none())
                 .and_then(|view| view.summary.problem.as_ref())
@@ -387,6 +413,122 @@ impl Desk {
         self.open.as_mut().map(|open| &mut open.environment)
     }
 
+    pub(super) fn rename_environment(
+        &mut self,
+        document: DocPath,
+        name: NewName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_environments(
+            move |session| session.rename_environment(&document, &name, &Actor::User),
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn duplicate_environment(
+        &mut self,
+        document: DocPath,
+        name: NewName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.in_background(
+            window,
+            cx,
+            move |session| session.duplicate_environment(&document, &name, &Actor::User),
+            |desk, copied, window, cx| match copied {
+                Ok(document) => desk.show_environment(document, window, cx),
+                Err(error) => desk.complain(&error, cx),
+            },
+        );
+    }
+
+    pub(super) fn forget_script_value(
+        &mut self,
+        document: DocPath,
+        name: VarName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_environments(
+            move |session| session.forget_script_value(&document, &name, &Actor::User),
+            window,
+            cx,
+        );
+    }
+
+    fn change_environments(
+        &mut self,
+        change: impl FnOnce(&WorkspaceSession) -> Result<(), SessionError> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.in_background(window, cx, change, |desk, changed, window, cx| {
+            if let Err(error) = changed {
+                desk.complain(&error, cx);
+            }
+            desk.refresh_environment(window, cx);
+        });
+    }
+
+    pub(super) fn ask_to_delete(
+        &mut self,
+        document: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = document.clone();
+        self.in_background(
+            window,
+            cx,
+            move |session| session.preview_deletion(&asked),
+            move |desk, files, window, cx| match files {
+                Ok(files) => {
+                    if let Some(open) = &mut desk.open {
+                        open.environment.ask_to_delete(&document, files);
+                    }
+                    desk.show_environments(window, cx);
+                }
+                Err(error) => desk.complain(&error, cx),
+            },
+        );
+    }
+
+    pub(super) fn leave_deletion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.open {
+            open.environment.deleting = None;
+        }
+        self.show_environments(window, cx);
+    }
+
+    pub(super) fn delete_environment(
+        &mut self,
+        document: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = (self.open.as_mut()).and_then(|open| open.environment.deleting.take());
+        self.show_environments(window, cx);
+        let name = asked.map_or_else(|| document_name(&document), |asked| asked.title);
+        self.in_background(
+            window,
+            cx,
+            move |session| session.delete_environment(&document, &Actor::User),
+            move |desk, deleted, window, cx| {
+                match deleted {
+                    Ok(()) => {
+                        let name = name.to_string();
+                        desk.toast(Toast::Done(Msg::ToastEnvironmentDeleted { name }), cx);
+                    }
+                    Err(error) => desk.complain(&error, cx),
+                }
+                desk.refresh_environment(window, cx);
+            },
+        );
+    }
+
     pub(super) fn use_environment(
         &mut self,
         document: Option<DocPath>,
@@ -469,6 +611,12 @@ impl Desk {
         let edit = match edit {
             VariableEdit::Rename(to) => application::VariableEdit::Rename { from: name, to },
             VariableEdit::Value(value) => application::VariableEdit::SetValue { name, value },
+            VariableEdit::Enabled(enabled) => {
+                application::VariableEdit::SetEnabled { name, enabled }
+            }
+            VariableEdit::Secret(true) => application::VariableEdit::LabelSecret(name),
+            VariableEdit::Secret(false) => application::VariableEdit::RemoveSecretLabel(name),
+            VariableEdit::Remove => application::VariableEdit::Remove(name),
         };
         self.edit(document, edit, window, cx);
     }

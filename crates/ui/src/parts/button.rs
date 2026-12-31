@@ -278,6 +278,8 @@ pub struct IconButton {
     press: Press,
     icon: Icon,
     is_on: bool,
+    is_open: bool,
+    size: f32,
 }
 
 impl IconButton {
@@ -286,7 +288,28 @@ impl IconButton {
             press: Press::new(id, label).radius(7.),
             icon,
             is_on: false,
+            is_open: false,
+            size: 30.,
         }
+    }
+
+    pub fn disabled(mut self, is_disabled: bool) -> Self {
+        self.press = self
+            .press
+            .disabled(is_disabled)
+            .when(is_disabled, |press| press.opacity(0.5));
+        self
+    }
+
+    pub fn small(mut self) -> Self {
+        self.size = 24.;
+        self
+    }
+
+    pub fn opens_a_menu(mut self, is_open: bool) -> Self {
+        self.press = self.press.aria_expanded(is_open);
+        self.is_open = is_open;
+        self
     }
 
     pub fn on(mut self, is_on: bool) -> Self {
@@ -313,9 +336,15 @@ impl RenderOnce for IconButton {
         };
         self.press
             .flex_none()
-            .size(px(30.))
+            .size(px(self.size))
             .border_1()
-            .border_color(gpui_kit::transparent_black())
+            .map(|press| {
+                if self.is_open {
+                    press.border_color(tokens.line).bg(tokens.button)
+                } else {
+                    press.border_color(gpui_kit::transparent_black())
+                }
+            })
             .hover(|style| style.border_color(tokens.line).bg(tokens.button))
             .child(self.icon.sized(16.).text_color(ink))
     }
