@@ -1,8 +1,7 @@
 use std::ops::Range;
 
-use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, FontWeight, Role, div, px, uniform_list};
+use gpui_kit::{AnyElement, Context, FontWeight, Role, Window, div, px, uniform_list};
 use pirap_domain::{BranchKey, BranchName, CommitId};
 
 use super::{GitScreen, GitTab};
@@ -38,35 +37,36 @@ impl GitScreen {
         }
     }
 
-    pub(super) fn branch_list(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn branch_list(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let GitView::Ready { branches, .. } = &self.branches.view else {
             return div().into_any_element();
         };
         let mut names: Vec<BranchName> = branches.iter().map(|row| row.name.clone()).collect();
         names.sort_by_key(|name| BranchKey::Named(name.clone()) != self.branches.current);
+        self.branch_reach
+            .follow(names.len(), &self.branch_scroll, window, cx);
+        let reach = self.branch_reach.clone();
         let screen = cx.entity();
         let list = uniform_list(
             "graph-branches",
             names.len(),
             move |range: Range<usize>, _, cx| {
-                screen.update(cx, |screen, cx| {
-                    let shown = screen.shown_branch();
-                    range
-                        .map(|index| {
-                            let name = names[index].clone();
-                            let is_shown = shown.as_ref() == Some(&name);
-                            let pick = cx.listener(move |screen: &mut Self, _, _, cx| {
-                                screen.picked = Some(name.clone());
-                                cx.notify();
-                            });
-                            let name = names[index].to_string();
-                            let row = SideRow::new(("graph-branch", index), name, is_shown, pick);
-                            div().h(px(BRANCH_ROW)).child(row)
-                        })
-                        .collect::<Vec<_>>()
+                reach.rows(range, cx, |index, cx| {
+                    let row = screen.update(cx, |screen, cx| {
+                        let name = names[index].clone();
+                        let is_shown = screen.shown_branch().as_ref() == Some(&name);
+                        let pick = cx.listener(move |screen: &mut Self, _, _, cx| {
+                            screen.picked = Some(name.clone());
+                            cx.notify();
+                        });
+                        let name = names[index].to_string();
+                        SideRow::new(("graph-branch", index), name, is_shown, pick)
+                    });
+                    Some(div().h(px(BRANCH_ROW)).child(row).into_any_element())
                 })
             },
         )
+        .track_scroll(&self.branch_scroll)
         .flex_1()
         .min_h_0();
         div()
@@ -79,14 +79,14 @@ impl GitScreen {
             .into_any_element()
     }
 
-    pub(super) fn graph(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn graph(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let view = std::mem::take(&mut self.branches.view);
-        let graph = self.graph_of(&view, cx);
+        let graph = self.graph_of(&view, window, cx);
         self.branches.view = view;
         graph
     }
 
-    fn graph_of(&mut self, view: &GitView, cx: &mut Context<Self>) -> AnyElement {
+    fn graph_of(&mut self, view: &GitView, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let (branches, commits, rows, has_more) = match view {
             GitView::Loading => return div().flex_1().into_any_element(),
             GitView::NoRepository => return self.without_a_repository(cx),
@@ -113,9 +113,10 @@ impl GitScreen {
         let is_current = self.shows_the_current_branch();
         let not_committed = self.model.files.count();
         let has_work = not_committed > 0;
+        let has_stub = has_work && is_current;
         let known = self.drawn.take();
         let (_, drawn) = known
-            .filter(|(with_work, drawn)| *with_work == has_work && drawn.start == start)
+            .filter(|(with_stub, drawn)| *with_stub == has_stub && drawn.start == start)
             .unwrap_or_else(|| {
                 let graph = Graph {
                     place: GraphPlace::Screen,
@@ -124,15 +125,15 @@ impl GitScreen {
                     head: head_of(&self.branches.current, branches),
                     now: self.now,
                 };
-                let drawn = if has_work {
+                let drawn = if has_stub {
                     Drawn::above_the_head(start.clone(), graph)
                 } else {
                     Drawn::new(start.clone(), graph)
                 };
-                (has_work, drawn)
+                (has_stub, drawn)
             });
         let (rows, lit) = (drawn.rows.clone(), drawn.lit);
-        self.drawn = Some((has_work, drawn));
+        self.drawn = Some((has_stub, drawn));
         let title = match self.shown_branch() {
             Some(name) => name.to_string().into(),
             None => branch_name(&self.branches.current, cx),
@@ -161,6 +162,12 @@ impl GitScreen {
         .track_scroll(&self.graph_scroll)
         .size_full()
         .py(px(6.));
+        let frame = div()
+            .id("git-screen-graph")
+            .role(Role::List)
+            .named(Msg::BranchGraph.text(cx))
+            .flex_1()
+            .min_h_0();
         div()
             .flex()
             .flex_col()
@@ -185,16 +192,13 @@ impl GitScreen {
                     )
                     .child(words(summary.text(cx)).flex_none().text_color(tokens.muted)),
             )
-            .child(
-                div()
-                    .id("git-screen-graph")
-                    .test_support()
-                    .role(Role::List)
-                    .named(Msg::BranchGraph.text(cx))
-                    .flex_1()
-                    .min_h_0()
-                    .child(list),
-            )
+            .child(self.graph_keys.around(
+                frame,
+                &self.graph_scroll,
+                list.into_any_element(),
+                window,
+                cx,
+            ))
             .into_any_element()
     }
 
@@ -234,5 +238,52 @@ impl GitScreen {
                     .child(words(text).truncate()),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::TestAppContext;
+    use pirap_domain::{FilesLayout, Theme};
+
+    use super::*;
+    use crate::dev::states::{branch_name, git};
+    use crate::model::{ChangeKind, ChangedFile, ChangedFiles, FilePath, Outbox};
+    use crate::theme::{Scheme, wear};
+    use crate::window::prepare;
+
+    #[gpui_kit::test]
+    fn the_line_to_the_work_is_drawn_only_on_the_current_branch(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            prepare(cx);
+            wear(Scheme::Light, Theme::Light, cx);
+        });
+        let cx = cx.add_empty_window();
+        cx.update(|window, cx| {
+            let outbox = Outbox::new(cx);
+            let screen = cx.new(|cx| GitScreen::new(outbox, FilesLayout::List, window, cx));
+            screen.update(cx, |screen, cx| {
+                screen.branches = git();
+                if let GitView::Ready { branches, .. } = &mut screen.branches.view {
+                    let tip = branches[0].tip.clone();
+                    branches.iter_mut().for_each(|row| row.tip = tip.clone());
+                }
+                let changed = ChangedFile {
+                    path: FilePath::new("pirap/a.yaml"),
+                    kind: ChangeKind::Modified,
+                    renamed_from: None,
+                };
+                screen.model.files = ChangedFiles::new(Vec::new(), vec![changed]);
+                let mut has_a_line = |picked: Option<&str>| {
+                    screen.picked = picked.map(branch_name);
+                    let _ = screen.graph(window, cx);
+                    let drawn = screen.drawn.as_ref();
+                    drawn.is_some_and(|(_, drawn)| drawn.rows.leads_to_the_work())
+                };
+                assert!(has_a_line(None));
+                assert!(!has_a_line(Some("main")));
+                assert!(has_a_line(Some("feat/checkout")));
+            });
+        });
     }
 }

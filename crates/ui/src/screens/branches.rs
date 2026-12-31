@@ -12,10 +12,12 @@ use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitInfo, Timestamp};
 
 use super::git::{no_repository, problem_band};
-use super::graph::{Drawn, Graph, GraphPlace};
+use super::graph::{Drawn, Graph, GraphPlace, ROW};
 use crate::icons::Icon;
 use crate::model::{BranchModel, BranchRow, Command, GitView, GitWork, Outbox, head_of, tip_of};
-use crate::parts::{Button, Field, Named as _, Notice, PopupSide, Press, popup, rich, words};
+use crate::parts::{
+    Button, Field, KeyScroll, Named as _, Notice, PopupSide, Press, Reach, popup, rich, words,
+};
 use crate::text::{Language, Moment, Msg, digits, language};
 use crate::theme::tokens;
 
@@ -33,6 +35,9 @@ pub struct BranchPanel {
     trigger: gpui_kit::FocusHandle,
     place: Bounds<Pixels>,
     scroll: UniformListScrollHandle,
+    graph_keys: KeyScroll,
+    branch_scroll: UniformListScrollHandle,
+    reach: Reach,
     drawn: Option<Drawn>,
     placeholder_in: Option<&'static Language>,
     _typing: Subscription,
@@ -56,6 +61,9 @@ impl BranchPanel {
             trigger: cx.focus_handle(),
             place: Bounds::default(),
             scroll: UniformListScrollHandle::new(),
+            graph_keys: KeyScroll::new(ROW, cx),
+            branch_scroll: UniformListScrollHandle::new(),
+            reach: Reach::default(),
             drawn: None,
             placeholder_in: None,
             _typing: typing,
@@ -129,7 +137,12 @@ impl BranchPanel {
         }
     }
 
-    fn branch_list(&self, branches: &[BranchRow], cx: &mut Context<Self>) -> AnyElement {
+    fn branch_list(
+        &self,
+        branches: &[BranchRow],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tokens = tokens(cx);
         let wanted = self.search.read(cx).value().to_lowercase();
         let mut rows: Vec<BranchRow> = branches
@@ -138,20 +151,27 @@ impl BranchPanel {
             .cloned()
             .collect();
         rows.sort_by_key(|row| !self.is_current(&row.name));
+        if rows.is_empty() && wanted.is_empty() {
+            return div().into_any_element();
+        }
         if rows.is_empty() {
             return words(Msg::BranchNone.text(cx))
                 .px(px(8.))
                 .text_color(tokens.muted)
                 .into_any_element();
         }
-        let panel = cx.entity();
+        self.reach
+            .follow(rows.len(), &self.branch_scroll, window, cx);
+        let (panel, reach) = (cx.entity(), self.reach.clone());
         let list = uniform_list("branches", rows.len(), move |range: Range<usize>, _, cx| {
-            panel.update(cx, |panel, cx| {
-                range
-                    .map(|index| panel.branch_row(index, &rows[index], cx))
-                    .collect::<Vec<_>>()
+            reach.rows(range, cx, |index, cx| {
+                let row = |panel: &mut Self, cx: &mut Context<Self>| {
+                    panel.branch_row(index, &rows[index], cx)
+                };
+                Some(panel.update(cx, row))
             })
         })
+        .track_scroll(&self.branch_scroll)
         .size_full();
         div()
             .id("branch-list")
@@ -344,6 +364,7 @@ impl BranchPanel {
         graph: &[Arc<GraphRow>],
         branches: &[BranchRow],
         has_more: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let start = self.shown().map_or_else(
@@ -385,6 +406,14 @@ impl BranchPanel {
         })
         .track_scroll(&self.scroll)
         .size_full();
+        let frame = div()
+            .id("git-graph")
+            .role(Role::List)
+            .named(Msg::BranchGraph.text(cx))
+            .flex_1()
+            .min_h_0()
+            .border_t_1()
+            .border_color(tokens.line);
         div()
             .flex()
             .flex_col()
@@ -404,15 +433,8 @@ impl BranchPanel {
             )
             .children(self.not_committed(cx))
             .child(
-                div()
-                    .id("git-graph")
-                    .role(Role::List)
-                    .named(Msg::BranchGraph.text(cx))
-                    .flex_1()
-                    .min_h_0()
-                    .border_t_1()
-                    .border_color(tokens.line)
-                    .child(list),
+                self.graph_keys
+                    .around(frame, &self.scroll, list.into_any_element(), window, cx),
             )
             .into_any_element()
     }
@@ -461,7 +483,7 @@ impl BranchPanel {
                 graph,
                 has_more,
                 ..
-            } => self.history(commits, graph, branches, *has_more, cx),
+            } => self.history(commits, graph, branches, *has_more, window, cx),
         };
         div()
             .id("branch-panel")
@@ -506,7 +528,7 @@ impl BranchPanel {
                     ))
                     .children(
                         matches!(view, GitView::Ready { .. })
-                            .then(|| self.branch_list(branches, cx)),
+                            .then(|| self.branch_list(branches, window, cx)),
                     ),
             )
             .child(

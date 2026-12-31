@@ -183,6 +183,11 @@ impl Rows {
         FIRST_LANE + LANE_GAP * self.lanes as f32
     }
 
+    #[cfg(test)]
+    pub fn leads_to_the_work(&self) -> bool {
+        self.unfinished.is_some()
+    }
+
     pub fn row(&self, index: usize, cx: &App) -> AnyElement {
         let tokens = tokens(cx);
         let (commit, row) = (&self.commits[index], &self.graph[index]);

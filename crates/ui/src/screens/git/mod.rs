@@ -19,7 +19,9 @@ use crate::icons::Icon;
 use crate::model::{
     BranchModel, ChangesView, Command, Diff, GitModel, GitPlace, GitWork, Outbox, home_path,
 };
-use crate::parts::{Button, EnterKey, Notice, Press, Switch, SwitchChoice, tip, words};
+use crate::parts::{
+    Button, EnterKey, KeyScroll, Notice, Press, Reach, Switch, SwitchChoice, tip, words,
+};
 use crate::text::{Language, Msg, digits, language};
 use crate::theme::tokens;
 pub(crate) use commit::place_line;
@@ -55,7 +57,11 @@ pub struct GitScreen {
     missing: Option<Missing>,
     widest_line: usize,
     diff_scroll: UniformListScrollHandle,
+    diff_keys: KeyScroll,
     graph_scroll: UniformListScrollHandle,
+    graph_keys: KeyScroll,
+    branch_scroll: UniformListScrollHandle,
+    branch_reach: Reach,
     hint_in: Option<&'static Language>,
     _typing: Subscription,
 }
@@ -83,7 +89,11 @@ impl GitScreen {
             missing: None,
             widest_line: 0,
             diff_scroll: UniformListScrollHandle::new(),
+            diff_keys: KeyScroll::new(diff::LINE, cx),
             graph_scroll: UniformListScrollHandle::new(),
+            graph_keys: KeyScroll::new(super::graph::ROW, cx),
+            branch_scroll: UniformListScrollHandle::new(),
+            branch_reach: Reach::default(),
             hint_in: None,
             _typing: typing,
         }
@@ -129,10 +139,12 @@ impl GitScreen {
         if is_another_file {
             self.diff_scroll = UniformListScrollHandle::new();
         }
-        self.widest_line = match model.opened.as_ref().map(|file| &file.diff) {
-            Some(Diff::Lines(lines)) => diff::widest(&lines.rows),
-            _ => 0,
-        };
+        if self.model.opened != model.opened {
+            self.widest_line = match model.opened.as_ref().map(|file| &file.diff) {
+                Some(Diff::Lines(lines)) => diff::widest(&lines.rows, window),
+                _ => 0,
+            };
+        }
         self.model = model;
         let (place, files) = (self.model.place.clone(), self.model.files.clone());
         let drafts = self.model.drafts;
@@ -251,7 +263,7 @@ impl GitScreen {
             .child(icon.sized(16.).text_color(tokens.muted))
     }
 
-    pub fn sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub fn sidebar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let choice = |value: GitTab, name: Msg| SwitchChoice {
             value,
             name: name.text(cx),
@@ -275,7 +287,7 @@ impl GitScreen {
                 .pt(px(8.))
                 .children((self.model.view == ChangesView::Ready).then(|| self.files.clone()))
                 .into_any_element(),
-            GitTab::Graph => self.branch_list(cx),
+            GitTab::Graph => self.branch_list(window, cx),
         };
         Self::frame(cx)
             .child(
@@ -317,7 +329,7 @@ impl GitScreen {
             });
         }
         if self.tab == GitTab::Graph {
-            let graph = self.graph(cx);
+            let graph = self.graph(window, cx);
             return Self::frame(cx).child(graph).into_any_element();
         }
         let body = match self.model.view {
@@ -337,7 +349,7 @@ impl GitScreen {
             ChangesView::Ready => {
                 let opened = self.files.read(cx).opened().cloned();
                 match opened {
-                    Some(choice) => self.file(&choice, cx),
+                    Some(choice) => self.file(&choice, window, cx),
                     None => hint(&Msg::GitPick, cx).into_any_element(),
                 }
             }

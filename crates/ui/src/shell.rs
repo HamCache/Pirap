@@ -221,7 +221,7 @@ impl Shell {
                 (self.environment).update(cx, |screen, cx| screen.sidebar(window, cx))
             }
             Menu::History => self.history.update(cx, |screen, cx| screen.sidebar(cx)),
-            Menu::Git => self.git.update(cx, |screen, cx| screen.sidebar(cx)),
+            Menu::Git => self.git.update(cx, |screen, cx| screen.sidebar(window, cx)),
             Menu::Settings => self.settings.update(cx, |screen, cx| screen.sidebar(cx)),
             Menu::Request | Menu::Flows | Menu::Nfts | Menu::LoadTest | Menu::Mcp => {
                 soon_sidebar(cx)
