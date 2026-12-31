@@ -396,6 +396,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>การถามก่อนส่งค่าลับไป host ใหม่อยู่ในคำสั่งส่งเอง ไม่ใช่ให้หน้าจอถามก่อน: <code>send</code> และ <code>get_token</code> ถามผ่าน port <code>Consent</code> ทุกครั้งที่กำลังจะส่งค่าลับ, ไฟล์ที่เลือก หรือ certificate ไปที่ใหม่ รวม endpoint ที่ค้นเจอจาก discovery, หน้า login ใน browser และ <code>pm.sendRequest</code> ตอบไม่คือไม่ส่ง และ body ที่มีค่าลับหรือไฟล์ไม่ตาม redirect ไป host อื่น เว้นแต่เปิดค่า send_auth_to_other_hosts ซึ่งต้องถามใหม่เมื่อเปิด <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>packages/application/src/session/sending.rs</code> <code>packages/application/src/session/tokens.rs</code> <code>packages/domain/src/delivery.rs</code> <code>packages/net/src/run.rs</code></span></li>
+    <li>Script ที่อ่านค่าลับได้ต้องได้รับอนุญาตก่อนส่งไป host ใหม่ ถามครั้งเดียวต่อ Collection, host และ Environment ทั้งตัว request เองและ <code>pm.sendRequest</code> เพราะ script ใส่ค่าลับลง request ได้โดยไม่ผ่าน {{ชื่อ}} ถ้าไม่มีค่าลับให้ script อ่านก็ไม่ถาม <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>packages/domain/src/delivery.rs</code> <code>packages/application/src/session/sending.rs</code></span></li>
+  </ul>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>ช่องเขียนโค้ดของ gpui-kit 1.2.0 ลบอักษรไทยทั้งพยางค์เมื่อกด backspace ครั้งเดียว เช่น "ที่" หายทั้งตัว ต้องเลือกว่าจะแก้ให้ลบทีละเครื่องหมายหรือไม่ (test <code>backspace_removes_a_thai_letter_with_its_marks</code> ในช่วง 0)</li>
