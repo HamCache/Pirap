@@ -12,7 +12,7 @@ use pirap_domain::{
     BranchKey, ChangeKind as Kind, ChangeList, CommitInfo, FileDiff, FilesLayout, Head,
     LanguageCode, Operation, RawText, Settings, Timestamp,
 };
-use pirap_ui::dev::states::{branch_name, commit, root};
+use pirap_ui::dev::states::{STATES, branch_name, commit, root};
 use pirap_ui::model::{
     ChangeKind, ChangedFile, ChangedFiles, ChangesView, Command, FileChoice, FilePath, GitModel,
     GitPlace, Menu, Side,
@@ -1449,6 +1449,44 @@ fn a_folder_without_git_has_a_button_that_starts_it(cx: &mut TestAppContext) {
         }
         assert!(changes.commit_messages().is_empty());
         app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_layout_button_stays_on_both_tabs_without_files(cx: &mut TestAppContext) {
+    let shop = without_git();
+    let mut app = shop.open(Menu::Git, cx);
+    let git = app.shell.read_with(app.cx, |shell, _| shell.git.clone());
+    let saved = |shop: &Shop| shop.fakes.saved().changed_files;
+    assert_eq!(app.label("files-layout"), "View as tree");
+    app.click("files-layout");
+    assert_eq!(app.label("files-layout"), "View as list");
+    assert_eq!(saved(&shop), FilesLayout::Tree);
+    git.update(app.cx, |git, cx| git.show_tab(GitTab::Graph, cx));
+    app.settle();
+    assert_eq!(app.label("files-layout"), "View as list");
+    app.click("files-layout");
+    assert_eq!(app.label("files-layout"), "View as tree");
+    assert_eq!(saved(&shop), FilesLayout::List);
+    app.click("files-layout");
+    git.update(app.cx, |git, cx| git.show_tab(GitTab::Changes, cx));
+    app.settle();
+
+    app.click("git-init");
+    let as_a_tree = [
+        "Changes, 1 file",
+        "pirap/environments",
+        "dev.yaml, pirap/environments, New",
+    ];
+    assert_eq!(rows(&mut app), as_a_tree);
+}
+
+#[gpui_kit::test]
+fn the_layout_button_is_there_in_every_state(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    for state in STATES.iter().filter(|state| state.starts_with("git")) {
+        app.show(state);
+        assert!(app.has("files-layout"), "{state}");
     }
 }
 

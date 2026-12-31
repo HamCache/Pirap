@@ -212,10 +212,6 @@ impl GitScreen {
         cx.notify();
     }
 
-    fn has_a_file_list(&self) -> bool {
-        self.model.view == ChangesView::Ready && !self.model.files.is_empty()
-    }
-
     fn shows_the_commit_bar(&self) -> bool {
         self.tab == GitTab::Changes
             && self.model.view == ChangesView::Ready
@@ -272,9 +268,6 @@ impl GitScreen {
             self.tab,
             move |tab, _, cx| screen.update(cx, |screen, cx| screen.show_tab(*tab, cx)),
         );
-        let has_files = self.tab == GitTab::Changes && self.has_a_file_list();
-        let layout = has_files.then(|| self.layout_button(cx).into_any_element());
-        let space = || div().flex_none().size(px(28.)).into_any_element();
         let body = match self.tab {
             GitTab::Changes => div()
                 .flex_1()
@@ -292,7 +285,7 @@ impl GitScreen {
                     .items_center()
                     .gap(px(4.))
                     .child(switch)
-                    .child(layout.unwrap_or_else(space)),
+                    .child(self.layout_button(cx)),
             )
             .child(body)
             .into_any_element()
