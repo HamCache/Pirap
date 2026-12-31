@@ -77,7 +77,7 @@ fn every_environment_can_be_reached_with_tab(cx: &mut TestAppContext) {
 fn every_imported_row_can_be_reached_with_tab(cx: &mut TestAppContext) {
     let shop = Shop::usual();
     let lines: Vec<String> = (0..ROWS).map(|row| format!("NAME_{row}=v")).collect();
-    shop.fakes.files.put(env_file(), &lines.join("\n"));
+    shop.fakes.files.put(env_file(), lines.join("\n"));
     let mut app = shop.open(Menu::Environment, cx);
     app.click("import");
     let seen = reached(&mut app, "tab", 3 * ROWS + 40);

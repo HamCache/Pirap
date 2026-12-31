@@ -1255,6 +1255,8 @@ mod tests {
         let newer = Sight::of(&session, desk.question());
         assert!(!desk.receive(1, asked.as_ref(), older));
         assert!(desk.receive(2, Some(&created), newer));
+        let late = Sight::of(&session, desk.question());
+        assert!(!desk.receive(1, Some(&created), late));
         assert_eq!(desk.shown, Some(created));
         assert!(desk.view().is_some());
     }

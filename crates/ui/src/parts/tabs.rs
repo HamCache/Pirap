@@ -6,7 +6,7 @@ use gpui_kit::{
     linear_color_stop, linear_gradient, px,
 };
 
-use super::badge::{count_badge, dot};
+use super::badge::count_badge;
 use super::{Named as _, Press, words};
 use crate::icons::Icon;
 use crate::theme::tokens;
@@ -175,129 +175,6 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segments<T> {
             .p(px(3.))
             .rounded(px(11.))
             .border_1()
-            .border_color(tokens.line)
-            .bg(tokens.sunk)
-            .children(tabs)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct DocumentTab<T> {
-    pub value: T,
-    pub name: SharedString,
-    pub has_draft: bool,
-    pub close_label: SharedString,
-}
-
-#[derive(IntoElement)]
-pub struct DocumentTabs<T: Clone + PartialEq + 'static> {
-    id: ElementId,
-    label: SharedString,
-    tabs: Vec<DocumentTab<T>>,
-    current: Option<T>,
-    on_pick: OnPick<T>,
-    on_close: OnPick<T>,
-}
-
-impl<T: Clone + PartialEq + 'static> DocumentTabs<T> {
-    pub fn new(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        tabs: Vec<DocumentTab<T>>,
-        current: Option<T>,
-        on_pick: impl Fn(&T, &mut Window, &mut App) + 'static,
-        on_close: impl Fn(&T, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            tabs,
-            current,
-            on_pick: Rc::new(on_pick),
-            on_close: Rc::new(on_close),
-        }
-    }
-}
-
-impl<T: Clone + PartialEq + 'static> RenderOnce for DocumentTabs<T> {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tokens = tokens(cx);
-        let handles = handles(&self.id, self.tabs.len(), window, cx);
-        let values: Rc<Vec<T>> = Rc::new(self.tabs.iter().map(|tab| tab.value.clone()).collect());
-        let tabs: Vec<_> = self
-            .tabs
-            .into_iter()
-            .enumerate()
-            .map(|(index, tab)| {
-                let is_current = self.current.as_ref() == Some(&tab.value);
-                let (pick, picked) = (self.on_pick.clone(), tab.value.clone());
-                let (close, closed) = (self.on_close.clone(), tab.value.clone());
-                let title = Press::new(("tab", index), tab.name.clone())
-                    .role(Role::Tab)
-                    .aria_selected(is_current)
-                    .focus(&handles[index])
-                    .tab_stop(is_current)
-                    .ring_inside()
-                    .flex_1()
-                    .min_w_0()
-                    .justify_start()
-                    .gap(px(6.))
-                    .h(px(34.))
-                    .pl(px(10.))
-                    .text_color(if is_current { tokens.ink } else { tokens.muted })
-                    .when(is_current, |tab| tab.font_weight(FontWeight::SEMIBOLD))
-                    .on_click(move |_, window, cx| pick(&picked, window, cx))
-                    .on_key_down(on_arrow(
-                        index,
-                        values.clone(),
-                        handles.clone(),
-                        self.on_pick.clone(),
-                    ))
-                    .child(words(tab.name).truncate())
-                    .children(tab.has_draft.then(|| dot(cx)));
-                div()
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .w(px(190.))
-                    .min_w(px(92.))
-                    .flex_shrink(1.)
-                    .border_1()
-                    .border_b_0()
-                    .rounded_t(px(9.))
-                    .border_color(gpui_kit::transparent_black())
-                    .when(is_current, |frame| {
-                        frame.bg(tokens.panel).border_color(tokens.line).child(
-                            div()
-                                .absolute()
-                                .top(px(-1.))
-                                .left(px(10.))
-                                .right(px(10.))
-                                .h(px(2.))
-                                .bg(tokens.accent),
-                        )
-                    })
-                    .child(title)
-                    .child(
-                        Press::new(("close-tab", index), tab.close_label)
-                            .radius(6.)
-                            .size(px(25.))
-                            .mx(px(3.))
-                            .hover(|style| style.bg(tokens.tint))
-                            .on_click(move |_, window, cx| close(&closed, window, cx))
-                            .child(Icon::Close.sized(14.).text_color(tokens.muted)),
-                    )
-            })
-            .collect();
-        div()
-            .id(self.id)
-            .role(Role::TabList)
-            .named(self.label)
-            .flex()
-            .flex_none()
-            .px(px(10.))
-            .pt(px(6.))
-            .border_b_1()
             .border_color(tokens.line)
             .bg(tokens.sunk)
             .children(tabs)

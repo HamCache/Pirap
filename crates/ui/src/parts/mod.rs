@@ -37,7 +37,7 @@ pub use reach::Reach;
 pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
 pub use switch::{Switch, SwitchChoice};
 pub use table::{Columns, Track};
-pub use tabs::{DocumentTab, DocumentTabs, Segment, Segments};
+pub use tabs::{Segment, Segments};
 pub use text_area::{EnterKey, TextArea};
 pub use tip::tip;
 pub use toast::{Toast, Toasts};
