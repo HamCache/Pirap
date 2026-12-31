@@ -168,6 +168,8 @@ impl WorkspaceSession {
                         Stopped::Failed(SessionError::TwoVariablesShareAName(name))
                     }
                 })?;
+        self.documents
+            .check_writable(&job.path, &passed.document, job.base.as_ref())?;
         self.remember_not_secret(&passed.not_secret)?;
         if !passed.for_the_home.is_empty() {
             self.add_secrets_to(&home_path, &passed.for_the_home, notices)?;
@@ -352,15 +354,20 @@ impl WorkspaceSession {
         let path = &saved.draft.path;
         let mut state = self.state();
         state.keep_sources_read_in_draft(path);
-        let hash = state.ready(path).map(|ready| ready.loaded.hash);
+        let ready = state.ready(path).cloned();
+        let hash = ready.as_ref().map(|ready| ready.loaded.hash);
+        let not_taken_over = saved.sheet(ready.as_deref()).values_not_taken_over();
+        let is_done = saved.without_a_place.is_empty()
+            && scripts_left.is_empty()
+            && not_taken_over.is_empty();
         match state.drafts.get(path).map(|open| open.revision) {
-            Some(revision) if revision == saved.revision => match state.ready(path).cloned() {
-                Some(ready) if !(saved.without_a_place.is_empty() && scripts_left.is_empty()) => {
+            Some(revision) if revision == saved.revision => match ready {
+                Some(ready) if !is_done => {
                     state.change_draft(path, |open| {
                         open.draft.base = hash;
                         open.draft.document = ready.loaded.document.clone();
                         open.draft.typed_over_scripts.clone_from(scripts_left);
-                        open.edited.clear();
+                        open.edited = not_taken_over;
                     });
                 }
                 Some(_) | None => {

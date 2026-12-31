@@ -17,6 +17,12 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The branch button moved from the top bar to the bar at the bottom. It opens the branches in a window, which closes when a switch succeeds, when you press its close button or when you open the Git menu from it, and stays open with the reason when git refuses.
 - The smallest window is 900 × 624, so that every menu stays clear of the bar at the bottom. A smaller window from an older version opens at that size.
 
+### Fixed
+
+- Save no longer replaces a YAML file that is read-only. It says that it has no permission, and your changes stay in the draft.
+- A secret without a value that you rename to the name of a deleted secret no longer takes the value that another branch keeps under that name. It stays without a value, and the change stays in the draft, until you type one.
+- A menu of a variable or an environment closes when a question opens over it.
+
 ## [0.1.1] - 2026-12-31
 
 ### Fixed

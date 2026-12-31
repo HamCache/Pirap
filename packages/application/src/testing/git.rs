@@ -71,6 +71,10 @@ impl MemoryGit {
         lock(&self.inner).on_other_branches.insert(document);
     }
 
+    pub fn delete_from_other_branches(&self, document: &DocPath) {
+        lock(&self.inner).on_other_branches.remove(document);
+    }
+
     pub fn break_the_branches(&self) {
         lock(&self.inner).has_broken_branches = true;
     }

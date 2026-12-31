@@ -771,6 +771,74 @@ fn a_renamed_secret_without_a_value_does_not_take_the_value_of_a_removed_one() {
     assert!(lab.on_disk(&dev()).unwrap().1.is_empty());
 }
 
+fn renamed_to_a_removed_secret_of_another_branch() -> (Lab, Arc<WorkspaceSession>) {
+    let mut document = environment(&[("a", ""), ("b", "")]);
+    for variable in document.variables_mut().unwrap() {
+        variable.value = VariableValue::Secret;
+    }
+    let lab = Lab::new([(dev(), document)]);
+    lab.put_secret(&dev(), "b", "of-the-other-branch");
+    lab.workspace.git.put_on_another_branch(dev());
+    let session = lab.open();
+    let rename = VariableEdit::Rename {
+        from: name("a"),
+        to: name("b"),
+    };
+    for edit in [VariableEdit::Remove(name("b")), rename] {
+        session.edit_variable(&dev(), edit).unwrap();
+    }
+    assert!(is_saved(&save(&session)));
+    (lab, session)
+}
+
+fn stored_b(lab: &Lab) -> Option<String> {
+    let (_, secrets) = lab.on_disk(&dev()).unwrap();
+    let value = secrets.get(&slot("b"))?;
+    Some(value.expose().to_owned())
+}
+
+#[test]
+fn a_renamed_secret_never_takes_the_value_that_another_branch_keeps() {
+    let (lab, mut session) = renamed_to_a_removed_secret_of_another_branch();
+    let (saved, _) = lab.on_disk(&dev()).unwrap();
+    let names: Vec<_> = saved.variables().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["b"]);
+    for again in ["after the save", "after a restart", "after another save"] {
+        assert_eq!(
+            shown(&session, &dev()),
+            pairs(&[("b", "missing")]),
+            "{again}"
+        );
+        assert!(session.reveal_secret(&dev(), &name("b")).is_err());
+        assert_eq!(stored_b(&lab).as_deref(), Some("of-the-other-branch"));
+        session.close().unwrap();
+        drop(session);
+        session = lab.open();
+        assert!(is_saved(&save(&session)));
+    }
+    lab.switch_git_to("feature");
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "***")]));
+    lab.switch_git_to("main");
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+}
+
+#[test]
+fn a_renamed_secret_is_done_once_its_own_value_is_typed_or_no_other_branch_has_it() {
+    let (lab, session) = renamed_to_a_removed_secret_of_another_branch();
+    session.edit_variable(&dev(), set("b", "mine-9")).unwrap();
+    assert!(is_saved(&save(&session)));
+    assert_eq!(stored_b(&lab).as_deref(), Some("mine-9"));
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "***")]));
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+
+    let (lab, session) = renamed_to_a_removed_secret_of_another_branch();
+    lab.workspace.git.delete_from_other_branches(&dev());
+    assert!(is_saved(&save(&session)));
+    assert_eq!(stored_b(&lab), None);
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+}
+
 #[test]
 fn a_save_that_would_not_be_private_changes_nothing() {
     let lab = Lab::new([(dev(), environment(&[]))]);
