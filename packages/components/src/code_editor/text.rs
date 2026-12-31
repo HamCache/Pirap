@@ -339,8 +339,10 @@ impl CodeText {
         if !is_wrapped {
             self.wrap(false, window, cx);
         }
+        self.forget_what_was_found(cx);
         self.state
             .update(cx, |state, cx| state.set_value(text, window, cx));
+        self.look_for(cx);
         self.wrap(is_wrapped, window, cx);
         self.read_variables(cx);
         self.marked.set(None);

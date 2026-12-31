@@ -10,8 +10,11 @@ use pirap_themes::tokens;
 use super::text::CodeText;
 use crate::{Field, IconButton, Named as _, words};
 
+const MOST_ON_A_LINE: usize = 20_000;
+
 pub(super) struct Find {
     pub(super) query: Entity<InputState>,
+    has_too_many: bool,
     _typing: Subscription,
 }
 
@@ -35,6 +38,7 @@ impl CodeText {
                 });
                 self.find = Some(Find {
                     query: query.clone(),
+                    has_too_many: false,
                     _typing: typing,
                 });
                 query
@@ -88,15 +92,32 @@ impl CodeText {
         cx.notify();
     }
 
-    fn look_for(&mut self, cx: &mut Context<Self>) {
-        let Some(find) = &self.find else { return };
+    pub(super) fn look_for(&mut self, cx: &mut Context<Self>) {
+        let Some(find) = &mut self.find else { return };
         let query = find.query.read(cx).value();
+        let text = self.state.read(cx).text();
+        find.has_too_many = is_crowded(text.chunks(), &query);
+        let query = if find.has_too_many {
+            SharedString::default()
+        } else {
+            query
+        };
         self.state
             .update(cx, |state, cx| state.set_search_query(query, true, cx));
         cx.notify();
     }
 
+    pub(super) fn forget_what_was_found(&mut self, cx: &mut Context<Self>) {
+        if self.find.is_some() {
+            self.state
+                .update(cx, |state, cx| state.set_search_query("", true, cx));
+        }
+    }
+
     fn found(&self, cx: &App) -> SharedString {
+        if self.find.as_ref().is_some_and(|find| find.has_too_many) {
+            return Msg::CodeFoundTooMany.text(cx);
+        }
         let session = self.state.read(cx).search_session();
         if session.query.is_empty() {
             return SharedString::default();
@@ -110,6 +131,31 @@ impl CodeText {
             None => Msg::CodeNotFound.text(cx),
         }
     }
+}
+
+fn is_crowded<'a>(chunks: impl Iterator<Item = &'a str>, query: &str) -> bool {
+    let query = query.as_bytes();
+    let Some(first) = query.first() else {
+        return false;
+    };
+    let mut on_this_line = 0;
+    for chunk in chunks.map(str::as_bytes) {
+        for (at, byte) in chunk.iter().enumerate() {
+            if *byte == b'\n' {
+                on_this_line = 0;
+            } else if byte.eq_ignore_ascii_case(first)
+                && chunk[at..]
+                    .get(..query.len())
+                    .is_some_and(|found| found.eq_ignore_ascii_case(query))
+            {
+                on_this_line += 1;
+                if on_this_line > MOST_ON_A_LINE {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 pub(super) fn find_bar(id: &SharedString, text: &Entity<CodeText>, cx: &App) -> Option<AnyElement> {
@@ -173,4 +219,20 @@ pub(super) fn find_bar(id: &SharedString, text: &Entity<CodeText>, cx: &App) -> 
                 }),
         );
     Some(bar.into_any_element())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_line_with_very_many_results_is_crowded() {
+        let many = "Or ".repeat(MOST_ON_A_LINE + 1);
+        let in_lines = "or\n".repeat(MOST_ON_A_LINE + 1);
+        assert!(is_crowded([many.as_str()].into_iter(), "oR"));
+        assert!(!is_crowded([many.as_str()].into_iter(), "x"));
+        assert!(!is_crowded([many.as_str()].into_iter(), ""));
+        assert!(!is_crowded([in_lines.as_str()].into_iter(), "or"));
+        assert!(!is_crowded([&many[3..]].into_iter(), "or"));
+    }
 }

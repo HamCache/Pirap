@@ -221,6 +221,36 @@ fn finding_counts_steps_and_gives_the_focus_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_line_with_very_many_results_asks_for_more_letters(cx: &mut TestAppContext) {
+    let crowded = "{\"id\":7},".repeat(25_000) + "paid";
+    let mut page = page(cx, CodeLanguage::Plain, &crowded);
+    let says = |page: &mut Page<'_, Form>, words: &str| {
+        page.cx.update(|window, _| {
+            let shown = texts(window);
+            shown.iter().any(|text| text.text() == words)
+        })
+    };
+    let kept =
+        |page: &mut Page<'_, Form>| page.editor(|state| state.search_session().matcher.len());
+    page.press("cmd-f");
+    page.write("id");
+    assert!(says(&mut page, "Too many. Type more."));
+    assert_eq!(kept(&mut page), 0);
+    page.press("cmd-a");
+    page.write("paid");
+    assert!(says(&mut page, "1 of 1"));
+    page.press("cmd-a");
+    page.write("id");
+    page.code(|text, window, cx| text.set_text("id id", window, cx));
+    page.settle();
+    assert!(says(&mut page, "1 of 2"), "a new text is searched again");
+    page.code(|text, window, cx| text.set_text(crowded, window, cx));
+    page.settle();
+    assert!(says(&mut page, "Too many. Type more."));
+    assert_eq!(kept(&mut page), 0);
+}
+
+#[gpui_kit::test]
 fn a_long_line_wraps_only_when_asked(cx: &mut TestAppContext) {
     let mut page = page(cx, CodeLanguage::Plain, &"word ".repeat(200));
     let height = |page: &mut Page<'_, Form>| {

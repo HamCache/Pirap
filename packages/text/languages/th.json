@@ -128,6 +128,7 @@
       "find_close": "ปิดการค้นหา",
       "found": "{number} จาก {total}",
       "not_found": "ไม่พบ",
+      "found_too_many": "มากเกินไป พิมพ์เพิ่มอีก",
       "marked": "{label}, ทำเครื่องหมายไว้ที่บรรทัด {line}",
       "leave": "{label} กด Esc แล้วกด Tab เพื่อออก",
       "problem": "บรรทัด {line}: {message}"

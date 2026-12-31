@@ -140,6 +140,7 @@
       "find_close": "Close find",
       "found": "{number} of {total}",
       "not_found": "No results",
+      "found_too_many": "Too many. Type more.",
       "marked": "{label}, line {line} is marked",
       "leave": "{label}. Press Esc, then Tab to leave.",
       "problem": "Line {line}: {message}"
