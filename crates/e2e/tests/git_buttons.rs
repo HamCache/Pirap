@@ -540,14 +540,20 @@ fn a_stop_ends_the_hook_and_never_cuts_the_switch_in_half() {
         "case \"$1\" in switch) echo > '{}'; sleep 1;; esac",
         at.display()
     );
-    let session = made.open_with_git_that(&script);
-    let told = stop_once(&session, &|| at.exists());
-    let is_whole = matches!(told, Ok(()) | Err(ChangesError::HookStoppedAfterSwitch));
-    assert!(is_whole, "{told:?}");
-    assert_eq!(made.head(), "refs/heads/work");
-    assert_eq!(made.answer(&["status", "--porcelain"]), "");
+    let slow_end = format!(
+        "case \"$1\" in switch) REAL \"$@\"; code=$?; echo > '{}'; sleep 1; exit $code;; esac",
+        at.display()
+    );
+    for script in [script, slow_end] {
+        let session = made.open_with_git_that(&script);
+        let told = stop_once(&session, &|| at.exists());
+        assert_eq!(told, Ok(()), "{script}");
+        assert_eq!(made.head(), "refs/heads/work");
+        assert_eq!(made.answer(&["status", "--porcelain"]), "");
+        git(&made.root, &["switch", "-q", "main"]);
+        fs::remove_file(&at).expect("the file is there");
+    }
 
-    git(&made.root, &["switch", "-q", "main"]);
     let hook = made.root.join(".git/hooks/post-checkout");
     let in_hook = made.app.join("in-hook");
     program(&hook, &format!("echo > '{}'; sleep 60", in_hook.display()));

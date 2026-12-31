@@ -5,7 +5,9 @@ use pirap_application::ports::{ChangesError, GitError, StopSwitch, SwitchRefusal
 use pirap_domain::{BranchKey, BranchName, Operation, RawText};
 
 use super::place::Place;
-use super::{RepositoryChanges, operation, refs};
+use super::trace::has_come_to_the_hook;
+use super::workbench::Workbench;
+use super::{Part, RepositoryChanges, operation, refs, unreadable};
 
 const PREVIOUS_BRANCH: &str = "-";
 
@@ -84,16 +86,18 @@ impl RepositoryChanges {
             return Err(ChangesError::Stopped);
         }
         let arguments = ["switch", "--no-guess", "--no-overwrite-ignore", "--", name];
+        let bench = Workbench::in_folder(place.repository.git_dir());
+        let bench = bench.map_err(unreadable(Part::Index))?;
         let stop_of_the_hook = StopSwitch::default();
         let mut stop_only_the_hook = || {
-            if stop.is_stopped() && is_at(&place, branch).unwrap_or(false) {
+            if stop.is_stopped() && has_come_to_the_hook(&bench.trace, "post-checkout") {
                 stop_of_the_hook.stop();
             }
         };
         let ran = self.program.run(
             &place.worktree,
             &arguments,
-            &[],
+            &[("GIT_TRACE2_EVENT", bench.trace.as_os_str())],
             Vec::new(),
             &stop_of_the_hook,
             &mut stop_only_the_hook,

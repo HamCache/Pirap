@@ -95,7 +95,7 @@ impl Evidence<'_> {
             .then(|| self.told_by_git(repository))
             .flatten();
         let logged = || {
-            trace::has_come_to_the_post_commit_hook(self.trace)
+            trace::has_come_to_the_hook(self.trace, "post-commit")
                 .then(|| self.log.commit_on(self.head, self.oldest))
                 .flatten()
         };
