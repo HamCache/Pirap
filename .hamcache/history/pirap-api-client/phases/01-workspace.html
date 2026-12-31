@@ -396,6 +396,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>หน้า Git และแผง branch มีปุ่มสั่ง <code>git init</code> เมื่อโฟลเดอร์ workspace ไม่มี git <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/store/src/git/changes</code> <code>crates/ui/src/screens/git/mod.rs</code> <code>crates/ui/src/screens/branches.rs</code> <code>CLAUDE.md</code></span></li>
+  </ul>
   <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
   <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
   <div class="round">
