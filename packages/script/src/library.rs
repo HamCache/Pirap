@@ -47,6 +47,7 @@ pub(crate) static PM: Library = Library {
         include_str!("js/cookies.js"),
         include_str!("js/response.js"),
         include_str!("js/variables.js"),
+        include_str!("js/schema.js"),
         include_str!("js/library.js"),
         include_str!("js/timers.js"),
         include_str!("js/tests.js"),

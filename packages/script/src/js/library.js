@@ -40,7 +40,7 @@ const chai = () => {
     Response: { isResponse: (value) => value instanceof PmResponse },
   };
   const Schema = function (options) {
-    return new (library('ajv'))(options);
+    return schemaChecker(options);
   };
   made.use(library('chai-postman')(kinds, helpers, Schema));
   return made;
