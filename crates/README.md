@@ -58,7 +58,7 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 `FolderWorkspaces` opens a workspace and wires the parts below. `AppFolder` holds the settings.
 
-- Every write or delete of a `.yaml`, `.secret` or `.local` file goes through `WorkspaceFolder::replace` or `remove`. They call `OwnWrites::record` with the `Arc<OwnWrites>` that the `WorkspaceWatcher` has, so Pirap's own saves are not reported as outside changes.
+- Every write or delete of a `.yaml`, `.secret` or `.local` file goes through `WorkspaceFolder::replace`, `replace_if`, `replace_after` or `remove`. They call `OwnWrites::record` with the `Arc<OwnWrites>` that the `WorkspaceWatcher` has, so Pirap's own saves are not reported as outside changes.
 - `GitError::Unreadable` says which part cannot be read, in fixed words from `git::Part`. The errors of `gix` quote the repository, and a config line can hold a password, so never pass them on. A repository with reftables is refused by name; `inspect` answers `ErrorKind::Unsupported` for it.
 - `RepositoryReader::new` gets the exact lines that `RepositoryRules` appends to the repository's `.gitignore`.
 - `WorkspaceFolder::protect` runs before every private write. It keeps `pirap/.gitignore` complete, also after a branch switch or `git clean`.
@@ -68,7 +68,10 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 - The watcher passes over links, folders and pipes, and hashes at most 5 MB of a file.
 - A write or a discard of a draft in a newer format fails with `NewerFormat` and changes nothing. A draft that does not parse is copied to `<draft>.unreadable-<n>`, with its secrets beside it, before it is replaced.
 - `settings.yaml` and `.state/state.yaml` follow the same rule: a newer format is refused and keeps every byte, and a file that does not parse is copied aside before the first write. After `save_state` answers `NewerFormat`, the session tells it once and keeps the tabs in memory.
-- `FileDocuments` keeps the hash of each draft file that this session read or wrote. `save_draft` copies any other file to `<draft>.kept-<n>` first, with its secrets, and gives the name of the copy. A draft file names its writer, so the next draft of the same session replaces its older copy. `discard_draft` leaves such a file and answers `LeftToAnotherSession`.
+- `FileDocuments` keeps the hash of each draft file that this session read or wrote. `save_draft` copies any other file to `<draft>.kept-<n>` first, with its secrets, and gives the name of the copy. A draft file names its writer, which is one run of drafts and not the whole session: a session starts a new run when it loads a draft it did not write, discards its own, or finds none on disk. A copy is replaced only by a later draft of the same run, and any other draft gets the next number. `discard_draft` leaves such a file and answers `LeftToAnotherSession`.
+- A `*.secret` file under `drafts/` that belongs to no document is listed as unread, with its name, so nothing is saved until it is gone. Hidden files are passed over.
+- `SourceRoot::find` decides where an import source may lead. A path that goes through a link inside the git worktree around the workspace, or inside the workspace when there is no git, must end inside it.
+- When a repository does not set `core.precomposeUnicode`, `git_spellings` gives both spellings of a name with accents: the rules are written for both, and a file is private only when both are ignored.
 - `Formats` upgrades the text of an older file in memory. The file changes at the next save. To add format 2, raise `FormatVersion::CURRENT` and add a step to `UPGRADES`; the build fails until both agree.
 - Tests replace the disk through `FileOptions::disk`, for a full disk or a kill inside a write.
 
