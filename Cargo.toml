@@ -18,6 +18,7 @@ pirap-codec = { path = "packages/codec" }
 pirap-components = { path = "packages/components" }
 pirap-domain = { path = "packages/domain" }
 pirap-icons = { path = "packages/icons" }
+pirap-net = { path = "packages/net" }
 pirap-store = { path = "packages/store" }
 pirap-text = { path = "packages/text" }
 pirap-themes = { path = "packages/themes" }
@@ -35,6 +36,7 @@ notify = "9.0.1"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+openssl = { version = "0.10.83", features = ["vendored"] }
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
 serde = { version = "1.0.230", features = ["derive"] }

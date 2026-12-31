@@ -1,0 +1,17 @@
+[package]
+name = "pirap-net"
+description = "Sends requests over HTTP/1.1 and HTTP/2"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+openssl.workspace = true
+pirap-application.workspace = true
+pirap-domain.workspace = true

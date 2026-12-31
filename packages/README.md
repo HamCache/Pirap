@@ -8,6 +8,7 @@
 | `application` | `App`, `session`, `save_guard`, `ports`, and the fakes in `testing` | `domain` and the list in `layers.rs` |
 | `store` | Files, history, git, watcher, app settings | `application`, `domain` |
 | `codec` | Import and export formats | `application`, `domain` |
+| `net` | Requests over HTTP/1.1 and HTTP/2 | `application`, `domain` |
 | `icons` | Icons and pictures | `domain` |
 | `themes` | Colours, gradients and fonts, light and dark | `domain` |
 | `text` | Words in every language, dates and numbers | `domain` |
