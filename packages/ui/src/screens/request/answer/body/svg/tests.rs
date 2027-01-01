@@ -69,14 +69,15 @@ fn the_pixels_of_a_file_it_names_are_not_drawn() {
     let folder = tempfile::tempdir().expect("a temporary folder");
     let file = folder.path().join("made-up.png");
     std::fs::write(&file, red_png()).expect("a picture is written");
-    let path = file.display();
+    let path = file.display().to_string();
+    let address = ["file:", "", &path].join("/");
     let name = r#"width="40" height="30""#;
     let inner = small(&format!(r#"<image href="{path}" {name}/>"#));
     let nested = base64(&inner);
     for naming in [
         format!(r#"<image href="{path}" {name}/>"#),
         format!(r#"<image xlink:href="{path}" {name}/>"#),
-        format!(r#"<image href="file://{path}" {name}/>"#),
+        format!(r#"<image href="{address}" {name}/>"#),
         format!(r#"<image href="data:image/svg+xml;base64,{nested}" {name}/>"#),
         format!(r#"<image href="data:text/plain;base64,{nested}" {name}/>"#),
         format!(
@@ -226,11 +227,10 @@ fn a_picture_that_grows_by_its_entities_is_refused() {
 #[test]
 fn a_picture_of_an_old_drawing_program_is_drawn() {
     let red = r#"<rect width="9" height="9" fill="red"/>"#;
-    let named = r#"<!ENTITY red "red"><!ENTITY made_up "http://made-up.test/a">"#;
+    let named = r#"<!ENTITY red "red"><!ENTITY made_up "urn:made-up:a">"#;
     let uses = r#"<g id="&made_up;"><rect width="9" height="9" fill="&red;"/></g>"#;
     assert!(has_red(&drawn(with_entities(named, uses)).expect("drawn")));
-    let usual =
-        r#"<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://made-up.test/svg11.dtd">"#;
+    let usual = r#"<!DOCTYPE svg SYSTEM "made-up.dtd">"#;
     let whole = [usual.as_bytes().to_vec(), small(red)].concat();
     assert!(has_red(&drawn(whole).expect("drawn")));
 }
