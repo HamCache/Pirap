@@ -1,5 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, FontWeight, div, px};
+use pirap_application::session::KeptOfTheBody;
 use pirap_components::{Button, ButtonKind, Tone, banner, chip, problem, words};
 use pirap_domain::request::RequestSettings;
 use pirap_text::{Msg, digits};
@@ -156,6 +157,16 @@ impl RequestScreen {
             ),
             RequestNotice::BrokenOutside => {
                 (Tone::Notice, Msg::RequestBrokenDraft { file }, Vec::new())
+            }
+            RequestNotice::Reopened(body) => {
+                let message = match body {
+                    KeptOfTheBody::Whole => Msg::RequestReopened,
+                    KeptOfTheBody::FirstPart => Msg::RequestReopenedCut,
+                    KeptOfTheBody::Nothing => Msg::RequestReopenedNoBody,
+                };
+                let close = RequestCommand::CloseReopenedLine(path);
+                let got_it = self.does("reopened-got-it", Msg::RequestReopenedGotIt, close, cx);
+                (Tone::Notice, message, vec![got_it])
             }
             RequestNotice::ToFix(to_fix) => {
                 let message = self.not_saved_message(to_fix, cx);

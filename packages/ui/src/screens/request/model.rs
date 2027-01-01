@@ -1,19 +1,20 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::SharedString;
 use pirap_application::ports::{PackageQuestion, ScriptMoment, VaultQuestion};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundGroup, AroundRequest, CertificatePart, EditPlace, MovePreview, NewName, Place,
-    RequestItem, RequestMenu, RowFiles, SecretFieldView, SecretOfACollection, Step, TokenView,
-    TreeKind,
+    AroundGroup, AroundRequest, CertificatePart, EditPlace, KeptOfTheBody, MovePreview, NewName,
+    Place, RequestItem, RequestMenu, RowFiles, SecretFieldView, SecretOfACollection, Step,
+    TokenView, TreeKind,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
 use pirap_domain::request::{Body, Request, RequestSettings};
 use pirap_domain::{
-    AuthData, CertificateId, CertificateRow, Delivery, DocPath, Group, HeaderEntry, Presets,
-    SecretSlot, SecretValue, VarName,
+    AuthData, CertificateId, CertificateRow, Delivery, DocPath, Group, HeaderEntry, LoggedEntry,
+    Presets, RedactedText, SecretSlot, SecretValue, VarName,
 };
 use pirap_text::Msg;
 
@@ -92,6 +93,7 @@ pub enum RequestNotice {
     BrokenOutside,
     Saved(SavedAs),
     ToFix(ToFix),
+    Reopened(KeptOfTheBody),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,6 +244,8 @@ pub enum CardCommand {
 pub enum RequestCommand {
     Card(CardCommand),
     Create,
+    Reopen(Arc<LoggedEntry<RedactedText>>),
+    CloseReopenedLine(DocPath),
     CreateCollection(NewName),
     CreateExample,
     Show(DocPath),

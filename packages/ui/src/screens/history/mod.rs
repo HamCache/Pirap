@@ -60,6 +60,7 @@ pub struct HistoryScreen {
     has_copied_command: bool,
     scroll: UniformListScrollHandle,
     whole: Option<Whole>,
+    opening: Option<EntryId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -328,6 +329,7 @@ impl HistoryScreen {
             has_copied_command: false,
             scroll: UniformListScrollHandle::new(),
             whole: None,
+            opening: None,
         }
     }
 
@@ -784,7 +786,7 @@ impl HistoryScreen {
                             .child(code(to).flex_1().min_w_0())
                     }))
             });
-        let whole = self.whole_button(entry, cx);
+        let whole = self.whole_buttons(entry, cx);
         div()
             .id("history-detail")
             .role(Role::Region)
