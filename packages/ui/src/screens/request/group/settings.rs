@@ -173,7 +173,7 @@ impl Tab for FolderSettings {
         if from == From::Here {
             rows.extend(presets::rows(page, &self.url, shown.names, cx));
         }
-        rows.push(proxy_row(&page.request.settings, ProxyOf::AFolder, cx));
+        rows.push(proxy_row(&page.request.settings, ProxyOf::Folder, cx));
         rows.extend(self.fields.rows(&mut shown, window, cx));
         let elsewhere = div()
             .pt(px(12.))

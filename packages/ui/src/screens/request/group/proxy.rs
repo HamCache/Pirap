@@ -41,7 +41,7 @@ impl Tab for Proxy {
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
         let settings = &shown.page.request.settings;
-        let mut rows = vec![proxy_row(settings, ProxyOf::ACollection, cx)];
+        let mut rows = vec![proxy_row(settings, ProxyOf::Collection, cx)];
         rows.extend(self.fields.rows(&mut shown, window, cx));
         self.followed.around(rows, window, cx).into_any_element()
     }
