@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, ElementId, FontWeight, ListSizingBehavior, Rgba, Role, SharedString,
@@ -139,6 +140,7 @@ pub trait ShowsVariables: EditsVariables {
                         .id(("edited", index))
                         .role(Role::Status)
                         .named(Msg::EnvironmentEdited.text(cx))
+                        .test_support()
                 }))
                 .into_any_element(),
         }

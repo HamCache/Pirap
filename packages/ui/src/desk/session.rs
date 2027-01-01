@@ -233,7 +233,11 @@ impl Desk {
         self.withdraw(is_about, cx);
     }
 
-    fn name_of(&self, document: &DocPath) -> String {
+    pub(crate) fn name_of(&self, document: &DocPath) -> String {
+        let session = self.open.as_ref().map(|open| &open.session);
+        if let Some(group) = session.and_then(|session| session.group(document)) {
+            return group.name;
+        }
         let name = match &self.open {
             Some(open) => open.environment.title(document),
             None => document_name(document),

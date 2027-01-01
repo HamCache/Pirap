@@ -135,6 +135,7 @@ fn shown(path: DocPath, group: Group, around: AroundGroup, are_here: bool) -> Re
         around,
         secrets,
         certificate_files: files(are_here),
+        rows: Vec::new(),
     }));
     model.menu.drafts.clear();
     model.menu.tabs = vec![item.clone()];

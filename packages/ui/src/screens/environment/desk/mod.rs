@@ -8,7 +8,7 @@ use pirap_application::ports::FoundFile;
 use pirap_application::save_guard::{Answer, Answers, Finding, Remedy};
 use pirap_application::session::{
     Conflict, Deletion, DocumentSummary, DocumentView, EditPlace, Landed, NewName, SaveOutcome,
-    SessionError, SourceState, SourceView, WorkspaceSession,
+    SessionError, SourceState, SourceView,
 };
 use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_components::Toast;
@@ -20,6 +20,7 @@ use pirap_domain::{
 use pirap_text::Msg;
 
 use crate::desk::sight::{Exported, Question, Sight};
+use crate::desk::tables::is_a_group;
 use crate::desk::trouble::NewerDraft;
 use crate::desk::{Desk, trouble};
 use crate::screens::environment::model::{
@@ -28,7 +29,6 @@ use crate::screens::environment::model::{
     Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow,
 };
 use crate::screens::{branch_name, export_failure};
-use crate::shared::variables::{AnswersVariables as _, EditsVariables as _};
 use crate::shared::{Exposed, Leak, Menu, as_written, document_name};
 use import::Importing;
 
@@ -81,7 +81,10 @@ pub(crate) fn place_name(place: &FieldPlace) -> SharedString {
     .into()
 }
 
-fn variable_row(row: &application::VariableRow, edited: &BTreeSet<String>) -> VariableRow {
+pub(crate) fn variable_row(
+    row: &application::VariableRow,
+    edited: &BTreeSet<String>,
+) -> VariableRow {
     let (value, kind) = match &row.value {
         RowValue::Plain(text) => (Shown::Plain(text.into()), VariableKind::Normal),
         RowValue::FromScript(text) => (Shown::Plain(text.into()), VariableKind::ThisMacOnly),
@@ -561,25 +564,18 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_environments(
-            move |session| session.forget_script_value(&document, &name, &Actor::User),
+        let asked = document.clone();
+        self.in_background(
             window,
             cx,
+            move |session| session.forget_script_value(&asked, &name, &Actor::User),
+            move |desk, forgotten, window, cx| {
+                if let Err(error) = forgotten {
+                    desk.complain(&error, cx);
+                }
+                desk.refresh_the_page_of(&document, window, cx);
+            },
         );
-    }
-
-    fn change_environments(
-        &mut self,
-        change: impl FnOnce(&WorkspaceSession) -> Result<(), SessionError> + Send + 'static,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.in_background(window, cx, change, |desk, changed, window, cx| {
-            if let Err(error) = changed {
-                desk.complain(&error, cx);
-            }
-            desk.refresh_environment(window, cx);
-        });
     }
 
     pub(crate) fn ask_to_delete(
@@ -718,7 +714,7 @@ impl Desk {
             Ok(Landed::OnTheBranchItCameFrom) => {
                 let branch = place.map(|place| branch_name(place.branch(), cx).to_string());
                 let message = Msg::ToastTypedElsewhere {
-                    name: open.environment.title(document).to_string(),
+                    name: self.name_of(document),
                     branch: branch.unwrap_or_default(),
                 };
                 self.toast(Toast::Done(message), cx);
@@ -728,20 +724,6 @@ impl Desk {
                 self.complain(&error, cx);
                 false
             }
-        }
-    }
-
-    pub(crate) fn keep_the_last_edit(&mut self, cx: &mut Context<Self>) {
-        let screen = self.shell.read(cx).environment.clone();
-        if let Some(edit) = screen.update(cx, |screen, cx| screen.last_edit(cx)) {
-            let is_kept = self.keep_the_edit(edit, cx);
-            screen.update(cx, |screen, _| {
-                if is_kept {
-                    screen.edit_is_kept();
-                } else {
-                    screen.edit_waits();
-                }
-            });
         }
     }
 
@@ -809,14 +791,21 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let has_draft = self
-            .view_of(&document)
-            .is_some_and(|view| view.summary.draft.is_some());
+        let view = self
+            .open
+            .as_ref()
+            .and_then(|open| open.session.document(&document));
+        let has_draft = view.is_some_and(|view| view.summary.draft.is_some());
         let edit = application::VariableEdit::KeepScriptValue(name);
         let is_kept = self.edit(&document, None, edit, cx);
-        self.refresh_environment(window, cx);
+        self.refresh_the_page_of(&document, window, cx);
         self.flush(window, cx);
-        if is_kept && !has_draft {
+        if !is_kept || has_draft {
+            return;
+        }
+        if is_a_group(&document) {
+            self.save_request(document, false, window, cx);
+        } else {
             self.save_environment(document, window, cx);
         }
     }
@@ -828,19 +817,14 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let visit = self.shell.read(cx).environment.read(cx).visit();
+        let visit = self.visit_of(&document, cx);
         let (asked, wanted) = (document.clone(), name.clone());
         self.in_background(
             window,
             cx,
             move |session| session.reveal_secret(&asked, &wanted),
             move |desk, value, _, cx| match value {
-                Ok(value) => {
-                    let screen = desk.shell.read(cx).environment.clone();
-                    screen.update(cx, |screen, cx| {
-                        screen.reveal(&document, &name, value, visit, cx)
-                    });
-                }
+                Ok(value) => desk.reveal_in_the_table(&document, &name, value, visit, cx),
                 Err(error) => desk.complain(&error, cx),
             },
         );
@@ -853,28 +837,32 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(view) = self.view_of(&document) else {
+        let view = self
+            .open
+            .as_ref()
+            .and_then(|open| open.session.document(&document));
+        let Some(view) = view else {
             return;
         };
         let value = view.rows.iter().find(|row| row.name == name);
         match value.map(|row| row.value.clone()) {
             Some(RowValue::Plain(text) | RowValue::FromScript(text)) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
-                self.copied(name, true, cx);
+                self.copied(&document, name, true, cx);
             }
             Some(RowValue::Secret { .. }) => {
-                let wanted = name.clone();
+                let (asked, wanted) = (document.clone(), name.clone());
                 self.in_background(
                     window,
                     cx,
-                    move |session| session.copy_secret(&document, &wanted),
+                    move |session| session.copy_secret(&asked, &wanted),
                     move |desk, value, _, cx| {
                         let is_done = value.is_ok_and(|value| desk.backend.clipboard.put(&value));
-                        desk.copied(name, is_done, cx);
+                        desk.copied(&document, name, is_done, cx);
                     },
                 );
             }
-            None => self.copied(name, false, cx),
+            None => self.copied(&document, name, false, cx),
         }
     }
 
@@ -883,11 +871,6 @@ impl Desk {
             let screen = self.shell.read(cx).environment.clone();
             screen.update(cx, |screen, cx| screen.copied_stray(index, cx));
         }
-    }
-
-    fn copied(&self, name: VarName, is_done: bool, cx: &mut Context<Self>) {
-        let screen = self.shell.read(cx).environment.clone();
-        screen.update(cx, |screen, cx| screen.copied(name, is_done, cx));
     }
 
     pub(crate) fn save_environment(

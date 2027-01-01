@@ -8,6 +8,7 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::{Page, RequestChange, RequestCommand, RequestNotice, SavedAs};
 use crate::screens::environment::model::BrokenFile;
+use crate::shared::variables::EditsVariables as _;
 
 impl RequestScreen {
     pub(super) fn does(
@@ -25,7 +26,10 @@ impl RequestScreen {
     pub fn save_now(&self, cx: &mut Context<Self>) {
         let page = self.model.page.as_ref();
         let to_save = page.filter(|page| {
-            page.broken.is_none() && (page.item.path.is_unsaved() || page.item.draft.is_some())
+            page.broken.is_none()
+                && (page.item.path.is_unsaved()
+                    || page.item.draft.is_some()
+                    || self.has_typed_text(cx))
         });
         if let Some(page) = to_save {
             self.send(RequestCommand::Save(page.item.path.clone()), cx);

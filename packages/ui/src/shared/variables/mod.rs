@@ -52,6 +52,10 @@ impl VariableTable {
         self.reach = Reach::default();
     }
 
+    pub fn is_at_rest(&self) -> bool {
+        self.editing.is_none()
+    }
+
     pub fn visit(&self) -> usize {
         self.visit
     }
