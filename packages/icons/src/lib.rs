@@ -83,6 +83,7 @@ icons! {
     Stop => "stop",
     Sun => "sun",
     Table => "table",
+    Terminal => "terminal",
     Trash => "trash",
     Tree => "tree",
     Unstage => "unstage",

@@ -1,6 +1,6 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, ElementId, Entity, Role, SharedString, Window, div, px};
+use gpui_kit::{App, ElementId, Entity, Role, SharedString, Toggled, Window, div, px};
 use pirap_components::{Named as _, Press, tip, words};
 use pirap_icons::Icon;
 use pirap_text::Msg;
@@ -14,6 +14,7 @@ const TEXT_SIZE: f32 = 12.;
 const PADDING: f32 = 9.;
 
 type OnVersion = Box<dyn Fn(&mut Window, &mut App)>;
+type OnDevTools = Box<dyn Fn(&mut Window, &mut App)>;
 
 struct InWorkspace {
     branches: Entity<BranchPanel>,
@@ -26,6 +27,7 @@ pub struct Footer {
     outbox: Outbox,
     version: SharedString,
     in_workspace: Option<InWorkspace>,
+    dev_tools: Option<(bool, OnDevTools)>,
 }
 
 impl Footer {
@@ -34,6 +36,7 @@ impl Footer {
             outbox,
             version,
             in_workspace: None,
+            dev_tools: None,
         }
     }
 
@@ -48,6 +51,15 @@ impl Footer {
             cookies,
             on_version: Box::new(on_version),
         });
+        self
+    }
+
+    pub fn dev_tools(
+        mut self,
+        is_open: bool,
+        on_toggle: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.dev_tools = Some((is_open, Box::new(on_toggle)));
         self
     }
 }
@@ -81,6 +93,23 @@ fn version_button(version: &SharedString, on_click: OnVersion, cx: &App) -> impl
         .tooltip(tip(about))
         .on_click(move |_, window, cx| on_click(window, cx))
         .child(words(version.clone()))
+}
+
+fn dev_tools_button(is_open: bool, on_click: OnDevTools, cx: &App) -> impl IntoElement {
+    let tokens = tokens(cx);
+    let label = Msg::DevToolsOpen.text(cx);
+    footer_button("dev-tools-button", label.clone(), cx)
+        .flex_none()
+        .aria_toggled(if is_open {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .when(is_open, |button| button.bg(tokens.tint))
+        .tooltip(tip("\u{2325}\u{2318}I"))
+        .on_click(move |_, window, cx| on_click(window, cx))
+        .child(Icon::Terminal.sized(15.).text_color(tokens.ink))
+        .child(words(label))
 }
 
 fn plain_version(version: SharedString, cx: &App) -> impl IntoElement {
@@ -122,6 +151,10 @@ impl RenderOnce for Footer {
             .child(github_button(self.outbox, cx))
             .child(div().flex_1())
             .children(cookies)
+            .children(
+                self.dev_tools
+                    .map(|(is_open, on_toggle)| dev_tools_button(is_open, on_toggle, cx)),
+            )
             .child(version)
     }
 }

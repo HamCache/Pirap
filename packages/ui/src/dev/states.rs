@@ -4,7 +4,9 @@ use pirap_domain::{
     BranchKey, BranchName, CommitId, DocPath, FileStem, Timestamp, VarName, WorkspaceRoot,
 };
 
-use crate::screens::{branches, choose, cookies, environment, git, history, request, settings};
+use crate::screens::{
+    branches, choose, cookies, dev_tools, environment, git, history, request, settings,
+};
 use crate::shared::Menu;
 use crate::shell::{Shell, rail};
 
@@ -105,6 +107,11 @@ pub const STATES: &[&str] = &[
     "req-settings-wrong",
     "req-docs",
     "req-docs-none",
+    "dev-console",
+    "dev-console-empty",
+    "dev-network",
+    "dev-net-detail",
+    "dev-net-empty",
     "req-tree-menu",
     "req-tree-move",
     "req-tree-across",
@@ -301,6 +308,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "env" => return environment::states::show(shell, name, window, cx),
         "hist" => return history::states::show(shell, name, window, cx),
         "set" => return settings::states::show(shell, name, window, cx),
+        "dev" => return dev_tools::states::show(shell, name, window, cx),
         "git" => return git::states::show(shell, name, window, cx),
         "branch" => return branches::states::show(shell, name, window, cx),
         "cookie" => return cookies::states::show(shell, name, window, cx),

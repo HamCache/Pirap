@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 119] = [
+const SAME_IN_BOTH: [&str; 124] = [
     "API Key",
     "AWS Signature",
     "Access Key",
@@ -43,9 +43,12 @@ const SAME_IN_BOTH: [&str; 119] = [
     "Collection",
     "Collections",
     "Commit",
+    "Console",
     "Consumer Key",
     "Consumer Secret",
     "Cookies",
+    "DNS",
+    "Dev Tools",
     "Digest Auth",
     "Discovery URL",
     "Docker Compose",
@@ -81,10 +84,12 @@ const SAME_IN_BOTH: [&str; 119] = [
     "MB",
     "MCP",
     "MCP: Claude Code",
+    "Method",
     "Method: GET",
     "Method: POST",
     "NFTs",
     "NTLM",
+    "Network",
     "No Auth",
     "OpenID Connect",
     "Params",
