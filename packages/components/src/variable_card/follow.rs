@@ -167,6 +167,18 @@ impl VariableCard {
         is_free
     }
 
+    fn drop_stranded(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let is_stranded = self.opened.as_ref().is_some_and(|opened| {
+            matches!(opened.step, Step::Typing(_))
+                && opened.stranded_side(cx).is_some()
+                && !self.frame.contains_focused(window, cx)
+        });
+        if is_stranded {
+            self.go_back(window, cx);
+        }
+        is_stranded
+    }
+
     fn point_at(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
         let opened = self.opened.as_ref();
         let is_open_here = opened.is_some_and(|opened| opened.spot.is_the_same(&spot));
@@ -218,7 +230,8 @@ impl VariableCard {
             let is_closed = is_escape
                 && card
                     .update(cx, |card, cx| {
-                        card.is_open() && card.close_if_free(window, cx)
+                        card.is_open()
+                            && (card.close_if_free(window, cx) || card.drop_stranded(window, cx))
                     })
                     .unwrap_or_default();
             if is_closed {
