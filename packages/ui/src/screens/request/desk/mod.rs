@@ -1,4 +1,5 @@
 mod auth;
+mod card;
 mod editing;
 mod files;
 mod graphql_schema;
@@ -22,6 +23,7 @@ use crate::screens::request::model::{
     ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
 };
 use crate::screens::request::sidebar::example_words;
+use card::AskedAbout;
 use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
 use sending::{Sends, Work};
@@ -35,6 +37,8 @@ pub(crate) struct RequestDesk {
     tree: tree::TreeDesk,
     hosts: HostQuestions,
     schemas: Sends,
+    card: Option<AskedAbout>,
+    cards_opened: u64,
 }
 
 enum Asked {
@@ -235,6 +239,7 @@ impl Desk {
             branches.update(cx, |branches, cx| branches.close(window, cx));
         }
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
+        self.show_the_card(window, cx);
     }
 
     fn ask_about_request(
@@ -291,6 +296,7 @@ impl Desk {
     ) {
         match command {
             RequestCommand::Tree(command) => self.obey_tree(command, window, cx),
+            RequestCommand::Card(command) => self.obey_card(command, window, cx),
             RequestCommand::Create => {
                 let create = |session: &WorkspaceSession| {
                     session.start_request();

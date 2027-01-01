@@ -14,6 +14,7 @@ use pirap_themes::tokens;
 
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::inputs::{EntryTable, TextBox};
 use crate::screens::request::model::{Page, RequestChange, RowIsGone};
 
@@ -282,6 +283,8 @@ impl Tab for Body {
 
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         let cleared = TakenOut::default();
+        let urlencoded = forms::urlencoded_table(page, cx);
+        follow_with_the_card(&urlencoded.table, window, cx);
         Self {
             content_type: TextBox::new(
                 "body-content-type",
@@ -292,7 +295,7 @@ impl Tab for Body {
                 cx,
             ),
             form: forms::FormTable::new(page, window, cx),
-            urlencoded: forms::urlencoded_table(page, cx),
+            urlencoded,
             raw: raw::Raw::new(page, window, cx),
             graphql: raw::GraphQlView::new(page, window, cx),
         }

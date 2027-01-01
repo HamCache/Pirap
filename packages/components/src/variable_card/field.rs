@@ -197,7 +197,14 @@ impl SlotField {
     }
 
     pub(super) fn can_be_copied(&self, cx: &App) -> bool {
-        self.is_stored_secret && !self.is_changed(cx)
+        match self.is_secret {
+            true => self.is_stored_secret && !self.is_changed(cx),
+            false => !self.text(cx).is_empty(),
+        }
+    }
+
+    pub(super) fn plain_text(&self, cx: &App) -> Option<SharedString> {
+        Some(self.text(cx)).filter(|_| !self.is_secret)
     }
 
     pub(super) fn settle(&mut self, cx: &App) {
@@ -213,6 +220,10 @@ impl SlotField {
     ) -> bool {
         let now = written(slot);
         if self.is_changed(cx) {
+            if is_secret && !self.is_secret {
+                self.is_secret = true;
+                self.mask(true, window, cx);
+            }
             if self.holder.document != slot.holder.document {
                 return false;
             }
@@ -275,6 +286,12 @@ impl SlotField {
             (Typed::Lines(lines), true) => self.typed = cover(lines.clone(), window, cx),
             (Typed::Covered { lines, .. }, false) => self.typed = Typed::Lines(lines.clone()),
             (Typed::Lines(_), false) | (Typed::Covered { .. }, true) => {}
+        }
+    }
+
+    pub(super) fn mask_a_secret(&mut self, window: &mut Window, cx: &mut Context<VariableCard>) {
+        if self.is_secret && !self.is_masked {
+            self.mask(true, window, cx);
         }
     }
 

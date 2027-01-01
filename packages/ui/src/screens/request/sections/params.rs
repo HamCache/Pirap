@@ -8,6 +8,7 @@ use pirap_themes::tokens;
 
 use super::{Revealed, Shown, Tab, count_of};
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::inputs::{EntryTable, TextBox, head};
 use crate::screens::request::model::{Page, RequestChange};
 
@@ -93,15 +94,17 @@ impl Tab for Params {
     }
 
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
+        let query = EntryTable::new(
+            "query-params",
+            Msg::ParamsQuery,
+            |request| &request.params,
+            |params, _| RequestChange::Params(params),
+            page,
+            cx,
+        );
+        follow_with_the_card(&query.table, window, cx);
         Self {
-            query: EntryTable::new(
-                "query-params",
-                Msg::ParamsQuery,
-                |request| &request.params,
-                |params, _| RequestChange::Params(params),
-                page,
-                cx,
-            ),
+            query,
             path: path_variables(page, window, cx),
             revealed: Revealed::default(),
         }

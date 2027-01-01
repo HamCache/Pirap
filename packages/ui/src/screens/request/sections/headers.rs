@@ -9,6 +9,7 @@ use pirap_themes::tokens;
 
 use super::{Revealed, Shown, Tab, count_of};
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::inputs::{EntryTable, head};
 use crate::screens::request::model::{Page, RequestChange};
 
@@ -43,19 +44,21 @@ impl Tab for Headers {
         count_of(&page.request.headers)
     }
 
-    fn new(page: &Page, _: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
+    fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         let is_previewed = is_previewed(cx);
         let shows_added = cx.new(|_| is_previewed);
         cx.observe(&shows_added, |_, _, cx| cx.notify()).detach();
+        let own = EntryTable::new(
+            "own-headers",
+            Msg::HeadersTab,
+            |request| &request.headers,
+            |headers, _| RequestChange::Headers(headers),
+            page,
+            cx,
+        );
+        follow_with_the_card(&own.table, window, cx);
         Self {
-            own: EntryTable::new(
-                "own-headers",
-                Msg::HeadersTab,
-                |request| &request.headers,
-                |headers, _| RequestChange::Headers(headers),
-                page,
-                cx,
-            ),
+            own,
             sets: sets::Sets::new(cx),
             shows_added,
             revealed: Revealed::default(),

@@ -1,4 +1,5 @@
 mod answer;
+mod card;
 pub(crate) mod desk;
 mod editor;
 mod files;
@@ -34,6 +35,7 @@ use pirap_themes::tokens;
 
 use crate::shared::Outbox;
 use answer::{AnswerPart, AnswerParts};
+use card::PageCard;
 use editor::Editor;
 use inputs::Secrets;
 use model::{Page, RequestCommand, RequestModel};
@@ -56,6 +58,7 @@ pub struct RequestScreen {
     side_reach: Reach,
     side_scroll: UniformListScrollHandle,
     editor: Option<Editor>,
+    card: PageCard,
     section: HashMap<DocPath, Section>,
     answer_part: HashMap<DocPath, AnswerPart>,
     answer_parts: HashMap<DocPath, AnswerParts>,
@@ -77,6 +80,7 @@ impl RequestScreen {
             side_reach: Reach::default(),
             side_scroll: UniformListScrollHandle::new(),
             editor: None,
+            card: PageCard::new(cx),
             section: HashMap::new(),
             answer_part: HashMap::new(),
             answer_parts: HashMap::new(),
@@ -114,14 +118,21 @@ impl RequestScreen {
         if let Some(editor) = &mut self.editor {
             editor.secrets = Secrets::default();
         }
+        self.leave_the_card_soon(cx);
         cx.notify();
     }
 
     pub fn set(&mut self, model: RequestModel, window: &mut Window, cx: &mut Context<Self>) {
+        self.card.window = Some(window.window_handle());
         self.ask(model.question.as_ref(), window, cx);
         let has_moved = self.model.menu.active != model.menu.active;
         let before = std::mem::replace(&mut self.model, model);
+        let is_open = self.card.card.read(cx).is_open();
+        let kept = is_open.then(|| std::mem::replace(&mut self.card, PageCard::new(cx)));
         self.follow_the_page(before.page.as_ref(), window, cx);
+        if let Some(kept) = kept {
+            self.card = kept;
+        }
         self.keep_time(window, cx);
         self.keep_the_tree_menu_open(window, cx);
         self.let_the_note_fade(window, cx);
@@ -239,6 +250,8 @@ impl RequestScreen {
             None => self.nothing_open(cx),
         };
         let question = self.question(cx);
+        self.follow_the_section(window, cx);
+        let card = self.card.card.clone();
         div()
             .flex()
             .flex_col()
@@ -249,6 +262,7 @@ impl RequestScreen {
             .children(strip)
             .child(body)
             .children(question)
+            .child(card)
             .into_any_element()
     }
 }

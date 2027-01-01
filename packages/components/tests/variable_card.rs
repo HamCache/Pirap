@@ -505,6 +505,7 @@ fn both_values_are_saved_one_after_the_other_and_undone_backwards(cx: &mut TestA
     page.enter();
     page.type_over("two");
     page.press("shift-tab");
+    page.press("shift-tab");
     page.type_over("one");
     page.heard();
     page.press("enter");
@@ -887,7 +888,7 @@ fn a_value_of_a_script_is_shown_above_and_can_be_cleared(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn a_value_from_a_folder_names_it_and_opens_it(cx: &mut TestAppContext) {
+fn a_value_from_a_folder_names_it_without_a_link_to_a_page_not_built(cx: &mut TestAppContext) {
     let folder = "collections/orders/refunds/folder.yaml";
     let mut content = usual();
     content.in_use = Some(in_use(
@@ -900,9 +901,19 @@ fn a_value_from_a_folder_names_it_and_opens_it(cx: &mut TestAppContext) {
     page.enter();
     assert!(page.says("The value in use is customer-request"));
     assert!(page.says("From the Vars of the folder Refunds"));
-    page.heard();
-    page.click("variable-card-elsewhere");
-    assert_eq!(page.heard(), [CardEvent::OpenAsked(path(folder))]);
+    assert!(!page.is_shown("variable-card-elsewhere"));
+}
+
+#[gpui_kit::test]
+fn a_draft_of_a_collection_has_no_link_to_a_page_not_built(cx: &mut TestAppContext) {
+    let mut content = usual();
+    if let Ok(collection) = &mut content.collection {
+        collection.is_in_a_draft = true;
+    }
+    let mut page = page(cx, content);
+    page.enter();
+    assert!(page.says("Orders has a draft that changes this variable"));
+    assert!(!page.is_shown("variable-card-draft-above"));
 }
 
 #[gpui_kit::test]
@@ -1160,6 +1171,7 @@ fn the_other_value_is_saved_while_one_waits_for_its_environment(cx: &mut TestApp
     page.enter();
     page.type_over("two");
     page.press("shift-tab");
+    page.press("shift-tab");
     page.type_over("one");
     page.show(prod());
     page.heard();
@@ -1193,6 +1205,7 @@ fn a_question_about_one_environment_is_dropped_after_a_switch(cx: &mut TestAppCo
 fn a_failed_undo_names_the_file_that_was_not_undone(cx: &mut TestAppContext) {
     let mut page = page(cx, usual());
     page.enter();
+    page.press("shift-tab");
     page.press("shift-tab");
     page.type_over("one");
     page.press("enter");

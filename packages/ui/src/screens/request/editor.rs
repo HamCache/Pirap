@@ -6,6 +6,7 @@ use pirap_domain::request::Request;
 use pirap_domain::{BranchKey, DocPath};
 
 use super::RequestScreen;
+use super::card::{PageCard, follow_with_the_card};
 use super::inputs::Secrets;
 use super::model::{Page, RequestChange, RequestCommand};
 use super::sections::Sections;
@@ -43,6 +44,7 @@ fn is_what_the_line_says(line: &str, request: &Request) -> bool {
 impl Editor {
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         let address = cx.new(|cx| VariableText::new(page.request.address_line(), window, cx));
+        follow_with_the_card(&address, window, cx);
         let typing = cx.subscribe(&address, |screen, address, event, cx| match event {
             VariableEvent::Changed => {
                 let line = address.read(cx).text(cx);
@@ -100,6 +102,7 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) {
         let Some(page) = self.model.page.clone() else {
+            self.card = PageCard::new(cx);
             self.editor = None;
             return;
         };
@@ -107,7 +110,10 @@ impl RequestScreen {
             Some(editor) if editor.edited == Edited::of(&page) => {
                 editor.follow(before, &page, window, cx);
             }
-            _ => self.editor = Some(Editor::new(&page, window, cx)),
+            _ => {
+                self.card = PageCard::new(cx);
+                self.editor = Some(Editor::new(&page, window, cx));
+            }
         }
     }
 
