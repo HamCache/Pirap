@@ -121,6 +121,12 @@ pub const STATES: &[&str] = &[
     "group-folder-docs",
     "group-folder-docs-edit",
     "group-folder-docs-none",
+    "group-headers",
+    "group-auth",
+    "group-script",
+    "group-folder-headers",
+    "group-folder-auth",
+    "group-folder-script",
     "dev-console",
     "dev-console-empty",
     "dev-network",
@@ -312,7 +318,6 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         screen.set(environment::states::dev(), window, cx)
     });
     match group {
-        "group" => return request::states::show(shell, state, window, cx),
         "req" => {
             if name == "answer-markdown" {
                 request::RequestScreen::preview_the_next_answer(cx);
@@ -321,6 +326,10 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
                 request::RequestScreen::preview_the_added_headers(cx);
             }
             return request::states::show(shell, name, window, cx);
+        }
+        "group" => {
+            return request::states::show_a_group(shell, name, window, cx)
+                || request::states::show(shell, state, window, cx);
         }
         "env" => return environment::states::show(shell, name, window, cx),
         "hist" => return history::states::show(shell, name, window, cx),

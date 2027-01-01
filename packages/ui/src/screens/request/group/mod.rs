@@ -159,6 +159,26 @@ pub(super) fn hint(message: &Msg, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+fn about_the_tab(message: &Msg, cx: &App) -> AnyElement {
+    div()
+        .flex_none()
+        .pt(px(14.))
+        .child(hint(message, cx))
+        .into_any_element()
+}
+
+fn foot(actions: impl IntoIterator<Item = AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_end()
+        .min_h(px(46.))
+        .px(px(16.))
+        .children(actions)
+        .into_any_element()
+}
+
 impl RequestScreen {
     pub(super) fn group_tab_of(&self, path: &DocPath) -> GroupTab {
         let mut shown = GroupKind::of(path).into_iter().flat_map(GroupKind::tabs);

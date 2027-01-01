@@ -25,7 +25,7 @@ fn secret(field: &str, state: FieldState) -> SecretFieldView {
     }
 }
 
-fn filled(field: &str, variable: &str) -> SecretFieldView {
+pub(super) fn filled(field: &str, variable: &str) -> SecretFieldView {
     secret(field, FieldState::FilledByAVariable(variable.to_owned()))
 }
 

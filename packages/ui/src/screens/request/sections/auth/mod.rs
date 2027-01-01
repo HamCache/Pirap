@@ -219,13 +219,22 @@ fn kind_choice(page: &Page, cx: &mut Context<RequestScreen>) -> Div {
             screen.update(cx, |screen, cx| screen.choose_auth(*picked, window, cx));
         },
     );
+    let dropdown = div().w(px(320.)).child(dropdown);
+    if page.group.is_some() {
+        let label = Msg::AuthKind.text(cx);
+        return div().flex_none().px(px(16.)).pt(px(12.)).child(row(
+            label,
+            dropdown.into_any_element(),
+            cx,
+        ));
+    }
     div()
         .flex_none()
         .px(px(16.))
         .py(px(8.))
         .border_b_1()
         .border_color(tokens(cx).line)
-        .child(div().w(px(320.)).child(dropdown))
+        .child(dropdown)
 }
 
 fn row(label: SharedString, control: AnyElement, cx: &App) -> Div {

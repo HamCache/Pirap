@@ -3,6 +3,7 @@ mod auth;
 mod body;
 mod docs;
 mod example;
+mod group;
 mod group_docs;
 mod headers;
 mod leak;
@@ -363,6 +364,23 @@ fn moved_in_the_tree() -> RequestModel {
         number: 1,
     });
     model
+}
+
+pub fn show_a_group(
+    shell: &mut Shell,
+    name: &str,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> bool {
+    let Some((model, tab)) = group::state(name) else {
+        return false;
+    };
+    shell.show(Menu::Request, cx);
+    shell.request.update(cx, |screen, cx| {
+        screen.set(model, window, cx);
+        screen.show_group_tab(tab, window, cx);
+    });
+    true
 }
 
 pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
