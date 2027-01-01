@@ -1532,6 +1532,7 @@
       "name_rename": "ชื่อใหม่ของ \"{name}\"",
       "name_copy": "ชื่อสำเนาของ \"{name}\"",
       "moved": "ย้าย \"{name}\" ไป \"{group}\" แล้ว",
+      "stepped": "ย้าย \"{name}\" แล้ว",
       "moved_back": "กลับที่เดิมแล้ว",
       "delete_collection": "ลบ Collection \"{name}\"?",
       "delete_folder": "ลบโฟลเดอร์ \"{name}\"?",

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use gpui_kit::SharedString;
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, TokenView,
+    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, Step, TokenView,
     TreeKind,
 };
 use pirap_components::RowId;
@@ -238,6 +238,7 @@ pub enum TreeCommand {
     ChooseWhereToMove(DocPath),
     LeaveTheMove,
     Move { item: DocPath, into: DocPath },
+    Step { item: DocPath, step: Step },
     UndoMove,
     ForgetTheNote,
 }
@@ -246,6 +247,13 @@ pub enum TreeCommand {
 pub struct TreeNotes {
     pub moving: Option<Moving>,
     pub note: Option<MoveNote>,
+    pub landing: Option<Landing>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Landing {
+    pub path: DocPath,
+    pub number: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

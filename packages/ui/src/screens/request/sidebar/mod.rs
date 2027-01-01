@@ -4,20 +4,22 @@ mod note;
 
 use std::ops::Range;
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, SharedString, Subscription, Task, Window, div, px, uniform_list,
+    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task, Window, div, px,
+    uniform_list,
 };
-use pirap_application::session::{ExampleWords, NewName, TreeKind};
+use pirap_application::session::{ExampleWords, NewName, Step, TreeKind};
 use pirap_components::{Button, Choice, Dropdown, Field, SideRow, dot, heading, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits, without_word_ends};
 use pirap_themes::tokens;
 
-use super::model::RequestCommand;
+use super::model::{RequestCommand, TreeCommand};
 use super::{RequestScreen, method};
 use crate::shared::Command;
 
@@ -40,6 +42,9 @@ pub(super) struct TreeUi {
     fading_number: Option<u64>,
     is_note_hovered: bool,
     note_focus: FocusHandle,
+    landing: FocusHandle,
+    lands_on: Option<DocPath>,
+    landed_number: u64,
 }
 
 impl TreeUi {
@@ -51,6 +56,9 @@ impl TreeUi {
             fading_number: None,
             is_note_hovered: false,
             note_focus: cx.focus_handle(),
+            landing: cx.focus_handle(),
+            lands_on: None,
+            landed_number: 0,
         }
     }
 
@@ -117,14 +125,40 @@ impl RequestScreen {
         }
     }
 
-    pub(super) fn index_of_the_active(&self) -> Option<usize> {
-        let menu = &self.model.menu;
-        let active = menu.active.as_ref()?;
-        let row = menu.tree.iter().position(|item| item.path == *active)?;
+    fn line_of_the_row(&self, path: &DocPath) -> Option<usize> {
+        let tree = &self.model.menu.tree;
+        let row = tree.iter().position(|item| item.path == *path)?;
         let is_below = self
             .row_of_the_naming()
             .is_some_and(|(named, _)| named <= row);
         Some(self.lines_of_the_drafts() + 1 + row + usize::from(is_below))
+    }
+
+    fn head_for_the_landing(&mut self) {
+        let Some(landing) = &self.model.from_tree.landing else {
+            return;
+        };
+        if landing.number == self.tree.landed_number {
+            return;
+        }
+        self.tree.landed_number = landing.number;
+        self.tree.lands_on = Some(landing.path.clone());
+        if let Some(line) = self.line_of_the_row(&landing.path) {
+            self.side_scroll
+                .scroll_to_item(line, ScrollStrategy::Nearest);
+        }
+    }
+
+    fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tree.lands_on.take().is_some() {
+            self.tree.landing.focus(window, cx);
+            window.focus_next(cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn index_of_the_active(&self) -> Option<usize> {
+        self.line_of_the_row(self.model.menu.active.as_ref()?)
     }
 
     pub(super) fn send(&self, command: RequestCommand, cx: &mut Context<Self>) {
@@ -287,6 +321,7 @@ impl RequestScreen {
     }
 
     pub fn sidebar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        self.head_for_the_landing();
         let total = self.lines();
         self.side_reach.follow(total, &self.side_scroll, window, cx);
         let start = match &self.naming {
@@ -457,6 +492,9 @@ impl RequestScreen {
         );
         let more = self.row_menu_button(index, &path, &item.name, cx);
         let (for_menu, for_press) = (path.clone(), path.clone());
+        let for_step = path.clone();
+        let is_landing = self.tree.lands_on.as_ref() == Some(&path);
+        let screen = cx.entity();
         let (by_click, by_key) = (path.clone(), path);
         let row = SideRow::new(
             ("request", index),
@@ -491,6 +529,15 @@ impl RequestScreen {
             .id(("tree-row", index))
             .relative()
             .group("tree-row")
+            .when(is_landing, |row| {
+                row.track_focus(&self.tree.landing)
+                    .on_prepaint(move |_, window, _| {
+                        let screen = screen.clone();
+                        window.on_next_frame(move |window, cx| {
+                            screen.update(cx, |screen, cx| screen.land(window, cx));
+                        });
+                    })
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
@@ -505,6 +552,18 @@ impl RequestScreen {
                     if pressed.key == "f10" && pressed.modifiers.shift {
                         cx.stop_propagation();
                         screen.open_tree_menu_by_key(for_menu.clone(), window, cx);
+                        return;
+                    }
+                    if pressed.modifiers.alt {
+                        let step = match pressed.key.as_str() {
+                            "up" => Step::Up,
+                            "down" => Step::Down,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        let item = for_step.clone();
+                        let command = TreeCommand::Step { item, step };
+                        screen.send(RequestCommand::Tree(command), cx);
                         return;
                     }
                     let wanted = match event.keystroke.key.as_str() {

@@ -1721,6 +1721,7 @@
       "name_rename": "New name for \"{name}\"",
       "name_copy": "Name of the copy of \"{name}\"",
       "moved": "Moved \"{name}\" to \"{group}\"",
+      "stepped": "Moved \"{name}\"",
       "moved_back": "Moved back",
       "delete_collection": "Delete the collection \"{name}\"?",
       "delete_folder": "Delete the folder \"{name}\"?",
