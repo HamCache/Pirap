@@ -5,19 +5,25 @@ terms:
   - name: Workspace
     text: The folder you choose. It holds everything Pirap stores for one piece of work, and it can be a git repository or not.
   - name: Collection
-    text: A group of requests in a workspace. It can have folders inside it. Each flow has a collection of its own. Planned for version 0.2.0.
+    text: A group of requests in a workspace. It can have folders inside it. From version 0.4.0, each flow has a collection of its own.
   - name: Request
-    text: One saved API call, with its settings and scripts. Planned for version 0.2.0.
+    text: One saved API call, with its settings and scripts.
+  - name: Vars
+    text: The variables of a collection or a folder. A variable of the active environment with the same name is used first.
+  - name: Header set
+    text: A saved group of headers that every request in the workspace can add.
+  - name: Vault
+    text: Secrets that only scripts use. They stay on this computer, and Pirap asks before a collection's scripts can reach them.
   - name: Environment
     text: A named set of variables, such as dev or staging. One is active at a time.
   - name: Secret
     text: A variable labelled as secret. Its value stays out of git and does not appear in History.
   - name: Local value
-    text: A value that a script set on this computer. It is used before the environment's value and stays out of git until you save it. Planned for version 0.2.0.
+    text: A value that a script set on this computer. It is used before the value in the file and stays out of git until you save it.
   - name: Draft
     text: An edit that is not saved yet, kept on this computer with the git branch where it started.
   - name: Tab
-    text: An item left open in one menu. Each menu has its own tabs, and closing a tab does not delete a draft unless you choose to. Planned for version 0.2.0.
+    text: A request, folder or collection left open in the Request menu. Closing a tab does not delete a draft unless you choose to.
   - name: Flow
     text: Steps connected on a canvas and run one at a time along the lines, except inside a Parallel frame, where lanes run together. Planned for version 0.4.0.
   - name: Step
