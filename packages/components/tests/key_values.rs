@@ -419,6 +419,16 @@ fn the_kind_of_a_row_in_a_disabled_table_stays(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn equal_rows_from_outside_bring_their_other_fields(cx: &mut TestAppContext) {
+    let mut page = page(cx, two_rows());
+    let mut newer = page.rows();
+    newer[0].extra.insert("newer".to_owned(), "made-up".into());
+    let given = newer.clone();
+    page.table(|table, window, cx| table.set_rows(given, window, cx));
+    assert_eq!(page.rows()[0].extra, newer[0].extra);
+}
+
+#[gpui_kit::test]
 fn the_keyboard_goes_to_the_text_form_and_back(cx: &mut TestAppContext) {
     let mut page = page(cx, two_rows());
     for _ in 0..20 {

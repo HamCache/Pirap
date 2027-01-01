@@ -10,6 +10,8 @@ use gpui_kit::{
     Context, Entity, EventEmitter, SharedString, Subscription, UniformListScrollHandle, Window,
 };
 
+use pirap_domain::Extra;
+
 use crate::utilities::WayOut;
 use crate::{KnownNames, Reach, VariableEvent, VariableText};
 use row::Row;
@@ -45,6 +47,7 @@ pub struct KeyValue {
     pub description: String,
     pub content_type: String,
     pub origin: Option<usize>,
+    pub extra: Extra,
 }
 
 impl Default for KeyValue {
@@ -56,6 +59,7 @@ impl Default for KeyValue {
             description: String::new(),
             content_type: String::new(),
             origin: None,
+            extra: Extra::new(),
         }
     }
 }
@@ -129,6 +133,7 @@ impl TextMode {
         for (old, new) in self.matched.iter().zip(rows) {
             if let Some(row) = old.and_then(|old| self.opened.get_mut(old)) {
                 row.origin = new.origin;
+                row.extra.clone_from(&new.extra);
             }
         }
         self.rows = rows.to_vec();
@@ -364,9 +369,11 @@ impl KeyValues {
         }
         let mut new = rows.iter();
         for row in &mut self.rows[..filled] {
-            row.data.origin = (row.is_given_out())
-                .then(|| new.next().and_then(|row| row.origin))
-                .flatten();
+            let new = row.is_given_out().then(|| new.next()).flatten();
+            row.data.origin = new.and_then(|row| row.origin);
+            if let Some(new) = new {
+                row.data.extra.clone_from(&new.extra);
+            }
         }
     }
 

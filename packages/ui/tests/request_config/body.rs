@@ -404,6 +404,52 @@ fn a_file_of_another_mac_is_named_without_its_folders(cx: &mut TestAppContext) {
     assert_eq!(app.form_rows()[0].value, chosen);
 }
 
+fn fields_of_a_newer_pirap(mark: &str) -> pirap_domain::Extra {
+    [("newer".to_owned(), mark.into())].into_iter().collect()
+}
+
+#[gpui_kit::test]
+fn a_deleted_form_row_comes_back_with_everything_it_had(cx: &mut TestAppContext) {
+    let row = |name: &str| FormRow {
+        name: name.to_owned(),
+        value: FormValue::Value("1".to_owned()),
+        content_type: String::new(),
+        enabled: true,
+        description: String::new(),
+        extra: fields_of_a_newer_pirap(name),
+    };
+    let rows = vec![row("a"), row("b"), row("c")];
+    let shop = shop(with_body(Body::FormData {
+        rows: rows.clone(),
+        extra: Default::default(),
+    }));
+    let mut app = open_body(&shop, cx);
+    app.act_on("Delete row 2", With::Keyboard);
+    assert_eq!(app.form_rows().len(), 2);
+    app.press("cmd-z");
+    assert_eq!(app.form_rows(), rows);
+}
+
+#[gpui_kit::test]
+fn a_deleted_urlencoded_row_comes_back_with_everything_it_had(cx: &mut TestAppContext) {
+    let row = |name: &str| pirap_domain::HeaderEntry {
+        extra: fields_of_a_newer_pirap(name),
+        ..pirap_domain::HeaderEntry::new(name, "1")
+    };
+    let rows = vec![row("a"), row("b"), row("c")];
+    let shop = shop(with_body(Body::Urlencoded {
+        rows: rows.clone(),
+        extra: Default::default(),
+    }));
+    let mut app = open_body(&shop, cx);
+    app.act_on("Delete row 2", With::Mouse);
+    app.press("cmd-z");
+    let Body::Urlencoded { rows: after, .. } = app.request().body else {
+        panic!("not urlencoded");
+    };
+    assert_eq!(after, rows);
+}
+
 #[gpui_kit::test]
 fn a_file_chosen_after_leaving_the_request_goes_into_no_request(cx: &mut TestAppContext) {
     let named = |name: &str| Request {
