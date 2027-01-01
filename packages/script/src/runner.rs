@@ -8,13 +8,14 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
-    Answer, ScriptFault, ScriptHost, ScriptLimits, ScriptOrder, ScriptOutcome, ScriptRunner,
-    StopSwitch, VaultCall, VaultRefusal,
+    Answer, PackageCall, PackageRefusal, ScriptFault, ScriptHost, ScriptLimits, ScriptOrder,
+    ScriptOutcome, ScriptRunner, StopSwitch, VaultCall, VaultRefusal,
 };
 
 use crate::answers::size_of_answer;
 use crate::engine::{
-    self, Asked, Call, Clock, Ending, Link, News, Record, VaultReply, error_at, locked,
+    self, Asked, Call, Clock, Ending, Link, News, PackageReply, Record, VaultReply, error_at,
+    locked,
 };
 
 const ENGINE_STACK: usize = 16 * 1024 * 1024;
@@ -170,6 +171,12 @@ impl Desk<'_> {
                             let _ = reply.send(use_the_vault(host, &call, stop));
                         });
                     }
+                    Ok(Call::Package(call, reply)) => {
+                        let (host, stop) = (self.host, &stop_sends);
+                        let _ = thread::Builder::new().spawn_scoped(scope, move || {
+                            let _ = reply.send(use_a_package(host, &call, stop));
+                        });
+                    }
                     Ok(Call::Answered(id, result)) => {
                         sending -= 1;
                         let result = (*result).map(|answer| self.arrive(answer));
@@ -229,6 +236,13 @@ impl Desk<'_> {
 fn use_the_vault(host: &dyn ScriptHost, call: &VaultCall, stop: &StopSwitch) -> VaultReply {
     panic::catch_unwind(AssertUnwindSafe(|| host.use_the_vault(call, stop)))
         .unwrap_or_else(|_| Err(VaultRefusal::Failed("the vault broke down".to_owned())))
+}
+
+fn use_a_package(host: &dyn ScriptHost, call: &PackageCall, stop: &StopSwitch) -> PackageReply {
+    panic::catch_unwind(AssertUnwindSafe(|| host.package(call, stop))).unwrap_or_else(|_| {
+        let why = "the download of the package broke down".to_owned();
+        Err(PackageRefusal::Failed(why))
+    })
 }
 
 fn ending_with(fault: ScriptFault) -> Ending {

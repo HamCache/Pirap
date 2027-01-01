@@ -5,7 +5,8 @@ The engine that runs `pm` scripts, on QuickJS. It implements `ScriptRunner`: one
 - `src/runner.rs` starts a thread for the engine and serves it from the thread of the caller: prints, sends and answers. When the script must end and the engine does not react, the caller leaves that thread behind and counts it until it ends.
 - `src/engine.rs` runs the script, its timers and its promises, and keeps the limits. `src/memory.rs` counts every byte that QuickJS asks for, and what the script holds outside of it: answers, tests, changes and printed lines.
 - `src/answers.rs` keeps the answers of `pm.sendRequest` as long as the script can reach them.
-- `src/native.rs` holds the only functions that JavaScript can call in Rust. Files, the network and other modules are not among them.
+- `src/native.rs` holds the only functions that JavaScript can call in Rust. Files and the network are not among them: a request and a package come from `ScriptHost`.
+- `src/packages.rs` finds the file that a package asks for among the files that the host gave, and is the only loader of modules in the engine. `src/js/require.js` runs CommonJS and keeps what ran.
 - `src/js/` is `pm` itself. `src/library.rs` joins the files into one module in the order of its list, compiles it once for each process and keeps the bytecode.
 - `ports/pm.rs` of `pirap-application` lists every name for the autocomplete of the editor, with the key of its words in `packages/text`. `tests/api.rs` fails when the list and the engine differ, and `tests/completion.rs` when a name has no words or words have no name.
 
@@ -13,7 +14,8 @@ The engine that runs `pm` scripts, on QuickJS. It implements `ScriptRunner`: one
 
 - Give a `SecretHider` with `ScriptHost::secrets`. The engine hides the secrets in a printed text, a reason and an error first and cuts the text at 64 KiB after that, so no part of a secret is left at the cut. A name of a test and a value of a change arrive as the script wrote them.
 - Resolve `{{variables}}` in a request that `ScriptHost::send` gets.
-- Return from `ScriptHost::send` soon after its `StopSwitch` is pressed. A script ends only after its sends have ended.
+- Ask the user, check the checksum and unpack before `ScriptHost::package` answers. The engine runs every file that it gets. A refusal ends the script, also inside `try`.
+- Return from `ScriptHost::send` and `ScriptHost::package` soon after the `StopSwitch` is pressed. A script ends only after its sends have ended.
 - Read `outcome.changes` in order. A change without a value removes the variable.
 
 ## Limits
@@ -41,6 +43,17 @@ An error, a test and a printed text have their exact line. A script that is stop
 ## Add a name
 
 Names that Pirap does not support yet are in the `forbid` lists of `src/js/pm.js`, `request.js`, `response.js`, `web.js` and `start.js`. Reading one ends the script with `NotSupported` and the line, also inside `try`. To support it, take it off the list, write it in `src/js/`, and add it to `ports/pm.rs` of `pirap-application`, with words in the `pm` section of `packages/text/languages/`.
+
+## Packages
+
+`pm.require('npm:name@1.2.3')` and `pm.require('jsr:@scope/name@1.2.3')` run a package in the context of the script, so it has the same limits and the same names, `pm` included. CommonJS, ES modules and JSON can use each other, with `exports`, `imports`, `main` and `type` of `package.json`. These end with an error that says why:
+
+- a part of Node.js, such as `fs` or `http`, and a module that is not among the dependencies of the package
+- `import()`, in a package and in a script
+- an ES module that still waits for a promise at its top level
+- an ES module that is required while another one is still loading
+
+`require.resolve`, `import.meta.url`, `Buffer` and a map of files in `browser` are not there. An error in the syntax names the file and the line, never the code.
 
 ## Libraries
 
@@ -77,5 +90,6 @@ QuickJS has no `Intl`. `src/js/intl.js` has `DateTimeFormat`, `NumberFormat`, `C
 - `tests/pm_api.rs` runs the scripts of `tests/pm_api/cases/` and compares them with `record.json`, which Newman made. After a change to a script, run `python3 tasks/pm_record.py <folder>`, where `<folder>` is one in which `npm install newman@6.2.3` ran.
 - `// next script` in a case starts the second script of the same send: the first belongs to the collection, the second to the request.
 - A difference on purpose is in `cases.json` with its reason.
+- `tests/packages.rs` runs packages that the test writes. `e2e/tests/script_packages.rs` downloads them from a registry on this computer.
 - `tests/limits.rs` has what a script may keep, print and send. `tests/sandbox.rs` has the limits of time and memory, the stop button, and scripts that try to break the engine.
 - `cargo run --release -p pirap-script --example speed` measures one script. It fails when the p95 is over 20 ms.

@@ -87,7 +87,6 @@ fn every_name_of_pm_and_postman_is_listed() {
     assert_eq!(outcome.error, None);
     let listed: BTreeSet<&str> = supported().iter().map(|entry| entry.name).collect();
     let refused: BTreeSet<&str> = [
-        "pm.require",
         "pm.message",
         "pm.mock",
         "pm.state",

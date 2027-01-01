@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
-    Answer, CookieJar, LineKind, NextRequest, ScriptError, ScriptFault, ScriptLimits, ScriptLine,
-    ScriptMoment, ScriptOrder, ScriptValue, SecretHider, StopSwitch, TestResult, TestVerdict,
-    ValueChange, VaultCall, VaultRefusal,
+    Answer, CookieJar, LineKind, LoadedPackages, NextRequest, PackageCall, PackageRefusal,
+    ScriptError, ScriptFault, ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptValue,
+    SecretHider, StopSwitch, TestResult, TestVerdict, ValueChange, VaultCall, VaultRefusal,
 };
 use pirap_domain::request::Request;
 use pirap_domain::{Level, SecretValue};
@@ -21,6 +21,7 @@ use rquickjs::{
 
 use crate::answers::{Answers, HeldAnswer, size_of_answer};
 use crate::memory::{Budget, Metered};
+use crate::packages::{Modules, Shelf};
 use crate::place::{Place, SCRIPT};
 use crate::visualizer::Drawn;
 use crate::{library, native, request};
@@ -41,11 +42,13 @@ const MORE: char = '…';
 const FULL_MEMORY: [&str; 2] = ["out of memory", "string too long"];
 
 pub(crate) type VaultReply = Result<Option<SecretValue>, VaultRefusal>;
+pub(crate) type PackageReply = Result<LoadedPackages, PackageRefusal>;
 
 pub(crate) enum Call {
     Print(ScriptLine),
     Send(u32, Box<Asked>),
     Vault(Box<VaultCall>, SyncSender<VaultReply>),
+    Package(Box<PackageCall>, SyncSender<PackageReply>),
     Answered(u32, Box<Result<Answer, String>>),
     Finished(Box<Ending>),
 }
@@ -131,6 +134,11 @@ pub(crate) struct Link {
     pub(crate) arrived: Arc<AtomicUsize>,
 }
 
+enum Silence {
+    Stopped,
+    NoAnswer,
+}
+
 pub(crate) struct State {
     limits: ScriptLimits,
     link: RefCell<Option<Link>>,
@@ -144,6 +152,7 @@ pub(crate) struct State {
     arrived: Arc<AtomicUsize>,
     is_compiling: Cell<bool>,
     answers: Answers,
+    packages: Shelf,
     waiting_sends: RefCell<HashMap<u32, usize>>,
     places_of_changes: RefCell<HashMap<(Level, String), usize>>,
     collects_garbage_at: Cell<usize>,
@@ -365,9 +374,12 @@ impl State {
         if !self.may_act() {
             return Err(VaultRefusal::Stopped);
         }
-        self.clock.pause();
-        let answer = self.wait_for_the_vault(&answer);
-        self.clock.resume();
+        let answer = self.wait_for(&answer).unwrap_or_else(|silence| {
+            Err(match silence {
+                Silence::Stopped => VaultRefusal::Stopped,
+                Silence::NoAnswer => VaultRefusal::Failed("the vault did not answer".to_owned()),
+            })
+        });
         match &answer {
             Err(VaultRefusal::NotAllowed) => self.finish_with(ScriptFault::VaultNotAllowed, place),
             Err(VaultRefusal::Stopped) => self.finish_with(ScriptFault::Stopped, place),
@@ -376,18 +388,60 @@ impl State {
         answer
     }
 
-    fn wait_for_the_vault(&self, answer: &Receiver<VaultReply>) -> VaultReply {
+    fn wait_for<T>(&self, answer: &Receiver<T>) -> Result<T, Silence> {
+        self.clock.pause();
+        let answer = self.answer_in_time(answer);
+        self.clock.resume();
+        answer
+    }
+
+    fn answer_in_time<T>(&self, answer: &Receiver<T>) -> Result<T, Silence> {
         while !self.stop.is_stopped() {
             match answer.recv_timeout(BEAT_OF_A_QUESTION) {
-                Ok(answer) if !self.stop.is_stopped() => return answer,
+                Ok(answer) if !self.stop.is_stopped() => return Ok(answer),
                 Ok(_) => break,
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    return Err(VaultRefusal::Failed("the vault did not answer".to_owned()));
-                }
+                Err(RecvTimeoutError::Disconnected) => return Err(Silence::NoAnswer),
             }
         }
-        Err(VaultRefusal::Stopped)
+        Err(Silence::Stopped)
+    }
+
+    pub(crate) fn use_a_package(
+        &self,
+        ctx: &Ctx<'_>,
+        call: PackageCall,
+        place: Option<Place>,
+    ) -> Option<String> {
+        let (reply, answer) = mpsc::sync_channel(1);
+        self.call(Call::Package(Box::new(call), reply));
+        if !self.may_act() {
+            return None;
+        }
+        let answer = self.wait_for(&answer).unwrap_or_else(|silence| {
+            Err(match silence {
+                Silence::Stopped => PackageRefusal::Stopped,
+                Silence::NoAnswer => {
+                    PackageRefusal::Failed("the package did not arrive".to_owned())
+                }
+            })
+        });
+        match answer {
+            Ok(loaded) => {
+                let wanted = loaded.wanted.to_string();
+                let bytes = self.packages.add(loaded);
+                self.hold(ctx, bytes);
+                self.may_act().then_some(wanted)
+            }
+            Err(refusal) => {
+                self.finish_with(refusal.into(), place);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn packages(&self) -> &Shelf {
+        &self.packages
     }
 
     pub(crate) fn answers(&self) -> &Answers {
@@ -450,6 +504,7 @@ impl State {
     fn drop_everything(&self) {
         self.link.take();
         self.answers.clear();
+        self.packages.clear();
     }
 }
 
@@ -482,6 +537,7 @@ fn run_order(order: &ScriptOrder, link: Link) -> Ending {
         error: RefCell::new(None),
         is_compiling: Cell::new(false),
         answers: Answers::default(),
+        packages: Shelf::default(),
         waiting_sends: RefCell::default(),
         places_of_changes: RefCell::default(),
         collects_garbage_at: Cell::new(order.limits.memory / 4),
@@ -508,6 +564,7 @@ fn run_order(order: &ScriptOrder, link: Link) -> Ending {
     runtime.set_gc_threshold(GARBAGE_BEFORE_COLLECTION.min(state.limits.memory / 4));
     let watched = Rc::clone(&state);
     runtime.set_interrupt_handler(Some(Box::new(move || watched.is_over())));
+    runtime.set_loader(Modules(Rc::clone(&state)), Modules(Rc::clone(&state)));
     let rejections = Rejections::default();
     rejections.follow(&runtime);
     let context = match Context::full(&runtime) {

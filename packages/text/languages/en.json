@@ -2122,6 +2122,7 @@
       "old_clear_globals": "Old Postman style: removes every global variable",
       "old_response_header": "Old Postman style: a header of the response",
       "old_response_cookie": "Old Postman style: a cookie of the response",
+      "require_package": "Loads a package from npm or JSR, downloaded after you agree",
       "vault": "Values kept apart from every variable, used after you agree",
       "vault_get": "Reads a value from the vault",
       "vault_set": "Keeps a value in the vault",

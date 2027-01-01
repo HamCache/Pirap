@@ -1927,6 +1927,7 @@
       "old_clear_globals": "แบบเก่าของ Postman: ลบตัวแปร global ทั้งหมด",
       "old_response_header": "แบบเก่าของ Postman: header ของคำตอบ",
       "old_response_cookie": "แบบเก่าของ Postman: cookie ของคำตอบ",
+      "require_package": "โหลด package จาก npm หรือ JSR ดาวน์โหลดเมื่อคุณอนุญาต",
       "vault": "ค่าที่เก็บแยกจากตัวแปรทุกระดับ ใช้ได้เมื่อคุณอนุญาต",
       "vault_get": "อ่านค่าจาก vault",
       "vault_set": "เก็บค่าลง vault",

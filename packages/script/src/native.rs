@@ -5,7 +5,8 @@ use encoding_rs::{Encoding, UTF_8};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use pirap_application::ports::{
-    LineKind, NextRequest, ScriptFault, ScriptValue, TestVerdict, VaultCall, VaultRefusal, VaultUse,
+    LineKind, NextRequest, PackageCall, ScriptFault, ScriptValue, TestVerdict, VaultCall,
+    VaultRefusal, VaultUse,
 };
 use pirap_domain::{Level, SecretValue};
 use rquickjs::function::Opt;
@@ -14,9 +15,8 @@ use url::Url;
 
 use crate::answers::HeldAnswer;
 use crate::engine::{LONGEST_TEXT, State};
-use crate::library;
 use crate::place::Place;
-use crate::visualizer;
+use crate::{library, packages, visualizer};
 
 const LEVELS: [Level; 4] = [
     Level::Run,
@@ -112,6 +112,52 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
     )?;
 
     visualizer::give(ctx, &native, state)?;
+
+    let with = Rc::clone(state);
+    give(
+        "package",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, typed: String, stack: String| -> Result<String> {
+                let place = Place::in_stack(&stack);
+                let line = place.map(|place| place.line);
+                match with.use_a_package(&ctx, PackageCall { typed, line }, place) {
+                    Some(package) => packages::start_of(&ctx, &with, &package),
+                    None => Err(Exception::throw_internal(&ctx, "the script ends here")),
+                }
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "resolveInPackage",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, base: String, wanted: String| {
+                packages::resolve(&ctx, &with, &base, &wanted)
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "packageModule",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: String| {
+            packages::module(&ctx, &with, &name)
+        }),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "runPackageModule",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, name: String, run: Function<'js>| {
+                packages::run_module(&ctx, &with, &name, run)
+            },
+        ),
+    )?;
 
     let with = Rc::clone(state);
     give(
