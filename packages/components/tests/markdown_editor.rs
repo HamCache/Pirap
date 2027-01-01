@@ -597,3 +597,15 @@ fn every_control_says_what_it_is(cx: &mut TestAppContext) {
     assert_eq!(names.len(), 11);
     assert_eq!(names[6], "Checklist");
 }
+
+#[gpui_kit::test]
+fn cmd_k_in_the_text_makes_a_link_and_leaves_the_search_of_the_app_closed(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.bind_keys([KeyBinding::new("cmd-k", OfTheApp, None)]));
+    let mut page = page(cx, "");
+    page.start(TEXT, 4..8);
+    page.press("cmd-k");
+    assert_ne!(page.text(), TEXT);
+    assert!(page.text().contains("]("), "{}", page.text());
+    let of_the_app = page.view.read_with(page.cx, |screen, _| screen.of_the_app);
+    assert_eq!(of_the_app, 0);
+}
