@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+flate2.workspace = true
 gix.workspace = true
 libc.workspace = true
 notify.workspace = true

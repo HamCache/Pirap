@@ -44,8 +44,9 @@ impl Effort {
     }
 
     fn show(&self, bytes: usize) -> Result<(), SendError> {
-        self.shown.fetch_add(bytes as u64, Ordering::Relaxed);
-        self.watch.check()
+        let bytes = bytes as u64;
+        self.shown.fetch_add(bytes, Ordering::Relaxed);
+        self.watch.show(bytes)
     }
 }
 

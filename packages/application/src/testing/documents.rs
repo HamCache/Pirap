@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName, WorkspaceState,
+    LocalMap, PackageLock, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName,
+    WorkspaceState,
 };
 
 use super::lock;
@@ -33,6 +34,8 @@ struct Inner {
     vault: VaultValues,
     refuses_vault: Option<StoreError>,
     certificates: BTreeMap<DocPath, CertificatePaths>,
+    package_lock: PackageLock,
+    refuses_package_lock: Option<StoreError>,
     format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     broken: BTreeMap<DocPath, StoreError>,
@@ -106,6 +109,10 @@ impl MemoryDocuments {
 
     pub fn refuse_cookies(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_cookies = error;
+    }
+
+    pub fn refuse_package_lock(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_package_lock = error;
     }
 
     pub fn refuse_vault(&self, error: Option<StoreError>) {
@@ -798,5 +805,22 @@ impl DocumentStore for MemoryDocuments {
         let paths = inner.certificates.entry(collection.clone()).or_default();
         change(paths);
         Ok(paths.clone())
+    }
+
+    fn load_package_lock(&self) -> Result<PackageLock, StoreError> {
+        let inner = lock(&self.inner);
+        (inner.refuses_package_lock.clone()).map_or_else(|| Ok(inner.package_lock.clone()), Err)
+    }
+
+    fn change_package_lock(
+        &self,
+        change: &dyn Fn(&mut PackageLock),
+    ) -> Result<PackageLock, StoreError> {
+        let mut inner = lock(&self.inner);
+        if let Some(error) = &inner.refuses_package_lock {
+            return Err(error.clone());
+        }
+        change(&mut inner.package_lock);
+        Ok(inner.package_lock.clone())
     }
 }

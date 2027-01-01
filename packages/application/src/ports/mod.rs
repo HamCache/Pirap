@@ -8,6 +8,7 @@ mod git;
 mod history;
 mod login;
 mod many_documents;
+mod packages;
 mod pm;
 mod script;
 mod send;
@@ -39,6 +40,7 @@ pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
 pub use many_documents::{
     AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
 };
+pub use packages::{PackageFiles, PackageStore, UnpackError};
 pub use pirap_domain::ScriptValue;
 pub use pm::{ApiEntry, pm_commands};
 pub use script::{
@@ -47,9 +49,9 @@ pub use script::{
     TestResult, TestVerdict, ValueChange,
 };
 pub use send::{
-    AddedHeader, AddedState, AddedValue, Answer, Certificate, CookieJar, Credentials, Hop, Part,
-    PartContent, Payload, Proxy, SendError, SendOrder, SendSettings, Sender, Sent, Timings,
-    TlsFacts,
+    AddedHeader, AddedState, AddedValue, Answer, Certificate, CookieJar, Credentials, Download,
+    Hop, Part, PartContent, Payload, Proxy, SendError, SendOrder, SendSettings, Sender, Sent,
+    Timings, TlsFacts,
 };
 pub use system::{
     BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
