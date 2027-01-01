@@ -672,6 +672,27 @@ fn what_a_script_made_of_a_secret_asks_before_the_proxy_of_a_registry_takes_it()
 }
 
 #[test]
+fn a_name_that_may_hide_a_secret_asks_before_a_registry_hears_it() {
+    let npm = "registry.npmjs.org".to_owned();
+    let jsr = "npm.jsr.io".to_owned();
+    for (typed, hosts) in [
+        (format!("npm:{KEPT_BACKWARDS}@1.0.0"), vec![npm.clone()]),
+        (format!("jsr:@shop/{KEPT_BACKWARDS}@1.0.0"), vec![jsr, npm]),
+    ] {
+        let lab = lab_with(
+            &json!({"name": "Orders", "variables": [{"name": "token", "secret": true}]}),
+            &json!({"url": API, "scripts": {"before_request": "own before"}}),
+        );
+        lab.put_secret(&collection(), "token", KEPT);
+        let refuses = FakeConsent::no().on_packages(|_, _| true);
+        let bench = Bench::new(lab, two(), refuses, &typed);
+        assert_eq!(bench.refusal(), PackageRefusal::Declined(id(&typed)));
+        assert!(bench.urls().is_empty(), "{typed}");
+        assert_eq!(hosts_asked(&bench.consent), hosts.into_iter().collect());
+    }
+}
+
+#[test]
 fn an_archive_outside_its_registry_is_refused_before_the_question() {
     for archive in [
         "https://elsewhere.test/a.tgz",

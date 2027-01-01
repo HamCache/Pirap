@@ -15,7 +15,7 @@ use crate::ports::{
     PackageProgress, PackageQuestion, PackageRefusal, PackageStore, PackageToDownload, ScriptEvent,
     ScriptPlace, SecretHider, SendOrder, StopSwitch, StoreError, UnpackError, WhyNoPackage,
 };
-use crate::sending::{SendProblem, prepare};
+use crate::sending::{SendProblem, deliveries_to, prepare};
 
 const MOST_BYTES_OF_A_DESCRIPTION: u64 = 64 * 1024 * 1024;
 const FOUND: u16 = 200;
@@ -43,6 +43,13 @@ fn check_stop(stop: &StopSwitch) -> Result<(), PackageRefusal> {
 
 fn sum(sizes: impl Iterator<Item = u64>) -> u64 {
     sizes.fold(0, u64::saturating_add)
+}
+
+fn may_be_asked_for(package: &PackageName) -> &'static [Registry] {
+    match package.registry() {
+        Registry::Npm => &[Registry::Npm],
+        Registry::Jsr => &[Registry::Jsr, Registry::Npm],
+    }
 }
 
 struct Unpacking<'a> {
@@ -475,11 +482,21 @@ impl Scripting<'_> {
         let around = self.around(stop);
         let prepared = prepare(&on_screen, &finder, &OnlyRows(self.session), around);
         let prepared = prepared.map_err(refusal_of)?;
-        let agreed = self.gate.pass(&prepared.to_the_proxy, stop);
+        let settings = for_a_login(&prepared.order.settings);
+        let environment = prepared.environment.as_ref();
+        let mut deliveries = prepared.to_the_proxy;
+        for registry in may_be_asked_for(&wanted.name) {
+            let to = Address::of(registries.address(*registry));
+            let to = to.map_err(|problem| refusal_of(problem.into()))?;
+            let carried = self.reached().carried_to(&to, &settings);
+            let carried = carried.into_iter().collect();
+            deliveries.append(&mut deliveries_to(&to, &settings, carried, environment));
+        }
+        let agreed = self.gate.pass(&deliveries, stop);
         check_stop(stop)?;
         agreed.map_err(refusal_of)?;
         Ok(SendOrder {
-            settings: for_a_login(&prepared.order.settings),
+            settings,
             ..prepared.order
         })
     }
