@@ -130,6 +130,9 @@ impl FileDocuments {
         now: &FilesOfADocument,
         saved: &UndoableSave,
     ) -> Result<Option<Option<Vec<u8>>>, StoreError> {
+        if saved.before.secret == saved.after.secret {
+            return Ok(Some(now.secret.clone()));
+        }
         if now.secret == saved.after.secret {
             return Ok(Some(saved.before.secret.clone()));
         }
@@ -147,6 +150,9 @@ impl FileDocuments {
         now: &FilesOfADocument,
         saved: &UndoableSave,
     ) -> Result<Option<Option<Vec<u8>>>, StoreError> {
+        if saved.before.local == saved.after.local {
+            return Ok(Some(now.local.clone()));
+        }
         if now.local == saved.after.local {
             return Ok(Some(saved.before.local.clone()));
         }

@@ -216,6 +216,38 @@ fn an_undo_keeps_what_others_put_in_the_private_files() {
 }
 
 #[test]
+fn an_undo_leaves_a_private_file_alone_that_the_save_did_not_change() {
+    let newer = "pirap: 99\nsecrets: {}\nvalues: {}\nmore: 1\n";
+    let by_hand = [
+        (
+            "secret",
+            "# edited since\npirap: 1\nsecrets: {variables/other: 'z'}\nnote: 1\n",
+        ),
+        (
+            "local",
+            "# edited since\npirap: 1\nvalues: {other: 'z'}\nnote: 1\n",
+        ),
+        ("secret", newer),
+        ("local", newer),
+    ];
+    for (ending, text) in by_hand {
+        let folder = temporary();
+        let documents = open(folder.path()).documents;
+        let base = write_by_hand(folder.path());
+        let mut expected = snapshot(&environments(folder.path()));
+        let saved = documents
+            .save_undoable(save("b", Some(base)), LocalChanges::default())
+            .unwrap();
+        let file = environments(folder.path()).join(format!("dev.{ending}"));
+        write(&file, text);
+        fs::set_permissions(&file, Permissions::from_mode(0o400)).unwrap();
+        expected.insert(file, text.as_bytes().to_vec());
+        documents.undo(&saved).unwrap();
+        assert_eq!(snapshot(&environments(folder.path())), expected);
+    }
+}
+
+#[test]
 fn an_undo_never_overwrites_a_newer_value() {
     type Change = fn(&dyn DocumentStore, ContentHash);
     let changes: [Change; 3] = [
