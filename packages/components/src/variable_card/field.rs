@@ -204,7 +204,7 @@ impl SlotField {
     }
 
     pub(super) fn plain_text(&self, cx: &App) -> Option<SharedString> {
-        Some(self.text(cx)).filter(|_| !self.is_secret)
+        (!self.is_secret).then(|| self.text(cx))
     }
 
     pub(super) fn settle(&mut self, cx: &App) {

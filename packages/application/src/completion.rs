@@ -116,8 +116,8 @@ fn code_of(before: &str) -> Option<String> {
     while let Some(letter) = rest.chars().next() {
         let hidden = if rest.starts_with("//") {
             Some(rest.find('\n')?)
-        } else if rest.starts_with("/*") {
-            Some(rest[2..].find("*/")? + 4)
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            Some(comment.find("*/")? + 4)
         } else if matches!(letter, '\'' | '"') {
             Some(quoted(rest, letter)?)
         } else if letter == '`' || (letter == '}' && matches!(open.last(), Some(Inside::Template)))
