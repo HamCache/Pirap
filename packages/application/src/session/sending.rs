@@ -232,6 +232,7 @@ impl WorkspaceSession {
         consent: &dyn Consent,
         stop: &StopSwitch,
     ) -> Result<SentAnswer, SendProblem> {
+        let _under_way = self.sends_under_way.begin();
         let on_screen = self.state().on_screen(path)?;
         let Document::Request(request) = &on_screen.document else {
             return Err(SendProblem::NotARequest(path.clone()));

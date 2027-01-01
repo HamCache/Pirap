@@ -27,6 +27,7 @@ mod sent_bodies;
 mod sources;
 mod tokens;
 mod tree;
+mod under_way;
 mod variable_card;
 mod variables_as_text;
 mod vault;
@@ -215,6 +216,7 @@ pub struct WorkspaceSession {
     search_index: search::SearchIndex,
     git_writes: Mutex<()>,
     dev_log: dev_log::DevLog,
+    sends_under_way: under_way::SendsUnderWay,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
 }
@@ -679,6 +681,7 @@ impl WorkspaceSession {
             search_index: search::SearchIndex::default(),
             git_writes: Mutex::new(()),
             dev_log: dev_log::DevLog::default(),
+            sends_under_way: under_way::SendsUnderWay::default(),
             state: Mutex::new(State {
                 head: Head {
                     branch: workspace

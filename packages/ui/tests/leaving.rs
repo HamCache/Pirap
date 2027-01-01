@@ -1,16 +1,24 @@
 mod common;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use common::requests::{in_orders, open_requests, path, request, shop_with};
+use common::server::SlowServer;
 use common::shop::{SHOP, Shop, dev, dev_document, head, pairs};
 use common::{Fakes, Opened, open, root};
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
-use pirap_application::ports::{DocumentStore as _, StoreError};
-use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
+use pirap_application::ports::{DocumentStore as _, SendError, StoreError};
+use pirap_application::testing::{FakeSender, MemoryDocuments, MemoryGit, MemoryWorkspace};
+use pirap_domain::history::SendResult;
 use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
-use pirap_domain::{AuthData, Document, Group, SecretSlot, SecretValue, Settings};
+use pirap_domain::{
+    AuthData, Document, Event, Group, RedactedText, SecretSlot, SecretValue, Settings,
+};
 use pirap_ui::dev::states::{self, variable};
 use pirap_ui::screens::choose::model::Chooser;
 use pirap_ui::screens::environment::model::{EnvironmentModel, Shown};
@@ -610,4 +618,65 @@ fn a_secret_of_a_request_asked_for_in_an_older_visit_stays_hidden(cx: &mut TestA
         assert!(!shows_the_password(&mut app), "{way}");
         app.close();
     }
+}
+
+const LONGEST: Duration = Duration::from_secs(20);
+
+fn results_in_history(shop: &Shop) -> Vec<SendResult<RedactedText>> {
+    let written = shop.workspace.history.written().into_iter();
+    let results = written.filter_map(|entry| match entry.event {
+        Event::RequestSent { result, .. } => Some(result),
+        _ => None,
+    });
+    results.collect()
+}
+
+fn quit(app: &mut Opened<'_>) {
+    let desk = app.desk.clone();
+    desk.update(app.cx, |desk, cx| desk.finish(cx));
+}
+
+#[gpui_kit::test]
+fn a_send_that_a_quit_cuts_off_is_in_history_as_stopped(cx: &mut TestAppContext) {
+    let mut shop = shop_with([(in_orders("list"), request("List", "GET"))]);
+    let (got_it, has_got_it) = channel();
+    shop.fakes.sender = Arc::new(FakeSender::new(move |_, stop| {
+        let _ = got_it.send(());
+        let started = Instant::now();
+        while !stop.is_stopped() {
+            assert!(started.elapsed() < LONGEST, "nobody stops the send");
+            thread::sleep(Duration::from_millis(1));
+        }
+        thread::sleep(Duration::from_millis(50));
+        Err(SendError::Stopped)
+    }));
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("send");
+    assert_eq!(has_got_it.recv_timeout(LONGEST), Ok(()));
+    assert_eq!(results_in_history(&shop), []);
+    quit(&mut app);
+    assert_eq!(results_in_history(&shop), [SendResult::Stopped]);
+}
+
+#[gpui_kit::test]
+fn a_send_that_hears_no_stop_holds_a_quit_only_for_a_moment(cx: &mut TestAppContext) {
+    let server = SlowServer::that_hears_no_stop();
+    let mut shop = shop_with([(in_orders("list"), request("List", "GET"))]);
+    shop.fakes.sender = server.sender();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("send");
+    let started = Instant::now();
+    while server.got().is_empty() {
+        assert!(started.elapsed() < LONGEST, "the server never gets it");
+        thread::sleep(Duration::from_millis(1));
+    }
+    let asked = Instant::now();
+    quit(&mut app);
+    let took = asked.elapsed();
+    server.answer("http://shop.test/List", 200, "late");
+    assert!(took < Duration::from_secs(5), "{took:?}");
 }
