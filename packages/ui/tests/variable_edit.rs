@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
-use pirap_application::ports::DocumentStore as _;
+use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::request::{
     Body, FormRow, FormValue, ProxyChoice, ProxyServer, RawLanguage, Request,
 };
@@ -716,4 +716,65 @@ fn the_next_request_sends_the_value_saved_from_the_card(cx: &mut TestAppContext)
         std::thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(server.got(), [NEW]);
+}
+
+#[gpui_kit::test]
+fn a_save_that_failed_is_saved_by_the_next_return(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    shop.workspace.documents.fail_next(StoreError::DiskFull);
+    app.press("enter");
+    assert_ne!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(!app.says("No value"), "{:?}", app.texts());
+
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+}
+
+#[gpui_kit::test]
+fn a_card_whose_save_failed_saves_and_closes_on_another_request(cx: &mut TestAppContext) {
+    let shop = shop_with([
+        (
+            in_orders("list"),
+            Request {
+                url: VARIABLE.to_owned(),
+                ..request("List", "GET")
+            },
+        ),
+        (in_orders("create"), request("Create", "POST")),
+    ]);
+    let mut app = open_requests(&shop, cx);
+    app.send(Command::UseEnvironment(Some(dev())));
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("url");
+    app.press("cmd-left");
+    app.press("alt-enter");
+    app.replace(NEW);
+    shop.workspace.documents.fail_next(StoreError::DiskFull);
+    app.press("enter");
+
+    app.click_row("Create");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(!app.has("variable-card"), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn a_file_that_could_not_be_read_for_a_while_is_not_said_to_have_changed(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    let broken = StoreError::Parse {
+        file: "dev.yaml".to_owned(),
+        line: Some(1),
+    };
+    shop.workspace
+        .documents
+        .break_document(&dev(), Some(broken));
+    app.press("enter");
+
+    shop.workspace.documents.break_document(&dev(), None);
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
 }

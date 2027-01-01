@@ -44,7 +44,8 @@ impl AskedAbout {
         self.in_use = holder.map(|holder| holder.document.clone());
         for slot in found.collection.iter().chain([&found.environment]) {
             let held = self.held.get(slot.place.path());
-            if held.is_none_or(|held| held.value != slot.value) {
+            let is_unread = slot.problem.is_some();
+            if held.is_none_or(|held| !is_unread && held.value != slot.value) {
                 let held = Held {
                     place: slot.place.clone(),
                     value: slot.value.clone(),

@@ -810,6 +810,19 @@ fn a_file_that_cannot_be_written_stays_as_it_was() {
 }
 
 #[test]
+fn a_variable_keeps_its_value_when_the_disk_does_not_answer() {
+    let lab = shop();
+    let session = opened(&lab);
+    let here = chosen(&session, "base_url");
+    lab.workspace.documents.fail_next(StoreError::DiskFull);
+    let outcome = save_in(&session, &here, "base_url", "new", None);
+    assert_eq!(outcome, Err(StoreError::DiskFull.into()));
+    assert_eq!(chosen(&session, "base_url").value, plain("d"));
+    assert_eq!(chosen(&session, "base_url").problem, None);
+    let _undo = saved(save_in(&session, &here, "base_url", "new", None).unwrap());
+}
+
+#[test]
 fn a_document_that_cannot_be_read_says_so_and_is_not_written() {
     let lab = shop();
     let session = opened(&lab);
