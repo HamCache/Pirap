@@ -170,7 +170,7 @@ impl Settings {
                 restore: |settings| settings.timeout_ms = RequestSettings::default().timeout_ms,
             }
             .beside(timeout, settings, cx),
-            proxy_row(settings, ProxyOf::ARequest, cx),
+            proxy_row(settings, ProxyOf::Request, cx),
         ];
         rows.extend(self.proxy.rows(shown, window, cx));
         rows.push(

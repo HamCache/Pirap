@@ -727,7 +727,22 @@ fn a_refusal_after_the_answer_is_told_beside_the_tests(cx: &mut TestAppContext) 
     ] {
         let bench = bench_at("npm:ajv-formats@1.0.0", SIZED, false);
         let mut app = open_the_request(&bench, language, cx);
-        ask(&mut app, &bench);
+        app.click("send");
+        wait(&mut app, "the registry is asked about first", |app| {
+            app.has("approve-host")
+        });
+        let asked_for = |bench: &Bench| {
+            let orders = bench.shop.fakes.sender.orders();
+            orders
+                .iter()
+                .filter(|order| order.url.starts_with(NPM))
+                .count()
+        };
+        assert_eq!(asked_for(&bench), 0, "nothing goes out before the yes");
+        app.click("approve-host");
+        wait(&mut app, "the download is asked for", |app| {
+            app.has("download-packages")
+        });
         app.click("refuse-packages");
         wait(&mut app, "the answer", |app| app.says("200 OK"));
         app.click("answer-parts-3");

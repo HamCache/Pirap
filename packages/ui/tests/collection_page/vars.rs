@@ -348,7 +348,9 @@ fn a_restart_brings_the_changed_variables_back(cx: &mut TestAppContext) {
     }
 }
 
-const WAYS_TO_LEAVE: [(&str, fn(&mut Opened<'_>)); 5] = [
+type WayToLeave = (&'static str, fn(&mut Opened<'_>));
+
+const WAYS_TO_LEAVE: [WayToLeave; 5] = [
     ("another tab", |app| app.show_tab(HEADERS, By::Mouse)),
     ("another request", |app| app.click_row("List")),
     ("another menu", |app| app.press("cmd-5")),

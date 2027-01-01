@@ -41,9 +41,9 @@ pub(in crate::screens::request) struct ProxyFields {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::screens::request) enum ProxyOf {
-    ARequest,
-    AFolder,
-    ACollection,
+    Request,
+    Folder,
+    Collection,
 }
 
 fn server_of(settings: &RequestSettings) -> Option<&ProxyServer> {
@@ -350,7 +350,7 @@ fn proxy_choices(of: ProxyOf, cx: &App) -> Vec<Choice<Way>> {
             Msg::ConfigProxyCustomAbout,
         ),
     ];
-    let inherit = (of != ProxyOf::ACollection).then_some(inherit);
+    let inherit = (of != ProxyOf::Collection).then_some(inherit);
     inherit
         .into_iter()
         .chain(own)
@@ -364,7 +364,7 @@ fn proxy_choice(
     cx: &mut Context<RequestScreen>,
 ) -> AnyElement {
     let shown = match (of, way_of(&settings.proxy)) {
-        (ProxyOf::ACollection, Way::Inherit) => Way::System,
+        (ProxyOf::Collection, Way::Inherit) => Way::System,
         (_, way) => way,
     };
     let screen = cx.entity();
@@ -375,7 +375,7 @@ fn proxy_choice(
         Some(&shown),
         move |way: &Way, window, cx| {
             let way = match (of, *way) {
-                (ProxyOf::ACollection, Way::System) => Way::Inherit,
+                (ProxyOf::Collection, Way::System) => Way::Inherit,
                 (_, way) => way,
             };
             screen.update(cx, |screen, cx| screen.choose_proxy(way, window, cx));
@@ -391,9 +391,9 @@ pub(in crate::screens::request) fn proxy_row(
 ) -> AnyElement {
     let choice = proxy_choice(settings, of, cx);
     let about = match of {
-        ProxyOf::ARequest => Msg::ConfigProxyAbout,
-        ProxyOf::AFolder => Msg::GroupProxyAboutOfAFolder,
-        ProxyOf::ACollection => Msg::GroupProxyAbout,
+        ProxyOf::Request => Msg::ConfigProxyAbout,
+        ProxyOf::Folder => Msg::GroupProxyAboutOfAFolder,
+        ProxyOf::Collection => Msg::GroupProxyAbout,
     };
     let line = Line {
         id: "config-proxy",
