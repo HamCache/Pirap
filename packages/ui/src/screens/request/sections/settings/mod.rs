@@ -33,7 +33,7 @@ pub(super) struct Settings {
 }
 
 fn alter(
-    screen: &mut RequestScreen,
+    screen: &RequestScreen,
     cx: &mut Context<RequestScreen>,
     change: impl FnOnce(&mut RequestSettings),
 ) {
@@ -49,14 +49,22 @@ fn alter(
 }
 
 fn whole_milliseconds(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
-    let read = typed.trim().parse();
-    settings.timeout_ms = read.map_err(|_| Msg::ConfigWrongTimeout)?;
+    let typed = typed.trim();
+    settings.timeout_ms = if typed.is_empty() {
+        RequestSettings::default().timeout_ms
+    } else {
+        typed.parse().map_err(|_| Msg::ConfigWrongTimeout)?
+    };
     Ok(())
 }
 
 fn whole_count(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
-    let read = typed.trim().parse();
-    settings.most_redirects = read.map_err(|_| Msg::ConfigWrongCount)?;
+    let typed = typed.trim();
+    settings.most_redirects = if typed.is_empty() {
+        RequestSettings::default().most_redirects
+    } else {
+        typed.parse().map_err(|_| Msg::ConfigWrongCount)?
+    };
     Ok(())
 }
 
@@ -94,6 +102,12 @@ impl Tab for Settings {
     fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
         for one in self.boxes() {
             one.follow(page, window, cx);
+        }
+    }
+
+    fn revert(&mut self) {
+        for one in self.boxes() {
+            one.revert();
         }
     }
 
@@ -148,6 +162,13 @@ impl Settings {
 }
 
 impl RequestScreen {
+    pub(in crate::screens::request) fn commit_typed(&self, cx: &mut Context<Self>) {
+        let editor = self.editor.as_ref();
+        if let Some(tab) = editor.and_then(|editor| editor.sections.settings.as_ref()) {
+            tab.proxy.url.commit(self, cx);
+        }
+    }
+
     fn settings_tab(&mut self) -> Option<&mut Settings> {
         self.editor.as_mut()?.sections.settings.as_mut()
     }
@@ -171,15 +192,13 @@ impl RequestScreen {
 
     fn reset_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.settings_tab() {
-            for one in tab.boxes() {
-                one.revert();
-            }
+            tab.revert();
         }
         self.close_secrets(window, cx);
         alter(self, cx, |settings| {
             *settings = RequestSettings {
                 run_scripts: settings.run_scripts,
-                extra: std::mem::take(&mut settings.extra),
+                        extra: std::mem::take(&mut settings.extra),
                 ..RequestSettings::default()
             };
         });

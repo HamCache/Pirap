@@ -67,6 +67,12 @@ impl Tab for Auth {
         }
     }
 
+    fn revert(&mut self) {
+        for one in self.lines.values_mut() {
+            one.revert();
+        }
+    }
+
     fn draw(
         &mut self,
         mut shown: Shown<'_>,
@@ -315,8 +321,9 @@ impl Auth {
             } => {
                 let (filled, hinted) = typed.filled_and_hinted(usual);
                 let one = self.lines.entry(key).or_insert_with(|| {
-                    TextBox::new(
+                    TextBox::checked(
                         format!("auth-{key}"),
+                        move |text| text.is_empty() || typed.allows(text),
                         move |request| text_of(request, key, filled),
                         move |text, request| {
                             if typed.allows(text) {

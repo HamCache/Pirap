@@ -81,6 +81,9 @@ impl RequestScreen {
     }
 
     pub(super) fn send(&self, command: RequestCommand, cx: &mut Context<Self>) {
+        if !matches!(command, RequestCommand::Edit { .. }) {
+            self.commit_typed(cx);
+        }
         self.outbox.send(Command::Request(command), cx);
     }
 

@@ -31,7 +31,7 @@ fn way_of(proxy: &ProxyChoice) -> Way {
 }
 
 pub(super) struct ProxyFields {
-    url: TypedBox,
+    pub(super) url: TypedBox,
     bypass: TypedBox,
     username: TypedBox,
 }
@@ -77,7 +77,6 @@ fn address(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
     };
     let url = typed.trim();
     if url.contains('@') {
-        server.url.clear();
         return Err(Msg::ConfigProxyLogin);
     }
     if !url.is_empty() && !is_a_proxy_address(url) {
@@ -123,7 +122,8 @@ impl ProxyFields {
                 page,
                 window,
                 cx,
-            ),
+            )
+            .taken_on_leave(),
             bypass: TypedBox::new(
                 "config-proxy-bypass",
                 |settings| {

@@ -42,6 +42,8 @@ pub(super) trait Tab: Sized {
 
     fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>);
 
+    fn revert(&mut self) {}
+
     fn draw(
         &mut self,
         shown: Shown<'_>,
@@ -85,6 +87,15 @@ fn draw_one<T: Tab>(
 impl Sections {
     fn body(&self) -> Option<&body::Body> {
         self.body.as_ref()
+    }
+
+    fn revert(&mut self) {
+        if let Some(auth) = &mut self.auth {
+            auth.revert();
+        }
+        if let Some(settings) = &mut self.settings {
+            settings.revert();
+        }
     }
 
     pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
@@ -219,12 +230,15 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.commit_typed(cx);
         let Some(page) = &self.model.page else {
             return;
         };
         self.section.insert(page.item.path.clone(), section);
         if let Some(editor) = &mut self.editor {
             editor.secrets.close_all(page, window, cx);
+            editor.sections.revert();
+            editor.sections.follow(page, window, cx);
         }
         cx.notify();
     }

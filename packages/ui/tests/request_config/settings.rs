@@ -350,17 +350,20 @@ fn a_proxy_address_that_is_not_allowed_is_explained_and_not_kept(cx: &mut TestAp
         "Proxy URL",
         "ftp://files.test",
     );
+    leave(&mut app);
     assert!(app.says("This is not a proxy address, such as http://127.0.0.1:8080"));
     assert_eq!(url_of(&mut app), "");
     write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    leave(&mut app);
     write(
         &mut app,
         "config-proxy-url",
         "Proxy URL",
         "http://clerk:made-up-password@127.0.0.1",
     );
+    leave(&mut app);
     assert!(app.says("Put the user name and password in the fields below, not in the URL"));
-    assert_eq!(url_of(&mut app), "");
+    assert_eq!(url_of(&mut app), PROXY_URL);
 }
 
 #[gpui_kit::test]
@@ -536,6 +539,7 @@ fn the_named_ciphers_are_sent_and_a_wrong_name_is_not(cx: &mut TestAppContext) {
         |app| {
             let label = "Cipher suites";
             write(app, "config-ciphers", label, "TLS_AES_256_GCM_SHA384");
+            leave(app);
             write(app, "config-ciphers", label, "no such suite!");
             assert!(app.says("A suite name has letters, digits, - and _ only"));
         },
@@ -576,4 +580,116 @@ fn the_keyboard_reaches_a_low_row_scrolls_to_it_and_brings_it_back(cx: &mut Test
     assert!(app.is_focused("reset-config-verify-tls"));
     app.press("enter");
     assert!(app.request().settings.verify_tls);
+}
+
+fn type_keys(app: &mut Opened<'_>, text: &str) {
+    for one in text.chars() {
+        match one {
+            ' ' => app.press("space"),
+            one => app.press(&one.to_string()),
+        }
+    }
+}
+
+fn type_in(app: &mut Opened<'_>, id: &'static str, label: &str, text: &str) {
+    reveal(app, id);
+    app.click_label(label);
+    app.press("cmd-a");
+    if text.is_empty() {
+        app.press("backspace");
+    }
+    type_keys(app, text);
+}
+
+fn leave(app: &mut Opened<'_>) {
+    app.press("tab");
+}
+
+#[gpui_kit::test]
+fn a_number_that_goes_wrong_while_it_is_typed_keeps_what_was_there(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    type_in(&mut app, "config-timeout", "Timeout (ms)", "5000");
+    assert_eq!(app.request().settings.timeout_ms, 5_000);
+    leave(&mut app);
+    type_in(&mut app, "config-timeout", "Timeout (ms)", "10s");
+    assert_eq!(app.request().settings.timeout_ms, 5_000);
+    assert!(app.says("Type whole milliseconds, 0 or more"));
+    type_in(&mut app, "config-most-redirects", "Maximum redirects", "7x");
+    assert_eq!(app.request().settings.most_redirects, 10);
+    type_in(&mut app, "config-timeout", "Timeout (ms)", "");
+    assert_eq!(app.request().settings.timeout_ms, 0);
+    assert!(!app.says("Type whole milliseconds, 0 or more"));
+}
+
+#[gpui_kit::test]
+fn an_address_that_goes_wrong_while_it_is_typed_keeps_what_was_there(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    type_in(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    leave(&mut app);
+    assert_eq!(url_of(&mut app), PROXY_URL);
+    for wrong in ["http://proxy.corp:80808", "ftp://files.test"] {
+        type_in(&mut app, "config-proxy-url", "Proxy URL", wrong);
+        leave(&mut app);
+        assert_eq!(url_of(&mut app), PROXY_URL, "{wrong}");
+    }
+    type_in(&mut app, "config-ciphers", "Cipher suites", "AES !");
+    assert_eq!(app.request().settings.ciphers, Vec::<String>::new());
+}
+
+#[gpui_kit::test]
+fn a_login_typed_into_a_proxy_address_never_reaches_the_request(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    type_in(
+        &mut app,
+        "config-proxy-url",
+        "Proxy URL",
+        "http://clerk:1234",
+    );
+    assert_eq!(url_of(&mut app), "");
+    type_keys(&mut app, "@127.0.0.1");
+    leave(&mut app);
+    assert_eq!(url_of(&mut app), "");
+    assert!(app.says("Put the user name and password in the fields below, not in the URL"));
+}
+
+#[gpui_kit::test]
+fn coming_back_to_settings_shows_the_value_the_request_holds(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    type_in(
+        &mut app,
+        "config-most-redirects",
+        "Maximum redirects",
+        "soon",
+    );
+    app.section(crate::HEADERS);
+    app.section(SETTINGS);
+    reveal(&mut app, "config-most-redirects");
+    assert_eq!(app.shown_in("Maximum redirects"), "10");
+    assert!(!app.says("Type a whole number, 0 or more"));
+}
+
+#[gpui_kit::test]
+fn an_address_is_kept_when_send_or_another_tab_is_clicked_right_after_it(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+
+    type_in(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    let (url, ..) = own(&sent(&mut app, &shop)).expect("an own proxy");
+    assert_eq!(url, PROXY_URL);
+
+    type_in(
+        &mut app,
+        "config-proxy-url",
+        "Proxy URL",
+        "http://proxy.corp:8080",
+    );
+    app.section(crate::HEADERS);
+    assert_eq!(url_of(&mut app), "http://proxy.corp:8080");
 }

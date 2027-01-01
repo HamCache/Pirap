@@ -22,10 +22,12 @@ fn numbered(
     unit: Msg,
     names: &KnownNames,
     page: &Page,
+    usual: String,
     cx: &App,
 ) -> Div {
     let field = one
         .field(label, names, cx)
+        .hint(usual)
         .wrong(one.wrong(page, cx).is_some());
     div()
         .flex()
@@ -143,6 +145,7 @@ impl Settings {
             Msg::ConfigMilliseconds,
             names,
             page,
+            RequestSettings::default().timeout_ms.to_string(),
             cx,
         );
         let cookies = toggle(
@@ -209,6 +212,7 @@ impl Settings {
             Msg::ConfigTimes,
             names,
             page,
+            RequestSettings::default().most_redirects.to_string(),
             cx,
         );
         let keep = toggle(
