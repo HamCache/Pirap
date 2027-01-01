@@ -37,7 +37,7 @@ fn free_port() -> u16 {
 
 fn login_at(url: &str) -> Login {
     let callback = Address::of(url).unwrap();
-    let waiting = callbacks().listen(&callback).unwrap();
+    let waiting = callbacks().listen(&callback, "x").unwrap();
     let stop = StopSwitch::default();
     let its_stop = stop.clone();
     Login {
@@ -137,8 +137,11 @@ fn another_path_another_host_and_another_method_are_refused_and_the_wait_goes_on
         "404", "404", "421", "421", "421", "421", "405", "400", "405", "405",
     ];
     assert_eq!(statuses, expected);
-    login.visit("/callback?error=access_denied", &host);
-    assert_eq!(login.answered(), pairs(&[("error", "access_denied")]));
+    login.visit("/callback?error=access_denied&state=x", &host);
+    assert_eq!(
+        login.answered(),
+        pairs(&[("error", "access_denied"), ("state", "x")])
+    );
 }
 
 #[test]
@@ -152,6 +155,32 @@ fn a_page_hands_over_what_came_behind_the_hash() {
     assert!(done.starts_with("HTTP/1.1 200 OK"), "{done}");
     let expected = [("access_token", "t k"), ("state", "x")];
     assert_eq!(login.answered(), pairs(&expected));
+}
+
+#[test]
+fn an_answer_with_the_state_of_another_login_is_given_a_page_and_the_wait_goes_on() {
+    let login = login();
+    let origin = format!("http://{}", login.host());
+    let others = [
+        "code=1",
+        "error=access_denied",
+        "code=1&state=",
+        "code=1&state=y",
+        "code=1&state=X",
+        "code=1&state=y&state=x",
+        "code=1&state=x&state=y",
+        "access_token=1&state=y",
+    ];
+    for other in others {
+        let visited = login.visit(&format!("/callback?{other}"), &login.host());
+        let handed_over = login.hand_over(other, &origin);
+        for page in [visited, handed_over] {
+            assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{other}: {page}");
+            assert!(page.contains("location.hash"), "{other}: {page}");
+        }
+    }
+    login.visit("/callback?code=2&state=x", &login.host());
+    assert_eq!(login.answered(), pairs(&[("code", "2"), ("state", "x")]));
 }
 
 #[test]
@@ -189,11 +218,11 @@ fn a_visit_that_says_nothing_or_comes_in_pieces_does_not_hold_up_the_answer() {
     let end = silent[0].read(&mut [0; 8]);
     assert!(matches!(end, Ok(0)), "the oldest made room: {end:?}");
     let mut slow = login.connect();
-    slow.write_all(b"GET /callback?code=1 HT").unwrap();
+    slow.write_all(b"GET /callback?code=1&state=x HT").unwrap();
     login.visit("/favicon.ico", &login.host());
     let rest = format!("TP/1.1\r\nHost: {}\r\n\r\n", login.host());
     slow.write_all(rest.as_bytes()).unwrap();
-    assert_eq!(login.answered(), pairs(&[("code", "1")]));
+    assert_eq!(login.answered(), pairs(&[("code", "1"), ("state", "x")]));
     drop(silent);
 }
 
@@ -215,7 +244,7 @@ fn a_stop_ends_the_wait_at_once_and_frees_the_port() {
 fn a_user_who_never_comes_back_ends_in_a_time_out() {
     let callback = Address::of(&format!("http://127.0.0.1:{}/", free_port())).unwrap();
     let waits = callbacks().that_wait(Duration::from_millis(30));
-    let waiting = waits.listen(&callback).unwrap();
+    let waiting = waits.listen(&callback, "x").unwrap();
     let answered = waiting.wait(&StopSwitch::default());
     assert_eq!(answered, Err(CallbackError::Failed(ErrorKind::TimedOut)));
 }
@@ -225,7 +254,7 @@ fn a_port_that_another_program_uses_is_named() {
     let other = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = other.local_addr().unwrap().port();
     let callback = Address::of(&format!("http://127.0.0.1:{port}/callback")).unwrap();
-    let taken = callbacks().listen(&callback).err();
+    let taken = callbacks().listen(&callback, "x").err();
     assert_eq!(taken, Some(CallbackError::PortTaken(port)));
 }
 
@@ -253,6 +282,6 @@ fn a_request_without_end_is_refused() {
     let end = stream.read_to_end(&mut answer);
     let waited = end.is_err_and(|error| error.kind() == ErrorKind::WouldBlock);
     assert!(!waited, "it was not refused");
-    login.visit("/callback?code=1", &login.host());
-    assert_eq!(login.answered(), pairs(&[("code", "1")]));
+    login.visit("/callback?code=1&state=x", &login.host());
+    assert_eq!(login.answered(), pairs(&[("code", "1"), ("state", "x")]));
 }

@@ -6499,6 +6499,7 @@ dependencies = [
 name = "pirap-domain"
 version = "0.1.1"
 dependencies = [
+ "idna",
  "indexmap",
  "psl",
  "serde",

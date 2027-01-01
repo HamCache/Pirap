@@ -61,11 +61,13 @@ impl Files<'_> {
     }
 
     fn body(&mut self, file: &str, into: &mut Filled) -> PathBuf {
+        let real = self.real(FileUse::Body, file);
         into.carried.insert(Carried::Attached {
             document: self.document.clone(),
-            file: file.to_owned(),
+            file: real.to_string_lossy().into_owned(),
+            written: file.to_owned(),
         });
-        self.real(FileUse::Body, file)
+        real
     }
 }
 
@@ -118,7 +120,9 @@ pub(crate) fn prepare(
     filled
         .carried
         .extend(login.as_ref().map(|login| login.carried()));
-    filled.carried.extend(certificates(on_screen, request));
+    filled
+        .carried
+        .extend(certificates(on_screen, request, &settings));
     let mut deliveries = deliveries_to(&address, &settings, filled.carried, environment);
     let to_the_proxy = deliveries_to_the_proxy(of_the_proxy.carried, &settings, environment)?;
     deliveries.extend(to_the_proxy.iter().cloned());
@@ -479,14 +483,23 @@ fn settings(
     }
 }
 
-fn certificates(on_screen: &OnScreen, request: &Request) -> Option<Carried> {
-    let file = match request.settings.client_certificate.as_ref()? {
+fn certificates(
+    on_screen: &OnScreen,
+    request: &Request,
+    settings: &SendSettings,
+) -> Option<Carried> {
+    let written = match request.settings.client_certificate.as_ref()? {
         ClientCertificate::Pem { certificate, .. } => certificate,
         ClientCertificate::Pfx { file, .. } => file,
     };
+    let real = match settings.client_certificate.as_ref()? {
+        Certificate::Pem { certificate, .. } => certificate,
+        Certificate::Pfx { file, .. } => file,
+    };
     Some(Carried::Certificate {
         document: on_screen.own.path.clone(),
-        file: file.clone(),
+        file: real.to_string_lossy().into_owned(),
+        written: written.clone(),
     })
 }
 

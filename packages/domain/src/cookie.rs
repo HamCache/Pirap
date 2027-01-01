@@ -2,7 +2,7 @@ mod date;
 
 use std::collections::BTreeMap;
 
-use crate::address::Address;
+use crate::address::{Address, ascii_name};
 use crate::secret::SecretValue;
 use crate::time::Timestamp;
 
@@ -255,7 +255,7 @@ fn domain_of(wanted: Option<&str>, from: &Address) -> Result<(String, bool), Coo
     let Some(wanted) = wanted.filter(|wanted| !wanted.is_empty()) else {
         return Ok((host, false));
     };
-    let wanted = wanted.to_lowercase();
+    let wanted = ascii_name(wanted).ok_or(CookieRefusal::OtherDomain)?;
     if from.has_a_number_as_host() || is_shared_by_many_sites(&wanted) {
         return if wanted == host {
             Ok((host, false))

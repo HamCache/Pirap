@@ -770,6 +770,39 @@ fn a_script_with_a_secret_in_reach_asks_once_for_each_host_and_collection() {
 }
 
 #[test]
+fn a_labelled_secret_that_a_script_removed_stays_a_secret_until_the_send_ends() {
+    for (level, holder) in [
+        (Level::Environment, dev()),
+        (Level::Collection, collection()),
+    ] {
+        let badge = Variable::secret(name("badge"));
+        let mut documents = shop("{{host}}/orders");
+        for (_, document) in &mut documents[..2] {
+            document.variables_mut().unwrap().push(badge.clone());
+        }
+        let lab = Lab::new(documents);
+        lab.put_secret(&holder, "badge", "blue-horse");
+        let work = move |order: &ScriptOrder, _: &dyn ScriptHost, outcome: &mut ScriptOutcome| {
+            let value = match order.source.as_str() {
+                "collection before" => None,
+                "folder before" => Some("red cow"),
+                _ => return,
+            };
+            outcome.changes.push(change(level, "badge", value));
+        };
+        let bench = Bench::in_a(lab, Box::new(work));
+        bench.send().unwrap();
+        let (locals, secrets) = bench.private(&holder);
+        assert_eq!(locals, [], "{level:?}");
+        assert!(
+            secrets.iter().any(|(_, value)| value == "red cow"),
+            "{level:?}"
+        );
+        assert!(!bench.lab.history_text().contains("red cow"));
+    }
+}
+
+#[test]
 fn a_request_of_a_script_that_nobody_agreed_to_is_not_sent() {
     let lab = Lab::new(shop("{{host}}"));
     lab.put_secret(&dev(), "pin", "blue-horse");

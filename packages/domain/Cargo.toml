@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+idna.workspace = true
 indexmap.workspace = true
 psl.workspace = true
 serde.workspace = true

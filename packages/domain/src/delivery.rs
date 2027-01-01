@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::address::Address;
+use crate::address::{Address, name_in_its_script};
 use crate::doc_path::DocPath;
 use crate::hash::ContentHash;
 use crate::secret::SecretSlot;
@@ -8,10 +8,25 @@ use crate::secret::SecretSlot;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Carried {
-    Secret { document: DocPath, slot: SecretSlot },
-    Certificate { document: DocPath, file: String },
-    Attached { document: DocPath, file: String },
-    Script { document: DocPath },
+    Secret {
+        document: DocPath,
+        slot: SecretSlot,
+    },
+    Certificate {
+        document: DocPath,
+        file: String,
+        #[serde(skip)]
+        written: String,
+    },
+    Attached {
+        document: DocPath,
+        file: String,
+        #[serde(skip)]
+        written: String,
+    },
+    Script {
+        document: DocPath,
+    },
     Cookies,
 }
 
@@ -43,6 +58,10 @@ impl Destination {
             through,
             sends_auth_to_other_hosts: false,
         }
+    }
+
+    pub fn host_in_its_script(&self) -> Option<String> {
+        name_in_its_script(&self.host)
     }
 
     pub fn that_sends_auth_on(self, sends_auth_to_other_hosts: bool) -> Self {
@@ -109,6 +128,7 @@ mod tests {
                 what: Carried::Certificate {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
+                    written: "variables/token".to_owned(),
                 },
                 ..first.clone()
             },
@@ -116,6 +136,7 @@ mod tests {
                 what: Carried::Attached {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
+                    written: "variables/token".to_owned(),
                 },
                 ..first.clone()
             },
@@ -191,6 +212,7 @@ mod tests {
                 Carried::Certificate {
                     document: orders.clone(),
                     file: "client.pem".to_owned(),
+                    written: "a link to it".to_owned(),
                 },
                 to(Through::TheProxyOfThisComputer),
             ),
@@ -198,6 +220,7 @@ mod tests {
                 Carried::Attached {
                     document: orders.clone(),
                     file: "photo.png".to_owned(),
+                    written: "a link to it".to_owned(),
                 },
                 to(proxy),
             ),
