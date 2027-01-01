@@ -5,7 +5,7 @@ use pirap_themes::tokens;
 
 const LONGEST: usize = 5;
 
-pub(super) fn short(method: &str) -> String {
+pub(crate) fn short(method: &str) -> String {
     match method {
         "DELETE" => "DEL".to_owned(),
         "OPTIONS" => "OPT".to_owned(),
@@ -24,7 +24,7 @@ pub(super) fn ink(method: &str, cx: &App) -> Rgba {
     }
 }
 
-pub(super) fn method(method: &str, cx: &App) -> Div {
+pub(crate) fn method(method: &str, cx: &App) -> Div {
     let text = code(short(method))
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)

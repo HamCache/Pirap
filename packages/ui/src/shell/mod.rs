@@ -1,5 +1,6 @@
 mod footer;
 pub(crate) mod rail;
+mod search;
 mod top_bar;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -7,13 +8,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, FocusHandle, SharedString, Subscription, Window, div, px, relative,
 };
+use pirap_application::session::{Found, FoundKind};
 use pirap_components::{ModalFocus, Sidebar, SidebarEvent, Toasts};
 use pirap_domain::{Settings, WorkspaceRoot};
 use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
 use crate::actions::{
-    About, CloseTab, CloseWindow, Minimize, NewRequest, NextTab, OpenFolder, OpenSettings,
-    PreviousTab, Quit, SendRequest, ShowMenuAt, StopRequest, ToggleSidebar, Zoom,
+    About, CloseTab, CloseWindow, Minimize, NewRequest, NextTab, OpenFolder, OpenSearch,
+    OpenSettings, PreviousTab, Quit, SendRequest, ShowMenuAt, StopRequest, ToggleSidebar, Zoom,
 };
 use crate::screens::choose::model::Chooser;
 use crate::screens::leaving::model::Leaving;
@@ -26,6 +28,7 @@ use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
 pub use footer::{FOOTER_HEIGHT, Footer, footer_button};
 pub use rail::{RAIL_WIDTH, Rail};
+pub use search::{Picked, SearchBox};
 pub use top_bar::{TOP_BAR_HEIGHT, TopBar, brand_controls, language_dropdown, theme_button};
 
 const TEXT_FIELD: &str = "Input";
@@ -44,12 +47,14 @@ pub struct Shell {
     pub sidebar: Entity<Sidebar>,
     pub rail: Entity<Rail>,
     pub toasts: Entity<Toasts>,
+    pub search: Entity<SearchBox>,
     version: SharedString,
     is_choosing: bool,
     menu: Menu,
     root: FocusHandle,
     leaving: Option<(Leaving, ModalFocus)>,
     _sidebar_moves: Subscription,
+    _search_picks: Subscription,
     _focus_lost: Subscription,
 }
 
@@ -72,6 +77,10 @@ impl Shell {
                 cx.notify();
             }
         });
+        let search = cx.new(|cx| SearchBox::new(outbox.clone(), window, cx));
+        let picks = cx.subscribe(&search, |shell, _, Picked(found), cx| {
+            shell.open_found(found, cx);
+        });
         let root = cx.focus_handle();
         root.focus(window, cx);
         let focus_lost = cx.on_focus_lost(window, |shell, window, cx| {
@@ -87,6 +96,7 @@ impl Shell {
             branches: cx.new(|cx| BranchPanel::new(outbox.clone(), window, cx)),
             toasts: cx.new(|_| Toasts::default()),
             sidebar,
+            search,
             rail: cx.new(|cx| Rail::new(outbox.clone(), settings.menu_order.menus(), cx)),
             outbox,
             version,
@@ -96,6 +106,7 @@ impl Shell {
             root,
             leaving: None,
             _sidebar_moves: moves,
+            _search_picks: picks,
             _focus_lost: focus_lost,
         }
     }
@@ -154,6 +165,7 @@ impl Shell {
         self.environment
             .update(cx, |screen, cx| screen.enter(root.clone(), cx));
         self.request.update(cx, RequestScreen::enter);
+        self.search.update(cx, SearchBox::close);
         self.branches.update(cx, BranchPanel::leave);
         self.workspace.root = Some(root);
         self.is_choosing = false;
@@ -162,6 +174,7 @@ impl Shell {
 
     pub fn choose(&mut self, model: Chooser, cx: &mut Context<Self>) {
         self.is_choosing = true;
+        self.search.update(cx, SearchBox::close);
         self.rail.update(cx, Rail::be_still);
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
@@ -187,6 +200,7 @@ impl Shell {
         if self.menu == Menu::Request {
             self.request.update(cx, RequestScreen::leave);
         }
+        self.search.update(cx, SearchBox::close);
         self.menu = menu;
         if menu == Menu::Settings {
             self.settings.update(cx, |settings, cx| {
@@ -196,6 +210,29 @@ impl Shell {
         }
         self.outbox.send(Command::OpenedMenu(menu), cx);
         cx.notify();
+    }
+
+    fn open_found(&mut self, found: &Found, cx: &mut Context<Self>) {
+        let (menu, command) = match found.kind {
+            FoundKind::Request { .. } => {
+                (Menu::Request, Command::RevealRequest(found.path.clone()))
+            }
+            FoundKind::Environment => (
+                Menu::Environment,
+                Command::ShowEnvironment(found.path.clone()),
+            ),
+        };
+        self.show(menu, cx);
+        if self.is_at(menu) {
+            self.outbox.send(command, cx);
+        }
+    }
+
+    fn toggle_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_modal(cx) && !self.is_choosing() {
+            self.search
+                .update(cx, |search, cx| search.toggle(window, cx));
+        }
     }
 
     fn show_menu_at(&mut self, place: usize, cx: &mut Context<Self>) {
@@ -280,6 +317,7 @@ impl Shell {
         .sidebar(self.sidebar.clone())
         .recent(recent)
         .environments(items, active)
+        .search(self.search.clone())
     }
 
     fn side(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -469,6 +507,9 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|shell, _: &About, _, cx| {
                 shell.show_settings(SettingsPage::General, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &OpenSearch, window, cx| {
+                shell.toggle_search(window, cx);
             }))
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
             .on_action(cx.listener(|shell, _: &OpenFolder, _, cx| shell.open_folder(cx)))

@@ -13,19 +13,22 @@ use gpui_kit::{
 use pirap_application::SettingChange;
 use pirap_application::ports::{BrowserOpener, Clock, EditorError, SecretClipboard};
 use pirap_components::Toast;
-use pirap_domain::{Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
+use pirap_domain::{DocPath, Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
 use pirap_text::{Language, Moment, Msg, speak};
 use pirap_themes::{Scheme, wear};
 
 use crate::actions::set_menu_bar;
 use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
 use crate::screens::leaving::desk::{Arrival, Departure, Leave, Quitting};
+use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
 use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
 use running::GitRuns;
 use session::Open;
 use sight::Sight;
+
+const RESULTS_SHOWN: usize = 50;
 
 #[derive(Clone)]
 pub struct Backend {
@@ -459,6 +462,8 @@ impl Desk {
             Command::LoadMoreCommits => self.load_more_commits(window, cx),
             Command::UseEnvironment(document) => self.use_environment(document, window, cx),
             Command::ShowEnvironment(document) => self.show_environment(document, window, cx),
+            Command::Search(text) => self.search(&text, cx),
+            Command::RevealRequest(path) => self.reveal_request(path, window, cx),
             Command::CreateEnvironment(name) => self.create_environment(name, window, cx),
             Command::Edit(edit) => {
                 let is_kept = self.keep_the_edit(edit, cx);
@@ -557,6 +562,22 @@ impl Desk {
             rail.set_order(settings.menu_order.menus(), cx)
         });
         set_menu_bar(&settings, cx);
+    }
+
+    fn search(&mut self, text: &str, cx: &mut Context<Self>) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let found = open.session.search(text, RESULTS_SHOWN);
+        let search = self.shell.read(cx).search.clone();
+        search.update(cx, |search, cx| search.show_found(found, cx));
+    }
+
+    fn reveal_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &self.open {
+            open.session.show_groups_around(&path);
+        }
+        self.obey_request(RequestCommand::Show(path), window, cx);
     }
 
     fn resize_sidebar(&mut self, width: SidebarWidth, window: &mut Window, cx: &mut Context<Self>) {

@@ -1,4 +1,5 @@
 use gpui_kit::{Context, Window};
+use pirap_application::session::{Found, FoundKind};
 use pirap_domain::{
     BranchKey, BranchName, CommitId, DocPath, FileStem, Timestamp, VarName, WorkspaceRoot,
 };
@@ -211,6 +212,10 @@ pub const STATES: &[&str] = &[
     "footer-long",
     "rail-drag",
     "rail-menu",
+    "search-recent",
+    "search-results",
+    "search-env",
+    "search-none",
     "soon",
 ];
 
@@ -281,8 +286,79 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "branch" => return branches::states::show(shell, name, window, cx),
         "footer" => return branches::states::show_closed(shell, name, cx),
         "rail" => return rail::states::show(shell, name, window, cx),
+        "search" => return show_search(shell, name, window, cx),
         "soon" => shell.show(Menu::Flows, cx),
         _ => return false,
     }
+    true
+}
+
+fn show_search(
+    shell: &mut Shell,
+    name: &str,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> bool {
+    let request = |method: &str, name: &str, path: &str, inside: &[&str]| Found {
+        path: environment(name),
+        kind: FoundKind::Request {
+            method: method.to_owned(),
+            url: format!("{{{{base_url}}}}{path}"),
+        },
+        name: name.to_owned(),
+        inside: inside.iter().map(|&part| part.to_owned()).collect(),
+        was_opened: false,
+    };
+    let opened = |found: Found| Found {
+        was_opened: true,
+        ..found
+    };
+    let dev = Found {
+        path: environment("dev"),
+        kind: FoundKind::Environment,
+        name: "dev".to_owned(),
+        inside: Vec::new(),
+        was_opened: false,
+    };
+    let (query, found) = match name {
+        "recent" => (
+            "",
+            vec![
+                opened(request("POST", "Create order", "/orders", &["Orders"])),
+                opened(request("WS", "Shop chat", "/chat", &["Orders", "Realtime"])),
+                opened(request("GET", "List orders", "/orders", &["Orders"])),
+                opened(dev),
+            ],
+        ),
+        "results" => (
+            "order",
+            vec![
+                request("POST", "Create order", "/orders", &["Orders"]),
+                request("GET", "List orders", "/orders", &["Orders"]),
+                request("PUT", "Update order", "/orders/{{order_id}}", &["Orders"]),
+                request(
+                    "DELETE",
+                    "Cancel order",
+                    "/orders/{{order_id}}",
+                    &["Orders"],
+                ),
+                request(
+                    "GET",
+                    "Receipt",
+                    "/orders/{{order_id}}/receipt",
+                    &["Orders"],
+                ),
+            ],
+        ),
+        "env" => ("dev", vec![dev]),
+        "none" => ("invoice", Vec::new()),
+        _ => return false,
+    };
+    if !request::states::show(shell, "tabs", window, cx) {
+        return false;
+    }
+    shell.search.update(cx, |search, cx| {
+        search.set_up(query.to_owned(), found, window, cx);
+    });
     true
 }

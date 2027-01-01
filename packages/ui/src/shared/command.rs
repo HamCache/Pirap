@@ -64,6 +64,8 @@ pub enum Command {
     Request(RequestCommand),
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
+    Search(String),
+    RevealRequest(DocPath),
     CreateEnvironment(NewName),
     Edit(Edit),
     RevealSecret {
