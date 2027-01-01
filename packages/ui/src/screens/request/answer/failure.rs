@@ -6,6 +6,7 @@ use pirap_application::{Missing, SendProblem, StoppedByScript, WhyMissing, WhySt
 use pirap_domain::{DocPath, SecretSlot};
 use pirap_text::{Msg, digits, duration};
 
+use crate::screens::request::model::Page;
 use crate::screens::request::sections::Section;
 
 pub(in crate::screens::request) enum About {
@@ -123,7 +124,23 @@ fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
     }
 }
 
-fn not_answered(error: &SendError) -> Failure {
+fn leading_variable(url: &str) -> Option<&str> {
+    let (name, _) = url.strip_prefix("{{")?.split_once("}}")?;
+    Some(name.trim()).filter(|name| !name.is_empty())
+}
+
+fn refused(page: &Page) -> Msg {
+    let named = leading_variable(&page.request.url).zip(page.around.environment.as_ref());
+    match named {
+        Some((name, environment)) => Msg::RequestFailRefusedNamedAbout {
+            name: name.to_owned(),
+            environment: environment.clone(),
+        },
+        None => Msg::RequestFailRefusedAbout,
+    }
+}
+
+fn not_answered(error: &SendError, page: &Page) -> Failure {
     let settings = Some(Way::Section(Section::Settings));
     match error {
         SendError::Stopped => said(Msg::RequestStopped, Msg::RequestStoppedAbout, None),
@@ -157,7 +174,7 @@ fn not_answered(error: &SendError) -> Failure {
                 host: address.clone(),
             },
             if *kind == ErrorKind::ConnectionRefused {
-                Msg::RequestFailRefusedAbout
+                refused(page)
             } else {
                 Msg::RequestFailConnectAbout
             },
@@ -208,7 +225,8 @@ fn not_answered(error: &SendError) -> Failure {
 }
 
 impl Failure {
-    pub fn of(problem: &SendProblem, own: &DocPath) -> Self {
+    pub fn of(problem: &SendProblem, page: &Page) -> Self {
+        let own = &page.item.path;
         let settings = Some(Way::Section(Section::Settings));
         let auth = Some(Way::Section(Section::Auth));
         match problem {
@@ -270,7 +288,7 @@ impl Failure {
                 technical(Msg::RequestFailScriptAnswers, &problem.to_string(), None)
             }
             SendProblem::ScriptStopped(stopped) => of_a_script(stopped, own),
-            SendProblem::NotAnswered { error, .. } => not_answered(error),
+            SendProblem::NotAnswered { error, .. } => not_answered(error, page),
         }
     }
 }

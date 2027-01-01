@@ -34,7 +34,7 @@ fn failure(page: &Page, cx: &App) -> Option<SharedString> {
     match &page.schema_load {
         Reply::NoSchema(problem) => Some(why(problem, cx)),
         Reply::Failed(problem) => {
-            let failure = Failure::of(problem, &page.item.path);
+            let failure = Failure::of(problem, page);
             let title = failure.title.text(cx);
             Some(match failure.about {
                 About::Said(about) => format!("{title}. {}", about.text(cx)).into(),

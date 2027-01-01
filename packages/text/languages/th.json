@@ -1092,6 +1092,7 @@
       "fail_host_about": "ตรวจตัวสะกดและการเชื่อมต่อของคุณ",
       "fail_connect": "เชื่อมต่อ {host} ไม่ได้",
       "fail_refused_about": "เครื่องปลายทางปฏิเสธการเชื่อมต่อ (connection refused) ตรวจว่า server เปิดอยู่และ URL ถูกต้อง",
+      "fail_refused_named_about": "เครื่องปลายทางปฏิเสธการเชื่อมต่อ (connection refused) ตรวจว่า server เปิดอยู่ และ `{name}` ใน {environment} ถูกต้อง",
       "fail_connect_about": "server ไม่รับการเชื่อมต่อ ตรวจเครือข่ายและ URL",
       "fail_time": "ไม่ได้คำตอบภายใน {time}",
       "fail_time_about": "ปลายทางอาจได้รับ request ไปแล้ว เพิ่มเวลาในแท็บ Settings หรือใส่ 0 เพื่อรอไม่จำกัด",
@@ -1469,7 +1470,10 @@
     "docs": {
       "tab": "Docs",
       "title": "เอกสาร",
-      "none": "ยังไม่มีเอกสาร"
+      "none": "ยังไม่มีเอกสาร",
+      "none_about": "บอกทีมว่า request นี้ทำอะไร ต้องเตรียมอะไรก่อนส่ง และคำตอบแต่ละแบบแปลว่าอะไร",
+      "start": "เริ่มเขียน",
+      "edit": "แก้"
     },
     "answer": {
       "raw": "ข้อความดิบ",

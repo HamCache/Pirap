@@ -58,8 +58,9 @@ pub struct RequestScreen {
     editor: Option<Editor>,
     section: HashMap<DocPath, Section>,
     answer_part: HashMap<DocPath, AnswerPart>,
-    answer_parts: Option<AnswerParts>,
+    answer_parts: HashMap<DocPath, AnswerParts>,
     panes: Entity<Split>,
+    docs_panes: Entity<Split>,
     ticking: Option<Task<()>>,
 }
 
@@ -78,13 +79,20 @@ impl RequestScreen {
             editor: None,
             section: HashMap::new(),
             answer_part: HashMap::new(),
-            answer_parts: None,
+            answer_parts: HashMap::new(),
             panes: cx.new(|cx| {
                 let usual = SplitShares {
                     side_by_side: 0.52,
-                    stacked: 0.5,
+                    stacked: 0.38,
                 };
                 Split::new(usual, cx)
+            }),
+            docs_panes: cx.new(|cx| {
+                let for_writing = SplitShares {
+                    side_by_side: 0.52,
+                    stacked: 0.6,
+                };
+                Split::new(for_writing, cx)
             }),
             ticking: None,
         }
@@ -119,6 +127,8 @@ impl RequestScreen {
         self.let_the_note_fade(window, cx);
         let menu = &self.model.menu;
         self.tab_focus
+            .retain(|path, _| menu.tabs.iter().any(|tab| tab.path == *path));
+        self.answer_parts
             .retain(|path, _| menu.tabs.iter().any(|tab| tab.path == *path));
         if has_moved {
             let is_active = |path: &DocPath| menu.active.as_ref() == Some(path);
@@ -171,6 +181,10 @@ impl RequestScreen {
         let sections = self.sections(page, window, cx);
         let answer = self.answer(page, window, cx);
         let answer = div().size_full().flex().flex_col().min_h_0().child(answer);
+        let panes = match self.section_of(&page.item.path) {
+            Section::Docs => &self.docs_panes,
+            _ => &self.panes,
+        };
         div()
             .flex_1()
             .min_h_0()
@@ -188,7 +202,7 @@ impl RequestScreen {
                         SplitPanes::new(
                             "request-panes",
                             Msg::RequestPanes.text(cx),
-                            &self.panes,
+                            panes,
                             sections,
                             answer,
                         )

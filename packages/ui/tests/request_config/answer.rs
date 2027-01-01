@@ -1,13 +1,17 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
-use pirap_application::testing::answer_to;
+use gpui_kit::{TestAppContext, px, size};
+use pirap_application::ports::{SendError, TestResult, TestVerdict};
+use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
+use pirap_ui::shared::Command;
 
 use crate::common::Opened;
 use crate::common::requests::{self, open_requests};
 use crate::common::server::SlowServer;
-use crate::common::shop::Shop;
+use crate::common::shop::{Shop, dev};
 use crate::{in_orders, open_list, shop, shop_with, wait};
 
 const LIST: &str = "http://shop.test/List";
@@ -666,4 +670,100 @@ fn waiting_names_the_host_of_the_send_while_the_url_is_typed(cx: &mut TestAppCon
     let texts = app.texts();
     assert!(app.says("Waiting for shop.test:80"), "{texts:?}");
     served.next("application/json", JSON);
+}
+
+#[gpui_kit::test]
+fn a_refused_connection_names_the_variable_the_url_starts_with(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut request = requests::request("List", "GET");
+    request.url = "{{base_url}}/List".to_owned();
+    let mut shop = shop(request);
+    shop.fakes.sender = server.sender();
+    server.reply("http://localhost:3000/List", |_| {
+        Err(SendError::NotConnected {
+            address: "localhost:3000".to_owned(),
+            kind: ErrorKind::ConnectionRefused,
+        })
+    });
+    let mut app = open_list(&shop, cx);
+    app.send(Command::UseEnvironment(Some(dev())));
+    app.click("send");
+    wait(&mut app, "the failure", |app| {
+        app.says("Can't connect to localhost:3000")
+    });
+    let texts = app.texts();
+    assert!(
+        app.says(
+            "Connection refused. Check that the server is running and that base_url in dev is correct."
+        ),
+        "{texts:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_failed_test_jumps_to_its_line_in_the_script(cx: &mut TestAppContext) {
+    let mut request = requests::request("List", "GET");
+    request.scripts.after_response = "let a = 1;\ncheck(a);".to_owned();
+    let mut shop = shop(request);
+    shop.fakes.scripts = Arc::new(FakeScripts::new(|order, _, _| {
+        let mut outcome = outcome_of(order);
+        outcome.tests = vec![TestResult {
+            name: "total adds up".to_owned(),
+            verdict: TestVerdict::Failed {
+                reason: "expected 2 to equal 1".to_owned(),
+                line: Some(2),
+            },
+        }];
+        outcome
+    }));
+    shop.fakes.sender = Arc::new(FakeSender::new(|order, _| {
+        Ok(answer_to(order, 200, &[], b"{}".to_vec()))
+    }));
+    let mut app = open_list(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    app.click_label("Tests 0/1");
+    app.click_label("Go to line 2");
+    app.write("x");
+    assert_eq!(
+        app.request().scripts.after_response,
+        "let a = 1;\nxcheck(a);"
+    );
+}
+
+#[gpui_kit::test]
+fn each_tab_keeps_the_view_language_and_wrap_of_its_answer(cx: &mut TestAppContext) {
+    const CREATE: &str = "http://shop.test/Create";
+    let served = served_two();
+    served.next("application/json", JSON);
+    served.server.answer(CREATE, 201, "{\"id\":7}");
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the first answer", |app| app.says("200 OK"));
+    app.view(RAW);
+    app.click("answer-wrap");
+    app.click("answer-language");
+    app.click(("choice", 0_usize));
+    let (language, wraps) = (app.language(), app.wraps());
+    app.click(("tab", 1_usize));
+    served.shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    wait(&mut app, "the second answer", |app| app.says("201 Created"));
+    assert!(app.is_view(PRETTY));
+    app.click(("tab", 0_usize));
+    assert!(app.is_view(RAW));
+    assert_eq!(app.language(), language);
+    assert_eq!(app.wraps(), wraps);
+}
+
+#[gpui_kit::test]
+fn the_smallest_window_shows_several_lines_of_an_answer(cx: &mut TestAppContext) {
+    let served = served();
+    served.next("application/json", JSON);
+    let mut app = open_list(&served.shop, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    let shown = f32::from(app.labelled("Body").bounds().size.height);
+    assert!(shown >= 100., "{shown}");
 }
