@@ -1217,3 +1217,23 @@ fn a_renewal_never_sends_a_token_that_is_over_and_an_empty_answer_changes_nothin
     assert_eq!(sent, no_token);
     assert_eq!(kept, texts(["access-1", "refresh-1", &id_token_for(600)]));
 }
+
+#[test]
+fn a_renewal_with_an_id_token_for_someone_else_keeps_only_the_other_tokens() {
+    let end = NOW / 1000 + 900;
+    let bad = id_token(&json!({ "iss": ISSUER, "aud": "other app", "exp": end }));
+    let answer = json!({
+        "access_token": "access-2", "refresh_token": "refresh-2",
+        "id_token": bad, "expires_in": 60,
+    });
+    let wrong = Err(SendProblem::Login(LoginProblem::WrongIdToken));
+    for chosen in ["id_token", "access_token"] {
+        let (sent, kept) = renewed_after(chosen, 700_000, &answer.to_string());
+        assert_eq!(sent, wrong, "{chosen}");
+        assert_eq!(kept, texts(["access-2", "refresh-2", ""]), "{chosen}");
+    }
+    let only_the_bad_one = json!({ "id_token": bad }).to_string();
+    let (sent, kept) = renewed_after("id_token", 700_000, &only_the_bad_one);
+    assert_eq!(sent, wrong);
+    assert_eq!(kept, texts(["access-1", "refresh-1", &id_token_for(600)]));
+}

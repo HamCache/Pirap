@@ -84,11 +84,15 @@ struct Tokens {
     refresh: Option<String>,
     id: Option<String>,
     expires_at: Option<Timestamp>,
+    had_a_wrong_id: bool,
     status: u16,
 }
 
 impl Tokens {
     fn chosen_by(&self, login: &Login) -> Result<&str, LoginProblem> {
+        if self.had_a_wrong_id {
+            return Err(LoginProblem::WrongIdToken);
+        }
         let chosen = match login.token_slot() {
             TokenSlot::Id => &self.id,
             _ => &self.access,
@@ -556,7 +560,7 @@ impl Asking<'_> {
         }
         self.check_refusal(&answered)?;
         if is_implicit {
-            return Ok(self.read_tokens(&answered, 200, endpoints, nonce.as_deref())?);
+            return Ok(self.read_tokens(&answered, 200, endpoints, nonce.as_deref()));
         }
         let code = text("code").ok_or(LoginProblem::NoToken { status: 200 })?;
         let mut fields = vec![
@@ -592,7 +596,11 @@ impl Asking<'_> {
         let mut tokens = self.exchange(&endpoints, "refresh_token", fields, None, carried)?;
         if tokens.is_empty() {
             let status = tokens.status;
-            return Err(LoginProblem::NoToken { status }.into());
+            return Err(if tokens.had_a_wrong_id {
+                LoginProblem::WrongIdToken.into()
+            } else {
+                LoginProblem::NoToken { status }.into()
+            });
         }
         tokens.refresh.get_or_insert_with(|| refresh.to_owned());
         tokens.keep_what_still_runs(before, self.session.app.clock.now());
@@ -642,7 +650,7 @@ impl Asking<'_> {
             }
             .into());
         }
-        Ok(self.read_tokens(&read, answer.status, endpoints, nonce)?)
+        Ok(self.read_tokens(&read, answer.status, endpoints, nonce))
     }
 
     fn order(
@@ -711,37 +719,40 @@ impl Asking<'_> {
         status: u16,
         endpoints: &Endpoints,
         nonce: Option<&str>,
-    ) -> Result<Tokens, LoginProblem> {
+    ) -> Tokens {
         let text = |field: &str| {
             let text = read.get(field).and_then(Value::as_str);
             text.filter(|text| !text.is_empty()).map(str::to_owned)
         };
         let now = self.session.app.clock.now().as_millis();
         let after = |seconds: i64| now.checked_add(seconds.checked_mul(1000)?);
-        let tokens = Tokens {
+        let id = text("id_token");
+        let is_wrong =
+            |id: &String| self.is_openid() && !self.is_the_right_id_token(id, endpoints, nonce);
+        let had_a_wrong_id = id.as_ref().is_some_and(is_wrong);
+        Tokens {
             access: text("access_token"),
             refresh: text("refresh_token"),
-            id: text("id_token"),
+            id: id.filter(|_| !had_a_wrong_id),
             expires_at: read
                 .get("expires_in")
                 .and_then(whole_number)
                 .and_then(after)
                 .map(Timestamp::from_millis),
+            had_a_wrong_id,
             status,
-        };
-        if let (Some(id), true) = (&tokens.id, self.is_openid()) {
-            self.check_id_token(id, endpoints, nonce)?;
         }
-        Ok(tokens)
     }
 
-    fn check_id_token(
+    fn is_the_right_id_token(
         &self,
         token: &str,
         endpoints: &Endpoints,
         nonce: Option<&str>,
-    ) -> Result<(), LoginProblem> {
-        let claims = claims_of(token).ok_or(LoginProblem::WrongIdToken)?;
+    ) -> bool {
+        let Some(claims) = claims_of(token) else {
+            return false;
+        };
         let text = |field: &str| claims.get(field).and_then(Value::as_str);
         let client = self.login.oauth2.client_id.as_str();
         let is_for_the_client = match claims.get("aud") {
@@ -753,11 +764,7 @@ impl Asking<'_> {
             (endpoints.issuer.as_deref()).is_none_or(|issuer| text("iss") == Some(issuer));
         let has_the_nonce = nonce.is_none_or(|nonce| text("nonce") == Some(nonce));
         let is_running = end_in(&claims).is_some_and(|end| end > self.session.app.clock.now());
-        if is_for_the_client && is_from_the_issuer && has_the_nonce && is_running {
-            Ok(())
-        } else {
-            Err(LoginProblem::WrongIdToken)
-        }
+        is_for_the_client && is_from_the_issuer && has_the_nonce && is_running
     }
 }
 
