@@ -260,6 +260,18 @@ fn a_credential_in_the_chosen_rows_is_asked_about_before_it_is_saved(cx: &mut Te
 }
 
 #[gpui_kit::test]
+fn a_header_typed_with_a_space_still_takes_the_place_of_the_login(cx: &mut TestAppContext) {
+    let mut first = sends_a_token();
+    first.headers = vec![HeaderEntry::new("Authorization ", "mine")];
+    let shop = shop(first);
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    app.click("show-added");
+    assert!(!is_checked(&mut app, "send-Authorization"));
+    assert!(!app.says("From the Auth tab"));
+}
+
+#[gpui_kit::test]
 fn the_second_of_two_sets_of_one_name_is_the_one_renamed_and_deleted(cx: &mut TestAppContext) {
     let shop = shop(with_sets());
     let mut app = open_list(&shop, cx);
