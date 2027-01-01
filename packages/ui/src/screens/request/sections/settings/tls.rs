@@ -1,7 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
 use pirap_components::{Button, Check, Choice, Dropdown, code, words};
-use pirap_domain::SecretSlot;
 use pirap_domain::request::{ClientCertificate, RequestSettings, TlsVersion};
 use pirap_text::Msg;
 use pirap_themes::tokens;
@@ -179,7 +178,7 @@ pub(super) fn certificate_rows(
         Secret {
             id: "config-passphrase",
             name: Msg::ConfigPassphrase,
-            slot: SecretSlot::certificate_passphrase(),
+            slot: certificate.passphrase_slot(),
             written: certificate.passphrase(),
         },
         page,

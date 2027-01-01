@@ -75,6 +75,7 @@ fn lack(missing: &Missing) -> Lack {
             let of_the_settings = [
                 SecretSlot::proxy_password(),
                 SecretSlot::certificate_passphrase(),
+                SecretSlot::pfx_passphrase(),
             ];
             let slot_name = slot.to_string();
             let name = slot_name.rsplit('/').next().unwrap_or_default();

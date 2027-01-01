@@ -674,6 +674,54 @@ fn coming_back_to_settings_shows_the_value_the_request_holds(cx: &mut TestAppCon
     assert!(!app.says("Type a whole number, 0 or more"));
 }
 
+fn pfx_passphrase(order: &SendOrder) -> Option<String> {
+    match &order.settings.client_certificate {
+        Some(Certificate::Pfx { passphrase, .. }) => Some(passphrase.expose().to_owned()),
+        Some(Certificate::Pem { .. }) | None => None,
+    }
+}
+
+#[gpui_kit::test]
+fn each_kind_of_certificate_keeps_its_own_passphrase(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    reveal(&mut app, "config-certificate");
+    app.pick("config-certificate", 1);
+    choose(
+        &mut app,
+        &shop,
+        "choose-certificate-file",
+        "certs/client.pem",
+    );
+    choose(&mut app, &shop, "choose-key-file", "certs/client.key");
+    write(
+        &mut app,
+        "certificate/passphrase",
+        "Certificate passphrase",
+        "made-up-pem",
+    );
+    reveal(&mut app, "config-certificate");
+    app.pick("config-certificate", 2);
+    choose(&mut app, &shop, "choose-pfx-file", "certs/client.pfx");
+    assert_eq!(pfx_passphrase(&sent(&mut app, &shop)), Some(String::new()));
+    reveal(&mut app, "config-certificate");
+    app.pick("config-certificate", 1);
+    let (_, _, passphrase) = pem(&sent(&mut app, &shop)).expect("a PEM certificate");
+    assert_eq!(passphrase, "made-up-pem");
+    click(&mut app, "reset-config-certificate");
+    reveal(&mut app, "config-certificate");
+    app.pick("config-certificate", 1);
+    choose(
+        &mut app,
+        &shop,
+        "choose-certificate-file",
+        "certs/client.pem",
+    );
+    choose(&mut app, &shop, "choose-key-file", "certs/client.key");
+    let (_, _, passphrase) = pem(&sent(&mut app, &shop)).expect("a PEM certificate");
+    assert_eq!(passphrase, "");
+}
+
 #[gpui_kit::test]
 fn an_address_is_kept_when_send_or_another_tab_is_clicked_right_after_it(cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));

@@ -440,8 +440,12 @@ fn settings(
         },
     };
     let mut kept_here = Filled::default();
+    let slot = written.client_certificate.as_ref();
+    let slot = slot.map(ClientCertificate::passphrase_slot);
     let mut passphrase = |filling: &mut Filling<'_>, text: &str| {
-        let slot = SecretSlot::certificate_passphrase();
+        let slot = slot
+            .clone()
+            .unwrap_or_else(SecretSlot::certificate_passphrase);
         let own = &on_screen.own;
         SecretValue::new(filling.secret_field(own, &slot, Some(text), &mut kept_here))
     };

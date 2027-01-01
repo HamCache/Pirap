@@ -85,6 +85,10 @@ impl SecretSlot {
         Self(format!("{}/passphrase", Self::CERTIFICATE))
     }
 
+    pub fn pfx_passphrase() -> Self {
+        Self(format!("{}/pfx_passphrase", Self::CERTIFICATE))
+    }
+
     pub fn oauth2(name: TokenSlot) -> Self {
         Self(format!("{}/{}", Self::OAUTH2, name.key()))
     }
