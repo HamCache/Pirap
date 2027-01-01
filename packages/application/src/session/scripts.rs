@@ -624,6 +624,7 @@ impl<'a> Scripting<'a> {
             text: self.hidden(&line.text),
             line: line.line,
         };
+        self.session.dev_log.printed(self.path, line.clone());
         self.tell(ScriptEvent::Printed(line));
     }
 

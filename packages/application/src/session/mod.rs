@@ -3,6 +3,7 @@ mod branches;
 mod changes;
 mod consent;
 mod cookies;
+mod dev_log;
 mod environments;
 mod following;
 mod graphql_schema;
@@ -45,6 +46,7 @@ pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
+pub use dev_log::{ConsoleRow, MOST_CONSOLE_ROWS, Wake};
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
 pub use group_settings::CertificatePart;
@@ -197,6 +199,7 @@ pub struct WorkspaceSession {
     schemas: Schemas,
     search_index: search::SearchIndex,
     git_writes: Mutex<()>,
+    dev_log: dev_log::DevLog,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
 }
@@ -655,6 +658,7 @@ impl WorkspaceSession {
             schemas: Schemas::default(),
             search_index: search::SearchIndex::default(),
             git_writes: Mutex::new(()),
+            dev_log: dev_log::DevLog::default(),
             state: Mutex::new(State {
                 head: Head {
                     branch: workspace
