@@ -59,10 +59,10 @@ impl RequestScreen {
                 answer: *answer,
             }),
             CardEvent::UndoAsked(sides) => Some(CardCommand::Undo(sides.clone())),
-            CardEvent::ClearAsked
-            | CardEvent::RevealAsked(_)
-            | CardEvent::CopyAsked(_)
-            | CardEvent::OpenAsked(_) => None,
+            CardEvent::ClearAsked => Some(CardCommand::Clear),
+            CardEvent::RevealAsked(side) => Some(CardCommand::Reveal(*side)),
+            CardEvent::CopyAsked(side) => Some(CardCommand::Copy(*side)),
+            CardEvent::OpenAsked(document) => Some(CardCommand::OpenPage(document.clone())),
         };
         if let Some(command) = command {
             self.send(RequestCommand::Card(command), cx);

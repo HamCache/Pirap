@@ -2,12 +2,14 @@ mod common;
 
 use std::time::Duration;
 
-use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
+use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
+use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
-use pirap_domain::{AuthData, HeaderEntry};
+use pirap_domain::{AuthData, DocPath, Document, Globals, HeaderEntry, Variable};
+use pirap_ui::dev::states::variable;
 use pirap_ui::screens::request::model::RequestCommand;
-use pirap_ui::shared::Command;
+use pirap_ui::shared::{Command, Menu};
 
 use common::Opened;
 use common::requests::{in_orders, open_requests, request, shop_with};
@@ -107,6 +109,9 @@ fn the_mouse_opens_the_card_from_every_kind_of_field(cx: &mut TestAppContext) {
 }
 
 const ENVIRONMENT: &str = "variable-card-environment";
+const ELSEWHERE: &str = "variable-card-elsewhere";
+const EYE: (&str, usize) = ("variable-card-eye", 1);
+const COPY: (&str, usize) = ("variable-card-copy", 1);
 const OLD: &str = "http://localhost:3000";
 const NEW: &str = "http://new.test";
 const STORED: &str = "demo-token-not-real";
@@ -188,6 +193,15 @@ fn secret(shop: &Shop, name: &str) -> Option<String> {
 fn type_over(app: &mut Opened<'_>, value: &str) {
     app.click(ENVIRONMENT);
     app.replace(value);
+}
+
+fn shows_anywhere(app: &mut Opened<'_>, words: &str) -> bool {
+    let is_said = app.texts().iter().any(|text| text.contains(words));
+    app.cx.update(|window, _| {
+        let has = |text: Option<&str>| text.is_some_and(|text| text.contains(words));
+        let elements = window.elements();
+        is_said || (elements.iter()).any(|one| has(one.label()) || has(one.value()))
+    })
 }
 
 #[gpui_kit::test]
@@ -275,6 +289,102 @@ fn the_keyboard_reaches_undo_and_puts_the_value_back(cx: &mut TestAppContext) {
     save_new(&mut app);
     press_the_button(&mut app, "variable-card-undo");
     assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(OLD));
+}
+
+fn set_by_a_script() -> Shop {
+    let shop = one_url(VARIABLE);
+    shop.put_local(&dev(), "base_url", "http://from-script");
+    shop
+}
+
+fn locals(shop: &Shop) -> usize {
+    let loaded = shop.workspace.documents.load(&dev());
+    loaded.expect("the document is there").locals.len()
+}
+
+#[gpui_kit::test]
+fn the_clear_button_forgets_the_value_of_a_script(cx: &mut TestAppContext) {
+    let shop = set_by_a_script();
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(ELSEWHERE);
+    assert_eq!(locals(&shop), 0);
+    assert!(!app.has(ELSEWHERE));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_forgets_the_value_of_a_script(cx: &mut TestAppContext) {
+    let shop = set_by_a_script();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    press_the_button(&mut app, ELSEWHERE);
+    assert_eq!(locals(&shop), 0);
+}
+
+#[gpui_kit::test]
+fn the_eye_shows_the_stored_secret(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(EYE);
+    assert_eq!(app.find(ENVIRONMENT).value(), Some(STORED));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_the_eye_and_shows_the_stored_secret(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    press_the_button(&mut app, EYE);
+    assert_eq!(app.find(ENVIRONMENT).value(), Some(STORED));
+}
+
+fn copied(shop: &Shop) -> Vec<String> {
+    let copied = shop.fakes.clipboard.copied().into_iter();
+    copied.map(|value| value.expose().to_owned()).collect()
+}
+
+#[gpui_kit::test]
+fn the_copy_button_puts_the_stored_secret_on_the_clipboard(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(COPY);
+    assert_eq!(copied(&shop), [STORED]);
+    assert!(app.says("Copied"));
+    assert!(!shows_anywhere(&mut app, STORED));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_copy_and_copies_the_stored_secret(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    press_the_button(&mut app, COPY);
+    assert_eq!(copied(&shop), [STORED]);
+    assert!(app.says("Copied"));
+}
+
+fn only_in_globals() -> Shop {
+    let shop = one_url("{{host}}");
+    let globals = Document::Globals(Globals {
+        variables: vec![Variable::plain(variable("host"), "http://global.test")],
+        ..Globals::default()
+    });
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(DocPath::globals(), globals);
+    shop
+}
+
+#[gpui_kit::test]
+fn the_open_button_shows_the_page_that_holds_the_value(cx: &mut TestAppContext) {
+    let shop = only_in_globals();
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(ELSEWHERE);
+    assert_eq!(app.menu(), Menu::Environment);
+    assert!(!app.has("variable-card"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_opens_the_page_that_holds_the_value(cx: &mut TestAppContext) {
+    let shop = only_in_globals();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    press_the_button(&mut app, ELSEWHERE);
+    assert_eq!(app.menu(), Menu::Environment);
 }
 
 #[gpui_kit::test]

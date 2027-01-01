@@ -145,6 +145,10 @@ pub enum CardCommand {
         answer: Option<CardAnswer>,
     },
     Undo(Vec<CardSide>),
+    Reveal(CardSide),
+    Copy(CardSide),
+    Clear,
+    OpenPage(DocPath),
 }
 
 #[derive(Debug, Clone, PartialEq)]

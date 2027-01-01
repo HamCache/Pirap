@@ -10,10 +10,11 @@ use pirap_components::{
     CardAnswer, CardContent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide, CardSlot,
     CardStanding, CardValue, CopiedSecret, NoCollection, VariableCard,
 };
-use pirap_domain::{Actor, BranchKey, DocPath, SecretValue, VarName};
+use pirap_domain::{Actor, BranchKey, DocKind, DocPath, SecretValue, VarName};
 
 use crate::desk::{Desk, trouble};
 use crate::screens::request::model::CardCommand;
+use crate::shared::Menu;
 
 struct Held {
     place: EditPlace,
@@ -26,6 +27,7 @@ pub(super) struct AskedAbout {
     opening: u64,
     held: BTreeMap<DocPath, Held>,
     sides: [Option<DocPath>; 2],
+    in_use: Option<DocPath>,
     undos: [Option<VariableUndo>; 2],
 }
 
@@ -36,6 +38,8 @@ impl AskedAbout {
             found.collection.as_ref().map(path_of),
             Some(path_of(&found.environment)),
         ];
+        let holder = found.in_use.as_ref().and_then(|one| one.holder.as_ref());
+        self.in_use = holder.map(|holder| holder.document.clone());
         for slot in found.collection.iter().chain([&found.environment]) {
             let held = self.held.get(slot.place.path());
             if held.is_none_or(|held| held.value != slot.value) {
@@ -46,6 +50,10 @@ impl AskedAbout {
                 self.held.insert(path_of(slot), held);
             }
         }
+    }
+
+    fn side(&self, side: CardSide) -> Option<DocPath> {
+        self.sides[side as usize].clone()
     }
 
     fn place_of(&self, side: CardSide) -> Option<EditPlace> {
@@ -81,6 +89,10 @@ impl Desk {
                 answer,
             } => self.save_from_the_card(side, value, answer, window, cx),
             CardCommand::Undo(sides) => self.undo_from_the_card(sides, window, cx),
+            CardCommand::Reveal(side) => self.reveal_in_the_card(side, window, cx),
+            CardCommand::Copy(side) => self.copy_from_the_card(side, window, cx),
+            CardCommand::Clear => self.clear_from_the_card(window, cx),
+            CardCommand::OpenPage(document) => self.open_from_the_card(document, window, cx),
         }
     }
 
@@ -101,6 +113,7 @@ impl Desk {
             opening: open.request.cards_opened,
             held: BTreeMap::new(),
             sides: [None, None],
+            in_use: None,
             undos: [None, None],
         });
         self.show_the_card(window, cx);
@@ -288,6 +301,106 @@ impl Desk {
                 desk.tell_the_card(outcome, window, cx);
             },
         );
+    }
+
+    fn reveal_in_the_card(&mut self, side: CardSide, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((ticket, asked)) = self.asked_card() else {
+            return;
+        };
+        let Some(document) = asked.side(side) else {
+            return;
+        };
+        let (wanted, name) = (document.clone(), ticket.name.clone());
+        self.in_background(
+            window,
+            cx,
+            move |session| session.reveal_written_secret(&wanted, &name),
+            move |desk, value, window, cx| {
+                let is_here = desk.is_on_the_branch(&ticket);
+                let asked = desk.still_asked(&ticket);
+                if !is_here || asked.and_then(|asked| asked.side(side)) != Some(document.clone()) {
+                    return;
+                }
+                match value {
+                    Ok(value) => {
+                        let card = desk.card(cx);
+                        card.update(cx, |card, cx| card.reveal(side, &value, window, cx));
+                    }
+                    Err(error) => {
+                        let outcome = CardOutcome::Failed(words(&error, &document, cx));
+                        desk.tell_the_card(outcome, window, cx);
+                    }
+                }
+            },
+        );
+    }
+
+    fn copy_from_the_card(&mut self, side: CardSide, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((ticket, asked)) = self.asked_card() else {
+            return;
+        };
+        let Some(document) = asked.side(side) else {
+            return;
+        };
+        let name = ticket.name.clone();
+        self.in_background(
+            window,
+            cx,
+            move |session| session.copy_written_secret(&document, &name),
+            move |desk, value, window, cx| {
+                if !desk.is_on_the_branch(&ticket) || desk.still_asked(&ticket).is_none() {
+                    return;
+                }
+                let is_done = value.is_ok_and(|value| desk.backend.clipboard.put(&value));
+                let outcome = if is_done {
+                    CardOutcome::Copied
+                } else {
+                    CardOutcome::CopyFailed
+                };
+                desk.tell_the_card(outcome, window, cx);
+            },
+        );
+    }
+
+    fn clear_from_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((ticket, asked)) = self.asked_card() else {
+            return;
+        };
+        let Some(document) = asked.in_use.clone() else {
+            return;
+        };
+        let (wanted, name) = (document.clone(), ticket.name.clone());
+        self.in_background(
+            window,
+            cx,
+            move |session| session.forget_script_value(&wanted, &name, &Actor::User),
+            move |desk, cleared, window, cx| match cleared {
+                Ok(()) => {
+                    desk.show_requests(window, cx);
+                    desk.flush(window, cx);
+                }
+                Err(error) => {
+                    if desk.still_asked(&ticket).is_some() {
+                        let outcome = CardOutcome::Failed(words(&error, &document, cx));
+                        desk.tell_the_card(outcome, window, cx);
+                    }
+                }
+            },
+        );
+    }
+
+    fn open_from_the_card(
+        &mut self,
+        document: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(document.kind(), DocKind::Environment | DocKind::Globals) {
+            return;
+        }
+        self.shell
+            .update(cx, |shell, cx| shell.show(Menu::Environment, cx));
+        self.show_environment(document, window, cx);
     }
 }
 
