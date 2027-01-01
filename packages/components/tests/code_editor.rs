@@ -478,3 +478,18 @@ fn formatting_keeps_the_windows_line_ends(cx: &mut TestAppContext) {
     assert_eq!(formatted, Ok(()));
     assert_eq!(page.text(), "{\r\n  \"a\": 1\r\n}\r\n");
 }
+
+#[gpui_kit::test]
+fn another_language_colours_the_json_around_variables_anew(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, BODY);
+    let colored = |page: &mut Page<'_, Form>| {
+        page.settle();
+        page.code(|text, _, cx| text.colored_around_variables(cx).len())
+    };
+    let as_json = colored(&mut page);
+    assert!(as_json > 0);
+    page.code(|text, _, cx| text.set_language(CodeLanguage::Plain, cx));
+    assert_eq!(colored(&mut page), 0);
+    page.code(|text, _, cx| text.set_language(CodeLanguage::Json, cx));
+    assert_eq!(colored(&mut page), as_json);
+}

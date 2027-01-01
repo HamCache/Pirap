@@ -372,6 +372,10 @@ impl CodeText {
         self.variable_paint.get_ranges(cx)
     }
 
+    pub fn colored_around_variables(&self, cx: &App) -> Vec<Range<usize>> {
+        self.kind_paint.get_ranges(cx)
+    }
+
     pub fn editor(&self) -> &Entity<EditorState> {
         &self.state
     }
@@ -412,6 +416,7 @@ impl CodeText {
             self.state.update(cx, |state, cx| {
                 state.set_highlighter(language.grammar(), cx)
             });
+            self.read_variables(cx);
             cx.notify();
         }
     }
