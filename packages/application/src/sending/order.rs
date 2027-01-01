@@ -231,10 +231,11 @@ fn deliveries_to_the_proxy(
     settings: &SendSettings,
     environment: Option<&DocPath>,
 ) -> Result<BTreeSet<Delivery>, SendProblem> {
-    let Some(address) = proxy_address(&settings.proxy)? else {
+    let Proxy::Custom { url, .. } = &settings.proxy else {
         return Ok(BTreeSet::new());
     };
-    let to = Destination::new(&address, settings.verify_tls, Through::NoProxy);
+    let to = Destination::of_the_proxy(url, settings.verify_tls);
+    let to = to.map_err(|_| SendProblem::BadProxy)?;
     Ok(deliver(carried, &to, environment))
 }
 
@@ -519,10 +520,12 @@ fn through(proxy: &Proxy) -> Through {
     match proxy {
         Proxy::System => Through::TheProxyOfThisComputer,
         Proxy::Off => Through::NoProxy,
-        Proxy::Custom { url, bypass, .. } => Through::Proxy {
-            server: origin_of_the_proxy(url),
-            bypass: bypass.clone(),
-        },
+        Proxy::Custom { url, bypass, .. } => {
+            Through::proxy(url, bypass.clone()).unwrap_or_else(|_| Through::Proxy {
+                server: origin_of_the_proxy(url),
+                bypass: bypass.clone(),
+            })
+        }
     }
 }
 
@@ -532,19 +535,6 @@ fn origin_of_the_proxy(url: &str) -> String {
     let place = &place[..end];
     let host = place.rsplit_once('@').map_or(place, |(_, host)| host);
     format!("{scheme}://{host}")
-}
-
-fn proxy_address(proxy: &Proxy) -> Result<Option<Address>, SendProblem> {
-    let Proxy::Custom { url, .. } = proxy else {
-        return Ok(None);
-    };
-    let is_secure = url.to_ascii_lowercase().starts_with("https://");
-    let place = url
-        .split_once("://")
-        .map_or(url.as_str(), |(_, place)| place);
-    let scheme = if is_secure { "https" } else { "http" };
-    let address = Address::of(&format!("{scheme}://{place}"));
-    address.map(Some).map_err(|_| SendProblem::BadProxy)
 }
 
 pub(crate) fn usable(url: &str) -> Result<(String, Address), LoginProblem> {

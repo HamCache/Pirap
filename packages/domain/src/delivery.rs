@@ -1,9 +1,13 @@
+use std::fmt;
+
 use serde::Serialize;
 
-use crate::address::{Address, name_in_its_script};
+use crate::address::{Address, AddressError, name_in_its_script};
 use crate::doc_path::DocPath;
 use crate::hash::ContentHash;
 use crate::secret::SecretSlot;
+
+const SOCKS_PORT: u16 = 1080;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,11 +42,82 @@ pub enum Through {
     Proxy { server: String, bypass: Vec<String> },
 }
 
+impl Through {
+    pub fn proxy(url: &str, bypass: Vec<String>) -> Result<Self, AddressError> {
+        let server = ProxyPlace::of(url)?.to_string();
+        Ok(Self::Proxy { server, bypass })
+    }
+
+    pub fn proxy_in_its_script(&self) -> Option<String> {
+        let Self::Proxy { server, .. } = self else {
+            return None;
+        };
+        name_in_its_script(&ProxyPlace::of(server).ok()?.address.host)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speaks {
+    #[default]
+    Http,
+    Socks,
+}
+
+impl Speaks {
+    fn is_http(&self) -> bool {
+        *self == Self::Http
+    }
+}
+
+struct ProxyPlace {
+    scheme: String,
+    speaks: Speaks,
+    address: Address,
+}
+
+impl ProxyPlace {
+    fn of(url: &str) -> Result<Self, AddressError> {
+        let url = url.trim();
+        let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
+        let scheme = scheme.to_ascii_lowercase();
+        let (speaks, read_as) = match scheme.as_str() {
+            "http" => (Speaks::Http, "http"),
+            "https" => (Speaks::Http, "https"),
+            "socks" | "socks5" | "socks5h" => (Speaks::Socks, "http"),
+            _ => return Err(AddressError::Scheme),
+        };
+        let mut address = Address::of(&format!("{read_as}://{rest}"))?;
+        if speaks == Speaks::Socks && !names_a_port(rest) {
+            address.port = SOCKS_PORT;
+        }
+        Ok(Self {
+            scheme,
+            speaks,
+            address,
+        })
+    }
+}
+
+impl fmt::Display for ProxyPlace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}://{}", self.scheme, self.address)
+    }
+}
+
+fn names_a_port(rest: &str) -> bool {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let place = authority.rsplit(['@', ']']).next().unwrap_or_default();
+    place.contains(':')
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct Destination {
     pub host: String,
     pub port: u16,
     pub is_tls: bool,
+    #[serde(skip_serializing_if = "Speaks::is_http")]
+    pub speaks: Speaks,
     pub is_certificate_checked: bool,
     pub through: Through,
     pub sends_auth_to_other_hosts: bool,
@@ -54,10 +129,19 @@ impl Destination {
             host: address.host.clone(),
             port: address.port,
             is_tls: address.is_tls,
+            speaks: Speaks::Http,
             is_certificate_checked: address.is_tls && verifies_tls,
             through,
             sends_auth_to_other_hosts: false,
         }
+    }
+
+    pub fn of_the_proxy(url: &str, verifies_tls: bool) -> Result<Self, AddressError> {
+        let place = ProxyPlace::of(url)?;
+        Ok(Self {
+            speaks: place.speaks,
+            ..Self::new(&place.address, verifies_tls, Through::NoProxy)
+        })
     }
 
     pub fn host_in_its_script(&self) -> Option<String> {
@@ -165,6 +249,8 @@ mod tests {
                 to("https://a.test", true, proxy("http://p", &[])),
                 to("https://a.test", true, proxy("http://p", &["a.test"])),
                 to("https://a.test", true, proxy("http://q", &[])),
+                Destination::of_the_proxy("http://p.test:1080", true).unwrap(),
+                Destination::of_the_proxy("socks5://p.test:1080", true).unwrap(),
             ]
             .map(|to| Delivery {
                 to,
