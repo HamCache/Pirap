@@ -269,7 +269,11 @@ impl KeyValues {
         let Some(row) = self.row_mut(row) else {
             return false;
         };
-        row.data.value = RowValue::Attached(Some(path.into()));
+        let attached = RowValue::Attached(Some(path.into()));
+        let before = std::mem::replace(&mut row.data.value, attached);
+        if matches!(before, RowValue::Text(_)) {
+            row.put_aside = Some(before);
+        }
         self.grow();
         self.changed(cx);
         true

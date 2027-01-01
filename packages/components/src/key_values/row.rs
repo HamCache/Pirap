@@ -36,7 +36,7 @@ pub(super) struct Row {
     pub(super) id: RowId,
     pub(super) data: KeyValue,
     pub(super) cells: Option<Rc<Cells>>,
-    put_aside: Option<RowValue>,
+    pub(super) put_aside: Option<RowValue>,
     was_given_blank: bool,
 }
 

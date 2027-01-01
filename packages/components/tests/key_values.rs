@@ -375,6 +375,39 @@ fn a_form_row_can_hold_a_file(cx: &mut TestAppContext) {
     assert!(!page.is_shown("params-text"), "a form has no text form");
 }
 
+fn a_form(cx: &mut TestAppContext) -> Page<'_, Form> {
+    open(cx, (900., 400.), |_, cx| {
+        let rows = vec![row("receipt", "typed", "PDF")];
+        Form::new(KeyValueColumns::Form, rows, cx)
+    })
+}
+
+#[gpui_kit::test]
+fn words_typed_while_a_file_was_being_chosen_can_be_returned_to(cx: &mut TestAppContext) {
+    let mut page = a_form(cx);
+    page.click("kind-0");
+    page.press("down");
+    page.press("enter");
+    page.heard();
+    page.click("choose-0");
+    let heard = page.heard();
+    let Some(KeyValuesEvent::AttachmentAsked(id)) = heard.last() else {
+        panic!("the table asks for a file");
+    };
+    let id = *id;
+    page.click("kind-0");
+    page.press("up");
+    page.press("enter");
+    page.click("value-0");
+    page.press("cmd-a");
+    page.write("later");
+    page.table(|table, _, cx| table.set_attached(id, "files/receipt.pdf", cx));
+    page.click("kind-0");
+    page.press("up");
+    page.press("enter");
+    assert_eq!(page.rows()[0].value, RowValue::Text("later".to_owned()));
+}
+
 #[gpui_kit::test]
 fn the_keyboard_goes_to_the_text_form_and_back(cx: &mut TestAppContext) {
     let mut page = page(cx, two_rows());
