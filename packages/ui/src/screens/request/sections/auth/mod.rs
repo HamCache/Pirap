@@ -197,7 +197,7 @@ fn row(label: SharedString, control: AnyElement, cx: &App) -> Div {
 }
 
 fn under_the_controls(content: impl IntoElement) -> Div {
-    div().pl(px(LABEL_WIDTH + 12.)).child(content)
+    div().flex().pl(px(LABEL_WIDTH + 12.)).child(content)
 }
 
 impl Auth {
