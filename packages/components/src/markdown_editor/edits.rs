@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use markdown::mdast::Node;
+
 use super::MarkdownTool;
 
 const DEEPEST_HEADING: usize = 3;
@@ -191,17 +193,37 @@ impl Stars {
         }
     }
 
-    fn are_in(self, run: usize) -> bool {
-        match self {
-            Self::Bold => run >= 2,
-            Self::Italic => run == 1 || run == 3,
-        }
-    }
-
     fn are_inside(self, words: &str) -> bool {
         let run = run_at_the_start(words, '*').min(run_at_the_end(words, '*'));
-        self.are_in(run) && words.len() > 2 * run
+        run >= self.count() && self.wraps_all_of(words)
     }
+
+    fn wraps_all_of(self, words: &str) -> bool {
+        let mut part = only_part(words);
+        while let Some(node) = part {
+            let inner = match (self, node) {
+                (Self::Bold, Node::Strong(_)) | (Self::Italic, Node::Emphasis(_)) => return true,
+                (_, Node::Strong(strong)) => strong.children,
+                (_, Node::Emphasis(emphasis)) => emphasis.children,
+                _ => return false,
+            };
+            part = only_one(inner);
+        }
+        false
+    }
+}
+
+fn only_one(mut nodes: Vec<Node>) -> Option<Node> {
+    (nodes.len() == 1).then(|| nodes.pop())?
+}
+
+fn only_part(text: &str) -> Option<Node> {
+    let tree = markdown::to_mdast(text, &markdown::ParseOptions::gfm()).ok()?;
+    let Node::Root(root) = tree else { return None };
+    let Node::Paragraph(paragraph) = only_one(root.children)? else {
+        return None;
+    };
+    only_one(paragraph.children)
 }
 
 fn in_ticks(code: &str) -> (String, usize) {
@@ -213,8 +235,16 @@ fn in_ticks(code: &str) -> (String, usize) {
 }
 
 fn out_of_ticks(code: &str) -> Option<&str> {
-    let ticks = run_at_the_start(code, '`').min(run_at_the_end(code, '`'));
-    (ticks > 0 && code.len() > 2 * ticks).then(|| &code[ticks..code.len() - ticks])
+    let Some(Node::InlineCode(_)) = only_part(code) else {
+        return None;
+    };
+    let ticks = run_at_the_start(code, '`');
+    let inside = code.get(ticks..code.len().checked_sub(ticks)?)?;
+    let without_the_gap = inside
+        .strip_prefix(' ')
+        .and_then(|rest| rest.strip_suffix(' '))
+        .filter(|rest| rest.starts_with('`') || rest.ends_with('`'));
+    Some(without_the_gap.unwrap_or(inside))
 }
 
 fn is_an_address(text: &str) -> bool {
@@ -296,7 +326,18 @@ impl Page<'_> {
         }
     }
 
+    fn unchanged(&self) -> Edit {
+        Edit {
+            range: self.selected.clone(),
+            text: self.text[self.selected.clone()].to_owned(),
+            selected: self.selected.clone(),
+        }
+    }
+
     fn sample(&self, before: &str, sample: &str, after: &str) -> Edit {
+        if self.text[self.selected.clone()].contains('\n') {
+            return self.unchanged();
+        }
         let at = self.selected.start;
         let start = at + before.len();
         Edit {
@@ -327,11 +368,7 @@ impl Page<'_> {
 
     fn with_pieces(&self, pieces: &[Range<usize>], change: impl Fn(&str) -> String) -> Edit {
         let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
-            return Edit {
-                range: self.selected.clone(),
-                text: self.text[self.selected.clone()].to_owned(),
-                selected: self.selected.clone(),
-            };
+            return self.unchanged();
         };
         let range = first.start..last.end;
         let mut text = String::new();
@@ -373,7 +410,7 @@ impl Page<'_> {
         let around = run_at_the_end(&self.text[..piece.start], '*')
             .min(run_at_the_start(&self.text[piece.end..], '*'));
         let words = &self.text[piece.clone()];
-        if stars.are_in(around) {
+        if stars.are_inside(&self.text[piece.start - around..piece.end + around]) {
             let range = piece.start - count..piece.end + count;
             let selected = range.start..range.start + words.len();
             return Edit {
@@ -388,6 +425,17 @@ impl Page<'_> {
             text: format!("{mark}{words}{mark}"),
             selected: start..start + words.len(),
         }
+    }
+
+    fn code_around(&self, piece: &Range<usize>) -> Option<Range<usize>> {
+        ["", " "].into_iter().find_map(|gap| {
+            let before = self.text[..piece.start].strip_suffix(gap)?;
+            let after = self.text[piece.end..].strip_prefix(gap)?;
+            let ticks = run_at_the_end(before, '`').min(run_at_the_start(after, '`'));
+            let around = before.len() - ticks..self.text.len() - after.len() + ticks;
+            let words = &self.text[piece.clone()];
+            (out_of_ticks(&self.text[around.clone()]) == Some(words)).then_some(around)
+        })
     }
 
     fn with_ticks(&self, sample: &str) -> Edit {
@@ -408,10 +456,7 @@ impl Page<'_> {
             });
         };
         let code = &self.text[piece.clone()];
-        let around = run_at_the_end(&self.text[..piece.start], '`')
-            .min(run_at_the_start(&self.text[piece.end..], '`'));
-        if around > 0 {
-            let range = piece.start - around..piece.end + around;
+        if let Some(range) = self.code_around(piece) {
             let selected = range.start..range.start + code.len();
             return Edit {
                 range,
@@ -603,6 +648,56 @@ mod tests {
                 ("[> - quoted]", "> - *[quoted]*"),
             ],
         );
+    }
+
+    fn is_all_one(tool: MarkdownTool, marked: &str) -> bool {
+        use markdown::mdast::Node;
+        let (text, _) = read(marked);
+        let tree = markdown::to_mdast(&text, &markdown::ParseOptions::gfm());
+        let tree = tree.expect("it reads as Markdown");
+        let Some([Node::Paragraph(paragraph)]) = tree.children().map(Vec::as_slice) else {
+            return false;
+        };
+        matches!(
+            (tool, paragraph.children.as_slice()),
+            (Bold, [Node::Strong(_)])
+                | (Italic, [Node::Emphasis(_)])
+                | (Code, [Node::InlineCode(_)])
+        )
+    }
+
+    #[test]
+    fn a_pair_of_marks_counts_only_when_it_belongs_together() {
+        for (tool, before, wanted) in [
+            (Bold, "[**a** and **b**]", "**[**a** and **b**]**"),
+            (Italic, "[*a* and *b*]", "*[*a* and *b*]*"),
+            (Code, "[`a` and `b`]", "`` [`a` and `b`] ``"),
+            (Italic, "[**a** and **b**]", "*[**a** and **b**]*"),
+            (Bold, "[*a* and *b*]", "**[*a* and *b*]**"),
+            (Bold, "**[a** and **b]**", "****[a** and **b]****"),
+            (Code, "[`a]", "`` [`a] ``"),
+        ] {
+            let once = after(tool, before);
+            assert_eq!(once, wanted, "{tool:?} on {before:?}");
+            assert!(is_all_one(tool, &once), "{tool:?} gave {once:?}");
+            assert_eq!(after(tool, &once), before, "{tool:?} twice on {before:?}");
+        }
+        check(
+            Bold,
+            &[
+                ("[**a** and **b**\nc]", "[****a** and **b****\n**c**]"),
+                ("[****a** and **b****\n**c**]", "[**a** and **b**\nc]"),
+            ],
+        );
+    }
+
+    #[test]
+    fn marks_on_blank_lines_keep_the_line_breaks() {
+        for tool in [Bold, Italic, Code] {
+            for blank in ["a[\n\n]b", "[\n]", "a\r\n[\r\n]b", "a[  \n  ]b"] {
+                assert_eq!(after(tool, blank), blank, "{tool:?} on {blank:?}");
+            }
+        }
     }
 
     #[test]

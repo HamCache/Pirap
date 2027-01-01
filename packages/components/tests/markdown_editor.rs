@@ -323,6 +323,22 @@ fn a_shortcut_of_the_app_waits_while_the_text_has_the_focus(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn the_keys_of_the_tools_leave_the_find_box_alone(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.bind_keys([KeyBinding::new("cmd-b", OfTheApp, None)]));
+    let mut page = page(cx, "");
+    page.start(TEXT, 4..8);
+    page.press("cmd-f");
+    assert!(!page.is_writing(), "the find box has the focus");
+    for key in ["cmd-b", "cmd-i", "cmd-e", "cmd-k"] {
+        page.press(key);
+        assert_eq!(page.text(), TEXT, "{key}");
+    }
+    assert!(!page.is_writing(), "the focus stays");
+    let of_the_app = page.view.read_with(page.cx, |screen, _| screen.of_the_app);
+    assert_eq!(of_the_app, 1, "cmd-b is the app's there");
+}
+
+#[gpui_kit::test]
 fn the_toolbar_is_one_stop_with_arrows_inside(cx: &mut TestAppContext) {
     let mut page = page(cx, TEXT);
     page.press("tab");
