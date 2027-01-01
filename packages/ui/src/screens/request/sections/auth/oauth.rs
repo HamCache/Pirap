@@ -1,5 +1,6 @@
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Role, SharedString, div, px};
+use gpui_kit::{AnyElement, App, Context, Rgba, Role, SharedString, div, px};
 use pirap_application::ports::CallbackError;
 use pirap_application::{LoginProblem, SendProblem};
 use pirap_components::{Button, words};
@@ -344,12 +345,14 @@ fn problem(token: &TokenModel, cx: &App) -> Option<(SharedString, bool)> {
     }
 }
 
-fn said(id: &'static str, text: SharedString) -> gpui_kit::Stateful<gpui_kit::Div> {
+fn said(id: &'static str, text: SharedString, color: Rgba) -> impl IntoElement {
     div()
         .id(id)
+        .test_support()
         .role(Role::Status)
         .aria_label(text.clone())
         .min_w_0()
+        .text_color(color)
         .child(words(text))
 }
 
@@ -357,11 +360,10 @@ pub(super) fn token_row(page: &Page, cx: &mut Context<RequestScreen>) -> Option<
     let token = page.token.as_ref()?;
     let buttons = buttons(token, page, cx);
     let colors = tokens(cx);
-    let status =
-        status(token, page, cx).map(|text| said("auth-token", text).text_color(colors.muted));
+    let status = status(token, page, cx).map(|text| said("auth-token-status", text, colors.muted));
     let problem = problem(token, cx).map(|(text, is_wrong)| {
         let color = if is_wrong { colors.red } else { colors.muted };
-        said("auth-token-problem", text).text_color(color)
+        said("auth-token-problem", text, color)
     });
     let row = div()
         .flex()

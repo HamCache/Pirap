@@ -288,14 +288,14 @@ impl Auth {
             .gap(px(6.))
             .aria_expanded(is_open)
             .on_click(cx.listener(|screen, _, _, cx| screen.turn_advanced_auth(cx)))
-            .child(icon.sized(14.).text_color(tokens(cx).muted))
+            .child(icon.sized(16.).text_color(tokens(cx).muted))
             .child(words(label));
         div()
             .flex()
             .border_t_1()
             .border_color(tokens(cx).line)
             .pt(px(8.))
-            .child(head)
+            .child(div().ml(px(-6.)).child(head))
             .into_any_element()
     }
 
