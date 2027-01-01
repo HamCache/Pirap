@@ -8,7 +8,7 @@ use common::server::SlowServer;
 use common::shop::{Shop, dev, dev_document};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
-use pirap_application::ports::DocumentStore as _;
+use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{DocKind, DocPath, Document, Group, LanguageCode, Settings};
 
 #[derive(Debug, Clone, Copy)]
@@ -593,4 +593,49 @@ fn a_delete_leaves_the_tab_that_has_a_draft_with_its_text(cx: &mut TestAppContex
         let after = shop.workspace.documents.load(&path(CREATE));
         assert_eq!(after, on_disk, "{by:?}: the file is as it was");
     });
+}
+
+#[gpui_kit::test]
+fn a_name_that_is_refused_stays_in_the_tree_with_its_text(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let cases = [
+        ("List", "tree-rename", "All orders"),
+        ("Orders", "tree-new-request", "Ping"),
+        ("Orders", "tree-new-folder", "Hooks"),
+        ("Create", "tree-duplicate", "Create again"),
+    ];
+    for (row, item, name) in cases {
+        pick(&mut app, row, By::Mouse, (item, 0));
+        app.replace(name);
+        shop.workspace.documents.fail_next(StoreError::DiskFull);
+        app.press("enter");
+
+        assert!(app.has("tree-name"), "{item}: {:?}", app.texts());
+        assert!(app.is_focused("tree-name"), "{item}");
+        assert!(!has_row(&mut app, name), "{item}");
+        app.press("enter");
+        app.wait_until("the name is used", |app| has_row(app, name));
+        assert!(!app.has("tree-name"), "{item}");
+    }
+    app.close();
+}
+
+#[gpui_kit::test]
+fn the_name_of_a_collection_that_is_refused_stays_with_its_text(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+
+    app.pick("new-item", 1);
+    app.write("Users");
+    shop.workspace.documents.fail_next(StoreError::DiskFull);
+    app.press("enter");
+
+    assert!(app.has("collection-name"), "{:?}", app.texts());
+    assert!(app.is_focused("collection-name"));
+    app.press("enter");
+    app.wait_until("the collection is there", |app| has_row(app, "Users"));
+    assert!(!app.has("collection-name"));
+    app.close();
 }

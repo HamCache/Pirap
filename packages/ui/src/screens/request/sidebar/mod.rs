@@ -40,6 +40,7 @@ enum New {
 pub(super) struct TreeUi {
     menu: Option<menu::OpenTreeMenu>,
     naming: Option<naming::TreeNaming>,
+    sent_name: Option<SentName>,
     fading: Option<Task<()>>,
     fading_number: Option<u64>,
     is_note_hovered: bool,
@@ -58,6 +59,7 @@ impl TreeUi {
         Self {
             menu: None,
             naming: None,
+            sent_name: None,
             fading: None,
             fading_number: None,
             is_note_hovered: false,
@@ -75,6 +77,7 @@ impl TreeUi {
     pub(super) fn leave(&mut self) {
         self.menu = None;
         self.naming = None;
+        self.sent_name = None;
         self.drag = None;
         self.lands_on = None;
     }
@@ -85,6 +88,17 @@ pub(super) struct Naming {
     problem: Option<Msg>,
     before: Option<FocusHandle>,
     _typing: Subscription,
+}
+
+enum SentName {
+    InTheTree(naming::TreeNaming),
+    OfACollection(Naming),
+}
+
+fn focus_again(before: Option<&FocusHandle>, window: &mut Window, cx: &mut App) {
+    if let Some(before) = before {
+        before.focus(window, cx);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,9 +252,36 @@ impl RequestScreen {
     }
 
     fn leave_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.naming.take().and_then(|naming| naming.before);
-        if let Some(before) = before {
-            before.focus(window, cx);
+        if let Some(naming) = self.naming.take() {
+            focus_again(naming.before.as_ref(), window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn name_is_used(&mut self) {
+        self.tree.sent_name = None;
+    }
+
+    pub(super) fn name_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(sent) = self.tree.sent_name.take() else {
+            return;
+        };
+        let (input, before) = match &sent {
+            SentName::InTheTree(naming) => naming.input_and_focus_before(),
+            SentName::OfACollection(naming) => (naming.input.clone(), naming.before.clone()),
+        };
+        match sent {
+            SentName::InTheTree(naming) if self.tree.naming.is_none() => {
+                self.tree.naming = Some(naming);
+            }
+            SentName::OfACollection(naming) if self.naming.is_none() => {
+                self.naming = Some(naming);
+            }
+            SentName::InTheTree(_) | SentName::OfACollection(_) => return,
+        }
+        let is_where_it_was = before.is_some_and(|before| before.is_focused(window));
+        if is_where_it_was || self.has_the_focus_or_nothing_has(window, cx) {
+            input.update(cx, |input, cx| input.focus(window, cx));
         }
         cx.notify();
     }
@@ -258,8 +299,12 @@ impl RequestScreen {
             Err(_) => naming.problem = Some(Msg::EnvironmentNameInvalid),
             Ok(_) if is_taken => naming.problem = Some(Msg::EnvironmentNameTaken),
             Ok(name) => {
-                self.leave_naming(window, cx);
-                self.send(RequestCommand::CreateCollection(name), cx);
+                if let Some(naming) = self.naming.take() {
+                    focus_again(naming.before.as_ref(), window, cx);
+                    self.tree.sent_name = Some(SentName::OfACollection(naming));
+                }
+                let command = TreeCommand::CreateCollection(name);
+                self.send(RequestCommand::Tree(command), cx);
             }
         }
         cx.notify();

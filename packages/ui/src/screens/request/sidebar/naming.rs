@@ -9,7 +9,7 @@ use pirap_components::Field;
 use pirap_domain::{DocKind, DocPath};
 use pirap_text::Msg;
 
-use super::STEP;
+use super::{STEP, SentName, focus_again};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{RequestCommand, TreeCommand};
 
@@ -28,6 +28,12 @@ pub(super) struct TreeNaming {
     pub problem: Option<Msg>,
     before: Option<FocusHandle>,
     _typing: Subscription,
+}
+
+impl TreeNaming {
+    pub(super) fn input_and_focus_before(&self) -> (Entity<InputState>, Option<FocusHandle>) {
+        (self.input.clone(), self.before.clone())
+    }
 }
 
 pub(super) fn free_name(name: &str, taken: &[String]) -> String {
@@ -151,9 +157,8 @@ impl RequestScreen {
     }
 
     fn leave_naming_in_the_tree(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.tree.naming.take().and_then(|naming| naming.before);
-        if let Some(before) = before {
-            before.focus(window, cx);
+        if let Some(naming) = self.tree.naming.take() {
+            focus_again(naming.before.as_ref(), window, cx);
         }
         cx.notify();
     }
@@ -176,7 +181,10 @@ impl RequestScreen {
             Err(_) => Msg::EnvironmentNameInvalid,
             Ok(_) if is_taken => Msg::EnvironmentNameTaken,
             Ok(name) => {
-                self.leave_naming_in_the_tree(window, cx);
+                if let Some(naming) = self.tree.naming.take() {
+                    focus_again(naming.before.as_ref(), window, cx);
+                    self.tree.sent_name = Some(SentName::InTheTree(naming));
+                }
                 let command = match of {
                     NameFor::NewRequest(into) => TreeCommand::CreateRequest { into, name },
                     NameFor::NewFolder(into) => TreeCommand::CreateFolder { into, name },

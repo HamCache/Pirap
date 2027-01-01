@@ -395,6 +395,7 @@ pub enum RequestCommand {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TreeCommand {
+    CreateCollection(NewName),
     CreateRequest {
         into: DocPath,
         name: NewName,
