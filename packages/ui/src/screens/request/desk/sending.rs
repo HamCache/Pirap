@@ -49,6 +49,7 @@ enum Heard {
     Asked(Asked),
     Arriving(Box<PackageProgress>),
     Arrived,
+    Withdrawn(u64),
 }
 
 struct TellTheScreen {
@@ -135,8 +136,9 @@ struct AskTheUser(UnboundedSender<Heard>);
 impl AskTheUser {
     fn ask(&self, about: About, stop: &StopSwitch) -> bool {
         let (answer, answered) = channel();
+        let question = SENDS.fetch_add(1, Ordering::Relaxed);
         let asked = Asked {
-            question: SENDS.fetch_add(1, Ordering::Relaxed),
+            question,
             about,
             answer,
         };
@@ -147,7 +149,10 @@ impl AskTheUser {
             match answered.recv_timeout(LOOKS_AT_THE_STOP) {
                 Ok(is_agreed) => return is_agreed,
                 Err(RecvTimeoutError::Timeout) if !stop.is_stopped() => {}
-                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return false,
+                Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                    let _ = self.0.unbounded_send(Heard::Withdrawn(question));
+                    return false;
+                }
             }
         }
     }
@@ -562,6 +567,10 @@ impl Desk {
                 }
             }
             Heard::Arrived => running.arriving = Arriving::default(),
+            Heard::Withdrawn(question) => {
+                let asked = &mut running.asked;
+                let _ = asked.take_if(|asked| asked.question == question);
+            }
         }
         self.show_requests(window, cx);
     }
