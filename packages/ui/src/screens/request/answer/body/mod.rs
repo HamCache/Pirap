@@ -40,13 +40,13 @@ pub(super) enum Note {
     NotSaved(PathBuf, WriteFailure),
 }
 
-#[cfg(feature = "dev")]
+#[cfg(any(feature = "dev", debug_assertions))]
 struct PreviewNext;
 
-#[cfg(feature = "dev")]
+#[cfg(any(feature = "dev", debug_assertions))]
 impl gpui_kit::Global for PreviewNext {}
 
-#[cfg(feature = "dev")]
+#[cfg(any(feature = "dev", debug_assertions))]
 impl RequestScreen {
     pub(crate) fn preview_the_next_answer(cx: &mut App) {
         cx.set_global(PreviewNext);
@@ -54,7 +54,7 @@ impl RequestScreen {
 }
 
 fn is_previewed_first(cx: &mut App) -> bool {
-    #[cfg(feature = "dev")]
+    #[cfg(any(feature = "dev", debug_assertions))]
     if cx.has_global::<PreviewNext>() {
         cx.remove_global::<PreviewNext>();
         return true;

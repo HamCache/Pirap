@@ -159,7 +159,7 @@ impl Body {
         let is_text = self.is_text;
         let has_code = is_text && self.view != View::Preview && !self.is_formatting();
         let views = (is_text || self.picture.is_some()).then(|| self.views(got, cx));
-        let languages = is_text.then(|| self.languages(got, cx));
+        let languages = (is_text && self.view != View::Preview).then(|| self.languages(got, cx));
         let wrap = has_code.then(|| self.wrap_switch(got, cx));
         let mut buttons = Vec::new();
         if has_code {

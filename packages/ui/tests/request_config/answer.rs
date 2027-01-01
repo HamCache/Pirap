@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::TestAppContext;
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::TestWindowExt as _;
 use pirap_application::testing::answer_to;
 
 use crate::common::Opened;
@@ -116,7 +116,12 @@ fn json_is_shown_pretty_raw_and_has_no_preview_by_mouse(cx: &mut TestAppContext)
     app.view(PREVIEW);
     assert!(app.says("No preview for this body"));
     assert!(app.says("Preview shows pictures and Markdown."));
-    for gone in ["answer-wrap", "answer-find", "answer-copy"] {
+    for gone in [
+        "answer-language",
+        "answer-wrap",
+        "answer-find",
+        "answer-copy",
+    ] {
         assert!(!app.has(gone), "{gone} has nothing to work on");
     }
     assert!(app.has("answer-save"));
@@ -343,6 +348,7 @@ fn a_picture_made_of_text_can_be_read_too(cx: &mut TestAppContext) {
     let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
     let mut app = served.send("image/svg+xml", svg, cx);
     assert!(app.is_view(PREVIEW));
+    assert!(!app.has("answer-language"));
     app.view(RAW);
     assert_eq!(app.code(), svg);
     assert_eq!(app.language(), "Language: XML");
