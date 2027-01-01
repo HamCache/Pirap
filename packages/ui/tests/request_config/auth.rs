@@ -579,7 +579,9 @@ fn a_private_key_pasted_over_lines_keeps_its_lines(cx: &mut TestAppContext) {
 fn switch_branch(app: &mut Opened<'_>, shop: &Shop, branch: &str) {
     let before = app.label("branch");
     shop.switch_git_to(branch);
-    wait(app, "the branch is shown", |app| app.label("branch") != before);
+    wait(app, "the branch is shown", |app| {
+        app.label("branch") != before
+    });
 }
 
 fn reveal_and_enter_the_password(app: &mut Opened<'_>) {

@@ -126,10 +126,7 @@ pub(super) fn language_of_its_text(shape: Shape, length: usize) -> Option<CodeLa
     }
 }
 
-pub(super) fn decoded(
-    headers: &[(String, String)],
-    body: &[u8],
-) -> (String, Option<&'static str>) {
+pub(super) fn decoded(headers: &[(String, String)], body: &[u8]) -> (String, Option<&'static str>) {
     let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
     let encoding = charset(headers).unwrap_or(UTF_8);
     let (text, had_errors) = encoding.decode_without_bom_handling(body);

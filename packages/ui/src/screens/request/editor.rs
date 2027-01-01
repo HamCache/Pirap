@@ -2,8 +2,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Subscription, Window};
 use pirap_application::session::EditPlace;
 use pirap_components::{KnownNames, VariableEvent, VariableText};
-use pirap_domain::{BranchKey, DocPath};
 use pirap_domain::request::Request;
+use pirap_domain::{BranchKey, DocPath};
 
 use super::RequestScreen;
 use super::inputs::Secrets;

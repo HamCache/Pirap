@@ -577,12 +577,10 @@ fn the_draft_state_of_markdown_shows_its_preview(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_save_that_fails_after_another_request_is_shown_names_the_file(cx: &mut TestAppContext) {
     let server = SlowServer::default();
-    let mut shop = shop_with(
-        ["List", "Create"].map(|name| {
-            let place = in_orders(&name.to_lowercase());
-            (place, requests::request(name, "GET"))
-        }),
-    );
+    let mut shop = shop_with(["List", "Create"].map(|name| {
+        let place = in_orders(&name.to_lowercase());
+        (place, requests::request(name, "GET"))
+    }));
     shop.fakes.sender = server.sender();
     let served = Served { server, shop };
     let mut app = served.send("application/json", JSON, cx);
@@ -650,7 +648,9 @@ fn waiting_names_the_host_of_the_send_while_the_url_is_typed(cx: &mut TestAppCon
     let served = served();
     let mut app = open_list(&served.shop, cx);
     app.click("send");
-    wait(&mut app, "the send", |app| app.says("Waiting for shop.test:80"));
+    wait(&mut app, "the send", |app| {
+        app.says("Waiting for shop.test:80")
+    });
     app.click("url");
     app.replace("http://other.test/List");
     assert_eq!(app.page().request.url, "http://other.test/List");

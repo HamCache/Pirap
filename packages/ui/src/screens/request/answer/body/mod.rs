@@ -344,9 +344,11 @@ impl RequestScreen {
         problem: Option<WriteFailure>,
         cx: &mut Context<Self>,
     ) {
-        let is_shown = self.model.page.as_ref().is_some_and(
-            |page| matches!(&page.reply, Reply::Answered(shown) if shown == got),
-        );
+        let is_shown = self
+            .model
+            .page
+            .as_ref()
+            .is_some_and(|page| matches!(&page.reply, Reply::Answered(shown) if shown == got));
         if problem.is_some() && !is_shown {
             self.send(RequestCommand::SayAnswerNotSaved(file.clone()), cx);
         }
