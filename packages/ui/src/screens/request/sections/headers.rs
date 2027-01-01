@@ -1,15 +1,38 @@
+mod added;
+
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Window, div};
-use pirap_components::Mark;
+use gpui_kit::{AnyElement, App, Context, Entity, FontWeight, Global, Toggled, Window, div, px};
+use pirap_components::{Mark, Press, words};
 use pirap_text::Msg;
+use pirap_themes::tokens;
 
 use super::{Shown, Tab, count_of};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::{EntryTable, head};
 use crate::screens::request::model::{Page, RequestChange};
 
+struct PreviewAdded;
+
+impl Global for PreviewAdded {}
+
+impl RequestScreen {
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub(crate) fn preview_the_added_headers(cx: &mut App) {
+        cx.set_global(PreviewAdded);
+    }
+}
+
+fn is_previewed(cx: &mut App) -> bool {
+    let is_previewed = cx.has_global::<PreviewAdded>();
+    if is_previewed {
+        cx.remove_global::<PreviewAdded>();
+    }
+    is_previewed
+}
+
 pub(super) struct Headers {
     own: EntryTable,
+    shows_added: Entity<bool>,
 }
 
 impl Tab for Headers {
@@ -18,6 +41,9 @@ impl Tab for Headers {
     }
 
     fn new(page: &Page, _: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
+        let is_previewed = is_previewed(cx);
+        let shows_added = cx.new(|_| is_previewed);
+        cx.observe(&shows_added, |_, _, cx| cx.notify()).detach();
         Self {
             own: EntryTable::new(
                 "own-headers",
@@ -27,6 +53,7 @@ impl Tab for Headers {
                 page,
                 cx,
             ),
+            shows_added,
         }
     }
 
@@ -41,14 +68,62 @@ impl Tab for Headers {
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
         let own = self.own.element(Msg::HeadersTab, shown.names, cx);
+        let shows_added = *self.shows_added.read(cx);
+        let rows = added::rows(shown.page, cx);
+        let added_switch = self.added_switch(rows.len(), shows_added, cx);
+        let actions = [added_switch].into_iter().chain(self.own.switch(cx));
+        let block = shows_added.then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .child(head(Msg::HeadersAdded.text(cx), []))
+                .child(added::table(&rows, shown.page, cx))
+                .child(
+                    words(Msg::HeadersAddedHint.text(cx))
+                        .px(px(16.))
+                        .py(px(4.))
+                        .text_size(px(12.))
+                        .text_color(tokens(cx).muted),
+                )
+        });
         div()
             .id("headers")
             .size_full()
             .flex()
             .flex_col()
             .overflow_y_scroll()
-            .child(head(Msg::HeadersTab.text(cx), self.own.switch(cx)))
+            .child(head(Msg::HeadersTab.text(cx), actions))
             .child(div().flex_none().child(own))
+            .children(block)
+            .into_any_element()
+    }
+}
+
+impl Headers {
+    fn added_switch(&self, count: usize, shows_added: bool, cx: &App) -> AnyElement {
+        let label = Msg::HeadersShowAdded {
+            count: count.to_string(),
+        }
+        .text(cx);
+        let state = self.shows_added.clone();
+        Press::new("show-added", label.clone())
+            .aria_toggled(if shows_added {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
+            .radius(4.)
+            .flex_none()
+            .text_color(tokens(cx).accent)
+            .font_weight(FontWeight::SEMIBOLD)
+            .on_click(move |_, _, cx| {
+                state.update(cx, |shows_added, cx| {
+                    *shows_added = !*shows_added;
+                    cx.notify();
+                });
+            })
+            .child(words(label))
             .into_any_element()
     }
 }

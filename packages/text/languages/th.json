@@ -1272,7 +1272,20 @@
     },
     "headers": {
       "tab": "Headers",
-      "own": "Header ของคุณ"
+      "own": "Header ของคุณ",
+      "show_added": "แสดงที่เติมให้เอง {count}",
+      "added": "ที่พิราบเติมให้",
+      "added_hint": "เอาเครื่องหมายออกเพื่อไม่ส่ง หรือเพิ่มแถวชื่อเดียวกันด้านบนเพื่อใช้ค่าของคุณ",
+      "send": "ส่ง {name}",
+      "from_auth": "จากแท็บ Auth",
+      "from_body": "จากแท็บ Body",
+      "from_url": "จาก URL",
+      "by_pirap": "พิราบเติมให้",
+      "in_cookies": "แก้ที่หน้า Cookies",
+      "yours": "ใช้ค่าของคุณแทน",
+      "auth_instead": "แท็บ Auth เป็นคนส่ง",
+      "when_sent": "คำนวณตอนส่ง",
+      "saved_cookies": "จาก cookie ที่เก็บไว้"
     },
     "body": {
       "tab": "Body",

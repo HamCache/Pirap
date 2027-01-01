@@ -1461,7 +1461,20 @@
     },
     "headers": {
       "tab": "Headers",
-      "own": "Your headers"
+      "own": "Your headers",
+      "show_added": "Show automatic {count}",
+      "added": "Added by Pirap",
+      "added_hint": "Clear a box to leave a header out, or add a row with the same name above to use your own value.",
+      "send": "Send {name}",
+      "from_auth": "From the Auth tab",
+      "from_body": "From the Body tab",
+      "from_url": "From the URL",
+      "by_pirap": "Added by Pirap",
+      "in_cookies": "Edit under Cookies",
+      "yours": "Yours is sent instead",
+      "auth_instead": "The Auth tab sends this one",
+      "when_sent": "Calculated when sent",
+      "saved_cookies": "From saved cookies"
     },
     "body": {
       "tab": "Body",
