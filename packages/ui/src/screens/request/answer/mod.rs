@@ -100,9 +100,9 @@ impl AnswerParts {
             AnswerPart::Headers => draw_one(&mut self.headers, got, window, cx),
             AnswerPart::Cookies => draw_one(&mut self.cookies, got, window, cx),
             AnswerPart::Tests => {
-                let tests = self.tests.get_or_insert_with(Default::default);
-                tests.own = Some(own.clone());
-                tests.draw(got, window, cx)
+                let kept = self.tests.take().filter(|tests| tests.own == *own);
+                let tests = kept.unwrap_or_else(|| tests::Tests::open(got, own, cx));
+                self.tests.insert(tests).draw(got, window, cx)
             }
             AnswerPart::Visualize => visualize::draw(&self.visualize, got, page, window, cx),
         }

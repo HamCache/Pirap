@@ -5,11 +5,12 @@ use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use common::{Opened, open};
 use gpui_kit::TestAppContext;
+use gpui_kit::base::test_support::texts;
 use gpui_kit::test::TestQueryExt as _;
-use pirap_application::ports::HistoryError;
+use pirap_application::ports::{Appended, HistoryError, HistoryStore as _};
 use pirap_application::testing::answer_to;
 use pirap_domain::request::{Body, FormRow, FormValue, RawLanguage, Request};
-use pirap_domain::{HeaderEntry, LanguageCode, Settings};
+use pirap_domain::{EntryId, HeaderEntry, KeptContent, KeptRow, LanguageCode, Redactor, Settings};
 use pirap_ui::shared::{Command, Menu};
 
 const LIST: &str = "http://shop.test/List";
@@ -286,26 +287,85 @@ fn a_secret_stays_hidden_in_every_part(cx: &mut TestAppContext) {
     assert!(app.says("X-Made-Up"), "{:?}", app.texts());
 }
 
-#[gpui_kit::test]
-fn a_form_shows_its_rows(cx: &mut TestAppContext) {
-    let row = |name: &str, value| FormRow {
-        name: name.to_owned(),
-        value,
+fn form_row(name: impl Into<String>, value: &str) -> FormRow {
+    FormRow {
+        name: name.into(),
+        value: FormValue::Value(value.to_owned()),
         content_type: String::new(),
         enabled: true,
         description: String::new(),
         extra: Default::default(),
-    };
-    let form = Body::FormData {
-        rows: vec![row("size", FormValue::Value("large".to_owned()))],
+    }
+}
+
+fn form(rows: Vec<FormRow>) -> Body {
+    Body::FormData {
+        rows,
         extra: Default::default(),
+    }
+}
+
+fn keep_a_form_of(count: usize, shop: &Shop) {
+    let history = &shop.workspace.history;
+    let mut entry = history.written().pop().expect("the send is in History");
+    entry.stamp.id = EntryId::new(u128::MAX);
+    let request = entry.bodies.as_mut().and_then(|kept| kept.request.as_mut());
+    let Some(KeptContent::FormData { rows }) = request.map(|kept| &mut kept.content) else {
+        panic!("the form is in History");
     };
-    let shop = shop_serving(asking(form), "text/plain", "done");
+    let hiding = Redactor::new([]);
+    let named = |row: usize| KeptRow {
+        name: hiding.redact(&format!("field-{row}")),
+        ..rows[0].clone()
+    };
+    *rows = (0..count).map(named).collect();
+    let appended = history.append(entry).expect("the history can be written");
+    assert_eq!(appended, Appended::Written);
+}
+
+fn rows_drawn(app: &mut Opened<'_>) -> Vec<String> {
+    let drawn = app.cx.update(|window, _| texts(window));
+    let drawn = drawn.iter().map(|text| text.text().to_owned());
+    drawn.filter(|text| text.starts_with("field-")).collect()
+}
+
+#[gpui_kit::test]
+fn a_form_shows_its_rows(cx: &mut TestAppContext) {
+    let asked = asking(form(vec![form_row("size", "large")]));
+    let shop = shop_serving(asked, "text/plain", "done");
     let mut app = opened(&shop, cx);
     assert_eq!(app.code(), "done");
     app.part("Request body");
     assert!(app.says("size"), "{:?}", app.texts());
     assert!(app.says("large"), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn only_the_form_rows_in_view_are_drawn(cx: &mut TestAppContext) {
+    let asked = asking(form(vec![form_row("size", "large")]));
+    let shop = shop_serving(asked, "text/plain", "done");
+    let mut app = sent("en", &shop, cx);
+    keep_a_form_of(3_000, &shop);
+    app.click(("menu", Menu::Request as usize));
+    app.click(("menu", Menu::History as usize));
+    app.wait_until("both entries", |app| app.has(("entry", 1_usize)));
+    app.click(("entry", 0_usize));
+    app.click(OPEN);
+    app.wait_until("the window", |app| app.has("modal-panel"));
+    app.part("Request body");
+    let drawn = rows_drawn(&mut app);
+    assert!((5..60).contains(&drawn.len()), "{} are drawn", drawn.len());
+    assert_eq!(drawn[0], "field-0");
+
+    app.tab_to("history-whole-table");
+    app.press("end");
+    let drawn = rows_drawn(&mut app);
+    assert!((5..60).contains(&drawn.len()), "{} are drawn", drawn.len());
+    assert_eq!(drawn[drawn.len() - 1], "field-2999");
+
+    app.part("Request headers");
+    app.part("Request body");
+    assert_eq!(rows_drawn(&mut app)[0], "field-0");
 }
 
 #[gpui_kit::test]
