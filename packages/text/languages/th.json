@@ -1007,6 +1007,7 @@
       "save_title": "บันทึก \"{name}\" ไปที่ Collection",
       "name": "ชื่อ",
       "save_where": "Collection หรือโฟลเดอร์",
+      "save_gone": "Collection ที่เลือกไว้ไม่อยู่แล้ว เลือกที่ใหม่",
       "changes_title": "ที่แก้ใน \"{name}\"",
       "changes_about": "เทียบกับไฟล์ที่บันทึกไว้ ค่าลับแสดงเป็น ***",
       "changes_field": "ช่อง",

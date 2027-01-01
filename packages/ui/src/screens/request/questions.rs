@@ -36,10 +36,39 @@ pub(super) struct Asking {
 struct SavingTo {
     name: Entity<InputState>,
     new: Entity<InputState>,
-    group: Option<DocPath>,
+    place: Place,
     name_problem: Option<Msg>,
     new_problem: Option<Msg>,
     _typing: [Subscription; 2],
+}
+
+#[derive(Clone)]
+enum Place {
+    Group(DocPath),
+    NewCollection,
+    Gone,
+}
+
+impl Place {
+    fn of(group: Option<DocPath>) -> Self {
+        group.map_or(Self::NewCollection, Self::Group)
+    }
+
+    fn among(&mut self, groups: &[GroupChoice]) {
+        if let Self::Group(chosen) = self
+            && !groups.iter().any(|group| group.path == *chosen)
+        {
+            *self = Self::Gone;
+        }
+    }
+
+    fn selected(&self) -> Option<Option<DocPath>> {
+        match self {
+            Self::Group(group) => Some(Some(group.clone())),
+            Self::NewCollection => Some(None),
+            Self::Gone => None,
+        }
+    }
 }
 
 fn problem_of(typed: &str) -> Msg {
@@ -57,7 +86,7 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.model.question.as_ref() == question {
+        if self.model.question.as_ref() == question || self.keeps_the_form(question) {
             return;
         }
         let before = self.asking.take().map(|asking| asking.focus);
@@ -101,6 +130,27 @@ impl RequestScreen {
         });
     }
 
+    fn keeps_the_form(&mut self, question: Option<&Question>) -> bool {
+        let Some(Question::SaveTo { path: asked, .. }) = &self.model.question else {
+            return false;
+        };
+        let Some(Question::SaveTo { path, groups, .. }) = question else {
+            return false;
+        };
+        if asked != path {
+            return false;
+        }
+        let Some(saving) = self
+            .asking
+            .as_mut()
+            .and_then(|asking| asking.saving.as_mut())
+        else {
+            return false;
+        };
+        saving.place.among(groups);
+        true
+    }
+
     fn start_saving(
         &mut self,
         name: SharedString,
@@ -134,7 +184,7 @@ impl RequestScreen {
         SavingTo {
             name,
             new,
-            group,
+            place: Place::of(group),
             name_problem: None,
             new_problem: None,
             _typing: typing,
@@ -161,13 +211,14 @@ impl RequestScreen {
         let is_taken = |group: &GroupChoice| {
             group.inside.is_empty() && group.title.to_lowercase() == new.trim().to_lowercase()
         };
-        let into = match &saving.group {
-            Some(group) => Some(SaveInto::Group(group.clone())),
-            None if groups.iter().any(is_taken) => {
+        let into = match &saving.place {
+            Place::Group(group) => Some(SaveInto::Group(group.clone())),
+            Place::Gone => None,
+            Place::NewCollection if groups.iter().any(is_taken) => {
                 saving.new_problem = Some(Msg::EnvironmentNameTaken);
                 None
             }
-            None => match NewName::parse(&new) {
+            Place::NewCollection => match NewName::parse(&new) {
                 Ok(new) => Some(SaveInto::NewCollection(new)),
                 Err(_) => {
                     saving.new_problem = Some(problem_of(&new));
@@ -185,6 +236,7 @@ impl RequestScreen {
                 let name = saving.name.clone();
                 name.update(cx, |input, cx| input.focus(window, cx));
             }
+            (Ok(_), None) if matches!(saving.place, Place::Gone) => {}
             (Ok(_), None) => {
                 let new = saving.new.clone();
                 new.update(cx, |input, cx| input.focus(window, cx));
@@ -338,7 +390,7 @@ impl RequestScreen {
         let pick = move |group: &Option<DocPath>, window: &mut Window, cx: &mut gpui_kit::App| {
             screen.update(cx, |screen, cx| {
                 if let Some(saving) = screen.saving() {
-                    saving.group.clone_from(group);
+                    saving.place = Place::of(group.clone());
                     if group.is_none() {
                         let new = saving.new.clone();
                         new.update(cx, |new, cx| new.focus(window, cx));
@@ -356,6 +408,8 @@ impl RequestScreen {
             let problem = problem.as_ref().map(|problem| problem.text(cx));
             problem.map(|problem| words(problem).text_size(px(12.)).text_color(red))
         };
+        let selected = saving.place.selected();
+        let gone = matches!(saving.place, Place::Gone).then_some(Msg::RequestSaveGone);
         let form = div()
             .flex()
             .flex_col()
@@ -372,10 +426,11 @@ impl RequestScreen {
                 "save-where",
                 Msg::RequestSaveWhere.text(cx),
                 choices,
-                Some(&saving.group),
+                selected.as_ref(),
                 pick,
             ))
-            .children(saving.group.is_none().then(|| {
+            .children(trouble(&gone, cx))
+            .children(matches!(saving.place, Place::NewCollection).then(|| {
                 Field::new(
                     "new-collection",
                     Msg::RequestCollectionName.text(cx),

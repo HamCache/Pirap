@@ -1181,6 +1181,7 @@
       "save_title": "Save \"{name}\" to a collection",
       "name": "Name",
       "save_where": "Collection or folder",
+      "save_gone": "That collection is gone. Choose another.",
       "changes_title": "Changes in \"{name}\"",
       "changes_about": "Compared with the saved file. Secrets show as ***.",
       "changes_field": "Field",

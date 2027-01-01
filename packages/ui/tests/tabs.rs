@@ -299,3 +299,54 @@ fn a_credential_moves_to_the_secrets_of_the_collection(cx: &mut TestAppContext) 
     };
     assert_eq!(stored.headers[0].value, "{{x_api_key}}");
 }
+
+#[gpui_kit::test]
+fn the_save_form_keeps_what_was_typed_when_collections_change_outside(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.press("cmd-t");
+    app.click("save-request");
+    app.write("Typed name");
+    let other = pirap_domain::Group {
+        name: "Other".to_owned(),
+        ..Default::default()
+    };
+    shop.edit_outside(
+        &path("collections/other/collection.yaml"),
+        Document::Collection(other),
+    );
+    app.settle();
+    app.click("save-here");
+    assert_eq!(app.tabs(), ["GET Typed name*"]);
+}
+
+#[gpui_kit::test]
+fn a_chosen_collection_that_is_gone_is_said_and_nothing_is_saved_until_another(
+    cx: &mut TestAppContext,
+) {
+    let shop = shop();
+    let other = pirap_domain::Group {
+        name: "Other".to_owned(),
+        ..Default::default()
+    };
+    let mut app = open_requests(&shop, cx);
+    shop.edit_outside(
+        &path("collections/other/collection.yaml"),
+        Document::Collection(other),
+    );
+    app.settle();
+    app.press("cmd-t");
+    app.click("save-request");
+    app.write("Typed name");
+    for file in ["list", "create", "cancel", "collection"] {
+        shop.delete_outside(&in_orders(file));
+    }
+    app.settle();
+    assert!(app.says("That collection is gone. Choose another."));
+    app.click("save-here");
+    assert!(app.has("save-here"));
+    app.pick("save-where", 0);
+    assert!(!app.says("That collection is gone. Choose another."));
+    app.click("save-here");
+    assert_eq!(app.tabs(), ["GET Typed name*"]);
+}
