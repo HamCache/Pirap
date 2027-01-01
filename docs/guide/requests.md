@@ -26,8 +26,8 @@ The sidebar shows your collections as a tree of folders and requests. Select **N
 
 Right-click an item, or select its **…** button, for its menu:
 
-- **Collection:** **New request**, **New folder**, **Rename**, **Duplicate** and **Delete**.
-- **Folder:** **New request**, **New folder**, **Rename**, **Move to…** and **Delete**.
+- **Collection:** **Open**, **New request**, **New folder**, **Rename**, **Duplicate** and **Delete**.
+- **Folder:** **Open**, **New request**, **New folder**, **Rename**, **Move to…** and **Delete**.
 - **Request:** **Open**, **Rename**, **Duplicate**, **Move to…**, **Duplicate to…** and **Delete**.
 
 **Rename** changes the name that Pirap shows. The file keeps its name. **Delete** asks first. It deletes the drafts of the item too, and git can bring back only what you committed.
@@ -49,7 +49,7 @@ A request or folder that moves to another collection takes the variables it uses
 
 ## Tabs and drafts
 
-Select a request once to preview it in a tab that the next preview replaces. Double-click it, or edit it, to keep the tab.
+Select a request once to preview it in a tab that the next preview replaces. Double-click it, or edit it, to keep the tab. A folder or a collection opens the same way. **Open** in the menu of any of them, or <kbd>Enter</kbd> on the one you are previewing, keeps its tab too.
 
 | Key | Action |
 | --- | --- |

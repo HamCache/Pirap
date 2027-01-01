@@ -178,7 +178,13 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         match command {
-            TreeCommand::CreateRequest { into, name } => self.change_the_tree(
+            TreeCommand::CreateCollection(name) => self.use_the_name(
+                window,
+                cx,
+                move |session| session.create_collection(&name, &Actor::User),
+                |_, _, _, _| {},
+            ),
+            TreeCommand::CreateRequest { into, name } => self.use_the_name(
                 window,
                 cx,
                 move |session| session.create_request(&into, &name, &Actor::User),
@@ -186,19 +192,19 @@ impl Desk {
                     desk.obey_request(RequestCommand::Keep(made), window, cx);
                 },
             ),
-            TreeCommand::CreateFolder { into, name } => self.change_the_tree(
+            TreeCommand::CreateFolder { into, name } => self.use_the_name(
                 window,
                 cx,
                 move |session| session.create_folder(&into, &name, &Actor::User),
                 |_, _, _, _| {},
             ),
-            TreeCommand::Rename { path, name } => self.change_the_tree(
+            TreeCommand::Rename { path, name } => self.use_the_name(
                 window,
                 cx,
                 move |session| session.rename_in_tree(&path, &name, &Actor::User),
                 |_, (), _, _| {},
             ),
-            TreeCommand::Duplicate { path, name } => self.change_the_tree(
+            TreeCommand::Duplicate { path, name } => self.use_the_name(
                 window,
                 cx,
                 move |session| session.duplicate_in_tree(&path, &name, None, &Actor::User),
@@ -250,13 +256,40 @@ impl Desk {
         then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
         self.in_background(window, cx, change, |desk, changed, window, cx| {
-            match changed {
-                Ok(made) => then(desk, made, window, cx),
-                Err(error) => desk.complain_about_the_tree(error, cx),
-            }
-            desk.show_requests(window, cx);
-            desk.flush(window, cx);
+            desk.end_the_change(changed, then, window, cx);
         });
+    }
+
+    fn use_the_name<T: Send + 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&WorkspaceSession) -> Result<T, TreeError> + Send + 'static,
+        then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.in_background(window, cx, change, |desk, changed, window, cx| {
+            let screen = desk.shell.read(cx).request.clone();
+            screen.update(cx, |screen, cx| match &changed {
+                Ok(_) => screen.name_is_used(),
+                Err(_) => screen.name_is_refused(window, cx),
+            });
+            desk.end_the_change(changed, then, window, cx);
+        });
+    }
+
+    fn end_the_change<T>(
+        &mut self,
+        changed: Result<T, TreeError>,
+        then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match changed {
+            Ok(made) => then(self, made, window, cx),
+            Err(error) => self.complain_about_the_tree(error, cx),
+        }
+        self.show_requests(window, cx);
+        self.flush(window, cx);
     }
 
     fn delete_from_the_tree(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {

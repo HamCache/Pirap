@@ -178,6 +178,7 @@ impl RequestScreen {
         rename_the_keys(&mut self.group_tab, moved);
         rename_the_keys(&mut self.answer_part, moved);
         rename_the_keys(&mut self.answer_parts, moved);
+        self.tree.follow_the_move(moved);
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
@@ -211,6 +212,7 @@ impl RequestScreen {
         self.follow_the_fix(window, cx);
         self.keep_time(window, cx);
         self.keep_the_tree_menu_open(window, cx);
+        self.end_a_name_without_an_item(window, cx);
         self.let_the_note_fade(window, cx);
         let menu = &self.model.menu;
         self.tab_focus

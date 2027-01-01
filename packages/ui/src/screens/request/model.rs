@@ -292,7 +292,6 @@ pub enum RequestCommand {
     Create,
     Reopen(Arc<LoggedEntry<RedactedText>>),
     CloseReopenedLine(DocPath),
-    CreateCollection(NewName),
     CreateExample,
     Show(DocPath),
     Keep(DocPath),
@@ -395,6 +394,7 @@ pub enum RequestCommand {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TreeCommand {
+    CreateCollection(NewName),
     CreateRequest {
         into: DocPath,
         name: NewName,

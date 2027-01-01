@@ -1,15 +1,15 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FocusHandle, KeyDownEvent, ScrollStrategy, SharedString,
-    Subscription, Window, div, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, ScrollStrategy,
+    SharedString, Subscription, Window, div, px,
 };
-use pirap_application::session::{NewName, TreeItem, TreeKind};
+use pirap_application::session::{MovedItem, NewName, TreeItem, TreeKind};
 use pirap_components::Field;
 use pirap_domain::{DocKind, DocPath};
 use pirap_text::Msg;
 
-use super::STEP;
+use super::{STEP, SentName, focus_again};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{RequestCommand, TreeCommand};
 
@@ -21,6 +21,26 @@ pub(super) enum NameFor {
     Duplicate(DocPath),
 }
 
+impl NameFor {
+    fn item(&self) -> &DocPath {
+        let (Self::NewRequest(path)
+        | Self::NewFolder(path)
+        | Self::Rename(path)
+        | Self::Duplicate(path)) = self;
+        path
+    }
+
+    pub(super) fn follow_the_move(&mut self, moved: &MovedItem) {
+        let (Self::NewRequest(path)
+        | Self::NewFolder(path)
+        | Self::Rename(path)
+        | Self::Duplicate(path)) = self;
+        if let Some(target) = moved.target_of(path) {
+            *path = target;
+        }
+    }
+}
+
 pub(super) struct TreeNaming {
     pub of: NameFor,
     input: Entity<InputState>,
@@ -28,6 +48,12 @@ pub(super) struct TreeNaming {
     pub problem: Option<Msg>,
     before: Option<FocusHandle>,
     _typing: Subscription,
+}
+
+impl TreeNaming {
+    pub(super) fn input_and_focus_before(&self) -> (Entity<InputState>, Option<FocusHandle>) {
+        (self.input.clone(), self.before.clone())
+    }
 }
 
 pub(super) fn free_name(name: &str, taken: &[String]) -> String {
@@ -69,11 +95,36 @@ impl RequestScreen {
     }
 
     pub(super) fn naming_is_possible(&self, of: &NameFor) -> bool {
-        let (NameFor::NewRequest(path)
-        | NameFor::NewFolder(path)
-        | NameFor::Rename(path)
-        | NameFor::Duplicate(path)) = of;
-        self.item_of_the_tree(path).is_some()
+        self.item_of_the_tree(of.item()).is_some()
+    }
+
+    pub(super) fn naming_on_the_screen(&self) -> Option<&TreeNaming> {
+        let naming = self.tree.naming.as_ref();
+        naming.filter(|naming| self.naming_is_possible(&naming.of))
+    }
+
+    fn is_folded_away(&self, item: &DocPath) -> bool {
+        let mut around = std::iter::successors(item.enclosing_group(), DocPath::enclosing_group);
+        let shown = around.find_map(|group| self.item_of_the_tree(&group));
+        shown.is_some_and(|group| !group.is_open)
+    }
+
+    pub(in crate::screens::request) fn end_a_name_without_an_item(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(naming) = &self.tree.naming else {
+            return;
+        };
+        if self.naming_is_possible(&naming.of) || self.is_folded_away(naming.of.item()) {
+            return;
+        }
+        if naming.input.read(cx).focus_handle(cx).is_focused(window) {
+            self.leave_naming_in_the_tree(window, cx);
+        } else {
+            self.tree.naming = None;
+        }
     }
 
     pub(super) fn label_of_the_naming(&self, of: &NameFor) -> Msg {
@@ -151,9 +202,8 @@ impl RequestScreen {
     }
 
     fn leave_naming_in_the_tree(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let before = self.tree.naming.take().and_then(|naming| naming.before);
-        if let Some(before) = before {
-            before.focus(window, cx);
+        if let Some(naming) = self.tree.naming.take() {
+            focus_again(naming.before.as_ref(), window, cx);
         }
         cx.notify();
     }
@@ -176,7 +226,10 @@ impl RequestScreen {
             Err(_) => Msg::EnvironmentNameInvalid,
             Ok(_) if is_taken => Msg::EnvironmentNameTaken,
             Ok(name) => {
-                self.leave_naming_in_the_tree(window, cx);
+                if let Some(naming) = self.tree.naming.take() {
+                    focus_again(naming.before.as_ref(), window, cx);
+                    self.tree.sent_name = Some(SentName::InTheTree(naming));
+                }
                 let command = match of {
                     NameFor::NewRequest(into) => TreeCommand::CreateRequest { into, name },
                     NameFor::NewFolder(into) => TreeCommand::CreateFolder { into, name },

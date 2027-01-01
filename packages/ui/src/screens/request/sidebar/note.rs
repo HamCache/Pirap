@@ -60,7 +60,7 @@ impl RequestScreen {
     }
 
     pub(super) fn problem_of_the_naming(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let problem = self.tree.naming.as_ref()?.problem.as_ref()?;
+        let problem = self.naming_on_the_screen()?.problem.as_ref()?;
         let text = problem.text(cx);
         Some(
             Self::box_of_a_note(cx)

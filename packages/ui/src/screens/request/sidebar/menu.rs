@@ -48,6 +48,7 @@ impl Action {
     fn of(kind: &TreeKind) -> &'static [Self] {
         match kind {
             TreeKind::Collection => &[
+                Self::Open,
                 Self::NewRequest,
                 Self::NewFolder,
                 Self::Rename,
@@ -55,6 +56,7 @@ impl Action {
                 Self::Delete,
             ],
             TreeKind::Folder => &[
+                Self::Open,
                 Self::NewRequest,
                 Self::NewFolder,
                 Self::Rename,

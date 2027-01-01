@@ -476,17 +476,6 @@ impl Desk {
             RequestCommand::CloseReopenedLine(path) => {
                 self.close_the_reopened_line(&path, window, cx);
             }
-            RequestCommand::CreateCollection(name) => self.in_background(
-                window,
-                cx,
-                move |session| session.create_collection(&name, &Actor::User),
-                |desk, created, window, cx| {
-                    if let Err(error) = created {
-                        desk.complain_about_the_tree(error, cx);
-                    }
-                    desk.show_requests(window, cx);
-                },
-            ),
             RequestCommand::CreateExample => {
                 let Some(open) = &mut self.open else {
                     return;
