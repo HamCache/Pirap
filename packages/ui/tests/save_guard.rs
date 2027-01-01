@@ -405,3 +405,21 @@ fn the_question_of_a_move_does_not_take_the_place_of_another(cx: &mut TestAppCon
     app.settle();
     assert!(app.has("confirm-across"), "{:?}", app.texts());
 }
+
+#[gpui_kit::test]
+fn a_question_does_not_outlive_its_request(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.press("cmd-t");
+    app.change_url("http://shop.test/refund");
+    let fresh = app.page().item.path;
+    app.press("cmd-s");
+    app.write("Refund");
+    app.cx.update(|window, cx| window.press("enter", cx));
+    start(&mut app, RequestCommand::Close(fresh));
+    app.settle();
+    assert!(!app.has("discard-and-close"), "{:?}", app.texts());
+    app.press("cmd-t");
+    app.change_url("http://shop.test/other");
+    assert!(!app.has("discard-and-close"), "{:?}", app.texts());
+}

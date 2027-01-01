@@ -360,6 +360,9 @@ impl Desk {
         }
         requests.forget_deleted_requests(&open.session, &open.branch);
         (requests.reopened).forget_the_gone(&open.session, &open.branch);
+        if requests.question(&open.session).is_none() {
+            requests.asked = None;
+        }
         let mut model = open.request.model(&open.session, &open.branch, sender);
         open.request.visuals.keep_those_of(&model.menu);
         let waiting = (model.question)
