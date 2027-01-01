@@ -1513,6 +1513,30 @@
       "list_users": "ผู้ใช้ทั้งหมดของบริการ",
       "get_user": "ผู้ใช้หนึ่งคน ระบุใน path ด้วย `user_id`",
       "list_completed_todos": "todo ที่ทำเสร็จแล้วของผู้ใช้หนึ่งคน"
+    },
+    "tree": {
+      "new_folder": "โฟลเดอร์ใหม่",
+      "new_folder_about": "จัดกลุ่ม request ใน Collection",
+      "open": "เปิด",
+      "move_to": "ย้ายไปที่…",
+      "move_header": "ย้าย \"{name}\" ไปที่",
+      "here": "อยู่ที่นี่แล้ว",
+      "name_new_request": "ชื่อ request ใหม่",
+      "name_new_folder": "ชื่อโฟลเดอร์ใหม่",
+      "name_rename": "ชื่อใหม่ของ \"{name}\"",
+      "name_copy": "ชื่อสำเนาของ \"{name}\"",
+      "moved": "ย้าย \"{name}\" ไป \"{group}\" แล้ว",
+      "moved_back": "กลับที่เดิมแล้ว",
+      "delete_collection": "ลบ Collection \"{name}\"?",
+      "delete_folder": "ลบโฟลเดอร์ \"{name}\"?",
+      "delete_request": "ลบ request \"{name}\"?",
+      "delete_collection_about": "request, โฟลเดอร์ และร่างในนี้จะถูกลบด้วย กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
+      "delete_folder_about": "request และร่างในนี้จะถูกลบด้วย กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
+      "delete_draft_about": "ร่างที่ยังไม่บันทึกของ request นี้จะหายด้วย กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
+      "delete_about": "กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
+      "into_itself": "ย้ายโฟลเดอร์ไปไว้ในตัวเองไม่ได้",
+      "outside_collection": "อยู่ได้ใน Collection เท่านั้น",
+      "collection_inside": "Collection อยู่ใน Collection อื่นไม่ได้"
     }
   }
 }
