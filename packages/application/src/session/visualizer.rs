@@ -119,7 +119,12 @@ impl Scripting<'_> {
     }
 
     pub(super) fn hidden_visual(&self, drawn: DrawnByScript) -> DrawnByScript {
+        let (finder, sources) = {
+            let state = self.session.state();
+            (state.finder.clone(), state.secret_sources())
+        };
         let mut secrets = self.secrets();
+        secrets.extend(sources.secrets(&finder));
         let in_html = secrets.iter().map(as_in_html).collect::<Vec<_>>();
         secrets.extend(in_html);
         let used = Redactor::new(&secrets);

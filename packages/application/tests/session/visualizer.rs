@@ -166,6 +166,21 @@ fn a_secret_learned_while_the_script_ran_is_hidden_in_every_way_it_is_written() 
     assert_eq!(page.data, r#"{"a":"***","b":1}"#);
 }
 
+#[test]
+fn a_stored_secret_that_the_request_does_not_use_is_hidden_as_html_too() {
+    let lab = shop();
+    lab.put_secret(&collection(), "other", "blue=sky&88");
+    let session = lab.open();
+    let (drawn, _) = send(&session, |_, outcome, _| {
+        let html = "<p>blue=sky&88</p><p>blue&#x3D;sky&amp;88</p>";
+        outcome.visual = Some(Visual::Page(page(html, "{}")));
+    });
+    let Some(Visual::Page(page)) = drawn.map(|drawn| drawn.visual) else {
+        panic!("no page");
+    };
+    assert_eq!(page.html, "<p>***</p><p>***</p>");
+}
+
 fn drawn_from(html: &str) -> String {
     let session = shop().open();
     let html = html.to_owned();
