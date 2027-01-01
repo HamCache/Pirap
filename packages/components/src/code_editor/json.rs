@@ -75,7 +75,7 @@ fn read<'a>(text: &'a str, at: usize, names: &[Placeholder]) -> Result<(Token<'a
         return Ok((Token::LineComment(text[at..end].trim_end()), end));
     }
     if rest.starts_with("/*") {
-        let end = rest.find("*/").ok_or(at)? + at + 2;
+        let end = rest[2..].find("*/").ok_or(at)? + at + 4;
         return Ok((Token::BlockComment(&text[at..end]), end));
     }
     let token = match rest.as_bytes()[0] {

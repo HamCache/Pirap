@@ -462,3 +462,11 @@ fn format_stops_at_a_depth_that_would_grow_the_text_without_end() {
         assert_eq!(refused, Err(JsonBreak { line: 1 }), "{depth}");
     }
 }
+
+#[test]
+fn the_star_that_opens_a_comment_does_not_close_it() {
+    let refused = pirap_components::formatted_json("[/*/ 1]");
+    assert_eq!(refused, Err(JsonBreak { line: 1 }));
+    let formatted = pirap_components::formatted_json("[/*/ hi , x */ 1]");
+    assert_eq!(formatted.as_deref(), Ok("[ /*/ hi , x */\n  1\n]"));
+}
