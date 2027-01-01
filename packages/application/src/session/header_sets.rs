@@ -104,6 +104,7 @@ impl WorkspaceSession {
                 document,
                 edited: SecretMap::new(),
                 typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
             };
             let outcome = self.put_header_sets(job, notices)?;
             if matches!(outcome, SaveOutcome::Saved { .. }) {
@@ -136,6 +137,7 @@ impl WorkspaceSession {
             edited: &nothing,
             stored,
             typed_over_scripts: &no_names,
+            scripts_wrote_last: &no_names,
         };
         let labelled = self.secrets_beside(&DocPath::workspace(), sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);

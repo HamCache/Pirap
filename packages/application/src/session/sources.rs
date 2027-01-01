@@ -221,9 +221,8 @@ impl WorkspaceSession {
             }
             self.edit_draft(into, |open, ready| {
                 merge(
-                    &mut open.draft.document,
+                    &mut open.draft,
                     &mut open.edited,
-                    &mut open.draft.typed_over_scripts,
                     ready.map(|ready| &ready.loaded),
                     &incoming,
                     &preview.source,

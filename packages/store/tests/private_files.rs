@@ -59,6 +59,7 @@ fn draft() -> Draft {
         base: None,
         changed_at: Timestamp::from_millis(1_000),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: environment("a"),
     }
 }

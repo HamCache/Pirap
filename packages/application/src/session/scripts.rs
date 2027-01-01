@@ -13,7 +13,7 @@ use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
-use super::{Notice, WorkspaceSession};
+use super::{Notice, State, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
@@ -27,6 +27,7 @@ use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
     StoppedByScript, WhyStopped, deliveries_to, prepare, stays_with_its_server,
 };
+use crate::variables::names_set_secretly_by_scripts;
 
 const MOST_BYTES_OF_A_TEXT: usize = 10 * 1024;
 const MOST_LINES: usize = 1000;
@@ -821,17 +822,26 @@ impl WorkspaceSession {
         self.work_on_private_files(|notices| {
             let mut not_kept = BTreeSet::new();
             let mut documents = Vec::new();
+            let mut marked = Vec::new();
             for (document, (secrets, locals)) in values.0 {
                 self.make_sure_globals_exist(&document, notices);
+                let names = names_set_by(&secrets, &locals);
                 let kept = self.documents.change_secrets(&document, secrets);
                 let kept = kept.and_then(|()| self.documents.change_locals(&document, locals));
                 if let Err(error) = kept {
                     notices.push(Notice::Trouble(error.into()));
                     not_kept.insert(document.clone());
+                } else if self.state().scripts_wrote(&document, names) {
+                    marked.push(document.clone());
                 }
                 documents.push(document);
             }
             self.reload(&documents, notices);
+            if !marked.is_empty() {
+                self.state().drop_drafts_that_are_the_file(&marked);
+                let _ = self.write_what_waits(notices);
+                notices.extend(marked.into_iter().map(Notice::DraftChanged));
+            }
             not_kept
         })
     }
@@ -845,11 +855,51 @@ impl WorkspaceSession {
             document: Document::Globals(Globals::default()),
             edited: SecretMap::new(),
             typed_over_scripts: BTreeSet::new(),
+            scripts_wrote_last: BTreeSet::new(),
             base: None,
             answers: Answers::default(),
         };
         if let Err(Stopped::Failed(error)) = self.put(job, notices) {
             notices.push(Notice::Trouble(error));
+        }
+    }
+}
+
+fn names_set_by(secrets: &SecretChanges, locals: &LocalChanges) -> BTreeSet<VarName> {
+    let secret = names_set_secretly_by_scripts(&secrets.set);
+    locals.set.keys().cloned().chain(secret).collect()
+}
+
+impl State {
+    fn scripts_wrote(&mut self, document: &DocPath, names: BTreeSet<VarName>) -> bool {
+        let ready = self.ready(document).cloned();
+        let Some(open) = self.drafts.get(document) else {
+            return false;
+        };
+        let sheet = open.sheet(ready.as_deref());
+        let is_in_the_draft = |name: &VarName| {
+            sheet.typed_over_scripts.contains(name) || sheet.changes_the_variable(name)
+        };
+        let names: BTreeSet<VarName> = names.into_iter().filter(is_in_the_draft).collect();
+        if names.is_subset(&open.draft.scripts_wrote_last) {
+            return false;
+        }
+        self.change_draft(document, |open| {
+            let typed_over = &mut open.draft.typed_over_scripts;
+            typed_over.retain(|name| !names.contains(name));
+            open.draft.scripts_wrote_last.extend(names);
+        });
+        true
+    }
+
+    fn drop_drafts_that_are_the_file(&mut self, documents: &[DocPath]) {
+        for document in documents {
+            let open = self.drafts.get(document);
+            if open
+                .is_some_and(|open| self.is_the_file(open, self.ready(document).map(Arc::as_ref)))
+            {
+                self.drop_draft(document);
+            }
         }
     }
 }

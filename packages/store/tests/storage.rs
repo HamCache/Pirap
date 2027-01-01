@@ -712,6 +712,7 @@ fn draft(on: &str, value: &str) -> Draft {
         base: Some(ContentHash::of(b"base")),
         changed_at: Timestamp::from_millis(5),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: environment(value),
     }
 }

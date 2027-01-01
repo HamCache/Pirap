@@ -163,6 +163,7 @@ impl WorkspaceSession {
                 base: None,
                 changed_at: now,
                 typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
                 document: Document::Request(Box::<Request>::default()),
             };
             state.put_draft(OpenDraft {
@@ -213,6 +214,7 @@ impl WorkspaceSession {
                 document,
                 edited: open.edited.clone(),
                 typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
                 base: None,
                 answers: answers.clone(),
             };

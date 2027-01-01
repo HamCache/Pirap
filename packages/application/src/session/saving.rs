@@ -17,9 +17,7 @@ use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, VariableHome, variable_home,
 };
 use crate::secret_fields::{is_cleared, keep_apart};
-use crate::variables::{
-    NOTHING_TYPED_OVER, Sheet, differences_in_the_file, names_set_secretly_by_scripts,
-};
+use crate::variables::{NO_NAMES, Sheet, differences_in_the_file, names_set_secretly_by_scripts};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -39,6 +37,7 @@ pub(super) struct Job {
     pub document: Document,
     pub edited: SecretMap,
     pub typed_over_scripts: BTreeSet<VarName>,
+    pub scripts_wrote_last: BTreeSet<VarName>,
     pub base: Option<ContentHash>,
     pub answers: Answers,
 }
@@ -99,6 +98,7 @@ impl WorkspaceSession {
                 document: open.draft.document.clone(),
                 edited: open.edited.clone(),
                 typed_over_scripts: open.draft.typed_over_scripts.clone(),
+                scripts_wrote_last: open.draft.scripts_wrote_last.clone(),
                 base: open.draft.base,
                 answers,
             };
@@ -143,6 +143,7 @@ impl WorkspaceSession {
             edited: &job.edited,
             stored: ready.as_ref().map(|ready| &ready.loaded),
             typed_over_scripts: &job.typed_over_scripts,
+            scripts_wrote_last: &job.scripts_wrote_last,
         };
         let labelled = self.secrets_beside(&job.path, sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
@@ -476,7 +477,8 @@ impl WorkspaceSession {
                 document: &nothing,
                 edited: &empty,
                 stored: None,
-                typed_over_scripts: &NOTHING_TYPED_OVER,
+                typed_over_scripts: &NO_NAMES,
+                scripts_wrote_last: &NO_NAMES,
             },
             ReadyDocument::sheet,
         );

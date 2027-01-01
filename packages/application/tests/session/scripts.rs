@@ -17,12 +17,12 @@ use pirap_application::{SendPorts, SendProblem, SentAnswer, VariableEdit, WhySto
 use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
 use pirap_domain::request::{Body, Request};
 use pirap_domain::{
-    Actor, Address, Carried, Cookies, DocPath, Document, Event, Group, Level, Scripts, Timestamp,
-    Variable,
+    Actor, Address, Carried, Cookies, DocPath, Document, Event, Group, Level, Scripts, SecretValue,
+    Timestamp, Variable,
 };
 use serde_json::json;
 
-use crate::lab::{Lab, dev, environment, name, pairs, set};
+use crate::lab::{Lab, dev, environment, name, pairs, set, shown};
 use crate::sending::{collection, create, path, request};
 
 const LOGIN_TOKEN: &str = "ghx_9fK2mQ7vR4tY8uI3oP6a";
@@ -1329,4 +1329,237 @@ fn switching_a_variable_off_after_a_script_set_it_forgets_the_script_value() {
     let saved = session.save(&dev(), &Answers::default(), &Actor::User);
     assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })));
     assert_eq!(bench.private(&dev()).0, []);
+}
+
+fn a_script_sets_the_order(moment: &'static str, level: Level, value: &'static str) -> Bench {
+    let mut documents = shop("http://{{host}}/{{order}}");
+    documents[0].1 = environment(&[("host", "api.test"), ("order", "in-the-file")]);
+    if level == Level::Collection {
+        documents[0].1 = environment(&[("host", "api.test")]);
+        documents[1].1 = Document::Collection(Group {
+            variables: vec![Variable::plain(name("order"), "in-the-file")],
+            ..group("Orders", "", "")
+        });
+    }
+    let work = on(moment, move |_, outcome| {
+        outcome.changes = vec![change(level, "order", Some(value))];
+    });
+    Bench::new(documents, work)
+}
+
+fn typed_before_the_script(level: Level, value: &'static str) -> (Bench, DocPath) {
+    let bench = a_script_sets_the_order("own after", level, value);
+    let document = match level {
+        Level::Collection => collection(),
+        _ => dev(),
+    };
+    let session = &bench.session;
+    session
+        .edit_variable(&document, set("order", "typed"))
+        .unwrap();
+    bench.send().unwrap();
+    (bench, document)
+}
+
+fn order_shown(session: &WorkspaceSession, document: &DocPath) -> String {
+    let mut rows = shown(session, document).into_iter();
+    rows.find(|(name, _)| name == "order").unwrap().1
+}
+
+fn save(session: &WorkspaceSession, document: &DocPath) {
+    let saved = session.save(document, &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+}
+
+fn order_in_the_file(bench: &Bench, document: &DocPath) -> Option<Variable> {
+    let variables = bench.lab.on_disk(document).unwrap().0;
+    let mut variables = variables.variables().iter();
+    variables.find(|one| one.name == name("order")).cloned()
+}
+
+#[test]
+fn a_value_a_script_sets_after_the_typing_is_sent_and_shown() {
+    for level in [Level::Environment, Level::Collection] {
+        let (bench, document) = typed_before_the_script(level, "42");
+        assert_eq!(order_shown(&bench.session, &document), "script:42");
+        bench.send().unwrap();
+        let urls = ["http://api.test/typed", "http://api.test/42"];
+        assert_eq!(bench.urls(), urls, "{level:?}");
+        let summary = bench.session.document(&document).unwrap().summary;
+        assert!(summary.draft.is_some(), "the typed text is not lost");
+    }
+}
+
+#[test]
+fn a_save_keeps_a_value_that_a_script_set_after_the_typing() {
+    for level in [Level::Environment, Level::Collection] {
+        let (bench, document) = typed_before_the_script(level, "42");
+        save(&bench.session, &document);
+        let written = order_in_the_file(&bench, &document).unwrap();
+        assert_eq!(written, Variable::plain(name("order"), "typed"));
+        assert_eq!(bench.private(&document).0, pairs(&[("order", "42")]));
+        assert_eq!(order_shown(&bench.session, &document), "script:42");
+    }
+}
+
+#[test]
+fn a_save_keeps_what_a_script_set_after_any_change_to_the_variable() {
+    let (order, typed) = (name("order"), SecretValue::new("42"));
+    let off = VariableEdit::SetEnabled {
+        name: order.clone(),
+        enabled: false,
+    };
+    let typed_the_same = VariableEdit::SetValue {
+        name: order.clone(),
+        value: typed,
+    };
+    for edit in [VariableEdit::Remove(order), off, typed_the_same] {
+        let bench = a_script_sets_the_order("own before", Level::Environment, "42");
+        bench.session.edit_variable(&dev(), edit.clone()).unwrap();
+        bench.send().unwrap();
+        assert_eq!(order_shown(&bench.session, &dev()), "script:42", "{edit:?}");
+        save(&bench.session, &dev());
+        assert_eq!(
+            bench.private(&dev()).0,
+            pairs(&[("order", "42")]),
+            "{edit:?}"
+        );
+    }
+}
+
+#[test]
+fn a_value_typed_after_the_script_wins_and_its_save_clears_the_script_value() {
+    let typed_as_text = |session: &WorkspaceSession| {
+        let before = session.variables_as_text(&dev()).unwrap();
+        let text = before.as_str().replace("typed", "last");
+        session.edit_variables_as_text(&before, &text).unwrap();
+    };
+    let typed_in_its_row = |session: &WorkspaceSession| {
+        let edit = set("order", "last");
+        session.edit_variable(&dev(), edit).unwrap();
+    };
+    for type_again in [
+        &typed_as_text as &dyn Fn(&WorkspaceSession),
+        &typed_in_its_row,
+    ] {
+        let (bench, document) = typed_before_the_script(Level::Environment, "42");
+        type_again(&bench.session);
+        assert_eq!(order_shown(&bench.session, &document), "last");
+        save(&bench.session, &document);
+        assert_eq!(bench.private(&document), (vec![], vec![]));
+        assert_eq!(order_shown(&bench.session, &document), "last");
+    }
+}
+
+#[test]
+fn a_variable_switched_off_removed_or_renamed_after_the_script_loses_the_script_value() {
+    let order = name("order");
+    let off = VariableEdit::SetEnabled {
+        name: order.clone(),
+        enabled: false,
+    };
+    let rename = VariableEdit::Rename {
+        from: order.clone(),
+        to: name("number"),
+    };
+    for edit in [off, rename, VariableEdit::Remove(order)] {
+        let (bench, document) = typed_before_the_script(Level::Environment, "42");
+        let session = &bench.session;
+        session.edit_variable(&document, edit.clone()).unwrap();
+        let rows = session.document(&document).unwrap().rows;
+        assert!(rows.iter().all(|row| !row.is_from_script), "{edit:?}");
+        save(session, &document);
+        assert_eq!(bench.private(&document).0, [], "{edit:?}");
+    }
+}
+
+#[test]
+fn a_variable_switched_off_or_removed_as_text_after_the_script_loses_the_script_value() {
+    for (from, to) in [("order:", "# order:"), ("order: typed\n", "")] {
+        let (bench, document) = typed_before_the_script(Level::Environment, "42");
+        let before = bench.session.variables_as_text(&document).unwrap();
+        let text = before.as_str().replace(from, to);
+        assert_ne!(text, before.as_str());
+        let session = &bench.session;
+        session.edit_variables_as_text(&before, &text).unwrap();
+        save(session, &document);
+        assert_eq!(bench.private(&document).0, [], "{text}");
+    }
+}
+
+#[test]
+fn a_script_value_kept_in_the_environment_is_written_to_its_file() {
+    let (bench, document) = typed_before_the_script(Level::Environment, "42");
+    let keep = VariableEdit::KeepScriptValue(name("order"));
+    bench.session.edit_variable(&document, keep).unwrap();
+    assert_eq!(order_shown(&bench.session, &document), "42");
+    save(&bench.session, &document);
+    let written = order_in_the_file(&bench, &document).unwrap();
+    assert_eq!(written, Variable::plain(name("order"), "42"));
+    assert_eq!(bench.private(&document).0, []);
+}
+
+#[test]
+fn a_draft_knows_after_a_restart_that_a_script_wrote_last() {
+    for variable in ["order", "sk_test_abcdefghij0123456789"] {
+        let mut documents = shop("http://{{host}}");
+        let values = [("host", "api.test"), (variable, "in-the-file")];
+        documents[0].1 = environment(&values);
+        let work = on("own before", move |_, outcome| {
+            outcome.changes = vec![change(Level::Environment, variable, Some("42"))];
+        });
+        let bench = Bench::new(documents, work);
+        let typed = set(variable, "typed");
+        bench.session.edit_variable(&dev(), typed).unwrap();
+        bench.send().unwrap();
+        let before = shown(&bench.session, &dev());
+        bench.session.close().unwrap();
+        let (text, _) = bench.lab.draft_on_disk("main", &dev()).unwrap();
+        assert!(variable == "order" || !text.contains(variable), "{text}");
+
+        let session = bench.lab.open();
+        assert_eq!(shown(&session, &dev()), before);
+        assert!(session.texts_without_a_place(&dev()).is_empty());
+        if variable == "order" {
+            save(&session, &dev());
+            assert_eq!(bench.private(&dev()).0, pairs(&[("order", "42")]));
+        }
+    }
+}
+
+#[test]
+fn a_secret_a_script_sets_after_the_typing_is_sent_kept_and_hidden() {
+    let (bench, document) = typed_before_the_script(Level::Environment, LOGIN_TOKEN);
+    assert_eq!(order_shown(&bench.session, &document), "***");
+    bench.send().unwrap();
+    assert_eq!(bench.urls()[1], format!("http://api.test/{LOGIN_TOKEN}"));
+    bench.session.close().unwrap();
+    let (draft, _) = bench.lab.draft_on_disk("main", &document).unwrap();
+    assert!(!draft.contains(LOGIN_TOKEN));
+
+    let session = bench.lab.open();
+    save(&session, &document);
+    let secrets = pairs(&[("script/order", LOGIN_TOKEN)]);
+    assert_eq!(bench.private(&document), (vec![], secrets));
+    let revealed = session.reveal_secret(&document, &name("order")).unwrap();
+    assert_eq!(revealed.expose(), LOGIN_TOKEN);
+    assert!(!bench.lab.history_text().contains(LOGIN_TOKEN));
+
+    let last = set("order", "last");
+    session.edit_variable(&document, last).unwrap();
+    save(&session, &document);
+    assert_eq!(bench.private(&document), (vec![], vec![]));
+}
+
+#[test]
+fn a_draft_that_only_covered_a_script_value_ends_when_a_script_sets_a_new_one() {
+    let bench = a_script_sets_the_order("own after", Level::Environment, "42");
+    bench.send().unwrap();
+    let as_in_the_file = set("order", "in-the-file");
+    bench.session.edit_variable(&dev(), as_in_the_file).unwrap();
+    assert_eq!(order_shown(&bench.session, &dev()), "in-the-file");
+    bench.send().unwrap();
+    assert_eq!(order_shown(&bench.session, &dev()), "script:42");
+    let summary = bench.session.document(&dev()).unwrap().summary;
+    assert!(summary.draft.is_none());
 }

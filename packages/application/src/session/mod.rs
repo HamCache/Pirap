@@ -80,7 +80,7 @@ use secrets_in_drafts::SecretsInDrafts;
 use tokens::Logins;
 
 use crate::draft_secrets::{
-    Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
+    NameList, Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
 };
 use crate::lock;
 use crate::ports::{
@@ -306,6 +306,7 @@ impl OpenDraft {
                 base,
                 changed_at: now,
                 typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
                 document,
             },
             edited: SecretMap::new(),
@@ -318,11 +319,15 @@ impl OpenDraft {
     fn for_the_disk(&self, privacy: &Privacy) -> (Draft, SecretMap) {
         let (document, mut secrets) = take_secrets_out(&self.draft.document, &self.edited, privacy);
         secrets.extend(self.without_a_place.clone());
+        let mut without_secrets = |kind, names| take_names_out(kind, names, &mut secrets, privacy);
         let typed_over_scripts =
-            take_names_out(&self.draft.typed_over_scripts, &mut secrets, privacy);
+            without_secrets(NameList::TypedOverScripts, &self.draft.typed_over_scripts);
+        let scripts_wrote_last =
+            without_secrets(NameList::ScriptsWroteLast, &self.draft.scripts_wrote_last);
         let draft = Draft {
             document,
             typed_over_scripts,
+            scripts_wrote_last,
             ..self.draft.clone()
         };
         (draft, secrets)
@@ -332,6 +337,7 @@ impl OpenDraft {
         self.draft.base == other.draft.base
             && self.draft.document == other.draft.document
             && self.draft.typed_over_scripts == other.draft.typed_over_scripts
+            && self.draft.scripts_wrote_last == other.draft.scripts_wrote_last
             && self.edited == other.edited
             && self.without_a_place == other.without_a_place
     }
@@ -346,9 +352,8 @@ impl OpenDraft {
         change: VariableEdit,
     ) -> Result<(), EditError> {
         variables::edit(
-            &mut self.draft.document,
+            &mut self.draft,
             &mut self.edited,
-            &mut self.draft.typed_over_scripts,
             ready.map(|ready| &ready.loaded),
             change,
         )
@@ -393,6 +398,7 @@ impl OpenDraft {
             edited: &self.edited,
             stored: ready.map(|ready| &ready.loaded),
             typed_over_scripts: &self.draft.typed_over_scripts,
+            scripts_wrote_last: &self.draft.scripts_wrote_last,
         }
     }
 }
@@ -1028,8 +1034,11 @@ impl WorkspaceSession {
             }
             match self.documents.load_draft(branch, path) {
                 Ok(Some(mut loaded)) => {
-                    let hidden_names = take_names_back(&mut loaded.secrets);
-                    loaded.draft.typed_over_scripts.extend(hidden_names);
+                    let mut hidden = |kind| take_names_back(kind, &mut loaded.secrets);
+                    let typed_over = hidden(NameList::TypedOverScripts);
+                    let wrote_last = hidden(NameList::ScriptsWroteLast);
+                    loaded.draft.typed_over_scripts.extend(typed_over);
+                    loaded.draft.scripts_wrote_last.extend(wrote_last);
                     let Restored {
                         document,
                         edited,

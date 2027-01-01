@@ -207,6 +207,7 @@ fn a_newer_draft_is_refused_and_still_listed() {
         base: None,
         changed_at: Timestamp::from_millis(1),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: environment("a"),
     };
     documents.save_draft(&draft, &SecretMap::new()).unwrap();
