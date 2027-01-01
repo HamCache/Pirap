@@ -1,4 +1,5 @@
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
 use pirap_domain::{AuthData, DocPath, Document, HeaderEntry};
@@ -257,4 +258,86 @@ fn a_credential_in_the_chosen_rows_is_asked_about_before_it_is_saved(cx: &mut Te
         "the credential is in the file"
     );
     assert!(saved.contains("{{"), "{saved}");
+}
+
+#[gpui_kit::test]
+fn a_header_typed_with_a_space_still_takes_the_place_of_the_login(cx: &mut TestAppContext) {
+    let mut first = sends_a_token();
+    first.headers = vec![HeaderEntry::new("Authorization ", "mine")];
+    let shop = shop(first);
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    app.click("show-added");
+    assert!(!is_checked(&mut app, "send-Authorization"));
+    assert!(!app.says("From the Auth tab"));
+}
+
+#[gpui_kit::test]
+fn the_second_of_two_sets_of_one_name_is_the_one_renamed_and_deleted(cx: &mut TestAppContext) {
+    let shop = shop(with_sets());
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    app.pick("header-sets", 0);
+    app.replace("Team");
+    app.click("save-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team"]);
+    let workspace = shop.workspace.documents.load(&DocPath::workspace());
+    let Document::Workspace(mut workspace) = workspace.expect("workspace.yaml").document else {
+        panic!("workspace.yaml is not a workspace");
+    };
+    let mut second = workspace.header_sets[0].clone();
+    second.headers = vec![HeaderEntry::new("X-Second", "2")];
+    workspace.header_sets.push(second);
+    shop.edit_outside(&DocPath::workspace(), Document::Workspace(workspace));
+    app.settle();
+
+    app.click("manage-header-sets");
+    app.click("rename-set-1");
+    app.replace("Other");
+    app.click("save-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team", "Other: X-Second"]);
+
+    let workspace = shop.workspace.documents.load(&DocPath::workspace());
+    let Document::Workspace(mut workspace) = workspace.expect("workspace.yaml").document else {
+        panic!("workspace.yaml is not a workspace");
+    };
+    workspace.header_sets[1].name = "Team".to_owned();
+    shop.edit_outside(&DocPath::workspace(), Document::Workspace(workspace));
+    app.settle();
+    app.click("manage-header-sets");
+    app.click("delete-set-1");
+    app.click("confirm-delete-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team"]);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaching_a_low_header_or_param_scrolls_to_it(cx: &mut TestAppContext) {
+    let many = |index| HeaderEntry::new(format!("X-{index}"), "v");
+    let first = Request {
+        headers: (1..=40).map(many).collect(),
+        params: (1..=40).map(many).collect(),
+        ..request("List", "GET")
+    };
+    let shop = shop(first);
+    let mut app = open_list(&shop, cx);
+    for (section, panel) in [(HEADERS, "headers"), (crate::PARAMS, "params")] {
+        app.section(section);
+        let label = "Value, row 30";
+        let mut is_there = false;
+        for _ in 0..400 {
+            app.press("tab");
+            let elements = app.cx.update(|window, _| window.elements());
+            let is_the_row = elements
+                .iter()
+                .any(|one| one.label() == Some(label) && one.focused() == Some(true));
+            if is_the_row {
+                is_there = true;
+                break;
+            }
+        }
+        assert!(is_there, "{panel}: the keyboard never reaches {label}");
+        let row = app.labelled(label).bounds();
+        let height = app.cx.update(|window, _| window.viewport_size().height);
+        assert!(row.bottom() <= height, "{panel}: {row:?} under {height:?}");
+    }
 }

@@ -76,9 +76,10 @@ impl Document {
                 ProxyChoice::Custom(server) => Some(&mut server.password),
                 ProxyChoice::System | ProxyChoice::Off => None,
             }
-        } else if *slot == SecretSlot::certificate_passphrase() {
-            let certificate = request.settings.client_certificate.as_mut();
-            certificate.map(|certificate| certificate.passphrase_mut())
+        } else if let Some(certificate) = &mut request.settings.client_certificate
+            && *slot == certificate.passphrase_slot()
+        {
+            Some(certificate.passphrase_mut())
         } else {
             None
         };
@@ -99,12 +100,8 @@ fn settings_of(request: &Request) -> Vec<SecretField> {
     };
     let password = password.map(|text| field(SecretSlot::proxy_password(), text));
     let certificate = request.settings.client_certificate.as_ref();
-    let passphrase = certificate.map(|certificate| {
-        field(
-            SecretSlot::certificate_passphrase(),
-            certificate.passphrase(),
-        )
-    });
+    let passphrase = certificate
+        .map(|certificate| field(certificate.passphrase_slot(), certificate.passphrase()));
     password.into_iter().chain(passphrase).collect()
 }
 

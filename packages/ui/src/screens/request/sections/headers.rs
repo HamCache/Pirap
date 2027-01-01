@@ -7,7 +7,7 @@ use pirap_components::{Mark, Press, words};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use super::{Shown, Tab, count_of};
+use super::{Revealed, Shown, Tab, count_of};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::{EntryTable, head};
 use crate::screens::request::model::{Page, RequestChange};
@@ -35,6 +35,7 @@ pub(super) struct Headers {
     own: EntryTable,
     sets: sets::Sets,
     shows_added: Entity<bool>,
+    revealed: Revealed,
 }
 
 impl Tab for Headers {
@@ -57,6 +58,7 @@ impl Tab for Headers {
             ),
             sets: sets::Sets::new(cx),
             shows_added,
+            revealed: Revealed::default(),
         }
     }
 
@@ -67,9 +69,10 @@ impl Tab for Headers {
     fn draw(
         &mut self,
         shown: Shown<'_>,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
+        self.revealed.reveal(&self.own.table, 2, window, cx);
         let own = self.own.element(Msg::HeadersTab, shown.names, cx);
         let shows_added = *self.shows_added.read(cx);
         let rows = added::rows(shown.page, cx);
@@ -96,6 +99,7 @@ impl Tab for Headers {
             .flex()
             .flex_col()
             .overflow_y_scroll()
+            .track_scroll(&self.revealed.scroll)
             .child(head(Msg::HeadersTab.text(cx), actions))
             .child(self.sets.draw(shown.page, &self.own.table, cx))
             .child(div().flex_none().child(own))

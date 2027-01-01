@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui_kit::prelude::*;
@@ -14,12 +14,42 @@ use crate::screens::request::model::Page;
 type Read = fn(&RequestSettings) -> String;
 type Parse = fn(&str, &mut RequestSettings) -> Result<(), Msg>;
 
-pub(super) struct TypedBox {
-    pub id: &'static str,
-    text: Entity<VariableText>,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Commit {
+    AsTyped,
+    OnLeave,
+}
+
+#[derive(Clone)]
+struct Taking {
     read: Read,
     parse: Parse,
     said: Rc<RefCell<Option<String>>>,
+    before: Rc<RefCell<Option<RequestSettings>>>,
+}
+
+impl Taking {
+    fn take(&self, screen: &RequestScreen, typed: &str, cx: &mut Context<RequestScreen>) {
+        let said = self.said.borrow().clone();
+        if said.is_none_or(|said| said == typed) {
+            return;
+        }
+        alter(screen, cx, |settings| {
+            let mut before = self.before.borrow_mut();
+            let before = before.get_or_insert_with(|| settings.clone());
+            if (self.parse)(typed, settings).is_err() && !typed.trim().is_empty() {
+                settings.clone_from(before);
+            }
+            self.said.replace(Some((self.read)(settings)));
+        });
+    }
+}
+
+pub(super) struct TypedBox {
+    pub id: &'static str,
+    text: Entity<VariableText>,
+    taking: Taking,
+    commit: Rc<Cell<Commit>>,
     _typing: Subscription,
 }
 
@@ -33,50 +63,81 @@ impl TypedBox {
         cx: &mut Context<RequestScreen>,
     ) -> Self {
         let first = read(&page.request.settings);
-        let said = Rc::new(RefCell::new(Some(first.clone())));
+        let taking = Taking {
+            read,
+            parse,
+            said: Rc::new(RefCell::new(Some(first.clone()))),
+            before: Rc::new(RefCell::new(None)),
+        };
         let text = cx.new(|cx| VariableText::new(first, window, cx));
-        let heard = said.clone();
-        let typing = cx.subscribe(&text, move |screen, text, event, cx| match event {
-            VariableEvent::Changed => {
-                let typed = text.read(cx).text(cx);
-                if heard.borrow().as_deref() == Some(typed.as_ref()) {
-                    return;
+        let heard = taking.clone();
+        let commit = Rc::new(Cell::new(Commit::AsTyped));
+        let taken = commit.clone();
+        let typing = cx.subscribe(&text, move |screen, text, event, cx| {
+            let typed = text.read(cx).text(cx);
+            match event {
+                VariableEvent::Changed => {
+                    if taken.get() == Commit::AsTyped {
+                        heard.take(screen, &typed, cx);
+                    }
+                    cx.notify();
                 }
-                alter(screen, cx, |settings| {
-                    let _ = parse(&typed, settings);
-                    heard.replace(Some(read(settings)));
-                });
-                cx.notify();
+                VariableEvent::EnterPressed { with_command } => {
+                    if taken.get() == Commit::OnLeave {
+                        heard.take(screen, &typed, cx);
+                    }
+                    if *with_command {
+                        screen.send_now(cx);
+                    }
+                }
+                VariableEvent::Blurred => {
+                    if taken.get() == Commit::OnLeave {
+                        heard.take(screen, &typed, cx);
+                    }
+                    heard.before.replace(None);
+                }
+                _ => {}
             }
-            VariableEvent::EnterPressed { with_command: true } => screen.send_now(cx),
-            _ => {}
         });
         Self {
             id,
             text,
-            read,
-            parse,
-            said,
+            taking,
+            commit,
             _typing: typing,
         }
     }
 
+    pub fn commit(&self, screen: &RequestScreen, cx: &mut Context<RequestScreen>) {
+        if self.commit.get() == Commit::OnLeave {
+            let typed = self.text.read(cx).text(cx);
+            self.taking.take(screen, &typed, cx);
+        }
+    }
+
+    pub fn taken_on_leave(self) -> Self {
+        self.commit.set(Commit::OnLeave);
+        self
+    }
+
     pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
-        let says = (self.read)(&page.request.settings);
-        if self.said.borrow().as_ref() != Some(&says) {
-            self.said.replace(Some(says.clone()));
+        let says = (self.taking.read)(&page.request.settings);
+        if self.taking.said.borrow().as_ref() != Some(&says) {
+            self.taking.said.replace(Some(says.clone()));
+            self.taking.before.replace(None);
             self.text
                 .update(cx, |text, cx| text.set_text(says, window, cx));
         }
     }
 
     pub fn revert(&mut self) {
-        self.said.replace(None);
+        self.taking.said.replace(None);
+        self.taking.before.replace(None);
     }
 
     pub fn wrong(&self, page: &Page, cx: &App) -> Option<Msg> {
         let typed = self.text.read(cx).text(cx);
-        (self.parse)(&typed, &mut page.request.settings.clone()).err()
+        (self.taking.parse)(&typed, &mut page.request.settings.clone()).err()
     }
 
     pub fn field(&self, label: Msg, names: &KnownNames, cx: &App) -> VariableField {

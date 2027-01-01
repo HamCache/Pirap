@@ -105,7 +105,8 @@ impl RequestScreen {
         };
         let naming = match question {
             Question::HeaderSetName { of, .. } => {
-                Some(self.start_set_naming(of.clone(), window, cx))
+                let name = of.as_ref().map(|of| of.name.clone().into());
+                Some(self.start_set_naming(name, window, cx))
             }
             _ => None,
         };
@@ -344,8 +345,8 @@ impl RequestScreen {
             Question::Guard(guard) => self.guard(&guard, asking, cx),
             Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
             Question::HeaderSetName { of, .. } => self.header_set_name(of, asking, cx)?,
-            Question::DeleteHeaderSet { path, name } => {
-                self.delete_header_set(path, &name, asking, cx)
+            Question::DeleteHeaderSet { path, set } => {
+                self.delete_header_set(path, set, asking, cx)
             }
         })
     }

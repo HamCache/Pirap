@@ -43,6 +43,7 @@ pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
 pub use environments::{Deletion, NewName};
+pub use header_sets::HeaderSetAt;
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};

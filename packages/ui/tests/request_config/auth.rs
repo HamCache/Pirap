@@ -464,6 +464,32 @@ fn a_number_field_takes_only_a_number_or_a_variable(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_number_field_that_goes_wrong_while_it_is_typed_is_not_kept_in_part(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_list(&shop, cx);
+    app.cx.simulate_resize(size(px(1280.), px(1600.)));
+    app.section(AUTH);
+    app.turn("auth-kind", HAWK, By::Mouse);
+    app.click("auth-advanced");
+    let keys = |app: &mut Opened<'_>, text: &str| {
+        app.click_label("Timestamp");
+        app.press("cmd-a");
+        for one in text.chars() {
+            app.press(&one.to_string());
+        }
+    };
+    keys(&mut app, "10s");
+    assert_eq!(app.auth_text("timestamp"), None);
+    keys(&mut app, "12");
+    app.press("tab");
+    keys(&mut app, "30x");
+    assert_eq!(app.auth_text("timestamp").as_deref(), Some("12"));
+    app.section(crate::HEADERS);
+    app.section(AUTH);
+    assert_eq!(app.shown_in("Timestamp"), "12");
+}
+
+#[gpui_kit::test]
 fn only_the_fields_that_count_for_the_choice_are_shown(cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));
     let mut app = open_list(&shop, cx);

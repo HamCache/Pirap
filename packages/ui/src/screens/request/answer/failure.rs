@@ -75,6 +75,7 @@ fn lack(missing: &Missing) -> Lack {
             let of_the_settings = [
                 SecretSlot::proxy_password(),
                 SecretSlot::certificate_passphrase(),
+                SecretSlot::pfx_passphrase(),
             ];
             let slot_name = slot.to_string();
             let name = slot_name.rsplit('/').next().unwrap_or_default();
@@ -99,7 +100,7 @@ fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
         WhyStopped::Failed(error) => error.line,
         WhyStopped::SkippedTheRequest => None,
     };
-    let way = (stopped.place.document == *own).then(|| match line {
+    let way = (stopped.place.document == *own).then_some(match line {
         Some(line) => Way::ScriptLine { moment, line },
         None => Way::Section(Section::Script),
     });

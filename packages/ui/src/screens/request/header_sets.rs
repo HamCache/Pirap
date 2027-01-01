@@ -1,6 +1,7 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Entity, SharedString, Subscription, Window, div, px};
+use pirap_application::session::HeaderSetAt;
 use pirap_components::{Button, ButtonKind, Field, Modal, ModalKind, words};
 use pirap_domain::DocPath;
 use pirap_text::Msg;
@@ -66,8 +67,9 @@ impl RequestScreen {
         };
         let name = naming.name.clone();
         let typed = name.read(cx).value().trim().to_owned();
-        let is_its_own = |other: &str| of.as_ref().is_some_and(|of| of.as_ref() == other);
-        let is_taken = (sets.iter()).any(|set| set.name.trim() == typed && !is_its_own(&set.name));
+        let own = of.as_ref().map(|of| of.position);
+        let is_taken = (sets.iter().enumerate())
+            .any(|(position, set)| Some(position) != own && set.name.trim() == typed);
         let problem = if typed.is_empty() {
             Some(Msg::ToastHeaderSetNameEmpty)
         } else if is_taken {
@@ -82,10 +84,7 @@ impl RequestScreen {
             name.update(cx, |input, cx| input.focus(window, cx));
         } else {
             let change = match of {
-                Some(from) => HeaderSetChange::Rename {
-                    from: from.to_string(),
-                    to: typed,
-                },
+                Some(from) => HeaderSetChange::Rename { from, to: typed },
                 None => HeaderSetChange::Add(typed),
             };
             self.send(RequestCommand::ChangeHeaderSets { path, change }, cx);
@@ -95,15 +94,13 @@ impl RequestScreen {
 
     pub(super) fn header_set_name(
         &self,
-        of: Option<SharedString>,
+        of: Option<HeaderSetAt>,
         asking: &Asking,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let naming = asking.naming.as_ref()?;
         let title = match of {
-            Some(of) => Msg::HeadersSetRenameTitle {
-                name: of.to_string(),
-            },
+            Some(of) => Msg::HeadersSetRenameTitle { name: of.name },
             None => Msg::HeadersSetNameTitle,
         };
         let red = tokens(cx).red;
@@ -145,16 +142,16 @@ impl RequestScreen {
     pub(super) fn delete_header_set(
         &self,
         path: DocPath,
-        name: &SharedString,
+        set: HeaderSetAt,
         asking: &Asking,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let title = Msg::HeadersSetDeleteTitle {
-            name: name.to_string(),
+            name: set.name.clone(),
         };
         let delete = RequestCommand::ChangeHeaderSets {
             path,
-            change: HeaderSetChange::Delete(name.to_string()),
+            change: HeaderSetChange::Delete(set),
         };
         Modal::new(
             "delete-header-set-question",

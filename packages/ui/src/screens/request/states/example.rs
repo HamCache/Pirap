@@ -6,10 +6,12 @@ use crate::screens::request::model::RequestModel;
 
 const ROOT: &str = "collections/JSONPlaceholder";
 
-const ROWS: [(&str, [(&str, &str); 7], usize); 3] = [
+type Folder = (&'static str, &'static [(&'static str, &'static str)]);
+
+const ROWS: [Folder; 3] = [
     (
         "Posts",
-        [
+        &[
             ("List posts", "GET"),
             ("Get a post", "GET"),
             ("List comments", "GET"),
@@ -18,34 +20,9 @@ const ROWS: [(&str, [(&str, &str); 7], usize); 3] = [
             ("Change the title", "PATCH"),
             ("Delete a post", "DELETE"),
         ],
-        7,
     ),
-    (
-        "Users",
-        [
-            ("List users", "GET"),
-            ("Get a user", "GET"),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-        ],
-        2,
-    ),
-    (
-        "Todos",
-        [
-            ("List completed todos", "GET"),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-            ("", ""),
-        ],
-        1,
-    ),
+    ("Users", &[("List users", "GET"), ("Get a user", "GET")]),
+    ("Todos", &[("List completed todos", "GET")]),
 ];
 
 fn row(at: DocPath, name: &str, kind: TreeKind, depth: usize) -> TreeItem {
@@ -64,13 +41,13 @@ fn row(at: DocPath, name: &str, kind: TreeKind, depth: usize) -> TreeItem {
 fn tree() -> Vec<TreeItem> {
     let collection = path(&format!("{ROOT}/collection.yaml"));
     let mut tree = vec![row(collection, "JSONPlaceholder", TreeKind::Collection, 0)];
-    for (folder, requests, count) in ROWS {
+    for (folder, requests) in ROWS {
         let at = path(&format!("{ROOT}/{folder}/folder.yaml"));
         tree.push(row(at, folder, TreeKind::Folder, 1));
-        for (name, method) in requests.into_iter().take(count) {
+        for (name, method) in requests {
             let at = path(&format!("{ROOT}/{folder}/{name}.yaml"));
             let kind = TreeKind::Request {
-                method: method.to_owned(),
+                method: (*method).to_owned(),
             };
             tree.push(row(at, name, kind, 2));
         }

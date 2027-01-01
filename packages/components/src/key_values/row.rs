@@ -176,6 +176,14 @@ impl KeyValues {
             RowValue::default()
         });
         row.put_aside = Some(std::mem::replace(&mut row.data.value, other));
+        let is_stale = !is_attached
+            && row.cells.as_ref().is_some_and(|cells| {
+                let shown = cells.text(Column::Value).read(cx).text(cx);
+                shown.as_ref() != row.content(Column::Value)
+            });
+        if is_stale {
+            row.cells = None;
+        }
         self.grow();
         self.changed(cx);
     }

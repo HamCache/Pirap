@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use pirap_application::save_guard::{Answer, Answers};
-use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::session::{HeaderSetAt, SaveOutcome, SessionError, WorkspaceSession};
 use pirap_domain::{Actor, DocPath, Document, Globals, HeaderEntry, HeaderSet, Workspace};
 
 use crate::lab::Lab;
@@ -45,6 +45,13 @@ fn json_set() -> HeaderSet {
     set_of("JSON API", vec![header("Accept", "application/json")])
 }
 
+fn at(position: usize, name: &str) -> HeaderSetAt {
+    HeaderSetAt {
+        position,
+        name: name.to_owned(),
+    }
+}
+
 fn save(
     session: &WorkspaceSession,
     name: &str,
@@ -82,9 +89,9 @@ fn a_set_needs_a_name_that_no_other_set_has() {
 
     let empty = save(&session, "  ", Vec::new());
     let taken = save(&session, " JSON API ", Vec::new());
-    let renamed = session.rename_header_set("Other", "JSON API", &answers, &Actor::User);
-    let blank = session.rename_header_set("Other", "", &answers, &Actor::User);
-    let absent = session.delete_header_set("Nothing", &answers, &Actor::User);
+    let renamed = session.rename_header_set(&at(1, "Other"), "JSON API", &answers, &Actor::User);
+    let blank = session.rename_header_set(&at(1, "Other"), "", &answers, &Actor::User);
+    let absent = session.delete_header_set(&at(0, "Nothing"), &answers, &Actor::User);
 
     assert_eq!(empty, Err(SessionError::HeaderSetNameEmpty));
     assert_eq!(taken, Err(SessionError::HeaderSetNameTaken));
@@ -100,15 +107,32 @@ fn a_set_is_renamed_and_deleted() {
     let session = lab.open();
     let answers = Answers::default();
 
-    let renamed = session.rename_header_set("JSON API", " API ", &answers, &Actor::User);
+    let renamed = session.rename_header_set(&at(0, "JSON API"), " API ", &answers, &Actor::User);
 
     assert!(is_saved(&renamed), "{renamed:?}");
     assert_eq!(saved_sets(&lab)[0].name, "API");
 
-    let deleted = session.delete_header_set("API", &answers, &Actor::User);
+    let deleted = session.delete_header_set(&at(0, "API"), &answers, &Actor::User);
 
     assert!(is_saved(&deleted), "{deleted:?}");
     assert_eq!(saved_sets(&lab), [set_of("Other", Vec::new())]);
+}
+
+#[test]
+fn a_set_is_found_by_its_place_and_name_together() {
+    let second = set_of("JSON API", vec![header("X-Second", "2")]);
+    let lab = lab_with(vec![json_set(), second.clone()]);
+    let session = lab.open();
+    let answers = Answers::default();
+
+    let moved = session.delete_header_set(&at(1, "Other"), &answers, &Actor::User);
+    let past = session.delete_header_set(&at(2, "JSON API"), &answers, &Actor::User);
+    let deleted = session.delete_header_set(&at(1, "JSON API"), &answers, &Actor::User);
+
+    assert_eq!(moved, Err(SessionError::NoSuchHeaderSet));
+    assert_eq!(past, Err(SessionError::NoSuchHeaderSet));
+    assert!(is_saved(&deleted), "{deleted:?}");
+    assert_eq!(saved_sets(&lab), [json_set()]);
 }
 
 #[test]
@@ -126,7 +150,7 @@ fn replacing_rows_keeps_what_pirap_does_not_know() {
     let session = lab.open();
 
     let outcome = session.replace_header_set(
-        "JSON API",
+        &at(0, "JSON API"),
         vec![header("Accept", "application/json")],
         &Answers::default(),
         &Actor::User,

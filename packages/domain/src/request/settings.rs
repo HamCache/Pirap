@@ -1,3 +1,4 @@
+use crate::SecretSlot;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,13 @@ impl ClientCertificate {
     pub fn passphrase(&self) -> &str {
         match self {
             Self::Pem { passphrase, .. } | Self::Pfx { passphrase, .. } => passphrase,
+        }
+    }
+
+    pub fn passphrase_slot(&self) -> SecretSlot {
+        match self {
+            Self::Pem { .. } => SecretSlot::certificate_passphrase(),
+            Self::Pfx { .. } => SecretSlot::pfx_passphrase(),
         }
     }
 

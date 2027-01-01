@@ -42,7 +42,7 @@ pub(super) fn rows(page: &Page, cx: &App) -> Vec<Row> {
 
 fn is_typed(page: &Page, name: &str) -> bool {
     let mut typed = page.request.headers.iter();
-    typed.any(|header| header.enabled && header.name.eq_ignore_ascii_case(name))
+    typed.any(|header| header.enabled && header.name.trim().eq_ignore_ascii_case(name))
 }
 
 fn from_the_auth(page: &Page, cx: &App) -> Option<Row> {

@@ -8,6 +8,7 @@ mod sending;
 
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::Sender;
+use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{Conflict, SessionError, TreeError, WorkspaceSession};
 use pirap_components::Toast;
 use pirap_domain::request::Request;
@@ -42,11 +43,11 @@ enum Asked {
     Guard(Guarding),
     HeaderSetName {
         path: DocPath,
-        of: Option<String>,
+        of: Option<HeaderSetAt>,
     },
     DeleteHeaderSet {
         path: DocPath,
-        name: String,
+        set: HeaderSetAt,
     },
     Changes {
         path: DocPath,
@@ -181,11 +182,11 @@ impl RequestDesk {
             Asked::Guard(guarding) => Question::Guard(guarding.model(session)),
             Asked::HeaderSetName { path, of } => Question::HeaderSetName {
                 path: path.clone(),
-                of: of.clone().map(SharedString::from),
+                of: of.clone(),
             },
-            Asked::DeleteHeaderSet { path, name } => Question::DeleteHeaderSet {
+            Asked::DeleteHeaderSet { path, set } => Question::DeleteHeaderSet {
                 path: path.clone(),
-                name: name.clone().into(),
+                set: set.clone(),
             },
             Asked::Changes { rows, .. } => Question::Changes {
                 name,
@@ -381,8 +382,8 @@ impl Desk {
             RequestCommand::AskHeaderSetName { path, of } => {
                 self.ask_about_request(Some(Asked::HeaderSetName { path, of }), window, cx);
             }
-            RequestCommand::AskToDeleteHeaderSet { path, name } => {
-                let asked = Asked::DeleteHeaderSet { path, name };
+            RequestCommand::AskToDeleteHeaderSet { path, set } => {
+                let asked = Asked::DeleteHeaderSet { path, set };
                 self.ask_about_request(Some(asked), window, cx);
             }
             RequestCommand::ChangeHeaderSets { path, change } => {

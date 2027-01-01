@@ -3,6 +3,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, Context, Entity, FocusHandle, Pixels, SharedString, Window, div, px,
 };
+use pirap_application::session::HeaderSetAt;
 use pirap_components::{
     Choice, ContextMenu, Dropdown, IconButton, KeyValues, MenuEvent, MenuItem, MenuTone, PopupSide,
 };
@@ -186,21 +187,16 @@ impl Sets {
                 MenuEvent::Pick(index) => {
                     managing.update(cx, |managing, cx| managing.close(window, cx));
                     let path = path.clone();
+                    let at = |position: usize| {
+                        let name = names.get(position)?.clone();
+                        Some(HeaderSetAt { position, name })
+                    };
                     let command = match index.checked_sub(names.len()) {
                         Some(index) => {
-                            names
-                                .get(index)
-                                .map(|name| RequestCommand::AskToDeleteHeaderSet {
-                                    path,
-                                    name: name.clone(),
-                                })
+                            at(index).map(|set| RequestCommand::AskToDeleteHeaderSet { path, set })
                         }
-                        None => names
-                            .get(index)
-                            .map(|name| RequestCommand::AskHeaderSetName {
-                                path,
-                                of: Some(name.clone()),
-                            }),
+                        None => at(index)
+                            .map(|of| RequestCommand::AskHeaderSetName { path, of: Some(of) }),
                     };
                     if let Some(command) = command {
                         screen.update(cx, |screen, cx| screen.send(command, cx));

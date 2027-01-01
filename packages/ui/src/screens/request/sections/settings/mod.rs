@@ -7,8 +7,10 @@ mod typed;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window};
+use pirap_application::session::FieldState;
 use pirap_components::{Button, Mark};
 use pirap_domain::request::{ClientCertificate, ProxyServer, RequestSettings};
+use pirap_domain::{SecretSlot, SecretValue};
 use pirap_text::Msg;
 
 use self::groups::parsing;
@@ -33,7 +35,7 @@ pub(super) struct Settings {
 }
 
 fn alter(
-    screen: &mut RequestScreen,
+    screen: &RequestScreen,
     cx: &mut Context<RequestScreen>,
     change: impl FnOnce(&mut RequestSettings),
 ) {
@@ -49,14 +51,22 @@ fn alter(
 }
 
 fn whole_milliseconds(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
-    let read = typed.trim().parse();
-    settings.timeout_ms = read.map_err(|_| Msg::ConfigWrongTimeout)?;
+    let typed = typed.trim();
+    settings.timeout_ms = if typed.is_empty() {
+        RequestSettings::default().timeout_ms
+    } else {
+        typed.parse().map_err(|_| Msg::ConfigWrongTimeout)?
+    };
     Ok(())
 }
 
 fn whole_count(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
-    let read = typed.trim().parse();
-    settings.most_redirects = read.map_err(|_| Msg::ConfigWrongCount)?;
+    let typed = typed.trim();
+    settings.most_redirects = if typed.is_empty() {
+        RequestSettings::default().most_redirects
+    } else {
+        typed.parse().map_err(|_| Msg::ConfigWrongCount)?
+    };
     Ok(())
 }
 
@@ -97,6 +107,12 @@ impl Tab for Settings {
         }
     }
 
+    fn revert(&mut self) {
+        for one in self.boxes() {
+            one.revert();
+        }
+    }
+
     fn draw(
         &mut self,
         mut shown: Shown<'_>,
@@ -130,6 +146,7 @@ fn connection_head(page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
 fn is_untouched(settings: &RequestSettings) -> bool {
     let first = RequestSettings {
         run_scripts: settings.run_scripts,
+        server_cipher_order: settings.server_cipher_order,
         extra: settings.extra.clone(),
         ..RequestSettings::default()
     };
@@ -148,6 +165,13 @@ impl Settings {
 }
 
 impl RequestScreen {
+    pub(in crate::screens::request) fn commit_typed(&self, cx: &mut Context<Self>) {
+        let editor = self.editor.as_ref();
+        if let Some(tab) = editor.and_then(|editor| editor.sections.settings.as_ref()) {
+            tab.proxy.url.commit(self, cx);
+        }
+    }
+
     fn settings_tab(&mut self) -> Option<&mut Settings> {
         self.editor.as_mut()?.sections.settings.as_mut()
     }
@@ -165,25 +189,53 @@ impl RequestScreen {
             }
         }
         self.close_secrets(window, cx);
+        self.forget_left_behind(id == "config-proxy", id == "config-certificate", cx);
         alter(self, cx, restore);
         self.follow_settings(window, cx);
     }
 
     fn reset_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.settings_tab() {
-            for one in tab.boxes() {
-                one.revert();
-            }
+            tab.revert();
         }
         self.close_secrets(window, cx);
+        self.forget_left_behind(true, true, cx);
         alter(self, cx, |settings| {
             *settings = RequestSettings {
                 run_scripts: settings.run_scripts,
+                server_cipher_order: settings.server_cipher_order,
                 extra: std::mem::take(&mut settings.extra),
                 ..RequestSettings::default()
             };
         });
         self.follow_settings(window, cx);
+    }
+
+    fn forget_left_behind(&mut self, proxy: bool, certificate: bool, cx: &mut Context<Self>) {
+        if let Some(tab) = self.settings_tab() {
+            if proxy {
+                tab.left_behind_proxy = None;
+            }
+            if certificate {
+                tab.left_behind_certificates.clear();
+            }
+        }
+        let slots = [
+            (proxy, SecretSlot::proxy_password()),
+            (certificate, SecretSlot::certificate_passphrase()),
+            (certificate, SecretSlot::pfx_passphrase()),
+        ];
+        for (_, slot) in slots.into_iter().filter(|(is_forgotten, _)| *is_forgotten) {
+            let page = self.model.page.as_ref();
+            let is_kept = page.is_some_and(|page| {
+                let mut kept = page.secrets.iter();
+                kept.any(|field| field.slot == slot && field.state != FieldState::Empty)
+            });
+            if is_kept {
+                let value = SecretValue::new(String::new());
+                self.change(RequestChange::Secret { slot, value }, cx);
+            }
+        }
     }
 
     fn close_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
