@@ -22,8 +22,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - "Open in new tab" in the Request tab of History opens an old request as an unsaved one. Nothing is sent until you press Send, its secrets are empty, and Save starts at the folder the old request is in.
 - ⌘S saves the request, Collection, folder or environment on the screen, from any field, as its Save button does. What you are still typing is saved with it.
 - Search your requests and environments with ⌘K or the search box of the top bar. It lists what you opened last before you type, marks what matches, and never searches or shows a secret value.
-- A menu for each item of the Collections tree: create, rename, duplicate, move and delete requests and folders, and create, rename, duplicate and delete Collections. Drag an item, or press ⌥↑ or ⌥↓, to change the order, and undo each move.
-- Move or duplicate a request or folder to another Collection. The variables it uses go along, and Pirap asks first when something changes.
+- A menu for each item of the Collections tree: create, rename, move and delete requests and folders, duplicate requests, and create, rename, duplicate and delete Collections. Drag an item, or press ⌥↑ or ⌥↓, to change the order, and undo each move.
+- Move a request or folder to another Collection, or duplicate a request to one. The variables it uses go along, and Pirap asks first when something changes.
 - Twelve kinds of Auth, from Bearer Token and OAuth 2.0 to AWS Signature and Akamai EdgeGrid. A request can also inherit the one of its folder or Collection. Passwords and tokens stay in `*.secret` files.
 - Get new token for OAuth 2.0 and OpenID Connect, with a sign-in in your browser when the login needs one. Pirap can refresh the token for you.
 - Params with path variables, and bulk edit of a table as text. Headers show what Pirap adds by itself, and a header set keeps headers for every request in the workspace.
@@ -32,7 +32,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The response with its body, headers, cookies and tests. The body can be shown as raw text, formatted or as a preview, searched, copied and saved to a file.
 - A card on every `{{variable}}`. Point at it, or press ⌥↩, to see its value and where it comes from, and to change it there.
 - Variables of a folder, a Collection and the whole workspace, beside those of the environment. Names such as `{{$guid}}`, `{{$timestamp}}` and `{{$randomInt}}` get a new value.
-- Scripts before a request and after its response, with the `pm` commands of Postman, tests and snippets. They run without access to your files. What a script saves stays on this Mac until you save it to the environment.
+- Scripts before a request and after its response, with the `pm` commands that common Postman scripts use, tests and snippets. They run without access to your files. What a script saves stays on this Mac until you save it to the environment.
 - Suggestions while you type: `pm` commands in scripts, and the names of your variables in scripts, raw bodies and GraphQL.
 - `pm.vault` keeps secrets for scripts on this Mac. Pirap asks before the scripts of a Collection use it.
 - `pm.require` loads packages from npm and JSR by exact version. Pirap asks before it downloads one, and `packages.lock.yaml` records its checksum.

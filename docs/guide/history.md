@@ -23,10 +23,10 @@ History has one tab for each kind of work.
 The **Workspace** tab records:
 
 - Environment and branch switches
-- Added, changed and removed variables, and saved and deleted environments
+- Added, changed and removed variables of an environment or the whole workspace, and saved and deleted environments
 - Imports and exports
-- Secrets that were viewed or copied, without their values
-- Discarded drafts
+- Secrets of those variables that were viewed or copied, without their values
+- Discarded drafts of environments
 - Changed limits and deleted history
 
 The **Request** tab records:
@@ -34,6 +34,7 @@ The **Request** tab records:
 - Each request you sent, with its status, time, size and how many tests passed
 - Why a request was stopped, was not sent or got no response
 - Requests, folders and collections that were saved or deleted
+- Changed variables, viewed or copied secrets, and discarded drafts of requests, folders and collections
 
 Select an entry to see its details, such as each variable that differs between two environments. Requests that a script sends with `pm.sendRequest` have no entry. They are in the [Dev Tools](./requests#dev-tools) until you quit.
 

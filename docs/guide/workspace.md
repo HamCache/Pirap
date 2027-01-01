@@ -81,7 +81,7 @@ A second `.gitignore` inside `pirap/` says the same and is not committed, so it 
 
 ## What is stored elsewhere
 
-[Settings](./settings) that belong to the app and not to a workspace are in `~/Library/Application Support/Pirap/`: the theme, the language, the history limits, the list of workspaces and your answers to its questions.
+[Settings](./settings) that belong to the app and not to a workspace are in `~/Library/Application Support/Pirap/`: the theme, the language, the history limits, the list of workspaces, your answers to its questions, and the [script packages](./scripts#packages) you downloaded.
 
 ## Files of later versions
 

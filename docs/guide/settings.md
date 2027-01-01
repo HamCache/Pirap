@@ -20,8 +20,8 @@ Open **Settings** at the bottom of the menu on the left, or press <kbd>⌘</kbd>
 | Theme | System, Light or Dark | Light |
 | Sidebar width | 180 to 420 px. Drag the edge of the sidebar, or double-click it to reset | 238 px |
 | Changed files | Select the button beside **Changes** and **Graph** in the [**Git** menu](./commit) | List |
-| Sidebar shown | Select the button before the workspace name, or press <kbd>⌘B</kbd> | Shown |
-| Order of the menus on the left | Drag a menu, press <kbd>⌥↑</kbd> or <kbd>⌥↓</kbd> while it has the focus, or right-click it. **Reset order** in the right-click menu goes back to the first order | Request, Flows, NFTs, Load test, History, Environment, Git, MCP |
+| Sidebar shown | Select the button before the workspace name, or press <kbd>⌘</kbd><kbd>B</kbd> | Shown |
+| Order of the menus on the left | Drag a menu, press <kbd>⌥</kbd><kbd>↑</kbd> or <kbd>⌥</kbd><kbd>↓</kbd> while it has the focus, or right-click it. **Reset order** in the right-click menu goes back to the first order | Request, Flows, NFTs, Load test, History, Environment, Git, MCP |
 
 The language and theme are also at the top right of the window.
 
