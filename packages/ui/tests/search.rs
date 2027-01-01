@@ -4,7 +4,7 @@ use common::requests::{in_orders, open_requests, request, shop, shop_with};
 use common::shop::Shop;
 use common::{Opened, thai};
 use gpui_kit::{EntityInputHandler as _, TestAppContext};
-use pirap_ui::shared::{Command, Menu};
+use pirap_ui::shared::Menu;
 
 const FIELD: &str = "search-field";
 
