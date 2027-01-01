@@ -8,7 +8,7 @@ use std::thread;
 
 use files::{git, mode, new_repository, open, snapshot, temporary, write};
 use pirap_application::ports::{DocumentStore, NotPrivate, StoreError};
-use pirap_domain::{Address, Cookies, FormatVersion, Timestamp};
+use pirap_domain::{Address, Cookies, DocPath, FormatVersion, Timestamp};
 
 const FILE: &str = "pirap/cookies.secret";
 
@@ -107,4 +107,22 @@ fn cookies_never_go_to_a_file_that_git_takes() {
         reason: NotPrivate::TrackedByGit,
     };
     assert_eq!(take(&documents, "a=hunter2"), Err(refused));
+}
+
+#[test]
+fn a_private_cookie_of_a_script_is_still_private_in_another_window() {
+    let folder = temporary();
+    let (one, two) = (open(folder.path()), open(folder.path()));
+    let from = Address::of("https://api.shop.test/").unwrap();
+    let now = Timestamp::from_millis(1_000);
+    let orders: DocPath = "collections/orders/collection.yaml".parse().unwrap();
+    take(&one.documents, "server=1").unwrap();
+    let put = |cookies: &mut Cookies| {
+        let taken = cookies.take_private("copy=2", &from, now, &orders);
+        taken.unwrap();
+    };
+    one.documents.change_cookies(&put).unwrap();
+    let read = two.documents.load_cookies().unwrap();
+    let marks = read.iter().map(|one| one.private_to_scripts_of.clone());
+    assert_eq!(marks.collect::<Vec<_>>(), [None, Some(orders.clone())]);
 }
