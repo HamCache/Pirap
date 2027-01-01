@@ -9,7 +9,7 @@
 พิราบเป็นแอปเรียก API บน macOS เขียนด้วย Rust เก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์ที่คุณเลือก และเปลี่ยนหน้าจอตาม git branch
 
 > [!NOTE]
-> รุ่น 0.1.0 เป็นก้าวแรกจากเจ็ดก้าวไปถึง 1.0 ตอนนี้จัดการ Environment ค่าลับ และ History ได้ แต่ยังส่ง request ไม่ได้ ส่วนนั้นจะมาในรุ่น 0.2.0 ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
+> รุ่น 0.2.0 เป็นก้าวที่สองจากเจ็ดก้าวไปถึง 1.0 ส่ง request แบบ HTTP และ GraphQL รัน `pm` script และจัดการ Environment ค่าลับ และ History ได้ ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/environment-dark.webp">
@@ -20,18 +20,19 @@
 
 ## ตอนนี้ทำอะไรได้
 
-- **งานอยู่ในโฟลเดอร์ของคุณ** Environment แต่ละชุดเป็นไฟล์ YAML ข้างโค้ด ส่วนค่าลับ ประวัติ และร่างอยู่ในไฟล์ที่ git ไม่เก็บ
+- **งานอยู่ในโฟลเดอร์ของคุณ** request และ Environment แต่ละตัวเป็นไฟล์ YAML ข้างโค้ด ส่วนค่าลับ ประวัติ และร่างอยู่ในไฟล์ที่ git ไม่เก็บ
+- **ส่ง request แบบ HTTP และ GraphQL** จัดกลุ่มเป็น Collection และโฟลเดอร์ เลือก Auth ได้ 12 แบบ และมี collection ตัวอย่างให้ลอง
+- **ทดสอบด้วย script** รันก่อนส่ง request และหลังได้ response ใช้คำสั่ง `pm` ที่ script ของ Postman ใช้กันบ่อย
 - **หน้าจอเปลี่ยนตาม git branch** สิ่งที่แก้ค้างไว้อยู่กับ branch ที่แก้ สลับ branch, stage ไฟล์ และ commit จากพิราบได้ พิราบเขียนลง git เฉพาะตอนคุณกดปุ่ม และไม่ push หรือเขียนทับสิ่งที่คุณแก้
 - **ใช้ตัวแปรที่มีอยู่แล้วได้** นำเข้าจาก `.env`, `.envrc`, Cargo config, Docker Compose, JSON และ YAML แล้วส่งออกเป็น `.env`, JSON หรือ Postman environment
 - **รหัสไม่หลุดลงไฟล์โดยไม่ตั้งใจ** พิราบถามก่อนเขียนค่าที่ดูเหมือนรหัสผ่านหรือ key ลงไฟล์ YAML
-- **มี History** บอกว่าใครเปลี่ยนอะไร เมื่อไร และบน branch ไหน
+- **มี History** บอกว่าใครเปลี่ยนหรือส่งอะไร เมื่อไร และบน branch ไหน โดยซ่อนค่าลับไว้
 - **ใช้ได้ทั้งภาษาอังกฤษและไทย** มีธีมสว่างและมืด
 
 ## อะไรจะตามมา
 
 | รุ่น | มีอะไรเพิ่ม |
 | --- | --- |
-| 0.2.0 | ส่ง request แบบ HTTP และ GraphQL พร้อม `pm` script |
 | 0.3.0 | นำเข้าและส่งออก OpenAPI, Postman, Insomnia, Bruno, HAR และ cURL รวมถึง SSE, WebSocket และ webhook |
 | 0.4.0 | Flow บนผืนงาน และ NFT (Non-Functional Test) |
 | 0.5.0 | Load test ที่ใช้คำและ script แบบ k6 |

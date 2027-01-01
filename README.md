@@ -9,7 +9,7 @@
 Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in Rust. It stores everything as files in a folder you choose and follows your git branch.
 
 > [!NOTE]
-> Version 0.1.0 is the first of seven steps to 1.0. It manages environments, secrets and history. It does not send requests yet: that comes in 0.2.0. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
+> Version 0.2.0 is the second of seven steps to 1.0. It sends HTTP and GraphQL requests, runs `pm` scripts, and manages environments, secrets and history. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/environment-dark.webp">
@@ -20,18 +20,19 @@ Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in 
 
 ## What works now
 
-- **Your work stays in a folder.** Each environment is a YAML file beside your code. Secret values, history and drafts are in files that git ignores.
+- **Your work stays in a folder.** Each request and environment is a YAML file beside your code. Secret values, history and drafts are in files that git ignores.
+- **Send HTTP and GraphQL requests.** Group them in Collections and folders, and choose from twelve kinds of Auth. An example collection is there to try.
+- **Test with scripts.** Scripts run before a request and after its response, with the `pm` commands that common Postman scripts use.
 - **The screen follows your git branch.** Unsaved edits are kept with the branch where you made them. You can switch branch, stage files and commit in Pirap. It writes to git only when you press the button, and it never pushes or overwrites your changes.
 - **Variables come from what you have.** Import `.env`, `.envrc`, Cargo config, Docker Compose, JSON and YAML. Export to `.env`, JSON or a Postman environment.
 - **A credential is not saved by accident.** Pirap asks before it writes a value that looks like a password or key to a YAML file.
-- **History is a record.** It says who changed what, when and on which branch.
+- **History is a record.** It says who changed or sent what, when and on which branch. Secrets are hidden.
 - **English and Thai**, in light and dark.
 
 ## What comes later
 
 | Version | Brings |
 | --- | --- |
-| 0.2.0 | HTTP and GraphQL requests, with `pm` scripts |
 | 0.3.0 | Import and export of OpenAPI, Postman, Insomnia, Bruno, HAR and cURL, and SSE, WebSocket and webhooks |
 | 0.4.0 | Flows on a canvas, and non-functional tests |
 | 0.5.0 | Load tests with k6 words and scripts |
