@@ -22,7 +22,7 @@ use super::{Entry, HistoryScreen, Mood};
 use crate::screens::request::method::ink;
 use crate::screens::request::model::RequestCommand;
 use crate::screens::request::outcome::Got;
-use crate::screens::request::{AnswerBody, HoldsBody};
+use crate::screens::request::{AnswerBody, DrawSvg, HoldsBody};
 use crate::shared::Command;
 use crate::shared::rows::Rows;
 
@@ -512,6 +512,10 @@ fn say(text: &Msg, cx: &App) -> AnyElement {
 
 impl HoldsBody for HistoryScreen {
     const SAVES: bool = false;
+
+    fn draws_svg(&self) -> Option<DrawSvg> {
+        self.draw_svg.clone()
+    }
 
     fn with_body(
         &mut self,

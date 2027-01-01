@@ -1,4 +1,3 @@
-mod parts;
 mod work;
 
 #[cfg(test)]
@@ -15,14 +14,14 @@ use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::roxmltree::{Document, ParsingOptions};
 use resvg::usvg::{FontResolver, ImageHrefResolver, ImageKind, Options, Tree, fontdb};
 
-const LARGEST_FILE: usize = 16 * 1024 * 1024;
+pub const LARGEST_SVG: usize = 16 * 1024 * 1024;
 const MOST_XML_NODES: u32 = 400_000;
 const MOST_PIXELS_IN_A_PICTURE: u64 = 64_000_000;
 const LONGEST_SIDE: f32 = 4096.;
 const MOST_PIXELS_DRAWN: f32 = 8_000_000.;
 const SHARP: f32 = 2.;
 const MOST_MISSING_LETTERS: usize = 64;
-const STACK: usize = 256 * 1024 * 1024;
+const STACK: usize = 4 * 1024 * 1024 * 1024;
 
 static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
     let mut fonts = fontdb::Database::new();
@@ -30,16 +29,15 @@ static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
     Arc::new(fonts)
 });
 
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-pub(super) struct Drawn {
+pub struct DrawnSvg {
     pub png: Vec<u8>,
     pub width: f32,
     pub height: f32,
 }
 
-pub(super) fn drawn(svg: Vec<u8>) -> Option<Drawn> {
-    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+pub type DrawSvg = Arc<dyn Fn(Vec<u8>) -> Option<DrawnSvg> + Send + Sync>;
+
+pub fn draw_svg(svg: Vec<u8>) -> Option<DrawnSvg> {
     thread::Builder::new()
         .name("draw-svg".to_owned())
         .stack_size(STACK)
@@ -59,7 +57,7 @@ fn pixels(picture: &[u8]) -> Option<u64> {
     Some(u64::from(width) * u64::from(height))
 }
 
-fn draw(svg: &[u8]) -> Option<Drawn> {
+fn draw(svg: &[u8]) -> Option<DrawnSvg> {
     let tree = parsed(svg)?;
     let size = tree.size();
     let longest = size.width().max(size.height());
@@ -74,7 +72,7 @@ fn draw(svg: &[u8]) -> Option<Drawn> {
     let transform = Transform::from_scale(scale, scale);
     resvg::render(&tree, transform, &mut canvas.as_mut());
     let shown = (LONGEST_SIDE / longest).min(1.);
-    Some(Drawn {
+    Some(DrawnSvg {
         png: canvas.encode_png().ok()?,
         width: size.width() * shown,
         height: size.height() * shown,
@@ -82,7 +80,7 @@ fn draw(svg: &[u8]) -> Option<Drawn> {
 }
 
 fn parsed(svg: &[u8]) -> Option<Tree> {
-    if svg.len() > LARGEST_FILE {
+    if svg.len() > LARGEST_SVG {
         return None;
     }
     let reading = ParsingOptions {
@@ -91,13 +89,7 @@ fn parsed(svg: &[u8]) -> Option<Tree> {
         ..ParsingOptions::default()
     };
     let text = std::str::from_utf8(svg).ok()?;
-    if parts::grows_by_its_entities(text) {
-        return None;
-    }
     let document = Document::parse_with_options(text, reading).ok()?;
-    if !parts::are_few(&document) {
-        return None;
-    }
     let has_text = document
         .descendants()
         .any(|node| node.tag_name().name() == "text");

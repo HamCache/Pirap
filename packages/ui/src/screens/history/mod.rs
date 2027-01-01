@@ -30,6 +30,7 @@ use pirap_themes::tokens;
 use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, WhoFilter};
 use crate::screens::history::sent::SentRequest;
 use crate::screens::history::whole::Whole;
+use crate::screens::request::DrawSvg;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::soon::soon;
 use crate::shared::{Command, LeakOf, Menu, Outbox, document_name, leak_box};
@@ -61,6 +62,7 @@ pub struct HistoryScreen {
     scroll: UniformListScrollHandle,
     whole: Option<Whole>,
     opening: Option<EntryId>,
+    draw_svg: Option<DrawSvg>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -330,7 +332,12 @@ impl HistoryScreen {
             scroll: UniformListScrollHandle::new(),
             whole: None,
             opening: None,
+            draw_svg: None,
         }
+    }
+
+    pub(crate) fn draw_svg_with(&mut self, draw_svg: DrawSvg) {
+        self.draw_svg = Some(draw_svg);
     }
 
     #[cfg(feature = "perf")]

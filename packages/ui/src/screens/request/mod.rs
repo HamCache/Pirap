@@ -26,6 +26,7 @@ pub mod states;
 mod strip;
 mod vault_question;
 
+pub use answer::body::svg::{DrawSvg, DrawnSvg, LARGEST_SVG, draw_svg};
 pub(in crate::screens) use answer::body::{Body as AnswerBody, HoldsBody};
 
 use std::collections::HashMap;
@@ -81,6 +82,7 @@ pub struct RequestScreen {
     answer_part: HashMap<DocPath, AnswerPart>,
     answer_parts: HashMap<DocPath, AnswerParts>,
     pages: Option<Rc<dyn PageViews>>,
+    draw_svg: Option<DrawSvg>,
     panes: Entity<Split>,
     docs_panes: Entity<Split>,
     variables: VariableTable,
@@ -118,6 +120,7 @@ impl RequestScreen {
             answer_part: HashMap::new(),
             answer_parts: HashMap::new(),
             pages: None,
+            draw_svg: None,
             panes: cx.new(|cx| {
                 let usual = SplitShares {
                     side_by_side: 0.52,
@@ -142,6 +145,10 @@ impl RequestScreen {
                 cx.notify();
             }),
         }
+    }
+
+    pub(crate) fn draw_svg_with(&mut self, draw_svg: DrawSvg) {
+        self.draw_svg = Some(draw_svg);
     }
 
     fn close_the_menus(&mut self) {

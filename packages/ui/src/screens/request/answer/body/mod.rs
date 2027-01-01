@@ -1,6 +1,6 @@
 mod shape;
 mod strip;
-mod svg;
+pub(in crate::screens::request) mod svg;
 mod toolbar;
 
 use std::path::PathBuf;
@@ -25,6 +25,7 @@ use crate::screens::request::RequestScreen;
 use crate::screens::request::model::RequestCommand;
 use crate::screens::request::outcome::{Got, Reply};
 use shape::{FORMATTED_APART, LARGE, Shape};
+use svg::{DrawSvg, DrawnSvg};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
@@ -63,7 +64,8 @@ impl Picture {
         Self::AsItCame(Arc::new(Image::from_bytes(format, body.to_vec())))
     }
 
-    fn of_an_svg(drawn: Option<svg::Drawn>) -> Self {
+    fn of_an_svg(drawn: Option<DrawnSvg>) -> Self {
+        let drawn = drawn.filter(|drawn| svg::is_small_enough_to_decode(&drawn.png));
         drawn.map_or(Self::NotPossible, |drawn| Self::Drawn {
             image: Arc::new(Image::from_bytes(ImageFormat::Png, drawn.png)),
             width: drawn.width,
@@ -103,6 +105,8 @@ fn is_previewed_first(cx: &mut App) -> bool {
 
 pub(in crate::screens) trait HoldsBody: Sized + 'static {
     const SAVES: bool;
+
+    fn draws_svg(&self) -> Option<DrawSvg>;
 
     fn with_body(
         &mut self,
@@ -248,11 +252,14 @@ impl Body {
         }
         self.picture = Some(Picture::Drawing);
         let svg = got.answer.body.to_vec();
-        let drawing = cx
-            .background_executor()
-            .spawn(async move { svg::drawn(svg) });
         let got = got.clone();
         cx.spawn_in(window, async move |screen, cx| {
+            let Ok(draw) = screen.update(cx, |screen, _| screen.draws_svg()) else {
+                return;
+            };
+            let drawing = cx
+                .background_executor()
+                .spawn(async move { draw.and_then(|draw| draw(svg)) });
             let drawn = drawing.await;
             let _ = screen.update(cx, |screen, cx| {
                 screen.with_body(&got, cx, |body, _| {
@@ -442,6 +449,10 @@ impl Body {
 
 impl HoldsBody for RequestScreen {
     const SAVES: bool = true;
+
+    fn draws_svg(&self) -> Option<DrawSvg> {
+        self.draw_svg.clone()
+    }
 
     fn with_body(
         &mut self,

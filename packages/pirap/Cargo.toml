@@ -13,7 +13,7 @@ workspace = true
 
 [features]
 dev = ["pirap-ui/dev"]
-perf = ["pirap-ui/perf", "dep:rustix", "dep:serde_json"]
+perf = ["pirap-ui/perf", "dep:serde_json"]
 
 [dependencies]
 futures-channel.workspace = true
@@ -31,6 +31,9 @@ pirap-store.workspace = true
 pirap-text.workspace = true
 pirap-ui.workspace = true
 pirap-webview.workspace = true
-rustix = { workspace = true, optional = true }
+rustix = { workspace = true, features = ["process"] }
 serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
