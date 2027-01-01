@@ -150,12 +150,23 @@ impl State {
     }
 }
 
+impl State {
+    fn whole_tree(&self) -> Vec<TreeItem> {
+        let mut items = Vec::new();
+        self.add_items(&self.all_children(), None, 0, true, &mut items);
+        items
+    }
+
+    pub(in crate::session) fn shown_tree(&self) -> Vec<TreeItem> {
+        let mut items = self.whole_tree();
+        items.retain(|item| item.is_shown);
+        items
+    }
+}
+
 impl WorkspaceSession {
     pub fn tree(&self) -> Vec<TreeItem> {
-        let state = self.state();
-        let mut items = Vec::new();
-        state.add_items(&state.all_children(), None, 0, true, &mut items);
-        items
+        self.state().whole_tree()
     }
 
     pub fn set_folder_open(&self, path: &DocPath, is_open: bool) {

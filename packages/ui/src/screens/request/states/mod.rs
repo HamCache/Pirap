@@ -66,11 +66,13 @@ fn new_request() -> RequestItem {
 fn tree() -> Vec<TreeItem> {
     let row = |path: DocPath, title: &str, kind, depth, is_open| TreeItem {
         path,
-        title: title.to_owned(),
+        name: title.to_owned(),
         kind,
         depth,
         is_open,
-        is_broken: false,
+        is_shown: true,
+        has_draft: false,
+        problem: None,
     };
     let request = |name: &str, title: &str, method: &str, depth| {
         let kind = TreeKind::Request {

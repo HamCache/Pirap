@@ -115,7 +115,7 @@ impl Desk {
                 |desk, created, window, cx| match created {
                     Ok(group) => desk.save_with_answers(saving(group), window, cx),
                     Err(error) => {
-                        desk.complain(&error, cx);
+                        desk.complain_about_the_tree(error, cx);
                         desk.show_requests(window, cx);
                     }
                 },

@@ -32,7 +32,6 @@ use std::sync::{Arc, Mutex, TryLockError, Weak};
 use std::thread;
 
 use pirap_domain::env_file::ImportError;
-use pirap_domain::template::is_only_a_placeholder;
 use pirap_domain::{
     BranchKey, Cookies, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor,
     SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
@@ -46,7 +45,7 @@ pub use environments::{Deletion, NewName};
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
-pub use request_menu::{RequestItem, RequestMenu, TreeItem, TreeKind};
+pub use request_menu::{RequestItem, RequestMenu};
 pub use requests::{FieldState, SecretFieldView};
 pub use saving::SaveOutcome;
 pub use search::{Found, FoundKind};
@@ -84,7 +83,7 @@ use crate::ports::{
     OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
 use crate::privacy::Privacy;
-use crate::secret_fields::{self, keep_apart, typed_in};
+use crate::secret_fields::{keep_apart, typed_in};
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
 use crate::tabs;
@@ -341,35 +340,12 @@ impl OpenDraft {
         )
     }
 
-    fn change_document(
-        &mut self,
-        ready: Option<&ReadyDocument>,
-        change: impl FnOnce(&mut Document),
-    ) {
+    fn edit_document(&mut self, ready: Option<&ReadyDocument>, change: impl FnOnce(&mut Document)) {
         let nothing = SecretMap::new();
         let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
         let before = self.draft.document.clone();
         change(&mut self.draft.document);
         keep_apart(&mut self.draft.document, &before, &mut self.edited, stored);
-    }
-
-    fn set_secret_field(
-        &mut self,
-        ready: Option<&ReadyDocument>,
-        slot: &SecretSlot,
-        value: SecretValue,
-    ) {
-        let nothing = SecretMap::new();
-        let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
-        let document = &mut self.draft.document;
-        if is_only_a_placeholder(value.expose()) {
-            let text = value.expose().trim().to_owned();
-            document.set_secret_field(slot, Some(text));
-            self.edited.remove(slot);
-        } else {
-            document.set_secret_field(slot, None);
-            secret_fields::put(slot, value, &mut self.edited, stored);
-        }
     }
 
     fn sheet<'a>(&'a self, ready: Option<&'a ReadyDocument>) -> Sheet<'a> {
@@ -773,7 +749,7 @@ impl WorkspaceSession {
         change: impl FnOnce(&mut Document),
     ) -> Result<(), SessionError> {
         self.edit_draft(path, |open, ready| {
-            open.change_document(ready, change);
+            open.edit_document(ready, change);
             Ok(())
         })?;
         self.tell(Notice::DraftChanged(path.clone()));
@@ -790,7 +766,10 @@ impl WorkspaceSession {
     }
 
     pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
-        self.change_tabs(|workspace| tabs::open_for_good(workspace, menu, path));
+        self.change_tabs(|workspace| {
+            tabs::open_for_good(workspace, menu, path);
+            workspace.was_opened(path);
+        });
     }
 
     pub fn close_tab(&self, menu: TabMenu, path: &DocPath) {

@@ -122,7 +122,7 @@ impl RequestScreen {
         let typed = naming.input.read(cx).value().trim().to_owned();
         let wanted = typed.to_lowercase();
         let is_taken = (self.model.menu.tree.iter())
-            .any(|item| item.kind == TreeKind::Collection && item.title.to_lowercase() == wanted);
+            .any(|item| item.kind == TreeKind::Collection && item.name.to_lowercase() == wanted);
         match NewName::parse(&typed) {
             _ if typed.is_empty() => naming.problem = Some(Msg::EnvironmentNameEmpty),
             Err(_) => naming.problem = Some(Msg::EnvironmentNameInvalid),
@@ -300,15 +300,15 @@ impl RequestScreen {
         let is_shown = self.model.menu.active.as_ref() == Some(&item.path);
         let (path, is_open) = (item.path.clone(), item.is_open);
         let is_group = !matches!(item.kind, TreeKind::Request { .. });
-        let title = SharedString::from(item.title.clone());
+        let title = SharedString::from(item.name.clone());
         let spoken = match &item.kind {
-            _ if item.is_broken => Msg::RequestRowBroken {
-                name: item.title.clone(),
+            _ if item.problem.is_some() => Msg::RequestRowBroken {
+                name: item.name.clone(),
             }
             .text(cx),
             TreeKind::Request { method } => Msg::RequestRow {
                 method: method.clone(),
-                name: item.title.clone(),
+                name: item.name.clone(),
             }
             .text(cx),
             TreeKind::Collection | TreeKind::Folder => title.clone(),
@@ -373,7 +373,8 @@ impl RequestScreen {
         .leading(leading)
         .trailing(
             div().children(
-                item.is_broken
+                item.problem
+                    .is_some()
                     .then(|| Icon::Warning.sized(15.).text_color(tokens.amber)),
             ),
         );

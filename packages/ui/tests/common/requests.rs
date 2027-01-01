@@ -74,7 +74,7 @@ impl Opened<'_> {
         let shell = self.shell.clone();
         let rows = shell.read_with(self.cx, |shell, cx| {
             let menu = &shell.request.read(cx).model.menu;
-            let titles = menu.tree.iter().map(|item| item.title.clone());
+            let titles = menu.tree.iter().map(|item| item.name.clone());
             titles.collect::<Vec<_>>()
         });
         let row = rows.iter().position(|title| title == name);

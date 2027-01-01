@@ -12,8 +12,9 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 49] = [
+const SAME_IN_BOTH: [&str; 50] = [
     "Auth",
+    "Authorization",
     "Body",
     "Branch",
     "Cargo",
@@ -127,6 +128,7 @@ fn is_data(text: &str) -> bool {
         || of_a_request
         || IN_A_REQUEST.contains(&text)
         || IN_GIT.contains(&text)
+        || IN_A_SENT_REQUEST.contains(&text)
 }
 
 const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT"];

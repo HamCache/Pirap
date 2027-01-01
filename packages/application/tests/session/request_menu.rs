@@ -1,6 +1,6 @@
 use pirap_application::save_guard::{Answer, Answers};
 use pirap_application::session::{
-    Landed, NewName, Notice, RequestMenu, SaveOutcome, SessionError, TreeItem, TreeKind,
+    Landed, NewName, Notice, RequestMenu, SaveOutcome, TreeError, TreeItem, TreeKind,
     WorkspaceSession,
 };
 use pirap_domain::request::Request;
@@ -36,7 +36,7 @@ fn group(name: &str, order: &[&str]) -> Document {
 
 fn shop() -> Lab {
     let workspace = Workspace {
-        order: vec!["collections/orders".to_owned()],
+        order: vec!["orders".to_owned()],
         ..Workspace::default()
     };
     let in_orders = |file: &str| path(&format!("collections/orders/{file}.yaml"));
@@ -62,7 +62,7 @@ fn rows(menu: &RequestMenu) -> Vec<String> {
             TreeKind::Folder => "folder",
             TreeKind::Request { method } => method,
         };
-        format!("{}{kind} {}", " ".repeat(item.depth), item.title)
+        format!("{}{kind} {}", " ".repeat(item.depth), item.name)
     };
     menu.tree.iter().map(row).collect()
 }
@@ -116,11 +116,11 @@ fn the_tree_follows_the_order_of_the_files_and_then_the_names() {
         ]
     );
     let groups = session.request_groups().into_iter();
-    let groups: Vec<String> = groups.map(|group| group.title).collect();
+    let groups: Vec<String> = groups.map(|group| group.name).collect();
     assert_eq!(groups, ["Orders", "realtime", "Auth"]);
     let events = path("collections/orders/realtime/events.yaml");
     assert_eq!(session.titles_above(&events), ["Orders", "realtime"]);
-    session.open_group(&path("collections/orders/realtime/folder.yaml"), false);
+    session.set_folder_open(&path("collections/orders/realtime/folder.yaml"), false);
     assert_eq!(rows(&session.request_menu()).len(), 6);
 }
 
@@ -128,8 +128,8 @@ fn the_tree_follows_the_order_of_the_files_and_then_the_names() {
 fn a_new_request_is_a_draft_with_a_tab_and_survives_a_kill() {
     let lab = shop();
     let session = lab.open();
-    let first = session.create_request();
-    let second = session.create_request();
+    let first = session.start_request();
+    let second = session.start_request();
     assert_ne!(first, second);
     type_a_url(&session, &first, "http://a.test/orders");
     session.flush().unwrap();
@@ -144,7 +144,7 @@ fn a_new_request_is_a_draft_with_a_tab_and_survives_a_kill() {
 #[test]
 fn a_new_request_that_is_typed_empty_again_stays_open() {
     let session = shop().open();
-    let new = session.create_request();
+    let new = session.start_request();
     type_a_url(&session, &new, "a");
     type_a_url(&session, &new, "");
     assert_eq!(tabs(&session), ["request*"]);
@@ -154,7 +154,7 @@ fn a_new_request_that_is_typed_empty_again_stays_open() {
 #[test]
 fn saving_a_new_request_to_a_collection_moves_its_tab_and_its_secret() {
     let session = shop().open();
-    let new = session.create_request();
+    let new = session.start_request();
     change(&session, &new, |request| {
         request.auth = serde_json::from_str(r#"{"type":"bearer"}"#).ok();
     });
@@ -177,14 +177,14 @@ fn saving_a_new_request_to_a_collection_moves_its_tab_and_its_secret() {
     assert_eq!(session.request(&target).unwrap().name, "Create order");
     let kept = session.reveal_field(&target, &slot).unwrap();
     assert_eq!(kept.expose(), "blue-horse-7");
-    let again = save(&session.create_request(), "create");
+    let again = save(&session.start_request(), "create");
     assert_eq!(again.as_str(), "collections/orders/create-2.yaml");
 }
 
 #[test]
 fn a_new_request_with_a_credential_asks_before_it_is_saved() {
     let session = shop().open();
-    let new = session.create_request();
+    let new = session.start_request();
     change(&session, &new, |request| {
         let key = HeaderEntry::new("X-Api-Key", "made-up-9f8e7d6c5b4a39281706");
         request.headers.push(key);
@@ -217,7 +217,7 @@ fn a_new_collection_is_open_and_its_name_is_free() {
     let row = menu.tree.iter().find(|item| item.path == created);
     assert!(row.unwrap().is_open);
     let twice = session.create_collection(&named("orders"), &Actor::User);
-    assert_eq!(twice, Err(SessionError::TitleTaken));
+    assert_eq!(twice, Err(TreeError::NameTaken));
 }
 
 #[test]

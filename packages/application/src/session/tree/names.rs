@@ -26,7 +26,7 @@ impl State {
         }
     }
 
-    pub(super) fn free_path(
+    pub(in crate::session) fn free_path(
         &self,
         kind: DocKind,
         into: Option<&DocPath>,
@@ -49,7 +49,7 @@ impl State {
         unreachable!("numbers never run out before file names do")
     }
 
-    fn taken_files(&self) -> BTreeSet<String> {
+    pub(in crate::session) fn taken_files(&self) -> BTreeSet<String> {
         let known = self.documents.keys().chain(self.drafts.keys());
         let known = known.chain(self.values_without_a_document.keys());
         let known = known.map(DocPath::as_str);

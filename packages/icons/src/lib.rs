@@ -44,6 +44,7 @@ icons! {
     ChevronUp => "chevron-up",
     Close => "close",
     Code => "code",
+    CodeBlock => "code-block",
     Collection => "collection",
     Commit => "commit",
     Copy => "copy",

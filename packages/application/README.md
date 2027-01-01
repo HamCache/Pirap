@@ -37,8 +37,8 @@ Tests use the fakes: `pirap-application = { workspace = true, features = ["testi
 
 These calls only touch memory, so the UI thread can make them. `is_at_rest` tells whether every draft is written and no other disk work runs, such as a switch of branch. When it says no, call `flush` from a background thread before you leave the workspace, and go on after it. Everything else on `App` and `WorkspaceSession` uses the disk and belongs on a background thread.
 
-- Read: `overview`, `document`, `request`, `request_menu`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
-- Change: `edit_variable`, `edit_document`, `set_secret_field` and their `…_at` forms, `create_request`, `open_tab`, `preview_tab`, `keep_tab`, `close_tab`, `open_group`, `show_groups_around`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
+- Read: `overview`, `tree`, `search`, `document`, `variable_card`, `variables_as_text`, `request`, `request_menu`, `request_groups`, `secret_fields`, `draft_differences`, `texts_without_a_place`, `preview_export`, `root`, and `current` of the settings. While a secret file cannot be read, `preview_export` reads it again and waits for other disk work, so call it from a background thread when it may answer `SecretsUnread`.
+- Change: `edit_variable`, `edit_variable_at`, `edit_variables_as_text`, `edit_document`, `edit_document_at`, `set_secret_field`, `set_secret_field_at`, `open_tab`, `close_tab`, `set_folder_open`, `start_request`, `preview_tab`, `keep_tab`, `show_groups_around`, `keep_mine`, and `change` of the settings. Call `flush` (or `write` for the settings) from a background thread afterwards.
 
 | To do | How |
 | --- | --- |
@@ -46,6 +46,8 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | Make a request | `create_request` makes a draft at `unsaved/request.yaml` with a tab. No file exists until `save_new_request` puts it in a Collection or a folder. The tab and the secrets move along. |
 | Make a Collection | `create_collection`. |
 | Draw the Request menu | `request_menu` gives the drafts, the tree and the tabs of the branch on screen. The tree follows the `order` lists. What is not in a list comes after, by name. |
+| Edit one variable from a card | `variable_card`, then `save_variable` with the `place` of the slot. See below. |
+| Edit variables as text | `variables_as_text`, then `edit_variables_as_text` once with the whole text. It changes the draft. |
 | Settle a conflict | `keep_mine`, then `save`; or `discard_draft` to take the file. |
 | Close a tab with a draft | Ask first. Discard is `discard_draft`, keep is `close_tab` alone. |
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |

@@ -80,7 +80,7 @@ impl Shell {
         Self {
             chooser: cx.new(|_| ChooseScreen::new(outbox.clone())),
             request: cx.new(|cx| RequestScreen::new(outbox.clone(), cx)),
-            environment: cx.new(|_| EnvironmentScreen::new(outbox.clone())),
+            environment: cx.new(|cx| EnvironmentScreen::new(outbox.clone(), cx)),
             history: cx.new(|cx| HistoryScreen::new(outbox.clone(), cx)),
             git: cx.new(|cx| GitScreen::new(outbox.clone(), settings.changed_files, window, cx)),
             settings: cx.new(|cx| SettingsScreen::new(outbox.clone(), window, cx)),

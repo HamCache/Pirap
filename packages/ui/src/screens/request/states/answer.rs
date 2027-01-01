@@ -163,7 +163,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         "missing" => with(Reply::Failed(missing())),
         "newhost" => new_host(now),
         "tls" => {
-            let mut model = with(answered(200, "[]"));
+            let mut model = with(answered(200, "{\"orders\":[]}"));
             if let Some(page) = &mut model.page {
                 page.request.settings.verify_tls = false;
             }

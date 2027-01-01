@@ -7,7 +7,7 @@ mod sending;
 
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::Sender;
-use pirap_application::session::{Conflict, WorkspaceSession};
+use pirap_application::session::{Conflict, SessionError, TreeError, WorkspaceSession};
 use pirap_components::Toast;
 use pirap_domain::request::Request;
 use pirap_domain::{Actor, BranchKey, DocPath, RedactedText, TabMenu};
@@ -59,7 +59,7 @@ fn group_choices(session: &WorkspaceSession) -> Vec<GroupChoice> {
         .map(|group| GroupChoice {
             inside: session.titles_above(&group.path).join(" / ").into(),
             path: group.path,
-            title: group.title.into(),
+            title: group.name.into(),
         })
         .collect()
 }
@@ -212,6 +212,18 @@ impl Desk {
         self.flush(window, cx);
     }
 
+    fn complain_about_the_tree(&self, error: TreeError, cx: &mut Context<Self>) {
+        let error = match error {
+            TreeError::Session(error) => error,
+            TreeError::NameTaken => SessionError::TitleTaken,
+            TreeError::NotInTheTree(path) => SessionError::NotOpen(path),
+            TreeError::IntoItself
+            | TreeError::OutsideACollection
+            | TreeError::CollectionInsideAnother => SessionError::NotOpen(DocPath::workspace()),
+        };
+        self.complain(&error, cx);
+    }
+
     pub(crate) fn obey_request(
         &mut self,
         command: RequestCommand,
@@ -221,7 +233,7 @@ impl Desk {
         match command {
             RequestCommand::Create => {
                 let create = |session: &WorkspaceSession| {
-                    session.create_request();
+                    session.start_request();
                 };
                 self.change_requests(create, window, cx);
             }
@@ -231,7 +243,7 @@ impl Desk {
                 move |session| session.create_collection(&name, &Actor::User),
                 |desk, created, window, cx| {
                     if let Err(error) = created {
-                        desk.complain(&error, cx);
+                        desk.complain_about_the_tree(error, cx);
                     }
                     desk.show_requests(window, cx);
                 },
@@ -249,7 +261,7 @@ impl Desk {
                 self.change_requests(keep, window, cx);
             }
             RequestCommand::OpenGroup { path, is_open } => {
-                let open = |session: &WorkspaceSession| session.open_group(&path, is_open);
+                let open = |session: &WorkspaceSession| session.set_folder_open(&path, is_open);
                 self.change_requests(open, window, cx);
             }
             RequestCommand::Edit { place, change } => {
