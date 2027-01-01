@@ -153,9 +153,20 @@ impl RequestScreen {
             RequestNotice::BrokenOutside => {
                 (Tone::Notice, Msg::RequestBrokenDraft { file }, Vec::new())
             }
+            RequestNotice::ToFix(to_fix) => {
+                let message = self.not_saved_message(to_fix, cx);
+                let to_fix = to_fix.clone();
+                let next = Button::new("next-place", Msg::RequestNextPlace.text(cx)).on_click(
+                    cx.listener(move |screen, _, window, cx| {
+                        screen.next_place(&to_fix, window, cx);
+                    }),
+                );
+                (Tone::Notice, message, vec![next])
+            }
             RequestNotice::Saved(saved) => {
                 let message = match saved {
                     SavedAs::Plainly => Msg::RequestSaved,
+                    SavedAs::NotSecret => Msg::EnvironmentSavedNotSecret,
                     SavedAs::AsTyped => Msg::RequestSavedAsIs,
                     SavedAs::Moved { count, group } => Msg::RequestSavedMoved {
                         count: digits(*count as u64),

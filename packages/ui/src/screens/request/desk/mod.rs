@@ -3,6 +3,7 @@ mod card;
 mod editing;
 mod files;
 mod graphql_schema;
+mod guarded;
 mod hosts;
 mod saving;
 mod secrets;
@@ -20,7 +21,8 @@ use pirap_text::Msg;
 
 use crate::desk::{Desk, trouble};
 use crate::screens::request::model::{
-    ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
+    ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice,
+    SavedAs, ToFix,
 };
 use crate::screens::request::sidebar::example_words;
 use card::AskedAbout;
@@ -32,6 +34,8 @@ use sending::{About, Sends, Work};
 pub(crate) struct RequestDesk {
     asked: Option<Asked>,
     saved: Option<(DocPath, SavedAs)>,
+    to_fix: Option<(DocPath, ToFix)>,
+    fixes: u64,
     sends: Sends,
     tokens: Sends,
     tree: tree::TreeDesk,
@@ -97,7 +101,13 @@ impl RequestDesk {
     pub fn leave_the_branch(&mut self) {
         self.asked = None;
         self.saved = None;
+        self.to_fix = None;
         self.tree = tree::TreeDesk::default();
+    }
+
+    fn next_fix(&mut self) -> u64 {
+        self.fixes += 1;
+        self.fixes
     }
 
     fn model(
@@ -176,7 +186,11 @@ impl RequestDesk {
             _ if draft.is_some() && page.broken.is_some() => Some(RequestNotice::BrokenOutside),
             Some(Conflict::ChangedElsewhere) => Some(RequestNotice::ChangedOutside),
             Some(Conflict::DeletedElsewhere) => Some(RequestNotice::DeletedOutside),
-            None if draft.is_some() => None,
+            None if draft.is_some() => {
+                let to_fix = self.to_fix.as_ref();
+                let to_fix = to_fix.filter(|(path, _)| *path == page.item.path);
+                to_fix.map(|(_, to_fix)| RequestNotice::ToFix(to_fix.clone()))
+            }
             None => {
                 let saved = self.saved.as_ref();
                 let saved = saved.filter(|(path, _)| *path == page.item.path);
@@ -405,6 +419,9 @@ impl Desk {
                 self.ask_about_request(Some(Asked::Discard(path)), window, cx);
             }
             RequestCommand::Discard(path) | RequestCommand::UseFile(path) => {
+                if let Some(open) = &mut self.open {
+                    open.request.to_fix = None;
+                }
                 self.ask_about_request(None, window, cx);
                 self.discard_request(path, window, cx);
             }

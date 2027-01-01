@@ -39,6 +39,17 @@ pub(super) struct Headers {
     revealed: Revealed,
 }
 
+impl Headers {
+    pub(super) fn point_at(
+        &mut self,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) {
+        self.own.point_at_description(row, window, cx);
+    }
+}
+
 impl Tab for Headers {
     fn mark(page: &Page) -> Mark {
         count_of(&page.request.headers)

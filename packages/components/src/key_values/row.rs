@@ -207,6 +207,17 @@ impl KeyValues {
             .scroll_to_item(index, gpui_kit::ScrollStrategy::Nearest);
     }
 
+    pub fn focus_description(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index >= self.rows.len() {
+            return;
+        }
+        let cells = self.cells(index, window, cx);
+        let description = cells.text(Column::Description).read(cx).focus_handle(cx);
+        description.focus(window, cx);
+        self.scroll
+            .scroll_to_item(index, gpui_kit::ScrollStrategy::Nearest);
+    }
+
     pub(super) fn undo_removal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.is_disabled {
             return false;
