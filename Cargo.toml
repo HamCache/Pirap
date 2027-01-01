@@ -24,7 +24,9 @@ pirap-store = { path = "packages/store" }
 pirap-text = { path = "packages/text" }
 pirap-themes = { path = "packages/themes" }
 pirap-ui = { path = "packages/ui" }
+pirap-webview = { path = "packages/webview" }
 
+block2 = "0.6.2"
 brotli-decompressor = "6.4.2"
 bytes = "1.12.2"
 encoding_rs = "0.8.44"
@@ -49,6 +51,7 @@ notify = "9.0.1"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKContentRuleList", "WKContentRuleListStore", "WKContentWorld", "WKFrameInfo", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPreferences", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 openssl = { version = "0.10.83", features = ["vendored"] }
 psl = "2.1.284"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }

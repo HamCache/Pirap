@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::sync::Arc;
 
 use pirap_domain::{DocPath, RedactedText, Redactor, VarName};
@@ -62,6 +63,20 @@ impl Privacy {
         self.known.redact_with(text, parts)
     }
 
+    pub fn hide_in_a_page(&self, text: &str) -> RedactedText {
+        if !self.knows_every_secret {
+            return self.hide(None, text);
+        }
+        let digests = digests_of_loaded_files(text);
+        let guessed = self.finder.parts(None, text).into_iter();
+        let guessed = guessed.filter(|part| {
+            let is_inside =
+                |digest: &Range<usize>| digest.start <= part.start && part.end <= digest.end;
+            !digests.iter().any(is_inside)
+        });
+        self.known.redact_with(text, guessed)
+    }
+
     pub fn finds_a_secret_in(&self, name: Option<&str>, text: &str) -> bool {
         let may_hold_one = !self.knows_every_secret && !text.is_empty();
         may_hold_one || self.finder.looks_secret(name, text) || self.known.finds_a_secret_in(text)
@@ -81,6 +96,39 @@ impl Privacy {
             SeenValue::Plain(_) | SeenValue::Secret(_) => RedactedText::hidden(),
         }
     }
+}
+
+const INTEGRITY: &str = "integrity=";
+const LETTERS_IN_A_DIGEST: [(&str, usize, &str); 3] = [
+    ("sha256-", 43, "="),
+    ("sha384-", 64, ""),
+    ("sha512-", 86, "=="),
+];
+
+fn digests_of_loaded_files(text: &str) -> Vec<Range<usize>> {
+    let named = text.match_indices(INTEGRITY);
+    let named = named.filter(|(at, _)| text[..*at].ends_with(|it: char| it.is_ascii_whitespace()));
+    named
+        .filter_map(|(at, name)| {
+            let start = at + name.len() + 1;
+            let quote = text[at + name.len()..].chars().next()?;
+            let value =
+                matches!(quote, '"' | '\'').then(|| text[start..].split(quote).next())??;
+            let mut words = value.split_ascii_whitespace();
+            words.all(is_a_digest).then(|| start..start + value.len())
+        })
+        .collect()
+}
+
+fn is_a_digest(word: &str) -> bool {
+    LETTERS_IN_A_DIGEST.iter().any(|(name, letters, padding)| {
+        let digest = word.strip_prefix(name);
+        let digest = digest.and_then(|rest| rest.strip_suffix(padding));
+        digest.is_some_and(|digest| {
+            let is_base64 = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/');
+            digest.len() == *letters && digest.bytes().all(is_base64)
+        })
+    })
 }
 
 #[cfg(test)]

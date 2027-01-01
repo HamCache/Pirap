@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use pirap_domain::{Actor, Address, SecretValue};
+use pirap_domain::{Actor, Address, Redactor, SecretValue};
 
 use super::scripts::Scripting;
 use super::{SessionError, WorkspaceSession};
@@ -120,7 +120,12 @@ impl Scripting<'_> {
         let mut secrets = self.secrets();
         let in_html = secrets.iter().map(as_in_html).collect::<Vec<_>>();
         secrets.extend(in_html);
-        let hide = |text: String| self.session.hide_used(&text, &secrets).to_string();
+        let used = Redactor::new(&secrets);
+        let privacy = self.session.privacy();
+        let hide = |text: String| {
+            let text = used.redact(&text);
+            privacy.hide_in_a_page(text.as_str()).to_string()
+        };
         DrawnByScript {
             visual: drawn.visual.with_hidden(hide),
             ..drawn

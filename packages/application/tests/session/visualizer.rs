@@ -18,6 +18,9 @@ use crate::sending::{collection, create, ports, request};
 
 const KEPT: &str = "blue=horse&77";
 const KEPT_IN_HTML: &str = "blue&#x3D;horse&amp;77";
+const SHA256: &str = "sha256-2WDcDYuRfZ7ajhnfFr9jwhP8kq6VtrQEhJzKIEf7jSU=";
+const SHA384: &str = "sha384-KNwgf8m1xEdESqdl7x2t+CaoC+32QTPvAeqiwWRcc6/mQn4A5IQYOlyKyjBDJRaf";
+const SHA512: &str = "sha512-VpqOASTc/0OJqcjz3gDJd89bARA8BEsUdyLzEG5vhJhoxNs1yLmt/wTcg/8i0TW66bTFu/7YVa28Oh1ibM4mmA==";
 const CHART: &str =
     r#"<canvas></canvas><script src="https://cdn.test/npm/chart.js@4.4.6?v=1"></script>"#;
 
@@ -50,6 +53,7 @@ fn shop_with(store: Arc<MemoryApp>) -> Lab {
     documents
         .change_vault(&|values| {
             values.insert("key".to_owned(), SecretValue::new(KEPT));
+            values.insert("digest".to_owned(), SecretValue::new("made-up/".repeat(8)));
         })
         .unwrap();
     lab
@@ -158,6 +162,65 @@ fn a_secret_learned_while_the_script_ran_is_hidden_in_every_way_it_is_written() 
     };
     assert_eq!(page.html, "<p>***</p><p>***</p>");
     assert_eq!(page.data, r#"{"a":"***","b":1}"#);
+}
+
+fn drawn_from(html: &str) -> String {
+    let session = shop().open();
+    let html = html.to_owned();
+    let (drawn, _) = send(&session, move |host, outcome, _| {
+        let html = host.secrets().hide(html.clone());
+        outcome.visual = Some(Visual::Page(page(&html, "{}")));
+    });
+    let Some(Visual::Page(page)) = drawn.map(|drawn| drawn.visual) else {
+        panic!("no page");
+    };
+    page.html
+}
+
+#[test]
+fn a_well_formed_integrity_value_stays_so_its_script_can_load() {
+    for value in [
+        format!("\"{SHA256}\""),
+        format!("'{SHA384}'"),
+        format!("\"{SHA512}\""),
+        format!("\"{SHA256} {SHA384}\""),
+    ] {
+        let html = format!("<script src=\"https://cdn.test/a.js\" integrity={value}></script>");
+        assert_eq!(drawn_from(&html), html);
+    }
+}
+
+#[test]
+fn a_secret_cannot_hide_behind_the_word_integrity() {
+    for html in [
+        format!("<b integrity=\"{}\">", &SHA384[..SHA384.len() - 1]),
+        format!("<b integrity=\"{SHA384}a\">"),
+        format!(
+            "<b integrity=\"{SHA384} {}\">",
+            SHA384.replace("sha384", "sha1")
+        ),
+        format!("<b data-integrity=\"{SHA384}\">"),
+        format!("<b integrity={SHA384}>"),
+        format!("<p>{SHA384}</p>"),
+    ] {
+        assert!(drawn_from(&html).contains("***"), "{html}");
+    }
+    let session = shop().open();
+    let (drawn, _) = send(&session, move |host, outcome, _| {
+        let call = VaultCall {
+            name: "digest".to_owned(),
+            wanted: VaultUse::Read,
+            line: None,
+        };
+        let read = host.use_the_vault(&call, &StopSwitch::default());
+        let kept = read.unwrap().unwrap().expose().to_owned();
+        let html = format!("<b integrity=\"sha384-{kept}\">");
+        outcome.visual = Some(Visual::Page(page(&html, "{}")));
+    });
+    let Some(Visual::Page(page)) = drawn.map(|drawn| drawn.visual) else {
+        panic!("no page");
+    };
+    assert_eq!(page.html, "<b integrity=\"sha384-***\">");
 }
 
 #[test]
