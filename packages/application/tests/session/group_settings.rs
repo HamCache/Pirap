@@ -1,14 +1,21 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use pirap_application::ports::DocumentStore as _;
 use pirap_application::ports::{Certificate, Proxy, SendOrder};
-use pirap_application::session::{CertificatePart, NewName, WorkspaceSession};
+use pirap_application::save_guard::Answers;
+use pirap_application::session::{
+    AroundGroup, CertificatePart, GroupCounts, NewName, SaveOutcome, SecretPlace, SessionError,
+    WorkspaceSession,
+};
 use pirap_application::testing::FakeSender;
 use pirap_application::{FileUse, SendProblem};
 use pirap_domain::request::Request;
-use pirap_domain::{Actor, CertificateId, DocPath, Document, Group, SecretSlot, SecretValue};
+use pirap_domain::{
+    Actor, CertificateId, CertificateKind, DocPath, Document, Group, SecretSlot, SecretValue,
+};
 
-use crate::lab::Lab;
+use crate::lab::{Lab, dev, environment, name};
 use crate::sending::{collection, create, path, request, send_with};
 
 fn outer() -> DocPath {
@@ -243,4 +250,291 @@ fn a_row_without_its_files_stops_only_requests_to_its_host() {
     };
     let refused = certificate_for("https://gone.example/x", "").unwrap_err();
     assert_eq!(refused, missing);
+}
+
+#[test]
+fn a_change_to_a_collection_is_a_draft_until_it_is_saved() {
+    let lab = lab("{}", "{}", "{}");
+    let session = lab.open();
+    session
+        .edit_group(&collection(), |group| {
+            "1.4.0".clone_into(&mut group.version)
+        })
+        .unwrap();
+    assert_eq!(session.group(&collection()).unwrap().version, "1.4.0");
+    let (on_disk, _) = lab.on_disk(&collection()).unwrap();
+    assert_eq!(on_disk, Document::Collection(Group::default()));
+    assert_eq!(session.group(&create()), None);
+}
+
+#[test]
+fn a_group_tells_what_is_in_it_and_what_comes_from_above() {
+    let of_the_collection = r#"{"name":"Orders","auth":{"type":"bearer","token":"{{t}}"},
+        "headers":[{"name":"Accept","value":"a"},{"name":"X-Tenant","value":"b"},
+                   {"name":"X-Off","value":"c","enabled":false}],
+        "variables":[{"name":"url","value":"1"},{"name":"mine","value":"2"}]}"#;
+    let inner = path("collections/orders/new/deep/folder.yaml");
+    let lab = Lab::new([
+        (create(), request("{}")),
+        (
+            path("collections/orders/own.yaml"),
+            request(r#"{"auth":{"type":"none"}}"#),
+        ),
+        (path("collections/orders/list.yaml"), request("{}")),
+        (path("collections/other/list.yaml"), request("{}")),
+        (
+            path("collections/other/collection.yaml"),
+            Document::Collection(group("{}")),
+        ),
+        (
+            outer(),
+            Document::Folder(group(r#"{"headers":[{"name":"accept","value":"f"}]}"#)),
+        ),
+        (inner.clone(), Document::Folder(group("{}"))),
+        (collection(), Document::Collection(group(of_the_collection))),
+        (dev(), environment(&[("url", "3")])),
+    ]);
+    let session = lab.open();
+    session
+        .switch_environment(Some(&dev()), &Actor::User)
+        .unwrap();
+    let of_the_collection = session.around_group(&collection()).unwrap();
+    let counts = GroupCounts {
+        requests: 3,
+        folders: 2,
+        environments: 1,
+        variables: 2,
+        requests_with_its_auth: 2,
+    };
+    assert_eq!(of_the_collection.counts, counts);
+    assert_eq!(of_the_collection.auth_above, None);
+    let covered = of_the_collection.covered_by_the_environment;
+    assert_eq!(covered, [name("url")].into());
+
+    let of_the_folder = session.around_group(&outer()).unwrap();
+    assert_eq!(of_the_folder.counts.requests, 1);
+    assert_eq!(of_the_folder.auth_above.as_ref().unwrap().title, "Orders");
+    let names = |around: AroundGroup| -> Vec<String> {
+        let above = around.headers_above.into_iter();
+        above.map(|one| one.name).collect()
+    };
+    assert_eq!(names(of_the_folder), ["X-Tenant"]);
+    let of_the_inner_folder = session.around_group(&inner).unwrap();
+    assert_eq!(names(of_the_inner_folder), ["accept", "X-Tenant"]);
+    assert_eq!(session.around_group(&create()), None);
+}
+
+#[test]
+fn every_secret_of_a_collection_and_its_folders_is_listed_with_its_place() {
+    let lab = lab(
+        r#"{"auth":{"type":"bearer","token":""}}"#,
+        r#"{"name":"Refunds","variables":[{"name":"refund_key","secret":true}]}"#,
+        r#"{"name":"Orders","auth":{"type":"bearer","token":"{{key}}"},
+            "proxy":{"custom":{"url":"http://p.test"}},
+            "client_certificates":[{"id":"pay","host":"pay.test","kind":"pem"}],
+            "variables":[{"name":"key","secret":true},{"name":"plain","value":"1"}]}"#,
+    );
+    lab.put_secret(&collection(), "key", "made-up-key");
+    let session = lab.open();
+    let listed = || -> Vec<(String, String, bool)> {
+        let secrets = session.secrets_of_a_collection(&collection()).into_iter();
+        secrets
+            .map(|secret| (secret.title, secret.slot.to_string(), secret.is_here))
+            .collect()
+    };
+    let expected = |password: bool| {
+        [
+            ("Orders", "variables/key", true),
+            ("Orders", "proxy/password", password),
+            ("Orders", "certificate/pay", false),
+            ("Refunds", "variables/refund_key", false),
+        ]
+        .map(|(title, slot, is_here)| (title.to_owned(), slot.to_owned(), is_here))
+    };
+    assert_eq!(listed(), expected(false));
+    let of_the_row = &session.secrets_of_a_collection(&collection())[2];
+    let place = SecretPlace::Certificate {
+        id: CertificateId::parse("pay").unwrap(),
+        host: "pay.test".to_owned(),
+    };
+    assert_eq!(of_the_row.place, place);
+
+    let value = SecretValue::new("made-up-password");
+    session
+        .set_secret_field(&collection(), &SecretSlot::proxy_password(), value)
+        .unwrap();
+    assert_eq!(listed(), expected(true));
+}
+
+#[test]
+fn the_files_of_each_certificate_row_say_whether_they_are_on_this_computer() {
+    let lab = lab("{}", "{}", ROWS);
+    let session = lab.open();
+    choose(
+        &lab,
+        &session,
+        "again",
+        CertificatePart::Pfx,
+        "/keys/any.p12",
+    );
+    choose(
+        &lab,
+        &session,
+        "pay",
+        CertificatePart::Certificate,
+        "/keys/pay.pem",
+    );
+    let here = || -> Vec<(String, bool)> {
+        let rows = session
+            .certificate_files(&collection())
+            .unwrap()
+            .into_iter();
+        rows.map(|row| (row.id.to_string(), row.are_here)).collect()
+    };
+    let expected = |pay: bool| {
+        [
+            ("off", false),
+            ("pay", pay),
+            ("again", true),
+            ("gone", false),
+        ]
+        .map(|(id, is_here)| (id.to_owned(), is_here))
+    };
+    assert_eq!(here(), expected(false));
+    choose(&lab, &session, "pay", CertificatePart::Key, "/keys/pay.key");
+    assert_eq!(here(), expected(true));
+}
+
+#[test]
+fn a_new_request_takes_each_preset_from_the_nearest_saved_group() {
+    let lab = lab(
+        "{}",
+        r#"{"name":"Refunds","presets":{"method":" ","url":"{{refunds}}/"}}"#,
+        r#"{"name":"Orders","presets":{"method":"POST","url":"{{orders}}/"}}"#,
+    );
+    let session = lab.open();
+    session
+        .edit_group(&outer(), |group| {
+            group.presets.method = Some("PUT".to_owned());
+        })
+        .unwrap();
+    let told = session.presets_for_new_requests(&outer());
+    let (method, url) = (told.method.unwrap(), told.url.unwrap());
+    assert_eq!((&*method.value, &*method.title), ("POST", "Orders"));
+    assert_eq!((&*url.value, &*url.title), ("{{refunds}}/", "Refunds"));
+    let above = session.around_group(&outer()).unwrap().presets_above;
+    assert_eq!(above.url.unwrap().value, "{{orders}}/");
+
+    let title = NewName::parse("Pay back").unwrap();
+    let made = session
+        .create_request(&outer(), &title, &Actor::User)
+        .unwrap();
+    let (Document::Request(made), _) = lab.on_disk(&made).unwrap() else {
+        panic!("not a request");
+    };
+    assert_eq!((made.method, made.url), (method.value, url.value));
+}
+
+#[test]
+fn a_folder_tells_which_proxy_it_takes_from_above() {
+    let above = |of_the_collection: &str| {
+        let lab = lab("{}", r#"{"proxy":"off"}"#, of_the_collection);
+        let around = lab.open().around_group(&outer()).unwrap();
+        around.proxy_above.map(|above| (above.title, above.proxy))
+    };
+    let proxy = pirap_domain::request::ProxyChoice::Off;
+    assert_eq!(
+        above(r#"{"name":"Orders","proxy":"off"}"#),
+        Some(("Orders".to_owned(), proxy))
+    );
+    assert_eq!(above(r#"{"name":"Orders"}"#), None);
+}
+
+#[test]
+fn a_collection_without_auth_gives_its_folders_none_to_tell() {
+    let lab = lab("{}", "{}", r#"{"auth":{"type":"none"}}"#);
+    let around = lab.open().around_group(&outer()).unwrap();
+    assert_eq!(around.auth_above, None);
+}
+
+fn row_ids(session: &WorkspaceSession) -> Vec<String> {
+    let group = session.group(&collection()).unwrap();
+    let rows = group.client_certificates.iter();
+    rows.map(|row| row.id.to_string()).collect()
+}
+
+#[test]
+fn a_certificate_row_is_added_moved_and_kept_as_a_draft() {
+    let lab = lab("{}", "{}", ROWS);
+    let session = lab.open();
+    let kind = CertificateKind::Pem;
+    let first = session.add_certificate_row(&collection(), kind).unwrap();
+    let second = session.add_certificate_row(&collection(), kind).unwrap();
+    let (first, second) = (first.to_string(), second.to_string());
+    assert_eq!(
+        row_ids(&session),
+        ["off", "pay", "again", "gone", &*first, &*second]
+    );
+    let pay = CertificateId::parse("pay").unwrap();
+    let to = |place: usize| {
+        session
+            .move_certificate_row(&collection(), &pay, place)
+            .unwrap();
+        row_ids(&session)
+    };
+    assert_eq!(to(0)[..2], ["pay", "off"]);
+    assert_eq!(to(2)[..3], ["off", "again", "pay"]);
+    assert_eq!(to(99).last().unwrap(), "pay");
+    let (on_disk, _) = lab.on_disk(&collection()).unwrap();
+    assert_eq!(on_disk, Document::Collection(group(ROWS)));
+    let in_a_folder = session.add_certificate_row(&outer(), kind);
+    assert_eq!(in_a_folder, Err(SessionError::NotOpen(outer())));
+}
+
+#[test]
+fn a_certificate_row_that_is_removed_takes_its_paths_and_its_passphrase_with_it() {
+    let lab = lab("{}", "{}", ROWS);
+    let session = lab.open();
+    let pay = CertificateId::parse("pay").unwrap();
+    let again = CertificateId::parse("again").unwrap();
+    let save = || {
+        let saved = session.save(&collection(), &Answers::default(), &Actor::User);
+        assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+    };
+    for row in [&pay, &again] {
+        let slot = SecretSlot::certificate_of_a_row(row);
+        let value = SecretValue::new(format!("made-up-{row}"));
+        session
+            .set_secret_field(&collection(), &slot, value)
+            .unwrap();
+    }
+    save();
+    choose(
+        &lab,
+        &session,
+        "pay",
+        CertificatePart::Certificate,
+        "/keys/pay.pem",
+    );
+    choose(
+        &lab,
+        &session,
+        "again",
+        CertificatePart::Pfx,
+        "/keys/any.p12",
+    );
+
+    session.remove_certificate_row(&collection(), &pay).unwrap();
+    save();
+
+    assert_eq!(row_ids(&session), ["off", "again", "gone"]);
+    let (_, secrets) = lab.on_disk(&collection()).unwrap();
+    let slots: Vec<String> = secrets.keys().map(ToString::to_string).collect();
+    assert_eq!(slots, ["certificate/again"]);
+    let paths = lab
+        .workspace
+        .documents
+        .load_certificates(&collection())
+        .unwrap();
+    assert_eq!(paths.keys().collect::<Vec<_>>(), [&again]);
 }

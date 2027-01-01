@@ -5,10 +5,17 @@ use serde::Serialize;
 
 use crate::address::{Address, AddressError, name_in_its_script, names_a_port};
 use crate::doc_path::DocPath;
+use crate::document::CertificateId;
 use crate::hash::ContentHash;
 use crate::secret::SecretSlot;
 
 const SOCKS_PORT: u16 = 1080;
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct CertificateOfARow {
+    pub id: CertificateId,
+    pub host: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -19,6 +26,8 @@ pub enum Carried {
     },
     Certificate {
         document: DocPath,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        row: Option<CertificateOfARow>,
         file: String,
         #[serde(skip)]
         written: String,
@@ -218,6 +227,22 @@ mod tests {
             what: secret("variables/token", dev),
             to: to("https://a.test/x", true, Through::NoProxy),
         };
+        let certificate = |row: Option<CertificateOfARow>| Delivery {
+            what: Carried::Certificate {
+                document: dev.parse().unwrap(),
+                row,
+                file: "variables/token".to_owned(),
+                written: "variables/token".to_owned(),
+                is_elsewhere: false,
+            },
+            ..first.clone()
+        };
+        let row = |id: &str, host: &str| {
+            Some(CertificateOfARow {
+                id: CertificateId::parse(id).unwrap(),
+                host: host.to_owned(),
+            })
+        };
         let mut others = vec![
             Delivery {
                 environment: None,
@@ -231,15 +256,10 @@ mod tests {
                 what: secret("auth/token", dev),
                 ..first.clone()
             },
-            Delivery {
-                what: Carried::Certificate {
-                    document: dev.parse().unwrap(),
-                    file: "variables/token".to_owned(),
-                    written: "variables/token".to_owned(),
-                    is_elsewhere: false,
-                },
-                ..first.clone()
-            },
+            certificate(None),
+            certificate(row("c1", "a.test")),
+            certificate(row("c2", "a.test")),
+            certificate(row("c1", "*.test")),
             Delivery {
                 what: Carried::Attached {
                     document: dev.parse().unwrap(),
@@ -322,6 +342,7 @@ mod tests {
             kept(
                 Carried::Certificate {
                     document: orders.clone(),
+                    row: None,
                     file: "client.pem".to_owned(),
                     written: "a link to it".to_owned(),
                     is_elsewhere: true,

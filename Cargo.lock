@@ -6514,7 +6514,11 @@ dependencies = [
 name = "pirap-e2e"
 version = "0.1.1"
 dependencies = [
+ "bytes",
  "gpui-kit",
+ "h2",
+ "http",
+ "openssl",
  "pirap-application",
  "pirap-codec",
  "pirap-domain",
@@ -6527,6 +6531,8 @@ dependencies = [
  "quote",
  "serde_json",
  "syn 3.0.12",
+ "tokio",
+ "tokio-openssl",
 ]
 
 [[package]]

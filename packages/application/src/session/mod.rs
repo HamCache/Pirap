@@ -56,7 +56,10 @@ pub use dev_log::{
 };
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
-pub use group_settings::CertificatePart;
+pub use group_settings::{
+    AroundGroup, CertificatePart, GroupCounts, HeaderAbove, NewRequestPresets, Preset, ProxyAbove,
+    RowFiles, SecretOfACollection, SecretPlace,
+};
 pub use header_sets::HeaderSetAt;
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};

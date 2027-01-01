@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::address::{Address, names_a_port};
 use crate::doc_path::{DocKind, DocPath};
 use crate::format::FormatVersion;
+use crate::history::EntryId;
 use crate::request::{ProxyChoice, Request};
 use crate::text::text_value;
 use crate::variable::{ImportKind, Variable};
@@ -369,6 +370,12 @@ impl CertificateId {
             return Err(CertificateIdError);
         }
         Ok(Self(raw.to_owned()))
+    }
+}
+
+impl From<EntryId> for CertificateId {
+    fn from(id: EntryId) -> Self {
+        Self(id.to_string())
     }
 }
 
