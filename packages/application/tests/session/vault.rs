@@ -8,19 +8,21 @@ use std::time::Duration;
 use pirap_application::ports::{
     Credentials, DocumentStore, LineKind, ScriptError, ScriptFault, ScriptHost, ScriptLine,
     ScriptMoment, ScriptOutcome, ScriptValue, StopSwitch, StoreError, TestResult, TestVerdict,
-    ValueChange, VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse,
+    ValueChange, VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse, WatchEvent,
 };
-use pirap_application::session::{Notice, SchemaProblem, SessionError, WorkspaceSession};
+use pirap_application::save_guard::Answers;
+use pirap_application::session::{NewName, Notice, SaveOutcome, SchemaProblem, SessionError, WorkspaceSession};
 use pirap_application::testing::{
     FakeConsent, FakeScripts, FakeSender, RecordingWatcher, answer_to, outcome_of,
 };
 use pirap_application::{SendPorts, SendProblem, SentAnswer};
 use pirap_domain::{
-    Actor, Carried, DocPath, Document, Group, Level, NameError, Scripts, SecretValue,
+    Actor, Carried, DocPath, Document, Environment, Group, Level, NameError, Scripts,
+    SecretValue, Variable,
 };
 use serde_json::{Value, json};
 
-use crate::lab::Lab;
+use crate::lab::{Lab, dev, environment, name, set};
 use crate::sending::{collection, create, ports, request};
 
 const KEPT: &str = "blue-horse-7";
@@ -617,4 +619,196 @@ fn what_a_script_learned_from_a_server_asks_before_the_proxy_of_its_own_server_t
     sent.unwrap();
     assert_eq!((said.len(), orders), (0, 3));
     assert_eq!(asked_about_a_script(&consent), to_the_proxy);
+}
+
+const LEARNED: &str = "{{kept}}";
+
+fn lab_that_sends_what_was_kept(more: Vec<(DocPath, Document)>) -> Lab {
+    let lab = lab_with(&json!({"headers": [{"name": "X-Team", "value": LEARNED}]}));
+    for (path, document) in more {
+        lab.workspace.documents.edit_outside(path, document);
+    }
+    lab
+}
+
+fn backwards(text: &str) -> String {
+    text.chars().rev().collect()
+}
+
+type Learns = dyn Fn(&dyn ScriptHost, &StopSwitch) -> String + Send + Sync;
+
+fn only_the_first_time(level: Level, learns: Box<Learns>) -> Box<Work> {
+    let is_done = AtomicBool::new(false);
+    Box::new(move |host, stop, outcome| {
+        if !is_done.swap(true, Ordering::Relaxed) {
+            outcome.changes = vec![sets(level, "kept", &learns(host, stop))];
+            outcome.skips_request = true;
+        }
+    })
+}
+
+fn after_a_script_kept(lab: Lab, level: Level, learns: Box<Learns>) -> Bench {
+    let bench = Bench::new(lab, agrees(), only_the_first_time(level, learns));
+    if level == Level::Environment {
+        let session = &bench.session;
+        session
+            .switch_environment(Some(&dev()), &Actor::User)
+            .unwrap();
+    }
+    keep_it(&bench);
+    bench
+}
+
+fn keep_it(bench: &Bench) {
+    assert!(matches!(bench.send(), Err(SendProblem::ScriptStopped(_))));
+    assert!(bench.sender.orders().is_empty());
+}
+
+fn from_the_vault(host: &dyn ScriptHost, stop: &StopSwitch) -> String {
+    let value = host.use_the_vault(&call("key", VaultUse::Read), stop);
+    backwards(value.unwrap().unwrap().expose())
+}
+
+fn hosts_refused(bench: &Bench, path: &DocPath) -> BTreeSet<String> {
+    let refuses = FakeConsent::no();
+    let stop = StopSwitch::default();
+    let sent = (bench.session).send(&bench.ports, path, &Actor::User, &refuses, &stop);
+    assert!(matches!(sent, Err(SendProblem::NotAgreed(_))), "{sent:?}");
+    assert!(bench.sender.orders().is_empty(), "a no sends nothing");
+    let asked = refuses.asked().into_iter().flatten();
+    let of_a_script = asked.filter(|one| matches!(one.what, Carried::Script { .. }));
+    of_a_script.map(|one| one.to.host).collect()
+}
+
+fn sends_without_a_question(bench: &Bench) {
+    let refuses = FakeConsent::no();
+    let stop = StopSwitch::default();
+    let sent = (bench.session).send(&bench.ports, &create(), &Actor::User, &refuses, &stop);
+    sent.unwrap();
+    assert!(refuses.asked().iter().all(Vec::is_empty));
+    assert_eq!(bench.sender.orders().len(), 1);
+}
+
+fn only_the_request() -> BTreeSet<String> {
+    BTreeSet::from(["api.test".to_owned()])
+}
+
+#[test]
+fn a_cookie_that_a_script_kept_changed_asks_before_it_goes_to_another_host() {
+    let lab = lab_that_sends_what_was_kept(vec![(dev(), environment(&[]))]);
+    let learns = |host: &dyn ScriptHost, _: &StopSwitch| {
+        let jar = host.cookies().unwrap();
+        jar.take("https://login.test/", &[format!("sid={KEPT}")]);
+        let cookies = jar.header_for("https://login.test/").unwrap();
+        backwards(cookies.expose())
+    };
+    let bench = after_a_script_kept(lab, Level::Environment, Box::new(learns));
+    assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+}
+
+#[test]
+fn a_vault_value_that_a_script_kept_asks_also_after_the_permission_was_taken_back() {
+    let lab = lab_that_sends_what_was_kept(Vec::new());
+    let bench = after_a_script_kept(lab, Level::Collection, Box::new(from_the_vault));
+    bench.session.forbid_the_vault(&collection()).unwrap();
+    assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+}
+
+#[test]
+fn a_secret_that_a_script_kept_asks_also_after_the_secret_or_its_environment_is_gone() {
+    for environment_goes_too in [false, true] {
+        let with_a_secret = Document::Environment(Environment {
+            variables: vec![Variable::secret(name("token"))],
+            ..Environment::default()
+        });
+        let lab = lab_that_sends_what_was_kept(vec![(dev(), with_a_secret)]);
+        lab.put_secret(&dev(), "token", KEPT);
+        let bench = Bench::new(
+            lab,
+            agrees(),
+            only_the_first_time(Level::Collection, Box::new(|_, _| backwards(KEPT))),
+        );
+        let switch = |to: Option<&DocPath>| {
+            let session = &bench.session;
+            session.switch_environment(to, &Actor::User).unwrap();
+        };
+        switch(Some(&dev()));
+        keep_it(&bench);
+        switch(None);
+        if environment_goes_too {
+            bench.lab.workspace.documents.delete_outside(&dev());
+            let changed = WatchEvent::DocumentsChanged(vec![dev()]);
+            bench.lab.workspace.watcher.send(&changed);
+        } else {
+            bench.lab.edit_outside(&dev(), environment(&[]));
+        }
+        assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+    }
+}
+
+#[test]
+fn a_value_that_a_script_made_of_nothing_private_goes_without_a_question() {
+    let lab = lab_that_sends_what_was_kept(Vec::new());
+    let learns = |_: &dyn ScriptHost, _: &StopSwitch| "42".to_owned();
+    let bench = Bench::new(lab, agrees(), reads());
+    bench.send().unwrap_err();
+    assert_eq!(
+        bench.session.collections_with_the_vault().unwrap(),
+        BTreeSet::from([collection()])
+    );
+    let bench = Bench::new(
+        bench.lab,
+        agrees(),
+        only_the_first_time(Level::Collection, Box::new(learns)),
+    );
+    keep_it(&bench);
+    sends_without_a_question(&bench);
+}
+
+#[test]
+fn a_value_that_the_user_typed_over_one_of_a_script_goes_without_a_question() {
+    let lab = lab_that_sends_what_was_kept(Vec::new());
+    let bench = after_a_script_kept(lab, Level::Collection, Box::new(from_the_vault));
+    bench.session.forbid_the_vault(&collection()).unwrap();
+    assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+    let session = &bench.session;
+    session
+        .edit_variable(&collection(), set("kept", "typed"))
+        .unwrap();
+    sends_without_a_question(&bench);
+    let saved = session.save(&collection(), &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+    let left = bench.lab.workspace.documents.load(&collection()).unwrap();
+    assert!(left.locals.is_empty());
+}
+
+#[test]
+fn a_value_that_a_script_kept_asks_also_in_a_renamed_and_in_a_copied_collection() {
+    let lab = lab_that_sends_what_was_kept(Vec::new());
+    let bench = after_a_script_kept(lab, Level::Collection, Box::new(from_the_vault));
+    let session = &bench.session;
+    session.forbid_the_vault(&collection()).unwrap();
+    let new_name = |text: &str| NewName::parse(text).unwrap();
+    session
+        .rename_in_tree(&collection(), &new_name("Bills"), &Actor::User)
+        .unwrap();
+    assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+    let copied =
+        session.duplicate_in_tree(&collection(), &new_name("Copy"), None, &Actor::User);
+    let copied = copied.unwrap().path;
+    let request = copied.as_str().replace("collection.yaml", "new/create.yaml");
+    let request = request.parse().unwrap();
+    assert_eq!(hosts_refused(&bench, &request), only_the_request());
+}
+
+#[test]
+fn a_value_of_an_older_version_asks_while_a_script_may_read_something_private() {
+    let lab = lab_that_sends_what_was_kept(Vec::new());
+    lab.put_local(&collection(), "kept", KEPT_BACKWARDS);
+    let bench = Bench::new(lab, agrees(), reads());
+    bench.send().unwrap();
+    let bench = Bench::new(bench.lab, agrees(), Box::new(|_, _, _| {}));
+    assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+    bench.session.forbid_the_vault(&collection()).unwrap();
+    sends_without_a_question(&bench);
 }
