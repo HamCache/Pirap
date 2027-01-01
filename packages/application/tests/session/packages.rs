@@ -692,6 +692,71 @@ fn a_name_that_may_hide_a_secret_asks_before_a_registry_hears_it() {
     }
 }
 
+fn whose_answers_take(
+    answers: Answers,
+    bytes_of: impl Fn(&str) -> u64 + Send + Sync + 'static,
+) -> Bench {
+    Bench::answering(shop(), agrees(), "npm:a@1.0.0", move |order, _| {
+        let (status, body) = answers.get(&order.url).cloned().unwrap();
+        let mut answer = answer_to(order, status, &[], body);
+        answer.body_size = bytes_of(&order.url);
+        Ok(answer)
+    })
+}
+
+fn too_long(package: &str, most: u64) -> PackageRefusal {
+    PackageRefusal::NoAnswer {
+        package: id(package).name,
+        why: WhyNoPackage::LongerThan(most),
+    }
+}
+
+#[test]
+fn all_archives_of_one_download_share_the_limit() {
+    let with = |bytes| {
+        whose_answers_take(
+            two(),
+            move |url| {
+                if url.ends_with(".tgz") { bytes } else { 1 }
+            },
+        )
+    };
+    let bench = with(MOST_PACKAGE_BYTES / 2 + 1);
+    let refusal = bench.refusal();
+    assert_eq!(refusal, too_long("npm:b@1.0.0", MOST_PACKAGE_BYTES));
+    assert!(bench.kept_nothing());
+    with(MOST_PACKAGE_BYTES / 2).load();
+}
+
+#[test]
+fn all_descriptions_of_one_package_share_a_limit() {
+    const MIB: u64 = 1024 * 1024;
+    let names = ["a", "b", "c", "d", "e"];
+    let chain = || {
+        answers_of(names.iter().enumerate().map(|(place, name)| {
+            let next = names.get(place + 1);
+            Offer {
+                needs: next.map_or(json!({}), |next| json!({ *next: "1.0.0" })),
+                ..offer(NPM, name)
+            }
+        }))
+    };
+    let with = |bytes| {
+        whose_answers_take(
+            chain(),
+            move |url| {
+                if url.ends_with(".tgz") { 1 } else { bytes }
+            },
+        )
+    };
+    let bench = with(52 * MIB);
+    assert_eq!(bench.refusal(), too_long("npm:e@1.0.0", 256 * MIB));
+    assert!(bench.questions().is_empty());
+    let bench = with(65 * MIB);
+    assert_eq!(bench.refusal(), too_long("npm:a@1.0.0", 64 * MIB));
+    with(51 * MIB).load();
+}
+
 #[test]
 fn an_archive_outside_its_registry_is_refused_before_the_question() {
     for archive in [

@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use pirap_domain::request::{Request, RequestSettings};
@@ -18,6 +19,7 @@ use crate::ports::{
 use crate::sending::{SendProblem, deliveries_to, prepare};
 
 const MOST_BYTES_OF_A_DESCRIPTION: u64 = 64 * 1024 * 1024;
+const MOST_BYTES_OF_ALL_DESCRIPTIONS: u64 = 256 * 1024 * 1024;
 const FOUND: u16 = 200;
 const NOT_FOUND: u16 = 404;
 
@@ -87,6 +89,38 @@ impl Unpacking<'_> {
     }
 }
 
+struct Allowance {
+    for_each: u64,
+    for_all: u64,
+    left: Cell<u64>,
+}
+
+impl Allowance {
+    fn new(for_each: u64, for_all: u64) -> Self {
+        Self {
+            for_each,
+            for_all,
+            left: Cell::new(for_all),
+        }
+    }
+
+    fn for_the_next(&self) -> u64 {
+        self.for_each.min(self.left.get())
+    }
+
+    fn limit_of_the_next(&self) -> u64 {
+        if self.left.get() < self.for_each {
+            self.for_all
+        } else {
+            self.for_each
+        }
+    }
+
+    fn take(&self, bytes: u64) {
+        self.left.set(self.left.get().saturating_sub(bytes));
+    }
+}
+
 struct Plan {
     packages: Vec<PlannedPackage>,
     archives_here: BTreeMap<PackageId, Vec<u8>>,
@@ -102,6 +136,8 @@ struct Getting<'a> {
     line: Option<u32>,
     wanted: PackageId,
     to_a_registry: SendOrder,
+    descriptions: Allowance,
+    archives: Allowance,
     stop: &'a StopSwitch,
 }
 
@@ -126,22 +162,26 @@ impl Getting<'_> {
         &self,
         name: &PackageName,
         url: String,
-        download: &Download,
-        most: u64,
+        allowance: &Allowance,
+        tell: impl Fn(u64) + Send + Sync + 'static,
     ) -> Result<Vec<u8>, PackageRefusal> {
         let order = SendOrder {
             url,
             ..self.to_a_registry.clone()
         };
-        let answer = (self.scripting.ports.sender).download(&order, download, self.stop);
+        let download = Download::new(allowance.for_the_next(), tell);
+        let answer = (self.scripting.ports.sender).download(&order, &download, self.stop);
         check_stop(self.stop)?;
         let not_here = |why| PackageRefusal::NoAnswer {
             package: name.clone(),
             why,
         };
         if download.is_too_large() {
-            return Err(not_here(WhyNoPackage::LongerThan(most)));
+            return Err(not_here(WhyNoPackage::LongerThan(
+                allowance.limit_of_the_next(),
+            )));
         }
+        allowance.take(answer.as_ref().map_or(0, |answer| answer.body_size));
         match answer {
             Ok(answer) if answer.status == FOUND => Ok(answer.body),
             Ok(answer) => Err(not_here(WhyNoPackage::Status(answer.status))),
@@ -151,8 +191,7 @@ impl Getting<'_> {
 
     fn offers_of(&self, name: &PackageName) -> Result<PackageOffers, PackageRefusal> {
         let url = format!("{}/{}", self.address(name.registry()), name.for_npm());
-        let download = Download::new(MOST_BYTES_OF_A_DESCRIPTION, |_| {});
-        let answer = self.get(name, url, &download, MOST_BYTES_OF_A_DESCRIPTION);
+        let answer = self.get(name, url, &self.descriptions, |_| {});
         let answer = answer.map_err(|refusal| match refusal {
             PackageRefusal::NoAnswer {
                 package,
@@ -259,9 +298,8 @@ impl Getting<'_> {
             watcher.saw(&request, &ScriptEvent::Downloading(progress));
         };
         tell(0);
-        let download = Download::new(MOST_PACKAGE_BYTES, tell);
         let name = &package.id.name;
-        let archive = self.get(name, package.archive.clone(), &download, MOST_PACKAGE_BYTES)?;
+        let archive = self.get(name, package.archive.clone(), &self.archives, tell)?;
         let received = PackageChecksum::of(&archive);
         if received == package.checksum {
             Ok(archive)
@@ -405,6 +443,11 @@ impl Scripting<'_> {
             line: call.line,
             wanted,
             to_a_registry,
+            descriptions: Allowance::new(
+                MOST_BYTES_OF_A_DESCRIPTION,
+                MOST_BYTES_OF_ALL_DESCRIPTIONS,
+            ),
+            archives: Allowance::new(MOST_PACKAGE_BYTES, MOST_PACKAGE_BYTES),
             stop,
         };
         let plan = getting.plan(&lock)?;
