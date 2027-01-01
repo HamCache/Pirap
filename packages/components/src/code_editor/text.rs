@@ -91,10 +91,7 @@ impl CodeProblem {
         });
         let start = columns.start.saturating_sub(1).min(characters);
         let end = columns.end.saturating_sub(1).clamp(start, characters);
-        let position = |column: usize| {
-            let units: usize = line.chars().take(column).map(char::len_utf16).sum();
-            Position::new(narrow(row), narrow(units))
-        };
+        let position = |column: usize| Position::new(narrow(row), narrow(column));
         position(start)..position(end)
     }
 }

@@ -1,5 +1,7 @@
 mod common;
 
+use std::ops::Range;
+
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::component::highlighter::SyntaxHighlighter;
@@ -190,6 +192,21 @@ fn a_problem_underlines_its_place_and_its_message_leads_there(cx: &mut TestAppCo
 
     page.code(|text, _, cx| text.set_problems(vec![CodeProblem::at_line(99, "late")], cx));
     assert!(page.is_shown("body-problem"), "a line past the end is held");
+}
+
+#[gpui_kit::test]
+fn a_problem_after_an_emoji_underlines_its_own_place(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "\"😀\", oops");
+    page.code(|text, _, cx| {
+        text.set_problems(vec![CodeProblem::at_columns(1, 6..10, "no value")], cx);
+    });
+    let ranges: Vec<Range<usize>> = page.editor(|state| {
+        let shown = state.diagnostics().expect("an editor has problems");
+        shown.iter().map(|one| one.range.clone()).collect()
+    });
+    let text = page.text();
+    let underlined: Vec<&str> = ranges.into_iter().map(|range| &text[range]).collect();
+    assert_eq!(underlined, ["oops"]);
 }
 
 #[gpui_kit::test]
