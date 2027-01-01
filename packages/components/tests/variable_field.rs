@@ -382,3 +382,20 @@ fn the_same_text_with_a_break_keeps_the_caret_and_the_undo(cx: &mut TestAppConte
     page.press("cmd-z");
     assert_eq!(page.text(), "a\nbcd");
 }
+
+#[gpui_kit::test]
+fn a_paste_keeps_the_breaks_inside_and_drops_one_line_end(cx: &mut TestAppContext) {
+    let mut page = page(cx, "");
+    page.focus();
+    for (pasted, kept) in [
+        ("Bearer\tabc\ndef\n", "Bearer\tabc\ndef"),
+        ("secret\r\n", "secret"),
+        ("two\n\n", "two\n"),
+    ] {
+        page.press("cmd-a");
+        page.cx
+            .write_to_clipboard(gpui_kit::ClipboardItem::new_string(pasted.to_owned()));
+        page.press("cmd-v");
+        assert_eq!(page.text(), kept);
+    }
+}

@@ -27,6 +27,13 @@ fn unmarked(text: &str) -> String {
     text.chars().map(real).collect()
 }
 
+fn without_one_line_end(text: &str) -> &str {
+    ["\r\n", "\n", "\r"]
+        .iter()
+        .find_map(|end| text.strip_suffix(end))
+        .unwrap_or(text)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct KnownNames(Option<Rc<BTreeSet<VarName>>>);
 
@@ -218,7 +225,7 @@ impl VariableText {
         if !text.contains(MARKS.map(|(real, _)| real)) {
             return false;
         }
-        let shown = marked(&text);
+        let shown = marked(without_one_line_end(&text));
         self.input
             .update(cx, |input, cx| input.replace(shown, window, cx));
         true
