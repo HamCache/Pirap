@@ -403,7 +403,7 @@ impl Scripting<'_> {
         let plan = getting.plan(&lock)?;
         getting.ask(&plan)?;
         let fetched = getting.fetch(plan);
-        self.ports.watcher.has_downloaded(&self.path);
+        self.ports.watcher.has_downloaded(self.path);
         fetched
     }
 
