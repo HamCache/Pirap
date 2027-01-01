@@ -8,6 +8,7 @@ mod dropdown;
 mod empty;
 mod field;
 mod key_values;
+mod markdown_editor;
 mod markdown_view;
 mod menu;
 mod modal;
@@ -35,6 +36,9 @@ pub use empty::Notice;
 pub use field::{Check, Field};
 pub use key_values::{
     KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, RowId, RowValue, text_switch,
+};
+pub use markdown_editor::{
+    MarkdownEditor, MarkdownEvent, MarkdownPanes, MarkdownStatus, MarkdownTool,
 };
 pub use markdown_view::MarkdownView;
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuKeys, MenuTone};

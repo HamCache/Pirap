@@ -416,6 +416,17 @@ impl CodeText {
         }
     }
 
+    pub fn set_line_numbers(
+        &mut self,
+        has_line_numbers: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.update(cx, |state, cx| {
+            state.set_line_number(has_line_numbers, window, cx);
+        });
+    }
+
     pub fn is_wrapped(&self) -> bool {
         self.is_wrapped
     }

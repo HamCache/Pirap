@@ -82,6 +82,7 @@ struct Heard(Arc<Mutex<Vec<String>>>);
 struct Docs {
     text: SharedString,
     is_plain: bool,
+    scrolls: bool,
     heard: Heard,
 }
 
@@ -92,12 +93,10 @@ impl Render for Docs {
         if self.is_plain {
             return page.child(TextView::markdown("docs", self.text.clone()));
         }
-        page.child(MarkdownView::new(
-            "docs",
-            "Docs",
-            self.text.clone(),
-            move |url, _, _| heard.lock().expect("no panic").push(url.to_owned()),
-        ))
+        let docs = MarkdownView::new("docs", "Docs", self.text.clone(), move |url, _, _| {
+            heard.lock().expect("no panic").push(url.to_owned());
+        });
+        page.child(if self.scrolls { docs.scrolls() } else { docs })
     }
 }
 
@@ -106,6 +105,7 @@ fn page(cx: &mut TestAppContext, text: String, is_plain: bool) -> Page<'_, Docs>
     let mut page = open(cx, (600., 800.), move |_, _| Docs {
         text: text.into(),
         is_plain,
+        scrolls: false,
         heard: Heard::default(),
     });
     for _ in 0..3 {
@@ -224,11 +224,103 @@ fn only_web_and_mail_links_are_links(cx: &mut TestAppContext) {
     assert_eq!(page.heard(), ["https://a.test", "mailto:a@b.test"]);
 }
 
+const THAI: &str = "สร้างคำสั่งซื้อจากตะกร้า ไม่อย่างนั้นได้ 401";
+
+#[gpui_kit::test]
+fn long_thai_can_break_between_its_words(cx: &mut TestAppContext) {
+    let mut page = page(cx, format!("# {THAI}\n\n- **{THAI}**"), false);
+    let shown = page.shown();
+    let marked: Vec<&String> = (shown.iter())
+        .filter(|text| text.contains("ไม่\u{200b}อย่าง\u{200b}นั้น"))
+        .collect();
+    assert_eq!(marked.len(), 2, "{shown:?}");
+    assert!(
+        marked
+            .iter()
+            .all(|text| text.replace('\u{200b}', "") == THAI)
+    );
+}
+
+#[gpui_kit::test]
+fn a_long_thai_text_gets_its_words_a_little_later(cx: &mut TestAppContext) {
+    let numbers = 0..400;
+    let text: Vec<String> = numbers
+        .map(|number| format!("ข้อที่{}ไม่อย่างนั้น", "ก".repeat(number % 90 + 1)))
+        .collect();
+    let mut page = page(cx, text.join("\n\n"), false);
+    page.settle();
+    assert!(page.says("ไม่\u{200b}อย่าง\u{200b}นั้น"));
+    page.change(|docs, _, cx| {
+        docs.text = "ภาษาไทย".into();
+        cx.notify();
+    });
+    assert!(page.says("ภาษา\u{200b}ไทย"));
+}
+
+#[gpui_kit::test]
+fn copied_text_and_addresses_have_no_marks(cx: &mut TestAppContext) {
+    let text = format!("{THAI}\n\n[ลิงก์](https://a.test/ภาษาไทย)");
+    let mut page = page(cx, text, false);
+    page.click_words("ลิงก์");
+    let heard = page.heard();
+    assert_eq!(heard.len(), 1);
+    assert!(
+        !heard[0].contains('\u{200b}') && !heard[0].contains("%E2%80%8B"),
+        "{heard:?}"
+    );
+    page.click_words("สร้างคำสั่งซื้อจากตะกร้า ไม่อย่างนั้นได้ 401");
+    page.press("cmd-a");
+    page.press("cmd-c");
+    let copied = page.cx.read_from_clipboard().and_then(|item| item.text());
+    let copied = copied.expect("something was copied");
+    assert!(copied.contains(THAI), "{copied:?}");
+    assert!(!copied.contains('\u{200b}'));
+}
+
+#[gpui_kit::test]
+fn a_text_with_marks_of_its_own_is_copied_as_it_is(cx: &mut TestAppContext) {
+    let mut page = page(cx, "ภาษา\u{200b}ไทยไม่อย่างนั้น".to_owned(), false);
+    assert!(page.says("ภาษา\u{200b}ไทยไม่อย่างนั้น"));
+    page.click_words("ภาษาไทยไม่อย่างนั้น");
+    page.press("cmd-a");
+    page.press("cmd-c");
+    let copied = page.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("ภาษา\u{200b}ไทยไม่อย่างนั้น"));
+}
+
+#[gpui_kit::test]
+fn a_view_that_scrolls_is_scrolled_with_the_keyboard(cx: &mut TestAppContext) {
+    let lines: Vec<String> = (0..300).map(|line| format!("line {line} of 300")).collect();
+    let mut page = page(cx, lines.join("\n\n"), false);
+    page.change(|docs, _, cx| {
+        docs.scrolls = true;
+        cx.notify();
+    });
+    assert!(page.says("line 0 of 300") && !page.says("line 299 of 300"));
+    page.press("tab");
+    page.press("end");
+    page.settle();
+    assert!(page.says("line 299 of 300") && !page.says("line 0 of 300"));
+    page.press("home");
+    page.settle();
+    assert!(page.says("line 0 of 300"));
+    for _ in 0..3 {
+        page.press("pagedown");
+    }
+    assert!(!page.says("line 0 of 300"));
+    for _ in 0..3 {
+        page.press("pageup");
+    }
+    assert!(page.says("line 0 of 300"));
+}
+
 impl Page<'_, Docs> {
     fn click_words(&mut self, words: &str) {
         let place = self.cx.update(|window, _| {
             let shown = texts(window);
-            let found = shown.iter().find(|text| text.text() == words);
+            let found = shown
+                .iter()
+                .find(|text| text.text().replace('\u{200b}', "") == words);
             found.map(|text| text.bounds())
         });
         let bounds = place.unwrap_or_else(|| panic!("{words} is shown"));

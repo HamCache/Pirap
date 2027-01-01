@@ -11,8 +11,16 @@ The building blocks of the screens. A component knows nothing about the use case
 ## Fields with variables
 
 - `VariableField` draws a `VariableText`. The caller tells which names have a value with `KnownNames`. Without it no variable counts as missing.
-- `VariableEvent::Pointed` and `Reached` tell the variable under the mouse and at the caret, with its bounds in the window, and `None` when it is left. `Entered` is the down arrow on a variable. The card for a variable belongs to the caller.
+- `VariableEvent::Pointed` and `Reached` tell the variable under the mouse and at the caret, with its bounds in the window, and `None` when it is left. `Entered` is ⌥Return on a variable, or the down arrow in a field of one line. `CodeText` and `KeyValues` tell the same events. The text form of a table tells none.
 - Backspace takes a Thai letter with its marks, because the editor of gpui-kit moves by what the reader sees as one letter.
+
+## The card of a variable
+
+- Keep one `VariableCard` for a page, draw it once as the last child, and call `VariableCard::follow(&card, &text, window, cx)` for each `VariableText`, `CodeText` and `KeyValues` of the page. Hold the subscriptions. `follow` opens, closes and places the card.
+- On `CardEvent::Opened(name)` give what is known about the name with `show`. Call `show` again when the files change: text that the user typed stays.
+- `SaveAsked` names one place. Answer with `tell(outcome, content)`. When both places were typed in, the second `SaveAsked` comes after the first answer. `UndoAsked` lists what was saved, the last one first.
+- `CardContent` has no secret value, only that there is one. `RevealAsked` and `CopyAsked` ask for it. Answer with `reveal`, or copy it and `tell` the card `Copied`. A typed value travels as a `SecretValue`, so `Debug` of an event does not show it.
+- The mouse opens the card after 250 ms and has 200 ms to reach it. A card with typed text, an error or a question never closes because the mouse left. A click outside saves what was typed.
 
 ## Tables of keys and values
 
@@ -40,3 +48,9 @@ The building blocks of the screens. A component knows nothing about the use case
 
 - `MarkdownView` never loads a picture, from the internet or from a file. It draws a frame in its place. HTML in the text shows as it was typed.
 - `on_link` hears only `http`, `https` and `mailto` addresses. Other links are drawn as plain text.
+- The view marks the ends of Thai words in what it draws, so that long Thai breaks between words. Copied text and addresses come without the marks. A text with zero-width spaces of its own is drawn and copied as it is. More than a few hundred new letters are marked in the background.
+- `scrolls` makes the view fill its place, draw only the blocks in sight, and scroll with the keys.
+- `MarkdownEditor` joins a `CodeText`, a toolbar and a `MarkdownView`. Each button is one undo step, and the focus goes back to the text. ⌘B, ⌘I, ⌘E and ⌘K belong to the editor while its text or toolbar has the focus, and win over the same keys of the app when the app bound its keys first.
+- The editor saves nothing. Listen to `MarkdownEvent::Changed` and tell it `set_status`.
+- Over 32 KB the result follows 150 ms after the last letter.
+- `cargo run --release -p pirap-components --example markdown_typing` measures typing in 200 KB and fails over 16.7 ms.

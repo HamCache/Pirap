@@ -10,15 +10,16 @@ use gpui_kit::{
 use pirap_components::{
     CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSlot,
     CardStanding, CardValue, CodeEditor, CodeLanguage, CodeProblem, CodeText, KeyValue,
-    KeyValueColumns, KeyValues, KnownNames, MarkdownView, NoCollection, RowValue, Split,
-    SplitPanes, SplitShares, VariableCard, VariableField, VariableText, text_switch,
+    KeyValueColumns, KeyValues, KnownNames, MarkdownEditor, MarkdownPanes, MarkdownStatus,
+    MarkdownView, NoCollection, RowValue, Split, SplitPanes, SplitShares, VariableCard,
+    VariableField, VariableText, text_switch,
 };
 use pirap_domain::{LanguageCode, Level, SecretValue, Theme, ValueSource, VarName};
 use pirap_icons::Assets;
 use pirap_text::{Language, speak};
 use pirap_themes::{Scheme, TEXT_SIZE, text_font, tokens, wear};
 
-const STATES: [&str; 30] = [
+const STATES: [&str; 34] = [
     "params",
     "params-text",
     "form",
@@ -49,6 +50,10 @@ const STATES: [&str; 30] = [
     "card-revealed",
     "card-changed",
     "card-lines",
+    "editor",
+    "editor-split",
+    "editor-result",
+    "editor-saved",
 ];
 
 fn known() -> KnownNames {
@@ -313,6 +318,33 @@ impl Render for Docs {
     }
 }
 
+const WRITTEN: &str = "# Create order\n\nCreates an order from the cart. ต้อง Login ก่อนส่ง\n\n![Order states](https://images.example.com/order-states.png)\n\n## Answers\n\n| Status | Meaning |\n| --- | --- |\n| `201` | The order is created |\n| `409` | The **Idempotency-Key** repeats |\n\n## Checked on\n\n- [x] dev\n- [ ] staging\n";
+
+fn docs_editor(state: &str, window: &mut Window, cx: &mut App) -> Entity<MarkdownEditor> {
+    cx.new(|cx| {
+        let mut editor = MarkdownEditor::new("docs", "Docs", WRITTEN, window, cx);
+        editor.set_panes(
+            match state {
+                "editor-split" | "editor-saved" => MarkdownPanes::SideBySide,
+                "editor-result" => MarkdownPanes::Result,
+                _ => MarkdownPanes::Write,
+            },
+            cx,
+        );
+        let is_saved = state == "editor-saved";
+        editor.set_status(
+            Some(if is_saved {
+                MarkdownStatus::Saved
+            } else {
+                MarkdownStatus::NotSaved
+            }),
+            cx,
+        );
+        editor.focus(window, cx);
+        editor
+    })
+}
+
 struct Card {
     state: String,
     url: Entity<VariableText>,
@@ -575,6 +607,7 @@ fn content(state: &str, window: &mut Window, cx: &mut App) -> AnyView {
             cx.new(|cx| Code::new(state, window, cx)).into()
         }
         "docs" => cx.new(|_| Docs).into(),
+        editor if editor.starts_with("editor") => docs_editor(editor, window, cx).into(),
         "split" => cx
             .new(|cx| Panes {
                 split: cx.new(|cx| Split::new(SplitShares::default(), cx)),
