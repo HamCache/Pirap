@@ -99,7 +99,10 @@ impl State {
 
 fn places_in(workspace: &mut WorkspaceState) -> impl Iterator<Item = &mut DocPath> {
     let tabs = workspace.open_tabs.values_mut();
-    let tabs = tabs.flat_map(|set| set.tabs.iter_mut().chain(&mut set.active));
+    let tabs = tabs.flat_map(|set| {
+        let on_screen = set.tabs.iter_mut().chain(&mut set.active);
+        on_screen.chain(&mut set.preview)
+    });
     tabs.chain(&mut workspace.open_folders)
         .chain(&mut workspace.opened_last_first)
 }
