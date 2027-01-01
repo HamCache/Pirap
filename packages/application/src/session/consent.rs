@@ -12,7 +12,7 @@ pub(super) struct Gate<'a> {
     pub(super) session: &'a WorkspaceSession,
     pub(super) consent: &'a dyn Consent,
     pub(super) actor: &'a Actor,
-    branch: BranchKey,
+    pub(super) branch: BranchKey,
     one_question_at_a_time: Mutex<()>,
 }
 

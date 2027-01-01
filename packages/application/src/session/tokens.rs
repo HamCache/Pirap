@@ -6,15 +6,15 @@ use pirap_domain::request::AuthKind;
 use pirap_domain::request::OAuth2Grant;
 use pirap_domain::url_text::{form_encoded, pairs_in, with_params};
 use pirap_domain::{
-    Actor, Address, Carried, Delivery, DocPath, SecretMap, SecretSlot, SecretValue, Timestamp,
-    TokenSlot, base64url, pkce,
+    Actor, Address, BranchKey, Carried, Delivery, DocPath, SecretMap, SecretSlot, SecretValue,
+    Timestamp, TokenSlot, base64url, pkce,
 };
 use serde_json::{Map, Value};
 
 use super::consent::Gate;
 use super::dev_log::{AskedBy, RequestOrigin, Traced};
 use super::scripts::Reached;
-use super::{SessionError, WorkspaceSession};
+use super::{Notice, OpenDraft, SessionError, State, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
     Answer, CallbackError, Consent, Credentials, Payload, SecretChanges, SendError, SendOrder,
@@ -231,7 +231,7 @@ impl WorkspaceSession {
             },
         };
         let tokens = asking.ask()?;
-        let kept = self.keep_token(&login, tokens)?;
+        let kept = self.keep_token(&login, tokens, &gate.branch)?;
         Ok(view_of(&login, &kept))
     }
 
@@ -240,7 +240,14 @@ impl WorkspaceSession {
         let (holder, data) = on_screen.auth().ok_or(LoginProblem::NoLogin)?;
         match AuthKind::of(data)? {
             AuthKind::OAuth2 | AuthKind::OpenIdConnect => {
-                Ok(self.write_token(&holder.path, SecretMap::new())?)
+                let asked_on = self.branch_of_the_press();
+                Ok(self.work_on_private_files(|notices| {
+                    if self.is_still_on(&asked_on) {
+                        self.write_token(&holder.path, SecretMap::new(), &asked_on, notices)
+                    } else {
+                        Err(SessionError::BranchMoved)
+                    }
+                })?)
             }
             AuthKind::None
             | AuthKind::Bearer
@@ -300,11 +307,16 @@ impl WorkspaceSession {
             None => asking.ask()?,
         };
         let token = tokens.chosen_by(login).map(SecretValue::new);
-        self.keep_token(login, tokens)?;
+        self.keep_token(login, tokens, &asking.gate.branch)?;
         Ok(token?)
     }
 
-    fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<SecretMap, SessionError> {
+    fn keep_token(
+        &self,
+        login: &Login,
+        tokens: Tokens,
+        asked_on: &BranchKey,
+    ) -> Result<SecretMap, SessionError> {
         let end = tokens.expires_at.map(|end| end.as_millis().to_string());
         let values = [
             (TokenSlot::Access, tokens.access),
@@ -318,49 +330,80 @@ impl WorkspaceSession {
             Some((SecretSlot::oauth2(slot), SecretValue::new(value)))
         });
         let given: SecretMap = given.collect();
-        self.write_token(&login.holder, given.clone())?;
+        self.work_on_private_files(|notices| {
+            self.write_token(&login.holder, given.clone(), asked_on, notices)
+        })?;
         Ok(given)
     }
 
-    fn write_token(&self, holder: &DocPath, set: SecretMap) -> Result<(), SessionError> {
-        let asked_on = self.branch_of_the_press();
-        self.work_on_private_files(|notices| {
-            if !self.is_still_on(&asked_on) {
-                return Err(SessionError::BranchMoved);
-            }
-            let slots = TokenSlot::ALL.map(SecretSlot::oauth2);
-            let (is_only_a_draft, was_ever_saved) = {
-                let state = self.state();
-                let draft = state.drafts.get(holder);
-                (
-                    draft.is_some() && !state.documents.contains_key(holder),
-                    draft.is_none_or(|open| open.draft.base.is_some()),
-                )
+    fn write_token(
+        &self,
+        holder: &DocPath,
+        set: SecretMap,
+        asked_on: &BranchKey,
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), SessionError> {
+        let slots = TokenSlot::ALL.map(SecretSlot::oauth2);
+        let is_here = self.is_still_on(asked_on);
+        let (is_only_a_draft, was_ever_saved) = {
+            let state = self.state();
+            let draft = if is_here {
+                state.drafts.get(holder)
+            } else {
+                let key = (state.followed.now(asked_on), holder.clone());
+                state.drafts_elsewhere.get(&key)
             };
-            if is_only_a_draft {
-                self.state().change_draft(holder, |open| {
-                    open.edited.retain(|slot, _| !slots.contains(slot));
-                    open.edited.extend(set.clone());
-                });
-                self.write_what_waits(notices)?;
-                if !was_ever_saved {
-                    return Ok(());
-                }
-            }
-            let remove = slots.iter().filter(|slot| !set.contains_key(*slot));
-            let changes = SecretChanges {
-                remove: remove.cloned().collect(),
-                set,
+            let was_ever_saved = draft.is_none_or(|open| open.draft.base.is_some());
+            let has_a_file = if is_here {
+                state.documents.contains_key(holder)
+            } else {
+                was_ever_saved
             };
-            self.documents.change_secrets(holder, changes)?;
-            if !is_only_a_draft {
-                self.state().change_draft(holder, |open| {
-                    open.edited.retain(|slot, _| !slots.contains(slot));
-                });
+            (draft.is_some() && !has_a_file, was_ever_saved)
+        };
+        if is_only_a_draft {
+            self.state().change_draft_on(asked_on, holder, |open| {
+                open.edited.retain(|slot, _| !slots.contains(slot));
+                open.edited.extend(set.clone());
+            });
+            self.write_what_waits(notices)?;
+            if !was_ever_saved {
+                return Ok(());
             }
-            self.reload(std::slice::from_ref(holder), notices);
-            Ok(())
-        })
+        }
+        let remove = slots.iter().filter(|slot| !set.contains_key(*slot));
+        let changes = SecretChanges {
+            remove: remove.cloned().collect(),
+            set,
+        };
+        self.documents.change_secrets(holder, changes)?;
+        if !is_only_a_draft {
+            self.state().change_draft_on(asked_on, holder, |open| {
+                open.edited.retain(|slot, _| !slots.contains(slot));
+            });
+        }
+        self.reload(std::slice::from_ref(holder), notices);
+        Ok(())
+    }
+}
+
+impl State {
+    fn change_draft_on(
+        &mut self,
+        asked_on: &BranchKey,
+        path: &DocPath,
+        change: impl FnOnce(&mut OpenDraft),
+    ) {
+        let branch = self.followed.now(asked_on);
+        if branch == self.head.branch {
+            return self.change_draft(path, change);
+        }
+        let revision = self.next_revision();
+        if let Some(open) = self.drafts_elsewhere.get_mut(&(branch, path.clone())) {
+            change(open);
+            open.revision = revision;
+            self.secrets_changed();
+        }
     }
 }
 

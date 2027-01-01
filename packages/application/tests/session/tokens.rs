@@ -948,6 +948,56 @@ fn a_token_that_comes_after_a_branch_switch_stays_on_this_computer() {
     assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "one");
 }
 
+fn start_with_a_login(session: &WorkspaceSession, client: &str) -> DocPath {
+    let path = session.start_request();
+    let json = json!({ "url": API, "auth": auth(json!({ "client_id": client })) });
+    let Document::Request(wanted) = request(&json.to_string()) else {
+        panic!("a request");
+    };
+    let place = session.document(&path).unwrap().place;
+    let typed = session.edit_document_at(&place, |document| {
+        if let Document::Request(request) = document {
+            request.url.clone_from(&wanted.url);
+            request.auth.clone_from(&wanted.auth);
+        }
+    });
+    assert!(typed.is_ok());
+    path
+}
+
+#[test]
+fn a_token_for_an_unsaved_request_stays_on_the_branch_where_it_was_asked_for() {
+    for has_one_there in [true, false] {
+        let lab = Arc::new(lab(json!({})));
+        let session = lab.open();
+        if has_one_there {
+            lab.switch_git_to("other");
+            start_with_a_login(&session, "other app");
+            lab.switch_git_to("main");
+        }
+        let path = start_with_a_login(&session, "shop app");
+        let there = lab.clone();
+        let sender = Arc::new(FakeSender::new(move |order, _| {
+            there.switch_git_to("other");
+            Ok(answer_to(order, 200, &[], r#"{"access_token":"one"}"#))
+        }));
+        let (login, stop) = (login_with(sender, no_browser), StopSwitch::default());
+        let consent = FakeConsent::yes();
+        let got = session.get_token(&login.ports, &path, &Actor::User, &consent, &stop);
+        assert!(got.unwrap().is_there);
+        assert_eq!(session.current_branch(), branch("other"));
+        if has_one_there {
+            assert!(!session.token(&path).unwrap().is_there);
+        }
+        lab.switch_git_to("main");
+        let token = session.token(&path).unwrap();
+        assert!(token.is_there && token.is_for_this_login);
+        session.flush().unwrap();
+        let again = lab.open().token(&path).unwrap();
+        assert!(again.is_there && again.is_for_this_login);
+    }
+}
+
 #[test]
 fn a_token_whose_document_is_on_another_branch_or_broken_reaches_the_secret_file() {
     type Trouble = fn(&Lab);
