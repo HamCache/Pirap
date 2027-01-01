@@ -28,6 +28,7 @@ const LOOKS_AT_THE_STOP: Duration = Duration::from_millis(50);
 pub(super) type TabKey = (BranchKey, DocPath);
 
 struct Asked {
+    question: u64,
     deliveries: Vec<Delivery>,
     answer: Sender<bool>,
 }
@@ -38,6 +39,7 @@ impl Consent for AskTheUser {
     fn may_deliver(&self, new: &[Delivery], stop: &StopSwitch) -> bool {
         let (answer, answered) = channel();
         let asked = Asked {
+            question: SENDS.fetch_add(1, Ordering::Relaxed),
             deliveries: new.to_vec(),
             answer,
         };
@@ -93,11 +95,11 @@ impl Sends {
         self.replies.insert(key, reply);
     }
 
-    fn question(&self, branch: &BranchKey) -> Option<(u64, &DocPath, &[Delivery])> {
+    fn question(&self, branch: &BranchKey) -> Option<(u64, &DocPath, &Asked)> {
         let running = self.running.iter().filter(|((on, _), _)| on == branch);
         let asked = running.filter_map(|((_, path), running)| {
             let asked = running.asked.as_ref()?;
-            Some((running.id, path, asked.deliveries.as_slice()))
+            Some((running.id, path, asked))
         });
         asked.min_by_key(|(id, _, _)| *id)
     }
@@ -202,11 +204,14 @@ impl RequestDesk {
         asking.min_by_key(|(_, running)| running.id)
     }
 
-    pub(super) fn asked_about_a_host(&self, branch: &BranchKey) -> Option<(&DocPath, &[Delivery])> {
+    pub(super) fn asked_about_a_host(
+        &self,
+        branch: &BranchKey,
+    ) -> Option<(u64, &DocPath, &[Delivery])> {
         let asked = [&self.sends, &self.tokens].into_iter();
         let first = asked.filter_map(|runs| runs.question(branch));
-        let (_, path, deliveries) = first.min_by_key(|(id, _, _)| *id)?;
-        Some((path, deliveries))
+        let (_, path, asked) = first.min_by_key(|(id, _, _)| *id)?;
+        Some((asked.question, path, asked.deliveries.as_slice()))
     }
 }
 
@@ -441,7 +446,12 @@ impl Desk {
         let Some(key) = self.key_of_request(path) else {
             return;
         };
+        let now = self.backend.clock.now();
         if let Some(open) = &mut self.open {
+            if is_agreed && !open.request.hosts.can_be_approved(now) {
+                return;
+            }
+            open.request.hosts.answered(now);
             let first = open.request.first_asking(&key);
             if let Some(asked) = first.and_then(|(_, running)| running.asked.take()) {
                 let _ = asked.answer.send(is_agreed);

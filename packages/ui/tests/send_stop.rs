@@ -548,3 +548,39 @@ fn cmd_period_ends_the_question_of_a_token(cx: &mut TestAppContext) {
     assert!(!app.has("refuse-host"));
     assert!(server.got().is_empty());
 }
+
+#[gpui_kit::test]
+fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let secretly = |name: &str| Request {
+        url: format!("http://{}.test/{{{{api_token}}}}", name.to_lowercase()),
+        ..request(name, "GET")
+    };
+    let mut shop = shop_with([
+        (in_orders("list"), secretly("List")),
+        (in_orders("create"), secretly("Create")),
+    ]);
+    shop.fakes.sender = server.sender();
+    let mut app = open_requests(&shop, cx);
+    app.send(pirap_ui::shared::Command::UseEnvironment(Some(dev())));
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+    }
+    let asks = |app: &mut Opened<'_>, host: &str| app.says(&format!("Send api_token to {host}?"));
+    app.click(("tab", 0_usize));
+    app.click("send");
+    wait(&mut app, "the first question", |app| asks(app, "list.test"));
+    later(&shop);
+    app.click("approve-host");
+    app.send(pirap_ui::shared::Command::Request(
+        pirap_ui::screens::request::model::RequestCommand::Send(in_orders("create")),
+    ));
+    wait(&mut app, "the second question", |app| asks(app, "create.test"));
+    app.click("approve-host");
+    assert!(asks(&mut app, "create.test"), "{:?}", app.texts());
+    shop.fakes.clock.advance_millis(300);
+    app.click("approve-host");
+    assert!(!app.has("approve-host"));
+}
