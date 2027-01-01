@@ -748,17 +748,29 @@ fn the_files_of_certificates_stay_on_this_computer_until_the_collection_is_delet
 #[test]
 fn a_broken_list_of_certificate_files_is_kept_aside_and_its_error_tells_no_path() {
     let folder = temporary();
+    new_repository(folder.path());
     let documents = open(folder.path()).documents;
-    let broken = "certificates: [/keys/made-up";
-    write(&folder.path().join(PATHS), broken);
-    let error = documents.load_certificates(&orders()).unwrap_err();
-    assert!(matches!(error, StoreError::Parse { .. }));
-    assert!(!format!("{error:?} {error}").contains("made-up"));
-    choose_a_file(&documents, &orders());
-    let aside = PATHS.replace("certificates", "certificates.unreadable");
-    let aside = folder.path().join(aside);
-    assert_eq!(fs::read_to_string(&aside).unwrap(), broken);
-    assert_eq!(mode(&aside), 0o600);
+    let collection = path("collections/app.local.dev/collection.yaml");
+    let beside = folder.path().join("pirap/collections/app.local.dev");
+    let broken = [
+        "certificates: [/keys/made-up-1",
+        "certificates: [/keys/made-up-2",
+    ];
+    for text in broken {
+        write(&beside.join("certificates.local"), text);
+        let error = documents.load_certificates(&collection).unwrap_err();
+        assert!(matches!(error, StoreError::Parse { .. }));
+        assert!(!format!("{error:?} {error}").contains("made-up"));
+        choose_a_file(&documents, &collection);
+    }
+    for (number, text) in (1..).zip(broken) {
+        let aside = beside.join(format!("certificates.unreadable-{number}.local.local"));
+        assert_eq!(fs::read_to_string(&aside).unwrap(), text);
+        assert_eq!(mode(&aside), 0o600);
+    }
+    assert_eq!(documents.list().unwrap().without_yaml, []);
+    git(folder.path(), &["add", "--all"]);
+    assert!(!is_in_index(folder.path(), "made-up"));
 }
 
 #[test]
