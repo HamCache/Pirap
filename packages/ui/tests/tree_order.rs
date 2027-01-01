@@ -745,3 +745,24 @@ fn a_step_after_another_branch_moves_the_row_with_the_focus(cx: &mut TestAppCont
     assert!(has_focus(&mut app, "List"));
     app.close();
 }
+
+#[gpui_kit::test]
+fn a_move_that_ends_late_leaves_the_focus_where_the_user_is_by_then(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = opened(&shop, cx);
+    app.click_row("List");
+    tab_to_row(&mut app, "Create");
+    app.cx.update(|window, cx| {
+        window.press("alt-up", cx);
+        window.click("url", cx);
+    });
+    wait_for_rows(
+        &mut app,
+        &["Orders", "Create", "List", "Realtime", "Events", "Cancel"],
+    );
+    app.settle();
+    assert!(!has_focus(&mut app, "Create"));
+    app.write("typed");
+    assert!(app.shown_url().contains("typed"), "{}", app.shown_url());
+    app.close();
+}
