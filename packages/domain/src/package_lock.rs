@@ -171,11 +171,11 @@ fn version_inside(typed: &str) -> &str {
 }
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PackageChecksum([u8; 64]);
+pub struct PackageChecksum(Box<[u8; 64]>);
 
 impl PackageChecksum {
     pub fn of(bytes: &[u8]) -> Self {
-        Self(Sha512::digest(bytes).into())
+        Self(Box::new(Sha512::digest(bytes).into()))
     }
 
     pub fn hex(&self) -> String {
@@ -198,14 +198,14 @@ impl FromStr for PackageChecksum {
             .map(|digits| digits.replace('+', "-").replace('/', "_"));
         digits
             .and_then(|digits| base64url::decode(&digits)?.try_into().ok())
-            .map(Self)
+            .map(|bytes| Self(Box::new(bytes)))
             .ok_or(ChecksumError)
     }
 }
 
 impl fmt::Display for PackageChecksum {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let digits = base64url::encode(&self.0);
+        let digits = base64url::encode(&*self.0);
         let digits = digits.replace('-', "+").replace('_', "/");
         write!(f, "{KIND_OF_CHECKSUM}{digits}==")
     }
