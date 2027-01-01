@@ -12,6 +12,8 @@ mod docs;
 #[cfg(test)]
 mod headers;
 #[cfg(test)]
+mod oauth;
+#[cfg(test)]
 mod params;
 #[cfg(test)]
 mod script;

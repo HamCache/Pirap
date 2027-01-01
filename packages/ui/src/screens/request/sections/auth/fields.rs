@@ -61,6 +61,17 @@ pub(super) enum Field {
         usual: &'static str,
         choices: Vec<Choosing>,
     },
+    Either {
+        key: &'static str,
+        label: SharedString,
+        off: Choosing,
+        on: Choosing,
+    },
+    Lines {
+        key: &'static str,
+        label: SharedString,
+        about: Msg,
+    },
 }
 
 pub(super) fn line(key: &'static str, label: impl Into<SharedString>) -> Field {
