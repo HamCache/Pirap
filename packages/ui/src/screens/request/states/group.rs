@@ -107,6 +107,7 @@ fn put(page: &mut Page, group: Group, around: AroundGroup) {
         group,
         around,
         secrets: Vec::new(),
+        rows: Vec::new(),
     }));
     if page.request.auth.is_some() {
         page.secrets = vec![filled("token", "{{access_token}}")];

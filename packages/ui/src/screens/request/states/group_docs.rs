@@ -76,6 +76,7 @@ fn opened(path_of: &str, groups: &[&'static str], group: Group, has_draft: bool)
         },
         group,
         secrets: Vec::new(),
+        rows: Vec::new(),
     }));
     model.page = Some(page);
     model

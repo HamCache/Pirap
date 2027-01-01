@@ -18,7 +18,8 @@ use pirap_domain::{
 use pirap_text::Msg;
 
 use super::outcome::{Got, Reply};
-use crate::screens::environment::model::BrokenFile;
+use crate::screens::environment::model::{BrokenFile, VariableRow};
+use crate::shared::variables::Variables;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RequestModel {
@@ -27,6 +28,20 @@ pub struct RequestModel {
     pub notice: Option<RequestNotice>,
     pub question: Option<Question>,
     pub from_tree: TreeNotes,
+}
+
+impl RequestModel {
+    pub fn variables(&self) -> Variables<'_> {
+        let page = self.page.as_ref();
+        let group = page.and_then(|page| Some((page, page.group.as_ref()?)));
+        Variables {
+            document: group.map(|(page, _)| &page.item.path),
+            place: group.and_then(|(page, _)| page.place.as_ref()),
+            rows: group.map_or(&[], |(_, group)| &group.rows),
+            is_loading: false,
+            is_read_only: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +67,7 @@ pub struct GroupPage {
     pub around: AroundGroup,
     pub secrets: Vec<SecretOfACollection>,
     pub certificate_files: Vec<RowFiles>,
+    pub rows: Vec<VariableRow>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

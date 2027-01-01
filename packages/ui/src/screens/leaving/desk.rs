@@ -10,7 +10,6 @@ use crate::desk::sight::Sight;
 use crate::screens::git::desk::CommitEnd;
 use crate::screens::git::model::GitPlace;
 use crate::screens::leaving::model::{Leaving, Loss};
-use crate::shared::document_name;
 use crate::shared::variables::EditsVariables as _;
 
 pub(crate) struct Arrival {
@@ -236,9 +235,12 @@ impl Desk {
     }
 
     fn text_outside_the_drafts(&self, cx: &Context<Self>) -> Option<Loss> {
-        let screen = self.shell.read(cx).environment.read(cx);
-        let without_a_name = screen.text_without_a_name().map(|document| Loss::NoName {
-            environment: document_name(document),
+        let shell = self.shell.read(cx);
+        let screen = shell.environment.read(cx);
+        let typed = screen.text_without_a_name();
+        let typed = typed.or_else(|| shell.request.read(cx).text_without_a_name());
+        let without_a_name = typed.map(|document| Loss::NoName {
+            environment: self.name_of(document).into(),
         });
         without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
     }

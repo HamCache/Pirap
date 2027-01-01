@@ -11,11 +11,13 @@ mod secrets;
 mod sending;
 mod tree;
 
+use std::collections::BTreeSet;
+
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::{PackageRefusal, ScriptFault, Sender};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundGroup, AroundRequest, Conflict, SessionError, TreeError, WorkspaceSession,
+    AroundGroup, AroundRequest, Conflict, DocumentView, SessionError, TreeError, WorkspaceSession,
 };
 use pirap_application::{SendProblem, WhyStopped};
 use pirap_components::Toast;
@@ -24,6 +26,7 @@ use pirap_domain::{Actor, BranchKey, DocPath, Group, RedactedText, TabMenu};
 use pirap_text::Msg;
 
 use crate::desk::{Desk, trouble};
+use crate::screens::environment::desk::variable_row;
 use crate::screens::request::group::folder_in_the_workspace;
 use crate::screens::request::model::{
     ChangedField, GroupChoice, GroupPage, Page, Question, RequestCommand, RequestModel,
@@ -31,6 +34,7 @@ use crate::screens::request::model::{
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sidebar::example_words;
+use crate::shared::variables::EditsVariables as _;
 use card::AskedAbout;
 use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
@@ -106,16 +110,29 @@ fn group_choices(session: &WorkspaceSession) -> Vec<GroupChoice> {
         .collect()
 }
 
+fn edited_variables(session: &WorkspaceSession, view: &DocumentView) -> BTreeSet<String> {
+    if view.summary.draft.is_none() {
+        return BTreeSet::new();
+    }
+    let changes = session.draft_differences(&view.summary.path).into_iter();
+    changes.map(|change| change.field.to_string()).collect()
+}
+
 fn group_page(
     session: &WorkspaceSession,
-    path: &DocPath,
+    view: &DocumentView,
     files: &certificates::FilesOfRows,
 ) -> Option<GroupPage> {
+    let path = &view.summary.path;
+    let group = session.group(path)?;
+    let edited = edited_variables(session, view);
+    let rows = view.rows.iter();
     Some(GroupPage {
-        group: session.group(path)?,
+        group,
         around: session.around_group(path)?,
         secrets: session.secrets_of_a_collection(path),
         certificate_files: files.of(path),
+        rows: rows.map(|row| variable_row(row, &edited)).collect(),
     })
 }
 
@@ -167,7 +184,7 @@ impl RequestDesk {
         let page = item.and_then(|item| {
             let titles = session.titles_above(&item.path).into_iter();
             let view = session.document(&item.path)?;
-            let group = group_page(session, &item.path, &self.files);
+            let group = group_page(session, &view, &self.files);
             let (request, mut around) = match &group {
                 Some(page) => (
                     request_that_stands_in_for(&page.group),
@@ -399,6 +416,9 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.may_go_on(&command, window, cx) {
+            return;
+        }
         match command {
             RequestCommand::Tree(command) => self.obey_tree(command, window, cx),
             RequestCommand::Card(command) => self.obey_card(command, window, cx),
@@ -561,6 +581,35 @@ impl Desk {
         }
     }
 
+    fn may_go_on(
+        &mut self,
+        command: &RequestCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if matches!(
+            command,
+            RequestCommand::Edit { .. } | RequestCommand::Card(_)
+        ) {
+            return true;
+        }
+        if self.keep_the_last_edit_of_a_group(cx) {
+            self.show_requests(window, cx);
+            self.flush(window, cx);
+        }
+        let (RequestCommand::Save(path) | RequestCommand::SaveAndClose(path)) = command else {
+            return true;
+        };
+        let screen = self.shell.read(cx).request.clone();
+        screen.update(cx, |screen, cx| {
+            let is_unfinished = screen.has_unfinished_text_of(path);
+            if is_unfinished {
+                screen.show_the_unfinished_variable(window, cx);
+            }
+            !is_unfinished
+        })
+    }
+
     fn close_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session) = self.session() else {
             return;
@@ -644,7 +693,7 @@ impl Desk {
         self.toast(Toast::Problem(trouble::words(error, Some(path))), cx);
     }
 
-    fn save_request(
+    pub(crate) fn save_request(
         &mut self,
         path: DocPath,
         closes: bool,

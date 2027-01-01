@@ -1,6 +1,7 @@
 pub(crate) mod running;
 pub(crate) mod session;
 pub(crate) mod sight;
+pub(crate) mod tables;
 pub(crate) mod trouble;
 
 use std::path::PathBuf;
@@ -23,7 +24,6 @@ use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
 use crate::screens::leaving::desk::{Arrival, Departure, Leave, Quitting};
 use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
-use crate::shared::variables::EditsVariables as _;
 use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
 use running::GitRuns;
@@ -486,19 +486,7 @@ impl Desk {
             Command::Search(text) => self.search(&text, cx),
             Command::RevealRequest(path) => self.reveal_request(path, window, cx),
             Command::CreateEnvironment(name) => self.create_environment(name, window, cx),
-            Command::Edit(edit) => {
-                let is_kept = self.keep_the_edit(edit, cx);
-                let screen = self.shell.read(cx).environment.clone();
-                screen.update(cx, |screen, cx| {
-                    if is_kept {
-                        screen.edit_is_kept();
-                    } else {
-                        screen.edit_is_refused(window, cx);
-                    }
-                });
-                self.refresh_environment(window, cx);
-                self.flush(window, cx);
-            }
+            Command::Edit(edit) => self.take_the_edit(edit, window, cx),
             Command::RevealSecret { document, name } => {
                 self.reveal_secret(document, name, window, cx);
             }

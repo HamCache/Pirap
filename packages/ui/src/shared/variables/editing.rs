@@ -325,6 +325,12 @@ pub trait EditsVariables: Sized + 'static {
         typed.next().map(|editing| &editing.document)
     }
 
+    fn has_unfinished_text_of(&self, document: &DocPath) -> bool {
+        let table = self.table();
+        let mut typed = table.editing.iter().chain(&table.away);
+        typed.any(|editing| editing.document == *document && editing.is_at_home(self.variables()))
+    }
+
     fn edit_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mut editing) = self.table_mut().finished.take() else {
             return;

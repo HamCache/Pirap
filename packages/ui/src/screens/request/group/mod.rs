@@ -6,6 +6,7 @@ mod presets;
 mod proxy;
 mod secrets;
 mod settings;
+mod vars;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Svg, Window, div, px};
@@ -18,6 +19,7 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::{Page, RequestCommand};
 use super::sections::{ProxyFields, Section, Shown, Tab as _, draw_one, follow_one, marked_choice};
+use crate::shared::variables::EditsVariables as _;
 
 pub(super) use overview::folder_in_the_workspace;
 
@@ -247,6 +249,7 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) {
         self.commit_typed(cx);
+        self.leave_variables(cx);
         let Some(page) = &self.model.page else {
             return;
         };
@@ -383,7 +386,8 @@ impl RequestScreen {
                 cx,
             )
         });
-        let save_kind = if has_draft {
+        let can_save = has_draft || self.has_typed_text(cx);
+        let save_kind = if can_save {
             ButtonKind::Save
         } else {
             ButtonKind::Plain
@@ -420,7 +424,7 @@ impl RequestScreen {
             .children(has_draft.then(|| chip(Msg::GroupDraft.text(cx), cx)))
             .child(div().flex_1())
             .children(restore)
-            .child(save.kind(save_kind).disabled(!has_draft))
+            .child(save.kind(save_kind).disabled(!can_save))
             .into_any_element()
     }
 }
