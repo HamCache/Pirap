@@ -30,8 +30,24 @@ pub(super) struct Auth {
     lines: HashMap<&'static str, TextBox>,
     blocks: HashMap<&'static str, CodeBox>,
     left_behind: HashMap<AuthKind, AuthData>,
+    left_unknown: Option<AuthData>,
     is_advanced_open: bool,
     followed: Followed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Login {
+    Inherited,
+    Of(AuthKind),
+    Unknown,
+}
+
+fn login_of(page: &Page) -> Login {
+    match &page.request.auth {
+        None if has_nothing_above(page) => Login::Of(AuthKind::None),
+        None => Login::Inherited,
+        Some(data) => AuthKind::of(data).map_or(Login::Unknown, Login::Of),
+    }
 }
 
 fn kind_of(page: &Page) -> Option<AuthKind> {
@@ -109,7 +125,8 @@ impl Tab for Auth {
         };
         let users = users_of_this_login(shown.page);
         let users = users.map(|message| hint(&message, cx).into_any_element());
-        let rows = [kind_choice(shown.page, cx)].into_iter().chain(body);
+        let choice = kind_choice(shown.page, self.left_unknown.as_ref(), cx);
+        let rows = [choice].into_iter().chain(body);
         let rows = rows.map(IntoElement::into_any_element).chain(users);
         self.followed
             .around_as("auth", rows.collect(), window, cx)
@@ -140,10 +157,10 @@ fn above_kind(above: &AuthAbove, cx: &App) -> String {
     }
 }
 
-fn inherit_choice(page: &Page, cx: &App) -> Choice<Option<AuthKind>> {
+fn inherit_choice(page: &Page, cx: &App) -> Choice<Login> {
     let Some(above) = &page.around.auth_above else {
         return Choice::new(
-            None,
+            Login::Inherited,
             Msg::AuthInherit.text(cx),
             match page.group {
                 Some(_) => Msg::GroupAuthInheritAbout.text(cx),
@@ -158,7 +175,8 @@ fn inherit_choice(page: &Page, cx: &App) -> Choice<Option<AuthKind>> {
     } else {
         Msg::AuthInheritCollection { kind }
     };
-    Choice::new(None, Msg::AuthInheritFrom { name }.text(cx), about.text(cx))
+    let title = Msg::AuthInheritFrom { name };
+    Choice::new(Login::Inherited, title.text(cx), about.text(cx))
 }
 
 fn given_variable(above: &AuthAbove) -> Option<String> {
@@ -193,28 +211,38 @@ fn inherited(page: &Page, cx: &App) -> Div {
         .child(code(value))
 }
 
-fn kind_choice(page: &Page, cx: &mut Context<RequestScreen>) -> Div {
+fn unknown_choice(data: &AuthData, cx: &App) -> Choice<Login> {
+    let kind = data.text(AuthKind::FIELD).unwrap_or_default();
+    Choice::new(Login::Unknown, kind, Msg::AuthUnknownKind.text(cx))
+}
+
+fn kind_choice(
+    page: &Page,
+    left_unknown: Option<&AuthData>,
+    cx: &mut Context<RequestScreen>,
+) -> Div {
+    let selected = login_of(page);
     let choices = AuthKind::ALL.iter().map(|kind| {
         Choice::new(
-            Some(*kind),
+            Login::Of(*kind),
             kinds::title(*kind),
             kinds::about(*kind).text(cx),
         )
     });
     let inherit = (!has_nothing_above(page)).then(|| inherit_choice(page, cx));
-    let choices = inherit.into_iter().chain(choices);
-    let selected = match &page.request.auth {
-        None if has_nothing_above(page) => Some(Some(AuthKind::None)),
-        None => Some(None),
-        Some(data) => AuthKind::of(data).ok().map(Some),
-    };
+    let current = page.request.auth.as_ref();
+    let unknown = current.filter(|_| selected == Login::Unknown);
+    let unknown = unknown
+        .or(left_unknown)
+        .map(|data| unknown_choice(data, cx));
+    let choices = inherit.into_iter().chain(choices).chain(unknown);
     let screen = cx.entity();
     let dropdown = Dropdown::new(
         "auth-kind",
         Msg::AuthKind.text(cx),
         choices.collect(),
-        selected.as_ref(),
-        move |picked: &Option<AuthKind>, window, cx| {
+        Some(&selected),
+        move |picked: &Login, window, cx| {
             screen.update(cx, |screen, cx| screen.choose_auth(*picked, window, cx));
         },
     );
@@ -550,35 +578,35 @@ impl RequestScreen {
         }
     }
 
-    fn choose_auth(
-        &mut self,
-        picked: Option<AuthKind>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn choose_auth(&mut self, picked: Login, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.model.page.clone() else {
             return;
         };
-        let picked = picked.filter(|kind| *kind != AuthKind::None || !has_nothing_above(&page));
-        let current = page.request.auth.as_ref();
-        let current_kind = current.and_then(|data| AuthKind::of(data).ok());
-        let is_the_same = match current {
-            None => picked.is_none(),
-            Some(_) => picked.is_some() && picked == current_kind,
-        };
-        if is_the_same {
+        let current = login_of(&page);
+        if picked == current {
             return;
         }
         let Some(tab) = self.auth_tab() else {
             return;
         };
-        if let (Some(kind), Some(data)) = (current_kind, current) {
-            tab.left_behind.insert(kind, data.clone());
+        if let Some(data) = page.request.auth.clone() {
+            match current {
+                Login::Of(kind) => {
+                    tab.left_behind.insert(kind, data);
+                }
+                Login::Unknown => tab.left_unknown = Some(data),
+                Login::Inherited => {}
+            }
         }
-        let next = picked.map(|kind| {
-            let kept = tab.left_behind.get(&kind).cloned();
-            kept.unwrap_or_else(|| fresh(kind))
-        });
+        let next = match picked {
+            Login::Inherited => None,
+            Login::Of(AuthKind::None) if has_nothing_above(&page) => None,
+            Login::Of(kind) => {
+                let kept = tab.left_behind.get(&kind).cloned();
+                Some(kept.unwrap_or_else(|| fresh(kind)))
+            }
+            Login::Unknown => tab.left_unknown.clone(),
+        };
         if let Some(editor) = &mut self.editor {
             editor.secrets.close_all(&page, window, cx);
         }

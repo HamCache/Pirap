@@ -12,6 +12,7 @@ use super::{
 };
 use crate::ports::StoreError;
 use crate::save_guard::Answers;
+use crate::secret_fields::LeftWithAuth;
 use crate::tabs;
 
 const FIRST_STEM: &str = "request";
@@ -174,6 +175,7 @@ impl WorkspaceSession {
                 draft,
                 edited: SecretMap::new(),
                 without_a_place: SecretMap::new(),
+                left_with_auth: LeftWithAuth::default(),
                 revision: 0,
                 written: 0,
             });

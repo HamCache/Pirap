@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use pirap_domain::request::AuthKind;
 use pirap_domain::{Document, SecretField, SecretMap, SecretSlot, SecretValue};
 
@@ -82,7 +84,84 @@ pub fn typed_in(document: &Document) -> SecretMap {
         .collect()
 }
 
+fn kind_of_auth(document: &Document) -> Option<AuthKind> {
+    document.auth().and_then(|auth| AuthKind::of(auth).ok())
+}
+
+fn slots_of(kind: AuthKind) -> impl Iterator<Item = SecretSlot> {
+    let fields = kind.secret_fields().iter();
+    fields.map(|field| SecretSlot::auth_field(field))
+}
+
+#[derive(Clone, Default)]
+pub struct LeftWithAuth(HashMap<AuthKind, SecretMap>);
+
+impl LeftWithAuth {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn edits(&self) -> impl Iterator<Item = &SecretMap> {
+        self.0.values()
+    }
+
+    pub fn forget(&mut self, slot: &SecretSlot) {
+        for edited in self.0.values_mut() {
+            forget_edit(slot, edited);
+        }
+    }
+
+    fn leave(&mut self, kind: AuthKind, edited: &SecretMap) {
+        let slots = slots_of(kind).flat_map(|slot| [cleared(&slot), slot]);
+        let left = slots.filter_map(|slot| {
+            let value = edited.get(&slot)?.clone();
+            Some((slot, value))
+        });
+        self.0.insert(kind, left.collect());
+    }
+
+    fn come_back(&mut self, kind: AuthKind, filled: &[SecretSlot], edited: &mut SecretMap) {
+        let Some(left) = self.0.remove(&kind) else {
+            return;
+        };
+        for slot in slots_of(kind).filter(|slot| !filled.contains(slot)) {
+            forget_edit(&slot, edited);
+            let entries = [cleared(&slot), slot].into_iter();
+            edited.extend(entries.filter_map(|slot| left.get_key_value(&slot).map(owned)));
+        }
+    }
+}
+
+fn owned((slot, value): (&SecretSlot, &SecretValue)) -> (SecretSlot, SecretValue) {
+    (slot.clone(), value.clone())
+}
+
+pub fn change_apart(
+    document: &mut Document,
+    edited: &mut SecretMap,
+    stored: &SecretMap,
+    left: &mut LeftWithAuth,
+    change: impl FnOnce(&mut Document),
+) {
+    let (before, edited_before) = (document.clone(), edited.clone());
+    change(document);
+    let fields = document.secret_fields().into_iter();
+    let filled = fields.filter(|field| field.is_typed() || field.is_filled_by_a_variable());
+    let filled: Vec<_> = filled.map(|field| field.slot).collect();
+    keep_apart(document, &before, edited, stored);
+    let (old, new) = (kind_of_auth(&before), kind_of_auth(document));
+    if old == new {
+        return;
+    }
+    if let Some(old) = old {
+        left.leave(old, &edited_before);
+    }
+    if let Some(new) = new {
+        left.come_back(new, &filled, edited);
+    }
+}
+
 pub fn asks_for_a_token(document: &Document) -> bool {
-    let kind = document.auth().and_then(|auth| AuthKind::of(auth).ok());
+    let kind = kind_of_auth(document);
     matches!(kind, Some(AuthKind::OAuth2 | AuthKind::OpenIdConnect))
 }

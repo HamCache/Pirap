@@ -891,3 +891,48 @@ impl Opened<'_> {
         self.shown_in(label)
     }
 }
+
+#[gpui_kit::test]
+fn each_kind_of_login_keeps_the_secret_typed_for_it(cx: &mut TestAppContext) {
+    for (one, other, eye, label) in [
+        (BASIC, DIGEST, "show-auth/password", "Password"),
+        (
+            OAUTH2,
+            EDGE_GRID,
+            "show-auth/client_secret",
+            "Client Secret",
+        ),
+    ] {
+        let shop = shop(request("List", "GET"));
+        let mut cx = cx.clone();
+        let mut app = open_list(&shop, &mut cx);
+        app.cx.simulate_resize(size(px(1280.), px(1600.)));
+        app.section(AUTH);
+        app.turn("auth-kind", one, By::Mouse);
+        app.write_in(label, "made-up-first");
+        app.turn("auth-kind", other, By::Mouse);
+        app.write_in(label, "made-up-second");
+        app.turn("auth-kind", one, By::Mouse);
+        assert_eq!(app.secret_behind(eye, label), "made-up-first");
+        app.turn("auth-kind", other, By::Mouse);
+        assert_eq!(app.secret_behind(eye, label), "made-up-second");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_login_of_an_unknown_kind_can_be_picked_again(cx: &mut TestAppContext) {
+    let fields = [("type", "made-up-kind"), ("realm", "shop")];
+    let fields = fields.map(|(key, value)| (key.to_owned(), value.into()));
+    let unknown = AuthData(fields.into_iter().collect());
+    let mut one = request("List", "GET");
+    one.auth = Some(unknown.clone());
+    let shop = shop(one);
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", BASIC, By::Keyboard);
+    assert_eq!(app.auth_text("realm"), None);
+    app.turn("auth-kind", UNKNOWN, By::Mouse);
+    assert_eq!(app.request().auth, Some(unknown));
+    assert!(app.page().item.draft.is_none());
+}

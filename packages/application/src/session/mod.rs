@@ -111,7 +111,7 @@ use crate::ports::{
     WatchHandle,
 };
 use crate::privacy::{Privacy, SecretNames};
-use crate::secret_fields::{keep_apart, typed_in};
+use crate::secret_fields::{LeftWithAuth, change_apart, typed_in};
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
 use crate::tabs;
@@ -230,6 +230,7 @@ struct State {
     drafts_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
+    left_with_auth: BTreeMap<(BranchKey, DocPath), LeftWithAuth>,
     followed: Followed,
     kept_drafts_told: BTreeSet<String>,
     labels: Labels,
@@ -309,6 +310,7 @@ struct OpenDraft {
     draft: Draft,
     edited: SecretMap,
     without_a_place: SecretMap,
+    left_with_auth: LeftWithAuth,
     revision: u64,
     written: u64,
 }
@@ -339,6 +341,7 @@ impl OpenDraft {
             },
             edited: SecretMap::new(),
             without_a_place: SecretMap::new(),
+            left_with_auth: LeftWithAuth::default(),
             revision: 0,
             written: 0,
         })
@@ -415,9 +418,8 @@ impl OpenDraft {
     fn edit_document(&mut self, ready: Option<&ReadyDocument>, change: impl FnOnce(&mut Document)) {
         let nothing = SecretMap::new();
         let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
-        let before = self.draft.document.clone();
-        change(&mut self.draft.document);
-        keep_apart(&mut self.draft.document, &before, &mut self.edited, stored);
+        let (document, left) = (&mut self.draft.document, &mut self.left_with_auth);
+        change_apart(document, &mut self.edited, stored, left, change);
     }
 
     fn sheet<'a>(&'a self, ready: Option<&'a ReadyDocument>) -> Sheet<'a> {
@@ -694,6 +696,7 @@ impl WorkspaceSession {
                 drafts_elsewhere: BTreeMap::new(),
                 drafts_on_disk: BTreeMap::new(),
                 drafts_to_discard: BTreeSet::new(),
+                left_with_auth: BTreeMap::new(),
                 followed: Followed::default(),
                 kept_drafts_told: BTreeSet::new(),
                 labels: Labels::default(),
@@ -1091,6 +1094,7 @@ impl WorkspaceSession {
                         draft,
                         edited,
                         without_a_place,
+                        left_with_auth: LeftWithAuth::default(),
                         revision: 0,
                         written: 0,
                     };
@@ -1185,18 +1189,28 @@ impl State {
         change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
     ) -> Result<(), SessionError> {
         let ready = self.ready(path).cloned();
+        let key = (self.head.branch.clone(), path.clone());
         let mut open = match self.drafts.get(path) {
             Some(open) => open.clone(),
             None => {
                 if let Some(Entry::Broken(error)) = self.documents.get(path) {
                     return Err(error.clone().into());
                 }
-                OpenDraft::new(&self.head.branch, path, ready.as_deref(), now)?
+                let new = OpenDraft::new(&self.head.branch, path, ready.as_deref(), now)?;
+                let left = self.left_with_auth.get(&key).cloned();
+                OpenDraft {
+                    left_with_auth: left.unwrap_or_default(),
+                    ..new
+                }
             }
         };
         change(&mut open, ready.as_deref()).map_err(Into::into)?;
+        self.left_with_auth.remove(&key);
         if self.is_the_file(&open, ready.as_deref()) {
             self.drop_draft(path);
+            if !open.left_with_auth.is_empty() {
+                self.left_with_auth.insert(key, open.left_with_auth);
+            }
         } else {
             open.draft.changed_at = now;
             self.put_draft(open);
