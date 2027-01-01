@@ -27,6 +27,7 @@ pub(super) struct AskedAbout {
     opening: u64,
     branch: BranchKey,
     is_left: bool,
+    is_saving: bool,
     held: BTreeMap<DocPath, Held>,
     sides: [Option<DocPath>; 2],
     in_use: Option<DocPath>,
@@ -116,6 +117,7 @@ impl Desk {
             opening: open.request.cards_opened,
             branch: open.branch.clone(),
             is_left: false,
+            is_saving: false,
             held: BTreeMap::new(),
             sides: [None, None],
             in_use: None,
@@ -215,6 +217,7 @@ impl Desk {
         let Some(place) = asked.place_of(side) else {
             return;
         };
+        asked.is_saving = true;
         let name = ticket.name.clone();
         let document = place.path().clone();
         let answer = answer.map(answer_of);
@@ -223,9 +226,32 @@ impl Desk {
             cx,
             move |session| session.save_variable(&place, &name, &value, answer, &Actor::User),
             move |desk, saved, window, cx| {
+                if let Some(asked) = desk.still_asked(&ticket) {
+                    asked.is_saving = false;
+                }
                 desk.card_saved(&ticket, side, &document, saved, window, cx);
+                desk.go_on_after_the_card(window, cx);
             },
         );
+    }
+
+    pub(crate) fn waits_for_the_card(&self) -> bool {
+        let open = self.open.as_ref();
+        let asked = open.and_then(|open| open.request.card.as_ref());
+        asked.is_some_and(|asked| asked.is_saving)
+    }
+
+    pub(crate) fn save_the_card_at_once(&self, cx: &App) {
+        let Some(open) = &self.open else { return };
+        let Some(asked) = &open.request.card else {
+            return;
+        };
+        for (side, value) in self.card(cx).read(cx).texts_to_save(cx) {
+            if let Some(place) = asked.place_of(side) {
+                let session = &open.session;
+                let _ = session.save_variable(&place, &asked.name, &value, None, &Actor::User);
+            }
+        }
     }
 
     fn card_saved(

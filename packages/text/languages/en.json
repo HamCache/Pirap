@@ -1252,6 +1252,7 @@
       "disk_full": "Pirap could not write your drafts, because the disk is full. If you leave now, your latest changes are lost.",
       "not_written": "Pirap could not write your drafts. If you leave now, your latest changes are lost.",
       "unused_name": "The name you typed, {name}, is not used yet. Press Enter in its field to use it.",
+      "unsaved_value": "The value you typed for {name} is not saved.",
       "no_name": "Text you typed in {name} is not in your draft yet, because its variable has no name it can use.",
       "unread_text": "Text you typed in {name} is not in your draft yet, because Pirap can't use one of its lines.",
       "stay": "Stay",

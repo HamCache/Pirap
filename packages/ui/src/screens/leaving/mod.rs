@@ -42,6 +42,9 @@ pub fn leave_modal(leaving: &Leaving, focus: &ModalFocus, outbox: &Outbox, cx: &
         Loss::UnusedName(name) => Msg::LeaveUnusedName {
             name: name.to_string(),
         },
+        Loss::UnsavedValue(name) => Msg::LeaveUnsavedValue {
+            name: name.to_string(),
+        },
     };
     let (stay, leave) = (outbox.clone(), outbox.clone());
     Modal::new("leave-modal", title.text(cx), ModalKind::Question, focus)

@@ -57,7 +57,7 @@ impl Desk {
         }
         self.give_up_the_goal(cx);
         if self.has_written_everything(window, cx) {
-            self.move_in(arrival, window, cx);
+            self.move_in_or_ask(Box::new(arrival), None, window, cx);
             return;
         }
         self.chooser.is_busy = true;
@@ -79,8 +79,23 @@ impl Desk {
 
     fn has_written_everything(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.keep_what_was_typed(window, cx);
+        let request = self.shell.read(cx).request.clone();
+        let is_saving = request.update(cx, |screen, cx| {
+            screen.leave_the_card(window, cx);
+            screen.is_saving_from_the_card(cx)
+        });
         let open = self.open.as_ref();
-        open.is_none_or(|open| open.session.is_at_rest())
+        !is_saving && open.is_none_or(|open| open.session.is_at_rest())
+    }
+
+    pub(crate) fn go_on_after_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = self.shell.read(cx).request.read(cx);
+        if request.is_saving_from_the_card(cx) {
+            return;
+        }
+        if let Some(goal) = self.departure.goal.take() {
+            self.write_and_go(goal, window, cx);
+        }
     }
 
     fn give_up_the_goal(&mut self, cx: &mut Context<Self>) {
@@ -126,6 +141,9 @@ impl Desk {
         if is_over {
             self.give_up_the_goal(cx);
         }
+        if self.waits_for_the_card() {
+            return;
+        }
         let Some(goal) = self.departure.goal.take() else {
             return;
         };
@@ -141,14 +159,7 @@ impl Desk {
         }
         match goal {
             Goal::Workspace { arrival, .. } => {
-                self.chooser.is_busy = false;
-                self.refresh_chooser(cx);
-                match loses {
-                    Some(loses) => {
-                        self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
-                    }
-                    None => self.move_in(*arrival, window, cx),
-                }
+                self.move_in_or_ask(arrival, loses, window, cx);
             }
             Goal::Quit => {
                 if !self.is_waiting_for_the_commit()
@@ -157,6 +168,23 @@ impl Desk {
                     window.remove_window();
                 }
             }
+        }
+    }
+
+    fn move_in_or_ask(
+        &mut self,
+        arrival: Box<Arrival>,
+        unwritten: Option<Loss>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.chooser.is_busy = false;
+        self.refresh_chooser(cx);
+        match unwritten.or_else(|| self.text_of_the_page(cx)) {
+            Some(loses) => {
+                self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
+            }
+            None => self.move_in(*arrival, window, cx),
         }
     }
 
@@ -251,6 +279,15 @@ impl Desk {
         without_a_name
             .or_else(unread)
             .or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
+            .or_else(|| self.text_of_the_page(cx))
+    }
+
+    fn text_of_the_page(&self, cx: &Context<Self>) -> Option<Loss> {
+        let request = self.shell.read(cx).request.read(cx);
+        request
+            .name_of_an_unsaved_value(cx)
+            .map(Loss::UnsavedValue)
+            .or_else(|| request.unused_name(cx).map(Loss::UnusedName))
     }
 
     fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {

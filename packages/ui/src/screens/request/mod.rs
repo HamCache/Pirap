@@ -190,7 +190,6 @@ impl RequestScreen {
     }
 
     pub fn set(&mut self, model: RequestModel, window: &mut Window, cx: &mut Context<Self>) {
-        self.card.window = Some(window.window_handle());
         self.ask(model.question.as_ref(), window, cx);
         let has_moved = self.model.menu.active != model.menu.active;
         self.finish_what_the_new_rows_end(model.variables(), window, cx);
@@ -208,6 +207,7 @@ impl RequestScreen {
         if let Some(kept) = kept {
             self.card = kept;
         }
+        self.card.window = Some(window.window_handle());
         self.follow_the_fix(window, cx);
         self.keep_time(window, cx);
         self.keep_the_tree_menu_open(window, cx);

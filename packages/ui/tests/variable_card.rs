@@ -7,7 +7,7 @@ use gpui_kit::test::{TestEventExt as _, TestQueryExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
 use pirap_application::testing::{FakeSender, answer_to};
 use pirap_domain::request::Request;
-use pirap_ui::shared::Command;
+use pirap_ui::shared::{Command, Menu};
 
 use common::Opened;
 use common::requests::{in_orders, open_requests, request, shop_with};
@@ -314,4 +314,40 @@ fn a_secret_that_was_never_typed_on_this_mac_says_so(cx: &mut TestAppContext) {
         );
         app.close_the_card();
     }
+}
+
+fn open_restored<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    open_list(shop, cx).close();
+    let mut app = shop.open_as_saved(Menu::Request, cx);
+    app.open_the_card(By::Keyboard);
+    app
+}
+
+fn go_to_another_menu_and_back(app: &mut Opened<'_>) {
+    app.press("cmd-5");
+    assert_eq!(app.menu(), Menu::History);
+    app.press("cmd-1");
+    assert_eq!(app.menu(), Menu::Request);
+}
+
+#[gpui_kit::test]
+fn a_secret_revealed_on_a_restored_tab_is_hidden_by_another_menu(cx: &mut TestAppContext) {
+    let shop = shop_that_asks("{{api_token}}");
+    let mut app = open_restored(&shop, cx);
+    app.click(EYE);
+    assert!(app.shows_anywhere(STORED));
+    go_to_another_menu_and_back(&mut app);
+    assert!(!app.shows_anywhere(STORED));
+    assert!(!app.has(CARD));
+}
+
+#[gpui_kit::test]
+fn a_value_typed_on_a_restored_tab_is_saved_by_another_menu(cx: &mut TestAppContext) {
+    let shop = shop_that_asks("{{api_token}}");
+    let mut app = open_restored(&shop, cx);
+    app.write("made-up-typed");
+    go_to_another_menu_and_back(&mut app);
+    let kept = shop.secret_on_disk(&dev(), "api_token");
+    let kept = kept.expect("the secret is there");
+    assert_eq!(kept.expose(), "made-up-typed");
 }

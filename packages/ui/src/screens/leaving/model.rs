@@ -12,6 +12,7 @@ pub enum Loss {
         name: SharedString,
     },
     UnusedName(SharedString),
+    UnsavedValue(SharedString),
     RunningCommit,
     CommitMessage {
         workspace: SharedString,

@@ -25,6 +25,8 @@ impl Desk {
                 is_to_type,
             } => {
                 let (asked, wanted) = (path.clone(), slot.clone());
+                let screen = self.shell.read(cx).request.clone();
+                let visit = screen.read(cx).visit_of_the_secrets();
                 self.in_background(
                     window,
                     cx,
@@ -35,7 +37,9 @@ impl Desk {
                             if now != branch.as_ref() || !desk.is_on_screen(&path, cx) {
                                 return;
                             }
-                            let screen = desk.shell.read(cx).request.clone();
+                            if screen.read(cx).visit_of_the_secrets() != visit {
+                                return;
+                            }
                             screen.update(cx, |screen, cx| {
                                 screen.show_secret(&slot, &value, is_to_type, window, cx);
                             });
