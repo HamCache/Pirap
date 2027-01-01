@@ -60,7 +60,7 @@ terminal จะแสดงที่อยู่ให้เปิดในเ�
 
 ## พัฒนาต่อ
 
-ตัวแอปเป็น Cargo workspace อยู่ใน [`packages/`](packages/README.md) คำสั่ง `./tasks/check.sh` รันการตรวจทุกอย่างที่ CI รัน และต้องมี [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
+ตัวแอปเป็น Cargo workspace อยู่ใน [`packages/`](packages/README.md) คำสั่ง `./tasks/check.sh` รันการตรวจทุกอย่างที่ CI รัน และต้องมี [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) กับ [Bun](https://bun.sh/) ถ้าแก้แค่เอกสาร ใช้ `./tasks/check.sh docs` ก็พอ
 
 ## โปรเจ็คพี่น้อง
 
