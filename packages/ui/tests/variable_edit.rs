@@ -6,7 +6,7 @@ use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::request::{
-    Body, FormRow, FormValue, ProxyChoice, ProxyServer, RawLanguage, Request,
+    Body, FormRow, FormValue, GraphQl, ProxyChoice, ProxyServer, RawLanguage, Request,
 };
 use pirap_domain::{
     AuthData, DocPath, Document, Environment, Globals, Group, HeaderEntry, Variable,
@@ -579,17 +579,9 @@ fn the_card_opens_from_a_urlencoded_cell(cx: &mut TestAppContext) {
     assert_the_card_opens_in_the_body(cx, body, "value-0");
 }
 
-#[gpui_kit::test]
-fn the_card_opens_from_the_raw_body_editor(cx: &mut TestAppContext) {
-    let body = Body::Raw {
-        language: RawLanguage::Text,
-        text: VARIABLE.to_owned(),
-        extra: Default::default(),
-    };
-    let shop = with_body(body);
-    let mut app = at(&shop, Some("request-section-3"), cx);
+fn assert_the_card_opens_in_the_editor(app: &mut Opened<'_>, named: &str) {
     let labels = app.labels();
-    let editor = labels.iter().find(|label| label.starts_with("Body. "));
+    let editor = labels.iter().find(|label| label.starts_with(named));
     let place = app.cx.update(|window, _| {
         let found = window.elements().into_iter().find(|element| {
             element
@@ -603,7 +595,41 @@ fn the_card_opens_from_the_raw_body_editor(cx: &mut TestAppContext) {
     app.settle();
     app.press("cmd-up");
     app.press("alt-enter");
-    assert_the_card_shows_the_value(&mut app, "body-raw");
+    assert_the_card_shows_the_value(app, named);
+}
+
+#[gpui_kit::test]
+fn the_card_opens_from_the_raw_body_editor(cx: &mut TestAppContext) {
+    let body = Body::Raw {
+        language: RawLanguage::Text,
+        text: VARIABLE.to_owned(),
+        extra: Default::default(),
+    };
+    let shop = with_body(body);
+    let mut app = at(&shop, Some("request-section-3"), cx);
+    assert_the_card_opens_in_the_editor(&mut app, "Body. ");
+}
+
+fn graphql(query: &str, variables: &str) -> Body {
+    Body::GraphQl(GraphQl {
+        query: query.to_owned(),
+        variables: variables.to_owned(),
+        ..GraphQl::default()
+    })
+}
+
+#[gpui_kit::test]
+fn the_card_opens_from_the_graphql_query_editor(cx: &mut TestAppContext) {
+    let shop = with_body(graphql(VARIABLE, ""));
+    let mut app = at(&shop, Some("request-section-3"), cx);
+    assert_the_card_opens_in_the_editor(&mut app, "Query. ");
+}
+
+#[gpui_kit::test]
+fn the_card_opens_from_the_graphql_variables_editor(cx: &mut TestAppContext) {
+    let shop = with_body(graphql("", VARIABLE));
+    let mut app = at(&shop, Some("request-section-3"), cx);
+    assert_the_card_opens_in_the_editor(&mut app, "Variables. ");
 }
 
 const LOOKS_SECRET: &str = "Bearer made-up-token-55";

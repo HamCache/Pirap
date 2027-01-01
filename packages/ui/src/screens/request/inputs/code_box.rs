@@ -18,6 +18,7 @@ use pirap_domain::request::Request;
 use pirap_text::Msg;
 
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::model::{Page, RequestChange};
 
 type Read = dyn Fn(&Request) -> &str;
@@ -124,6 +125,15 @@ impl CodeBox {
             around: Rc::default(),
             _typing: typing,
         }
+    }
+
+    pub fn followed_with_the_card(
+        self,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> Self {
+        follow_with_the_card(&self.code, window, cx);
+        self
     }
 
     pub fn of_variables(
