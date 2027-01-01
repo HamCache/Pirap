@@ -125,6 +125,10 @@ impl WorkspaceSession {
                 Ok(written) => {
                     self.settle_draft(&open, before.as_deref(), &written, notices);
                     self.record_save(path, before.as_deref(), actor, notices);
+                    if let Some(before) = &before {
+                        let before = &before.loaded.document;
+                        let _ = self.forget_certificates_gone_since(before, path);
+                    }
                     let _ = self.write_what_waits(notices);
                     self.check_sources(notices);
                     Ok(SaveOutcome::Saved {
