@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -155,15 +156,22 @@ fn names_between_braces(text: &str) -> Vec<(Range<usize>, VarName)> {
 }
 
 fn replaced(text: &str, names: Vec<(Range<usize>, VarName)>, renames: &Renames) -> Option<String> {
-    let mut changed = text.to_owned();
-    let mut is_changed = false;
-    for (range, name) in names.into_iter().rev() {
-        if let Some(new) = renames.get(&name) {
-            changed.replace_range(range, new.as_str());
-            is_changed = true;
+    let mut renamed: Vec<(Range<usize>, &VarName)> = names
+        .into_iter()
+        .filter_map(|(range, name)| Some((range, renames.get(&name)?)))
+        .collect();
+    renamed.sort_by_key(|(range, _)| (range.start, Reverse(range.end)));
+    let mut changed = String::with_capacity(text.len());
+    let mut done = 0;
+    for (range, new) in renamed {
+        if range.start >= done {
+            changed.push_str(&text[done..range.start]);
+            changed.push_str(new.as_str());
+            done = range.end;
         }
     }
-    is_changed.then_some(changed)
+    changed.push_str(&text[done..]);
+    (done > 0).then_some(changed)
 }
 
 pub fn with_changed_text(
@@ -413,4 +421,40 @@ pub fn variable_name_from(hint: &str) -> VarName {
     VarName::parse(&name)
         .or_else(|_| VarName::parse("secret"))
         .expect("the word secret is a variable name")
+}
+
+#[cfg(test)]
+mod tests {
+    use pirap_domain::request::Request;
+
+    use super::*;
+
+    fn name(text: &str) -> VarName {
+        VarName::parse(text).unwrap()
+    }
+
+    fn renamed(script: &str, renames: &[(&str, &str)]) -> String {
+        let mut request = Request::default();
+        request.scripts.before_request = script.to_owned();
+        let renames = renames.iter();
+        let renames = renames.map(|(old, new)| (name(old), name(new))).collect();
+        let changed = with_other_names(&Document::Request(Box::new(request)), &renames);
+        let scripts = changed.scripts().unwrap();
+        scripts.before_request.clone()
+    }
+
+    #[test]
+    fn a_name_written_inside_another_name_is_replaced_once() {
+        let script = "{{pm.variables.get('x')ก}} + pm.variables.get('x')";
+        let whole = "pm.variables.get('x')ก";
+        let both = [("x", "a_longer_name"), (whole, "y")];
+        assert_eq!(
+            renamed(script, &both),
+            "{{y}} + pm.variables.get('a_longer_name')"
+        );
+        assert_eq!(
+            renamed(script, &both[..1]),
+            "{{pm.variables.get('a_longer_name')ก}} + pm.variables.get('a_longer_name')"
+        );
+    }
 }
