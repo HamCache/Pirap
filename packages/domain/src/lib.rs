@@ -16,6 +16,7 @@ pub mod env_file;
 pub mod format;
 pub mod git;
 pub mod graph;
+pub mod graphql;
 pub mod hash;
 pub mod history;
 pub mod json_text;

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use pirap_domain::request::{AuthKind, Body, FormValue};
 use pirap_domain::{AuthData, DocPath, Document, HeaderSet, Scripts, VarName};
 
-use super::WorkspaceSession;
+use super::{LoadedSchema, WorkspaceSession};
 use crate::ports::{AddedHeader, AddedValue, Sender};
 use crate::sending::{FileUse, Level, SendProblem, Sketch, host_of, names_with_a_value};
 
@@ -25,6 +25,7 @@ pub struct AroundRequest {
     pub header_sets: Vec<HeaderSet>,
     pub environment: Option<String>,
     pub host: Option<String>,
+    pub schema: Option<LoadedSchema>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -80,6 +81,7 @@ impl WorkspaceSession {
             header_sets,
             environment: (on_screen.environment.as_ref()).map(|level| level.title.clone()),
             host: host_of(&on_screen),
+            schema: self.schema_of(&on_screen),
         })
     }
 }
