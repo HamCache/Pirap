@@ -7,7 +7,7 @@ The engine that runs `pm` scripts, on QuickJS. It implements `ScriptRunner`: one
 - `src/answers.rs` keeps the answers of `pm.sendRequest` as long as the script can reach them.
 - `src/native.rs` holds the only functions that JavaScript can call in Rust. Files, the network and other modules are not among them.
 - `src/js/` is `pm` itself. `src/library.rs` joins the files into one module in the order of its list, compiles it once for each process and keeps the bytecode.
-- `src/api.rs` lists every name for the autocomplete of the editor. `tests/api.rs` fails when the list and the engine differ.
+- `ports/pm.rs` of `pirap-application` lists every name for the autocomplete of the editor, with the key of its words in `packages/text`. `tests/api.rs` fails when the list and the engine differ, and `tests/completion.rs` when a name has no words or words have no name.
 
 ## What the caller must do
 
@@ -35,7 +35,7 @@ An error, a test and a printed text have their exact line. A script that is stop
 
 ## Add a name
 
-Names that Pirap does not support yet are in the `forbid` lists of `src/js/pm.js`, `request.js`, `response.js`, `web.js` and `start.js`. Reading one ends the script with `NotSupported` and the line, also inside `try`. To support it, take it off the list, write it in `src/js/`, and add it to `src/api.rs`.
+Names that Pirap does not support yet are in the `forbid` lists of `src/js/pm.js`, `request.js`, `response.js`, `web.js` and `start.js`. Reading one ends the script with `NotSupported` and the line, also inside `try`. To support it, take it off the list, write it in `src/js/`, and add it to `ports/pm.rs` of `pirap-application`, with words in the `pm` section of `packages/text/languages/`.
 
 ## Libraries
 

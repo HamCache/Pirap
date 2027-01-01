@@ -9,6 +9,7 @@ use crate::common::Opened;
 use crate::common::requests::{in_orders, request, shop_with};
 use crate::common::server::SlowServer;
 use crate::common::shop::Shop;
+use crate::script::with_variables;
 use crate::{BODY, PARAMS, open_list, shop, wait};
 
 const NONE: usize = 0;
@@ -823,4 +824,47 @@ fn the_words_of_the_schema_are_thai_when_the_app_is(cx: &mut TestAppContext) {
     });
     let loaded = app.label("graphql-schema-state");
     assert!(loaded.starts_with("โหลด schema เมื่อ "), "{loaded}");
+}
+
+const ORDERS: &str = r#"{"data":{"__schema":{"queryType":{"name":"Query"},"mutationType":null,"subscriptionType":null,"types":[{"kind":"OBJECT","name":"Query","fields":[{"name":"orders","args":[],"type":{"kind":"SCALAR","name":"String"}},{"name":"owner","args":[],"type":{"kind":"SCALAR","name":"String"}}]},{"kind":"SCALAR","name":"String"}]}}}"#;
+
+#[gpui_kit::test]
+fn the_query_offers_the_fields_of_a_loaded_schema(cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    press_button(&mut app, "Load schema", With::Mouse);
+    wait(&mut app, "it is sent", |_| server.got() == [GRAPH]);
+    server.answer(GRAPH, 200, ORDERS);
+    wait(&mut app, "the schema", |app| {
+        app.label("graphql-schema") == "Load again"
+    });
+    let query = app.editor("Query");
+    app.click_label(&query);
+    app.write("{ o");
+    assert!(
+        app.labels().contains(&"owner".to_owned()),
+        "{:?}",
+        app.labels()
+    );
+    app.press("down");
+    app.press("enter");
+    let Body::GraphQl(written) = app.request().body else {
+        panic!("not a GraphQL body");
+    };
+    assert_eq!(written.query, "{ owner}");
+}
+
+#[gpui_kit::test]
+fn a_raw_body_offers_the_names_of_variables(cx: &mut TestAppContext) {
+    let shop = with_variables(with_body(Body::Raw {
+        language: RawLanguage::Text,
+        text: String::new(),
+        extra: Default::default(),
+    }));
+    let mut app = open_body(&shop, cx);
+    let editor = app.editor("Body");
+    app.click_label(&editor);
+    app.write("{{shop");
+    app.press("enter");
+    assert_eq!(app.raw_body().1, "{{shop_host}}");
 }

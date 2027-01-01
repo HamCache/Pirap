@@ -5,7 +5,8 @@ use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::{ScriptError, ScriptFault};
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_domain::request::Request;
-use pirap_domain::{Document, Group, LanguageCode, Settings, Snippet};
+use pirap_domain::{Document, Group, LanguageCode, Settings, Snippet, Variable};
+use pirap_ui::dev::states::variable;
 
 use crate::common::requests::{document, enter, in_orders, path, request};
 use crate::common::shop::Shop;
@@ -242,4 +243,104 @@ fn the_tab_is_in_thai(cx: &mut TestAppContext) {
     assert!(app.says("รันตามลำดับ: Orders แล้ว request นี้"));
     app.pick("script-snippet", 1);
     assert_eq!(app.request().scripts.after_response, Snippet::Status.code());
+}
+
+pub(crate) fn with_variables(request: Request) -> Shop {
+    let orders = Group {
+        name: "Orders".to_owned(),
+        order: vec!["list.yaml".to_owned()],
+        variables: vec![Variable::plain(variable("shop_host"), "shop.example")],
+        ..Group::default()
+    };
+    Shop::with([
+        (
+            path("collections/orders/collection.yaml"),
+            Document::Collection(orders),
+        ),
+        (in_orders("list"), document(request)),
+    ])
+}
+
+impl Opened<'_> {
+    fn write_a_script(&mut self, text: &str) {
+        self.click_label("Post-response");
+        self.write(text);
+    }
+
+    fn after_response(&mut self) -> String {
+        self.request().scripts.after_response
+    }
+
+    fn offers(&mut self, choice: &str) -> bool {
+        self.labels().iter().any(|label| label == choice)
+    }
+}
+
+fn open_script<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_list(shop, cx);
+    app.section(SCRIPT);
+    app
+}
+
+#[gpui_kit::test]
+fn a_command_of_pm_is_chosen_by_keyboard(cx: &mut TestAppContext) {
+    let shop = with_variables(request("List", "GET"));
+    let mut app = open_script(&shop, cx);
+    app.write_a_script("pm.res");
+    assert!(app.offers("pm.response.json()"), "{:?}", app.labels());
+    assert!(app.says("number"), "{:?}", app.texts());
+    app.press("down");
+    app.press("enter");
+    assert_eq!(app.after_response(), "pm.response.code");
+    assert!(!app.offers("pm.response.json()"));
+    app.write(";\npm.environment.ge");
+    app.press("tab");
+    assert_eq!(
+        app.after_response(),
+        "pm.response.code;\npm.environment.get("
+    );
+}
+
+#[gpui_kit::test]
+fn a_command_of_pm_is_chosen_by_mouse(cx: &mut TestAppContext) {
+    let shop = with_variables(request("List", "GET"));
+    let mut app = open_script(&shop, cx);
+    app.write_a_script("pm.res");
+    app.click_label("pm.response.code");
+    assert_eq!(app.after_response(), "pm.response.code");
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_commands_and_enter_then_breaks_the_line(cx: &mut TestAppContext) {
+    let shop = with_variables(request("List", "GET"));
+    let mut app = open_script(&shop, cx);
+    app.write_a_script("pm.res");
+    assert!(app.offers("pm.response.code"), "{:?}", app.labels());
+    app.press("escape");
+    assert!(!app.offers("pm.response.code"), "{:?}", app.texts());
+    app.press("enter");
+    assert_eq!(app.after_response(), "pm.res\n");
+}
+
+#[gpui_kit::test]
+fn thai_words_open_no_list_and_keep_enter(cx: &mut TestAppContext) {
+    let shop = with_variables(request("List", "GET"));
+    let mut app = open_script(&shop, cx);
+    app.write_a_script("// ตรวจ pm.res");
+    app.press("enter");
+    app.write("const ชื่อ");
+    app.press("enter");
+    assert_eq!(app.after_response(), "// ตรวจ pm.res\nconst ชื่อ\n");
+    app.write("pm.res");
+    assert!(app.offers("pm.response.code"), "{:?}", app.labels());
+}
+
+#[gpui_kit::test]
+fn a_name_of_a_variable_is_written_after_two_braces(cx: &mut TestAppContext) {
+    let shop = with_variables(request("List", "GET"));
+    let mut app = open_script(&shop, cx);
+    app.write_a_script("send('{{shop");
+    assert!(app.offers("shop_host"), "{:?}", app.texts());
+    app.press("enter");
+    assert_eq!(app.after_response(), "send('{{shop_host}}')");
 }

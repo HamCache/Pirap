@@ -12,7 +12,7 @@ use pirap_themes::tokens;
 use super::settings::toggle;
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
-use crate::screens::request::inputs::CodeBox;
+use crate::screens::request::inputs::{CodeBox, Completes};
 use crate::screens::request::model::{Page, RequestChange};
 use crate::screens::request::outcome::Reply;
 
@@ -61,7 +61,8 @@ impl Tab for Script {
                 page,
                 window,
                 cx,
-            ),
+            )
+            .completing(Completes::Script(ScriptMoment::BeforeRequest), page, cx),
             after: CodeBox::of_a_script(
                 "script-after",
                 |request| &request.scripts.after_response,
@@ -69,7 +70,8 @@ impl Tab for Script {
                 page,
                 window,
                 cx,
-            ),
+            )
+            .completing(Completes::Script(ScriptMoment::AfterAnswer), page, cx),
             stage,
             fault: None,
         };

@@ -1,5 +1,4 @@
 mod answers;
-mod api;
 mod engine;
 mod library;
 mod memory;
@@ -8,5 +7,5 @@ mod place;
 mod request;
 mod runner;
 
-pub use api::{ApiEntry, supported};
+pub use pirap_application::ports::{ApiEntry, pm_commands as supported};
 pub use runner::QuickJs;
