@@ -18,6 +18,7 @@ const siteName = "Pirap";
 const changelogUrl = `${repo}/blob/main/CHANGELOG.md`;
 const downloadUrl = `${repo}/releases/latest`;
 const autodocUrl = "https://axum-autodoc.hamcache.work/";
+const sponsorUrl = "https://github.com/sponsors/jirapat-su";
 const licenses = ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licenses/Apache-2.0.html"];
 const shareImage = `${siteUrl}/social-preview.png`;
 const inDevelopment = releasedVersion === undefined;
@@ -82,6 +83,7 @@ const sidebar = [
       { text: "Versions", link: "/guide/versions" },
       { text: "Architecture", link: "/guide/architecture" },
       { text: "Glossary", link: "/guide/glossary" },
+      { text: "Sponsor", link: "/guide/sponsor" },
     ],
   },
 ];
@@ -329,6 +331,7 @@ export default defineConfig({
       `- [All pages in one file](${siteUrl}/llms-full.txt): every page as Markdown`,
       `- [Source code](${repo}): GitHub repository`,
       `- [Changelog](${changelogUrl}): changes in each version`,
+      `- [Sponsor](${sponsorUrl}): support the work through GitHub Sponsors`,
       `- [axum-autodoc](${autodocUrl}): the sister project, OpenAPI documents from plain axum handlers`,
       `- [axum-autodoc page list](${autodocUrl}llms.txt): its llms.txt`,
       "",
@@ -344,9 +347,10 @@ export default defineConfig({
     logo: "/logo.svg",
     siteTitle: siteName,
     nav: [
-      { text: "Guide", link: "/guide/why", activeMatch: "/guide/(?!status)" },
+      { text: "Guide", link: "/guide/why", activeMatch: "/guide/(?!status|sponsor)" },
       { text: "Status", link: "/guide/status" },
       { text: "axum-autodoc", link: autodocUrl },
+      { text: "Sponsor", link: "/guide/sponsor" },
       {
         text: releasedVersion ?? "Unreleased",
         items: [
@@ -375,7 +379,7 @@ export default defineConfig({
     },
     outline: { level: [2, 3] },
     footer: {
-      message: `${inDevelopment ? "Version 0.1.0 is built and not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} MIT or Apache-2.0 license. Sister project: <a href="${autodocUrl}">axum-autodoc</a>.`,
+      message: `${inDevelopment ? "Version 0.1.0 is built and not released yet." : `Latest release: <a href="${downloadUrl}">${releasedVersion}</a>.`} MIT or Apache-2.0 license. Sister project: <a href="${autodocUrl}">axum-autodoc</a>. <a href="${sponsorUrl}">Sponsor the work</a>.`,
       copyright: "Copyright © 2026 Jirapat Sukhonthapong. Pirap (พิราบ) is Thai for pigeon, the bird that carries messages.",
     },
   },
