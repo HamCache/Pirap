@@ -196,7 +196,7 @@ impl Shell {
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
         self.cookies.update(cx, CookiePanel::leave);
-        self.dev_tools.update(cx, DevTools::detach);
+        self.dev_tools.update(cx, DevTools::step_back);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();
@@ -204,6 +204,9 @@ impl Shell {
 
     pub fn leave_choosing(&mut self, model: Chooser, cx: &mut Context<Self>) {
         self.is_choosing = false;
+        if self.workspace.root.is_some() {
+            self.dev_tools.update(cx, DevTools::come_back);
+        }
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();

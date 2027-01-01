@@ -19,8 +19,8 @@ use gpui_kit::{
 };
 use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
-    CountingIds, FakeScripts, FakeSender, LineCodec, ManualClock, MemoryApp, MemoryDocuments,
-    MemoryFiles, MemoryGit, MemoryWorkspace, MemoryWorkspaces, RecordingBrowser,
+    CountingIds, FakeScripts, FakeSender, FakeUsage, LineCodec, ManualClock, MemoryApp,
+    MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace, MemoryWorkspaces, RecordingBrowser,
     RecordingClipboard, RecordingEditor, send_ports,
 };
 use pirap_application::{App as Pirap, AppPorts, SendPorts};
@@ -44,6 +44,7 @@ pub struct Fakes {
     pub browser: Arc<RecordingBrowser>,
     pub sender: Arc<FakeSender>,
     pub scripts: Arc<FakeScripts>,
+    pub usage: Arc<FakeUsage>,
 }
 
 impl Default for Fakes {
@@ -58,6 +59,7 @@ impl Default for Fakes {
             sender: Arc::new(FakeSender::default()),
             browser: Arc::new(RecordingBrowser::default()),
             scripts: Arc::new(FakeScripts::default()),
+            usage: Arc::new(FakeUsage::default()),
         }
     }
 }
@@ -116,6 +118,7 @@ impl Fakes {
             clock: self.clock.clone(),
             clipboard: self.clipboard.clone(),
             browser: self.browser.clone(),
+            usage: self.usage.clone(),
             sending: SendPorts {
                 sender: self.sender.clone(),
                 scripts: self.scripts.clone(),

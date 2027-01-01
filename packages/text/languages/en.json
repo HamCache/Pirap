@@ -149,7 +149,21 @@
       "waiting": "Waiting",
       "receiving": "Receiving",
       "sent_headers": "Sent headers",
-      "received_headers": "Received headers"
+      "received_headers": "Received headers",
+      "performance": "Performance",
+      "cpu": "CPU",
+      "one_core": "of one core",
+      "memory": "Memory",
+      "memory_peak": "peak {size} while this tab was open",
+      "running_for": "Running for",
+      "since_opened": "since the app opened",
+      "last_minute": "last 60 seconds",
+      "last_minute_peak": "last 60 seconds, peak {percent}",
+      "graph": "CPU over the last 60 seconds, now {now}, peak {peak}",
+      "graph_empty": "CPU over the last 60 seconds, nothing measured yet",
+      "usage_own": "These numbers are for Pirap itself, not the server you call. Measured only while this tab is open",
+      "no_usage": "Nothing to show",
+      "no_usage_about": "This Mac does not tell how much CPU and memory Pirap uses"
     },
     "footer": {
       "label": "Footer bar",

@@ -147,6 +147,7 @@ pub enum DevToolsTab {
     #[default]
     Console,
     Network,
+    Performance,
 }
 
 impl DevToolsTab {
@@ -365,6 +366,16 @@ mod tests {
         );
         assert_eq!(text.matches("dev_tools").count(), 2);
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_the_performance_tab_still_opens() {
+        let older: Settings = serde_json::from_str(r#"{"dev_tools_tab":"network"}"#).unwrap();
+        assert_eq!(older.dev_tools_tab, DevToolsTab::Network);
+        let oldest: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(oldest.dev_tools_tab, DevToolsTab::Console);
+        let chosen: Settings = serde_json::from_str(r#"{"dev_tools_tab":"performance"}"#).unwrap();
+        assert_eq!(chosen.dev_tools_tab, DevToolsTab::Performance);
     }
 
     #[test]

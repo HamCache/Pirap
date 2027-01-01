@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use gpui_kit::{Context, Window};
-use pirap_application::ports::{LineKind, ScriptMoment};
+use pirap_application::app_usage::{CpuPoint, UsageView};
+use pirap_application::ports::{LineKind, ScriptMoment, UsageUnreadable};
 use pirap_application::session::RequestOrigin;
 use pirap_domain::{DevToolsTab, DocPath, Timestamp};
 
@@ -18,12 +19,21 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         "network" => (DevToolsTab::Network, Vec::new(), requests(), None),
         "net-detail" => (DevToolsTab::Network, Vec::new(), requests(), Some(1)),
         "net-empty" => (DevToolsTab::Network, Vec::new(), Vec::new(), None),
+        "performance" | "performance-unknown" => {
+            (DevToolsTab::Performance, Vec::new(), Vec::new(), None)
+        }
         _ => return false,
     };
     if !request::states::show(shell, "ok", window, cx) {
         return false;
     }
     shell.dev_tools.update(cx, |tools, cx| {
+        tools.performance.usage = None;
+        tools.performance.reading = match name {
+            "performance" => Some(Ok(usage())),
+            "performance-unknown" => Some(Err(UsageUnreadable)),
+            _ => None,
+        };
         tools.is_open = true;
         tools.tab = tab;
         let has_no_messages = messages.is_empty();
@@ -37,6 +47,31 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
     });
     cx.notify();
     true
+}
+
+fn usage() -> UsageView {
+    const SECONDS_APART: f32 = 60. / 29.;
+    const PERCENTS: [u8; 30] = [
+        6, 7, 5, 8, 22, 31, 18, 9, 7, 6, 8, 7, 12, 26, 14, 8, 6, 7, 6, 5, 7, 9, 8, 6, 7, 6, 8, 7,
+        6, 7,
+    ];
+    let cpu_last_minute = PERCENTS
+        .iter()
+        .rev()
+        .enumerate()
+        .rev()
+        .map(|(seconds_ago, &percent)| CpuPoint {
+            age: Duration::from_secs_f32(seconds_ago as f32 * SECONDS_APART),
+            percent_of_one_core: percent.into(),
+        })
+        .collect();
+    UsageView {
+        cpu_percent_of_one_core: Some(7.),
+        cpu_last_minute,
+        memory_bytes: 184_000_000,
+        highest_memory_bytes: 212_000_000,
+        running_for: Duration::from_secs(2 * 3600 + 14 * 60 + 8),
+    }
 }
 
 fn at(millis_of_the_day: i64) -> Timestamp {

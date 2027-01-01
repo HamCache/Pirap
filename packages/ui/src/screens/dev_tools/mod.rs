@@ -1,5 +1,6 @@
 mod console;
 mod network;
+mod performance;
 #[cfg(any(feature = "dev", debug_assertions))]
 pub mod states;
 
@@ -13,6 +14,7 @@ use gpui_kit::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Orientation, Pixels, Role, Subscription, Window,
     canvas, div, px,
 };
+use pirap_application::app_usage::AppUsage;
 use pirap_application::ports::ScriptMoment;
 use pirap_application::session::{Wake, WorkspaceSession};
 use pirap_components::{Button, Field, Named as _, Press, Switch, SwitchChoice, TabChoice, TabRow};
@@ -29,6 +31,7 @@ pub use network::{NetworkEntry, Outcome};
 
 use console::Console;
 use network::Network;
+use performance::Performance;
 
 const KEY_STEP: i32 = 20;
 const HANDLE_HEIGHT: f32 = 10.;
@@ -59,6 +62,8 @@ pub struct DevTools {
     handle: FocusHandle,
     console: Console,
     network: Network,
+    performance: Performance,
+    is_in_workspace: bool,
     spoken: Option<&'static Language>,
     _following: Option<gpui_kit::Task<()>>,
     _typed: [Subscription; 2],
@@ -104,6 +109,8 @@ impl DevTools {
             handle: cx.focus_handle().tab_stop(true),
             console: Console::new(console_search, cx),
             network: Network::new(network_search, cx),
+            performance: Performance::default(),
+            is_in_workspace: false,
             spoken: None,
             _following: None,
             _typed: [console_typed, network_typed],
@@ -117,12 +124,28 @@ impl DevTools {
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.is_open = !self.is_open;
         self.drag = None;
+        self.follow_the_tab(cx);
         cx.notify();
     }
 
     pub fn show_tab(&mut self, tab: DevToolsTab, cx: &mut Context<Self>) {
         self.tab = tab;
+        self.follow_the_tab(cx);
         cx.notify();
+    }
+
+    pub fn measure_with(&mut self, usage: AppUsage) {
+        self.performance.usage = Some(usage);
+    }
+
+    pub fn come_back(&mut self, cx: &mut Context<Self>) {
+        self.is_in_workspace = true;
+        self.follow_the_tab(cx);
+    }
+
+    fn follow_the_tab(&mut self, cx: &mut Context<Self>) {
+        let is_shown = self.is_open && self.is_in_workspace && self.tab == DevToolsTab::Performance;
+        self.performance.follow(is_shown, cx);
     }
 
     pub fn attach(&mut self, session: Arc<WorkspaceSession>, cx: &mut Context<Self>) {
@@ -139,13 +162,13 @@ impl DevTools {
             }
         }));
         self.session = Some(session);
+        self.come_back(cx);
         self.forget(cx);
     }
 
-    pub fn detach(&mut self, cx: &mut Context<Self>) {
-        self.session = None;
-        self._following = None;
-        self.forget(cx);
+    pub fn step_back(&mut self, cx: &mut Context<Self>) {
+        self.is_in_workspace = false;
+        self.follow_the_tab(cx);
     }
 
     fn forget(&mut self, cx: &mut Context<Self>) {
@@ -319,6 +342,7 @@ impl DevTools {
         let choices = vec![
             TabChoice::new(DevToolsTab::Console, Msg::DevToolsConsole.text(cx)),
             TabChoice::new(DevToolsTab::Network, Msg::DevToolsNetwork.text(cx)),
+            TabChoice::new(DevToolsTab::Performance, Msg::DevToolsPerformance.text(cx)),
         ];
         let tabs = TabRow::new(
             "dev-tabs",
@@ -420,6 +444,7 @@ impl Render for DevTools {
         let body = match self.tab {
             DevToolsTab::Console => self.console_view(window, cx).into_any_element(),
             DevToolsTab::Network => self.network_view(window, cx).into_any_element(),
+            DevToolsTab::Performance => self.performance.view(cx),
         };
         div()
             .id("dev-tools")

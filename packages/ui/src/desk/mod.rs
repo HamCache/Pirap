@@ -11,7 +11,8 @@ use gpui_kit::{
     AppContext as _, Context, Entity, SharedString, Subscription, Task, Window, WindowAppearance,
 };
 use pirap_application::SettingChange;
-use pirap_application::ports::{BrowserOpener, Clock, EditorError, SecretClipboard};
+use pirap_application::app_usage::AppUsage;
+use pirap_application::ports::{BrowserOpener, Clock, EditorError, SecretClipboard, UsageReader};
 use pirap_components::Toast;
 use pirap_domain::{DocPath, Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
 use pirap_text::{Language, Moment, Msg, speak, without_word_ends};
@@ -36,6 +37,7 @@ pub struct Backend {
     pub clock: Arc<dyn Clock>,
     pub clipboard: Arc<dyn SecretClipboard>,
     pub browser: Arc<dyn BrowserOpener>,
+    pub usage: Arc<dyn UsageReader>,
     pub sending: pirap_application::SendPorts,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
@@ -97,6 +99,9 @@ impl Desk {
             let may_leave = desk.update(cx, |desk, cx| desk.may_leave_the_app(window, cx));
             may_leave.unwrap_or(true)
         });
+        let usage = AppUsage::new(backend.clock.clone(), backend.usage.clone());
+        let dev_tools = shell.read(cx).dev_tools.clone();
+        dev_tools.update(cx, |tools, _| tools.measure_with(usage));
         let settings_model = SettingsModel {
             file: backend.settings_file.clone(),
             licences: backend.licences.clone(),

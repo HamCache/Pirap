@@ -137,7 +137,21 @@
       "waiting": "รอ server",
       "receiving": "รับข้อมูล",
       "sent_headers": "Header ที่ส่ง",
-      "received_headers": "Header ที่ได้"
+      "received_headers": "Header ที่ได้",
+      "performance": "Performance",
+      "cpu": "CPU",
+      "one_core": "ของหนึ่งคอร์",
+      "memory": "หน่วยความจำ",
+      "memory_peak": "สูงสุด {size} ตอนที่เปิดแท็บนี้",
+      "running_for": "เปิดมาแล้ว",
+      "since_opened": "ตั้งแต่เปิดแอป",
+      "last_minute": "60 วินาทีล่าสุด",
+      "last_minute_peak": "60 วินาทีล่าสุด สูงสุด {percent}",
+      "graph": "กราฟ CPU 60 วินาทีล่าสุด ตอนนี้ {now} สูงสุด {peak}",
+      "graph_empty": "กราฟ CPU 60 วินาทีล่าสุด ยังไม่มีค่าที่วัดได้",
+      "usage_own": "เป็นค่าของพิราบเอง ไม่ใช่ของ server ที่คุณเรียก วัดเฉพาะตอนเปิดแท็บนี้",
+      "no_usage": "ไม่มีค่าให้แสดง",
+      "no_usage_about": "เครื่องนี้ไม่บอกว่าพิราบใช้ CPU และหน่วยความจำเท่าไร"
     },
     "footer": {
       "label": "แถบล่าง",

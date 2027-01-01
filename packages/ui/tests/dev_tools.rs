@@ -397,3 +397,18 @@ fn only_the_lines_in_view_are_drawn(cx: &mut TestAppContext) {
     let newest = app.label(("dev-line", shown[shown.len() - 1]));
     assert!(newest.contains("line 3999"), "{newest}");
 }
+
+#[gpui_kit::test]
+fn the_lists_are_back_after_another_folder_was_looked_at(cx: &mut TestAppContext) {
+    let shop = printing(usual_lines());
+    let other = shop.fakes.add_workspace("/work/other");
+    let mut app = sent(&shop, cx);
+    app.press("alt-cmd-i");
+    let before = lines_shown(&mut app);
+    assert!(!before.is_empty());
+
+    app.send(Command::InspectFolder(other.as_path().to_owned()));
+    assert!(!app.has("dev-tools"));
+    app.send(Command::LeaveInspection);
+    assert_eq!(lines_shown(&mut app), before);
+}
