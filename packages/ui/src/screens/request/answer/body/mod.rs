@@ -17,7 +17,8 @@ use pirap_themes::tokens;
 use super::{Part, centred, title};
 use crate::screens::environment::model::WriteFailure;
 use crate::screens::request::RequestScreen;
-use crate::screens::request::outcome::Got;
+use crate::screens::request::model::RequestCommand;
+use crate::screens::request::outcome::{Got, Reply};
 use shape::{FORMATTED_APART, LARGE, Shape};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,6 +70,8 @@ pub(super) struct Body {
     view: View,
     language: CodeLanguage,
     raw: SharedString,
+    unread: Option<&'static str>,
+    is_by_line: bool,
     pretty: Pretty,
     code: Entity<CodeText>,
     shown: Option<(View, CodeLanguage)>,
@@ -86,9 +89,9 @@ impl Part for Body {
         let shape = shape::shape(&answer.headers, &answer.body);
         let of_its_text = shape::language_of_its_text(shape, answer.body.len());
         let language = of_its_text.unwrap_or(CodeLanguage::Plain);
-        let raw: SharedString = match of_its_text {
-            Some(_) => shape::decoded(&answer.headers, &answer.body).into(),
-            None => SharedString::default(),
+        let (raw, unread) = match of_its_text {
+            Some(_) => shape::decoded(&answer.headers, &answer.body),
+            None => (String::new(), None),
         };
         let picture = match shape {
             Shape::Picture(format) => {
@@ -106,7 +109,9 @@ impl Part for Body {
             shape,
             is_text: of_its_text.is_some(),
             language,
-            raw,
+            raw: raw.into(),
+            unread,
+            is_by_line: shape::is_by_line(&answer.headers),
             pretty: Pretty::NotAsked,
             code,
             shown: None,
@@ -140,18 +145,19 @@ impl Part for Body {
 impl Body {
     fn format(&mut self, got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) {
         let (text, language) = (self.raw.clone(), self.language);
+        let is_by_line = self.is_by_line;
         let made = |pretty: Option<String>| match pretty {
             Some(text) => Pretty::Made(text.into()),
             None => Pretty::NotPossible,
         };
         if text.len() <= FORMATTED_APART {
-            self.pretty = made(shape::pretty(&text, language));
+            self.pretty = made(shape::pretty(&text, language, is_by_line));
             return;
         }
         self.pretty = Pretty::Making;
         let formatting = cx
             .background_executor()
-            .spawn(async move { shape::pretty(&text, language) });
+            .spawn(async move { shape::pretty(&text, language, is_by_line) });
         let got = got.clone();
         cx.spawn_in(window, async move |screen, cx| {
             let pretty = formatting.await;
@@ -338,6 +344,14 @@ impl RequestScreen {
         problem: Option<WriteFailure>,
         cx: &mut Context<Self>,
     ) {
+        let is_shown = self
+            .model
+            .page
+            .as_ref()
+            .is_some_and(|page| matches!(&page.reply, Reply::Answered(shown) if shown == got));
+        if problem.is_some() && !is_shown {
+            self.send(RequestCommand::SayAnswerNotSaved(file.clone()), cx);
+        }
         self.with_body(got, cx, |body, _| {
             body.note = Some(match problem {
                 Some(problem) => Note::NotSaved(file, problem),

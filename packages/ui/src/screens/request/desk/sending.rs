@@ -58,6 +58,7 @@ struct Running {
     id: u64,
     stop: StopSwitch,
     since: Instant,
+    host: Option<String>,
     asked: Option<Asked>,
 }
 
@@ -82,6 +83,10 @@ impl Sends {
             },
             None => self.replies.get(key).cloned().unwrap_or_default(),
         }
+    }
+
+    pub fn host(&self, key: &TabKey) -> Option<&Option<String>> {
+        self.running.get(key).map(|running| &running.host)
     }
 
     pub fn answer(&mut self, key: TabKey, reply: Reply) {
@@ -254,6 +259,8 @@ impl Desk {
             return;
         };
         let session = open.session.clone();
+        let around = session.around_request(&*ports.sender, &path);
+        let host = around.and_then(|around| around.host);
         let runs = open.request.runs(which);
         if runs.running.contains_key(&key) || runs.is_too_soon(&key, now) {
             return;
@@ -264,6 +271,7 @@ impl Desk {
             id,
             stop: stop.clone(),
             since,
+            host,
             asked: None,
         };
         runs.running.insert(key.clone(), running);

@@ -8,7 +8,7 @@ use crate::common::Opened;
 use crate::common::requests::{self, open_requests};
 use crate::common::server::SlowServer;
 use crate::common::shop::Shop;
-use crate::{open_list, shop, wait};
+use crate::{in_orders, open_list, shop, shop_with, wait};
 
 const LIST: &str = "http://shop.test/List";
 const PRETTY: usize = 0;
@@ -572,4 +572,89 @@ fn the_draft_state_of_markdown_shows_its_preview(cx: &mut TestAppContext) {
     app.show("req-answer-markdown");
     assert!(app.is_view(PREVIEW));
     assert!(app.says("Order 1042"), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn a_save_that_fails_after_another_request_is_shown_names_the_file(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut shop = shop_with(["List", "Create"].map(|name| {
+        let place = in_orders(&name.to_lowercase());
+        (place, requests::request(name, "GET"))
+    }));
+    shop.fakes.sender = server.sender();
+    let served = Served { server, shop };
+    let mut app = served.send("application/json", JSON, cx);
+    app.click("answer-save");
+    app.click_row("Create");
+    let full = pirap_application::ports::ExternalFileError::DiskFull;
+    served.shop.fakes.files.fail_next(full);
+    app.save_to(Some(target()));
+    wait(&mut app, "the failure", |app| {
+        let texts = app.texts();
+        texts.iter().any(|text| text.contains("response.bin"))
+    });
+}
+
+#[gpui_kit::test]
+fn thai_text_is_read_by_the_charset_the_answer_names(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("text/plain", "", cx);
+    let came: &[u8] = &[0xca, 0xc7, 0xd1, 0xca, 0xb4, 0xd5];
+    let kinds = [
+        "text/plain; charset=tis-620",
+        "text/plain; Charset=\"windows-874\"",
+        "application/octet-stream; charset='TIS-620'",
+    ];
+    let mut last = Vec::new();
+    for (kind, ending) in kinds.into_iter().zip(*b"123") {
+        last = [came, &[ending]].concat();
+        served.shop.fakes.clock.advance_millis(1000);
+        served.next(kind, last.clone());
+        app.click("send");
+        let said = format!("สวัสดี{}", char::from(ending));
+        wait(&mut app, kind, |app| {
+            app.has("answer-copy") && app.code() == said
+        });
+        assert_eq!(app.note(), None, "{kind}");
+        app.click("answer-copy");
+        assert_eq!(app.clipboard(), Some(said), "{kind}");
+    }
+    app.click("answer-save");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file", |app| app.note().is_some());
+    assert_eq!(served.saved(&target()), Some(last));
+}
+
+#[gpui_kit::test]
+fn bytes_that_the_charset_cannot_read_are_said_in_the_note(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("text/plain; charset=utf-8", [b'a', 0xff], cx);
+    assert_eq!(app.code(), "a\u{fffd}");
+    let note = app.note().expect("it is said");
+    assert!(note.contains("UTF-8"), "{note}");
+}
+
+#[gpui_kit::test]
+fn each_line_of_ndjson_is_formatted_and_not_called_wrong(cx: &mut TestAppContext) {
+    let served = served();
+    let came = "{\"id\":1}\n{\"id\":2}\n";
+    let mut app = served.send("application/x-ndjson", came, cx);
+    assert_eq!(app.code(), "{\n  \"id\": 1\n}\n{\n  \"id\": 2\n}");
+    assert_eq!(app.note(), None);
+}
+
+#[gpui_kit::test]
+fn waiting_names_the_host_of_the_send_while_the_url_is_typed(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = open_list(&served.shop, cx);
+    app.click("send");
+    wait(&mut app, "the send", |app| {
+        app.says("Waiting for shop.test:80")
+    });
+    app.click("url");
+    app.replace("http://other.test/List");
+    assert_eq!(app.page().request.url, "http://other.test/List");
+    let texts = app.texts();
+    assert!(app.says("Waiting for shop.test:80"), "{texts:?}");
+    served.next("application/json", JSON);
 }

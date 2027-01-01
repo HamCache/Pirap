@@ -575,3 +575,110 @@ fn a_private_key_pasted_over_lines_keeps_its_lines(cx: &mut TestAppContext) {
     let secret = on_disk.secrets.get(&SecretSlot::auth_field("secret"));
     assert_eq!(secret, Some(&SecretValue::new("made-up-one\nmade-up-two")));
 }
+
+fn switch_branch(app: &mut Opened<'_>, shop: &Shop, branch: &str) {
+    let before = app.label("branch");
+    shop.switch_git_to(branch);
+    wait(app, "the branch is shown", |app| {
+        app.label("branch") != before
+    });
+}
+
+fn reveal_and_enter_the_password(app: &mut Opened<'_>) {
+    app.section(AUTH);
+    app.click("show-auth/password");
+    wait(app, "it is shown", |app| {
+        app.shown_in("Password") == "made-up-password"
+    });
+    app.click_label("Password");
+    app.press("end");
+}
+
+#[gpui_kit::test]
+fn a_shown_secret_is_closed_by_a_switch_of_branch(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+    let mut app = open_list(&shop, cx);
+    reveal_and_enter_the_password(&mut app);
+    switch_branch(&mut app, &shop, "feature");
+    assert!(app.shown_in("Password").is_empty());
+    app.press("x");
+    assert!(app.page().item.draft.is_none(), "nothing was typed here");
+}
+
+#[gpui_kit::test]
+fn a_shown_secret_is_closed_by_a_switch_of_folder(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+    let other = crate::shop(basic());
+    let folder = pirap_ui::dev::states::root("/work/blog");
+    shop.fakes
+        .workspaces
+        .add(folder.clone(), other.workspace.clone());
+    let mut app = open_list(&shop, cx);
+    reveal_and_enter_the_password(&mut app);
+    app.send(Command::OpenWorkspace(folder));
+    app.click_row("Orders");
+    app.click_row("List");
+    app.section(AUTH);
+    assert!(app.shown_in("Password").is_empty());
+    assert!(app.page().item.draft.is_none());
+}
+
+#[gpui_kit::test]
+fn a_login_typed_on_one_branch_is_not_offered_on_another(cx: &mut TestAppContext) {
+    let bearer = [("type".to_owned(), "bearer".into())];
+    let shop = shop(Request {
+        auth: Some(AuthData(bearer.into_iter().collect())),
+        ..request("List", "GET")
+    });
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", BASIC, By::Mouse);
+    app.write_in("Username", "main-user");
+    app.turn("auth-kind", BEARER, By::Mouse);
+
+    switch_branch(&mut app, &shop, "feature");
+    app.turn("auth-kind", BASIC, By::Mouse);
+    assert_eq!(app.auth_text("username"), None);
+    assert!(app.shown_in("Username").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_secret_stays_open_while_typing_passes_over_the_stored_value(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+    let mut app = open_list(&shop, cx);
+    reveal_and_enter_the_password(&mut app);
+    app.press("x");
+    assert!(app.page().item.draft.is_some());
+    app.press("backspace");
+    assert!(app.page().item.draft.is_none(), "it is the stored value");
+    assert_eq!(app.shown_in("Password"), "made-up-password");
+    app.press("N");
+    assert_eq!(app.shown_in("Password"), "made-up-passwordN");
+}
+
+#[gpui_kit::test]
+fn a_cleared_size_stays_empty_and_shows_the_usual_one_as_a_hint(cx: &mut TestAppContext) {
+    let fields = [("type".to_owned(), "akamai_edgegrid".into())];
+    let shop = shop(Request {
+        auth: Some(AuthData(fields.into_iter().collect())),
+        ..request("List", "GET")
+    });
+    let mut app = open_list(&shop, cx);
+    app.cx.simulate_resize(size(px(1280.), px(1600.)));
+    app.section(AUTH);
+    app.click("auth-advanced");
+    assert!(app.shown_in("Max body size").is_empty());
+    app.write_in("Max body size", "12");
+    app.press("backspace");
+    app.press("backspace");
+    assert!(app.shown_in("Max body size").is_empty());
+    assert_eq!(app.auth_text("most_body_bytes"), None);
+    app.press("9");
+    assert_eq!(app.shown_in("Max body size"), "9");
+    assert_eq!(app.auth_text("most_body_bytes").as_deref(), Some("9"));
+    app.write_in("Max body size", "131072");
+    assert_eq!(app.shown_in("Max body size"), "131072");
+}

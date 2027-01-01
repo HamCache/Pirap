@@ -146,6 +146,10 @@ impl Body {
                 };
                 (said, true)
             }
+            None if self.unread.is_some() => {
+                let charset = self.unread.unwrap_or_default().to_owned();
+                (Msg::AnswerNotDecoded { charset }, false)
+            }
             None if self.view == View::Pretty && matches!(self.pretty, Pretty::NotPossible) => {
                 (Msg::AnswerNotJson, false)
             }

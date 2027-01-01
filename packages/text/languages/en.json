@@ -1632,6 +1632,8 @@
       "saved": "Saved to `{path}`",
       "not_json": "Not valid JSON. Shown as it came.",
       "large": "Large body. Lines are not wrapped.",
+      "not_decoded": "Some bytes are not {charset} text. Shown as �.",
+      "not_saved": "Not saved. Pirap could not write `{path}`.",
       "formatting": "Formatting {size}",
       "empty_about": "The server sent no content.",
       "binary": "This body is not text",

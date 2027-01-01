@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Entity, Role, SharedString, Subscription, Task, Window};
+use gpui_kit::{
+    AnyElement, Context, Entity, Focusable as _, Role, SharedString, Subscription, Task, Window,
+};
 use gpui_kit::{div, px};
 use pirap_application::session::FieldState;
 use pirap_components::{
@@ -131,8 +133,10 @@ impl Secrets {
         cx: &mut Context<RequestScreen>,
     ) {
         let had_a_draft = before.is_some_and(|before| before.item.draft.is_some());
-        let is_replaced = had_a_draft && page.item.draft.is_none();
+        let has_lost_its_draft = had_a_draft && page.item.draft.is_none();
         for (slot, secret) in &mut self.boxes {
+            let is_typed_in = secret.text.focus_handle(cx).is_focused(window);
+            let is_replaced = has_lost_its_draft && !is_typed_in;
             let is_hidden = *state_of(page, slot) == FieldState::OnThisComputer;
             let is_open = secret.openness != Openness::Closed;
             if !is_hidden || !is_open || is_replaced {

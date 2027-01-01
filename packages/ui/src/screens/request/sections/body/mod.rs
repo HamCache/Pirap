@@ -1,6 +1,8 @@
 mod forms;
 mod raw;
 
+use std::cell::RefCell;
+
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, SharedString, Window, div, px};
 use pirap_components::{Button, Choice, Dropdown, Mark, RowId, words};
@@ -49,18 +51,27 @@ fn typed_content_type(request: &Request) -> String {
     own_content_type(request).map_or_else(String::new, |header| header.value.clone())
 }
 
-fn with_content_type(typed: &str, request: &Request) -> Option<RequestChange> {
+type Cleared = RefCell<Option<(usize, HeaderEntry)>>;
+
+fn with_content_type(typed: &str, request: &Request, cleared: &Cleared) -> Option<RequestChange> {
     let mut headers = request.headers.clone();
     let place = headers
         .iter()
         .position(|header| header.enabled && is_content_type(&header.name));
     match place {
         Some(place) if typed.is_empty() => {
-            headers.remove(place);
+            cleared.replace(Some((place, headers.remove(place))));
         }
         Some(place) => typed.clone_into(&mut headers.get_mut(place)?.value),
         None if typed.is_empty() => return None,
-        None => headers.push(HeaderEntry::new(CONTENT_TYPE, typed)),
+        None => {
+            let (place, mut header) = cleared
+                .borrow()
+                .clone()
+                .unwrap_or_else(|| (headers.len(), HeaderEntry::new(CONTENT_TYPE, "")));
+            typed.clone_into(&mut header.value);
+            headers.insert(place.min(headers.len()), header);
+        }
     }
     Some(RequestChange::Headers(headers))
 }
@@ -266,11 +277,12 @@ impl Tab for Body {
     }
 
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
+        let cleared = Cleared::default();
         Self {
             content_type: TextBox::new(
                 "body-content-type",
                 typed_content_type,
-                with_content_type,
+                move |typed, request| with_content_type(typed, request, &cleared),
                 page,
                 window,
                 cx,
