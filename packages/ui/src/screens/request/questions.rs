@@ -259,7 +259,7 @@ impl RequestScreen {
         }))
     }
 
-    pub(super) fn question(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn question(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let question = self.model.question.clone()?;
         let asking = self.asking.as_ref()?;
         let focus = &asking.focus;

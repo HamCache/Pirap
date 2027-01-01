@@ -470,7 +470,8 @@ impl Render for Shell {
             .leaving
             .as_ref()
             .map(|(leaving, focus)| leave_modal(leaving, focus, &self.outbox, cx));
-        let context = if self.is_at(Menu::Request) {
+        let asked = self.request.update(cx, |screen, cx| screen.question(cx));
+        let context = if self.is_at(Menu::Request) || self.request.read(cx).has_modal() {
             "Pirap PirapRequest"
         } else {
             "Pirap"
@@ -555,6 +556,7 @@ impl Render for Shell {
                     .child(footer),
             )
             .children(edge)
+            .children(asked)
             .children(question)
     }
 }

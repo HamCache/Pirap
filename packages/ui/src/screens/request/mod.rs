@@ -249,7 +249,6 @@ impl RequestScreen {
             },
             None => self.nothing_open(cx),
         };
-        let question = self.question(cx);
         self.follow_the_section(window, cx);
         let card = self.card.card.clone();
         div()
@@ -261,7 +260,6 @@ impl RequestScreen {
             .children(skips_tls)
             .children(strip)
             .child(body)
-            .children(question)
             .child(card)
             .into_any_element()
     }
