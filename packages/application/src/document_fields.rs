@@ -46,6 +46,18 @@ pub struct TextField {
 }
 
 impl TextField {
+    pub fn holds_named_values(&self) -> bool {
+        matches!(
+            self.pointer.as_str(),
+            "/url"
+                | "/body/text"
+                | "/body/query"
+                | "/body/variables"
+                | "/settings/proxy/custom/url"
+                | MORE_TOKEN_FIELDS
+        )
+    }
+
     pub fn variable_with_a_value(&self) -> Option<VarName> {
         match (&self.place, self.kind) {
             (FieldPlace::Variable(name), FieldKind::VariableValue) if !self.text.is_empty() => {
@@ -55,6 +67,8 @@ impl TextField {
         }
     }
 }
+
+const MORE_TOKEN_FIELDS: &str = "/auth/more_token_fields";
 
 struct Leaf {
     steps: Vec<Step>,
@@ -306,12 +320,15 @@ fn describe(body: &Value, earlier: &[usize], document: DocKind, leaf: Leaf) -> T
         [.., "key" | "name"] if beside("value").is_some() => {
             (FieldPlace::Other { field }, FieldKind::Prose, None)
         }
+        ["auth", "token"] if beside("type").as_deref() == Some("openid_connect") => {
+            (FieldPlace::Auth { field }, FieldKind::Choice, None)
+        }
         ["auth", ..] => (
             FieldPlace::Auth {
                 field: hint.clone(),
             },
             FieldKind::AcceptsVariables,
-            Some(hint),
+            (pointer != MORE_TOKEN_FIELDS).then_some(hint),
         ),
         ["scripts", ..] => (FieldPlace::Script { field }, FieldKind::Prose, None),
         [.., "name" | "description" | "docs"] => {
