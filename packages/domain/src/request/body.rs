@@ -38,6 +38,31 @@ impl Default for Body {
 }
 
 impl Body {
+    pub fn kind(&self) -> BodyKind {
+        match self {
+            Self::None { .. } => BodyKind::None,
+            Self::FormData { .. } => BodyKind::FormData,
+            Self::Urlencoded { .. } => BodyKind::Urlencoded,
+            Self::Raw { .. } => BodyKind::Raw,
+            Self::Binary { .. } => BodyKind::Binary,
+            Self::GraphQl(_) => BodyKind::GraphQl,
+        }
+    }
+
+    #[must_use]
+    pub fn turned_into(&self, kind: BodyKind) -> Self {
+        let mut fields = BodyFields::from(self.clone());
+        fields.kind = kind;
+        if kind == BodyKind::FormData {
+            for row in fields.rows.iter_mut().flatten() {
+                row.keep_a_value_or_a_file();
+            }
+        }
+        let text = serde_json::to_value(fields);
+        let turned = text.and_then(serde_json::from_value);
+        turned.unwrap_or_else(|_| self.clone())
+    }
+
     pub fn says_nothing(&self) -> bool {
         matches!(self, Self::None { extra } if extra.is_empty())
     }
@@ -115,7 +140,7 @@ impl RawLanguage {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum BodyKind {
+pub enum BodyKind {
     #[default]
     None,
     FormData,
@@ -269,6 +294,14 @@ struct RowFields {
     extra: Extra,
 }
 
+impl RowFields {
+    fn keep_a_value_or_a_file(&mut self) {
+        if self.value.is_some() {
+            self.file = None;
+        }
+    }
+}
+
 fn enabled() -> bool {
     true
 }
@@ -366,6 +399,22 @@ mod tests {
         assert!(read(r#","file":"1""#).is_ok());
         assert!(read(r#","value":"1","file":"1""#).is_err());
         assert!(read("").is_err());
+    }
+
+    #[test]
+    fn a_value_typed_over_a_file_of_a_form_is_kept() {
+        let text = r#"{"kind":"form_data","rows":[{"name":"a","file":"r.pdf"}]}"#;
+        let form: Body = serde_json::from_str(text).unwrap();
+        let mut plain = form.turned_into(BodyKind::Urlencoded);
+        assert_eq!(plain.turned_into(BodyKind::FormData), form);
+        let Body::Urlencoded { rows, .. } = &mut plain else {
+            panic!("{plain:?}");
+        };
+        rows[0].value = "typed".to_owned();
+        let Body::FormData { rows, .. } = plain.turned_into(BodyKind::FormData) else {
+            panic!("not a form");
+        };
+        assert_eq!(rows[0].value, FormValue::Value("typed".to_owned()));
     }
 
     fn turned_into(kind: &str, body: &Body) -> Body {
