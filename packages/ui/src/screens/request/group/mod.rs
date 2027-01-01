@@ -57,7 +57,7 @@ impl GroupKind {
             Self::Collection => &GroupTab::OF_A_COLLECTION,
             Self::Folder => &GroupTab::OF_A_FOLDER,
         };
-        all.iter().copied().filter(|tab| tab.has_a_view())
+        all.iter().copied()
     }
 }
 
@@ -98,22 +98,6 @@ impl GroupTab {
         Self::Settings,
     ];
 
-    fn has_a_view(self) -> bool {
-        match self {
-            Self::Overview
-            | Self::Headers
-            | Self::Auth
-            | Self::Script
-            | Self::Docs
-            | Self::Presets
-            | Self::Proxy
-            | Self::Certificates
-            | Self::Secrets
-            | Self::Settings => true,
-            Self::Vars => false,
-        }
-    }
-
     fn name(self) -> Msg {
         match self {
             Self::Overview => Msg::GroupOverview,
@@ -133,6 +117,7 @@ impl GroupTab {
     fn mark(self, page: &Page) -> Mark {
         match self {
             Self::Headers => headers::Headers::mark(page),
+            Self::Vars => vars::mark(page),
             Self::Auth => Section::Auth.mark(page),
             Self::Script => Section::Script.mark(page),
             Self::Docs => Section::Docs.mark(page),
@@ -141,7 +126,7 @@ impl GroupTab {
             Self::Certificates => certificates::Certificates::mark(page),
             Self::Secrets => secrets::SecretsKept::mark(page),
             Self::Settings => settings::FolderSettings::mark(page),
-            Self::Overview | Self::Vars => Mark::Nothing,
+            Self::Overview => Mark::Nothing,
         }
     }
 }
@@ -330,6 +315,9 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        if tab == GroupTab::Vars {
+            return Some(self.variables_of_a_group(page, window, cx));
+        }
         let editor = self.editor.as_mut()?;
         let shown = Shown {
             page,

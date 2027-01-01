@@ -1,6 +1,8 @@
 mod common;
 #[path = "collection_page/credentials.rs"]
 mod credentials;
+#[path = "collection_page/vars.rs"]
+mod vars;
 
 use common::requests::{document, enter, in_orders, open_requests, path, request};
 use common::shop::{Shop, dev};

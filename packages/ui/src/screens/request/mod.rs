@@ -30,17 +30,17 @@ use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, FocusHandle, ScrollHandle, ScrollStrategy, Task,
+    AnyElement, Context, Entity, FocusHandle, ScrollHandle, ScrollStrategy, Subscription, Task,
     UniformListScrollHandle, Window, div,
 };
-use pirap_components::{Button, Notice, Reach, Split, SplitPanes, SplitShares};
-use pirap_domain::{DocPath, WorkspaceRoot};
+use pirap_components::{Button, Notice, Reach, Split, SplitPanes, SplitShares, when_a_modal_opens};
+use pirap_domain::{DocPath, VarName, WorkspaceRoot};
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use crate::shared::Outbox;
-use crate::shared::variables::{EditsVariables as _, VariableTable};
+use crate::shared::variables::{EditsVariables as _, OpenMenu, OpensMenus as _, VariableTable};
 use answer::{AnswerPart, AnswerParts};
 use card::PageCard;
 use editor::Editor;
@@ -75,8 +75,10 @@ pub struct RequestScreen {
     panes: Entity<Split>,
     docs_panes: Entity<Split>,
     variables: VariableTable,
+    menu: Option<OpenMenu<VarName>>,
     root: Option<WorkspaceRoot>,
     ticking: Option<Task<()>>,
+    _modals: Subscription,
 }
 
 impl RequestScreen {
@@ -113,8 +115,13 @@ impl RequestScreen {
                 Split::new(for_writing, cx)
             }),
             variables: VariableTable::default(),
+            menu: None,
             root: None,
             ticking: None,
+            _modals: when_a_modal_opens(cx, |screen, cx| {
+                screen.menu = None;
+                cx.notify();
+            }),
         }
     }
 
@@ -149,9 +156,11 @@ impl RequestScreen {
         self.finish_what_the_new_rows_end(model.variables(), window, cx);
         if self.model.variables().document != model.variables().document {
             self.variables.show_another_document();
+            self.close_menu(window, cx);
         }
         let before = std::mem::replace(&mut self.model, model);
         self.open_what_waited();
+        self.keep_menu_open(window, cx);
         let is_open = self.card.card.read(cx).is_open();
         let kept = is_open.then(|| std::mem::replace(&mut self.card, PageCard::new(cx)));
         self.follow_the_page(before.page.as_ref(), window, cx);
@@ -288,6 +297,7 @@ impl RequestScreen {
             .children(strip)
             .child(body)
             .child(card)
+            .children(self.menu(cx))
             .into_any_element()
     }
 }

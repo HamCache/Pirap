@@ -99,18 +99,16 @@ fn enter_button(
     secret: &SecretOfACollection,
     name: &SharedString,
     cx: &Context<RequestScreen>,
-) -> Option<AnyElement> {
+) -> AnyElement {
     let tab = tab_of(secret);
     let path = secret.path.clone();
     let name = name.to_string();
-    let button = tab.has_a_view().then(|| {
-        Button::new(id_of("enter", secret), Msg::GroupSecretEnter.text(cx))
-            .accessibility_label(Msg::GroupSecretEnterFor { name }.text(cx))
-            .on_click(cx.listener(move |screen, _, window, cx| {
-                screen.open_group_tab(&path, tab, window, cx);
-            }))
-    });
-    button.map(IntoElement::into_any_element)
+    Button::new(id_of("enter", secret), Msg::GroupSecretEnter.text(cx))
+        .accessibility_label(Msg::GroupSecretEnterFor { name }.text(cx))
+        .on_click(cx.listener(move |screen, _, window, cx| {
+            screen.open_group_tab(&path, tab, window, cx);
+        }))
+        .into_any_element()
 }
 
 fn kept_elsewhere(
@@ -130,9 +128,7 @@ fn kept_elsewhere(
             .test_support();
         return vec![dots.into_any_element()];
     }
-    let mut shown = vec![missing(cx)];
-    shown.extend(enter_button(secret, name, cx));
-    shown
+    vec![missing(cx), enter_button(secret, name, cx)]
 }
 
 fn row(
