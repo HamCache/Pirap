@@ -40,6 +40,29 @@ pub(super) enum Note {
     NotSaved(PathBuf, WriteFailure),
 }
 
+#[cfg(feature = "dev")]
+struct PreviewNext;
+
+#[cfg(feature = "dev")]
+impl gpui_kit::Global for PreviewNext {}
+
+#[cfg(feature = "dev")]
+impl RequestScreen {
+    pub(crate) fn preview_the_next_answer(cx: &mut App) {
+        cx.set_global(PreviewNext);
+    }
+}
+
+fn is_previewed_first(cx: &mut App) -> bool {
+    #[cfg(feature = "dev")]
+    if cx.has_global::<PreviewNext>() {
+        cx.remove_global::<PreviewNext>();
+        return true;
+    }
+    let _ = cx;
+    false
+}
+
 pub(super) struct Body {
     shape: Shape,
     is_text: bool,
@@ -75,7 +98,7 @@ impl Part for Body {
         };
         let code = cx.new(|cx| CodeText::without_variables(language, "", window, cx));
         Self {
-            view: if picture.is_some() {
+            view: if is_previewed_first(cx) || picture.is_some() {
                 View::Preview
             } else {
                 View::Pretty
@@ -281,26 +304,6 @@ impl Body {
         let text = self.code.read(cx).text(cx);
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
         self.note = Some(Note::Copied);
-    }
-}
-
-#[cfg(feature = "dev")]
-impl RequestScreen {
-    pub(crate) fn preview_the_answer_once_drawn(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.on_next_frame(window, |screen, window, cx| {
-            let parts = screen.answer_parts.as_mut();
-            match parts.and_then(|parts| parts.body.as_mut()) {
-                Some(body) => {
-                    body.view = View::Preview;
-                    cx.notify();
-                }
-                None => screen.preview_the_answer_once_drawn(window, cx),
-            }
-        });
     }
 }
 

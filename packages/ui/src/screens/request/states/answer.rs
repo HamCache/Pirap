@@ -110,7 +110,8 @@ fn long_list(bytes: usize) -> Vec<u8> {
 
 const PICTURE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><rect width="160" height="120" rx="12" fill="#3b82f6"/><circle cx="80" cy="60" r="34" fill="#fff"/></svg>"##;
 
-const NOTES: &str = "# Order 1042\n\nPaid in **THB**. Ships on `2027-01-04`.\n\n- SEED-1KG x 2\n- SOIL-5L x 1\n";
+const NOTES: &str =
+    "# Order 1042\n\nPaid in **THB**. Ships on `2027-01-04`.\n\n- SEED-1KG x 2\n- SOIL-5L x 1\n";
 
 fn passed_only(reply: Reply) -> Reply {
     let Reply::Answered(got) = reply else {

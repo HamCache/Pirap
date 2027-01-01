@@ -231,13 +231,10 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
     });
     match group {
         "req" => {
-            let is_known = request::states::show(shell, name, window, cx);
             if name == "answer-markdown" {
-                shell.request.update(cx, |screen, cx| {
-                    screen.preview_the_answer_once_drawn(window, cx);
-                });
+                request::RequestScreen::preview_the_next_answer(cx);
             }
-            return is_known;
+            return request::states::show(shell, name, window, cx);
         }
         "env" => return environment::states::show(shell, name, window, cx),
         "hist" => return history::states::show(shell, name, window, cx),
