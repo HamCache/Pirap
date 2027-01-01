@@ -657,13 +657,14 @@ impl Desk {
             return true;
         };
         let screen = self.shell.read(cx).request.clone();
+        if !screen.read(cx).has_unfinished_variables_of(path, cx) {
+            return true;
+        }
+        self.ask_about_request(None, window, cx);
         screen.update(cx, |screen, cx| {
-            let is_unfinished = screen.has_unfinished_variables_of(path, cx);
-            if is_unfinished {
-                screen.show_the_unfinished_variable(window, cx);
-            }
-            !is_unfinished
-        })
+            screen.show_the_unfinished_variable(window, cx);
+        });
+        false
     }
 
     fn close_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {

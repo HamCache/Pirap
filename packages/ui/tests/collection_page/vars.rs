@@ -492,6 +492,27 @@ fn a_variable_without_a_name_stops_the_save_and_keeps_its_text(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn save_and_close_shows_the_variable_without_a_name_instead_of_the_question(
+    cx: &mut TestAppContext,
+) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.open_group("Orders");
+    app.show_tab("Vars", By::Mouse);
+    app.change_a_value(BASE_URL, TYPED, By::Mouse);
+    app.click("add-variable");
+    app.press("tab");
+    app.write("asia");
+    app.show_tab(HEADERS, By::Mouse);
+    app.press("cmd-w");
+    app.click("save-and-close");
+    assert!(!app.has("save-and-close"));
+    assert!(app.is_shown("Vars"));
+    assert!(app.is_focused("new-variable-name"));
+    assert_eq!(on_disk(&shop, &orders()).variables, variables());
+}
+
+#[gpui_kit::test]
 fn a_text_of_a_folder_is_not_shown_in_another_group(cx: &mut TestAppContext) {
     let shop = shop();
     let mut app = open_requests(&shop, cx);
