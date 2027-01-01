@@ -11,6 +11,7 @@ mod saving;
 mod secrets;
 mod sending;
 mod tree;
+mod visual;
 
 use std::collections::BTreeSet;
 
@@ -54,6 +55,7 @@ pub(crate) struct RequestDesk {
     tree: tree::TreeDesk,
     held: HostQuestions,
     schemas: Sends,
+    visuals: visual::Visuals,
     card: Option<AskedAbout>,
     cards_opened: u64,
     is_making_an_example: bool,
@@ -166,6 +168,7 @@ impl RequestDesk {
         self.asked = None;
         self.saved = None;
         self.to_fix = None;
+        self.visuals = visual::Visuals::default();
         self.tree = tree::TreeDesk::default();
     }
 
@@ -201,13 +204,15 @@ impl RequestDesk {
             if let Some(host) = self.sends.host(&key) {
                 around.host.clone_from(host);
             }
+            let reply = self.sends.reply(&key);
             Some(Page {
                 place: Some(view.place),
                 token: self.token(session, &key, &request, &around),
                 request,
                 around,
                 secrets: session.secret_fields(&item.path),
-                reply: self.sends.reply(&key),
+                drawn: self.visuals.page_of(&reply),
+                reply,
                 downloading: self.sends.downloading(&key),
                 is_in_the_lock: holds_the_checksum(session, &self.sends.reply(&key)),
                 schema_load: self.schemas.reply(&key),
@@ -569,6 +574,7 @@ impl Desk {
                 file,
             } => self.choose_request_file(place, wanted, file, window, cx),
             RequestCommand::OpenLink(link) => self.open_page(link, cx),
+            RequestCommand::LookAtThePage(path) => self.look_at_the_page(&path, window, cx),
             RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
             RequestCommand::ShowInFinder(path) => {
                 if let Some(session) = self.session() {

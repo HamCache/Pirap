@@ -6454,7 +6454,9 @@ dependencies = [
 name = "pirap"
 version = "0.1.1"
 dependencies = [
+ "futures-channel",
  "getrandom 0.4.4",
+ "gpui-kit",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -6466,6 +6468,7 @@ dependencies = [
  "pirap-store",
  "pirap-text",
  "pirap-ui",
+ "pirap-webview",
  "rustix",
  "serde_json",
  "thiserror 2.0.27",
@@ -6530,6 +6533,7 @@ name = "pirap-e2e"
 version = "0.1.1"
 dependencies = [
  "bytes",
+ "futures-channel",
  "gpui-kit",
  "h2",
  "http",

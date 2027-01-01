@@ -289,6 +289,19 @@ impl RequestScreen {
         }
     }
 
+    pub(crate) fn add_to_script(
+        &mut self,
+        moment: ScriptMoment,
+        lines: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_script_line(moment, 1, window, cx);
+        self.in_script_tab(window, cx, |tab, window, cx| {
+            tab.add(moment, lines, window, cx);
+        });
+    }
+
     pub(super) fn point_at(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
         let (section, row) = match spot {
             Spot::Script { moment, line } => {

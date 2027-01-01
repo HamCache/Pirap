@@ -44,7 +44,7 @@ fn test(name: &str, verdict: TestVerdict) -> FinishedTest {
     }
 }
 
-fn answered(status: u16, body: &str) -> Reply {
+pub(super) fn answered(status: u16, body: &str) -> Reply {
     let header = |name: &str, value: &str| (name.to_owned(), value.to_owned());
     let body = body.as_bytes().to_vec();
     Reply::Answered(Got::new(SentAnswer {
@@ -126,7 +126,7 @@ fn passed_only(reply: Reply) -> Reply {
     Reply::Answered(Got::new(sent))
 }
 
-fn with(reply: Reply) -> RequestModel {
+pub(super) fn with(reply: Reply) -> RequestModel {
     changed(|page| page.reply = reply)
 }
 
@@ -286,6 +286,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         "answer-headers" => AnswerPart::Headers,
         "answer-cookies" => AnswerPart::Cookies,
         "answer-tests" => AnswerPart::Tests,
+        "viz" | "vizempty" | "vizerr" => AnswerPart::Visualize,
         _ => AnswerPart::Body,
     };
     let model = match name {
@@ -336,6 +337,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
             }
             model
         }
+        "viz" | "vizempty" | "vizerr" => super::visualize::state(name)?,
         _ => super::packages::state(name, sending(now))?,
     };
     Some((model, part))

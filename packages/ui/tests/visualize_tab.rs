@@ -1,0 +1,558 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
+mod common;
+
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use common::pages::{FAKE_PAGE, FakePages};
+use common::requests::{document, enter, in_orders, path, request, shop_with};
+use common::server::SlowServer;
+use common::shop::{Shop, dev};
+use common::{Opened, open_as_saved};
+use gpui_kit::{Bounds, ElementId, Modifiers, Pixels, TestAppContext, px, size};
+use pirap_application::ports::{
+    AppStore as _, DocumentStore as _, PageAnswer, PageHost, PageScript, ScriptMoment,
+    TemplateFault, Visual, VisualPage, VisualProblem,
+};
+use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
+use pirap_components::Toast;
+use pirap_domain::{ContentHash, Document, HeaderEntry, LanguageCode, Settings};
+use pirap_text::Msg;
+use pirap_ui::desk::pages::{PageEvent, WhyNoPage};
+use pirap_ui::shared::{Command, Menu};
+
+const LANGUAGES: [&str; 2] = ["en", "th"];
+const VISUALIZE: &str = "answer-parts-4";
+const BODY: &str = "answer-parts-0";
+const PAGE: &str = "script-page";
+const CDN: &str = "https://cdn.example.test";
+const URL_OF_LIST: &str = "http://shop.test/List";
+const SCRIPT: &str = "const order = pm.response.json();
+const page = `
+<table>
+  <tr><th>SKU</th></tr>
+  {{#each items}}
+  <tr><td>{{sku}}</td></tr>
+</table>`;
+
+pm.visualizer.set(page, order);";
+
+#[derive(Clone, Default)]
+struct Drawing(Arc<Mutex<Option<Visual>>>);
+
+impl Drawing {
+    fn is_now(&self, visual: Option<Visual>) {
+        *self.0.lock().unwrap() = visual;
+    }
+
+    fn now(&self) -> Option<Visual> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+fn page(html: &str) -> Visual {
+    Visual::Page(VisualPage {
+        html: html.to_owned(),
+        data: "{}".to_owned(),
+        template: ContentHash::of(html.as_bytes()),
+    })
+}
+
+fn order_page() -> Visual {
+    page("<h1>Order 1042</h1>")
+}
+
+fn page_that_asks_the_cdn() -> Visual {
+    page(&format!("<script src=\"{CDN}/chart.js\"></script>"))
+}
+
+fn unclosed() -> Visual {
+    Visual::Problem(VisualProblem {
+        fault: TemplateFault::Unclosed {
+            opened: "{{#each items}}".to_owned(),
+            missing: "{{/each}}".to_owned(),
+            template_line: 4,
+            after_line: 5,
+        },
+        line: Some(5),
+    })
+}
+
+fn too_large() -> Visual {
+    Visual::Problem(VisualProblem {
+        fault: TemplateFault::TooLarge {
+            most_bytes: 5 * 1024 * 1024,
+        },
+        line: Some(9),
+    })
+}
+
+fn shop_that_draws(visual: Option<Visual>) -> (Shop, Drawing) {
+    let drawing = Drawing::default();
+    drawing.is_now(visual);
+    let mut list = request("List", "GET");
+    SCRIPT.clone_into(&mut list.scripts.after_response);
+    let create = request("Create", "POST");
+    let mut shop = shop_with([(in_orders("list"), list), (in_orders("create"), create)]);
+    let draws = drawing.clone();
+    shop.fakes.scripts = Arc::new(FakeScripts::new(move |order, _, _| {
+        let mut outcome = outcome_of(order);
+        if order.moment == ScriptMoment::AfterAnswer {
+            outcome.visual = draws.now();
+        }
+        outcome
+    }));
+    shop.fakes.sender = Arc::new(FakeSender::new(|order, _| {
+        Ok(answer_to(order, 200, &[], b"{}".to_vec()))
+    }));
+    (shop, drawing)
+}
+
+fn open_list<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) -> Opened<'a> {
+    shop.fakes.save(&Settings {
+        language: LanguageCode::parse(language).unwrap(),
+        ..Settings::default()
+    });
+    let app = open_as_saved(&shop.fakes, cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(shop, app);
+    app.click_row("Orders");
+    app.click_row("List");
+    app
+}
+
+fn answered<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_list(shop, language, cx);
+    app.click("send");
+    app.comes("the answer", |app| app.has(VISUALIZE));
+    app
+}
+
+fn with_the_page<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = answered(shop, language, cx);
+    app.click(VISUALIZE);
+    app.comes("the page", |app| app.has(FAKE_PAGE));
+    app
+}
+
+impl Opened<'_> {
+    fn comes(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
+        let started = Instant::now();
+        loop {
+            self.settle();
+            if is_so(self) {
+                return;
+            }
+            let is_late = started.elapsed() > Duration::from_secs(20);
+            assert!(!is_late, "{what}: {:?}", self.texts());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn tab_to(&mut self, id: &'static str) {
+        for _ in 0..100 {
+            if self.has(id) && self.is_focused(id) {
+                return;
+            }
+            self.press("tab");
+        }
+        panic!("Tab does not reach {id}: {:?}", self.labels());
+    }
+
+    fn open_the_tab_with_the_keyboard(&mut self) {
+        self.tab_to(BODY);
+        for _ in 0..4 {
+            self.press("right");
+        }
+        assert_eq!(self.find(VISUALIZE).selected(), Some(true));
+    }
+
+    fn after_response(&mut self) -> String {
+        self.page().request.scripts.after_response
+    }
+
+    fn is_small(&mut self) {
+        let window = self.cx.update(|window, _| window.window_handle());
+        self.cx
+            .simulate_window_resize(window, size(px(900.), px(624.)));
+        self.settle();
+    }
+
+    fn bounds(&mut self, id: impl Into<ElementId>) -> Bounds<Pixels> {
+        self.find(id).bounds()
+    }
+
+    fn press_where_it_covers_the_page(&mut self, id: impl Into<ElementId>) {
+        let covered = self.bounds(id).intersect(&self.bounds(PAGE));
+        assert!(
+            covered.size.width > px(2.) && covered.size.height > px(2.),
+            "it does not cover the page: {covered:?}"
+        );
+        self.cx
+            .simulate_click(covered.center(), Modifiers::default());
+        self.settle();
+    }
+}
+
+#[gpui_kit::test]
+fn the_page_of_a_script_is_shown_to_the_mouse_and_the_keyboard(cx: &mut TestAppContext) {
+    for (language, name, offline) in [
+        (
+            "en",
+            "Page that the script made",
+            "This page is not connected to the internet",
+        ),
+        ("th", "หน้าที่ script สร้าง", "หน้านี้ไม่ได้ต่ออินเทอร์เน็ต"),
+    ] {
+        for by_keyboard in [false, true] {
+            let (shop, _) = shop_that_draws(Some(order_page()));
+            let mut app = answered(&shop, language, cx);
+            assert!(shop.fakes.pages.opened().is_empty());
+            if by_keyboard {
+                app.open_the_tab_with_the_keyboard();
+            } else {
+                app.click(VISUALIZE);
+            }
+            app.comes("the page", |app| app.has(FAKE_PAGE));
+            assert_eq!(app.label(PAGE), name);
+            assert!(app.says(offline), "{:?}", app.texts());
+            let opened = shop.fakes.pages.opened();
+            assert_eq!(opened.len(), 1);
+            assert!(opened[0].document.contains("<h1>Order 1042</h1>"));
+            app.tab_to(PAGE);
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_host_that_waits_for_an_answer_stays_blocked(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let mut app = with_the_page(&shop, "en", cx);
+    assert!(shop.fakes.pages.opened()[0].allowed.is_empty());
+    assert!(app.says("This page is not connected to the internet"));
+}
+
+#[gpui_kit::test]
+fn a_page_with_an_allowed_host_is_not_called_offline(cx: &mut TestAppContext) {
+    let visual = page_that_asks_the_cdn();
+    let Visual::Page(drawn) = &visual else {
+        panic!("the visual is a page");
+    };
+    let host = PageHost::of(CDN).unwrap();
+    let answer = PageAnswer {
+        script: PageScript {
+            document: in_orders("list"),
+            moment: ScriptMoment::AfterAnswer,
+        },
+        template: drawn.template.clone(),
+        host: host.clone(),
+        is_allowed: true,
+    };
+    let (shop, _) = shop_that_draws(Some(visual));
+    let store = &shop.fakes.app;
+    store.answer_for_a_page(&shop.root, answer).unwrap();
+    let mut app = with_the_page(&shop, "en", cx);
+    assert!(shop.fakes.pages.opened()[0].allowed.contains(&host));
+    assert!(!app.says("This page is not connected to the internet"));
+}
+
+#[gpui_kit::test]
+fn without_a_page_the_tab_offers_an_example_for_the_script(cx: &mut TestAppContext) {
+    for (language, said, insert) in [
+        (
+            "en",
+            "No page to show yet",
+            "Insert an example into the script",
+        ),
+        ("th", "ยังไม่มีหน้าให้แสดง", "แทรกตัวอย่างใน script"),
+    ] {
+        for by_keyboard in [false, true] {
+            let (shop, _) = shop_that_draws(None);
+            let mut app = answered(&shop, language, cx);
+            app.click(VISUALIZE);
+            assert!(app.says(said), "{:?}", app.texts());
+            assert_eq!(app.label("insert-example"), insert);
+            if by_keyboard {
+                app.tab_to("insert-example");
+                app.press("enter");
+            } else {
+                app.click("insert-example");
+            }
+            let script = app.after_response();
+            assert!(script.starts_with(SCRIPT), "{script}");
+            let added = &script[SCRIPT.len()..];
+            assert!(added.contains("pm.visualizer.set(`"), "{added}");
+            assert!(shop.fakes.pages.opened().is_empty());
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_wrong_template_names_its_line_and_opens_the_script_there(cx: &mut TestAppContext) {
+    for (language, title, jump) in [
+        (
+            "en",
+            "The template has a mistake on line 4",
+            "Go to this line in the script",
+        ),
+        ("th", "template ผิดที่บรรทัด 4", "ไปที่บรรทัดนี้ใน script"),
+    ] {
+        for by_keyboard in [false, true] {
+            let (shop, _) = shop_that_draws(Some(unclosed()));
+            let mut app = answered(&shop, language, cx);
+            app.click(VISUALIZE);
+            assert_eq!(app.label("no-page-title"), title);
+            assert!(app.has("template-lines"));
+            assert!(app.says("  {{#each items}}"), "{:?}", app.texts());
+            assert_eq!(app.label("template-line"), jump);
+            if by_keyboard {
+                app.tab_to("template-line");
+                app.press("enter");
+            } else {
+                app.click("template-line");
+            }
+            app.write("X");
+            let script = app.after_response();
+            let changed = script.lines().nth(4).unwrap();
+            assert!(changed.contains('X'), "{script}");
+            assert!(shop.fakes.pages.opened().is_empty());
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_that_is_too_large_says_so(cx: &mut TestAppContext) {
+    for (language, title) in LANGUAGES
+        .into_iter()
+        .zip(["The page is too large", "หน้านี้ใหญ่เกินไป"])
+    {
+        let (shop, _) = shop_that_draws(Some(too_large()));
+        let mut app = answered(&shop, language, cx);
+        app.click(VISUALIZE);
+        assert_eq!(app.label("no-page-title"), title);
+        assert!(!app.has("template-lines"));
+        assert!(shop.fakes.pages.opened().is_empty());
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_wrong_template_of_a_group_names_the_group(cx: &mut TestAppContext) {
+    for (language, said) in LANGUAGES
+        .into_iter()
+        .zip(["It is in the script of Orders", "อยู่ใน script ของ Orders"])
+    {
+        let (shop, _) = shop_that_draws(Some(unclosed()));
+        let documents = &shop.workspace.documents;
+        let collection = path("collections/orders/collection.yaml");
+        let mut group = documents
+            .load(&collection)
+            .unwrap()
+            .document
+            .group()
+            .unwrap()
+            .clone();
+        SCRIPT.clone_into(&mut group.scripts.after_response);
+        documents.edit_outside(collection, Document::Collection(group));
+        let mut list = request("List", "GET");
+        list.scripts.after_response.clear();
+        documents.edit_outside(in_orders("list"), document(list));
+        let mut app = answered(&shop, language, cx);
+        app.click(VISUALIZE);
+        assert!(app.says(said), "{:?}", app.texts());
+        assert!(!app.has("template-lines") && !app.has("template-line"));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_that_was_closed_says_why_and_opens_again(cx: &mut TestAppContext) {
+    for (language, title, again) in [
+        ("en", "Pirap closed this page", "Open the page again"),
+        ("th", "พิราบปิดหน้านี้แล้ว", "เปิดหน้านี้อีกครั้ง"),
+    ] {
+        for (why, by_keyboard) in [
+            (WhyNoPage::CannotBeLocked, false),
+            (WhyNoPage::NoPlace, true),
+        ] {
+            let (shop, _) = shop_that_draws(Some(order_page()));
+            let mut app = with_the_page(&shop, language, cx);
+            shop.fakes.pages.tell(PageEvent::Closed(why));
+            app.comes("the page goes", |app| !app.has(FAKE_PAGE));
+            assert_eq!(shop.fakes.pages.alive(), 0);
+            assert_eq!(app.label("no-page-title"), title);
+            let has_no_place = app.says("This window could not show the page");
+            if language == "en" {
+                assert_eq!(has_no_place, why == WhyNoPage::NoPlace);
+            }
+            assert_eq!(app.label("open-page-again"), again);
+            if by_keyboard {
+                app.tab_to("open-page-again");
+                app.press("enter");
+            } else {
+                app.click("open-page-again");
+            }
+            app.comes("the page is back", |app| app.has(FAKE_PAGE));
+            assert_eq!(shop.fakes.pages.opened().len(), 2);
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_that_cannot_be_locked_is_never_shown(cx: &mut TestAppContext) {
+    let (mut shop, _) = shop_that_draws(Some(order_page()));
+    shop.fakes.pages = Rc::new(FakePages::that_refuse(WhyNoPage::CannotBeLocked));
+    let mut app = answered(&shop, "en", cx);
+    app.click(VISUALIZE);
+    app.comes("the refusal", |app| app.has("no-page-title"));
+    assert_eq!(app.label("no-page-title"), "Pirap closed this page");
+    assert!(!app.has(FAKE_PAGE) && !app.has(PAGE));
+    shop.fakes.pages.obeys();
+    app.click("open-page-again");
+    app.comes("the page", |app| app.has(FAKE_PAGE));
+}
+
+#[gpui_kit::test]
+fn the_page_leaves_the_window_with_its_tab_and_comes_back_as_it_was(cx: &mut TestAppContext) {
+    type Step = fn(&mut Opened<'_>);
+    let places: [(&str, Step, Step); 4] = [
+        (
+            "another tab of the answer",
+            |app| app.click(BODY),
+            |app| app.click(VISUALIZE),
+        ),
+        (
+            "another request",
+            |app| {
+                let row = app.row("List");
+                app.click_twice(("request", row));
+                app.click_row("Create");
+            },
+            |app| app.click_row("List"),
+        ),
+        (
+            "another menu",
+            |app| app.click(("menu", Menu::Environment as usize)),
+            |app| app.click(("menu", Menu::Request as usize)),
+        ),
+        (
+            "the chooser",
+            |app| app.send(Command::InspectFolder("/work/shop".into())),
+            |app| app.click("leave-folder"),
+        ),
+    ];
+    for (place, leave, come_back) in places {
+        let (shop, _) = shop_that_draws(Some(order_page()));
+        let mut app = with_the_page(&shop, "en", cx);
+        leave(&mut app);
+        assert!(!app.has(FAKE_PAGE), "{place}");
+        come_back(&mut app);
+        app.comes(place, |app| app.has(FAKE_PAGE));
+        assert_eq!(shop.fakes.pages.opened().len(), 1, "{place}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn sending_again_stops_the_old_page(cx: &mut TestAppContext) {
+    let (mut shop, drawing) = shop_that_draws(Some(order_page()));
+    let server = SlowServer::default();
+    shop.fakes.sender = server.sender();
+    server.answer(URL_OF_LIST, 200, "{}");
+    let mut app = with_the_page(&shop, "en", cx);
+    drawing.is_now(None);
+    shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    app.comes("the second send", |_| server.got().len() == 2);
+    assert!(!app.has(FAKE_PAGE));
+    assert_eq!(shop.fakes.pages.alive(), 0);
+    server.answer(URL_OF_LIST, 200, "{}");
+    app.comes("the second answer", |app| app.has(VISUALIZE));
+    app.click(VISUALIZE);
+    assert!(app.says("No page to show yet"), "{:?}", app.texts());
+    assert!(!app.has(FAKE_PAGE));
+    assert_eq!(shop.fakes.pages.opened().len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_closed_tab_stops_its_page(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(order_page()));
+    let mut app = with_the_page(&shop, "en", cx);
+    app.click(("close-tab", 0_usize));
+    assert!(!app.has(FAKE_PAGE));
+    assert_eq!(shop.fakes.pages.alive(), 0);
+}
+
+#[gpui_kit::test]
+fn the_page_stays_inside_the_answer_of_a_small_window(cx: &mut TestAppContext) {
+    for language in LANGUAGES {
+        let (shop, _) = shop_that_draws(Some(order_page()));
+        let mut app = with_the_page(&shop, language, cx);
+        app.is_small();
+        let (shown, around) = (app.bounds(FAKE_PAGE), app.bounds(PAGE));
+        assert_eq!(shown, around);
+        assert!(shown.size.height > px(40.), "{shown:?}");
+        assert!(shown.top() >= app.bounds(VISUALIZE).bottom());
+        assert!(shown.bottom() <= app.bounds("footer").top());
+        assert!(shown.right() <= px(900.));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn what_lies_over_the_page_takes_the_mouse(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(order_page()));
+    let mut list = request("List", "GET");
+    SCRIPT.clone_into(&mut list.scripts.after_response);
+    list.params = vec![HeaderEntry::new("from", "{{base_url}}")];
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(in_orders("list"), document(list));
+    let pages = shop.fakes.pages.clone();
+    let mut app = open_list(&shop, "en", cx);
+    app.send(Command::UseEnvironment(Some(dev())));
+    app.click("send");
+    app.comes("the answer", |app| app.has(VISUALIZE));
+    app.click(VISUALIZE);
+    app.comes("the page", |app| app.has(FAKE_PAGE));
+    app.click("value-0");
+    app.press("cmd-left");
+    app.press("alt-enter");
+    app.press_where_it_covers_the_page("variable-card");
+    assert_eq!(pages.pressed(), 0, "a card");
+    app.press("escape");
+
+    app.is_small();
+    app.press_where_it_covers_the_page(FAKE_PAGE);
+    assert_eq!(pages.pressed(), 1);
+
+    let toasts = app.shell.read_with(app.cx, |shell, _| shell.toasts.clone());
+    app.cx.update(|_, cx| {
+        toasts.update(cx, |toasts, cx| {
+            toasts.show(Toast::Done(Msg::RequestPageClosed), cx);
+        });
+    });
+    app.settle();
+    app.press_where_it_covers_the_page("toast");
+    assert_eq!(pages.pressed(), 1, "a toast");
+
+    app.click("method");
+    let last = (0_usize..).take_while(|at| app.has(("choice", *at))).last();
+    app.press_where_it_covers_the_page(("choice", last.unwrap()));
+    assert_eq!(pages.pressed(), 1, "a menu");
+
+    let branches = app
+        .shell
+        .read_with(app.cx, |shell, _| shell.branches.clone());
+    app.cx.update(|window, cx| {
+        branches.update(cx, |branches, cx| branches.open(window, cx));
+    });
+    app.settle();
+    app.press_where_it_covers_the_page("branch-panel");
+    assert_eq!(pages.pressed(), 1, "a modal");
+}

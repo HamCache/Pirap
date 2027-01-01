@@ -1,10 +1,12 @@
 #![allow(dead_code)]
 
+pub mod pages;
 pub mod requests;
 pub mod server;
 pub mod shop;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
@@ -31,6 +33,7 @@ use pirap_ui::shared::{Command, Menu, Outbox};
 use pirap_ui::shell::Shell;
 use pirap_ui::window::prepare;
 
+use pages::FakePages;
 use pirap_ui::dev::states::show;
 pub use pirap_ui::dev::states::{NOW, root};
 
@@ -45,6 +48,7 @@ pub struct Fakes {
     pub sender: Arc<FakeSender>,
     pub scripts: Arc<FakeScripts>,
     pub usage: Arc<FakeUsage>,
+    pub pages: Rc<FakePages>,
 }
 
 impl Default for Fakes {
@@ -60,6 +64,7 @@ impl Default for Fakes {
             browser: Arc::new(RecordingBrowser::default()),
             scripts: Arc::new(FakeScripts::default()),
             usage: Arc::new(FakeUsage::default()),
+            pages: Rc::new(FakePages::default()),
         }
     }
 }
@@ -124,6 +129,7 @@ impl Fakes {
                 scripts: self.scripts.clone(),
                 ..send_ports()
             },
+            pages: self.pages.clone(),
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
             version: env!("CARGO_PKG_VERSION").into(),

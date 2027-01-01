@@ -1,3 +1,4 @@
+pub mod pages;
 pub(crate) mod running;
 pub(crate) mod session;
 pub(crate) mod sight;
@@ -5,6 +6,7 @@ pub(crate) mod tables;
 pub(crate) mod trouble;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,6 +28,7 @@ use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
 use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
+use pages::PageViews;
 use running::GitRuns;
 use session::Open;
 use sight::Sight;
@@ -40,6 +43,7 @@ pub struct Backend {
     pub browser: Arc<dyn BrowserOpener>,
     pub usage: Arc<dyn UsageReader>,
     pub sending: pirap_application::SendPorts,
+    pub pages: Rc<dyn PageViews>,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,
@@ -103,6 +107,9 @@ impl Desk {
         let usage = AppUsage::new(backend.clock.clone(), backend.usage.clone());
         let dev_tools = shell.read(cx).dev_tools.clone();
         dev_tools.update(cx, |tools, _| tools.measure_with(usage));
+        let pages = backend.pages.clone();
+        let requests_on_screen = shell.read(cx).request.clone();
+        requests_on_screen.update(cx, |screen, _| screen.show_pages_with(pages));
         let settings_model = SettingsModel {
             file: backend.settings_file.clone(),
             licences: backend.licences.clone(),
