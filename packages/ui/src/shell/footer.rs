@@ -6,7 +6,7 @@ use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use crate::screens::BranchPanel;
+use crate::screens::{BranchPanel, CookiePanel};
 use crate::shared::{Command, Outbox};
 
 pub const FOOTER_HEIGHT: f32 = 30.;
@@ -17,6 +17,7 @@ type OnVersion = Box<dyn Fn(&mut Window, &mut App)>;
 
 struct InWorkspace {
     branches: Entity<BranchPanel>,
+    cookies: Entity<CookiePanel>,
     on_version: OnVersion,
 }
 
@@ -39,10 +40,12 @@ impl Footer {
     pub fn in_workspace(
         mut self,
         branches: Entity<BranchPanel>,
+        cookies: Entity<CookiePanel>,
         on_version: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         self.in_workspace = Some(InWorkspace {
             branches,
+            cookies,
             on_version: Box::new(on_version),
         });
         self
@@ -91,15 +94,16 @@ fn plain_version(version: SharedString, cx: &App) -> impl IntoElement {
 impl RenderOnce for Footer {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let version = SharedString::from(format!("v{}", self.version));
-        let (branches, version) = match self.in_workspace {
+        let (branches, cookies, version) = match self.in_workspace {
             Some(InWorkspace {
                 branches,
+                cookies,
                 on_version,
             }) => {
                 let version = version_button(&version, on_version, cx).into_any_element();
-                (Some(branches), version)
+                (Some(branches), Some(cookies), version)
             }
-            None => (None, plain_version(version, cx).into_any_element()),
+            None => (None, None, plain_version(version, cx).into_any_element()),
         };
         div()
             .id("footer")
@@ -117,6 +121,7 @@ impl RenderOnce for Footer {
             .children(branches)
             .child(github_button(self.outbox, cx))
             .child(div().flex_1())
+            .children(cookies)
             .child(version)
     }
 }

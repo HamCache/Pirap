@@ -21,8 +21,8 @@ use crate::screens::choose::model::Chooser;
 use crate::screens::leaving::model::Leaving;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::{
-    BranchPanel, ChooseScreen, EnvironmentScreen, GitScreen, GitTab, HistoryScreen, RequestScreen,
-    SettingsScreen, leave_modal, soon, soon_sidebar,
+    BranchPanel, ChooseScreen, CookiePanel, EnvironmentScreen, GitScreen, GitTab, HistoryScreen,
+    RequestScreen, SettingsScreen, leave_modal, soon, soon_sidebar,
 };
 use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
@@ -44,6 +44,7 @@ pub struct Shell {
     pub git: Entity<GitScreen>,
     pub settings: Entity<SettingsScreen>,
     pub branches: Entity<BranchPanel>,
+    pub cookies: Entity<CookiePanel>,
     pub sidebar: Entity<Sidebar>,
     pub rail: Entity<Rail>,
     pub toasts: Entity<Toasts>,
@@ -94,6 +95,7 @@ impl Shell {
             git: cx.new(|cx| GitScreen::new(outbox.clone(), settings.changed_files, window, cx)),
             settings: cx.new(|cx| SettingsScreen::new(outbox.clone(), window, cx)),
             branches: cx.new(|cx| BranchPanel::new(outbox.clone(), window, cx)),
+            cookies: cx.new(|cx| CookiePanel::new(outbox.clone(), window, cx)),
             toasts: cx.new(|_| Toasts::default()),
             sidebar,
             search,
@@ -115,6 +117,9 @@ impl Shell {
         if self.leaving.is_none() && self.branches.read(cx).is_open() {
             self.branches
                 .update(cx, |branches, cx| branches.focus_the_search(window, cx));
+        } else if self.leaving.is_none() && self.cookies.read(cx).is_open() {
+            self.cookies
+                .update(cx, |cookies, cx| cookies.focus_the_window(window, cx));
         } else {
             self.root.focus(window, cx);
         }
@@ -146,6 +151,7 @@ impl Shell {
             || self.environment.read(cx).has_modal()
             || self.settings.read(cx).has_modal()
             || self.branches.read(cx).is_open()
+            || self.cookies.read(cx).is_open()
     }
 
     pub fn ask_to_leave(
@@ -167,6 +173,7 @@ impl Shell {
         self.request.update(cx, RequestScreen::enter);
         self.search.update(cx, SearchBox::close);
         self.branches.update(cx, BranchPanel::leave);
+        self.cookies.update(cx, CookiePanel::leave);
         self.workspace.root = Some(root);
         self.is_choosing = false;
         cx.notify();
@@ -178,6 +185,7 @@ impl Shell {
         self.rail.update(cx, Rail::be_still);
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
+        self.cookies.update(cx, CookiePanel::leave);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();
@@ -455,7 +463,8 @@ impl Render for Shell {
                         shell.show_settings(SettingsPage::General, cx);
                     });
                 };
-                let footer = footer.in_workspace(self.branches.clone(), on_version);
+                let footer =
+                    footer.in_workspace(self.branches.clone(), self.cookies.clone(), on_version);
                 (self.working(root, window, cx), footer)
             }
             None => (self.chooser.clone().into_any_element(), footer),

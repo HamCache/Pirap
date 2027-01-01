@@ -165,13 +165,13 @@ fn server_set(session: &WorkspaceSession, from: &str, text: &str) {
 }
 
 fn listed(session: &WorkspaceSession, search: &str) -> Vec<String> {
-    let list = session.cookie_list(search).unwrap();
-    let groups = list.groups.iter();
+    let groups = session.cookie_list().unwrap().matching(search).into_iter();
     groups
         .flat_map(|group| {
-            group.cookies.iter().map(move |cookie| {
+            let domain = group.domain;
+            group.cookies.into_iter().map(move |cookie| {
                 let value = cookie.value.expose();
-                format!("{} {}{} {value}", group.domain, cookie.name, cookie.path)
+                format!("{domain} {}{} {value}", cookie.name, cookie.path)
             })
         })
         .collect()
@@ -206,7 +206,7 @@ fn the_cookie_list_is_grouped_by_domain_and_searched_by_domain_or_name() {
     assert_eq!(listed(&session, " AUTH "), ["auth.test refresh/ r1"]);
     assert_eq!(listed(&session, "car"), ["shop.test cart/ c1"]);
     assert_eq!(listed(&session, "dark"), Vec::<String>::new());
-    assert_eq!(session.cookie_list("car").unwrap().count, 3);
+    assert_eq!(session.cookie_list().unwrap().count, 3);
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn the_cookie_list_has_no_cookie_whose_time_is_over() {
     server_set(&session, "https://a.test/", "old=1; Max-Age=60");
     server_set(&session, "https://a.test/", "kept=2");
     assert_eq!(listed(&session, ""), ["a.test kept/ 2"]);
-    assert_eq!(session.cookie_list("").unwrap().count, 1);
+    assert_eq!(session.cookie_list().unwrap().count, 1);
 }
 
 #[test]
@@ -332,7 +332,7 @@ fn a_form_that_no_cookie_can_come_from_is_refused_and_changes_nothing() {
 fn one_delete_can_be_undone_until_the_next_one_or_the_window_closes() {
     let (_lab, session) = three_cookies();
     let all = listed(&session, "");
-    let undone = || session.cookie_list("").unwrap().deleted;
+    let undone = || session.cookie_list().unwrap().deleted;
 
     let one = CookieScope::One(place(&session, "cart"));
     session.delete_cookies(&one).unwrap();

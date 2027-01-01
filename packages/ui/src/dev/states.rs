@@ -4,7 +4,7 @@ use pirap_domain::{
     BranchKey, BranchName, CommitId, DocPath, FileStem, Timestamp, VarName, WorkspaceRoot,
 };
 
-use crate::screens::{branches, choose, environment, git, history, request, settings};
+use crate::screens::{branches, choose, cookies, environment, git, history, request, settings};
 use crate::shared::Menu;
 use crate::shell::{Shell, rail};
 
@@ -217,6 +217,12 @@ pub const STATES: &[&str] = &[
     "branch-switching",
     "branch-none",
     "branch-long",
+    "cookie-list",
+    "cookie-empty",
+    "cookie-add",
+    "cookie-edit",
+    "cookie-error",
+    "cookie-deleted",
     "footer-none",
     "footer-long",
     "rail-drag",
@@ -293,6 +299,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "set" => return settings::states::show(shell, name, window, cx),
         "git" => return git::states::show(shell, name, window, cx),
         "branch" => return branches::states::show(shell, name, window, cx),
+        "cookie" => return cookies::states::show(shell, name, window, cx),
         "footer" => return branches::states::show_closed(shell, name, cx),
         "rail" => return rail::states::show(shell, name, window, cx),
         "search" => return show_search(shell, name, window, cx),

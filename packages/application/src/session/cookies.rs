@@ -341,26 +341,40 @@ pub enum CookieScope {
     All,
 }
 
+impl CookieList {
+    pub fn matching(&self, search: &str) -> Vec<CookieGroup> {
+        let sought = search.trim().to_lowercase();
+        let groups = self.groups.iter().filter_map(|group| {
+            let is_the_domain = group.domain.contains(&sought);
+            let cookies: Vec<Cookie> = group
+                .cookies
+                .iter()
+                .filter(|cookie| is_the_domain || cookie.name.to_lowercase().contains(&sought))
+                .cloned()
+                .collect();
+            (!cookies.is_empty()).then(|| CookieGroup {
+                domain: group.domain.clone(),
+                cookies,
+            })
+        });
+        groups.collect()
+    }
+}
+
 pub(super) struct DeletedSet {
     domain: Option<String>,
     cookies: Vec<Cookie>,
 }
 
 impl WorkspaceSession {
-    pub fn cookie_list(&self, search: &str) -> Result<CookieList, SessionError> {
+    pub fn cookie_list(&self) -> Result<CookieList, SessionError> {
         let mut cookies = self.cookies()?;
         cookies.forget_expired(self.app.clock.now());
         let mut oldest_first: Vec<Cookie> = cookies.iter().cloned().collect();
         oldest_first.sort_by_key(|cookie| cookie.created_at);
         let count = oldest_first.len();
-        let sought = search.trim().to_lowercase();
         let mut groups: Vec<CookieGroup> = Vec::new();
         for cookie in oldest_first {
-            let is_sought =
-                cookie.domain.contains(&sought) || cookie.name.to_lowercase().contains(&sought);
-            if !is_sought {
-                continue;
-            }
             match groups
                 .iter_mut()
                 .find(|group| group.domain == cookie.domain)
