@@ -580,6 +580,7 @@ fn the_keyboard_reaches_a_low_row_scrolls_to_it_and_brings_it_back(cx: &mut Test
     assert!(app.is_focused("reset-config-verify-tls"));
     app.press("enter");
     assert!(app.request().settings.verify_tls);
+    assert!(app.is_focused("config-verify-tls"));
 }
 
 fn type_keys(app: &mut Opened<'_>, text: &str) {

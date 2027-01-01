@@ -153,7 +153,12 @@ pub(super) fn reset_slot(
         .min_h(px(28.))
         .px(px(6.))
         .text_color(tokens(cx).accent)
-        .on_click(cx.listener(move |screen, _, window, cx| reset(screen, window, cx)))
+        .on_click(cx.listener(move |screen, _, window, cx| {
+            if window.last_input_was_keyboard() {
+                window.focus_next(cx);
+            }
+            reset(screen, window, cx);
+        }))
         .child(words(Msg::ConfigResetShort.text(cx)).text_size(px(12.)))
     });
     div()
