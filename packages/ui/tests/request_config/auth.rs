@@ -622,3 +622,22 @@ fn a_shown_secret_is_closed_by_a_switch_of_folder(cx: &mut TestAppContext) {
     assert!(app.shown_in("Password").is_empty());
     assert!(app.page().item.draft.is_none());
 }
+
+#[gpui_kit::test]
+fn a_login_typed_on_one_branch_is_not_offered_on_another(cx: &mut TestAppContext) {
+    let bearer = [("type".to_owned(), "bearer".into())];
+    let shop = shop(Request {
+        auth: Some(AuthData(bearer.into_iter().collect())),
+        ..request("List", "GET")
+    });
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", BASIC, By::Mouse);
+    app.write_in("Username", "main-user");
+    app.turn("auth-kind", BEARER, By::Mouse);
+
+    switch_branch(&mut app, &shop, "feature");
+    app.turn("auth-kind", BASIC, By::Mouse);
+    assert_eq!(app.auth_text("username"), None);
+    assert!(app.shown_in("Username").is_empty());
+}
