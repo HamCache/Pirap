@@ -36,6 +36,7 @@ pub struct Page {
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
     pub downloading: Option<Downloading>,
+    pub is_in_the_lock: bool,
     pub token: Option<TokenModel>,
     pub schema_load: Reply,
     pub groups: Vec<SharedString>,
@@ -262,6 +263,7 @@ pub enum RequestCommand {
         question: u64,
         is_agreed: bool,
     },
+    OpenPackageLock,
     AnswerPackages {
         question: u64,
         is_agreed: bool,

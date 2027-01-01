@@ -12,7 +12,9 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 132] = [
+const SAME_IN_BOTH: [&str; 134] = [
+    "npm,",
+    "jsr,",
     "API Key",
     "AWS Signature",
     "Access Key",

@@ -11,11 +11,12 @@ mod sending;
 mod tree;
 
 use gpui_kit::{Context, SharedString, Window};
-use pirap_application::ports::Sender;
+use pirap_application::ports::{PackageRefusal, ScriptFault, Sender};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundGroup, AroundRequest, Conflict, SessionError, TreeError, WorkspaceSession,
 };
+use pirap_application::{SendProblem, WhyStopped};
 use pirap_components::Toast;
 use pirap_domain::request::Request;
 use pirap_domain::{Actor, BranchKey, DocPath, Group, RedactedText, TabMenu};
@@ -27,11 +28,14 @@ use crate::screens::request::model::{
     ChangedField, GroupChoice, GroupPage, Page, Question, RequestCommand, RequestModel,
     RequestNotice, SavedAs, ToFix,
 };
+use crate::screens::request::outcome::Reply;
 use crate::screens::request::sidebar::example_words;
 use card::AskedAbout;
 use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
 use sending::{About, Sends, Work};
+
+const PACKAGE_LOCK: &str = "packages.lock.yaml";
 
 #[derive(Default)]
 pub(crate) struct RequestDesk {
@@ -175,6 +179,7 @@ impl RequestDesk {
                 secrets: session.secret_fields(&item.path),
                 reply: self.sends.reply(&key),
                 downloading: self.sends.downloading(&key),
+                is_in_the_lock: holds_the_checksum(session, &self.sends.reply(&key)),
                 schema_load: self.schemas.reply(&key),
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
@@ -485,6 +490,12 @@ impl Desk {
             RequestCommand::StopSchema(path) => {
                 self.stop_run(Work::LoadSchema, &path, window, cx);
             }
+            RequestCommand::OpenPackageLock => {
+                if let Some(open) = &self.open {
+                    let root = open.session.root().as_path();
+                    cx.open_with_system(&root.join(PACKAGE_LOCK));
+                }
+            }
             RequestCommand::AnswerVault {
                 question,
                 is_agreed,
@@ -630,5 +641,23 @@ impl Desk {
             self.ask_about_request(None, window, cx);
             self.save_with_answers(Saving::of(path, closes), window, cx);
         }
+    }
+}
+
+fn holds_the_checksum(session: &WorkspaceSession, reply: &Reply) -> bool {
+    let Reply::Failed(SendProblem::ScriptStopped(stopped)) = reply else {
+        return false;
+    };
+    let WhyStopped::Failed(error) = &stopped.why else {
+        return false;
+    };
+    match &error.fault {
+        ScriptFault::Package(refusal) => match &**refusal {
+            PackageRefusal::ChecksumDiffers { package, saved, .. } => {
+                session.is_in_the_package_lock(package, saved)
+            }
+            _ => false,
+        },
+        _ => false,
     }
 }

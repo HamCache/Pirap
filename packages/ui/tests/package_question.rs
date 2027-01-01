@@ -11,9 +11,9 @@ use common::Opened;
 use common::requests::{enter, in_orders, request, shop_with};
 use common::shop::Shop;
 use gpui_kit::TestAppContext;
-use pirap_application::ports::{PackageCall, ScriptError};
+use pirap_application::ports::{DocumentStore, PackageCall, ScriptError};
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
-use pirap_domain::{LanguageCode, PackageChecksum, Settings};
+use pirap_domain::{LanguageCode, LockedPackage, PackageChecksum, PackageId, Settings};
 
 const NPM: &str = "https://registry.npmjs.org";
 const FIRST: &str = "the code of ajv-formats";
@@ -23,11 +23,15 @@ const SECOND: &str = "the code of ajv";
 struct Registry {
     size_of_first: Option<u64>,
     size_of_second: Option<u64>,
+    promised: &'static str,
+    served: &'static str,
 }
 
 const SIZED: Registry = Registry {
     size_of_first: Some(600_000),
     size_of_second: Some(500_000),
+    promised: FIRST,
+    served: FIRST,
 };
 
 struct Bench {
@@ -45,8 +49,17 @@ fn description(name: &str, content: &str, size: Option<u64>, needs: &str) -> Str
 }
 
 fn bench(typed: &str, registry: Registry) -> Bench {
+    bench_at(typed, registry, true)
+}
+
+fn bench_at(typed: &str, registry: Registry, is_before: bool) -> Bench {
     let mut create = request("Create order", "POST");
-    create.scripts.before_request = format!("pm.require('{typed}')");
+    let script = format!("pm.require('{typed}')");
+    if is_before {
+        create.scripts.before_request = script;
+    } else {
+        create.scripts.after_response = script;
+    }
     let mut shop = shop_with([(in_orders("create"), create)]);
     let typed = typed.to_owned();
     shop.fakes.scripts = Arc::new(FakeScripts::new(move |order, host, stop| {
@@ -70,7 +83,7 @@ fn bench(typed: &str, registry: Registry) -> Bench {
             format!("{NPM}/ajv-formats"),
             description(
                 "ajv-formats",
-                FIRST,
+                registry.promised,
                 registry.size_of_first,
                 r#""ajv":"^1.0.0""#,
             ),
@@ -79,7 +92,10 @@ fn bench(typed: &str, registry: Registry) -> Bench {
             format!("{NPM}/ajv"),
             description("ajv", SECOND, registry.size_of_second, ""),
         ),
-        (format!("{NPM}/ajv-formats/-/1.0.0.tgz"), FIRST.to_owned()),
+        (
+            format!("{NPM}/ajv-formats/-/1.0.0.tgz"),
+            registry.served.to_owned(),
+        ),
         (format!("{NPM}/ajv/-/1.0.0.tgz"), SECOND.to_owned()),
     ]);
     shop.fakes.sender = Arc::new(FakeSender::new(move |order, stop| {
@@ -92,6 +108,7 @@ fn bench(typed: &str, registry: Registry) -> Bench {
         let (status, body) = match answers.get(&order.url) {
             Some(body) => (200, body.clone()),
             None if order.method == "POST" => (200, String::new()),
+            None if order.url.ends_with("/broken") => (500, String::new()),
             None => (404, String::new()),
         };
         Ok(answer_to(order, status, &[], body))
@@ -284,11 +301,366 @@ fn stop_ends_a_download_and_nothing_is_sent(cx: &mut TestAppContext) {
         } else {
             app.click("send");
         }
-        wait(&mut app, "the send is stopped", |app| {
-            app.says("Stopped")
-        });
+        wait(&mut app, "the send is stopped", |app| app.says("Stopped"));
         assert!(!app.has("package-download"));
         assert_eq!(posted(&bench), 0);
         assert_eq!(bench.arrived.load(Ordering::SeqCst), 1);
+    }
+}
+
+fn lock_the_first(bench: &Bench) {
+    let id: PackageId = "npm:ajv-formats@1.0.0".parse().unwrap();
+    let locked = LockedPackage {
+        checksum: PackageChecksum::of(FIRST.as_bytes()),
+        size: 600_000,
+        dependencies: BTreeMap::new(),
+    };
+    let documents = &bench.shop.workspace.documents;
+    documents
+        .change_package_lock(&|lock| lock.add(id.clone(), locked.clone()))
+        .unwrap();
+}
+
+fn press_the_button(app: &mut Opened<'_>, id: &'static str) {
+    for _ in 0..80 {
+        if app.is_focused(id) {
+            app.press("enter");
+            return;
+        }
+        app.press("tab");
+    }
+    panic!("the keyboard does not reach {id}");
+}
+
+const BUTTONS: [&str; 3] = ["send-again", "way-out", "open-package-lock"];
+const LINE: Option<(&str, &str)> = Some(("Go to line 1", "ไปที่บรรทัด 1"));
+const LOCK: Option<(&str, &str)> = Some(("Open packages.lock.yaml", "เปิด packages.lock.yaml"));
+const AGAIN: Option<(&str, &str)> = Some(("Try again", "ลองอีกครั้ง"));
+const SEND: Option<(&str, &str)> = Some(("Send again", "ส่งอีกครั้ง"));
+
+const OTHER_BYTES: Registry = Registry {
+    served: "other bytes",
+    ..SIZED
+};
+
+#[derive(Clone, Copy)]
+enum Asks {
+    Nothing,
+    AndIsToldNo,
+    AndIsToldYes,
+}
+
+struct Shown {
+    typed: &'static str,
+    registry: Registry,
+    asks: Asks,
+    is_locked: bool,
+    buttons: [Option<(&'static str, &'static str)>; 3],
+    words: [&'static [&'static str]; 2],
+}
+
+fn refused(shown: &Shown, cx: &mut TestAppContext) {
+    for (index, language) in ["en", "th"].into_iter().enumerate() {
+        let bench = bench(shown.typed, shown.registry);
+        if shown.is_locked {
+            lock_the_first(&bench);
+        }
+        let mut app = open_the_request(&bench, language, cx);
+        let answer = match shown.asks {
+            Asks::Nothing => None,
+            Asks::AndIsToldNo => Some("refuse-packages"),
+            Asks::AndIsToldYes => Some("download-packages"),
+        };
+        match answer {
+            Some(answer) => {
+                ask(&mut app, &bench);
+                app.click(answer);
+            }
+            None => app.click("send"),
+        }
+        let last = shown.words[index].last().copied().unwrap();
+        wait(&mut app, "the refusal", |app| app.says(last));
+        assert_says(&mut app, shown.words[index]);
+        for (id, wanted) in BUTTONS.into_iter().zip(shown.buttons) {
+            let label = app.has(id).then(|| app.label(id));
+            let wanted = wanted.map(|(en, th)| [en, th][index].to_owned());
+            assert_eq!(label, wanted, "{id} in {language}");
+        }
+        assert_eq!(posted(&bench), 0);
+        let said = app.texts().join(" ");
+        assert!(!said.contains("the code of"), "{said}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_download_that_was_declined_says_so(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:ajv-formats@1.0.0",
+        registry: SIZED,
+        asks: Asks::AndIsToldNo,
+        is_locked: false,
+        buttons: [SEND, LINE, None],
+        words: [
+            &[
+                "The request was not sent",
+                "The script needs ajv-formats 1.0.0, but it was not downloaded",
+                "No files are left on this computer. Send again and Pirap asks again.",
+            ],
+            &[
+                "ไม่ได้ส่ง request",
+                "script ต้องใช้ ajv-formats 1.0.0 แต่ยังไม่ได้ดาวน์โหลด",
+                "ไม่มีไฟล์ค้างในเครื่อง ส่งอีกครั้งแล้วพิราบจะถามใหม่",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_file_that_differs_from_the_lock_shows_both_checksums(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:ajv-formats@1.0.0",
+        registry: OTHER_BYTES,
+        asks: Asks::AndIsToldYes,
+        is_locked: true,
+        buttons: [AGAIN, None, LOCK],
+        words: [
+            &[
+                "ajv-formats 1.0.0 is not the same file",
+                "The checksum of the file that arrived does not match packages.lock.yaml, so \
+                 Pirap deleted the file and did not send the request",
+                "Saved",
+                "Received",
+                "Try again. If it still does not match, ask whoever added this package before \
+                 you use it.",
+            ],
+            &[
+                "ajv-formats 1.0.0 ไม่ใช่ไฟล์เดิม",
+                "ที่บันทึกไว้",
+                "ที่ได้มา",
+                "ลองอีกครั้ง ถ้ายังไม่ตรง ให้ถามคนที่เพิ่ม package นี้ก่อนใช้ต่อ",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_file_that_differs_from_the_registry_does_not_name_the_lock(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:ajv-formats@1.0.0",
+        registry: OTHER_BYTES,
+        asks: Asks::AndIsToldYes,
+        is_locked: false,
+        buttons: [AGAIN, LINE, None],
+        words: [
+            &[
+                "Expected",
+                "Try again. If it still does not match, do not use this package.",
+            ],
+            &["ที่ควรได้", "ลองอีกครั้ง ถ้ายังไม่ตรง อย่าใช้ package นี้"],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_name_without_a_version_shows_what_to_write(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:ajv-formats",
+        registry: SIZED,
+        asks: Asks::Nothing,
+        is_locked: false,
+        buttons: [None, LINE, None],
+        words: [
+            &[
+                "Add a version to ajv-formats",
+                "Now",
+                "npm:ajv-formats",
+                "Like",
+                "Nothing was downloaded, and the request was not sent",
+            ],
+            &[
+                "ใส่รุ่นของ ajv-formats ก่อน",
+                "ตอนนี้",
+                "เช่น",
+                "ยังไม่ได้ดาวน์โหลดอะไร และไม่ได้ส่ง request",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_team_package_of_postman_is_named(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "@team/price-rules",
+        registry: SIZED,
+        asks: Asks::Nothing,
+        is_locked: false,
+        buttons: [None, LINE, None],
+        words: [
+            &[
+                "@team/price-rules is only in Postman",
+                "Copy that code into the script, or use a package from npm or jsr instead",
+            ],
+            &[
+                "@team/price-rules อยู่ใน Postman เท่านั้น",
+                "คัดลอกโค้ดนั้นมาไว้ใน script หรือใช้ package จาก npm หรือ jsr แทน",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_package_too_large_for_the_workspace_shows_the_space(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:ajv-formats@1.0.0",
+        registry: Registry {
+            size_of_first: Some(53_000_000),
+            ..SIZED
+        },
+        asks: Asks::Nothing,
+        is_locked: false,
+        buttons: [None, LINE, LOCK],
+        words: [
+            &[
+                "ajv-formats 1.0.0 is too large",
+                "All packages of a workspace together can take at most 50 MB",
+                "0 MB is in use, and this package with what it needs is 54 MB",
+                "54 of 50 MB",
+                "Use a smaller package, or stop using one you do not need. Nothing was \
+                 downloaded, and the request was not sent.",
+            ],
+            &[
+                "ajv-formats 1.0.0 ใหญ่เกินไป",
+                "54 จาก 50 MB",
+                "ใช้ package ที่เล็กกว่า หรือเลิกใช้ตัวที่ไม่จำเป็น ยังไม่ได้ดาวน์โหลดอะไร และไม่ได้ส่ง request",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_package_the_registry_does_not_have_is_named(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:nothing@1.0.0",
+        registry: SIZED,
+        asks: Asks::Nothing,
+        is_locked: false,
+        buttons: [None, LINE, None],
+        words: [
+            &[
+                "nothing was not found",
+                "The registry has no package with this name. Check the spelling in the script.",
+            ],
+            &[
+                "ไม่พบ nothing",
+                "registry ไม่มี package ชื่อนี้ ตรวจตัวสะกดใน script",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_registry_that_does_not_answer_can_be_asked_again(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:broken@1.0.0",
+        registry: SIZED,
+        asks: Asks::Nothing,
+        is_locked: false,
+        buttons: [AGAIN, LINE, None],
+        words: [
+            &[
+                "No answer from the registry",
+                "Pirap could not get broken, so the request was not sent",
+                "The registry answered 500",
+            ],
+            &[
+                "registry ไม่ตอบ",
+                "พิราบดาวน์โหลด broken ไม่ได้ และไม่ได้ส่ง request",
+                "registry ตอบ 500",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn a_package_that_cannot_be_used_says_why(cx: &mut TestAppContext) {
+    let shown = Shown {
+        typed: "npm:ajv-formats@1.0.0",
+        registry: Registry {
+            promised: "",
+            served: "",
+            ..SIZED
+        },
+        asks: Asks::AndIsToldYes,
+        is_locked: false,
+        buttons: [None, LINE, None],
+        words: [
+            &[
+                "ajv-formats 1.0.0 cannot be used",
+                "Its archive cannot be read",
+                "Use another version or another package. The request was not sent.",
+            ],
+            &[
+                "ใช้ ajv-formats 1.0.0 ไม่ได้",
+                "อ่านไฟล์ของ package ไม่ได้",
+                "ใช้รุ่นอื่นหรือ package อื่น ไม่ได้ส่ง request",
+            ],
+        ],
+    };
+    refused(&shown, cx);
+}
+
+#[gpui_kit::test]
+fn the_buttons_of_a_refusal_work_by_mouse_and_by_keyboard(cx: &mut TestAppContext) {
+    for is_by_keyboard in [false, true] {
+        let bench = bench("npm:ajv-formats@1.0.0", OTHER_BYTES);
+        lock_the_first(&bench);
+        let mut app = open_the_request(&bench, "en", cx);
+        let act = |app: &mut Opened<'_>, id: &'static str| {
+            if is_by_keyboard {
+                press_the_button(app, id);
+            } else {
+                app.click(id);
+            }
+        };
+        ask(&mut app, &bench);
+        act(&mut app, "download-packages");
+        wait(&mut app, "the refusal", |app| app.has("open-package-lock"));
+        act(&mut app, "open-package-lock");
+        let opened = app.cx.opened_path().unwrap();
+        assert_eq!(opened, bench.shop.root.as_path().join("packages.lock.yaml"));
+        bench.shop.fakes.clock.advance_millis(1000);
+        act(&mut app, "send-again");
+        wait(&mut app, "the question again", |app| {
+            app.has("refuse-packages")
+        });
+        bench.shop.fakes.clock.advance_millis(1000);
+        act(&mut app, "refuse-packages");
+        wait(&mut app, "the refusal", |app| app.has("way-out"));
+        act(&mut app, "way-out");
+        assert!(app.says("Pre-request"), "{:?}", app.texts());
+    }
+}
+
+#[gpui_kit::test]
+fn a_refusal_after_the_answer_is_told_beside_the_tests(cx: &mut TestAppContext) {
+    for (language, said) in [
+        ("en", "ajv-formats 1.0.0 was not downloaded"),
+        ("th", "ไม่ได้ดาวน์โหลด ajv-formats 1.0.0"),
+    ] {
+        let bench = bench_at("npm:ajv-formats@1.0.0", SIZED, false);
+        let mut app = open_the_request(&bench, language, cx);
+        ask(&mut app, &bench);
+        app.click("refuse-packages");
+        wait(&mut app, "the answer", |app| app.says("200 OK"));
+        app.click("answer-parts-3");
+        assert_says(&mut app, &[said]);
     }
 }

@@ -210,7 +210,7 @@ fn new_host(now: Instant, what: Carried, to: Destination) -> RequestModel {
     }
 }
 
-fn create_order_script(moment: ScriptMoment) -> ScriptPlace {
+pub(super) fn create_order_script(moment: ScriptMoment) -> ScriptPlace {
     ScriptPlace {
         document: in_orders("create-order"),
         title: "Create order".to_owned(),
@@ -335,7 +335,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
             }
             model
         }
-        _ => return None,
+        _ => super::packages::state(name, sending(now))?,
     };
     Some((model, part))
 }

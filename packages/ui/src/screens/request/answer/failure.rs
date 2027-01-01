@@ -8,6 +8,7 @@ use pirap_application::{
 use pirap_domain::{DocPath, SecretSlot};
 use pirap_text::{Msg, digits, duration};
 
+use super::package_refusal::{Refused, in_short, of_a_package};
 use crate::screens::request::model::Page;
 use crate::screens::request::sections::Section;
 
@@ -16,6 +17,7 @@ pub(in crate::screens::request) enum About {
     NotAllowed(Msg),
     Technical(String),
     Listed(Msg, Vec<Lack>),
+    Package(Box<Refused>),
 }
 
 pub(in crate::screens::request) struct Lack {
@@ -97,7 +99,7 @@ fn lack(missing: &Missing) -> Lack {
     }
 }
 
-fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
+fn of_a_script(stopped: &StoppedByScript, own: &DocPath, is_in_the_lock: bool) -> Failure {
     let name = stopped.place.title.clone();
     let moment = stopped.place.moment;
     let line = match &stopped.why {
@@ -119,6 +121,17 @@ fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
             about: About::NotAllowed(why_the_vault_stopped_it(stopped, error.line, own)),
             way,
         },
+        WhyStopped::Failed(error) if matches!(error.fault, ScriptFault::Package(_)) => {
+            let ScriptFault::Package(refusal) = &error.fault else {
+                return technical(Msg::RequestFailNotSent, &error.fault.to_string(), way);
+            };
+            let (title, refused) = of_a_package(refusal, is_in_the_lock);
+            Failure {
+                title,
+                way: way.filter(|_| refused.has_way),
+                about: About::Package(Box::new(refused)),
+            }
+        }
         WhyStopped::Failed(error) => {
             let title = match error.line {
                 Some(line) => Msg::RequestFailScriptLine {
@@ -168,7 +181,10 @@ impl Problem {
         };
         Self {
             title,
-            refusal: is_refused.then_some(Msg::RequestVaultKept),
+            refusal: match &problem.error.fault {
+                ScriptFault::Package(refusal) => Some(in_short(refusal)),
+                _ => is_refused.then_some(Msg::RequestVaultKept),
+            },
         }
     }
 }
@@ -341,7 +357,7 @@ impl Failure {
             SendProblem::AnswersTooLarge(_) => {
                 technical(Msg::RequestFailScriptAnswers, &problem.to_string(), None)
             }
-            SendProblem::ScriptStopped(stopped) => of_a_script(stopped, own),
+            SendProblem::ScriptStopped(stopped) => of_a_script(stopped, own, page.is_in_the_lock),
             SendProblem::NotAnswered { error, .. } => not_answered(error, page),
         }
     }

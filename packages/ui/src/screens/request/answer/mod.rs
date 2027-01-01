@@ -2,6 +2,7 @@ mod body;
 mod cookies;
 pub(in crate::screens::request) mod failure;
 mod headers;
+mod package_refusal;
 mod reason;
 mod tests;
 mod waiting;
