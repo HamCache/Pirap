@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
-use pirap_application::session::{Place, TreeError};
+use pirap_application::ports::StoreError;
+use pirap_application::session::{Notice, Place, SessionError, TreeError};
 use pirap_application::testing::FakeSender;
 use pirap_domain::{Actor, DocPath, Document, SecretSlot, SecretValue, TabMenu};
 
-use crate::lab::{name, slot};
+use crate::lab::{dev, name, slot};
 use crate::shop::{
     create, folder, get, list, move_to, new_name, path, received, refund, request, returns,
     send_with, shop, shown, users,
@@ -55,6 +56,56 @@ fn a_move_under_the_next_free_name_keeps_what_was_typed_and_its_undo_brings_the_
     assert_eq!(session.undo_move(&undo, &Actor::User), Ok(list()));
     assert_eq!(title(&list()), "List");
     assert_eq!(session.request(&list()).unwrap().url, "http://typed.test");
+}
+
+#[test]
+fn an_undo_that_cannot_bring_the_name_back_changes_nothing() {
+    let lab = shop();
+    let session = lab.open();
+    let place = Place::at_the_end_of(&users());
+    let free = new_name("List 3");
+    let moved = session.move_in_tree_as(&list(), &free, &place, &Actor::User);
+    let moved = moved.unwrap();
+    let undo = moved.undo.unwrap();
+    let error = StoreError::Parse {
+        file: "environments/dev.secret".to_owned(),
+        line: None,
+    };
+    let documents = &lab.workspace.documents;
+    documents.break_private_values(&dev(), Some(error.clone()));
+    session.refresh();
+    let before = shown(&session);
+
+    let refused = session.undo_move(&undo, &Actor::User);
+
+    let unread = SessionError::SecretsUnread(error);
+    assert_eq!(refused, Err(TreeError::from(unread)));
+    assert_eq!(shown(&session), before);
+    assert!(lab.on_disk(&moved.path).is_ok());
+    assert!(lab.on_disk(&list()).is_err());
+
+    documents.break_private_values(&dev(), None);
+    assert_eq!(session.undo_move(&undo, &Actor::User), Ok(list()));
+    assert_eq!(session.request(&list()).unwrap().name, "List");
+}
+
+#[test]
+fn an_undo_whose_old_name_became_a_secret_is_done_and_tells_that_the_name_stays() {
+    let lab = shop();
+    let session = lab.open();
+    let place = Place::at_the_end_of(&users());
+    let free = new_name("List 3");
+    lab.edit_outside(&list(), request(r#"{"name":"blue-horse-7"}"#));
+    session.refresh();
+    let moved = session.move_in_tree_as(&list(), &free, &place, &Actor::User);
+    let undo = moved.unwrap().undo.unwrap();
+    lab.take_notices();
+
+    assert_eq!(session.undo_move(&undo, &Actor::User), Ok(list()));
+
+    assert_eq!(session.request(&list()).unwrap().name, "List 3");
+    let trouble = Notice::Trouble(SessionError::NameLooksSecret);
+    assert!(lab.take_notices().contains(&trouble));
 }
 
 #[test]
