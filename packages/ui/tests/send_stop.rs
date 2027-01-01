@@ -541,7 +541,9 @@ fn cmd_period_ends_the_question_of_a_token(cx: &mut TestAppContext) {
     app.click_row("Orders");
     app.click_row("List");
     let get = TokenCommand::Get(in_orders("list"));
-    app.send(pirap_ui::shared::Command::Request(RequestCommand::Token(get)));
+    app.send(pirap_ui::shared::Command::Request(RequestCommand::Token(
+        get,
+    )));
     wait(&mut app, "the question", |app| app.has("refuse-host"));
     later(&shop);
     app.press("cmd-.");
@@ -577,7 +579,9 @@ fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestA
     app.send(pirap_ui::shared::Command::Request(
         pirap_ui::screens::request::model::RequestCommand::Send(in_orders("create")),
     ));
-    wait(&mut app, "the second question", |app| asks(app, "create.test"));
+    wait(&mut app, "the second question", |app| {
+        asks(app, "create.test")
+    });
     app.click("approve-host");
     assert!(asks(&mut app, "create.test"), "{:?}", app.texts());
     shop.fakes.clock.advance_millis(300);

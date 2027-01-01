@@ -73,7 +73,9 @@ impl RequestScreen {
             Some(ClientCertificate::Pem { certificate, .. }) if certificate.is_empty() => {
                 Some(CertificatePart::Certificate)
             }
-            Some(ClientCertificate::Pem { key, .. }) if key.is_empty() => Some(CertificatePart::Key),
+            Some(ClientCertificate::Pem { key, .. }) if key.is_empty() => {
+                Some(CertificatePart::Key)
+            }
             Some(ClientCertificate::Pfx { file, .. }) if file.is_empty() => {
                 Some(CertificatePart::Pfx)
             }

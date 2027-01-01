@@ -407,7 +407,10 @@ fn a_branch_switch_under_save_and_close_keeps_the_tab_of_the_other_branch(cx: &m
     let documents = shop.workspace.documents.clone();
     let is_written = || {
         use pirap_application::ports::DocumentStore as _;
-        let stored = documents.load(&list).expect("the request is there").document;
+        let stored = documents
+            .load(&list)
+            .expect("the request is there")
+            .document;
         matches!(stored, pirap_domain::Document::Request(kept) if kept.url.ends_with("/mine"))
     };
     while !is_written() {
