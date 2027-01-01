@@ -72,6 +72,10 @@ impl AppFolder {
         chosen_path(env::var_os(Self::VARIABLE), env::home_dir())
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     fn settings_file(&self) -> PathBuf {
         self.path.join(SETTINGS)
     }
@@ -142,14 +146,14 @@ impl AppFolder {
         self.replace(&file, text.as_bytes())
     }
 
-    fn lock(&self) -> Result<FileLock, AppStoreError> {
+    pub(crate) fn lock(&self) -> Result<FileLock, AppStoreError> {
         let path = self.path.join("app.lock");
         create_private_directory(&self.path)
             .and_then(|()| FileLock::exclusive(&path, Links::Follow))
             .in_app(&path)
     }
 
-    fn replace(&self, file: &Path, bytes: &[u8]) -> Result<(), AppStoreError> {
+    pub(crate) fn replace(&self, file: &Path, bytes: &[u8]) -> Result<(), AppStoreError> {
         self.replacer
             .remove_leftovers()
             .and_then(|()| {
@@ -196,7 +200,7 @@ fn chosen_path(variable: Option<OsString>, home: Option<PathBuf>) -> Option<Path
     }
 }
 
-trait InApp<T> {
+pub(crate) trait InApp<T> {
     fn in_app(self, path: &Path) -> Result<T, AppStoreError>;
 }
 

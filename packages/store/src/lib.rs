@@ -18,6 +18,8 @@ mod lock;
 mod many_documents;
 mod many_files;
 mod order_text;
+mod package_archive;
+mod packages;
 mod regular_file;
 mod replace;
 mod sidecar;

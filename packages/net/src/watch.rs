@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::time::{Duration, Instant};
 
-use pirap_application::ports::{SendError, StopSwitch};
+use pirap_application::ports::{Download, SendError, StopSwitch};
 
 pub const LOOK_EVERY: Duration = Duration::from_millis(10);
 
@@ -9,6 +9,7 @@ pub const LOOK_EVERY: Duration = Duration::from_millis(10);
 pub struct Watch {
     stop: StopSwitch,
     limit: Option<(Instant, Duration)>,
+    download: Option<Download>,
 }
 
 impl Watch {
@@ -20,6 +21,22 @@ impl Watch {
                 let deadline = Instant::now().checked_add(timeout)?;
                 Some((deadline, timeout))
             }),
+            download: None,
+        }
+    }
+
+    pub fn of_a_download(self, download: &Download) -> Self {
+        Self {
+            download: Some(download.clone()),
+            ..self
+        }
+    }
+
+    pub fn show(&self, bytes: u64) -> Result<(), SendError> {
+        self.check()?;
+        match &self.download {
+            Some(download) => download.add(bytes),
+            None => Ok(()),
         }
     }
 

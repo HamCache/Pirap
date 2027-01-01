@@ -13,8 +13,8 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
-    BranchKey, ContentHash, Cookies, DocPath, Document, Draft, LabelsOfBranches, PathError,
-    SecretMap, WorkspaceState,
+    BranchKey, ContentHash, Cookies, DocPath, Document, Draft, LabelsOfBranches, PackageLock,
+    PathError, SecretMap, WorkspaceState,
 };
 use serde::{Serialize, Serializer};
 
@@ -23,7 +23,7 @@ use crate::drafts::{self, OwnDrafts};
 use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{certificates, cookies, labels, many_documents, sidecar, state, vault, yaml};
+use crate::{certificates, cookies, labels, many_documents, packages, sidecar, state, vault, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -480,5 +480,18 @@ impl DocumentStore for FileDocuments {
     ) -> Result<CertificatePaths, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         certificates::change(&self.folder, &certificates_of(collection)?, change)
+    }
+
+    fn load_package_lock(&self) -> Result<PackageLock, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        packages::load(&self.folder)
+    }
+
+    fn change_package_lock(
+        &self,
+        change: &dyn Fn(&mut PackageLock),
+    ) -> Result<PackageLock, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        packages::change(&self.folder, change)
     }
 }

@@ -1,7 +1,9 @@
 use std::io;
 use std::sync::Arc;
 
-use pirap_application::ports::{AddedHeader, Answer, SendError, SendOrder, Sender, StopSwitch};
+use pirap_application::ports::{
+    AddedHeader, Answer, Download, SendError, SendOrder, Sender, StopSwitch,
+};
 
 use tokio::runtime::{Builder, Runtime};
 
@@ -37,6 +39,13 @@ impl Http {
             },
         })
     }
+
+    fn run_under(&self, order: &SendOrder, watch: &Watch) -> Result<Answer, SendError> {
+        let Some(runtime) = &self.runtime else {
+            return Err(SendError::Stopped);
+        };
+        runtime.block_on(watch.guard(run(&self.shared, order, watch)))
+    }
 }
 
 impl Sender for Http {
@@ -45,11 +54,17 @@ impl Sender for Http {
     }
 
     fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError> {
-        let Some(runtime) = &self.runtime else {
-            return Err(SendError::Stopped);
-        };
+        self.run_under(order, &Watch::new(stop, order.settings.timeout))
+    }
+
+    fn download(
+        &self,
+        order: &SendOrder,
+        download: &Download,
+        stop: &StopSwitch,
+    ) -> Result<Answer, SendError> {
         let watch = Watch::new(stop, order.settings.timeout);
-        runtime.block_on(watch.guard(run(&self.shared, order, &watch)))
+        self.run_under(order, &watch.of_a_download(download))
     }
 }
 

@@ -1,7 +1,9 @@
 mod debug;
 
+use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use pirap_domain::SecretValue;
@@ -252,8 +254,59 @@ pub enum AddedState {
     Replaced,
 }
 
+#[derive(Clone)]
+pub struct Download {
+    most: u64,
+    arrived: Arc<AtomicU64>,
+    tell: Arc<dyn Fn(u64) + Send + Sync>,
+}
+
+impl Download {
+    pub fn new(most: u64, tell: impl Fn(u64) + Send + Sync + 'static) -> Self {
+        Self {
+            most,
+            arrived: Arc::default(),
+            tell: Arc::new(tell),
+        }
+    }
+
+    pub fn add(&self, bytes: u64) -> Result<(), SendError> {
+        let before = self.arrived.fetch_add(bytes, Ordering::Relaxed);
+        if self.is_too_large() {
+            return Err(SendError::BadAnswer(format!(
+                "the answer is more than {} bytes",
+                self.most
+            )));
+        }
+        (self.tell)(before.saturating_add(bytes));
+        Ok(())
+    }
+
+    pub fn is_too_large(&self) -> bool {
+        self.arrived.load(Ordering::Relaxed) > self.most
+    }
+}
+
+impl fmt::Debug for Download {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let arrived = self.arrived.load(Ordering::Relaxed);
+        write!(f, "Download({arrived} of at most {})", self.most)
+    }
+}
+
 pub trait Sender: Send + Sync {
     fn added_headers(&self, order: &SendOrder) -> Vec<AddedHeader>;
 
     fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError>;
+
+    fn download(
+        &self,
+        order: &SendOrder,
+        download: &Download,
+        stop: &StopSwitch,
+    ) -> Result<Answer, SendError> {
+        let answer = self.send(order, stop)?;
+        download.add(answer.body_size)?;
+        Ok(answer)
+    }
 }

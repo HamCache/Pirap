@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocKind, DocPath, Document, Draft, FormatVersion,
-    LabelsOfBranches, LocalMap, PathError, SecretMap, SecretSlot, Timestamp, VarName,
+    LabelsOfBranches, LocalMap, PackageLock, PathError, SecretMap, SecretSlot, Timestamp, VarName,
     WorkspaceState,
 };
 
@@ -253,4 +253,11 @@ pub trait DocumentStore: Send + Sync {
         collection: &DocPath,
         change: &dyn Fn(&mut CertificatePaths),
     ) -> Result<CertificatePaths, StoreError>;
+
+    fn load_package_lock(&self) -> Result<PackageLock, StoreError>;
+
+    fn change_package_lock(
+        &self,
+        change: &dyn Fn(&mut PackageLock),
+    ) -> Result<PackageLock, StoreError>;
 }
