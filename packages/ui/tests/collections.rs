@@ -157,6 +157,7 @@ fn the_menu_of_a_row_offers_what_its_kind_can_do(cx: &mut TestAppContext) {
             (
                 "Orders",
                 &[
+                    "tree-open",
                     "tree-new-request",
                     "tree-new-folder",
                     "tree-rename",
@@ -167,6 +168,7 @@ fn the_menu_of_a_row_offers_what_its_kind_can_do(cx: &mut TestAppContext) {
             (
                 "Realtime",
                 &[
+                    "tree-open",
                     "tree-new-request",
                     "tree-new-folder",
                     "tree-rename",
@@ -204,7 +206,7 @@ fn delete_asks_first_and_takes_out_only_what_was_deleted(cx: &mut TestAppContext
             app.click_twice(("request", row));
         }
 
-        pick(app, "Realtime", by, ("tree-delete", 4));
+        pick(app, "Realtime", by, ("tree-delete", 5));
         assert!(app.says("Delete the folder \"Realtime\"?"), "{by:?}");
         assert!(app.says(
             "Its requests and drafts are deleted too. You can restore only what is committed to git."
@@ -216,7 +218,7 @@ fn delete_asks_first_and_takes_out_only_what_was_deleted(cx: &mut TestAppContext
         assert!(!app.has("confirm-delete"), "{by:?}");
         assert!(is_on_disk(shop, EVENTS), "{by:?}");
 
-        pick(app, "Realtime", by, ("tree-delete", 4));
+        pick(app, "Realtime", by, ("tree-delete", 5));
         confirm_delete(app, by);
         app.wait_until("the folder is gone", |app| !has_row(app, "Realtime"));
         assert!(!is_on_disk(shop, EVENTS), "{by:?}");
@@ -230,7 +232,7 @@ fn delete_asks_first_and_takes_out_only_what_was_deleted(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_new_request_and_a_new_folder_are_named_in_the_tree(cx: &mut TestAppContext) {
     in_each_way(cx, |shop, app, by| {
-        pick(app, "Realtime", by, ("tree-new-request", 0));
+        pick(app, "Realtime", by, ("tree-new-request", 1));
         assert!(app.is_focused("tree-name"), "{by:?}");
         app.write("Ping");
         app.press("enter");
@@ -240,7 +242,7 @@ fn a_new_request_and_a_new_folder_are_named_in_the_tree(cx: &mut TestAppContext)
         assert_eq!(title, "Ping");
         assert!(app.tabs().iter().any(|tab| tab.contains("Ping")), "{by:?}");
 
-        pick(app, "Orders", by, ("tree-new-folder", 1));
+        pick(app, "Orders", by, ("tree-new-folder", 2));
         app.write("Hooks");
         app.press("enter");
         app.wait_until("the folder is there", |app| has_row(app, "Hooks"));
@@ -270,7 +272,7 @@ fn the_new_menu_makes_a_folder_in_the_collection(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_name_that_cannot_be_used_is_said_and_escape_leaves(cx: &mut TestAppContext) {
     in_each_way(cx, |shop, app, by| {
-        pick(app, "Orders", by, ("tree-new-request", 0));
+        pick(app, "Orders", by, ("tree-new-request", 1));
         app.press("enter");
         assert!(app.says("Enter a name"), "{by:?}");
         app.write("list");
@@ -293,7 +295,7 @@ fn rename_changes_the_name_where_the_row_is(cx: &mut TestAppContext) {
         app.wait_until("the name is new", |app| has_row(app, "All orders"));
         assert_eq!(title_on_disk(shop, LIST), "All orders");
 
-        pick(app, "Realtime", by, ("tree-rename", 2));
+        pick(app, "Realtime", by, ("tree-rename", 3));
         app.replace("Live");
         app.press("enter");
         app.wait_until("the folder is renamed", |app| has_row(app, "Live"));
@@ -459,13 +461,13 @@ fn the_word_about_a_move_leaves_after_a_while(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_collection_is_renamed_duplicated_and_deleted(cx: &mut TestAppContext) {
     in_each_way(cx, |shop, app, by| {
-        pick(app, "Orders", by, ("tree-rename", 2));
+        pick(app, "Orders", by, ("tree-rename", 3));
         app.replace("Sales");
         app.press("enter");
         app.wait_until("the collection is renamed", |app| has_row(app, "Sales"));
         assert_eq!(title_on_disk(shop, ORDERS), "Sales", "{by:?}");
 
-        pick(app, "Sales", by, ("tree-duplicate", 3));
+        pick(app, "Sales", by, ("tree-duplicate", 4));
         assert!(app.is_focused("tree-name"), "{by:?}");
         app.press("enter");
         app.wait_until("the copy is there", |app| has_row(app, "Sales 2"));
@@ -475,7 +477,7 @@ fn a_collection_is_renamed_duplicated_and_deleted(cx: &mut TestAppContext) {
         assert!(is_on_disk(shop, &format!("{folder}/list.yaml")), "{by:?}");
         assert!(is_on_disk(shop, ORDERS), "{by:?}");
 
-        pick(app, "Sales 2", by, ("tree-delete", 4));
+        pick(app, "Sales 2", by, ("tree-delete", 5));
         assert!(app.says("Delete the collection \"Sales 2\"?"), "{by:?}");
         confirm_delete(app, by);
         app.wait_until("the copy is gone", |app| !has_row(app, "Sales 2"));
@@ -492,7 +494,7 @@ fn a_folder_is_moved_into_another_folder_by_move_to(cx: &mut TestAppContext) {
     let mut app = open_requests(&shop, cx);
     app.click_row("Orders");
 
-    pick(&mut app, "Realtime", By::Mouse, ("tree-move-to", 3));
+    pick(&mut app, "Realtime", By::Mouse, ("tree-move-to", 4));
     assert!(app.label("destination-0").contains("Already here"));
     app.click("destination-1");
 
@@ -575,7 +577,7 @@ fn a_delete_leaves_the_tab_that_has_a_draft_with_its_text(cx: &mut TestAppContex
         });
         let on_disk = shop.workspace.documents.load(&path(CREATE));
 
-        for (name, place) in [("Realtime", 4), ("List", 5)] {
+        for (name, place) in [("Realtime", 5), ("List", 5)] {
             pick(app, name, by, ("tree-delete", place));
             confirm_delete(app, by);
             app.wait_until("the item is gone", |app| !has_row(app, name));
@@ -637,5 +639,40 @@ fn the_name_of_a_collection_that_is_refused_stays_with_its_text(cx: &mut TestApp
     app.press("enter");
     app.wait_until("the collection is there", |app| has_row(app, "Users"));
     assert!(!app.has("collection-name"));
+    app.close();
+}
+
+#[gpui_kit::test]
+fn open_in_the_menu_keeps_the_tab_of_a_folder_and_of_a_collection(cx: &mut TestAppContext) {
+    in_each_way(cx, |_, app, by| {
+        for name in ["Orders", "Realtime"] {
+            pick(app, name, by, ("tree-open", 0));
+        }
+        app.click_row("List");
+        let tabs = app.tabs();
+        for name in ["Orders", "Realtime", "List"] {
+            assert!(tabs.iter().any(|tab| tab.contains(name)), "{by:?} {tabs:?}");
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn enter_on_the_row_that_is_shown_keeps_the_tab_of_a_folder(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("Realtime");
+    let row = app.row("Realtime");
+    tab_to(&mut app, || ("request", row).into());
+
+    app.press("enter");
+    assert!(has_row(&mut app, "Events"), "the folder stays open");
+    app.press("enter");
+    assert!(!has_row(&mut app, "Events"), "a kept folder folds");
+    app.click_row("List");
+
+    let tabs = app.tabs();
+    assert!(tabs.iter().any(|tab| tab.contains("Realtime")), "{tabs:?}");
+    assert!(tabs.iter().any(|tab| tab.contains("List")), "{tabs:?}");
     app.close();
 }

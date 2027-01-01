@@ -596,6 +596,7 @@ impl RequestScreen {
         let tokens = tokens(cx);
         let item = &self.model.menu.tree[index];
         let is_shown = self.model.menu.active.as_ref() == Some(&item.path);
+        let is_preview = self.model.menu.preview.as_ref() == Some(&item.path);
         let (path, is_open) = (item.path.clone(), item.is_open);
         let is_group = !matches!(item.kind, TreeKind::Request { .. });
         let title = SharedString::from(item.name.clone());
@@ -663,7 +664,8 @@ impl RequestScreen {
             cx.listener(move |screen, event: &ClickEvent, _, cx| {
                 let path = by_click.clone();
                 if is_group {
-                    let is_again = event.click_count() > 1;
+                    let is_again =
+                        event.click_count() > 1 || event.is_keyboard() && is_shown && is_preview;
                     screen.press_on_a_group(path, (is_open, is_shown, is_again), cx);
                     return;
                 }
