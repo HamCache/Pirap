@@ -435,3 +435,36 @@ fn a_cookie_that_is_gone_is_not_made_again_by_its_form() {
     assert_eq!(late, Err(CookieFormError::Gone));
     assert_eq!(session.cookies().unwrap(), kept);
 }
+
+#[test]
+fn a_cookie_does_not_take_the_place_of_another() {
+    let (_lab, session) = three_cookies();
+    let kept = session.cookies().unwrap();
+    let before = place(&session, "cart");
+    let named_like_another = form("theme", "c1", "shop.test");
+    let taken = || Err(CookieFormError::NameTaken("shop.test".to_owned()));
+
+    let renamed = session.save_cookie(Some(&before), &named_like_another);
+    assert_eq!(renamed, taken());
+    let added = session.save_cookie(None, &named_like_another);
+    assert_eq!(added, taken());
+    assert_eq!(session.cookies().unwrap(), kept);
+
+    let elsewhere = CookieForm {
+        path: "/api".to_owned(),
+        ..named_like_another
+    };
+    session.save_cookie(Some(&before), &elsewhere).unwrap();
+    assert_eq!(session.cookie_list().unwrap().count, 3);
+}
+
+#[test]
+fn a_cookie_whose_time_is_over_does_not_hold_its_name() {
+    let lab = Lab::new([]);
+    let session = lab.open();
+    server_set(&session, "https://a.test/", "sid=old; Max-Age=60; Path=/");
+    session
+        .save_cookie(None, &form("sid", "new", "a.test"))
+        .unwrap();
+    assert_eq!(listed(&session, ""), ["a.test sid/ new"]);
+}

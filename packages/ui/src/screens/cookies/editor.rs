@@ -148,6 +148,7 @@ impl Trouble {
             }
             CookieFormError::Path => (Part::Path, Msg::CookiesPathWrong),
             CookieFormError::AlreadyOver => (Part::Expires, Msg::CookiesExpiryOver),
+            CookieFormError::NameTaken(domain) => (Part::Name, Msg::CookiesNameTaken { domain }),
             CookieFormError::Gone => (Part::Form, Msg::CookiesGone),
             CookieFormError::Refused(refusal) => (Part::Name, refusal_message(&refusal)),
             CookieFormError::Session(error) => (

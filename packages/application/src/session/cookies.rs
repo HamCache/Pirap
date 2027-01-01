@@ -308,6 +308,8 @@ pub enum CookieFormError {
     Path,
     #[error("the time the cookie ends has passed")]
     AlreadyOver,
+    #[error("{0} has another cookie with this name and path")]
+    NameTaken(String),
     #[error("the cookie that was changed is gone")]
     Gone,
     #[error(transparent)]
@@ -409,7 +411,7 @@ impl WorkspaceSession {
         let place = CookiePlace::of(&cookie);
         let saved = RefCell::new(Ok(()));
         self.change_cookies(|cookies| {
-            *saved.borrow_mut() = save_over(before, cookie.clone(), cookies);
+            *saved.borrow_mut() = save_over(before, cookie.clone(), cookies, now);
         })?;
         saved.into_inner().map(|()| place)
     }
@@ -482,11 +484,17 @@ fn save_over(
     before: Option<&CookiePlace>,
     mut cookie: Cookie,
     cookies: &mut Cookies,
+    now: Timestamp,
 ) -> Result<(), CookieFormError> {
-    let place = before.cloned().unwrap_or_else(|| CookiePlace::of(&cookie));
-    let old = cookies.iter().find(|other| place.holds(other)).cloned();
+    let in_place = |place: &CookiePlace| cookies.iter().find(|other| place.holds(other)).cloned();
+    let old = before.and_then(in_place);
     if before.is_some() && old.is_none() {
         return Err(CookieFormError::Gone);
+    }
+    let place = CookiePlace::of(&cookie);
+    let is_kept = |other: &Cookie| other.expires.is_none_or(|at| at > now);
+    if before != Some(&place) && in_place(&place).is_some_and(|other| is_kept(&other)) {
+        return Err(CookieFormError::NameTaken(cookie.domain));
     }
     if let Some(old) = old {
         cookie.is_http_only = old.is_http_only;

@@ -638,3 +638,23 @@ fn the_form_says_that_the_cookie_is_gone_and_does_not_make_it_again(cx: &mut Tes
         app.click("cookie-cancel");
     }
 }
+
+#[gpui_kit::test]
+fn the_form_says_that_the_name_is_taken_and_the_other_cookie_stays(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    let mut app = opened(&shop, cx);
+    let said = [
+        "shop.test already has a cookie with this name and path",
+        "shop.test มี cookie ชื่อนี้ใน path นี้อยู่แล้ว",
+    ];
+
+    for (language, taken) in LANGUAGES.into_iter().zip(said) {
+        open_in(&mut app, language);
+        app.click(("cookie-edit", FIRST));
+        write_in(&mut app, "cookie-name-field", "theme");
+        app.click("cookie-save");
+        assert_eq!(app.label("cookie-alert"), taken);
+        assert_eq!(kept(&shop), ALL);
+        app.click("cookie-cancel");
+    }
+}
