@@ -2,11 +2,15 @@
 
 mod common;
 
+use std::time::{Duration, Instant};
+
 use common::{Host, Secrets, after, json_answer, order, run};
 use pirap_application::ports::{
     MOST_BYTES_OF_A_PAGE, ScriptFault, ScriptOutcome, TemplateFault, Visual, VisualPage,
     VisualProblem,
 };
+
+const LONGEST_LOOK: Duration = Duration::from_secs(8);
 
 fn outcome_of(source: &str) -> ScriptOutcome {
     run(&order(source), &Host::silent())
@@ -137,6 +141,14 @@ fn a_block_left_open_is_told_with_its_line_in_the_script_and_what_to_add() {
     );
     let crossed = problem_of("pm.visualizer.set('{{#if a}}{{#each b}}{{/if}}')");
     assert!(crossed.to_string().starts_with("{{#each b}} is not closed"));
+}
+
+#[test]
+fn a_megabyte_of_open_tags_after_an_open_block_is_told_in_time() {
+    let start = Instant::now();
+    let problem = problem_of("pm.visualizer.set('{{#if a}}' + '<'.repeat(1000000))");
+    assert!(matches!(problem.fault, TemplateFault::Unclosed { .. }));
+    assert!(start.elapsed() < LONGEST_LOOK, "{:?}", start.elapsed());
 }
 
 #[test]
