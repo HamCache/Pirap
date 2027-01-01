@@ -54,7 +54,7 @@ When an edit or a send waits for your approval, the MCP icon in the side menu sh
 
 Pirap remembers which host you have sent each secret to. If an AI program changes a request so that a secret would go somewhere new, Pirap stops and asks first, even when you select **Send** yourself. It also asks when an AI sends a secret to a host you have never sent it to, even if nobody changed the request.
 
-<Shot name="secret-host" alt="A question that names the secret and the new host, with Don't send as the safe choice" caption="Design draft: the question before a secret goes to a new host." />
+<Shot name="secret-host" alt="A question that names the secret api_token, where it comes from and the host collect.example.net, with the buttons Approve and send and Don't send" caption="The question before a secret goes to a new host, with sample data." />
 
 A script that an AI edited does not run until you have read and approved it.
 

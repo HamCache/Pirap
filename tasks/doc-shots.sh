@@ -21,6 +21,13 @@ pictures=(
   "commit-secret git-secret 2560x1600"
   "history hist-list 2560x1600"
   "settings set-history 2560x1600"
+  "request req-ok 2560x1600"
+  "variable req-card 2560x1600"
+  "request-auth req-auth 2560x1600"
+  "request-settings req-settings 2560x1600"
+  "secret-host req-newhost 2560x1600"
+  "script-tests req-answer-tests 2560x1600"
+  "dev-network dev-network 2560x1600"
 )
 
 for tool in cwebp webpinfo; do
