@@ -1,7 +1,8 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Subscription, Window};
+use pirap_application::session::EditPlace;
 use pirap_components::{KnownNames, VariableEvent, VariableText};
-use pirap_domain::DocPath;
+use pirap_domain::{BranchKey, DocPath};
 use pirap_domain::request::Request;
 
 use super::RequestScreen;
@@ -9,8 +10,23 @@ use super::inputs::Secrets;
 use super::model::{Page, RequestChange, RequestCommand};
 use super::sections::Sections;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Edited {
+    branch: Option<BranchKey>,
+    path: DocPath,
+}
+
+impl Edited {
+    fn of(page: &Page) -> Self {
+        Self {
+            branch: page.place.as_ref().map(EditPlace::branch).cloned(),
+            path: page.item.path.clone(),
+        }
+    }
+}
+
 pub(super) struct Editor {
-    pub path: DocPath,
+    edited: Edited,
     pub names: KnownNames,
     pub address: Entity<VariableText>,
     pub secrets: Secrets,
@@ -46,7 +62,7 @@ impl Editor {
             | VariableEvent::Entered(_) => {}
         });
         Self {
-            path: page.item.path.clone(),
+            edited: Edited::of(page),
             names: page.around.names.iter().cloned().collect(),
             address,
             secrets: Secrets::default(),
@@ -88,7 +104,7 @@ impl RequestScreen {
             return;
         };
         match &mut self.editor {
-            Some(editor) if editor.path == page.item.path => {
+            Some(editor) if editor.edited == Edited::of(&page) => {
                 editor.follow(before, &page, window, cx);
             }
             _ => self.editor = Some(Editor::new(&page, window, cx)),

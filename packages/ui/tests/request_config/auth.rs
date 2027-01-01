@@ -575,3 +575,50 @@ fn a_private_key_pasted_over_lines_keeps_its_lines(cx: &mut TestAppContext) {
     let secret = on_disk.secrets.get(&SecretSlot::auth_field("secret"));
     assert_eq!(secret, Some(&SecretValue::new("made-up-one\nmade-up-two")));
 }
+
+fn switch_branch(app: &mut Opened<'_>, shop: &Shop, branch: &str) {
+    let before = app.label("branch");
+    shop.switch_git_to(branch);
+    wait(app, "the branch is shown", |app| app.label("branch") != before);
+}
+
+fn reveal_and_enter_the_password(app: &mut Opened<'_>) {
+    app.section(AUTH);
+    app.click("show-auth/password");
+    wait(app, "it is shown", |app| {
+        app.shown_in("Password") == "made-up-password"
+    });
+    app.click_label("Password");
+    app.press("end");
+}
+
+#[gpui_kit::test]
+fn a_shown_secret_is_closed_by_a_switch_of_branch(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+    let mut app = open_list(&shop, cx);
+    reveal_and_enter_the_password(&mut app);
+    switch_branch(&mut app, &shop, "feature");
+    assert!(app.shown_in("Password").is_empty());
+    app.press("x");
+    assert!(app.page().item.draft.is_none(), "nothing was typed here");
+}
+
+#[gpui_kit::test]
+fn a_shown_secret_is_closed_by_a_switch_of_folder(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+    let other = crate::shop(basic());
+    let folder = pirap_ui::dev::states::root("/work/blog");
+    shop.fakes
+        .workspaces
+        .add(folder.clone(), other.workspace.clone());
+    let mut app = open_list(&shop, cx);
+    reveal_and_enter_the_password(&mut app);
+    app.send(Command::OpenWorkspace(folder));
+    app.click_row("Orders");
+    app.click_row("List");
+    app.section(AUTH);
+    assert!(app.shown_in("Password").is_empty());
+    assert!(app.page().item.draft.is_none());
+}
