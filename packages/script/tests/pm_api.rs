@@ -4,12 +4,14 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use common::{Host, Jar, after, answer, files, level, order, run};
+use common::{Host, Jar, TIME_ON_A_SLOW_COMPUTER, after, answer, files, level, order, run};
 use pirap_application::ports::{
-    Answer, CookieJar, LineKind, NextRequest, ScriptLevel, ScriptOrder, ScriptOutcome, ScriptValue,
-    TestVerdict, ValueChange,
+    Answer, CookieJar, LineKind, NextRequest, ScriptLevel, ScriptLine, ScriptOrder, ScriptOutcome,
+    ScriptValue, TestVerdict, ValueChange,
 };
 use pirap_domain::request::{Body, FormRow, FormValue, GraphQl, RawLanguage, Request};
 use pirap_domain::{Extra, HeaderEntry, Level};
@@ -166,6 +168,13 @@ fn respond(routes: &Value, request: &Request) -> Result<Answer, String> {
         &headers,
         &body,
     ))
+}
+
+fn wait_for_a_line(printed: &Mutex<Vec<ScriptLine>>) {
+    let deadline = Instant::now() + TIME_ON_A_SLOW_COMPUTER;
+    while printed.lock().unwrap().is_empty() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn header(name: &str, value: &str) -> HeaderEntry {
@@ -406,7 +415,18 @@ fn every_script_gives_what_newman_recorded() {
         let answers = Arc::clone(&routes);
         let jar = Arc::new(Jar::default());
         let cookies = Arc::clone(&jar);
-        let mut host = Host::new(move |request, _| {
+        let waits = cases[name]["answers_after_a_line"]
+            .as_str()
+            .map(str::to_owned);
+        let mut host = Host::silent();
+        let printed = Arc::clone(&host.printed);
+        host.respond = Box::new(move |request, _| {
+            if waits
+                .as_deref()
+                .is_some_and(|path| request.url.ends_with(path))
+            {
+                wait_for_a_line(&printed);
+            }
             let answer = respond(&answers, request)?;
             take_cookies(&cookies, &answer);
             Ok(answer)

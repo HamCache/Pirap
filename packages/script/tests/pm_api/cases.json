@@ -89,6 +89,9 @@
       }
     }
   },
+  "after-send-url": {
+    "answers_after_a_line": "/missing"
+  },
   "after-server-error": {
     "path": "/broken"
   },

@@ -45,7 +45,7 @@ pub struct Host {
     pub vault: UseTheVault,
     pub packages: UseAPackage,
     pub jar: Option<Arc<Jar>>,
-    pub printed: Mutex<Vec<ScriptLine>>,
+    pub printed: Arc<Mutex<Vec<ScriptLine>>>,
     pub set_before_each_send: Mutex<Vec<Vec<ValueChange>>>,
 }
 
@@ -59,7 +59,7 @@ impl Host {
             vault: Box::new(|_, _| Err(VaultRefusal::NotAllowed)),
             packages: Box::new(|_, _| Err(PackageRefusal::Failed("no packages here".to_owned()))),
             jar: None,
-            printed: Mutex::default(),
+            printed: Arc::default(),
             set_before_each_send: Mutex::default(),
         }
     }
