@@ -1896,7 +1896,10 @@
       "vault": "ค่าที่เก็บแยกจากตัวแปรทุกระดับ ใช้ได้เมื่อคุณอนุญาต",
       "vault_get": "อ่านค่าจาก vault",
       "vault_set": "เก็บค่าลง vault",
-      "vault_unset": "ลบค่าออกจาก vault"
+      "vault_unset": "ลบค่าออกจาก vault",
+      "visualizer": "หน้าที่สคริปต์สร้างจากคำตอบ",
+      "visualizer_set": "วาดหน้าจากแม่แบบ Handlebars กับข้อมูล",
+      "visualizer_clear": "เอาหน้าที่วาดไว้ออก"
     }
   }
 }

@@ -15,6 +15,7 @@ mod send;
 mod system;
 mod usage;
 mod vault;
+mod visualizer;
 mod watch;
 mod watching;
 mod workspaces;
@@ -63,6 +64,10 @@ pub use system::{
 };
 pub use usage::{UsageReader, UsageReading, UsageUnreadable};
 pub use vault::{VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse, VaultValues};
+pub use visualizer::{
+    MOST_BYTES_OF_A_PAGE, PageAnswer, PageHost, PageScript, TemplateFault, Visual, VisualPage,
+    VisualProblem,
+};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
 pub use watching::{
     ConsoleLine, FinishedTest, KeptIn, Leg, ScriptEvent, ScriptPlace, ScriptWatcher, TripWatch,

@@ -96,6 +96,7 @@ fn outcome(order: &ScriptOrder, record: Record, ending: Ending) -> ScriptOutcome
         next: record.next,
         skips_request: record.skips_request,
         error: ending.error,
+        visual: record.drawn.map(|drawn| drawn.found_in(&order.source)),
     }
 }
 

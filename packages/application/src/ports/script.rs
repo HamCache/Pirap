@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use pirap_domain::request::Request;
 use pirap_domain::{Level, ScriptValue, SecretValue};
+use serde::{Deserialize, Serialize};
 
 use super::{
     Answer, CookieJar, LoadedPackages, PackageCall, PackageRefusal, StopSwitch, VaultCall,
-    VaultRefusal,
+    VaultRefusal, Visual,
 };
 
 const NO_PACKAGES_HERE: &str = "packages cannot be used here";
@@ -43,7 +44,8 @@ impl fmt::Debug for ScriptOrder {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ScriptMoment {
     BeforeRequest,
     AfterAnswer,
@@ -101,6 +103,7 @@ pub struct ScriptOutcome {
     pub next: Option<NextRequest>,
     pub skips_request: bool,
     pub error: Option<ScriptError>,
+    pub visual: Option<Visual>,
 }
 
 impl fmt::Debug for ScriptOutcome {
@@ -112,6 +115,7 @@ impl fmt::Debug for ScriptOutcome {
             .field("tests", &self.tests.len())
             .field("skips_request", &self.skips_request)
             .field("error_line", &self.error.as_ref().map(|error| error.line))
+            .field("visual", &self.visual)
             .finish_non_exhaustive()
     }
 }
@@ -328,6 +332,7 @@ mod tests {
                 line: Some(3),
                 column: None,
             }),
+            visual: None,
         };
         let line = ScriptLine {
             kind: LineKind::Warn,

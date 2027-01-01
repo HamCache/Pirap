@@ -75,6 +75,7 @@ const SUPPORTED: &[ApiEntry] = &[
     always("pm.cookies", "cookies", "CookieList"),
     always("pm.execution", "execution", "object"),
     always("pm.vault", "vault", "object"),
+    always("pm.visualizer", "visualizer", "object"),
     after("pm.response", "response", "Response"),
     always(
         "pm.test.skip",
@@ -746,6 +747,12 @@ const SUPPORTED: &[ApiEntry] = &[
         "vault_unset",
         "(key: string) => Promise<void>",
     ),
+    always(
+        "pm.visualizer.set",
+        "visualizer_set",
+        "(template: string, data?: object, options?: object) => void",
+    ),
+    always("pm.visualizer.clear", "visualizer_clear", "() => void"),
     always("pm.cookies.toObject", "to_object", "() => object"),
     always("pm.cookies.jar", "jar", "() => CookieJar"),
     always(

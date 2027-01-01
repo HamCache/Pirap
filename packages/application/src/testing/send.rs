@@ -208,6 +208,7 @@ pub fn outcome_of(order: &ScriptOrder) -> ScriptOutcome {
         next: None,
         skips_request: false,
         error: None,
+        visual: None,
     }
 }
 

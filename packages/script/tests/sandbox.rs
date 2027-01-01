@@ -573,13 +573,10 @@ fn what_is_not_supported_ends_the_script_with_its_name_and_line() {
     let answers = after("", json_answer("{}"));
     for (source, name) in [
         (
-            "\ntry { pm.visualizer; } catch { }\nconsole.log('goes on');",
-            "pm.visualizer",
+            "\ntry { pm.mock; } catch { }\nconsole.log('goes on');",
+            "pm.mock",
         ),
-        (
-            "\npm.test('x', () => pm.visualizer.set('<b></b>'));",
-            "pm.visualizer",
-        ),
+        ("\npm.test('x', () => pm.mock.set('<b></b>'));", "pm.mock"),
         ("\npm.require('npm:zod@4.1.0');", "pm.require"),
         (
             "\npm.execution.runRequest('id');",
@@ -600,8 +597,8 @@ fn what_is_not_supported_ends_the_script_with_its_name_and_line() {
             "\npm.sendRequest({ url: 'http://api.test', auth: { type: 'ntlm' } });",
             "pm.sendRequest with auth ntlm",
         ),
-        ("\nawait null; pm.visualizer;", "pm.visualizer"),
-        ("\nsetTimeout(() => pm.visualizer, 1);", "pm.visualizer"),
+        ("\nawait null; pm.mock;", "pm.mock"),
+        ("\nsetTimeout(() => pm.mock, 1);", "pm.mock"),
     ] {
         let mut made = answers.clone();
         made.source = source.to_owned();
