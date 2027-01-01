@@ -330,3 +330,54 @@ impl Page<'_, Docs> {
         self.settle();
     }
 }
+
+impl Page<'_, Docs> {
+    fn focused_label(&mut self) -> String {
+        self.cx.update(|window, _| {
+            let elements = window.elements();
+            let mut focused = elements.iter().filter(|one| one.focused() == Some(true));
+            let label = focused.find_map(|one| one.label().map(str::to_owned));
+            label.unwrap_or_default()
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn a_linked_picture_opens_one_address_for_a_click(cx: &mut TestAppContext) {
+    let text = "[![Build](https://badge.test/b.svg)](https://ci.test/run) \
+                [![Docs](https://badge.test/d.svg)][site]\n\n[site]: https://docs.test/";
+    let mut page = page(cx, text.to_owned(), false);
+    page.click("picture-0-page");
+    assert_eq!(page.heard(), ["https://ci.test/run"]);
+    page.click("picture-0-open");
+    assert_eq!(page.heard(), ["https://badge.test/b.svg"]);
+    let second = text.find("[![Docs").expect("the second badge");
+    let second = format!("picture-{second}-page");
+    page.click(SharedString::from(second));
+    assert_eq!(page.heard(), ["https://docs.test/"]);
+}
+
+#[gpui_kit::test]
+fn both_addresses_of_a_linked_picture_are_reached_with_the_keyboard(cx: &mut TestAppContext) {
+    let text = "[![Build](https://badge.test/b.svg)](https://ci.test/run)";
+    let mut page = page(cx, text.to_owned(), false);
+    let mut opened = Vec::new();
+    for _ in 0..4 {
+        page.press("tab");
+        if !page.focused_label().is_empty() {
+            page.press("enter");
+            opened.extend(page.heard());
+        }
+    }
+    for address in ["https://ci.test/run", "https://badge.test/b.svg"] {
+        assert!(opened.iter().any(|one| one == address), "{opened:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_picture_among_the_words_of_a_link_opens_one_address(cx: &mut TestAppContext) {
+    let text = "[![Build](https://badge.test/b.svg) run](https://ci.test/run)";
+    let mut page = page(cx, text.to_owned(), false);
+    page.click("picture-1-open");
+    assert_eq!(page.heard().len(), 1);
+}

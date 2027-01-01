@@ -15,7 +15,7 @@ use pirap_text::without_word_ends;
 use pirap_themes::{CODE_FAMILY, Tokens, faded, tokens};
 
 use crate::{Named as _, focus_ring};
-use picture::{OnLink, PictureBlock, PictureInALine, is_a_web_address};
+use picture::{OnLink, PictureBlock, PictureInALine, is_opened};
 use worded::Worded;
 
 const TEXT: f32 = 14.;
@@ -92,11 +92,7 @@ fn no_picture() -> ImageSource {
 }
 
 fn web_link(link: &Link) -> Option<Link> {
-    let url = link.url.as_ref();
-    let is_mail = url
-        .get(..7)
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"));
-    (is_mail || is_a_web_address(url)).then(|| link.clone())
+    is_opened(&link.url).then(|| link.clone())
 }
 
 impl MarkdownView {

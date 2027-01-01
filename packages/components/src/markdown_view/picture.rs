@@ -15,8 +15,11 @@ const WIDEST_IN_A_LINE: f32 = 240.;
 
 pub(super) type OnLink = Arc<dyn Fn(&str, &mut Window, &mut App) + Send + Sync>;
 
-pub(super) fn is_a_web_address(address: &str) -> bool {
-    host(address).is_some()
+pub(super) fn is_opened(address: &str) -> bool {
+    let is_mail = address
+        .get(..7)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"));
+    is_mail || host(address).is_some()
 }
 
 fn host(address: &str) -> Option<&str> {
@@ -31,6 +34,7 @@ fn host(address: &str) -> Option<&str> {
 struct Picture {
     about: String,
     address: String,
+    page: Option<String>,
 }
 
 fn definition(source: &str, name: &str) -> Option<String> {
@@ -52,13 +56,31 @@ fn picture(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<Picture> {
         Node::Image(image) => Some(Picture {
             about: image.alt.clone(),
             address: image.url.clone(),
+            page: None,
         }),
         Node::ImageReference(image) => Some(Picture {
             about: image.alt.clone(),
             address: definition(cx.source(), &image.identifier).unwrap_or_default(),
+            page: None,
         }),
         _ => None,
     }
+}
+
+fn linked_picture(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<Picture> {
+    let (children, page) = match node {
+        Node::Link(link) => (&link.children, link.url.clone()),
+        Node::LinkReference(link) => (&link.children, definition(cx.source(), &link.identifier)?),
+        _ => return None,
+    };
+    let [only] = children.as_slice() else {
+        return None;
+    };
+    let picture = picture(only, cx)?;
+    is_opened(&page).then_some(Picture {
+        page: Some(page),
+        ..picture
+    })
 }
 
 fn node_of(name: &str, picture: Picture) -> MarkdownNode {
@@ -112,7 +134,7 @@ impl MarkdownPlugin for PictureBlock {
             .border_color(tokens.muted)
             .bg(tokens.sunk)
             .child(Icon::Picture.sized(22.).text_color(tokens.muted));
-        let Some(Picture { about, address }) = shown else {
+        let Some(Picture { about, address, .. }) = shown else {
             return frame;
         };
         let note = |message: Msg| {
@@ -169,16 +191,27 @@ impl MarkdownPlugin for PictureInALine {
     }
 
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        Some(node_of(self.name(), picture(node, cx)?))
+        let picture = linked_picture(node, cx).or_else(|| picture(node, cx))?;
+        Some(node_of(self.name(), picture))
     }
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tokens = tokens(cx);
-        let Some(Picture { about, address }) = node.data::<Picture>().cloned() else {
+        let Some(Picture {
+            about,
+            address,
+            page,
+        }) = node.data::<Picture>().cloned()
+        else {
             return div().into_any_element();
         };
+        let tokens = tokens(cx);
+        let icon = Icon::Picture.sized(13.).text_color(tokens.muted);
+        let name = (!about.is_empty()).then(|| words(about.clone()).truncate());
         let host = host(&address).map(str::to_owned);
-        let place = host.clone().unwrap_or_else(|| address.clone());
+        let place = words(host.clone().unwrap_or_else(|| address.clone()))
+            .truncate()
+            .text_size(px(12.))
+            .text_color(tokens.muted);
         let frame = div()
             .flex()
             .items_center()
@@ -189,30 +222,56 @@ impl MarkdownPlugin for PictureInALine {
             .border_1()
             .border_dashed()
             .border_color(tokens.muted)
-            .bg(tokens.sunk)
-            .child(Icon::Picture.sized(13.).text_color(tokens.muted))
-            .when(!about.is_empty(), |frame| {
-                frame.child(words(about.clone()).truncate())
-            })
-            .child(
-                words(place)
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(tokens.muted),
-            );
+            .bg(tokens.sunk);
+        let id = |part: &str| SharedString::from(format!("picture-{}-{part}", place_of(node)));
+        let picture_label = Msg::PictureOpenOf {
+            about: about.clone(),
+        };
+        let Some(page) = page else {
+            let frame = frame.child(icon).children(name).child(place);
+            if host.is_none() {
+                return frame.into_any_element();
+            }
+            return self
+                .link(id("open"), picture_label.text(cx), address)
+                .child(frame)
+                .into_any_element();
+        };
+        let page_label = if about.is_empty() {
+            page.clone()
+        } else {
+            about.clone()
+        };
+        let to_the_page = self
+            .link(id("page"), page_label.into(), page)
+            .min_w_0()
+            .gap(px(4.))
+            .child(icon)
+            .children(name);
+        let frame = frame.child(to_the_page);
         if host.is_none() {
-            return frame.into_any_element();
+            return frame.child(place).into_any_element();
         }
+        frame
+            .child(
+                self.link(id("open"), picture_label.text(cx), address)
+                    .min_w_0()
+                    .child(place),
+            )
+            .into_any_element()
+    }
+}
+
+impl PictureInALine {
+    fn link(&self, id: SharedString, label: SharedString, address: String) -> Press {
         let on_link = self.0.clone();
-        Press::new(
-            SharedString::from(format!("picture-{}-open", place_of(node))),
-            Msg::PictureOpenOf { about }.text(cx),
-        )
-        .role(gpui_kit::Role::Link)
-        .radius(5.)
-        .on_click(move |_, window, cx| on_link(&address, window, cx))
-        .child(frame)
-        .into_any_element()
+        Press::new(id, label)
+            .role(gpui_kit::Role::Link)
+            .radius(5.)
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                on_link(&address, window, cx);
+            })
     }
 }
 
