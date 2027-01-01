@@ -246,6 +246,13 @@ impl Opened<'_> {
         }
     }
 
+    pub fn settle_until(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
+        self.wait_until(what, |app| {
+            app.settle();
+            is_so(app)
+        });
+    }
+
     pub fn run_the_window_until(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
         let dispatcher = dispatcher(self.cx);
         self.wait_until(what, |app| {

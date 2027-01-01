@@ -112,7 +112,7 @@ impl<'a> Lab<'a> {
         app.click_row("Orders");
         app.click_row("List");
         app.click("send");
-        app.wait_until("the answer", |app| {
+        app.settle_until("the answer", |app| {
             if app.has("approve-host") {
                 shop.fakes.clock.advance_millis(1_000);
                 app.click("approve-host");
@@ -121,7 +121,7 @@ impl<'a> Lab<'a> {
         });
         app.click(("menu", Menu::History as usize));
         app.click(("segment", 0_usize));
-        app.wait_until("the entry", |app| app.has(WINDOW));
+        app.settle_until("the entry", |app| app.has(WINDOW));
         let sent_before = server.got().len();
         assert_eq!(sent_before, 1);
         Self {
@@ -153,7 +153,7 @@ impl<'a> Lab<'a> {
         lab.app.click(("menu", Menu::Request as usize));
         lab.app.click(("menu", Menu::History as usize));
         lab.app
-            .wait_until("both entries", |app| app.has(("entry", 1_usize)));
+            .settle_until("both entries", |app| app.has(("entry", 1_usize)));
         lab.app.click(("entry", 0_usize));
         lab.app.click(IN_THE_DETAIL);
         lab.wait_for_the_tab();
@@ -162,7 +162,7 @@ impl<'a> Lab<'a> {
 
     fn wait_for_the_tab(&mut self) {
         let is_open = |app: &mut Opened<'_>| app.menu() == Menu::Request && app.has_line();
-        self.app.wait_until("the tab", is_open);
+        self.app.settle_until("the tab", is_open);
         self.app.settle();
     }
 
@@ -176,7 +176,7 @@ impl<'a> Lab<'a> {
         let path = self.path();
         let documents = self.shop.workspace.documents.clone();
         let load = || documents.load_draft(&head("main").branch, &path);
-        self.app.wait_until("the draft is on disk", |_| {
+        self.app.settle_until("the draft is on disk", |_| {
             load().is_ok_and(|draft| draft.is_some())
         });
         format!("{:?}", load())
@@ -228,7 +228,7 @@ fn opens_from(button: &'static str, words: &Words, with: With, cx: &mut TestAppC
     let mut lab = Lab::sent(words.code, with_a_secret(), cx);
     if button == IN_THE_WINDOW {
         lab.app.act(WINDOW, with);
-        lab.app.wait_until("the window", |app| app.has(button));
+        lab.app.settle_until("the window", |app| app.has(button));
     }
     assert_eq!(lab.app.label(button), words.open);
     let tabs_before = lab.tabs_behind();
@@ -362,7 +362,7 @@ fn got_it_closes_the_line_of_that_tab_only(cx: &mut TestAppContext) {
     let first = lab.path();
     lab.app.click(("menu", Menu::History as usize));
     lab.app
-        .wait_until("the entry", |app| app.has(IN_THE_DETAIL));
+        .settle_until("the entry", |app| app.has(IN_THE_DETAIL));
     lab.app.click(IN_THE_DETAIL);
     lab.wait_for_the_tab();
     let second = lab.path();
@@ -387,7 +387,7 @@ fn save_starts_at_the_group_of_the_old_request(cx: &mut TestAppContext) {
     assert!(place.contains("Orders"), "{place}");
     lab.app.write("Tea again");
     lab.app.click("save-here");
-    lab.app.wait_until("the request is saved", |app| {
+    lab.app.settle_until("the request is saved", |app| {
         !app.page().item.path.is_unsaved()
     });
     let saved = lab.app.page().item.path;
@@ -402,7 +402,7 @@ fn a_new_request_does_not_take_over_the_line_of_a_discarded_one(cx: &mut TestApp
     lab.app.click("discard-request");
     lab.app.click("confirm-discard");
     lab.app
-        .wait_until("the draft is gone", |app| !app.has_line());
+        .settle_until("the draft is gone", |app| !app.has_line());
     lab.app.send(Command::Request(RequestCommand::Create));
     assert_eq!(lab.path(), old, "the name is used again");
     assert!(!lab.app.has_line());
@@ -424,7 +424,7 @@ fn an_entry_that_is_slow_to_read_says_that_it_opens_and_opens_once(cx: &mut Test
     assert_eq!(lab.tabs_behind(), before + 1);
     lab.app.click(("menu", Menu::History as usize));
     lab.app
-        .wait_until("the entry", |app| app.has(IN_THE_DETAIL));
+        .settle_until("the entry", |app| app.has(IN_THE_DETAIL));
     assert_eq!(lab.app.label(IN_THE_DETAIL), ENGLISH.open);
 }
 
@@ -437,7 +437,7 @@ fn says_that_it_cannot_open(button: &'static str, cx: &mut TestAppContext) {
     let history = lab.shop.workspace.history.clone();
     history.refuse_reads(Some(HistoryError::Permission("pirap/history".into())));
     lab.app.click(button);
-    lab.app.wait_until("the trouble", |app| {
+    lab.app.settle_until("the trouble", |app| {
         let texts = app.texts();
         texts
             .iter()

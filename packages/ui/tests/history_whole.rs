@@ -112,7 +112,7 @@ fn sent<'a>(code: &str, shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     app.click_row("Orders");
     app.click_row("List");
     app.click("send");
-    app.wait_until("the answer", |app| {
+    app.settle_until("the answer", |app| {
         if app.has("approve-host") {
             shop.fakes.clock.advance_millis(1_000);
             app.click("approve-host");
@@ -121,14 +121,14 @@ fn sent<'a>(code: &str, shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     });
     app.click(("menu", Menu::History as usize));
     app.click(("segment", 0_usize));
-    app.wait_until("the entry", |app| app.has(OPEN));
+    app.settle_until("the entry", |app| app.has(OPEN));
     app
 }
 
 fn opened<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     let mut app = sent("en", shop, cx);
     app.click(OPEN);
-    app.wait_until("the window", |app| app.has("modal-panel"));
+    app.settle_until("the window", |app| app.has("modal-panel"));
     app.settle();
     app
 }
@@ -185,7 +185,7 @@ fn goes_through_the_window(words: &Words, with: With, cx: &mut TestAppContext) {
     let mut app = sent(words.code, &shop, cx);
     assert_eq!(app.label(OPEN), words.open);
     app.act(OPEN, with);
-    app.wait_until("the body", |app| app.has("answer-copy"));
+    app.settle_until("the body", |app| app.has("answer-copy"));
     assert!(app.is_focused(CLOSE));
     assert_eq!(app.label(CLOSE), words.close);
     assert!(app.says(words.secrets), "{:?}", app.texts());
@@ -348,10 +348,10 @@ fn only_the_form_rows_in_view_are_drawn(cx: &mut TestAppContext) {
     keep_a_form_of(3_000, &shop);
     app.click(("menu", Menu::Request as usize));
     app.click(("menu", Menu::History as usize));
-    app.wait_until("both entries", |app| app.has(("entry", 1_usize)));
+    app.settle_until("both entries", |app| app.has(("entry", 1_usize)));
     app.click(("entry", 0_usize));
     app.click(OPEN);
-    app.wait_until("the window", |app| app.has("modal-panel"));
+    app.settle_until("the window", |app| app.has("modal-panel"));
     app.part("Request body");
     let drawn = rows_drawn(&mut app);
     assert!((5..60).contains(&drawn.len()), "{} are drawn", drawn.len());
@@ -394,7 +394,7 @@ fn a_picture_made_of_text_is_drawn(cx: &mut TestAppContext) {
     let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>"#;
     let shop = shop_serving(asking(raw(ASKED)), "image/svg+xml", svg);
     let mut app = opened(&shop, cx);
-    app.wait_until("the picture", |app| {
+    app.settle_until("the picture", |app| {
         app.settle();
         app.has("answer-picture")
     });
@@ -445,11 +445,11 @@ fn history_that_cannot_be_read_offers_another_try(cx: &mut TestAppContext) {
     let refusal = HistoryError::Permission("pirap/history".into());
     shop.workspace.history.refuse_reads(Some(refusal));
     app.click(OPEN);
-    app.wait_until("the trouble", |app| app.has("history-whole-again"));
+    app.settle_until("the trouble", |app| app.has("history-whole-again"));
     assert!(app.says("Can't read the bodies of this entry"));
     shop.workspace.history.refuse_reads(None);
     app.click("history-whole-again");
-    app.wait_until("the body", |app| app.has("answer-copy"));
+    app.settle_until("the body", |app| app.has("answer-copy"));
     assert_eq!(app.code(), PRETTY);
 }
 
@@ -459,7 +459,7 @@ fn another_workspace_closes_the_window(cx: &mut TestAppContext) {
     let other = shop.fakes.add_workspace("/made-up/other");
     let mut app = opened(&shop, cx);
     app.send(Command::OpenWorkspace(other));
-    app.wait_until("the other workspace", |app| !app.says("shop"));
+    app.settle_until("the other workspace", |app| !app.says("shop"));
     assert!(!app.has("modal-panel"));
 }
 
