@@ -69,6 +69,7 @@ pub(crate) static PM: Library = Library {
         include_str!("js/tests.js"),
         include_str!("js/send.js"),
         include_str!("js/web.js"),
+        include_str!("js/vault.js"),
         include_str!("js/pm.js"),
         include_str!("js/legacy.js"),
         include_str!("js/start.js"),

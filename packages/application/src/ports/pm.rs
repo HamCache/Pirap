@@ -74,6 +74,7 @@ const SUPPORTED: &[ApiEntry] = &[
     always("pm.request", "request", "Request"),
     always("pm.cookies", "cookies", "CookieList"),
     always("pm.execution", "execution", "object"),
+    always("pm.vault", "vault", "object"),
     after("pm.response", "response", "Response"),
     always(
         "pm.test.skip",
@@ -729,6 +730,21 @@ const SUPPORTED: &[ApiEntry] = &[
         "pm.cookies.each",
         "item_each",
         "(action: (cookie: Cookie) => void) => void",
+    ),
+    always(
+        "pm.vault.get",
+        "vault_get",
+        "(key: string) => Promise<string | undefined>",
+    ),
+    always(
+        "pm.vault.set",
+        "vault_set",
+        "(key: string, value: any) => Promise<void>",
+    ),
+    always(
+        "pm.vault.unset",
+        "vault_unset",
+        "(key: string) => Promise<void>",
     ),
     always("pm.cookies.toObject", "to_object", "() => object"),
     always("pm.cookies.jar", "jar", "() => CookieJar"),

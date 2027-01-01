@@ -4,8 +4,10 @@ use std::rc::Rc;
 use encoding_rs::{Encoding, UTF_8};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use pirap_application::ports::{LineKind, NextRequest, ScriptFault, ScriptValue, TestVerdict};
-use pirap_domain::Level;
+use pirap_application::ports::{
+    LineKind, NextRequest, ScriptFault, ScriptValue, TestVerdict, VaultCall, VaultRefusal, VaultUse,
+};
+use pirap_domain::{Level, SecretValue};
 use rquickjs::function::Opt;
 use rquickjs::{Class, Ctx, Exception, Function, IntoJs, Object, Result, TypedArray, Value};
 use url::Url;
@@ -71,6 +73,39 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
                 let message = format!("{name} is not supported");
                 with.finish_with(ScriptFault::NotSupported(name), Place::in_stack(&stack));
                 Err(Exception::throw_internal(&ctx, &message))
+            },
+        ),
+    )?;
+
+    let with = Rc::clone(state);
+    give(
+        "vault",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>,
+                  action: String,
+                  name: String,
+                  value: Option<String>,
+                  stack: String|
+                  -> Result<Option<String>> {
+                let wanted = match (action.as_str(), value) {
+                    ("set", Some(value)) => VaultUse::Write(SecretValue::new(value)),
+                    ("unset", _) => VaultUse::Delete,
+                    _ => VaultUse::Read,
+                };
+                let place = Place::in_stack(&stack);
+                let call = VaultCall {
+                    name,
+                    wanted,
+                    line: place.map(|place| place.line),
+                };
+                match with.use_the_vault(call, place) {
+                    Ok(value) => Ok(value.map(|value| value.expose().to_owned())),
+                    Err(VaultRefusal::Failed(why)) => Err(Exception::throw_message(&ctx, &why)),
+                    Err(VaultRefusal::NotAllowed | VaultRefusal::Stopped) => {
+                        Err(Exception::throw_internal(&ctx, "the script ends here"))
+                    }
+                }
             },
         ),
     )?;

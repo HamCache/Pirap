@@ -9,11 +9,13 @@ use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
     Answer, ScriptFault, ScriptHost, ScriptLimits, ScriptOrder, ScriptOutcome, ScriptRunner,
-    StopSwitch,
+    StopSwitch, VaultCall, VaultRefusal,
 };
 
 use crate::answers::size_of_answer;
-use crate::engine::{self, Asked, Call, Clock, Ending, Link, News, Record, error_at, locked};
+use crate::engine::{
+    self, Asked, Call, Clock, Ending, Link, News, Record, VaultReply, error_at, locked,
+};
 
 const ENGINE_STACK: usize = 16 * 1024 * 1024;
 const CALLS_IN_LINE: usize = 256;
@@ -161,6 +163,12 @@ impl Desk<'_> {
                 match incoming.recv_timeout(BEAT) {
                     Ok(Call::Print(line)) => self.host.print(line),
                     Ok(Call::Send(id, asked)) => line.push_back((id, asked)),
+                    Ok(Call::Vault(call, reply)) => {
+                        let (host, stop) = (self.host, &stop_sends);
+                        let _ = thread::Builder::new().spawn_scoped(scope, move || {
+                            let _ = reply.send(use_the_vault(host, &call, stop));
+                        });
+                    }
                     Ok(Call::Answered(id, result)) => {
                         sending -= 1;
                         let result = (*result).map(|answer| self.arrive(answer));
@@ -217,6 +225,11 @@ impl Desk<'_> {
     }
 }
 
+fn use_the_vault(host: &dyn ScriptHost, call: &VaultCall, stop: &StopSwitch) -> VaultReply {
+    panic::catch_unwind(AssertUnwindSafe(|| host.use_the_vault(call, stop)))
+        .unwrap_or_else(|_| Err(VaultRefusal::Failed("the vault broke down".to_owned())))
+}
+
 fn ending_with(fault: ScriptFault) -> Ending {
     Ending {
         request: None,
@@ -262,6 +275,10 @@ mod tests {
 
         fn secrets(&self) -> Arc<dyn SecretHider> {
             Arc::new(Self)
+        }
+
+        fn use_the_vault(&self, _: &VaultCall, _: &StopSwitch) -> VaultReply {
+            Err(VaultRefusal::NotAllowed)
         }
 
         fn print(&self, _: ScriptLine) {}
