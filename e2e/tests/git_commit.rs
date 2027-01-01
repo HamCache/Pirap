@@ -140,7 +140,11 @@ impl Work {
     }
 
     fn hook(&self, name: &str, script: &str) {
-        program(&self.repo.join(".git/hooks").join(name), script);
+        let script = match name {
+            "post-commit" => format!("{WAIT_FOR_THE_INDEX}{script}"),
+            _ => script.to_owned(),
+        };
+        program(&self.repo.join(".git/hooks").join(name), &script);
     }
 
     fn index(&self) -> String {
@@ -1172,6 +1176,10 @@ impl Teammate {
         Self { shared }
     }
 }
+
+const WAIT_FOR_THE_INDEX: &str = "tries=0\n\
+    while [ -e \"$(git rev-parse --git-dir)/index.lock\" ] && [ $tries -lt 500 ]\n\
+    do sleep 0.02; tries=$((tries + 1)); done\n";
 
 const PULL_AND_PUSH: &str = "git pull -q --rebase && git push -q";
 
