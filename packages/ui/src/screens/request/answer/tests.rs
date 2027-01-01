@@ -1,6 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Rgba, Role, SharedString, Window, div, px};
-use pirap_application::ports::TestVerdict;
+use pirap_application::ports::{ScriptMoment, TestVerdict};
 use pirap_components::{Button, Mark, Named as _, code, rich, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
@@ -10,6 +10,18 @@ use pirap_themes::tokens;
 use super::{Part, centred};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::outcome::Got;
+
+fn jump_to_line(
+    id: (&'static str, usize),
+    moment: ScriptMoment,
+    line: u32,
+    cx: &mut Context<RequestScreen>,
+) -> Button {
+    let label = Msg::RequestGoToLine { line: digits(line) };
+    Button::new(id, label.text(cx)).on_click(cx.listener(move |screen, _, window, cx| {
+        screen.show_script_line(moment, line, window, cx);
+    }))
+}
 
 #[derive(Default)]
 pub(super) struct Tests {
@@ -66,13 +78,8 @@ impl Part for Tests {
                 let is_own = self.own.as_ref() == Some(&problem.place.document);
                 let line = problem.error.line.filter(|_| is_own);
                 let jump = line.map(|line| {
-                    let moment = problem.place.moment;
-                    let label = Msg::RequestGoToLine { line: digits(line) };
-                    Button::new(("script-line", at), label.text(cx)).on_click(cx.listener(
-                        move |screen, _, window, cx| {
-                            screen.show_script_line(moment, line, window, cx);
-                        },
-                    ))
+                    let id = ("script-line", at);
+                    jump_to_line(id, problem.place.moment, line, cx)
                 });
                 let name = problem.place.title.clone();
                 let title = match problem.error.line {
@@ -91,7 +98,9 @@ impl Part for Tests {
                     )
                     .children(jump)
             });
-        let tests = got.scripts.tests.iter().map(|test| {
+        let mut rows: Vec<_> = problems.collect();
+        let tests = got.scripts.tests.iter().enumerate().map(|(at, test)| {
+            let is_own = self.own.as_ref() == Some(&test.place.document);
             let name = test.result.name.clone();
             match &test.result.verdict {
                 TestVerdict::Passed => {
@@ -103,6 +112,12 @@ impl Part for Tests {
                     row(Icon::Minus, tokens.muted, spoken.text(cx), name)
                 }
                 TestVerdict::Failed { reason, line } => {
+                    let jump = line.filter(|_| is_own).map(|line| {
+                        let id = ("test-line", at);
+                        jump_to_line(id, test.place.moment, line, cx).into_any_element()
+                    });
+                    let place =
+                        jump.or_else(|| line_of(*line, cx).map(IntoElement::into_any_element));
                     let spoken = Msg::RequestTestFailed { name: name.clone() };
                     row(Icon::Close, tokens.red, spoken.text(cx), name)
                         .child(
@@ -111,11 +126,11 @@ impl Part for Tests {
                                 .min_w_0()
                                 .text_color(tokens.red),
                         )
-                        .children(line_of(*line, cx))
+                        .children(place)
                 }
             }
         });
-        let rows: Vec<_> = problems.chain(tests).collect();
+        rows.extend(tests);
         div()
             .id("answer-tests")
             .overflow_y_scroll()

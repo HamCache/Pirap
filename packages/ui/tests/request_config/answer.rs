@@ -1,10 +1,11 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
-use pirap_application::ports::SendError;
-use pirap_application::testing::answer_to;
+use pirap_application::ports::{SendError, TestResult, TestVerdict};
+use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_ui::shared::Command;
 
 use crate::common::Opened;
@@ -696,5 +697,36 @@ fn a_refused_connection_names_the_variable_the_url_starts_with(cx: &mut TestAppC
             "Connection refused. Check that the server is running and that base_url in dev is correct."
         ),
         "{texts:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_failed_test_jumps_to_its_line_in_the_script(cx: &mut TestAppContext) {
+    let mut request = requests::request("List", "GET");
+    request.scripts.after_response = "let a = 1;\ncheck(a);".to_owned();
+    let mut shop = shop(request);
+    shop.fakes.scripts = Arc::new(FakeScripts::new(|order, _, _| {
+        let mut outcome = outcome_of(order);
+        outcome.tests = vec![TestResult {
+            name: "total adds up".to_owned(),
+            verdict: TestVerdict::Failed {
+                reason: "expected 2 to equal 1".to_owned(),
+                line: Some(2),
+            },
+        }];
+        outcome
+    }));
+    shop.fakes.sender = Arc::new(FakeSender::new(|order, _| {
+        Ok(answer_to(order, 200, &[], b"{}".to_vec()))
+    }));
+    let mut app = open_list(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    app.click_label("Tests 0/1");
+    app.click_label("Go to line 2");
+    app.write("x");
+    assert_eq!(
+        app.request().scripts.after_response,
+        "let a = 1;\nxcheck(a);"
     );
 }
