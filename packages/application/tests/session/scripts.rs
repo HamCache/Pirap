@@ -1568,3 +1568,28 @@ fn a_draft_that_only_covered_a_script_value_ends_when_a_script_sets_a_new_one() 
         assert!(summary.draft.is_none(), "{value}");
     }
 }
+
+#[test]
+fn a_variable_switched_off_or_removed_is_not_sent_while_another_branch_has_the_document() {
+    let order = name("order");
+    let off = VariableEdit::SetEnabled {
+        name: order.clone(),
+        enabled: false,
+    };
+    for value in ["42", LOGIN_TOKEN] {
+        for edit in [off.clone(), VariableEdit::Remove(order.clone())] {
+            let bench = a_script_sets_the_order("collection after", Level::Environment, value);
+            bench.lab.workspace.git.put_on_another_branch(dev());
+            bench.send().unwrap();
+            let session = &bench.session;
+            session.edit_variable(&dev(), edit.clone()).unwrap();
+            save(session, &dev());
+            assert_eq!(bench.private(&dev()), (vec![], vec![]), "{edit:?}");
+            assert!(
+                matches!(bench.send(), Err(SendProblem::Missing(_))),
+                "{edit:?}"
+            );
+            assert_eq!(bench.urls().len(), 1, "{edit:?}");
+        }
+    }
+}

@@ -424,22 +424,33 @@ fn answer_if_asked(session: &WorkspaceSession) -> SaveOutcome {
 }
 
 #[test]
-fn a_script_value_stays_for_another_branch_until_a_new_value_is_typed() {
-    let removed_or_typed = [
-        (VariableEdit::Remove(name("url")), true),
+fn a_script_value_stays_for_another_branch_until_the_user_changes_the_variable() {
+    let switched_off = VariableEdit::SetEnabled {
+        name: name("url"),
+        enabled: false,
+    };
+    let renamed = VariableEdit::Rename {
+        from: name("url"),
+        to: name("address"),
+    };
+    let edits = [
+        (set("api_key", "typed-9"), true),
         (set("url", "typed"), false),
+        (VariableEdit::Remove(name("url")), false),
+        (switched_off, false),
+        (renamed, false),
     ];
-    for (edit, is_kept) in removed_or_typed {
+    for (edit, is_kept) in edits {
         let lab = Lab::new([(dev(), labelled("api_key"))]);
         lab.put_local(&dev(), "url", "from-a-script");
         lab.workspace.git.put_on_another_branch(dev());
         let session = lab.open();
-        session.edit_variable(&dev(), edit).unwrap();
+        session.edit_variable(&dev(), edit.clone()).unwrap();
         assert!(is_saved(&answer_if_asked(&session)));
         let shows_it = shown(&session, &dev())
             .iter()
             .any(|(_, value)| value == "script:from-a-script");
-        assert_eq!(shows_it, is_kept);
+        assert_eq!(shows_it, is_kept, "{edit:?}");
     }
 }
 

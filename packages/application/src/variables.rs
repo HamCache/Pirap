@@ -220,8 +220,17 @@ impl<'a> Sheet<'a> {
             .collect()
     }
 
-    pub fn has_a_new_value(self, name: &VarName) -> bool {
-        if self.typed_over_scripts.contains(name) {
+    fn was_taken_out_here(self, name: &VarName) -> bool {
+        let file = self.stored.map(Self::of_the_file);
+        let saved = file.and_then(|file| file.effective(name));
+        saved.is_some_and(|saved| match self.effective(name) {
+            Some(here) => saved.enabled && !here.enabled,
+            None => true,
+        })
+    }
+
+    pub fn was_changed_by_the_user(self, name: &VarName) -> bool {
+        if self.typed_over_scripts.contains(name) || self.was_taken_out_here(name) {
             return true;
         }
         let file = self.stored.map(Self::of_the_file);
@@ -271,19 +280,14 @@ impl<'a> Sheet<'a> {
         if self.scripts_wrote_last.contains(name) {
             return Some(local);
         }
-        if self.typed_over_scripts.contains(name) {
+        if self.typed_over_scripts.contains(name) || self.was_taken_out_here(name) {
             return None;
         }
         let Some(here) = self.effective(name) else {
-            let was_removed_here = self.stored_variables().iter().any(|v| v.name == *name);
-            return (!was_removed_here).then_some(local);
+            return Some(local);
         };
         let file = self.stored.map(Self::of_the_file);
         let saved = file.and_then(|file| file.effective(name));
-        let was_switched_off_here = !here.enabled && saved.is_some_and(|saved| saved.enabled);
-        if was_switched_off_here {
-            return None;
-        }
         let in_the_file = file
             .zip(saved)
             .map(|(file, saved)| file.seen(saved).text().unwrap_or_default());
