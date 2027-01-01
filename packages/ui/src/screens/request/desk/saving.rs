@@ -261,6 +261,7 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.forget_what_waits(&path, cx);
         let open = self.open.as_ref();
         let asked_on = open.map(|open| open.branch.clone());
         let closes = open.is_some_and(|open| {

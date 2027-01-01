@@ -6,11 +6,11 @@ use common::{Opened, open, root};
 use gpui_kit::test::{TestInput, TestWindowExt as _};
 use gpui_kit::{Bounds, ClipboardItem, ElementInputHandler, TestAppContext};
 use pirap_application::ports::DocumentStore as _;
-use pirap_application::session::Place;
+use pirap_application::session::{NewName, Place};
 use pirap_domain::{
     DocPath, Document, Group, HeaderEntry, LanguageCode, Settings, VarName, Variable,
 };
-use pirap_ui::screens::request::model::{RequestChange, RequestCommand, TreeCommand};
+use pirap_ui::screens::request::model::{RequestChange, RequestCommand, SaveInto, TreeCommand};
 use pirap_ui::shared::{Command, Menu};
 
 const KEY: &str = "made-up-9f8e7d6c5b4a39281706";
@@ -516,6 +516,55 @@ fn a_question_that_is_open_ends_when_its_draft_is_gone(cx: &mut TestAppContext) 
         "create",
     ))));
     has_no_question_and_no_draft(&shop, &mut app);
+}
+
+fn open_new_while_its_save_into_orders_waits<'a>(
+    shop: &Shop,
+    cx: &'a mut TestAppContext,
+) -> Opened<'a> {
+    let mut app = open_requests(shop, cx);
+    app.press("cmd-t");
+    type_a_key(&mut app);
+    let into_orders = RequestCommand::SaveTo {
+        path: app.page().item.path,
+        into: SaveInto::Group(path("collections/orders/collection.yaml")),
+        name: NewName::parse("Foo").expect("a name"),
+    };
+    let_the_question_wait(&mut app, into_orders);
+    app
+}
+
+fn save_as_bar_in_users(app: &mut Opened<'_>) {
+    app.write("Bar");
+    app.pick("save-where", 1);
+    app.click("save-here");
+    assert!(app.says(TITLE), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn the_question_belongs_to_the_last_place_the_user_saved_to(cx: &mut TestAppContext) {
+    let (shop, _) = with_another_collection();
+    let mut app = open_new_while_its_save_into_orders_waits(&shop, cx);
+    app.click("save-request");
+    save_as_bar_in_users(&mut app);
+
+    shop.fakes.clock.advance_millis(300);
+    app.click("move-and-save");
+
+    let documents = &shop.workspace.documents;
+    assert!(documents.load(&in_orders("Foo")).is_err());
+    assert!(documents.load(&path("collections/users/Bar.yaml")).is_ok());
+}
+
+#[gpui_kit::test]
+fn the_question_of_an_older_place_does_not_follow_the_last_one(cx: &mut TestAppContext) {
+    let (shop, _) = with_another_collection();
+    let mut app = open_new_while_its_save_into_orders_waits(&shop, cx);
+    app.press("cmd-s");
+    save_as_bar_in_users(&mut app);
+    app.click("leave-guard");
+    app.click(("tab", 0_usize));
+    assert!(!app.says(TITLE), "{:?}", app.texts());
 }
 
 #[gpui_kit::test]
