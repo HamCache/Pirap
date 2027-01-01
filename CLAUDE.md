@@ -2,7 +2,7 @@
 
 A Postman-like desktop app for calling and testing APIs, written in Rust with gpui-kit on macOS. The user picks a workspace folder, and everything is stored as files in that folder.
 
-Status: Phase 1 (workspace, git, Environment, secrets, History) is released, first as version 0.1.0. Phase 2 (requests and scripts) is being built. Start a phase only after the owner says so.
+Status: Phase 1 (workspace, git, Environment, secrets, History) is released, first as version 0.1.0, and phase 2 (requests and scripts) as version 0.2.0. Phase 3 (import, export and realtime) comes next. Start a phase only after the owner says so.
 
 ## Where things are
 
