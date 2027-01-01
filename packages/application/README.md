@@ -63,7 +63,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | Search history | Pass the text to `history` and `history_counts`. |
 | Open what an entry sent and received | `history_bodies` with the cursor of the entry. A list, a search and the counts never read a body. `None` is an entry from before bodies were kept. |
 | Delete old history | `preview_removal`, ask, then `remove_history`. |
-| Close a workspace or quit | `close` writes the drafts and the history that waits. |
+| Close a workspace or quit | `close` writes the drafts and the history that waits. When the app quits while a send runs, stop it and call `wait_for_stopped_sends` first, or its entry in History is lost. |
 | Once an hour | `do_regular_work` writes what waits and prunes history once a day. |
 
 - The `NoticeSink` runs on the thread that made the change. It must not make a call that uses the disk.

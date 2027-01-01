@@ -114,11 +114,16 @@ pub struct DefaultBrowser {
 }
 
 impl DefaultBrowser {
-    const SCHEMES: [&str; 2] = ["https://", "http://"];
+    const OPENED: [&str; 3] = ["https://", "http://", "mailto:"];
 
     pub fn opened_by(open: impl Into<PathBuf>) -> Self {
         Self { open: open.into() }
     }
+}
+
+fn has_start(address: &str, start: &str) -> bool {
+    let found = address.get(..start.len());
+    found.is_some_and(|found| found.eq_ignore_ascii_case(start))
 }
 
 impl Default for DefaultBrowser {
@@ -129,10 +134,7 @@ impl Default for DefaultBrowser {
 
 impl BrowserOpener for DefaultBrowser {
     fn open_page(&self, address: &str) -> Result<(), BrowserError> {
-        if !Self::SCHEMES
-            .iter()
-            .any(|scheme| address.starts_with(scheme))
-        {
+        if !Self::OPENED.iter().any(|start| has_start(address, start)) {
             return Err(BrowserError(ErrorKind::InvalidInput));
         }
         match run(&self.open, [address]) {
@@ -277,12 +279,21 @@ mod tests {
     }
 
     #[test]
-    fn a_page_is_opened_once_and_only_when_it_is_on_the_web() {
+    fn a_page_or_a_mail_link_is_opened_once_and_nothing_else_is() {
         let folder = Folder::new("browser");
         let seen = folder.0.join("seen");
         let program = folder.program(r#"printf '%s\n' "$#" "$@" >> "$(dirname "$0")/seen""#);
         let browser = DefaultBrowser::opened_by(&program);
-        for refused in ["-a Calculator", "/etc/hosts", "file:///etc/hosts", ""] {
+        for refused in [
+            "-a Calculator",
+            "/etc/hosts",
+            "file:///etc/hosts",
+            "FILE:///etc/hosts",
+            "mailto",
+            "https:/pirap.test",
+            "ลิงก์",
+            "",
+        ] {
             let invalid = Err(BrowserError(ErrorKind::InvalidInput));
             assert_eq!(browser.open_page(refused), invalid);
         }
@@ -290,6 +301,9 @@ mod tests {
         for page in [
             "https://pirap.test/a?b=c&d=$(e)",
             "http://127.0.0.1:7473/authorize?state=a%20b",
+            "HTTPS://login.pirap.test/Authorize",
+            "mailto:team@pirap.test",
+            "MailTo:team@pirap.test?subject=hi",
         ] {
             assert_eq!(browser.open_page(page), Ok(()));
             assert_eq!(fs::read_to_string(&seen).unwrap(), format!("1\n{page}\n"));

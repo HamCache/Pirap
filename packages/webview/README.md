@@ -4,7 +4,7 @@ Shows the page that a script made with `pm.visualizer.set`, in a WebKit view tha
 
 - `src/lib.rs` has what the caller gives (`LockedPage`), what it hears (`PageEvent`) and why a page is not shown (`WhyClosed`).
 - `src/locks.rs` has the rule list, the WebKit features that are turned off and the scripts that run before the page.
-- `src/view.rs` opens the view and keeps its delegate and its menu.
+- `src/view.rs` opens the view and keeps its delegate and its menu. When the process of the page ends, the delegate tells `WhyClosed::ProcessEnded`, and the caller takes the empty view away.
 - `src/testing.rs`, behind the feature `testing`, runs a view that nobody sees. Its window is never ordered in, and the process may not become active.
 
 ## The locks
@@ -23,4 +23,4 @@ The two features are private switches of WebKit. When one is missing or stays on
 
 ## Test
 
-`cargo test -p pirap-e2e --test visualizer` is gate T9. It first opens the same page without locks: when a way out does not reach the local server there, the test fails, because its silence in the locked page would prove nothing. WebKit loads media only for a view in a window, so both views get one that is never shown.
+`cargo test -p pirap-e2e --test visualizer` is gate T9. It first opens the same page without locks: when a way out does not reach the local server there, the test fails, because its silence in the locked page would prove nothing. The gate also kills the process of a page and waits to hear that the page is closed. WebKit loads media only for a view in a window, so both views get one that is never shown.

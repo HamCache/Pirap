@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::path::Path;
+use std::process::Command;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -88,6 +89,17 @@ impl PageView {
 
     pub fn ask(&self, script: &str) -> Option<String> {
         ask(&self.web, script)
+    }
+
+    pub fn end_its_process(&self) -> bool {
+        // SAFETY: WKWebView has this private getter, which takes nothing and returns a pid_t.
+        let process: i32 = unsafe { objc2::msg_send![&*self.web, _webProcessIdentifier] };
+        let is_running = process > 1;
+        is_running
+            && Command::new("/bin/kill")
+                .args(["-KILL", &process.to_string()])
+                .status()
+                .is_ok_and(|status| status.success())
     }
 
     pub fn items_left_in_its_menu(&self, identifiers: &[&str]) -> Vec<String> {

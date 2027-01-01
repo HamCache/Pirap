@@ -82,6 +82,11 @@ define_class!(
         fn did_finish(&self, _: &WKWebView, _: Option<&WKNavigation>) {
             (self.ivars().tell)(PageEvent::Drawn);
         }
+
+        #[unsafe(method(webViewWebContentProcessDidTerminate:))]
+        fn process_did_end(&self, _: &WKWebView) {
+            (self.ivars().tell)(PageEvent::Closed(WhyClosed::ProcessEnded));
+        }
     }
 );
 

@@ -51,6 +51,7 @@ pub struct Backend {
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const TIME_TO_END_GIT: Duration = Duration::from_secs(60);
+const TIME_TO_END_SENDS: Duration = Duration::from_secs(1);
 
 pub struct Desk {
     pub shell: Entity<Shell>,
@@ -358,7 +359,10 @@ impl Desk {
         self.git_runs.stop_and_wait(TIME_TO_END_GIT);
         self.close_what_was_not_entered();
         if let Some(open) = self.open.take() {
-            let _ = open.session.close();
+            let session = open.session.clone();
+            drop(open);
+            session.wait_for_stopped_sends(TIME_TO_END_SENDS);
+            let _ = session.close();
         }
     }
 

@@ -13,7 +13,8 @@ pub fn digits(number: impl TryInto<u64>) -> String {
 pub fn megabytes(bytes: u64) -> String {
     const MEGABYTE: u64 = 1_000_000;
     if bytes >= 10 * MEGABYTE || bytes == 0 {
-        return format!("{} MB", digits((bytes + MEGABYTE / 2) / MEGABYTE));
+        let rounded_up = u64::from(bytes % MEGABYTE >= MEGABYTE / 2);
+        return format!("{} MB", digits(bytes / MEGABYTE + rounded_up));
     }
     let tenths = (bytes * 10).div_ceil(MEGABYTE);
     match (tenths / 10, tenths % 10) {
@@ -87,6 +88,7 @@ mod tests {
             (1201, "1.3 KB"),
             (999_901, "1 MB"),
             (2_500_000, "2.5 MB"),
+            (u64::MAX, "18,446,744,073,710 MB"),
         ] {
             assert_eq!(size(bytes), shown);
         }
@@ -101,6 +103,7 @@ mod tests {
             (2_000_000, "2 MB"),
             (38_400_000, "38 MB"),
             (1_500_000_000, "1,500 MB"),
+            (u64::MAX, "18,446,744,073,710 MB"),
         ] {
             assert_eq!(megabytes(bytes), shown);
         }
