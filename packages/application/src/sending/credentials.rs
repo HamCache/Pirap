@@ -7,12 +7,12 @@ use pirap_domain::{
 };
 
 use super::fill::{Filled, Filling};
-use super::{Level, Missing, SendProblem, usable};
+use super::{Level, Load, Missing, SendProblem, usable};
 use crate::ports::Credentials;
 
 #[derive(Clone)]
 pub(crate) struct LoginSecrets {
-    pub by_field: BTreeMap<String, BTreeSet<Carried>>,
+    pub by_field: BTreeMap<String, Load>,
     pub secrets: Vec<SecretValue>,
 }
 
@@ -35,16 +35,19 @@ impl Login {
         }
     }
 
-    pub fn carried_by(&self, fields: &[&str]) -> BTreeSet<Carried> {
-        let carried = fields
-            .iter()
-            .filter_map(|field| self.known.by_field.get(*field));
-        carried.flatten().cloned().collect()
+    pub fn carried_by(&self, fields: &[&str]) -> Load {
+        let by_field = &self.known.by_field;
+        let mut all = Load::default();
+        for load in fields.iter().filter_map(|field| by_field.get(*field)) {
+            all.add(load.clone());
+        }
+        all
     }
 
     pub fn everything_it_carries(&self) -> BTreeSet<Carried> {
-        let of_the_fields = self.known.by_field.values().flatten().cloned();
+        let of_the_fields = self.known.by_field.values().cloned();
         let refreshes = self.kept_token(TokenSlot::Refresh);
+        let of_the_fields = of_the_fields.flat_map(Load::to_anyone);
         of_the_fields.chain([refreshes]).collect()
     }
 
@@ -63,7 +66,7 @@ impl Login {
         }
     }
 
-    pub fn carried_with_a_token(&self) -> BTreeSet<Carried> {
+    pub fn carried_with_a_token(&self) -> Load {
         let mut carried = self.carried_by(&["prefix"]);
         carried.insert(self.kept_token(self.token_slot()));
         carried
@@ -139,7 +142,7 @@ pub(super) fn read(
             known.by_field.insert(field, filled.carried);
             known.secrets.extend(filled.secrets);
         } else {
-            into.carried.extend(filled.carried);
+            into.carried.add(filled.carried);
             into.secrets.extend(filled.secrets);
         }
     }

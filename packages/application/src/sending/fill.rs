@@ -7,7 +7,7 @@ use pirap_domain::{
 };
 use pirap_domain::{Level as LevelName, Resolved};
 
-use super::{Level, Missing, OnScreen, SendProblem, WhyMissing};
+use super::{Level, Load, Missing, OnScreen, SendProblem, WhyMissing};
 use crate::ports::{Randomness, SendError, StopSwitch};
 
 const MOST_FILLED_BYTES: usize = 32 * 1024 * 1024;
@@ -30,7 +30,7 @@ pub(crate) struct Around<'a> {
 
 #[derive(Default)]
 pub(super) struct Filled {
-    pub carried: BTreeSet<Carried>,
+    pub carried: Load,
     pub secrets: Vec<SecretValue>,
     pub has_a_value_of_a_script: bool,
 }
@@ -57,7 +57,7 @@ impl Level {
     pub(crate) fn reach_of(&self, name: &VarName) -> Reach {
         self.locals
             .get(name)
-            .map(|local| local.reach)
+            .map(|local| local.reach.clone())
             .unwrap_or_default()
     }
 
@@ -156,6 +156,11 @@ impl<'a> Filling<'a> {
         };
         let is_asked_about = match level.reach_of(name) {
             Reach::Private => true,
+            Reach::From(origins) => {
+                let carried = self.carried_by_a_script();
+                into.carried.insert_answers_of(&origins, &carried);
+                false
+            }
             Reach::NothingPrivate => false,
             Reach::Unknown => {
                 self.is_a_secret_in_sight() || self.may_hide_a_secret(level.path.clone())

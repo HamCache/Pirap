@@ -83,7 +83,7 @@ pub use package_version::{PackageVersion, VersionError, VersionRange};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use script_value::ScriptValue;
 pub use secret::{
-    LocalMap, LocalValue, Reach, SecretMap, SecretSlot, SecretValue, TokenSlot,
+    LocalMap, LocalValue, Reach, SecretMap, SecretSlot, SecretValue, ServerOrigin, TokenSlot,
     secret_set_by_a_script,
 };
 pub use secret_field::SecretField;

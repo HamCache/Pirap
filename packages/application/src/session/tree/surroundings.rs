@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    DocKind, DocPath, Level as LevelName, LevelValues, LocalValue, LookupScope, Resolved,
+    DocKind, DocPath, Level as LevelName, LevelValues, LocalValue, LookupScope, Reach, Resolved,
     ResolvedValue, ScriptValue, SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
@@ -209,10 +209,18 @@ impl Found {
         variable.is_some_and(Variable::is_secret) || self.secret_from_a_script.is_some()
     }
 
+    fn is_marked_as_strictly_as(&self, other: &Self) -> bool {
+        let reach_of = |found: &Self| {
+            let local = found.local.as_ref();
+            local.map_or(Reach::NothingPrivate, |local| local.reach.clone())
+        };
+        reach_of(self).is_as_strict_as(&reach_of(other))
+    }
+
     pub fn says_the_same_as(&self, other: &Self) -> bool {
         use ResolvedValue::{Plain, Secret};
         match (&self.value, &other.value) {
-            (Plain(one), Plain(other)) => one == other,
+            (Plain(one), Plain(two)) => one == two && self.is_marked_as_strictly_as(other),
             (Secret(one), Secret(other)) => one == other,
             (Plain(plain), Secret(secret)) | (Secret(secret), Plain(plain)) => {
                 plain == secret.expose() && placeholders(plain).is_empty()

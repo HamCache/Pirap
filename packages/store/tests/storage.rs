@@ -1916,3 +1916,49 @@ fn a_draft_of_another_session_stays_theirs_after_a_failed_write() {
     let saved = ours.save_draft(&of_ours, &secret("green-owl-99"));
     assert_eq!(saved, Ok(None), "what it showed is not of another");
 }
+
+#[test]
+fn the_servers_a_value_came_from_are_kept_and_a_file_without_them_is_still_read() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    let file = folder.path().join("pirap/environments/dev.local");
+    let older = "pirap: 1\nvalues:\n  made: \"1\"\n  older: \"1\"\nharmless:\n- made\n";
+    fs::write(&file, older).unwrap();
+    let reach_of = |name: &str| {
+        let locals = open(folder.path()).documents.load(&dev()).unwrap().locals;
+        locals[&VarName::parse(name).unwrap()].reach.clone()
+    };
+    assert_eq!(reach_of("older"), Reach::Unknown);
+    assert_eq!(reach_of("made"), Reach::NothingPrivate);
+
+    let origins = ["https://api.test/me", "http://127.0.0.1:9200/"];
+    let learned = Reach::From(origins.iter().map(|url| url.parse().unwrap()).collect());
+    let changes = LocalChanges {
+        set: [(
+            VarName::parse("learned").unwrap(),
+            LocalValue {
+                value: ScriptValue::from("1"),
+                reach: learned.clone(),
+            },
+        )]
+        .into(),
+        ..LocalChanges::default()
+    };
+    documents.change_locals(&dev(), changes).unwrap();
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "pirap: 1\nvalues:\n  learned: \"1\"\n  made: \"1\"\n  older: \"1\"\nharmless:\n- made\nfrom:\n  learned:\n  - http://127.0.0.1:9200\n  - https://api.test:443\n"
+    );
+    assert_eq!(reach_of("learned"), learned);
+    assert_eq!(reach_of("older"), Reach::Unknown);
+
+    for unclear in ["[]", "[\"api.test\"]", "[\"https://api.test\", \"\"]"] {
+        let text = format!("{older}from:\n  older: {unclear}\n");
+        fs::write(&file, text).unwrap();
+        assert_eq!(reach_of("older"), Reach::Private, "{unclear}");
+    }
+    let both = format!("{older}private:\n- made\nfrom:\n  made: [\"https://api.test\"]\n");
+    fs::write(&file, both).unwrap();
+    assert_eq!(reach_of("made"), Reach::Private);
+}

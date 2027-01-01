@@ -21,7 +21,7 @@ use crate::ports::{
     SendSettings, StopSwitch,
 };
 use crate::sending::{
-    Login, LoginProblem, PreparedLogin, SendPorts, SendProblem, deliveries_to,
+    Load, Login, LoginProblem, PreparedLogin, SendPorts, SendProblem, deliveries_to,
     deliveries_to_the_browser, prepare_login, usable,
 };
 
@@ -397,12 +397,12 @@ impl Asking<'_> {
         }
     }
 
-    fn agree(&self, to: &Address, mut carried: BTreeSet<Carried>) -> Result<(), SendProblem> {
+    fn agree(&self, to: &Address, mut carried: Load) -> Result<(), SendProblem> {
         carried.extend(
             self.reached
                 .and_then(|reached| reached.carried_to(to, &self.settings)),
         );
-        let mut deliveries = deliveries_to(to, &self.settings, carried, self.environment);
+        let mut deliveries = deliveries_to(to, &self.settings, carried.to(to), self.environment);
         deliveries.extend(self.to_the_proxy.iter().cloned());
         self.pass(&deliveries)
     }
@@ -534,7 +534,7 @@ impl Asking<'_> {
         let carried = self.login.carried_by(&on_the_page);
         self.pass(&deliveries_to_the_browser(
             &address,
-            carried,
+            carried.to(&address),
             self.environment,
         ))?;
         let waiting = self
@@ -589,7 +589,7 @@ impl Asking<'_> {
         };
         let mut carried = self.login.carried_by(&["refresh_url"]);
         if login.refresh_url.is_empty() {
-            carried.append(&mut self.login.carried_by(&["token_url"]));
+            carried.add(self.login.carried_by(&["token_url"]));
         }
         carried.insert(Carried::Secret {
             document: self.login.holder.clone(),
@@ -616,7 +616,7 @@ impl Asking<'_> {
         grant: &str,
         fields: Vec<(String, String)>,
         nonce: Option<&str>,
-        mut carried: BTreeSet<Carried>,
+        mut carried: Load,
     ) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         if endpoints.token_url.is_empty() {
@@ -624,7 +624,7 @@ impl Asking<'_> {
         }
         let (url, address) = usable(&endpoints.token_url)?;
         let of_every_grant = ["client_id", "client_secret", "more_token_fields"];
-        carried.append(&mut self.login.carried_by(&of_every_grant));
+        carried.add(self.login.carried_by(&of_every_grant));
         self.agree(&address, carried)?;
         let secret = login.client_secret.expose();
         let mut form = vec![("grant_type".to_owned(), grant.to_owned())];

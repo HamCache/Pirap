@@ -37,6 +37,14 @@ impl<'a> Gate<'a> {
             return Ok(());
         }
         let _others_wait = self.wait_for_my_question();
+        self.pass_while_others_wait(wanted, stop)
+    }
+
+    pub(super) fn pass_while_others_wait(
+        &self,
+        wanted: &BTreeSet<Delivery>,
+        stop: &StopSwitch,
+    ) -> Result<(), SendProblem> {
         let new = self.unknown(wanted)?;
         if new.is_empty() {
             return Ok(());

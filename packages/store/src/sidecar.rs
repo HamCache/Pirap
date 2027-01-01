@@ -33,6 +33,8 @@ struct LocalFile<'a> {
     private: Vec<&'a VarName>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     harmless: Vec<&'a VarName>,
+    #[serde(rename = "from", skip_serializing_if = "BTreeMap::is_empty")]
+    answers_of: BTreeMap<&'a VarName, Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -45,12 +47,24 @@ struct ReadLocalFile {
     private: BTreeSet<VarName>,
     #[serde(default)]
     harmless: BTreeSet<VarName>,
+    #[serde(default, rename = "from")]
+    answers_of: BTreeMap<VarName, Vec<String>>,
+}
+
+fn reach_of_answers(origins: &[String]) -> Reach {
+    let origins = origins.iter().map(|origin| origin.parse());
+    match origins.collect::<Result<BTreeSet<_>, _>>() {
+        Ok(origins) if !origins.is_empty() => Reach::From(origins),
+        Ok(_) | Err(_) => Reach::Private,
+    }
 }
 
 impl ReadLocalFile {
     fn reach_of(&self, name: &VarName) -> Reach {
         if self.private.contains(name) {
             Reach::Private
+        } else if let Some(origins) = self.answers_of.get(name) {
+            reach_of_answers(origins)
         } else if self.harmless.contains(name) {
             Reach::NothingPrivate
         } else {
@@ -220,6 +234,15 @@ pub(crate) fn local_text(file: &str, values: &LocalMap) -> Result<String, StoreE
         json: names_of(values, |local| matches!(local.value, ScriptValue::Json(_))),
         private: names_of(values, |local| local.reach == Reach::Private),
         harmless: names_of(values, |local| local.reach == Reach::NothingPrivate),
+        answers_of: values
+            .iter()
+            .filter_map(|(name, local)| match &local.reach {
+                Reach::From(origins) => {
+                    Some((name, origins.iter().map(ToString::to_string).collect()))
+                }
+                Reach::Private | Reach::NothingPrivate | Reach::Unknown => None,
+            })
+            .collect(),
     })
     .map_err(|error| unreadable(file, error))
 }
