@@ -4,8 +4,8 @@ use std::rc::Rc;
 use gpui_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
 use gpui_kit::{App, Result, SharedString, Task, Window};
 use lsp_types::{
-    CompletionContext, CompletionItem, CompletionItemLabelDetails, CompletionResponse,
-    CompletionTextEdit, Documentation, TextEdit,
+    CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, Documentation,
+    TextEdit,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,10 +31,7 @@ fn item(suggestion: Suggestion, range: lsp_types::Range, typed: &str) -> Complet
     let about = suggestion.about.to_string();
     CompletionItem {
         label: suggestion.label.to_string(),
-        label_details: (!kind.is_empty()).then_some(CompletionItemLabelDetails {
-            detail: None,
-            description: Some(kind),
-        }),
+        detail: (!kind.is_empty()).then_some(kind),
         documentation: (!about.is_empty()).then_some(Documentation::String(about)),
         filter_text: Some(typed.to_owned()),
         text_edit: Some(CompletionTextEdit::Edit(TextEdit {

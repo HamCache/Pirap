@@ -288,6 +288,7 @@ fn a_command_of_pm_is_chosen_by_keyboard(cx: &mut TestAppContext) {
     let mut app = open_script(&shop, cx);
     app.write_a_script("pm.res");
     assert!(app.offers("pm.response.json()"), "{:?}", app.labels());
+    assert!(app.says("number"), "{:?}", app.texts());
     app.press("down");
     app.press("enter");
     assert_eq!(app.after_response(), "pm.response.code");
