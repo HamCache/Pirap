@@ -54,10 +54,28 @@ fn a_list_of_labels_that_does_not_parse_is_kept_aside() {
     assert_eq!(documents.load_labels(), Ok(LabelsOfBranches::default()));
     let written = put(&documents, "branch:main", &names("a")).unwrap();
     assert_eq!(documents.load_labels(), Ok(written));
-    let aside = folder.path().join("pirap/.state/labels.unreadable.yaml");
+    let aside = folder.path().join("pirap/.state/labels.unreadable-1.yaml");
     assert_eq!(fs::read_to_string(&aside).unwrap(), "labels: [");
     put(&documents, "branch:main", &names("b")).unwrap();
     assert_eq!(fs::read_to_string(aside).unwrap(), "labels: [");
+}
+
+#[test]
+fn labels_that_break_twice_keep_both_old_texts() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let broken = ["labels: [first", "labels: [second"];
+    for text in broken {
+        write(&folder.path().join(FILE), text);
+        put(&documents, "branch:main", &names("a")).unwrap();
+    }
+    let files = fs::read_dir(folder.path().join("pirap/.state")).unwrap();
+    let texts: Vec<String> = files
+        .filter_map(|file| fs::read_to_string(file.unwrap().path()).ok())
+        .collect();
+    for text in broken {
+        assert!(texts.iter().any(|kept| kept == text), "{text} is lost");
+    }
 }
 
 #[test]

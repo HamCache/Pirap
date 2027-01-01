@@ -68,8 +68,26 @@ fn broken_cookies_are_kept_aside_when_a_new_one_comes() {
     assert!(!format!("{error:?} {error}").contains("hunter2"));
     let written = take(&documents, "a=1").unwrap();
     assert_eq!(documents.load_cookies(), Ok(written));
-    let aside = folder.path().join("pirap/cookies.unreadable.secret");
+    let aside = folder.path().join("pirap/cookies.unreadable-1.secret");
     assert_eq!(fs::read_to_string(aside).unwrap(), "cookies: [hunter2");
+}
+
+#[test]
+fn cookies_that_break_twice_keep_both_old_texts() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let broken = ["cookies: [first", "cookies: [second"];
+    for text in broken {
+        write(&folder.path().join(FILE), text);
+        take(&documents, "a=1").unwrap();
+    }
+    let files = fs::read_dir(folder.path().join("pirap")).unwrap();
+    let texts: Vec<String> = files
+        .filter_map(|file| fs::read_to_string(file.unwrap().path()).ok())
+        .collect();
+    for text in broken {
+        assert!(texts.iter().any(|kept| kept == text), "{text} is lost");
+    }
 }
 
 #[test]

@@ -7,7 +7,6 @@ use crate::format::{current_text, unreadable};
 use crate::yaml;
 
 const FILE: &str = "cookies.secret";
-const UNREADABLE_COPY: &str = "cookies.unreadable.secret";
 
 #[derive(Serialize, Deserialize)]
 struct CookiesFile {
@@ -87,6 +86,10 @@ pub(crate) fn load(folder: &WorkspaceFolder) -> Result<Cookies, StoreError> {
     bytes.map_or_else(|| Ok(Cookies::default()), |bytes| parsed(&bytes))
 }
 
+fn unreadable_copy(number: u32) -> String {
+    format!("cookies.unreadable-{number}.secret")
+}
+
 pub(crate) fn change(
     folder: &WorkspaceFolder,
     change: &dyn Fn(&mut Cookies),
@@ -104,7 +107,7 @@ pub(crate) fn change(
         return Ok(cookies);
     }
     if let Some(bytes) = broken {
-        folder.replace(UNREADABLE_COPY, &bytes, FileReaders::OnlyTheOwner)?;
+        folder.keep_aside(unreadable_copy, &bytes)?;
     }
     if cookies.iter().next().is_none() {
         folder.remove(FILE)?;
