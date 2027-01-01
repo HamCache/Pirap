@@ -8,7 +8,7 @@ use pirap_components::RowId;
 use pirap_domain::request::{Body, Request, RequestSettings};
 use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue};
 
-use super::outcome::Reply;
+use super::outcome::{Got, Reply};
 use crate::screens::environment::model::BrokenFile;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -156,6 +156,10 @@ pub enum RequestCommand {
     Token(TokenCommand),
     OpenEnvironment,
     OpenLink(String),
+    SaveAnswer {
+        got: Got,
+        file: PathBuf,
+    },
     ChooseFile {
         place: EditPlace,
         wanted: FilePlace,

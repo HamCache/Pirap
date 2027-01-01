@@ -1251,7 +1251,29 @@
     },
     "answer": {
       "raw": "ข้อความดิบ",
-      "pretty": "จัดรูปแบบ"
+      "pretty": "จัดรูปแบบ",
+      "preview": "ดูตัวอย่าง",
+      "view": "มุมมองของ body",
+      "language": "ภาษา",
+      "plain_text": "ข้อความธรรมดา",
+      "wrap": "ตัดบรรทัด",
+      "find": "ค้นหาใน body",
+      "copy": "คัดลอก body",
+      "save": "บันทึกเป็นไฟล์",
+      "copied": "คัดลอกแล้ว",
+      "saved": "บันทึกแล้วที่ `{path}`",
+      "not_json": "JSON ไม่ถูกต้อง จึงแสดงตามที่ได้รับ",
+      "large": "body มีขนาดใหญ่ จึงไม่ตัดบรรทัด",
+      "formatting": "กำลังจัดรูปแบบ {size}",
+      "empty_about": "server ไม่ได้ส่งเนื้อหามา",
+      "binary": "body นี้ไม่ใช่ข้อความ",
+      "binary_about": "{kind} ขนาด {size} บันทึกเป็นไฟล์เพื่อเปิดดู",
+      "binary_unknown": "ขนาด {size} บันทึกเป็นไฟล์เพื่อเปิดดู",
+      "too_large": "body นี้ใหญ่เกินกว่าจะแสดง",
+      "too_large_about": "ขนาด {size} บันทึกเป็นไฟล์เพื่ออ่าน",
+      "no_preview": "ไม่มีตัวอย่างสำหรับ body นี้",
+      "no_preview_about": "ดูตัวอย่างได้เฉพาะรูปภาพและ Markdown",
+      "more_tests": "อีก {count} รายการ"
     }
   }
 }

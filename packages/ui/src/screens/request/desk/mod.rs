@@ -302,6 +302,9 @@ impl Desk {
             RequestCommand::AnswerNewHost { path, is_agreed } => {
                 self.answer_new_host(&path, is_agreed, window, cx);
             }
+            RequestCommand::SaveAnswer { got, file } => {
+                self.save_answer_body(got, file, window, cx);
+            }
             RequestCommand::ChooseFile {
                 place,
                 wanted,
