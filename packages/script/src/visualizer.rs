@@ -194,13 +194,16 @@ fn unclosed(template: &str) -> Option<TemplateFault> {
 fn end_of_the_element(template: &str, from: usize, to: usize) -> usize {
     let mut depth = 0_u32;
     let mut at = from;
+    let ends = template[from..to].match_indices('>');
+    let mut ends = ends.map(|(found, _)| from + found + 1).peekable();
     while let Some(start) = template[at..to].find('<').map(|found| at + found) {
         let rest = &template[start + 1..to];
         let is_an_end = rest.starts_with('/');
         let name = rest.trim_start_matches('/');
         let length = name.find(|letter: char| !letter.is_ascii_alphanumeric());
         let name = name[..length.unwrap_or(name.len())].to_ascii_lowercase();
-        let end = rest.find('>').map_or(to, |found| start + 2 + found);
+        while ends.next_if(|end| *end <= start).is_some() {}
+        let end = ends.peek().copied().unwrap_or(to);
         let is_whole = template[start..end].ends_with("/>");
         at = start + 1;
         if name.is_empty() || is_whole || TAGS_WITHOUT_AN_END.contains(&name.as_str()) {

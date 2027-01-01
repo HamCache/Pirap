@@ -9,10 +9,11 @@ use pirap_application::SendPorts;
 use pirap_application::VariableEdit;
 use pirap_application::ports::{HistoryCursor, HistoryQuery, LocalChanges, Payload, Workspaces};
 use pirap_application::save_guard::Answer;
-use pirap_application::session::WorkspaceSession;
+use pirap_application::session::{CertificatePart, WorkspaceSession};
 use pirap_application::testing::{FakeConsent, FakeSender, answer_to};
 use pirap_domain::{
-    Actor, DocPath, HistoryFilter, HistoryMenu, SecretSlot, SecretValue, WorkspaceRoot,
+    Actor, CertificateId, DocPath, Document, HistoryFilter, HistoryMenu, SecretSlot, SecretValue,
+    WorkspaceRoot,
 };
 use pirap_store::FolderWorkspaces;
 
@@ -469,4 +470,39 @@ fn a_secret_in_a_body_is_in_no_file_of_history_also_across_the_cut() {
             assert!(opened.iter().all(|bodies| !bodies.contains(piece)));
         }
     }
+}
+
+#[test]
+fn a_broken_list_of_certificate_files_that_was_kept_aside_stops_no_save() {
+    let folder = TestFolder::new("broken-certificates");
+    let root = folder.join("shop");
+    let collection = "pirap: 1\nclient_certificates:\n- {id: c1, host: pay.test, kind: pfx}\n";
+    write(&root, "pirap/collections/shop/collection.yaml", collection);
+    write(
+        &root,
+        "pirap/collections/shop/list.yaml",
+        "pirap: 1\nurl: http://a.test\n",
+    );
+    let broken = "certificates: [/keys/made-up";
+    write(&root, "pirap/collections/shop/certificates.local", broken);
+    write(folder.path(), "pay.p12", "made-up");
+    let app = start(&folder.join("app"));
+    let session = open(&app, &root);
+    let shop: DocPath = "collections/shop/collection.yaml".parse().expect("a path");
+    let row = CertificateId::parse("c1").expect("an id");
+    session
+        .choose_certificate_file(&shop, &row, CertificatePart::Pfx, &folder.join("pay.p12"))
+        .expect("the file is chosen");
+    assert_eq!(files_that_hold(&root, broken).len(), 1);
+
+    let session = open(&start(&folder.join("app")), &root);
+    let move_it = |document: &mut Document| {
+        if let Document::Request(request) = document {
+            request.url = "http://b.test".to_owned();
+        }
+    };
+    session
+        .edit_document(&request("list"), move_it)
+        .expect("the request is edited");
+    save_now(&session, &request("list"));
 }

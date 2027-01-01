@@ -210,6 +210,23 @@ impl WorkspaceFolder {
         self.replace_if(relative, bytes, readers, || Ok(()))
     }
 
+    pub(crate) fn keep_aside(
+        &self,
+        name: impl Fn(u32) -> String,
+        bytes: &[u8],
+    ) -> Result<(), StoreError> {
+        for copy in (1..).map(name) {
+            let place = self.locate(&copy)?;
+            if if_present(fs::symlink_metadata(&place))
+                .at(&place)?
+                .is_none()
+            {
+                return self.replace(&copy, bytes, FileReaders::OnlyTheOwner);
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn replace_if(
         &self,
         relative: &str,

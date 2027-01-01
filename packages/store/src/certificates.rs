@@ -8,6 +8,8 @@ use crate::folder::WorkspaceFolder;
 use crate::format::{current_text, unreadable};
 use crate::yaml;
 
+const LOCAL: &str = ".local";
+
 #[derive(Serialize, Deserialize)]
 struct PathsFile {
     pirap: FormatVersion,
@@ -64,6 +66,11 @@ pub(crate) fn load(folder: &WorkspaceFolder, file: &str) -> Result<CertificatePa
     paths_in(file, folder.read_private(file)?.as_deref())
 }
 
+fn unreadable_copy(file: &str, number: u32) -> String {
+    let base = file.strip_suffix(LOCAL).unwrap_or(file);
+    format!("{base}.unreadable-{number}{LOCAL}{LOCAL}")
+}
+
 pub(crate) fn change(
     folder: &WorkspaceFolder,
     file: &str,
@@ -81,8 +88,7 @@ pub(crate) fn change(
         return Ok(paths);
     }
     if let Some(bytes) = broken {
-        let beside = file.replace(".local", ".unreadable.local");
-        folder.replace(&beside, &bytes, FileReaders::OnlyTheOwner)?;
+        folder.keep_aside(|number| unreadable_copy(file, number), &bytes)?;
     }
     if paths.is_empty() {
         folder.remove(file)?;
