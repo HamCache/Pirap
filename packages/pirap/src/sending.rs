@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn every_part_of_a_send_starts() {
-        let store = AppFolder::at(&std::env::temp_dir());
+        let store = AppFolder::at(std::env::temp_dir());
         assert!(send_ports(Arc::new(store)).is_ok());
     }
 }
