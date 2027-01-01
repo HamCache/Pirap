@@ -14,8 +14,8 @@ use super::cookies::add_cookies;
 use super::sending::Signing;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
-use crate::ports::{Answer, Consent, SendError, StopSwitch};
-use crate::sending::{OnScreen, Prepared, SendPorts, SendProblem};
+use crate::ports::{Answer, Consent, Randomness, SendError, StopSwitch};
+use crate::sending::{Around, OnScreen, SendPorts, SendProblem};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedSchema {
@@ -45,13 +45,21 @@ struct Server {
     url: ContentHash,
 }
 
-impl Server {
-    fn of(on_screen: &OnScreen, prepared: &Prepared) -> Self {
-        Self {
-            branch: on_screen.head.branch.clone(),
-            url: ContentHash::of(prepared.order.url.as_bytes()),
-        }
+struct SameBytes([u8; 32]);
+
+impl Randomness for SameBytes {
+    fn bytes(&self) -> [u8; 32] {
+        self.0
     }
+}
+
+fn two_fixed_moments() -> [(Timestamp, SameBytes); 2] {
+    let mut other = [1; 32];
+    other[..7].fill(0);
+    [
+        (Timestamp::from_millis(0), SameBytes([0; 32])),
+        (Timestamp::from_millis(1000), SameBytes(other)),
+    ]
 }
 
 #[derive(Default)]
@@ -98,6 +106,22 @@ fn read(answer: &Answer, used: &[SecretValue]) -> Result<Schema, SchemaProblem> 
 }
 
 impl WorkspaceSession {
+    fn server_of(&self, asking: &OnScreen, stop: &StopSwitch) -> Result<Server, SendProblem> {
+        let mut urls = Vec::new();
+        for (now, random) in &two_fixed_moments() {
+            let around = Around {
+                stop,
+                now: *now,
+                random: Some(random),
+            };
+            urls.push(self.prepare_to_send(asking, around)?.order.url);
+        }
+        Ok(Server {
+            branch: asking.head.branch.clone(),
+            url: ContentHash::of(urls.join("\n").as_bytes()),
+        })
+    }
+
     pub fn load_schema(
         &self,
         ports: &SendPorts,
@@ -110,7 +134,7 @@ impl WorkspaceSession {
         let asking =
             introspecting(&on_screen).ok_or_else(|| SchemaProblem::NotGraphQl(path.clone()))?;
         let mut prepared = self.prepare_to_send(&asking, self.around(Some(ports), stop))?;
-        let server = Server::of(&asking, &prepared);
+        let server = self.server_of(&asking, stop)?;
         let jar = self.cookie_jar();
         if prepared.uses_cookies {
             add_cookies(&jar, &mut prepared)?;
@@ -149,10 +173,7 @@ impl WorkspaceSession {
         }
         let asking = introspecting(on_screen)?;
         let stop = StopSwitch::default();
-        let prepared = self
-            .prepare_to_send(&asking, self.around(None, &stop))
-            .ok()?;
-        let server = Server::of(&asking, &prepared);
+        let server = self.server_of(&asking, &stop).ok()?;
         lock(&self.schemas.0).get(&server).cloned()
     }
 }

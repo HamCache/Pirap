@@ -299,3 +299,37 @@ fn the_saved_cookies_go_with_the_request_as_its_settings_say() {
     let jar = order.cookies.as_ref().expect("the jar is given");
     assert!(jar.header_for(API).is_some());
 }
+
+#[test]
+fn a_url_with_a_dynamic_variable_finds_its_schema_again() {
+    for variable in ["$timestamp", "$isoTimestamp", "$guid", "$randomInt"] {
+        let url = format!("{API}?at={{{{{variable}}}}}");
+        let lab = lab_with(&url, json!({ "auth": null }));
+        let session = lab.open();
+        let sender = answering(200, a_schema());
+        let loaded = load(&session, &sender).unwrap();
+        assert!(!sender.orders()[0].url.contains("{{"), "{variable}");
+
+        lab.clock.advance_millis(61_000);
+
+        assert_eq!(kept(&session, &create()), Some(loaded), "{variable}");
+    }
+}
+
+#[test]
+fn a_url_with_a_dynamic_variable_is_not_the_url_with_a_value_it_could_have() {
+    let lab = lab_with(
+        &format!("{API}?at={{{{$timestamp}}}}"),
+        json!({ "auth": null }),
+    );
+    let session = lab.open();
+    load(&session, &answering(200, a_schema())).unwrap();
+    for at in ["0", "1", "8640000"] {
+        let url = format!("{API}?at={at}");
+        let fixed = request(&graphql_request(&url, json!({ "auth": null })));
+        session
+            .edit_document(&create(), |document| *document = fixed)
+            .unwrap();
+        assert_eq!(kept(&session, &create()), None, "{at}");
+    }
+}
