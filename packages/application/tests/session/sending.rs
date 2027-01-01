@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::slice;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -21,8 +22,8 @@ use pirap_application::{
 use pirap_domain::history::SendResult;
 use pirap_domain::request::AuthError;
 use pirap_domain::{
-    Actor, AddressError, CommitId, DocPath, Document, Event, Globals, Group, Head, SecretSlot,
-    SecretValue, Variable,
+    Actor, Address, AddressError, Carried, CommitId, Cookies, DocPath, Document, Event, Globals,
+    Group, Head, SecretSlot, SecretValue, Timestamp, Variable,
 };
 
 use crate::lab::{DAY, Lab, branch, dev, environment, name, set, staging};
@@ -697,6 +698,131 @@ fn cookies_are_kept_after_the_answer_and_go_with_the_next_request() {
         })
         .unwrap();
     assert!(order_of(&session).cookies.is_none());
+}
+
+const THROUGH_A_PROXY: &str = r#""proxy":{"custom":{"url":"http://proxy.test:3128"}}"#;
+const UNCHECKED: &str = r#""verify_tls":false"#;
+
+struct Shopper {
+    session: Arc<WorkspaceSession>,
+    sender: Arc<FakeSender>,
+    consent: FakeConsent,
+}
+
+impl Shopper {
+    fn new(url: &str, settings: &str, consent: FakeConsent) -> Self {
+        let json = format!(r#"{{"url":"{url}","settings":{{{settings}}}}}"#);
+        Self {
+            session: Lab::new([(create(), request(&json))]).open(),
+            sender: Arc::default(),
+            consent,
+        }
+    }
+
+    fn with_a_cookie_of(self, url: &str, text: &str) -> Self {
+        let from = Address::of(url).unwrap();
+        let take = |cookies: &mut Cookies| {
+            let now = Timestamp::from_millis(0);
+            cookies.take(text, &from, now).unwrap();
+        };
+        self.session.change_cookies(take).unwrap();
+        self
+    }
+
+    fn send(&self) -> Result<SentAnswer, SendProblem> {
+        let stop = StopSwitch::default();
+        let ports = ports(&self.sender);
+        self.session
+            .send(&ports, &create(), &Actor::User, &self.consent, &stop)
+    }
+
+    fn asked(&self) -> Vec<(String, Carried)> {
+        let asked = self.consent.asked().into_iter().flatten();
+        asked.map(|one| (one.to.host, one.what)).collect()
+    }
+}
+
+#[test]
+fn cookies_take_a_proxy_of_the_workspace_or_unchecked_tls_only_after_a_yes() {
+    let cookies = ("a.test".to_owned(), Carried::Cookies);
+    for settings in [THROUGH_A_PROXY, UNCHECKED] {
+        let shopper = |consent| {
+            Shopper::new("https://a.test/x", settings, consent)
+                .with_a_cookie_of("https://a.test/", "id=blue-horse-7")
+        };
+        let refused = shopper(FakeConsent::no());
+        let problem = refused.send().unwrap_err();
+        assert!(matches!(problem, SendProblem::NotAgreed(_)), "{problem:?}");
+        assert_eq!(refused.sender.orders().len(), 0, "{settings}");
+
+        let agreed = shopper(FakeConsent::yes());
+        agreed.send().unwrap();
+        agreed.send().unwrap();
+        assert_eq!(agreed.asked(), slice::from_ref(&cookies), "{settings}");
+        let id = Some("id=blue-horse-7".to_owned());
+        assert_eq!(agreed.sender.cookie_headers(), [id.clone(), id]);
+    }
+}
+
+#[test]
+fn cookies_of_another_path_of_the_same_server_are_asked_about_too() {
+    let shopper = Shopper::new("https://a.test/x", UNCHECKED, FakeConsent::yes())
+        .with_a_cookie_of("https://a.test/", "id=blue-horse-7; Path=/account");
+    shopper.send().unwrap();
+    assert_eq!(shopper.asked().len(), 1, "a redirect can lead to that path");
+}
+
+#[test]
+fn nobody_is_asked_about_cookies_that_do_not_leave_or_take_a_safe_route() {
+    let asked = |url: &str, settings: &str| {
+        let shopper = Shopper::new(url, settings, FakeConsent::no())
+            .with_a_cookie_of("https://a.test/", "id=blue-horse-7; Secure");
+        shopper.send().unwrap();
+        shopper.sender.cookie_headers().remove(0)
+    };
+    let id = Some("id=blue-horse-7".to_owned());
+    for settings in ["", r#""proxy":"off""#, r#""send_auth_to_other_hosts":true"#] {
+        assert_eq!(asked("https://a.test/x", settings), id, "{settings}");
+    }
+    let switched_off = format!(r#"{UNCHECKED},"use_cookies":false"#);
+    for (url, settings) in [
+        ("https://b.test/x", THROUGH_A_PROXY),
+        ("http://a.test/x", THROUGH_A_PROXY),
+        ("https://b.test/x", UNCHECKED),
+        ("https://a.test/x", &switched_off),
+    ] {
+        assert_eq!(asked(url, settings), None, "{url} {settings}");
+    }
+}
+
+#[test]
+fn on_a_route_that_is_not_safe_a_redirect_to_another_host_gets_no_cookies_but_may_set_some() {
+    let after_a_redirect = |settings: &str| {
+        let shopper = Shopper::new("https://a.test/x", settings, FakeConsent::yes())
+            .with_a_cookie_of("https://a.test/", "id=blue-horse-7")
+            .with_a_cookie_of("https://b.test/", "other=red-cow-8");
+        shopper.send().unwrap();
+        let jar = shopper.sender.orders().remove(0).cookies.unwrap();
+        let given = |url: &str| {
+            let cookies = jar.header_for(url)?;
+            Some(cookies.expose().to_owned())
+        };
+        jar.take("https://c.test/", &["new=1".to_owned()]);
+        let is_kept = shopper.session.cookies().unwrap().iter().count() == 3;
+        assert!(is_kept, "{settings}");
+        [
+            "https://a.test/y",
+            "https://b.test/",
+            "http://a.test/",
+            "https://a.test:8443/",
+        ]
+        .map(|url| given(url).is_some())
+    };
+    for settings in [THROUGH_A_PROXY, UNCHECKED] {
+        let given = after_a_redirect(settings);
+        assert_eq!(given, [true, false, false, false], "{settings}");
+    }
+    assert_eq!(after_a_redirect(""), [true; 4]);
 }
 
 fn sent_events(lab: &Lab) -> Vec<Event> {

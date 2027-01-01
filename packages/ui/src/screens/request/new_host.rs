@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, FontWeight, SharedString, div, px};
+use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, div, px};
 use pirap_components::{ButtonKind, Modal, ModalKind, code, rich, words};
 use pirap_domain::{Carried, Delivery, DocPath, Through};
 use pirap_text::{Msg, digits};
@@ -17,7 +17,7 @@ fn last_part(text: &str) -> &str {
     text.rsplit('/').next().unwrap_or(text)
 }
 
-fn what(delivery: &Delivery) -> (Msg, String) {
+fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
     match &delivery.what {
         Carried::Secret { slot, .. } => {
             let slot = slot.to_string();
@@ -32,6 +32,10 @@ fn what(delivery: &Delivery) -> (Msg, String) {
             let name = parts.unwrap_or(document.file_stem()).to_owned();
             (Msg::RequestHostScript, name)
         }
+        Carried::Cookies => (
+            Msg::RequestHostCookies,
+            Msg::RequestHostCookiesKept.text(cx).to_string(),
+        ),
     }
 }
 
@@ -57,12 +61,12 @@ fn warnings(delivery: &Delivery) -> Vec<Msg> {
     said
 }
 
-fn title_of(deliveries: &[Delivery]) -> Msg {
+fn title_of(deliveries: &[Delivery], cx: &App) -> Msg {
     let hosts: BTreeSet<&str> = deliveries.iter().map(|one| one.to.host.as_str()).collect();
     let mut hosts = hosts.into_iter();
     match (hosts.next(), hosts.next(), deliveries) {
         (Some(host), None, [one]) => Msg::RequestHostTitle {
-            secret: what(one).1,
+            secret: what(one, cx).1,
             host: host.to_owned(),
         },
         (Some(host), None, _) => Msg::RequestHostTitleMany {
@@ -83,7 +87,7 @@ impl RequestScreen {
     ) -> AnyElement {
         let tokens = tokens(cx);
         let rows = deliveries.iter().enumerate().map(|(index, delivery)| {
-            let (kind, name) = what(delivery);
+            let (kind, name) = what(delivery, cx);
             let to = &delivery.to;
             let warnings = warnings(delivery).into_iter().map(|said| {
                 words(said.text(cx))
@@ -139,7 +143,7 @@ impl RequestScreen {
         };
         Modal::new(
             "new-host",
-            title_of(deliveries).text(cx),
+            title_of(deliveries, cx).text(cx),
             ModalKind::Question,
             &asking.focus,
         )

@@ -180,6 +180,7 @@ fn new(session: &WorkspaceSession) -> BTreeSet<String> {
                 Carried::Secret { document, slot } => format!("{document} {slot}"),
                 Carried::Certificate { file, .. } | Carried::Attached { file, .. } => file,
                 Carried::Script { document } => format!("{document} script"),
+                Carried::Cookies => "cookies".to_owned(),
             };
             format!("{what} > {}:{}", delivery.to.host, delivery.to.port)
         })

@@ -1122,6 +1122,8 @@
       "host_file": "ไฟล์",
       "host_script": "Script",
       "host_script_about": "ส่งค่าลับที่อ่านได้",
+      "host_cookies": "Cookie",
+      "host_cookies_kept": "cookie ที่เก็บไว้",
       "host_to": "ไปที่",
       "host_plain": "ไม่เข้ารหัส",
       "host_unchecked": "ไม่ตรวจใบรับรอง",

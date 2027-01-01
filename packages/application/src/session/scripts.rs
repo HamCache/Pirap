@@ -10,7 +10,7 @@ use pirap_domain::{
 };
 
 use super::consent::Gate;
-use super::cookies::WorkspaceCookies;
+use super::cookies::{WorkspaceCookies, add_cookies};
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
 use super::{Notice, WorkspaceSession};
@@ -19,13 +19,13 @@ use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
     ScriptEvent, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine,
     ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SecretHider, SendError,
-    StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
+    SendSettings, StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
 };
 use crate::privacy::Privacy;
 use crate::save_guard::Answers;
 use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
-    StoppedByScript, WhyStopped, deliveries_to, prepare,
+    StoppedByScript, WhyStopped, deliveries_to, prepare, stays_with_its_server,
 };
 
 const MOST_BYTES_OF_A_TEXT: usize = 10 * 1024;
@@ -48,11 +48,29 @@ pub(super) struct Scripting<'a> {
     report: Mutex<ScriptReport>,
 }
 
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Origin {
+    is_tls: bool,
+    host: String,
+    port: u16,
+}
+
+impl Origin {
+    pub fn of(address: &Address) -> Self {
+        Self {
+            is_tls: address.is_tls,
+            host: address.host.clone(),
+            port: address.port,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Reached {
     document: DocPath,
     a_secret: AtomicBool,
-    cookies_of: Mutex<BTreeSet<String>>,
+    answers_of: Mutex<BTreeSet<Origin>>,
+    cookies_of: Mutex<BTreeSet<Origin>>,
 }
 
 impl Reached {
@@ -60,6 +78,7 @@ impl Reached {
         Self {
             document,
             a_secret: AtomicBool::new(false),
+            answers_of: Mutex::default(),
             cookies_of: Mutex::default(),
         }
     }
@@ -68,14 +87,36 @@ impl Reached {
         self.a_secret.store(true, Ordering::Relaxed);
     }
 
-    fn is_anything_private(&self) -> bool {
-        self.a_secret.load(Ordering::Relaxed) || !lock(&self.cookies_of).is_empty()
+    fn an_answer(&self, asked_at: &str, answer: &Answer) {
+        let hops = answer.hops.iter().map(|hop| &hop.sent);
+        let steps = hops.chain([&answer.sent]).map(|sent| sent.url.as_str());
+        let after_the_first = steps.skip(1);
+        for url in std::iter::once(asked_at).chain(after_the_first) {
+            match Address::of(url) {
+                Ok(from) => {
+                    lock(&self.answers_of).insert(Origin::of(&from));
+                }
+                Err(_) => self.a_secret(),
+            }
+        }
     }
 
-    pub fn carried_to(&self, to: &Address) -> Option<Carried> {
-        let hosts = lock(&self.cookies_of);
-        let has_foreign_cookies = hosts.iter().any(|host| *host != to.host);
-        (self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies).then(|| Carried::Script {
+    fn is_anything_private(&self) -> bool {
+        self.a_secret.load(Ordering::Relaxed)
+            || !lock(&self.answers_of).is_empty()
+            || !lock(&self.cookies_of).is_empty()
+    }
+
+    pub fn carried_to(&self, to: &Address, settings: &SendSettings) -> Option<Carried> {
+        let to = Origin::of(to);
+        let stays = stays_with_its_server(settings);
+        let has_foreign_cookies = lock(&self.cookies_of)
+            .iter()
+            .any(|from| *from != to || !stays);
+        let has_foreign_answers = lock(&self.answers_of).iter().any(|from| *from != to);
+        let is_asked =
+            self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies || has_foreign_answers;
+        is_asked.then(|| Carried::Script {
             document: self.document.clone(),
         })
     }
@@ -90,8 +131,8 @@ struct ScriptJar {
 impl CookieJar for ScriptJar {
     fn header_for(&self, url: &str) -> Option<SecretValue> {
         let cookies = self.inner.header_for(url)?;
-        let host = Address::of(url).ok()?.host;
-        lock(&self.reached.cookies_of).insert(host);
+        let from = Origin::of(&Address::of(url).ok()?);
+        lock(&self.reached.cookies_of).insert(from);
         Some(cookies)
     }
 
@@ -210,9 +251,10 @@ impl<'a> Scripting<'a> {
         Ok(())
     }
 
-    pub fn run_after_the_answer(&mut self, answer: &Arc<Answer>) {
+    pub fn run_after_the_answer(&mut self, asked_at: &str, answer: &Arc<Answer>) {
         let scripts = self.scripts(ScriptMoment::AfterAnswer);
         if !scripts.is_empty() {
+            self.reached.an_answer(asked_at, answer);
             self.learn_the_cookies();
         }
         for script in scripts {
@@ -251,7 +293,10 @@ impl<'a> Scripting<'a> {
         prepared.deliveries.append(&mut deliveries_to(
             &to,
             &order.settings,
-            self.reached.carried_to(&to).into_iter().collect(),
+            self.reached
+                .carried_to(&to, &order.settings)
+                .into_iter()
+                .collect(),
             prepared.environment.as_ref(),
         ));
         order.is_payload_private = true;
@@ -455,8 +500,8 @@ impl<'a> Scripting<'a> {
         let around = self.session.around(Some(self.ports), stop);
         let mut prepared = prepare(&on_screen, &finder, &no_file, around)?;
         self.carry_what_scripts_reached(&mut prepared)?;
+        add_cookies(&self.jar, &mut prepared)?;
         self.gate.pass(&prepared.deliveries, stop)?;
-        prepared.order.cookies = Some(self.jar.clone());
         let not_answered = |error| SendProblem::NotAnswered {
             branch: self.on_screen.head.branch.clone(),
             error,
@@ -472,6 +517,7 @@ impl<'a> Scripting<'a> {
         if before.saturating_add(size) > MOST_BYTES_OF_ANSWERS {
             return Err(SendProblem::AnswersTooLarge(MOST_BYTES_OF_ANSWERS));
         }
+        self.reached.an_answer(&prepared.order.url, &answer);
         Ok(answer)
     }
 

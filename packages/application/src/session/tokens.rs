@@ -352,7 +352,10 @@ impl Asking<'_> {
     }
 
     fn agree(&self, to: &Address, mut carried: BTreeSet<Carried>) -> Result<(), SendProblem> {
-        carried.extend(self.reached.and_then(|reached| reached.carried_to(to)));
+        carried.extend(
+            self.reached
+                .and_then(|reached| reached.carried_to(to, &self.settings)),
+        );
         let mut deliveries = deliveries_to(to, &self.settings, carried, self.environment);
         deliveries.extend(self.to_the_proxy.iter().cloned());
         self.pass(&deliveries)

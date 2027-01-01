@@ -1311,6 +1311,8 @@
       "host_file": "File",
       "host_script": "Script",
       "host_script_about": "can send any secret it reads",
+      "host_cookies": "Cookies",
+      "host_cookies_kept": "the saved cookies",
       "host_to": "To",
       "host_plain": "not encrypted",
       "host_unchecked": "certificate not checked",

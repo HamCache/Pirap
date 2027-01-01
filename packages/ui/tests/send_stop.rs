@@ -10,9 +10,10 @@ use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
-use pirap_application::ports::SendError;
+use pirap_application::ports::{DocumentStore, SendError};
 use pirap_application::testing::{FakeSender, answer_to};
 use pirap_domain::request::Request;
+use pirap_domain::{Address, Cookies, Timestamp};
 
 const LIST: &str = "http://shop.test/List";
 const CREATE: &str = "http://shop.test/Create";
@@ -318,6 +319,35 @@ fn a_secret_for_a_new_host_waits_for_the_answer_of_the_user(cx: &mut TestAppCont
     });
     assert!(!app.has("refuse-host"));
     server.answer(SECRETLY, 200, "");
+}
+
+#[gpui_kit::test]
+fn saved_cookies_on_a_route_that_is_not_checked_wait_for_the_answer_too(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut unchecked = Request {
+        url: "https://shop.test/List".to_owned(),
+        ..request("List", "GET")
+    };
+    unchecked.settings.verify_tls = false;
+    let mut shop = shop_with([(in_orders("list"), unchecked)]);
+    shop.fakes.sender = server.sender();
+    let from = Address::of("https://shop.test/").unwrap();
+    let take = |cookies: &mut Cookies| {
+        let now = Timestamp::from_millis(0);
+        cookies.take("id=blue-horse-7", &from, now).unwrap();
+    };
+    shop.workspace.documents.change_cookies(&take).unwrap();
+    let mut app = open_secretly(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    assert!(app.says("Send the saved cookies to shop.test?"));
+    assert!(app.says("Cookies"));
+    assert!(app.says("certificate not checked"));
+    app.click("refuse-host");
+    wait(&mut app, "nothing is sent", |app| {
+        app.says("The request was not sent")
+    });
+    assert!(server.got().is_empty());
 }
 
 #[gpui_kit::test]
