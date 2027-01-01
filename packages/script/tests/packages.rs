@@ -515,3 +515,32 @@ fn a_host_that_breaks_down_ends_the_script_with_the_reason() {
     let expected = ScriptFault::Package(Box::new(why));
     assert_eq!(fault(outcome), Some((expected, Some(2))));
 }
+
+#[test]
+fn a_path_of_more_than_four_kilobytes_is_refused() {
+    let name = "x".repeat(1_500);
+    let long_file = format!("{name}/{name}/{name}.js");
+    let short_file = "x/x/x.js";
+    let about = r##"{"name": "a", "exports": {".": "./index.js", "./*": "./*/*/*.js"},
+        "imports": {"#*": "./*/*/*.js"}}"##;
+    for (wanted, is_found) in [
+        ("'a/x'", true),
+        ("'#x'", true),
+        ("'./' + './'.repeat(1_000) + 'x/x/x'", true),
+        ("'a/' + 'x'.repeat(1_500)", false),
+        ("'#' + 'x'.repeat(1_500)", false),
+        ("'./' + './'.repeat(3_000) + 'x/x/x'", false),
+    ] {
+        let start = format!("module.exports = require({wanted});");
+        let host = host_of(&[
+            ("package.json", about),
+            ("index.js", &start),
+            (short_file, "module.exports = 'found';"),
+            (&long_file, "module.exports = 'found';"),
+        ]);
+        let source =
+            "try { console.log(pm.require('npm:a@1.0.0')); } catch { console.log('refused'); }";
+        let expected = if is_found { "found" } else { "refused" };
+        assert_eq!(printed(source, &host), [expected], "{wanted}");
+    }
+}
