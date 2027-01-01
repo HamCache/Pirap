@@ -420,3 +420,41 @@ fn an_answer_has_its_headers_cookies_and_tests(cx: &mut TestAppContext) {
     app.click("answer-parts-3");
     assert!(app.says("No tests ran."));
 }
+
+fn start_a_new_request_and_send(app: &mut Opened<'_>, server: &SlowServer) {
+    app.press("cmd-t");
+    app.change_url(LIST);
+    app.click("send");
+    wait(app, "the server gets it", |_| server.got() == [LIST]);
+}
+
+fn discard_and_start_over(app: &mut Opened<'_>) {
+    app.click("discard-request");
+    app.click("confirm-discard");
+    assert!(app.says("No open tabs"));
+    app.press("cmd-t");
+}
+
+#[gpui_kit::test]
+fn discarding_a_new_request_takes_its_answer_with_it(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_requests(&shop, cx);
+    start_a_new_request_and_send(&mut app, &server);
+    server.answer(LIST, 200, "old answer");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    discard_and_start_over(&mut app);
+    assert!(app.says("No response yet"));
+    assert!(!app.says("200 OK"));
+}
+
+#[gpui_kit::test]
+fn discarding_a_new_request_stops_its_send(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_requests(&shop, cx);
+    start_a_new_request_and_send(&mut app, &server);
+    discard_and_start_over(&mut app);
+    assert_eq!(app.label("send"), "Send");
+    wait(&mut app, "the stop arrives", |_| server.saw_a_stop(LIST));
+}
