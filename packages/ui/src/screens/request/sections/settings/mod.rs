@@ -1,15 +1,17 @@
 mod keys;
+mod proxy;
 mod rows;
 mod typed;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
 use pirap_components::{Button, Choice, Dropdown, KnownNames, Mark, words};
-use pirap_domain::request::{HttpChoice, RequestSettings};
+use pirap_domain::request::{HttpChoice, ProxyChoice, ProxyServer, RequestSettings};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use self::keys::Followed;
+use self::proxy::{ProxyFields, proxy_choice};
 use self::rows::{Line, Note, toggle};
 use self::typed::TypedBox;
 use super::{Shown, Tab, dot_when};
@@ -22,6 +24,8 @@ const NUMBER_WIDTH: f32 = 90.;
 pub(super) struct Settings {
     timeout: TypedBox,
     most_redirects: TypedBox,
+    proxy: ProxyFields,
+    left_behind_proxy: Option<ProxyServer>,
     followed: Followed,
 }
 
@@ -76,6 +80,8 @@ impl Tab for Settings {
                 window,
                 cx,
             ),
+            proxy: ProxyFields::new(page, window, cx),
+            left_behind_proxy: None,
             followed: Followed::default(),
         }
     }
@@ -88,13 +94,13 @@ impl Tab for Settings {
 
     fn draw(
         &mut self,
-        shown: Shown<'_>,
+        mut shown: Shown<'_>,
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
         let page = shown.page;
         let mut rows = vec![connection_head(page, cx)];
-        rows.extend(self.connection(page, shown.names, cx));
+        rows.extend(self.connection(&mut shown, window, cx));
         rows.push(section(Msg::ConfigRedirects, cx));
         rows.extend(self.redirects(page, shown.names, cx));
         rows.push(section(Msg::ConfigParsing, cx));
@@ -204,16 +210,18 @@ fn parsing(settings: &RequestSettings, cx: &mut Context<RequestScreen>) -> [AnyE
 }
 
 impl Settings {
-    fn boxes(&mut self) -> [&mut TypedBox; 2] {
-        [&mut self.timeout, &mut self.most_redirects]
+    fn boxes(&mut self) -> impl Iterator<Item = &mut TypedBox> {
+        let own = [&mut self.timeout, &mut self.most_redirects];
+        own.into_iter().chain(self.proxy.boxes())
     }
 
     fn connection(
         &mut self,
-        page: &Page,
-        names: &KnownNames,
+        shown: &mut Shown<'_>,
+        window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> Vec<AnyElement> {
+        let (page, names) = (shown.page, shown.names);
         let settings = &page.request.settings;
         let http = http_choice(settings, cx);
         let timeout = numbered(
@@ -231,7 +239,8 @@ impl Settings {
             |settings, is_on| settings.use_cookies = is_on,
             cx,
         );
-        vec![
+        let proxy = proxy_choice(settings, cx);
+        let mut rows = vec![
             Line {
                 id: "config-http",
                 name: Msg::ConfigHttp,
@@ -247,13 +256,24 @@ impl Settings {
             }
             .beside(timeout, settings, cx),
             Line {
+                id: "config-proxy",
+                name: Msg::ConfigProxy,
+                note: Note::About(Msg::ConfigProxyAbout),
+                restore: |settings| settings.proxy = ProxyChoice::System,
+            }
+            .beside(proxy, settings, cx),
+        ];
+        rows.extend(self.proxy.rows(shown, window, cx));
+        rows.push(
+            Line {
                 id: "config-cookies",
                 name: Msg::ConfigCookies,
                 note: Note::About(Msg::ConfigCookiesAbout),
                 restore: |settings| settings.use_cookies = RequestSettings::default().use_cookies,
             }
             .beside(cookies, settings, cx),
-        ]
+        );
+        rows
     }
 
     fn redirects(
@@ -371,6 +391,7 @@ impl RequestScreen {
                 one.revert();
             }
         }
+        self.close_secrets(window, cx);
         alter(self, cx, restore);
         self.follow_settings(window, cx);
     }
@@ -381,6 +402,7 @@ impl RequestScreen {
                 one.revert();
             }
         }
+        self.close_secrets(window, cx);
         alter(self, cx, |settings| {
             *settings = RequestSettings {
                 run_scripts: settings.run_scripts,
@@ -389,6 +411,13 @@ impl RequestScreen {
             };
         });
         self.follow_settings(window, cx);
+    }
+
+    fn close_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.model.page.clone();
+        if let (Some(editor), Some(page)) = (&mut self.editor, page) {
+            editor.secrets.close_all(&page, window, cx);
+        }
     }
 
     fn follow_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {

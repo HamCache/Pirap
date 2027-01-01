@@ -3,11 +3,12 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Pixels, ScrollDelta, TestAppContext, point, px};
-use pirap_application::ports::SendOrder;
-use pirap_domain::request::HttpChoice;
+use pirap_application::ports::{DocumentStore as _, Proxy, SendOrder};
+use pirap_domain::request::{HttpChoice, ProxyChoice};
+use pirap_domain::{SecretSlot, SecretValue};
 
 use crate::common::Opened;
-use crate::common::requests::request;
+use crate::common::requests::{in_orders, request};
 use crate::common::shop::Shop;
 use crate::{SETTINGS, open_list, shop, wait};
 
@@ -233,4 +234,177 @@ fn settings_all_go_back_to_the_first_values(cx: &mut TestAppContext) {
     assert_eq!(app.shown_in("Timeout (ms)"), "0");
     assert_eq!(app.shown_in("Maximum redirects"), "10");
     assert_eq!(sent(&mut app, &shop).settings, first);
+}
+
+const PROXY_URL: &str = "http://127.0.0.1:8080";
+
+fn own_proxy(app: &mut Opened<'_>) {
+    reveal(app, "config-proxy");
+    app.pick("config-proxy", 2);
+}
+
+fn own(order: &SendOrder) -> Option<(String, String, String, Vec<String>)> {
+    match &order.settings.proxy {
+        Proxy::Custom {
+            url,
+            username,
+            password,
+            bypass,
+        } => Some((
+            url.clone(),
+            username.clone(),
+            password.expose().to_owned(),
+            bypass.clone(),
+        )),
+        Proxy::System | Proxy::Off => None,
+    }
+}
+
+#[gpui_kit::test]
+fn the_chosen_proxy_is_sent(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    is_sent_and_goes_back(
+        &mut app,
+        &shop,
+        "reset-config-proxy",
+        |app| {
+            reveal(app, "config-proxy");
+            app.pick("config-proxy", 1);
+        },
+        |order| matches!(order.settings.proxy, Proxy::Off),
+        true,
+    );
+}
+
+#[gpui_kit::test]
+fn each_part_of_an_own_proxy_is_sent_and_goes_back(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    write(
+        &mut app,
+        "config-proxy-bypass",
+        "Hosts that skip the proxy",
+        "localhost, *.internal",
+    );
+    write(
+        &mut app,
+        "config-proxy-username",
+        "Proxy user name",
+        "clerk",
+    );
+    write(
+        &mut app,
+        "proxy/password",
+        "Proxy password",
+        "made-up-password",
+    );
+    let hosts = vec!["localhost".to_owned(), "*.internal".to_owned()];
+    let typed = (
+        PROXY_URL.to_owned(),
+        "clerk".to_owned(),
+        "made-up-password".to_owned(),
+        hosts,
+    );
+    app.click("send");
+    wait(&mut app, "the proxy password is asked about", |app| {
+        app.says("Send password to 127.0.0.1?")
+    });
+    app.click("approve-host");
+    wait(&mut app, "the request is sent", |_| {
+        !shop.fakes.sender.orders().is_empty()
+    });
+    assert_eq!(own(&sent(&mut app, &shop)), Some(typed));
+    assert!(!format!("{:?}", app.request()).contains("made-up-password"));
+    click(&mut app, "reset-config-proxy-password");
+    click(&mut app, "reset-config-proxy-username");
+    click(&mut app, "reset-config-proxy-bypass");
+    let left = (
+        PROXY_URL.to_owned(),
+        String::new(),
+        String::new(),
+        Vec::new(),
+    );
+    assert_eq!(own(&sent(&mut app, &shop)), Some(left));
+    reveal(&mut app, "config-proxy-username");
+    assert!(app.shown_in("Proxy user name").is_empty());
+    click(&mut app, "reset-config-proxy");
+    assert!(matches!(
+        sent(&mut app, &shop).settings.proxy,
+        Proxy::System
+    ));
+    assert!(app.request().settings.is_default());
+}
+
+#[gpui_kit::test]
+fn a_proxy_address_that_is_not_allowed_is_explained_and_not_kept(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    let missing = "Type the address of the proxy. The request is not sent without it";
+    assert!(app.says(missing), "{:?}", app.texts());
+    write(
+        &mut app,
+        "config-proxy-url",
+        "Proxy URL",
+        "ftp://files.test",
+    );
+    assert!(app.says("This is not a proxy address, such as http://127.0.0.1:8080"));
+    assert_eq!(url_of(&mut app), "");
+    write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    write(
+        &mut app,
+        "config-proxy-url",
+        "Proxy URL",
+        "http://clerk:made-up-password@127.0.0.1",
+    );
+    assert!(app.says("Put the user name and password in the fields below, not in the URL"));
+    assert_eq!(url_of(&mut app), "");
+}
+
+#[gpui_kit::test]
+fn an_own_proxy_comes_back_after_another_choice(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    reveal(&mut app, "config-proxy");
+    app.pick("config-proxy", 0);
+    own_proxy(&mut app);
+    assert_eq!(url_of(&mut app), PROXY_URL);
+}
+
+fn url_of(app: &mut Opened<'_>) -> String {
+    match app.request().settings.proxy {
+        ProxyChoice::Custom(server) => server.url,
+        ProxyChoice::System | ProxyChoice::Off => panic!("an own proxy"),
+    }
+}
+
+#[gpui_kit::test]
+fn the_proxy_password_is_saved_to_the_secret_file_only(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+    write(
+        &mut app,
+        "proxy/password",
+        "Proxy password",
+        "made-up-password",
+    );
+    app.click("save-request");
+    wait(&mut app, "the request is saved", |app| {
+        app.page().item.draft.is_none()
+    });
+    let on_disk = shop.workspace.documents.load(&in_orders("list"));
+    let on_disk = on_disk.expect("the request is there");
+    assert_eq!(
+        on_disk.secrets.get(&SecretSlot::proxy_password()),
+        Some(&SecretValue::new("made-up-password"))
+    );
+    let written = format!("{:?}", on_disk.document);
+    assert!(!written.contains("made-up"), "{written}");
 }
