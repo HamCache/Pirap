@@ -661,7 +661,6 @@ impl Desk {
     fn discard_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
         if path.is_unsaved() {
             self.forget_the_send(&path);
-            self.forget_the_reopened(&path);
         }
         self.in_background(
             window,

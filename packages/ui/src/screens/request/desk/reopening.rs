@@ -133,11 +133,4 @@ impl Desk {
         }
         self.show_requests(window, cx);
     }
-
-    pub(super) fn forget_the_reopened(&mut self, path: &DocPath) {
-        let key = self.key_of_request(path);
-        if let (Some(key), Some(open)) = (key, &mut self.open) {
-            open.request.reopened.0.remove(&key);
-        }
-    }
 }
