@@ -4,6 +4,7 @@ mod edits;
 mod example;
 mod follow;
 mod hosts;
+mod kept;
 mod moves;
 mod names;
 mod plan;
@@ -13,8 +14,9 @@ mod view;
 use pirap_domain::{DocKind, DocPath, NameError, VarName};
 
 pub use example::ExampleWords;
-pub(super) use follow::Departure;
 pub use follow::MovedItem;
+pub(super) use follow::Moves;
+pub(in crate::session) use kept::KeptTree;
 pub use moves::{MoveUndo, Moved};
 pub use view::{TreeItem, TreeKind};
 

@@ -118,6 +118,7 @@ impl Desk {
             return;
         };
         let session = &open.session;
+        let mut gone = None;
         let changed = match change {
             CertificateChange::Add => session
                 .add_certificate_row(collection, CertificateKind::Pem)
@@ -125,12 +126,26 @@ impl Desk {
             CertificateChange::Move { row, to } => {
                 session.move_certificate_row(collection, &row, to)
             }
-            CertificateChange::Remove(row) => session.remove_certificate_row(collection, &row),
+            CertificateChange::Remove(row) => session
+                .take_out_certificate_row(collection, &row)
+                .map(|row| gone = row),
         };
         if let Err(error) = changed {
             self.complain(&error, cx);
         }
         self.show_requests(window, cx);
         self.flush(window, cx);
+        if let Some(gone) = gone {
+            self.in_background(
+                window,
+                cx,
+                move |session| session.forget_the_files_of(&gone),
+                |desk, forgotten, _, cx| {
+                    if let Err(error) = forgotten {
+                        desk.complain(&error, cx);
+                    }
+                },
+            );
+        }
     }
 }

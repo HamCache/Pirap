@@ -5,7 +5,7 @@ use pirap_domain::request::{AuthKind, Request};
 use super::RequestDesk;
 use super::sending::{TabKey, Work};
 use crate::desk::Desk;
-use crate::screens::request::model::{TokenCommand, TokenModel};
+use crate::screens::request::model::{StoppedBy, TokenCommand, TokenModel};
 use crate::screens::request::outcome::Reply;
 
 impl RequestDesk {
@@ -38,7 +38,9 @@ impl Desk {
     ) {
         match command {
             TokenCommand::Get(path) => self.get_token(path, window, cx),
-            TokenCommand::Stop(path) => self.stop_run(Work::GetToken, &path, window, cx),
+            TokenCommand::Stop(path) => {
+                self.stop_run(Work::GetToken, &path, StoppedBy::TheButton, window, cx);
+            }
             TokenCommand::Forget(path) => {
                 let Some(open) = &self.open else {
                     return;

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use pirap_domain::request::{AuthKind, Body, FormValue};
 use pirap_domain::{AuthData, DocPath, Document, HeaderSet, Scripts, VarName};
@@ -21,7 +21,6 @@ pub struct AroundRequest {
     pub auth_above: Option<AuthAbove>,
     pub scripts_above: ScriptsAbove,
     pub added_headers: Vec<AddedHeader>,
-    pub unready_files: BTreeMap<String, UnreadyFile>,
     pub header_sets: Vec<HeaderSet>,
     pub environment: Option<String>,
     pub host: Option<String>,
@@ -77,7 +76,6 @@ impl WorkspaceSession {
             auth_above: above.filter(|above| AuthKind::of(&above.auth) != Ok(AuthKind::None)),
             scripts_above: scripts_above(&on_screen.groups),
             added_headers,
-            unready_files: self.unready_files(&request.body),
             header_sets,
             environment: (on_screen.environment.as_ref()).map(|level| level.title.clone()),
             host: host_of(&on_screen),
@@ -87,18 +85,12 @@ impl WorkspaceSession {
 }
 
 impl WorkspaceSession {
-    fn unready_files(&self, body: &Body) -> BTreeMap<String, UnreadyFile> {
-        attached_to(body)
-            .filter(|file| !file.is_empty())
-            .filter_map(|file| {
-                let state = match self.chosen_file(FileUse::Body, file) {
-                    Ok(_) => return None,
-                    Err(SendProblem::FileNotChosen(..)) => UnreadyFile::NotChosen,
-                    Err(_) => UnreadyFile::Missing,
-                };
-                Some((file.to_owned(), state))
-            })
-            .collect()
+    pub fn why_unready(&self, attached: &str) -> Option<UnreadyFile> {
+        match self.chosen_file(FileUse::Body, attached) {
+            Ok(_) => None,
+            Err(SendProblem::FileNotChosen(..)) => Some(UnreadyFile::NotChosen),
+            Err(_) => Some(UnreadyFile::Missing),
+        }
     }
 }
 
@@ -116,7 +108,7 @@ fn scripts_above(groups: &[Level]) -> ScriptsAbove {
     }
 }
 
-fn attached_to(body: &Body) -> impl Iterator<Item = &str> {
+pub fn attached_to(body: &Body) -> impl Iterator<Item = &str> {
     let (whole, rows) = match body {
         Body::Binary { file, .. } => (Some(file.as_str()), [].as_slice()),
         Body::FormData { rows, .. } => (None, rows.as_slice()),
@@ -126,5 +118,6 @@ fn attached_to(body: &Body) -> impl Iterator<Item = &str> {
         FormValue::Attached(file) => Some(file.as_str()),
         FormValue::Value(_) => None,
     });
-    whole.into_iter().chain(of_rows)
+    let all = whole.into_iter().chain(of_rows);
+    all.filter(|file| !file.is_empty())
 }

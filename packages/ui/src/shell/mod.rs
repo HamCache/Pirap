@@ -22,6 +22,7 @@ use crate::actions::{
 use crate::screens::choose::model::Chooser;
 use crate::screens::dev_tools::Opened;
 use crate::screens::leaving::model::Leaving;
+use crate::screens::request::model::StoppedBy;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::{
     BranchPanel, ChooseScreen, CookiePanel, DevTools, EnvironmentScreen, GitScreen, GitTab,
@@ -647,9 +648,11 @@ impl Render for Shell {
                 if shell.request.read(cx).is_asking_for_a_send() {
                     shell
                         .request
-                        .update(cx, |requests, cx| requests.stop_now(cx));
+                        .update(cx, |requests, cx| requests.stop_now(StoppedBy::TheKey, cx));
                 } else {
-                    shell.in_the_requests(cx, |requests, cx| requests.stop_now(cx));
+                    shell.in_the_requests(cx, |requests, cx| {
+                        requests.stop_now(StoppedBy::TheKey, cx);
+                    });
                 }
             }))
             .on_action(cx.listener(|shell, _: &CloseTab, _, cx| shell.close_tab(cx)))

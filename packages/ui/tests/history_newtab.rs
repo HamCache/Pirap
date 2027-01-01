@@ -112,11 +112,13 @@ impl<'a> Lab<'a> {
         app.click_row("Orders");
         app.click_row("List");
         app.click("send");
-        if app.has("approve-host") {
-            shop.fakes.clock.advance_millis(1_000);
-            app.click("approve-host");
-        }
-        app.wait_until("the answer", |app| app.says("200 OK"));
+        app.wait_until("the answer", |app| {
+            if app.has("approve-host") {
+                shop.fakes.clock.advance_millis(1_000);
+                app.click("approve-host");
+            }
+            app.says("200 OK")
+        });
         app.click(("menu", Menu::History as usize));
         app.click(("segment", 0_usize));
         app.wait_until("the entry", |app| app.has(WINDOW));

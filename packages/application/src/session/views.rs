@@ -101,9 +101,8 @@ impl WorkspaceSession {
         if !state.knows(path) {
             return None;
         }
-        let ready = state.ready(path).cloned();
         Some(DocumentView {
-            place: EditPlace::new(state.head.branch.clone(), path.clone(), ready),
+            place: state.edit_place(path),
             summary: state.summary(path),
             rows: state
                 .sheet(path)

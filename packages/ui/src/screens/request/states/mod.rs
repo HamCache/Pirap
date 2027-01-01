@@ -14,6 +14,7 @@ mod script;
 mod settings;
 mod visualize;
 
+use std::collections::BTreeMap;
 use std::time::Instant;
 
 use gpui_kit::{Context, Window};
@@ -154,6 +155,7 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
             host: Some("localhost:3000".to_owned()),
             ..AroundRequest::default()
         },
+        unready_files: BTreeMap::new(),
         secrets: Vec::new(),
         reply: Reply::NotSent,
         drawn: None,
@@ -174,7 +176,7 @@ pub fn create() -> RequestModel {
     RequestModel {
         menu: RequestMenu {
             drafts: vec![shown.clone(), new_request()],
-            tree: tree(),
+            tree: tree().into(),
             tabs: vec![shown.clone(), receipt, new_request(), list.clone()],
             active: Some(shown.path.clone()),
             preview: Some(list.path),

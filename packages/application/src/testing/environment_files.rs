@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use pirap_domain::env_file::{
     BrokenReason, ExportFormat, ExportRow, ExportedFile, ImportError, ImportWarning, ImportedFile,
@@ -19,9 +19,16 @@ pub struct MemoryFiles {
     fail_next: Mutex<Option<ExternalFileError>>,
     read: Mutex<Vec<PathBuf>>,
     saved: Mutex<BTreeMap<PathBuf, Vec<u8>>>,
+    before_each_look: Mutex<Option<Watch>>,
 }
 
+type Watch = Arc<dyn Fn() + Send + Sync>;
+
 impl MemoryFiles {
+    pub fn before_each_look(&self, watch: impl Fn() + Send + Sync + 'static) {
+        *lock(&self.before_each_look) = Some(Arc::new(watch));
+    }
+
     pub fn put(&self, path: impl Into<PathBuf>, text: impl Into<String>) {
         lock(&self.files).insert(path.into(), text.into());
     }
@@ -74,6 +81,10 @@ impl ExternalFiles for MemoryFiles {
     }
 
     fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError> {
+        let watch = lock(&self.before_each_look).clone();
+        if let Some(watch) = watch {
+            watch();
+        }
         self.take_failure()?;
         let target = lock(&self.links).get(path).cloned();
         let real = target.unwrap_or_else(|| path.to_owned());

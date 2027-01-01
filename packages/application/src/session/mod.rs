@@ -47,7 +47,7 @@ use pirap_domain::{
     SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
-pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile};
+pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile, attached_to};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
@@ -61,8 +61,8 @@ pub use dev_log::{
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
 pub use group_settings::{
-    AroundGroup, CertificatePart, GroupCounts, HeaderAbove, NewRequestPresets, Preset, ProxyAbove,
-    RowFiles, SecretOfACollection, SecretPlace,
+    AroundGroup, CertificatePart, GoneRow, GroupCounts, HeaderAbove, NewRequestPresets, Preset,
+    ProxyAbove, RowFiles, SecretOfACollection, SecretPlace,
 };
 pub use header_sets::HeaderSetAt;
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
@@ -252,8 +252,8 @@ struct State {
     exposed: Result<Vec<ExposedFile>, StoreError>,
     last_prune: Option<Timestamp>,
     last_revision: u64,
-    moves_to_tell: Vec<MovedItem>,
-    moves_followed: Vec<tree::Departure>,
+    kept_tree: tree::KeptTree,
+    moves: tree::Moves,
 }
 
 #[derive(Clone)]
@@ -719,8 +719,8 @@ impl WorkspaceSession {
                 exposed: Ok(Vec::new()),
                 last_prune: None,
                 last_revision: 0,
-                moves_to_tell: Vec::new(),
-                moves_followed: Vec::new(),
+                kept_tree: tree::KeptTree::default(),
+                moves: tree::Moves::default(),
             }),
             watch: Mutex::new(None),
         });
@@ -776,18 +776,27 @@ impl WorkspaceSession {
         &self,
         task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
     ) -> Result<T, E> {
-        let asked_on = self.state().head.branch.clone();
+        let asked_on = self.current_branch();
+        self.work_on(&asked_on, task)
+    }
+
+    fn work_on<T, E: From<SessionError>>(
+        &self,
+        asked_on: &BranchKey,
+        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
+    ) -> Result<T, E> {
         self.work(|notices| {
-            let is_still_here = {
-                let state = self.state();
-                state.head.branch == state.followed.now(&asked_on)
-            };
-            if is_still_here {
+            if self.is_still_on(asked_on) {
                 task(notices)
             } else {
                 Err(SessionError::BranchMoved.into())
             }
         })
+    }
+
+    pub fn is_still_on(&self, asked_on: &BranchKey) -> bool {
+        let state = self.state();
+        state.head.branch == state.followed.now(asked_on)
     }
 
     fn work_while_git_switches<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {

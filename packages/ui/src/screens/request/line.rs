@@ -8,7 +8,7 @@ use pirap_themes::tokens;
 
 use super::RequestScreen;
 use super::editor::Editor;
-use super::model::{Page, Question, RequestChange, RequestCommand};
+use super::model::{Page, Question, RequestChange, RequestCommand, StoppedBy};
 
 const SEND_WIDTH: f32 = 92.;
 const LETTER_WIDTH: f32 = 8.4;
@@ -66,14 +66,26 @@ impl RequestScreen {
         }
     }
 
-    pub fn stop_now(&self, cx: &mut Context<Self>) {
+    pub fn stop_now(&self, by: StoppedBy, cx: &mut Context<Self>) {
         if let Some(path) = self.asking_send() {
-            self.send(RequestCommand::StopAsking(path.clone()), cx);
+            self.send(
+                RequestCommand::StopAsking {
+                    path: path.clone(),
+                    by,
+                },
+                cx,
+            );
             return;
         }
         let page = self.model.page.as_ref();
         if let Some(page) = page.filter(|page| page.reply.is_sending()) {
-            self.send(RequestCommand::Stop(page.item.path.clone()), cx);
+            self.send(
+                RequestCommand::Stop {
+                    path: page.item.path.clone(),
+                    by,
+                },
+                cx,
+            );
         }
     }
 
@@ -114,7 +126,7 @@ impl RequestScreen {
             .font_weight(FontWeight::SEMIBOLD)
             .on_click(cx.listener(|screen, _, _, cx| {
                 if screen.is_sending() {
-                    screen.stop_now(cx);
+                    screen.stop_now(StoppedBy::TheButton, cx);
                 } else {
                     screen.send_now(cx);
                 }

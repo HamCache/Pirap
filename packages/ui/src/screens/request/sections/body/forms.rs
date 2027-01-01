@@ -201,7 +201,7 @@ fn why_not(file: &str, trouble: UnreadyFile) -> Msg {
 
 fn notices(page: &Page, cx: &mut Context<RequestScreen>) -> Vec<AnyElement> {
     let amber = tokens(cx).amber;
-    let troubles = page.around.unready_files.iter().enumerate();
+    let troubles = page.unready_files.iter().enumerate();
     troubles
         .map(|(index, (file, &trouble))| {
             let said = why_not(file, trouble).text(cx);
@@ -261,7 +261,7 @@ fn hint(said: Msg, cx: &App) -> impl IntoElement + use<> {
 }
 
 pub(super) fn binary_view(file: &str, page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
-    let trouble = page.around.unready_files.get(file);
+    let trouble = page.unready_files.get(file);
     let title = if file.is_empty() {
         Msg::BodyChooseTitle.text(cx)
     } else {

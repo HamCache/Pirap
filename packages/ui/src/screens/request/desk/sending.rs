@@ -21,7 +21,7 @@ use pirap_text::Msg;
 
 use super::RequestDesk;
 use crate::desk::Desk;
-use crate::screens::request::model::Downloading;
+use crate::screens::request::model::{Downloading, StoppedBy};
 use crate::screens::request::outcome::{Got, Reply};
 use crate::shared::Menu;
 
@@ -525,11 +525,10 @@ impl Desk {
         })
         .detach();
         cx.spawn_in(window, async move |desk, cx| {
-            let Ok(ended) = finished.await else {
-                return;
-            };
-            let _ = desk.update_in(cx, |desk, window, cx| {
-                desk.hear_the_end(which, id, reply_of(ended), window, cx);
+            let ended = finished.await;
+            let _ = desk.update_in(cx, |desk, window, cx| match ended {
+                Ok(ended) => desk.hear_the_end(which, id, reply_of(ended), window, cx),
+                Err(_) => desk.hear_the_break(which, id, window, cx),
             });
         })
         .detach();
@@ -575,6 +574,20 @@ impl Desk {
         self.show_requests(window, cx);
     }
 
+    fn hear_the_break(
+        &mut self,
+        which: Work,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let runs = self.open.as_mut().map(|open| open.request.runs(which));
+        if runs.is_some_and(|runs| runs.key_of(id).is_some()) {
+            self.toast(Toast::Problem(Msg::ToastNotDone), cx);
+            self.hear_the_end(which, id, Reply::NotSent, window, cx);
+        }
+    }
+
     fn hear_the_end(
         &mut self,
         which: Work,
@@ -601,6 +614,7 @@ impl Desk {
         &mut self,
         which: Work,
         path: &DocPath,
+        by: StoppedBy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -612,7 +626,7 @@ impl Desk {
             return;
         };
         let runs = open.request.runs(which);
-        if runs.is_too_soon(&key, now) {
+        if by == StoppedBy::TheButton && runs.is_too_soon(&key, now) {
             return;
         }
         let Some(running) = runs.running.remove(&key) else {
@@ -631,6 +645,7 @@ impl Desk {
     pub(super) fn stop_the_asking(
         &mut self,
         path: &DocPath,
+        by: StoppedBy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -641,7 +656,7 @@ impl Desk {
             return;
         };
         if let Some((work, _)) = open.request.first_asking(&key) {
-            self.stop_run(work, path, window, cx);
+            self.stop_run(work, path, by, window, cx);
         }
     }
 

@@ -4,7 +4,7 @@ use pirap_application::session::{
     MoveOutcome, NewName, SaveOutcome, SessionError, WorkspaceSession,
 };
 use pirap_components::Toast;
-use pirap_domain::{Actor, DocPath, TabMenu};
+use pirap_domain::{Actor, BranchKey, DocPath, TabMenu};
 use pirap_text::Msg;
 
 use super::Asked;
@@ -70,20 +70,29 @@ impl Saving {
         }
     }
 
-    fn work(&self, session: &WorkspaceSession) -> Result<(SaveOutcome, DocPath), SessionError> {
+    fn work(
+        &self,
+        session: &WorkspaceSession,
+        asked_on: &BranchKey,
+    ) -> Result<(SaveOutcome, DocPath), SessionError> {
         if let Some(change) = &self.header_sets {
+            if !session.is_still_on(asked_on) {
+                return Err(SessionError::BranchMoved);
+            }
             let outcome = self.change_header_sets(session, change)?;
             return Ok((outcome, self.path.clone()));
         }
         match &self.into {
             Some((group, name)) => {
                 let (path, answers) = (&self.path, &self.answers);
-                let saved = session.save_new_request(path, group, name, answers, &Actor::User);
+                let actor = &Actor::User;
+                let saved =
+                    session.save_new_request_on(asked_on, path, group, name, answers, actor);
                 let (outcome, target) = saved?;
                 Ok((outcome, target.unwrap_or_else(|| path.clone())))
             }
             None => {
-                let outcome = session.save(&self.path, &self.answers, &Actor::User)?;
+                let outcome = session.save_on(asked_on, &self.path, &self.answers, &Actor::User)?;
                 Ok((outcome, self.path.clone()))
             }
         }
@@ -292,24 +301,23 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(open) = &mut self.open {
-            open.request.to_fix = None;
-        }
-        let edits = self.edits_of_requests();
-        let work = saving.clone();
-        let branch = self.open.as_ref().map(|open| open.branch.clone());
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        open.request.to_fix = None;
+        let edits = open.request.edits;
+        let branch = open.branch.clone();
+        let (work, asked_on) = (saving.clone(), branch.clone());
         self.in_background(
             window,
             cx,
-            move |session| work.work(session),
+            move |session| work.work(session, &asked_on),
             move |desk, saved, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;
                 };
                 let now_on = open.session.overview().head.branch;
-                let has_moved = [&open.branch, &now_on]
-                    .into_iter()
-                    .any(|on| Some(on) != branch.as_ref());
+                let has_moved = [&open.branch, &now_on].into_iter().any(|on| *on != branch);
                 match saved {
                     Ok((SaveOutcome::Saved { .. }, _)) if saving.header_sets.is_some() => {
                         if let Some(HeaderSetChange::Add(name)) = &saving.header_sets {
@@ -332,14 +340,12 @@ impl Desk {
                         if saving.closes && !has_moved {
                             open.session.close_tab(TabMenu::Request, &path);
                         }
-                        if let Some(branch) = &branch {
-                            let from = (branch.clone(), saving.path.clone());
-                            let to = (branch.clone(), path.clone());
-                            if !saving.closes {
-                                open.request.rename_the_runs(&from, &to);
-                            } else if !has_moved {
-                                open.request.forget_the_runs(&from);
-                            }
+                        let from = (branch.clone(), saving.path.clone());
+                        let to = (branch, path.clone());
+                        if !saving.closes {
+                            open.request.rename_the_runs(&from, &to);
+                        } else if !has_moved {
+                            open.request.forget_the_runs(&from);
                         }
                         if !has_moved {
                             open.request.saved = Some((path, saved));
@@ -444,6 +450,7 @@ impl Desk {
             return;
         };
         let session = open.session.clone();
+        let branch = open.branch.clone();
         let path = guarding.saving.path.clone();
         let fields = guarding.fields(&session, &path);
         let places: Vec<Option<Spot>> = (fields.iter().enumerate())
@@ -480,12 +487,12 @@ impl Desk {
             }
         });
         let edits = self.edits_of_requests();
-        let moving = path.clone();
+        let (moving, asked_on) = (path.clone(), branch);
         self.show_requests(window, cx);
         self.in_background(
             window,
             cx,
-            move |session| session.move_out_of_the_draft(&moving, &answers),
+            move |session| session.move_out_of_the_draft_on(&asked_on, &moving, &answers),
             move |desk, moved, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;

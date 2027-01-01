@@ -11,6 +11,8 @@ mod example;
 #[cfg(test)]
 mod following;
 #[cfg(test)]
+mod kept;
+#[cfg(test)]
 #[path = "../session/lab.rs"]
 #[allow(dead_code, reason = "the tests of the session use the rest")]
 mod lab;
@@ -22,5 +24,7 @@ mod same_values;
 mod shop;
 #[cfg(test)]
 mod showing;
+#[cfg(test)]
+mod typed_late;
 #[cfg(test)]
 mod undoing;

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundGroup, AroundRequest, CertificatePart, EditPlace, HostQuestion, KeptOfTheBody,
     MovePreview, NewName, PageAccess, Place, RequestItem, RequestMenu, RowFiles, SecretFieldView,
-    SecretOfACollection, Step, TokenView, TreeKind, VariablesText,
+    SecretOfACollection, Step, TokenView, TreeKind, UnreadyFile, VariablesText,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
@@ -53,6 +54,7 @@ pub struct Page {
     pub place: Option<EditPlace>,
     pub request: Request,
     pub around: AroundRequest,
+    pub unready_files: BTreeMap<String, UnreadyFile>,
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
     pub drawn: Option<DrawnPage>,
@@ -325,8 +327,14 @@ pub enum RequestCommand {
     UseDraft(DocPath),
     UseFile(DocPath),
     Send(DocPath),
-    Stop(DocPath),
-    StopAsking(DocPath),
+    Stop {
+        path: DocPath,
+        by: StoppedBy,
+    },
+    StopAsking {
+        path: DocPath,
+        by: StoppedBy,
+    },
     AnswerVault {
         question: u64,
         is_agreed: bool,
@@ -512,6 +520,12 @@ pub enum CertificateChange {
     Add,
     Move { row: CertificateId, to: usize },
     Remove(CertificateId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoppedBy {
+    TheButton,
+    TheKey,
 }
 
 #[derive(Debug, Clone, PartialEq)]

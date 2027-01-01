@@ -48,10 +48,12 @@ struct Inner {
     another_draft: Option<KeptDraft>,
     kept_beside: Vec<LoadedDraft>,
     before_next_write: Option<Interruption>,
+    before_each_lock: Option<Watch>,
     draft_writes: usize,
 }
 
 type Interruption = Box<dyn FnOnce() + Send>;
+type Watch = Arc<dyn Fn() + Send + Sync>;
 
 impl MemoryDocuments {
     pub fn with(documents: impl IntoIterator<Item = (DocPath, Document)>) -> Self {
@@ -150,8 +152,19 @@ impl MemoryDocuments {
         lock(&self.inner).before_next_write = Some(Box::new(interruption));
     }
 
+    pub fn before_each_lock(&self, watch: impl Fn() + Send + Sync + 'static) {
+        lock(&self.inner).before_each_lock = Some(Arc::new(watch));
+    }
+
     pub fn draft_writes(&self) -> usize {
         lock(&self.inner).draft_writes
+    }
+
+    fn tell_of_a_lock(&self) {
+        let watch = lock(&self.inner).before_each_lock.clone();
+        if let Some(watch) = watch {
+            watch();
+        }
     }
 
     fn interrupt(&self) {
@@ -825,6 +838,7 @@ impl DocumentStore for MemoryDocuments {
     }
 
     fn load_certificates(&self, collection: &DocPath) -> Result<CertificatePaths, StoreError> {
+        self.tell_of_a_lock();
         let inner = lock(&self.inner);
         let paths = inner.certificates.get(collection).cloned();
         Ok(paths.unwrap_or_default())
@@ -835,6 +849,7 @@ impl DocumentStore for MemoryDocuments {
         collection: &DocPath,
         change: &dyn Fn(&mut CertificatePaths),
     ) -> Result<CertificatePaths, StoreError> {
+        self.tell_of_a_lock();
         let mut inner = lock(&self.inner);
         let paths = inner.certificates.entry(collection.clone()).or_default();
         change(paths);
@@ -842,6 +857,7 @@ impl DocumentStore for MemoryDocuments {
     }
 
     fn load_package_lock(&self) -> Result<PackageLock, StoreError> {
+        self.tell_of_a_lock();
         let inner = lock(&self.inner);
         (inner.refuses_package_lock.clone()).map_or_else(|| Ok(inner.package_lock.clone()), Err)
     }

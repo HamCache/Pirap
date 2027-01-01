@@ -4,16 +4,26 @@ use std::backtrace::Backtrace;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::requests::{document, in_orders, open_requests, path, request, shop_with};
 use common::shop::{SHOP, Shop, dev, head};
 use common::{Opened, WorkInBackground, root};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
-use pirap_application::ports::{DocumentStore as _, GitReader as _, StoreError, WatchEvent};
-use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
-use pirap_domain::BranchName;
+use pirap_application::ports::{
+    CertificateFiles, DocumentStore as _, GitReader as _, PackageRefusal, ScriptError, ScriptFault,
+    StoreError, WatchEvent,
+};
+use pirap_application::session::UnreadyFile;
+use pirap_application::testing::{
+    FakeScripts, MemoryDocuments, MemoryGit, MemoryWorkspace, outcome_of,
+};
+use pirap_domain::request::{Body, Request};
+use pirap_domain::{BranchName, DocPath, PackageChecksum, PackageId};
 use pirap_ui::screens::git::model::GitPlace;
+use pirap_ui::screens::request::model::{CertificateChange, RequestChange, RequestCommand};
 use pirap_ui::shared::{Command, Menu};
 
 const SLOW: Duration = Duration::from_secs(5);
@@ -493,4 +503,183 @@ fn a_workspace_that_waits_can_be_given_up(cx: &mut TestAppContext) {
     lab.app.settle();
     assert!(is_in(&mut lab.app, SHOP) && lab.app.has("rail"));
     assert!(lab.draft().contains(TYPED));
+}
+
+#[derive(Clone, Default)]
+struct Looks(Arc<Mutex<Vec<String>>>);
+
+impl Looks {
+    fn at(shop: &Shop) -> Self {
+        let looks = Self::default();
+        let (locks, files) = (looks.clone(), looks.clone());
+        let documents = &shop.workspace.documents;
+        documents.before_each_lock(move || locks.look());
+        shop.fakes.files.before_each_look(move || files.look());
+        looks
+    }
+
+    fn look(&self) {
+        let trace = Backtrace::force_capture().to_string();
+        self.0.lock().expect("a list").push(trace);
+    }
+
+    fn assert_none_is_by_the_window(&self, call: &str) {
+        let looks = std::mem::take(&mut *self.0.lock().expect("a list"));
+        let is_named = looks.iter().any(|trace| trace.contains(call));
+        assert!(is_named, "nothing called {call}");
+        let by_the_window = looks.iter().filter(|trace| trace.contains("update_window"));
+        assert_eq!(by_the_window.count(), 0, "the window calls {call} itself");
+    }
+}
+
+fn orders() -> DocPath {
+    path("collections/orders/collection.yaml")
+}
+
+#[gpui_kit::test]
+fn a_certificate_row_is_removed_without_a_wait_for_the_lock(cx: &mut TestAppContext) {
+    let shop = shop_with([(in_orders("list"), request("List", "GET"))]);
+    let mut app = open_requests(&shop, cx);
+    app.send(Command::Request(RequestCommand::Keep(orders())));
+    let change = |change| {
+        Command::Request(RequestCommand::Certificate {
+            path: orders(),
+            change,
+        })
+    };
+    app.send(change(CertificateChange::Add));
+    let rows = |app: &mut Opened<'_>| {
+        let group = app.page().group.expect("a collection is open");
+        group.group.client_certificates
+    };
+    let row = rows(&mut app)[0].id.clone();
+    let documents = &shop.workspace.documents;
+    let file = CertificateFiles::Pfx("any.p12".to_owned());
+    let put = documents.change_certificates(&orders(), &|paths| {
+        paths.insert(row.clone(), file.clone());
+    });
+    assert_eq!(put.expect("the paths are kept").len(), 1);
+
+    let looks = Looks::at(&shop);
+    app.send(change(CertificateChange::Remove(row)));
+    assert!(rows(&mut app).is_empty());
+    looks.assert_none_is_by_the_window("change_certificates");
+    let left = documents.load_certificates(&orders());
+    assert!(left.expect("the paths are kept").is_empty());
+}
+
+fn with_a_file() -> Request {
+    Request {
+        body: Body::Binary {
+            file: "slip.pdf".to_owned(),
+            extra: Default::default(),
+        },
+        ..request("List", "GET")
+    }
+}
+
+#[gpui_kit::test]
+fn a_key_does_not_wait_for_the_attached_files(cx: &mut TestAppContext) {
+    let shop = shop_with([(in_orders("list"), with_a_file())]);
+    let mut app = open_requests(&shop, cx);
+    let looks = Looks::at(&shop);
+    app.send(Command::Request(RequestCommand::Keep(in_orders("list"))));
+    let missing = [("slip.pdf".to_owned(), UnreadyFile::Missing)];
+    assert_eq!(app.page().unready_files, missing.clone().into());
+    app.change_url("http://shop.test/typed");
+    looks.assert_none_is_by_the_window("real_file");
+
+    let work = workers(&app);
+    let (ends, end) = channel::<()>();
+    let (start, has_started) = channel();
+    let end = Mutex::new(end);
+    shop.fakes.files.before_each_look(move || {
+        let _ = start.send(());
+        let _ = end.lock().expect("one look at a time").recv_timeout(SLOW);
+    });
+    shop.fakes.files.put("/work/shop/slip.pdf", "x");
+    let place = app.page().place.expect("a request has a place");
+    let change = RequestChange::Address("http://shop.test/more".to_owned());
+    let before = Instant::now();
+    send_at_once(
+        &mut app,
+        Command::Request(RequestCommand::Edit { place, change }),
+    );
+    app.run_the_window_until("the files are looked at", |_| {
+        has_started.try_recv().is_ok()
+    });
+    app.run_the_window_until("the key is shown", |app| {
+        app.page().request.url == "http://shop.test/more"
+    });
+    assert_eq!(app.page().unready_files, missing.into());
+    assert!(before.elapsed() < AT_ONCE, "{:?}", before.elapsed());
+    drop(ends);
+    app.run_the_window_until("what was found is shown", |app| {
+        app.page()
+            .unready_files
+            .values()
+            .eq([&UnreadyFile::NotChosen])
+    });
+    drop(work);
+}
+
+#[gpui_kit::test]
+fn a_key_after_a_refused_package_does_not_wait_for_the_lock(cx: &mut TestAppContext) {
+    let package: PackageId = "npm:ajv-formats@3.0.1".parse().expect("a package");
+    let refusal = PackageRefusal::ChecksumDiffers {
+        package,
+        saved: PackageChecksum::of(b"promised"),
+        received: PackageChecksum::of(b"received"),
+    };
+    let mut list = request("List", "GET");
+    "pm.require".clone_into(&mut list.scripts.before_request);
+    let mut shop = shop_with([(in_orders("list"), list)]);
+    shop.fakes.scripts = Arc::new(FakeScripts::new(move |order, _, _| {
+        let mut outcome = outcome_of(order);
+        outcome.error = Some(ScriptError {
+            fault: ScriptFault::Package(Box::new(refusal.clone())),
+            line: None,
+            column: None,
+        });
+        outcome
+    }));
+    let mut app = open_requests(&shop, cx);
+    app.send(Command::Request(RequestCommand::Keep(in_orders("list"))));
+    let looks = Looks::at(&shop);
+    app.click("send");
+    let started = Instant::now();
+    while !app.has("send-again") {
+        assert!(started.elapsed() < SLOW * 2, "{:?}", app.texts());
+        app.settle();
+    }
+    app.settle();
+    assert!(!app.page().is_in_the_lock, "the lock does not name it");
+    app.change_url("http://shop.test/typed");
+    looks.assert_none_is_by_the_window("load_package_lock");
+}
+
+#[gpui_kit::test]
+fn a_save_that_a_branch_switch_overtakes_leaves_the_other_draft_alone(cx: &mut TestAppContext) {
+    let list = in_orders("list");
+    let shop = shop_with([(list.clone(), request("List", "GET"))]);
+    let mut app = open_requests(&shop, cx);
+    app.send(Command::Request(RequestCommand::Keep(list.clone())));
+    app.change_url("http://shop.test/on-main");
+    shop.switch_git_to("work");
+    app.settle();
+    app.send(Command::Request(RequestCommand::Keep(list.clone())));
+    app.change_url("http://shop.test/on-work");
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.page().request.url, "http://shop.test/on-main");
+
+    let save = RequestCommand::Save(list.clone());
+    send_at_once(&mut app, Command::Request(save));
+    shop.switch_git_to("work");
+    app.settle();
+    let documents = &shop.workspace.documents;
+    let file = documents.load(&list).expect("the file can be read");
+    assert_eq!(file.document, document(request("List", "GET")));
+    assert_eq!(app.page().request.url, "http://shop.test/on-work");
+    assert!(app.has("toast"), "{:?}", app.texts());
 }

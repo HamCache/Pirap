@@ -223,11 +223,7 @@ impl State {
             (false, _) => DraftBeside::None,
         };
         CardSlot {
-            place: EditPlace::new(
-                self.head.branch.clone(),
-                path.clone(),
-                self.ready(path).cloned(),
-            ),
+            place: self.edit_place(path),
             title: sheet
                 .map_or(path.file_stem(), |sheet| sheet.document.title(path))
                 .to_owned(),

@@ -616,6 +616,34 @@ fn a_certificate_row_that_was_never_saved_loses_its_files_when_it_is_removed() {
 }
 
 #[test]
+fn a_certificate_row_that_is_back_before_its_files_are_forgotten_keeps_them() {
+    let lab = lab("{}", "{}", ROWS);
+    let session = lab.open();
+    let added = session
+        .add_certificate_row(&collection(), CertificateKind::Pfx)
+        .unwrap();
+    choose(
+        &lab,
+        &session,
+        added.as_str(),
+        CertificatePart::Pfx,
+        "/keys/new.p12",
+    );
+    let before = Document::Collection(session.group(&collection()).unwrap());
+
+    let gone = session
+        .take_out_certificate_row(&collection(), &added)
+        .unwrap()
+        .unwrap();
+    session
+        .edit_document(&collection(), |document| *document = before)
+        .unwrap();
+    session.forget_the_files_of(&gone).unwrap();
+
+    assert_eq!(rows_with_paths(&lab), [added.to_string()]);
+}
+
+#[test]
 fn the_names_with_a_value_on_a_group_include_its_own_variables() {
     let lab = Lab::new([
         (

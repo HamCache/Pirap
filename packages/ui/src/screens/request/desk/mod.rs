@@ -6,6 +6,7 @@ mod files;
 mod graphql_schema;
 mod guarded;
 mod hosts;
+mod on_disk;
 mod reopening;
 mod saving;
 mod secrets;
@@ -20,11 +21,14 @@ use pirap_application::ports::{PackageRefusal, ScriptFault, Sender};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundGroup, AroundRequest, Conflict, DocumentView, SessionError, TreeError, WorkspaceSession,
+    attached_to,
 };
 use pirap_application::{SendProblem, WhyStopped};
 use pirap_components::Toast;
 use pirap_domain::request::{Request, RequestSettings};
-use pirap_domain::{Actor, BranchKey, DocPath, Group, RedactedText, TabMenu};
+use pirap_domain::{
+    Actor, BranchKey, DocPath, Group, PackageChecksum, PackageId, RedactedText, TabMenu,
+};
 use pirap_text::Msg;
 
 use crate::desk::{Desk, trouble};
@@ -32,7 +36,7 @@ use crate::screens::environment::desk::variable_row;
 use crate::screens::request::group::folder_in_the_workspace;
 use crate::screens::request::model::{
     ChangedField, GroupChoice, GroupPage, Page, Question, RequestCommand, RequestModel,
-    RequestNotice, SavedAs, ToFix,
+    RequestNotice, SavedAs, StoppedBy, ToFix,
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sidebar::example_words;
@@ -66,6 +70,7 @@ pub(crate) struct RequestDesk {
     cards_opened: u64,
     is_making_an_example: bool,
     files: certificates::FilesOfRows,
+    disk: on_disk::OnDisk,
     reopened: reopening::ReopenedTabs,
 }
 
@@ -208,13 +213,14 @@ impl RequestDesk {
             Some(Page {
                 place: Some(view.place),
                 token: self.token(session, &key, &request, &around),
+                unready_files: self.disk.unready(attached_to(&request.body)),
                 request,
                 around,
                 secrets: session.secret_fields(&item.path),
                 drawn: self.visuals.drawn(&item.path, &reply),
+                is_in_the_lock: self.disk.is_in_the_lock(&reply),
                 reply,
                 downloading: self.sends.downloading(&key),
-                is_in_the_lock: holds_the_checksum(session, &self.sends.reply(&key)),
                 schema_load: self.schemas.reply(&key),
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
@@ -379,6 +385,7 @@ impl Desk {
             None => Shown::Nothing,
         };
         let rows = certificates::rows_shown(&model);
+        let on_disk = on_disk::Wanted::by(&model);
         open.request.held.show(shown, now);
         let branches = self.shell.read(cx).branches.clone();
         if matches!(model.question, Some(Question::Guard(_))) {
@@ -391,6 +398,7 @@ impl Desk {
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
         self.show_the_card(window, cx);
         self.look_for_certificate_files(rows, window, cx);
+        self.look_at_the_disk(on_disk, window, cx);
         self.ask_what_waited(window, cx);
     }
 
@@ -559,13 +567,13 @@ impl Desk {
                 self.change_requests(|session| session.keep_mine(&path), window, cx);
             }
             RequestCommand::Send(path) => self.send_request(path, window, cx),
-            RequestCommand::Stop(path) => self.stop_run(Work::Send, &path, window, cx),
-            RequestCommand::StopAsking(path) => self.stop_the_asking(&path, window, cx),
+            RequestCommand::Stop { path, by } => self.stop_run(Work::Send, &path, by, window, cx),
+            RequestCommand::StopAsking { path, by } => self.stop_the_asking(&path, by, window, cx),
             RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
             RequestCommand::LoadSchema(path) => self.load_schema(path, window, cx),
             RequestCommand::StopSchema(path) => {
-                self.stop_run(Work::LoadSchema, &path, window, cx);
+                self.stop_run(Work::LoadSchema, &path, StoppedBy::TheButton, window, cx);
             }
             RequestCommand::OpenPackageLock => {
                 if let Some(open) = &self.open {
@@ -770,20 +778,20 @@ impl Desk {
     }
 }
 
-fn holds_the_checksum(session: &WorkspaceSession, reply: &Reply) -> bool {
+fn promised_checksum(reply: &Reply) -> Option<(PackageId, PackageChecksum)> {
     let Reply::Failed(SendProblem::ScriptStopped(stopped)) = reply else {
-        return false;
+        return None;
     };
     let WhyStopped::Failed(error) = &stopped.why else {
-        return false;
+        return None;
     };
-    match &error.fault {
-        ScriptFault::Package(refusal) => match &**refusal {
-            PackageRefusal::ChecksumDiffers { package, saved, .. } => {
-                session.is_in_the_package_lock(package, saved)
-            }
-            _ => false,
-        },
-        _ => false,
+    let ScriptFault::Package(refusal) = &error.fault else {
+        return None;
+    };
+    match &**refusal {
+        PackageRefusal::ChecksumDiffers { package, saved, .. } => {
+            Some((package.clone(), saved.clone()))
+        }
+        _ => None,
     }
 }

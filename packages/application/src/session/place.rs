@@ -14,6 +14,7 @@ pub struct EditPlace {
     branch: BranchKey,
     path: DocPath,
     ready: Option<Arc<ReadyDocument>>,
+    moves_seen: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,11 +24,17 @@ pub enum Landed {
 }
 
 impl EditPlace {
-    pub(super) fn new(branch: BranchKey, path: DocPath, ready: Option<Arc<ReadyDocument>>) -> Self {
+    pub(super) fn new(
+        branch: BranchKey,
+        path: DocPath,
+        ready: Option<Arc<ReadyDocument>>,
+        moves_seen: usize,
+    ) -> Self {
         Self {
             branch,
             path,
             ready,
+            moves_seen,
         }
     }
 
@@ -45,6 +52,10 @@ impl EditPlace {
             path,
             ..self.clone()
         })
+    }
+
+    pub(super) fn moves_seen(&self) -> usize {
+        self.moves_seen
     }
 
     pub(super) fn saw_the_same(
@@ -67,7 +78,8 @@ impl EditPlace {
 
 impl PartialEq for EditPlace {
     fn eq(&self, other: &Self) -> bool {
-        (&self.branch, &self.path, self.file()) == (&other.branch, &other.path, other.file())
+        let seen = |place: &Self| (place.file(), place.moves_seen);
+        (&self.branch, &self.path, seen(self)) == (&other.branch, &other.path, seen(other))
     }
 }
 
@@ -95,7 +107,7 @@ impl WorkspaceSession {
         let state = self.state();
         let branch = state.followed.now(&place.branch);
         if state.head.branch == branch {
-            return request_in(state.sheet(&place.path)?);
+            return request_in(state.sheet(&state.path_now(place)?)?);
         }
         let ready = place.ready.as_deref();
         let key = (branch, place.path.clone());
@@ -146,21 +158,20 @@ impl WorkspaceSession {
         change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
     ) -> Result<Landed, SessionError> {
         let now = self.app.clock.now();
-        let landed = {
+        let (landed, notice) = {
             let mut state = self.state();
             let branch = state.followed.now(&place.branch);
             if state.head.branch == branch {
-                state.edit_here(&place.path, now, change)?;
-                Landed::OnTheShownBranch
+                let path = state.path_now(place);
+                let path = path.ok_or_else(|| SessionError::NotOpen(place.path.clone()))?;
+                state.edit_here(&path, now, change)?;
+                (Landed::OnTheShownBranch, Notice::DraftChanged(path))
             } else {
                 state.edit_elsewhere(&branch, place, now, change)?;
-                Landed::OnTheBranchItCameFrom
+                (Landed::OnTheBranchItCameFrom, Notice::BranchesChanged)
             }
         };
-        self.tell(match landed {
-            Landed::OnTheShownBranch => Notice::DraftChanged(place.path.clone()),
-            Landed::OnTheBranchItCameFrom => Notice::BranchesChanged,
-        });
+        self.tell(notice);
         Ok(landed)
     }
 }
