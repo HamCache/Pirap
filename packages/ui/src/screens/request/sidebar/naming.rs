@@ -1,10 +1,10 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FocusHandle, KeyDownEvent, ScrollStrategy, SharedString,
-    Subscription, Window, div, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, ScrollStrategy,
+    SharedString, Subscription, Window, div, px,
 };
-use pirap_application::session::{NewName, TreeItem, TreeKind};
+use pirap_application::session::{MovedItem, NewName, TreeItem, TreeKind};
 use pirap_components::Field;
 use pirap_domain::{DocKind, DocPath};
 use pirap_text::Msg;
@@ -19,6 +19,26 @@ pub(super) enum NameFor {
     NewFolder(DocPath),
     Rename(DocPath),
     Duplicate(DocPath),
+}
+
+impl NameFor {
+    fn item(&self) -> &DocPath {
+        let (Self::NewRequest(path)
+        | Self::NewFolder(path)
+        | Self::Rename(path)
+        | Self::Duplicate(path)) = self;
+        path
+    }
+
+    pub(super) fn follow_the_move(&mut self, moved: &MovedItem) {
+        let (Self::NewRequest(path)
+        | Self::NewFolder(path)
+        | Self::Rename(path)
+        | Self::Duplicate(path)) = self;
+        if let Some(target) = moved.target_of(path) {
+            *path = target;
+        }
+    }
 }
 
 pub(super) struct TreeNaming {
@@ -75,11 +95,36 @@ impl RequestScreen {
     }
 
     pub(super) fn naming_is_possible(&self, of: &NameFor) -> bool {
-        let (NameFor::NewRequest(path)
-        | NameFor::NewFolder(path)
-        | NameFor::Rename(path)
-        | NameFor::Duplicate(path)) = of;
-        self.item_of_the_tree(path).is_some()
+        self.item_of_the_tree(of.item()).is_some()
+    }
+
+    pub(super) fn naming_on_the_screen(&self) -> Option<&TreeNaming> {
+        let naming = self.tree.naming.as_ref();
+        naming.filter(|naming| self.naming_is_possible(&naming.of))
+    }
+
+    fn is_folded_away(&self, item: &DocPath) -> bool {
+        let mut around = std::iter::successors(item.enclosing_group(), DocPath::enclosing_group);
+        let shown = around.find_map(|group| self.item_of_the_tree(&group));
+        shown.is_some_and(|group| !group.is_open)
+    }
+
+    pub(in crate::screens::request) fn end_a_name_without_an_item(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(naming) = &self.tree.naming else {
+            return;
+        };
+        if self.naming_is_possible(&naming.of) || self.is_folded_away(naming.of.item()) {
+            return;
+        }
+        if naming.input.read(cx).focus_handle(cx).is_focused(window) {
+            self.leave_naming_in_the_tree(window, cx);
+        } else {
+            self.tree.naming = None;
+        }
     }
 
     pub(super) fn label_of_the_naming(&self, of: &NameFor) -> Msg {

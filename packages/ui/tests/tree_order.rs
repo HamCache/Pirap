@@ -766,3 +766,66 @@ fn a_move_that_ends_late_leaves_the_focus_where_the_user_is_by_then(cx: &mut Tes
     assert!(app.shown_url().contains("typed"), "{}", app.shown_url());
     app.close();
 }
+
+fn start_to_rename(app: &mut Opened<'_>, name: &str, typed: &str) {
+    let row = app.row(name);
+    app.click(("row-menu", row));
+    app.click("tree-rename");
+    app.replace(typed);
+}
+
+#[gpui_kit::test]
+fn rows_can_be_dragged_while_the_row_that_gets_a_name_is_folded_away(cx: &mut TestAppContext) {
+    let shop = shop();
+    let billing = path("collections/orders/billing/folder.yaml");
+    (shop.workspace.documents).edit_outside(billing, Document::Folder(group("Billing", &[])));
+    let mut app = opened(&shop, cx);
+    start_to_rename(&mut app, "Events", "Live events");
+    app.click_arrow("Realtime");
+    assert!(!app.has("tree-name"));
+
+    let to = drag(&mut app, "Create", "List", 0.2);
+    release(&mut app, to);
+    app.wait_until("the row has moved", |app| {
+        order_of(&shop, ORDERS)[0] == "create.yaml" && app.has("tree-undo")
+    });
+    let to = drag(&mut app, "Realtime", "Billing", 0.5);
+    release(&mut app, to);
+    app.wait_until("the folder has moved", |app| {
+        app.says("Moved \"Realtime\" to \"Billing\"")
+    });
+
+    for folder in ["Billing", "Realtime"] {
+        if !rows(&mut app).contains(&"Events".to_owned()) {
+            app.click_arrow(folder);
+        }
+    }
+    app.click("tree-name");
+    app.press("enter");
+    app.wait_until("the typed name is used", |app| {
+        rows(app).contains(&"Live events".to_owned())
+    });
+    app.close();
+}
+
+#[gpui_kit::test]
+fn rows_can_be_dragged_after_the_row_that_gets_a_name_is_deleted(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = opened(&shop, cx);
+    start_to_rename(&mut app, "Create", "Make");
+    shop.delete_outside(&path(CREATE));
+    wait_for_rows(
+        &mut app,
+        &["Orders", "List", "Realtime", "Events", "Cancel"],
+    );
+    assert!(!app.has("tree-name"));
+
+    let to = drag(&mut app, "Cancel", "List", 0.2);
+    release(&mut app, to);
+
+    wait_for_rows(
+        &mut app,
+        &["Orders", "Cancel", "List", "Realtime", "Events"],
+    );
+    app.close();
+}

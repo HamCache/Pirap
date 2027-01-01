@@ -14,7 +14,7 @@ use gpui_kit::{
     MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Svg, Task, Window,
     div, px, uniform_list,
 };
-use pirap_application::session::{ExampleWords, NewName, Step, TreeItem, TreeKind};
+use pirap_application::session::{ExampleWords, MovedItem, NewName, Step, TreeItem, TreeKind};
 use pirap_components::{Button, Choice, Dropdown, Field, Press, SideRow, dot, heading, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
@@ -80,6 +80,12 @@ impl TreeUi {
         self.sent_name = None;
         self.drag = None;
         self.lands_on = None;
+    }
+
+    pub(super) fn follow_the_move(&mut self, moved: &MovedItem) {
+        if let Some(naming) = &mut self.naming {
+            naming.of.follow_the_move(moved);
+        }
     }
 }
 
@@ -682,7 +688,7 @@ impl RequestScreen {
         let marks = self.marks_of_the_drag(index, cx);
         let is_dragged = self.is_dragged(&item.path);
         let row_frame = div().id(("tree-row", index));
-        let row_frame = if self.tree.naming.is_none() {
+        let row_frame = if self.naming_on_the_screen().is_none() {
             self.can_be_dragged(row_frame, &item.path, cx)
         } else {
             row_frame
