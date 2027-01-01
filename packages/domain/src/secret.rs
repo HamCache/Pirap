@@ -188,7 +188,44 @@ impl TokenSlot {
 
 pub type SecretMap = BTreeMap<SecretSlot, SecretValue>;
 
-pub type LocalMap = BTreeMap<VarName, ScriptValue>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Reach {
+    Private,
+    NothingPrivate,
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalValue {
+    pub value: ScriptValue,
+    pub reach: Reach,
+}
+
+impl LocalValue {
+    pub fn text(&self) -> &str {
+        self.value.text()
+    }
+
+    #[must_use]
+    pub fn with_text(&self, text: String) -> Self {
+        Self {
+            value: self.value.with_text(text),
+            reach: self.reach,
+        }
+    }
+}
+
+impl<T: Into<ScriptValue>> From<T> for LocalValue {
+    fn from(value: T) -> Self {
+        Self {
+            value: value.into(),
+            reach: Reach::Unknown,
+        }
+    }
+}
+
+pub type LocalMap = BTreeMap<VarName, LocalValue>;
 
 pub fn secret_set_by_a_script<'a>(
     secrets: &'a SecretMap,

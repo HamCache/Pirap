@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_application::ports::{FileReaders, StoreError};
 use pirap_domain::{
-    FormatVersion, LocalMap, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName,
+    FormatVersion, LocalMap, LocalValue, Reach, ScriptValue, SecretMap, SecretSlot, SecretValue,
+    VarName,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,10 @@ struct LocalFile<'a> {
     values: BTreeMap<&'a VarName, &'a str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     json: Vec<&'a VarName>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    private: Vec<&'a VarName>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    harmless: Vec<&'a VarName>,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +41,22 @@ struct ReadLocalFile {
     values: BTreeMap<VarName, String>,
     #[serde(default)]
     json: BTreeSet<VarName>,
+    #[serde(default)]
+    private: BTreeSet<VarName>,
+    #[serde(default)]
+    harmless: BTreeSet<VarName>,
+}
+
+impl ReadLocalFile {
+    fn reach_of(&self, name: &VarName) -> Reach {
+        if self.private.contains(name) {
+            Reach::Private
+        } else if self.harmless.contains(name) {
+            Reach::NothingPrivate
+        } else {
+            Reach::Unknown
+        }
+    }
 }
 
 pub(crate) fn refuse_newer(folder: &WorkspaceFolder, file: &str) -> Result<(), StoreError> {
@@ -145,22 +166,22 @@ pub(crate) fn locals_in(file: &str, bytes: Option<&[u8]>) -> Result<LocalMap, St
     };
     let read: ReadLocalFile =
         yaml::read(current_text(file, bytes)?).map_err(|error| unreadable(file, error))?;
-    let json = read.json;
-    let value = |(name, text)| {
-        let value = if json.contains(&name) {
+    let value = |(name, text): (&VarName, &String)| {
+        let text = text.clone();
+        let value = if read.json.contains(name) {
             ScriptValue::Json(text)
         } else {
             ScriptValue::Text(text)
         };
-        (name, value)
+        let reach = read.reach_of(name);
+        (name.clone(), LocalValue { value, reach })
     };
-    Ok(read.values.into_iter().map(value).collect())
+    Ok(read.values.iter().map(value).collect())
 }
 
-fn names_of_json(locals: &LocalMap) -> Vec<&VarName> {
-    let is_json = |value: &ScriptValue| matches!(value, ScriptValue::Json(_));
-    let json = locals.iter().filter(|(_, value)| is_json(value));
-    json.map(|(name, _)| name).collect()
+fn names_of(locals: &LocalMap, is_one: impl Fn(&LocalValue) -> bool) -> Vec<&VarName> {
+    let wanted = locals.iter().filter(|(_, local)| is_one(local));
+    wanted.map(|(name, _)| name).collect()
 }
 
 pub(crate) fn bytes_of_locals(
@@ -196,7 +217,9 @@ pub(crate) fn local_text(file: &str, values: &LocalMap) -> Result<String, StoreE
             .iter()
             .map(|(name, value)| (name, value.text()))
             .collect(),
-        json: names_of_json(values),
+        json: names_of(values, |local| matches!(local.value, ScriptValue::Json(_))),
+        private: names_of(values, |local| local.reach == Reach::Private),
+        harmless: names_of(values, |local| local.reach == Reach::NothingPrivate),
     })
     .map_err(|error| unreadable(file, error))
 }

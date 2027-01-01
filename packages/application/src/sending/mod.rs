@@ -13,8 +13,8 @@ use std::sync::Arc;
 use pirap_domain::request::{AuthError, ProxyChoice};
 use pirap_domain::{
     AddressError, AuthData, BranchKey, ContentHash, Delivery, DocKind, DocPath, Document, Group,
-    Head, LocalMap, RunValue, ScriptValue, Scripts, SecretMap, SecretSlot, SecretValue, VarName,
-    Variable, secret_set_by_a_script,
+    Head, LocalMap, LocalValue, RunValue, ScriptValue, Scripts, SecretMap, SecretSlot, SecretValue,
+    VarName, Variable, secret_set_by_a_script,
 };
 
 pub(crate) use as_sent::{as_sent, graphql_as_sent};
@@ -22,8 +22,9 @@ pub(crate) use certificate_rows::{FilesHere, RowCertificate};
 pub(crate) use credentials::{Login, with_token};
 pub(crate) use fill::{Around, ValuesOfScripts, names_with_a_value};
 pub(crate) use order::{
-    Prepared, PreparedLogin, deliveries_to, deliveries_to_the_browser, host_of, is_safe_route,
-    last_of_each_name, lower, names_of, prepare, prepare_login, stays_with_its_server, usable,
+    Prepared, PreparedLogin, address_of, deliveries_to, deliveries_to_the_browser, host_of,
+    is_safe_route, last_of_each_name, lower, names_of, prepare, prepare_login,
+    stays_with_its_server, usable,
 };
 pub(crate) use sketch::Sketch;
 
@@ -215,10 +216,10 @@ impl Level {
 
     pub fn set_by_a_script(&self, name: &VarName) -> Option<ScriptValue> {
         let secret = secret_script_value(&self.secrets, name);
-        secret.or_else(|| self.locals.get(name).cloned())
+        secret.or_else(|| self.locals.get(name).map(|local| local.value.clone()))
     }
 
-    pub fn set_plain(&mut self, name: &VarName, value: ScriptValue) {
+    pub fn set_plain(&mut self, name: &VarName, value: LocalValue) {
         self.forget_what_a_script_set(name);
         self.locals.insert(name.clone(), value);
     }

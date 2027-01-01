@@ -6,19 +6,22 @@ use std::thread;
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Credentials, DocumentStore, LineKind, ScriptError, ScriptFault, ScriptHost, ScriptLine,
-    ScriptMoment, ScriptOutcome, ScriptValue, StopSwitch, StoreError, TestResult, TestVerdict,
-    ValueChange, VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse, WatchEvent,
+    Credentials, DocumentStore, LineKind, LocalChanges, ScriptError, ScriptFault, ScriptHost,
+    ScriptLine, ScriptMoment, ScriptOutcome, ScriptValue, StopSwitch, StoreError, TestResult,
+    TestVerdict, ValueChange, VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse,
+    WatchEvent,
 };
 use pirap_application::save_guard::Answers;
-use pirap_application::session::{NewName, Notice, SaveOutcome, SchemaProblem, SessionError, WorkspaceSession};
+use pirap_application::session::{
+    NewName, Notice, SaveOutcome, SchemaProblem, SessionError, WorkspaceSession,
+};
 use pirap_application::testing::{
     FakeConsent, FakeScripts, FakeSender, RecordingWatcher, answer_to, outcome_of,
 };
 use pirap_application::{SendPorts, SendProblem, SentAnswer};
 use pirap_domain::{
-    Actor, Carried, DocPath, Document, Environment, Group, Level, NameError, Scripts,
-    SecretValue, Variable,
+    Actor, Carried, DocPath, Document, Environment, Group, Level, LocalValue, NameError, Reach,
+    Scripts, SecretValue, Variable,
 };
 use serde_json::{Value, json};
 
@@ -662,6 +665,12 @@ fn after_a_script_kept(lab: Lab, level: Level, learns: Box<Learns>) -> Bench {
 fn keep_it(bench: &Bench) {
     assert!(matches!(bench.send(), Err(SendProblem::ScriptStopped(_))));
     assert!(bench.sender.orders().is_empty());
+    let without_a_script = json!({
+        "name": "Create order", "url": "https://api.test/orders",
+        "headers": [{"name": "X-Team", "value": LEARNED}],
+    });
+    let without_a_script = self::request(&without_a_script.to_string());
+    bench.lab.edit_outside(&create(), without_a_script);
 }
 
 fn from_the_vault(host: &dyn ScriptHost, stop: &StopSwitch) -> String {
@@ -767,7 +776,13 @@ fn a_value_that_a_script_made_of_nothing_private_goes_without_a_question() {
 
 #[test]
 fn a_value_that_the_user_typed_over_one_of_a_script_goes_without_a_question() {
-    let lab = lab_that_sends_what_was_kept(Vec::new());
+    let orders = Document::Collection(Group {
+        name: "Orders".to_owned(),
+        variables: vec![Variable::plain(name("kept"), "")],
+        ..Group::default()
+    });
+    let orders = vec![(collection(), orders)];
+    let lab = lab_that_sends_what_was_kept(orders);
     let bench = after_a_script_kept(lab, Level::Collection, Box::new(from_the_vault));
     bench.session.forbid_the_vault(&collection()).unwrap();
     assert_eq!(hosts_refused(&bench, &create()), only_the_request());
@@ -793,10 +808,11 @@ fn a_value_that_a_script_kept_asks_also_in_a_renamed_and_in_a_copied_collection(
         .rename_in_tree(&collection(), &new_name("Bills"), &Actor::User)
         .unwrap();
     assert_eq!(hosts_refused(&bench, &create()), only_the_request());
-    let copied =
-        session.duplicate_in_tree(&collection(), &new_name("Copy"), None, &Actor::User);
+    let copied = session.duplicate_in_tree(&collection(), &new_name("Copy"), None, &Actor::User);
     let copied = copied.unwrap().path;
-    let request = copied.as_str().replace("collection.yaml", "new/create.yaml");
+    let request = copied
+        .as_str()
+        .replace("collection.yaml", "new/create.yaml");
     let request = request.parse().unwrap();
     assert_eq!(hosts_refused(&bench, &request), only_the_request());
 }
@@ -805,10 +821,57 @@ fn a_value_that_a_script_kept_asks_also_in_a_renamed_and_in_a_copied_collection(
 fn a_value_of_an_older_version_asks_while_a_script_may_read_something_private() {
     let lab = lab_that_sends_what_was_kept(Vec::new());
     lab.put_local(&collection(), "kept", KEPT_BACKWARDS);
-    let bench = Bench::new(lab, agrees(), reads());
-    bench.send().unwrap();
+    let only_the_vault = FakeConsent::no().on_the_vault(|_, _| true);
+    let bench = Bench::new(lab, only_the_vault, reads());
+    bench.send().unwrap_err();
     let bench = Bench::new(bench.lab, agrees(), Box::new(|_, _, _| {}));
     assert_eq!(hosts_refused(&bench, &create()), only_the_request());
     bench.session.forbid_the_vault(&collection()).unwrap();
     sends_without_a_question(&bench);
+}
+
+#[test]
+fn a_value_of_an_older_version_gives_no_clean_mark_to_what_a_script_makes_of_it() {
+    for (reach_of_older, reach) in [
+        (Reach::Unknown, Reach::Unknown),
+        (Reach::NothingPrivate, Reach::NothingPrivate),
+        (Reach::Private, Reach::Private),
+    ] {
+        let lab = lab_that_sends_what_was_kept(Vec::new());
+        let older = LocalValue {
+            value: "1".into(),
+            reach: reach_of_older,
+        };
+        let changes = LocalChanges {
+            set: [(name("older"), older)].into(),
+            ..LocalChanges::default()
+        };
+        let documents = lab.workspace.documents.clone();
+        documents.change_locals(&collection(), changes).unwrap();
+        after_a_script_kept(lab, Level::Collection, Box::new(|_, _| "2".to_owned()));
+        let locals = documents.load(&collection()).unwrap().locals;
+        assert_eq!(locals[&name("kept")].reach, reach);
+    }
+}
+
+#[test]
+fn an_answer_of_another_server_marks_what_a_script_keeps_and_one_of_its_own_does_not() {
+    for (url, reach) in [
+        ("https://api.test/names", Reach::Unknown),
+        ("https://other.test/names", Reach::Private),
+    ] {
+        let lab = lab_that_sends_what_was_kept(Vec::new());
+        let documents = lab.workspace.documents.clone();
+        let is_done = AtomicBool::new(false);
+        let work: Box<Work> = Box::new(move |host, stop, outcome| {
+            if !is_done.swap(true, Ordering::Relaxed) {
+                let request = serde_json::from_value(json!({"url": url})).unwrap();
+                host.send(&request, &[], stop).unwrap();
+                outcome.changes = vec![sets(Level::Collection, "kept", "2")];
+            }
+        });
+        Bench::new(lab, FakeConsent::yes(), work).send().unwrap();
+        let locals = documents.load(&collection()).unwrap().locals;
+        assert_eq!(locals[&name("kept")].reach, reach, "{url}");
+    }
 }

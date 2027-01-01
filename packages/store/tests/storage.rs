@@ -25,9 +25,9 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard;
 use pirap_domain::{
-    ContentHash, Document, Draft, FormatVersion, Globals, ImportKind, ScriptValue, SecretMap,
-    SecretValue, Settings, TabMenu, TabSet, Theme, Timestamp, VarName, VariableValue,
-    WorkspaceRoot, WorkspaceState,
+    ContentHash, Document, Draft, FormatVersion, Globals, ImportKind, LocalValue, Reach,
+    ScriptValue, SecretMap, SecretValue, Settings, TabMenu, TabSet, Theme, Timestamp, VarName,
+    VariableValue, WorkspaceRoot, WorkspaceState,
 };
 use pirap_store::{AppFolder, Disk, FileOptions, FolderWorkspaces, RealDisk, WorkspaceFiles};
 
@@ -137,7 +137,7 @@ fn a_local_value_that_is_json_is_named_beside_the_values_and_every_value_is_text
     let [count, code] = ["count", "code"].map(|name| VarName::parse(name).unwrap());
     let set = |name: &VarName, value: ScriptValue| {
         let changes = LocalChanges {
-            set: [(name.clone(), value)].into(),
+            set: [(name.clone(), value.into())].into(),
             ..LocalChanges::default()
         };
         documents.change_locals(&dev(), changes).unwrap();
@@ -154,14 +154,57 @@ fn a_local_value_that_is_json_is_named_beside_the_values_and_every_value_is_text
         text(),
         "pirap: 1\nvalues:\n  code: \"007\"\n  count: \"5\"\njson:\n- count\n"
     );
-    assert_eq!(count_on_disk(), ScriptValue::Json("5".to_owned()));
+    assert_eq!(count_on_disk(), ScriptValue::Json("5".to_owned()).into());
     set(&count, ScriptValue::Text("5".to_owned()));
-    assert_eq!(count_on_disk(), ScriptValue::Text("5".to_owned()));
+    assert_eq!(count_on_disk(), ScriptValue::Text("5".to_owned()).into());
     assert!(!text().contains("json"));
 
     fs::write(&file, format!("{only_text}json:\n- gone\n")).unwrap();
     let locals = documents.load(&dev()).unwrap().locals;
     assert_eq!(locals, [(code, "007".into())].into());
+}
+
+#[test]
+fn what_a_script_had_reached_is_kept_beside_its_value_and_read_again() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    let change = |name: &str, reach: Reach| {
+        let value = ScriptValue::from("1");
+        let name = VarName::parse(name).unwrap();
+        let changes = LocalChanges {
+            set: [(name, LocalValue { value, reach })].into(),
+            ..LocalChanges::default()
+        };
+        documents.change_locals(&dev(), changes).unwrap();
+    };
+    change("learned", Reach::Private);
+    change("made", Reach::NothingPrivate);
+    change("older", Reach::Unknown);
+    let file = folder.path().join("pirap/environments/dev.local");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "pirap: 1\nvalues:\n  learned: \"1\"\n  made: \"1\"\n  older: \"1\"\nprivate:\n- learned\nharmless:\n- made\n"
+    );
+    let reaches = || {
+        let locals = open(folder.path()).documents.load(&dev()).unwrap().locals;
+        let reaches = locals
+            .into_iter()
+            .map(|(name, local)| (name.to_string(), local.reach));
+        reaches.collect::<Vec<_>>()
+    };
+    let of = |learned, made| {
+        [
+            ("learned", learned),
+            ("made", made),
+            ("older", Reach::Unknown),
+        ]
+        .map(|(name, reach)| (name.to_owned(), reach))
+        .to_vec()
+    };
+    assert_eq!(reaches(), of(Reach::Private, Reach::NothingPrivate));
+    change("made", Reach::Private);
+    assert_eq!(reaches(), of(Reach::Private, Reach::Private));
 }
 
 #[test]

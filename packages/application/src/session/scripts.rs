@@ -1,13 +1,14 @@
 use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use pirap_domain::request::Request;
 use pirap_domain::{
     Address, BranchKey, Carried, DocKind, DocPath, Document, Globals, Level as LevelName,
-    LevelValues, RedactedText, Redactor, ResolvedValue, RunValue, SecretMap, SecretSlot,
-    SecretValue, VarName,
+    LevelValues, LocalValue, Reach, RedactedText, Redactor, ResolvedValue, RunValue, SecretMap,
+    SecretSlot, SecretValue, VarName,
 };
 
 use super::consent::Gate;
@@ -29,7 +30,8 @@ use crate::privacy::Privacy;
 use crate::save_guard::Answers;
 use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
-    StoppedByScript, ValuesOfScripts, WhyStopped, deliveries_to, prepare, stays_with_its_server,
+    StoppedByScript, ValuesOfScripts, WhyStopped, address_of, deliveries_to, prepare,
+    stays_with_its_server,
 };
 use crate::variables::names_set_secretly_by_scripts;
 
@@ -75,6 +77,7 @@ impl Origin {
 pub(super) struct Reached {
     document: DocPath,
     a_secret: AtomicBool,
+    an_unknown_value: AtomicBool,
     answers_of: Mutex<BTreeSet<Origin>>,
     cookies_of: Mutex<BTreeSet<Origin>>,
 }
@@ -84,6 +87,7 @@ impl Reached {
         Self {
             document,
             a_secret: AtomicBool::new(false),
+            an_unknown_value: AtomicBool::new(false),
             answers_of: Mutex::default(),
             cookies_of: Mutex::default(),
         }
@@ -91,6 +95,33 @@ impl Reached {
 
     fn a_secret(&self) {
         self.a_secret.store(true, Ordering::Relaxed);
+    }
+
+    fn an_unknown_value(&self) {
+        self.an_unknown_value.store(true, Ordering::Relaxed);
+    }
+
+    fn of_a_value_for(&self, own: Option<&Address>) -> Reach {
+        let answers_of = lock(&self.answers_of);
+        let own = own.map(Origin::of);
+        let has_foreign_answers = answers_of.iter().any(|from| Some(from) != own.as_ref());
+        if self.a_secret.load(Ordering::Relaxed)
+            || !lock(&self.cookies_of).is_empty()
+            || has_foreign_answers
+        {
+            Reach::Private
+        } else if answers_of.is_empty() && !self.an_unknown_value.load(Ordering::Relaxed) {
+            Reach::NothingPrivate
+        } else {
+            Reach::Unknown
+        }
+    }
+
+    fn of_a_value_on_screen(&self) -> Reach {
+        match self.of_a_value_for(None) {
+            Reach::NothingPrivate => Reach::NothingPrivate,
+            Reach::Private | Reach::Unknown => Reach::Unknown,
+        }
     }
 
     fn an_answer(&self, asked_at: &str, answer: &Answer) {
@@ -546,10 +577,8 @@ impl<'a> Scripting<'a> {
         let values = values.into_iter().filter_map(|(name, value)| {
             let text = match value {
                 ResolvedValue::Plain(text) => {
-                    if level.is_some_and(|level| level.locals.contains_key(&name))
-                        && *hides_a_secret
-                    {
-                        self.reached.a_secret();
+                    if let Some(local) = level.and_then(|level| level.locals.get(&name)) {
+                        self.note_a_value_in_reach(local.reach, &hides_a_secret);
                     }
                     text
                 }
@@ -565,6 +594,15 @@ impl<'a> Scripting<'a> {
         ScriptLevel {
             level: name,
             values: values.collect(),
+        }
+    }
+
+    fn note_a_value_in_reach(&self, reach: Reach, hides_a_secret: &impl Deref<Target = bool>) {
+        match reach {
+            Reach::NothingPrivate => {}
+            Reach::Private => self.reached.a_secret(),
+            Reach::Unknown if **hides_a_secret => self.reached.a_secret(),
+            Reach::Unknown => self.reached.an_unknown_value(),
         }
     }
 
@@ -719,6 +757,8 @@ impl<'a> Scripting<'a> {
             let kept_in = self.keep_one(change, &privacy, &mut for_the_disk);
             written.push((name, level, kept_in));
         }
+        let own = address_of(&self.on_screen);
+        for_the_disk.mark(self.reached.of_a_value_for(own.as_ref()));
         let branch = &self.on_screen.head.branch;
         let not_kept = self.session.keep_script_values(branch, for_the_disk);
         for (name, level, kept_in) in written {
@@ -747,7 +787,9 @@ impl<'a> Scripting<'a> {
     ) -> KeptIn {
         let known = Redactor::new(lock(&self.secrets).iter());
         let on_screen = &mut self.on_screen;
-        let placed = put_on_screen(privacy, &known, &self.removed_labels, on_screen, &change);
+        let labels = &self.removed_labels;
+        let reach = self.reached.of_a_value_on_screen();
+        let placed = put_on_screen(privacy, &known, labels, on_screen, &change, reach);
         let Some(Placed {
             name,
             document,
@@ -796,7 +838,8 @@ impl<'a> Scripting<'a> {
         for change in set_so_far {
             let known = Redactor::new(lock(&self.secrets).iter());
             let labels = &self.removed_labels;
-            let placed = put_on_screen(&privacy, &known, labels, &mut on_screen, change);
+            let reach = self.reached.of_a_value_on_screen();
+            let placed = put_on_screen(&privacy, &known, labels, &mut on_screen, change, reach);
             if let (Some(placed), Some(value)) = (placed, &change.value)
                 && placed.is_secret
             {
@@ -836,6 +879,7 @@ fn put_on_screen(
     removed_labels: &BTreeSet<(DocPath, VarName)>,
     on_screen: &mut OnScreen,
     change: &ValueChange,
+    reach: Reach,
 ) -> Option<Placed> {
     let name = VarName::parse(&change.name).ok()?;
     let looks_secret = change.value.as_ref().is_some_and(|value| {
@@ -878,7 +922,10 @@ fn put_on_screen(
     match &change.value {
         None => level.forget(&name),
         Some(value) if is_secret => level.set_secret(&name, value),
-        Some(value) => level.set_plain(&name, value.clone()),
+        Some(value) => {
+            let value = value.clone();
+            level.set_plain(&name, LocalValue { value, reach });
+        }
     }
     Some(Placed {
         name,
@@ -917,7 +964,14 @@ impl ForTheDisk {
         self.remove(document, name);
         let (_, locals) = self.of(document);
         locals.remove.remove(name);
-        locals.set.insert(name.clone(), value);
+        locals.set.insert(name.clone(), value.into());
+    }
+
+    fn mark(&mut self, reach: Reach) {
+        let kept = self.0.values_mut();
+        for local in kept.flat_map(|(_, locals)| locals.set.values_mut()) {
+            local.reach = reach;
+        }
     }
 }
 

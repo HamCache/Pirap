@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, Clock, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError,
-    ScriptEvent, ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome,
-    ScriptValue, StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
+    Answer, Clock, CookieJar, DocumentStore, Hop, KeptIn, LineKind, LocalChanges, Proxy,
+    ScriptError, ScriptEvent, ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder,
+    ScriptOutcome, ScriptValue, StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
@@ -1745,6 +1745,25 @@ fn asked_by(
     (asked.map(|one| (one.to.host, one.what)).collect(), sent)
 }
 
+fn forget_what_its_script_had_reached(bench: &Bench) {
+    let documents = &bench.lab.workspace.documents;
+    for document in [collection(), dev(), DocPath::globals()] {
+        let Ok(loaded) = documents.load(&document) else {
+            continue;
+        };
+        let unmarked = loaded.locals.into_iter();
+        let changes = LocalChanges {
+            set: unmarked
+                .map(|(name, local)| (name, local.value.into()))
+                .collect(),
+            ..LocalChanges::default()
+        };
+        documents.change_locals(&document, changes).unwrap();
+        let changed = WatchEvent::DocumentsChanged(vec![document]);
+        bench.lab.workspace.watcher.send(&changed);
+    }
+}
+
 fn their_copy() -> serde_json::Value {
     json!({"url": "https://their.test/", "headers": [{"name": "X-Copy", "value": "{{copy}}"}]})
 }
@@ -1822,6 +1841,7 @@ fn a_secret_that_is_out_of_sight_of_the_later_request_counts_when_scripts_could_
             stores_a_copy(level),
         );
         bench.send().unwrap();
+        forget_what_its_script_had_reached(&bench);
         asked_by(&bench, &FakeConsent::no()).0
     };
     assert_eq!(asks(Level::Collection, &folder()), to_their_host());
@@ -1843,6 +1863,7 @@ fn a_shared_value_counts_the_secrets_of_every_collection_that_could_have_stored_
             stores_a_copy(level),
         );
         bench.send().unwrap();
+        forget_what_its_script_had_reached(&bench);
         asked_by(&bench, &FakeConsent::no()).0
     };
     assert_eq!(asks(Level::Global), to_their_host());
@@ -1855,6 +1876,7 @@ fn a_collection_that_may_read_the_vault_asks_about_what_its_scripts_stored() {
     let documents = with_a_later(shop("https://api.test/orders"), &their_copy());
     let bench = Bench::new(documents, stores_a_copy(Level::Collection));
     bench.send().unwrap();
+    forget_what_its_script_had_reached(&bench);
     let store = &bench.lab.ports.store;
     store
         .allow_the_vault(&bench.lab.root, &collection())
@@ -1887,6 +1909,7 @@ fn a_script_that_reads_a_stored_value_cannot_send_it_to_a_new_host_unasked() {
         ..Bench::in_a(lab, Box::new(only_own_before))
     };
     bench.send().unwrap();
+    forget_what_its_script_had_reached(&bench);
     let _ = bench.send();
     assert_eq!(asked(&bench)[..1], to_their_host());
     assert_eq!(bench.urls(), ["https://api.test/orders"]);

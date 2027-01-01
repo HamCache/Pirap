@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    Carried, DocKind, DocPath, DynamicVariable, LevelValues, LookupScope, ResolvedValue,
+    Carried, DocKind, DocPath, DynamicVariable, LevelValues, LookupScope, Reach, ResolvedValue,
     SecretSlot, SecretValue, Timestamp, VarName,
 };
 use pirap_domain::{Level as LevelName, Resolved};
@@ -54,6 +54,13 @@ fn values(level: &Level) -> LevelValues<'_> {
 }
 
 impl Level {
+    pub(crate) fn reach_of(&self, name: &VarName) -> Reach {
+        self.locals
+            .get(name)
+            .map(|local| local.reach)
+            .unwrap_or_default()
+    }
+
     pub(crate) fn has_a_secret(&self) -> bool {
         let values = values(self).all();
         let mut values = values.values();
@@ -129,22 +136,32 @@ impl<'a> Filling<'a> {
         self.trouble.is_none()
     }
 
-    fn home(&self, level: LevelName) -> Option<&DocPath> {
-        let level = match level {
+    fn level(&self, level: LevelName) -> Option<&'a Level> {
+        match level {
             LevelName::Environment => self.on_screen.environment.as_ref(),
             LevelName::Folder { depth } => self.on_screen.groups.get(depth),
             LevelName::Collection => self.on_screen.collection(),
             LevelName::Global => self.on_screen.globals.as_ref(),
             LevelName::Run | LevelName::Flow => None,
-        };
-        level.map(|level| &level.path)
+        }
     }
 
-    fn note_a_script_value(&mut self, level: LevelName, into: &mut Filled) {
-        let Some(home) = self.home(level).cloned() else {
+    fn home(&self, level: LevelName) -> Option<&'a DocPath> {
+        self.level(level).map(|level| &level.path)
+    }
+
+    fn note_a_script_value(&mut self, name: &VarName, level: LevelName, into: &mut Filled) {
+        let Some(level) = self.level(level) else {
             return;
         };
-        if self.is_a_secret_in_sight() || self.may_hide_a_secret(home) {
+        let is_asked_about = match level.reach_of(name) {
+            Reach::Private => true,
+            Reach::NothingPrivate => false,
+            Reach::Unknown => {
+                self.is_a_secret_in_sight() || self.may_hide_a_secret(level.path.clone())
+            }
+        };
+        if is_asked_about {
             into.carried.insert(self.carried_by_a_script());
         }
     }
@@ -224,7 +241,7 @@ impl<'a> Filling<'a> {
         match value {
             ResolvedValue::Plain(text) => {
                 if source.is_a_script() {
-                    self.note_a_script_value(level, into);
+                    self.note_a_script_value(name, level, into);
                 }
                 inside.push(name.clone());
                 let text = self.expand(&text, inside, into);
