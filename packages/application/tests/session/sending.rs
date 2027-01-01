@@ -798,6 +798,20 @@ fn cookies_take_a_proxy_of_the_workspace_or_unchecked_tls_only_after_a_yes() {
 }
 
 #[test]
+fn cookies_for_a_host_in_another_script_are_asked_about_under_its_ascii_name() {
+    for typed in ["bücher.test", "BÜCHER.test", "xn--bcher-kva.test"] {
+        let url = format!("https://{typed}/x");
+        let shopper = Shopper::new(&url, UNCHECKED, FakeConsent::yes())
+            .with_a_cookie_of("https://xn--bcher-kva.test/", "id=blue-horse-7");
+        shopper.send().unwrap();
+        let ascii = ("xn--bcher-kva.test".to_owned(), Carried::Cookies);
+        assert_eq!(shopper.asked(), [ascii], "{typed}");
+        let id = Some("id=blue-horse-7".to_owned());
+        assert_eq!(shopper.sender.cookie_headers(), [id], "{typed}");
+    }
+}
+
+#[test]
 fn cookies_of_another_path_of_the_same_server_are_asked_about_too() {
     let shopper = Shopper::new("https://a.test/x", UNCHECKED, FakeConsent::yes())
         .with_a_cookie_of("https://a.test/", "id=blue-horse-7; Path=/account");

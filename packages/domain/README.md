@@ -17,6 +17,7 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `template::placeholders` | The one place that reads `{{name}}`. |
 | `Address` | The scheme, host and port that a URL leads to. It refuses a URL that two clients could read in two ways, such as one with `\` or `%` in the host. |
 | `Cookies` | The jar of a workspace, after RFC 6265bis. `take` reads a `Set-Cookie`, `header_for` gives what goes to an `Address`. `psl` holds the domains that many sites share. |
+| `Address` | The scheme, host, port and path of a URL. The host is in its ASCII form (`xn--…`), so one place has one name in cookies, questions and saved answers. |
 | `Delivery` | One secret or certificate that goes to one `Destination` with one Environment. `key()` is the hash that the app folder keeps. For a file it is made from the real path (`file`); the path as the request has it (`written`) is only shown. |
 | `LookupScope` | Finds a variable: run, Environment, Flow, folders, Collection, global. |
 | `variable_text` | Variables as text, one `name: value` per line. A line that starts with `#` is switched off, and a secret is `***`. `read` takes the variables the text was made from, so labels, descriptions and hidden values survive. |

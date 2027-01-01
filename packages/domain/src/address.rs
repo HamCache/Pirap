@@ -1,5 +1,7 @@
 use std::fmt;
 
+use idna::AsciiDenyList;
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Address {
     pub is_tls: bool,
@@ -53,6 +55,11 @@ impl Address {
         if host.is_empty() || authority.contains('\\') || !host.chars().all(is_plain) {
             return Err(AddressError::Host);
         }
+        let host = ascii_name(&host).ok_or(AddressError::Host)?;
+        let host = host.trim_end_matches('.').to_owned();
+        if host.is_empty() {
+            return Err(AddressError::Host);
+        }
         let port = match port {
             "" | ":" if is_tls => 443,
             "" | ":" => 80,
@@ -66,7 +73,7 @@ impl Address {
         let path = target.split(['?', '#']).next().unwrap_or_default();
         Ok(Self {
             is_tls,
-            host: host.trim_end_matches('.').to_lowercase(),
+            host,
             port,
             path: if path.is_empty() { "/" } else { path }.to_owned(),
         })
@@ -82,6 +89,19 @@ impl Address {
     pub fn has_a_number_as_host(&self) -> bool {
         self.host.starts_with('[') || ip_v4(&self.host).is_some()
     }
+}
+
+pub(crate) fn ascii_name(host: &str) -> Option<String> {
+    if host.starts_with('[') {
+        return Some(host.to_lowercase());
+    }
+    let name = idna::domain_to_ascii_cow(host.as_bytes(), AsciiDenyList::URL).ok()?;
+    Some(name.into_owned())
+}
+
+pub(crate) fn name_in_its_script(host: &str) -> Option<String> {
+    let (name, problems) = idna::domain_to_unicode(host);
+    (problems.is_ok() && name != host).then_some(name)
 }
 
 fn ip_v4(host: &str) -> Option<[u8; 4]> {
@@ -117,12 +137,39 @@ mod tests {
             ("http://[::1]:81/x", false, "[::1]:81", "/x"),
             ("http://a.test./", false, "a.test:80", "/"),
             ("http://a.test:/x", false, "a.test:80", "/x"),
-            ("https://ร้าน.ไทย/", true, "ร้าน.ไทย:443", "/"),
+            ("https://ร้าน.ไทย/", true, "xn--q3ct9b5e.xn--o3cw4h:443", "/"),
         ] {
             let address = Address::of(url).unwrap();
             assert_eq!(address.is_tls, is_tls, "{url}");
             assert_eq!(address.to_string(), place, "{url}");
             assert_eq!(address.path, path, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_host_in_another_script_is_the_same_place_in_every_spelling() {
+        for url in [
+            "https://bücher.test/",
+            "https://BÜCHER.test/",
+            "https://bu\u{308}cher.test/",
+            "https://bücher。test/",
+            "https://xn--bcher-kva.test/",
+            "https://XN--BCHER-KVA.TEST/",
+        ] {
+            let address = Address::of(url).unwrap();
+            assert_eq!(address.host, "xn--bcher-kva.test", "{url}");
+        }
+        assert_eq!(
+            name_in_its_script("xn--bcher-kva.test").as_deref(),
+            Some("bücher.test")
+        );
+        for plain in ["a.test", "[::1]", "127.0.0.1", "xn--zz.test"] {
+            assert_eq!(name_in_its_script(plain), None, "{plain}");
+        }
+        let digits = Address::of("http://１２７.0.0.1/").unwrap();
+        assert_eq!(digits.host, "127.0.0.1");
+        for url in ["http://good.test\u{ff0f}evil.test/", "http://\u{ad}/"] {
+            assert_eq!(Address::of(url), Err(AddressError::Host), "{url}");
         }
     }
 

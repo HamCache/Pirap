@@ -4,7 +4,7 @@ use std::path::Path;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, div, px};
 use pirap_components::{ButtonKind, Modal, ModalKind, code, rich, words};
-use pirap_domain::{Carried, Delivery, DocPath, Through};
+use pirap_domain::{Carried, Delivery, Destination, DocPath, Through};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
@@ -76,10 +76,25 @@ fn warnings(delivery: &Delivery) -> Vec<Msg> {
     said
 }
 
+fn place_of(to: &Destination) -> String {
+    let scheme = if to.is_tls { "https" } else { "http" };
+    let place = format!("{scheme}://{}:{}", to.host, to.port);
+    match to.host_in_its_script() {
+        Some(name) => format!("{place} ({name})"),
+        None => place,
+    }
+}
+
 fn title_of(deliveries: &[Delivery], cx: &App) -> Msg {
     let hosts: BTreeSet<&str> = deliveries.iter().map(|one| one.to.host.as_str()).collect();
     let mut hosts = hosts.into_iter();
     match (hosts.next(), hosts.next(), deliveries) {
+        (Some(host), None, [one]) if matches!(one.what, Carried::Script { .. }) => {
+            Msg::RequestHostTitleScript {
+                name: what(one, cx).1,
+                host: host.to_owned(),
+            }
+        }
         (Some(host), None, [one]) => Msg::RequestHostTitle {
             secret: what(one, cx).1,
             host: host.to_owned(),
@@ -103,7 +118,6 @@ impl RequestScreen {
         let tokens = tokens(cx);
         let rows = deliveries.iter().enumerate().map(|(index, delivery)| {
             let (kind, name) = what(delivery, cx);
-            let to = &delivery.to;
             let warnings = warnings(delivery).into_iter().map(|said| {
                 words(said.text(cx))
                     .text_color(tokens.amber)
@@ -129,15 +143,7 @@ impl RequestScreen {
                 .py(px(10.))
                 .when(index > 0, |row| row.border_t_1().border_color(tokens.line))
                 .child(line(kind, name).font_weight(FontWeight::SEMIBOLD))
-                .child(line(
-                    Msg::RequestHostTo,
-                    format!(
-                        "{}://{}:{}",
-                        if to.is_tls { "https" } else { "http" },
-                        to.host,
-                        to.port
-                    ),
-                ))
+                .child(line(Msg::RequestHostTo, place_of(&delivery.to)))
                 .child(
                     div()
                         .flex()

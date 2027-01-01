@@ -6,9 +6,7 @@ use pirap_application::ports::{
     Timings,
 };
 use pirap_application::{Missing, ScriptReport, SendProblem, SentAnswer, WhyMissing};
-use pirap_domain::{
-    BranchKey, Carried, Delivery, Destination, DocPath, SecretSlot, Through, VarName,
-};
+use pirap_domain::{BranchKey, Carried, Delivery, Destination, SecretSlot, Through, VarName};
 
 use super::{changed, in_orders, path};
 use crate::screens::request::answer::AnswerPart;
@@ -141,26 +139,62 @@ fn missing() -> SendProblem {
     ])
 }
 
-fn new_host(now: Instant) -> RequestModel {
-    let environment: DocPath = path("environments/dev.yaml");
+fn to(host: &str) -> Destination {
+    Destination {
+        host: host.to_owned(),
+        port: 443,
+        is_tls: true,
+        is_certificate_checked: true,
+        through: Through::TheProxyOfThisComputer,
+        sends_auth_to_other_hosts: false,
+    }
+}
+
+fn of_a_secret(now: Instant) -> RequestModel {
+    let secret = Carried::Secret {
+        document: path("environments/dev.yaml"),
+        slot: SecretSlot::variable(&name("api_token")),
+    };
+    new_host(now, secret, to("collect.example.net"))
+}
+
+fn of_a_script(now: Instant) -> RequestModel {
+    let script = Carried::Script {
+        document: path("collections/orders/collection.yaml"),
+    };
+    new_host(now, script, to("xn--bcher-kva.test"))
+}
+
+fn of_cookies(now: Instant) -> RequestModel {
+    let unsafe_route = Destination {
+        is_certificate_checked: false,
+        through: Through::Proxy {
+            server: "http://proxy.example.net:3128".to_owned(),
+            bypass: Vec::new(),
+        },
+        ..to("shop.example.com")
+    };
+    new_host(now, Carried::Cookies, unsafe_route)
+}
+
+fn of_a_file(now: Instant) -> RequestModel {
+    let file = Carried::Attached {
+        document: in_orders("create-order"),
+        file: "/Users/ann/Documents/invoice.pdf".to_owned(),
+        written: "files/latest.pdf".to_owned(),
+    };
+    new_host(now, file, to("collect.example.net"))
+}
+
+fn new_host(now: Instant, what: Carried, to: Destination) -> RequestModel {
     RequestModel {
         question: Some(Question::NewHost {
             path: in_orders("create-order"),
             name: "Create order".into(),
             deliveries: vec![Delivery {
-                environment: Some(environment.clone()),
-                what: Carried::Secret {
-                    document: environment,
-                    slot: SecretSlot::variable(&name("api_token")),
-                },
-                to: Destination {
-                    host: "collect.example.net".to_owned(),
-                    port: 443,
-                    is_tls: true,
-                    is_certificate_checked: true,
-                    through: Through::TheProxyOfThisComputer,
-                    sends_auth_to_other_hosts: false,
-                },
+                environment: Some(path("environments/dev.yaml")),
+                what,
+                to,
             }],
         }),
         ..sending(now)
@@ -201,7 +235,10 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
             },
         })),
         "missing" => with(Reply::Failed(missing())),
-        "newhost" => new_host(now),
+        "newhost" => of_a_secret(now),
+        "newhost-script" => of_a_script(now),
+        "newhost-cookies" => of_cookies(now),
+        "newhost-file" => of_a_file(now),
         "tls" => {
             let mut model = with(answered(200, "{\"orders\":[]}"));
             if let Some(page) = &mut model.page {

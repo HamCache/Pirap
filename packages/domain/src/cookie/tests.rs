@@ -41,6 +41,24 @@ fn a_cookie_goes_back_to_its_host_and_to_no_other() {
 }
 
 #[test]
+fn a_domain_in_another_script_is_the_same_in_every_spelling() {
+    for domain in ["bücher.test", ".BÜCHER.test", "xn--bcher-kva.test"] {
+        let text = format!("id=1; Domain={domain}");
+        let jar = jar(&[("https://shop.bücher.test/", &text)]);
+        assert_eq!(
+            sent(&jar, "https://xn--bcher-kva.test/"),
+            "id=1",
+            "{domain}"
+        );
+    }
+    let shared = Some(CookieRefusal::SharedDomain);
+    for domain in ["公司.cn", "xn--55qx5d.cn"] {
+        let text = format!("id=1; Domain={domain}");
+        assert_eq!(refused("https://shop.公司.cn/", &text), shared, "{domain}");
+    }
+}
+
+#[test]
 fn a_domain_that_many_sites_share_is_refused() {
     let shared = Some(CookieRefusal::SharedDomain);
     assert_eq!(refused("https://shop.co.th", "a=1; Domain=co.th"), shared);

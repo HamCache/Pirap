@@ -23,6 +23,40 @@ const MODALS: [(&str, &str); 12] = [
     ("req-set-delete", "keep-header-set"),
 ];
 
+const QUESTIONS: [(&str, &[&str]); 4] = [
+    (
+        "req-newhost",
+        &[
+            "Send api_token to collect.example.net?",
+            "https://collect.example.net:443",
+        ],
+    ),
+    (
+        "req-newhost-script",
+        &[
+            "Let the script of orders send private values to xn--bcher-kva.test?",
+            "https://xn--bcher-kva.test:443 (bücher.test)",
+            "can send the secrets, cookies and answers it read",
+        ],
+    ),
+    (
+        "req-newhost-cookies",
+        &[
+            "Send the saved cookies to shop.example.com?",
+            "https://shop.example.com:443",
+            "certificate not checked",
+            "through http://proxy.example.net:3128",
+        ],
+    ),
+    (
+        "req-newhost-file",
+        &[
+            "Send latest.pdf to collect.example.net?",
+            "leads to /Users/ann/Documents/invoice.pdf",
+        ],
+    ),
+];
+
 fn is_open(app: &mut Opened<'_>) -> bool {
     app.has("modal-panel") && app.shell.read_with(app.cx, |shell, cx| shell.has_modal(cx))
 }
@@ -31,6 +65,17 @@ fn press_at(app: &mut Opened<'_>, x: f32, y: f32) {
     app.cx
         .simulate_click(point(px(x), px(y)), gpui_kit::Modifiers::default());
     app.settle();
+}
+
+#[gpui_kit::test]
+fn the_question_before_a_send_says_what_is_carried_and_where(cx: &mut gpui_kit::TestAppContext) {
+    for (state, texts) in QUESTIONS {
+        let mut app = open(&Fakes::default(), Settings::default(), cx);
+        app.show(state);
+        for text in texts {
+            assert!(app.says(text), "{state}: {text}");
+        }
+    }
 }
 
 #[gpui_kit::test]

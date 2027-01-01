@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::address::Address;
+use crate::address::{Address, name_in_its_script};
 use crate::doc_path::DocPath;
 use crate::hash::ContentHash;
 use crate::secret::SecretSlot;
@@ -58,6 +58,10 @@ impl Destination {
             through,
             sends_auth_to_other_hosts: false,
         }
+    }
+
+    pub fn host_in_its_script(&self) -> Option<String> {
+        name_in_its_script(&self.host)
     }
 
     pub fn that_sends_auth_on(self, sends_auth_to_other_hosts: bool) -> Self {
