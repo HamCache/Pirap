@@ -82,7 +82,7 @@ use crate::ports::{
     GitChanges, GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument,
     OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
 };
-use crate::privacy::Privacy;
+use crate::privacy::{Privacy, SecretNames};
 use crate::secret_fields::{keep_apart, typed_in};
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
@@ -202,7 +202,7 @@ struct State {
     workspace_stays_in_memory: bool,
     cookies: Result<Cookies, StoreError>,
     finder: Arc<SecretFinder>,
-    known_secrets: Option<Arc<Redactor>>,
+    known_secrets: Option<KnownSecrets>,
     secrets_version: u64,
     sources: BTreeMap<DocPath, Vec<SourceView>>,
     history_waiting: Option<HistoryWaiting>,
@@ -340,6 +340,31 @@ impl OpenDraft {
         )
     }
 
+    fn with_new_names_labelled(
+        &mut self,
+        ready: Option<&ReadyDocument>,
+        secret_names: &SecretNames,
+        change: impl FnOnce(&mut Self) -> Result<(), EditError>,
+    ) -> Result<(), EditError> {
+        let in_the_file = ready.map_or(&[][..], |ready| ready.loaded.document.variables());
+        let plain_in_the_file = in_the_file.iter().filter(|variable| !variable.is_secret());
+        let in_the_draft = self.draft.document.variables().iter();
+        let standing: BTreeSet<VarName> = in_the_draft
+            .chain(plain_in_the_file)
+            .map(|variable| variable.name.clone())
+            .collect();
+        change(self)?;
+        let variables = self.draft.document.variables().iter();
+        let new = variables
+            .filter(|variable| !variable.is_secret())
+            .map(|variable| &variable.name)
+            .filter(|name| !standing.contains(*name) && secret_names.has(name));
+        for name in new.cloned().collect::<Vec<_>>() {
+            self.edit_variable(ready, VariableEdit::LabelSecret(name))?;
+        }
+        Ok(())
+    }
+
     fn edit_document(&mut self, ready: Option<&ReadyDocument>, change: impl FnOnce(&mut Document)) {
         let nothing = SecretMap::new();
         let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
@@ -373,9 +398,15 @@ impl Page {
     }
 }
 
+#[derive(Clone)]
+struct KnownSecrets {
+    values: Arc<Redactor>,
+    names: Arc<SecretNames>,
+}
+
 struct PrivacySource {
     finder: Arc<SecretFinder>,
-    known: Result<Arc<Redactor>, SecretSources>,
+    known: Result<KnownSecrets, SecretSources>,
     knows_every_secret: bool,
     version: u64,
 }
@@ -719,7 +750,10 @@ impl WorkspaceSession {
     fn privacy_from(&self, source: PrivacySource) -> Privacy {
         let finder = source.finder;
         let known = source.known.unwrap_or_else(|holders| {
-            let known = Arc::new(Redactor::new(&holders.secrets(&finder)));
+            let known = KnownSecrets {
+                values: Arc::new(Redactor::new(&holders.secrets(&finder))),
+                names: Arc::new(holders.names()),
+            };
             let mut state = self.state();
             if state.secrets_version == source.version {
                 state.known_secrets = Some(known.clone());
@@ -728,8 +762,22 @@ impl WorkspaceSession {
         });
         Privacy {
             finder,
-            known,
+            known: known.values,
+            secret_names: known.names,
             knows_every_secret: source.knows_every_secret,
+        }
+    }
+
+    fn secret_names(&self) -> SecretNames {
+        let sources = self.state().secret_sources();
+        sources.names()
+    }
+
+    fn secret_names_for(&self, change: &VariableEdit) -> SecretNames {
+        if change.can_bring_a_name() {
+            self.secret_names()
+        } else {
+            SecretNames::default()
         }
     }
 
@@ -738,7 +786,12 @@ impl WorkspaceSession {
     }
 
     pub fn edit_variable(&self, path: &DocPath, change: VariableEdit) -> Result<(), SessionError> {
-        self.edit_draft(path, |open, ready| open.edit_variable(ready, change))?;
+        let secret_names = self.secret_names_for(&change);
+        self.edit_draft(path, |open, ready| {
+            open.with_new_names_labelled(ready, &secret_names, |open| {
+                open.edit_variable(ready, change)
+            })
+        })?;
         self.tell(Notice::DraftChanged(path.clone()));
         Ok(())
     }

@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use pirap_application::ports::{DocumentStore, LoadedDocument, StoreError};
-use pirap_application::save_guard::Answer;
+use pirap_application::save_guard::{Answer, Answers, Finding};
 use pirap_application::session::{
-    CardSlot, Conflict, DraftBeside, Notice, SaveOutcome, SessionError, ShownValue, Standing,
-    VariableCard, VariableSaved, VariableUndo, VariableUndone, WhyAsk, WorkspaceSession,
+    CardSlot, Conflict, DraftBeside, NewName, Notice, SaveOutcome, SessionError, ShownValue,
+    Standing, VariableCard, VariableSaved, VariableUndo, VariableUndone, WhyAsk, WorkspaceSession,
 };
 use pirap_application::{EditError, VariableEdit};
 use pirap_domain::{
@@ -942,6 +942,179 @@ fn a_text_that_cannot_be_read_changes_nothing() {
     };
     assert_eq!(refused, Err(EditError::Text(problem).into()));
     assert_eq!(session.document(&orders()).unwrap().summary.draft, None);
+}
+
+fn save_document(session: &WorkspaceSession, path: &DocPath, answers: &Answers) -> SaveOutcome {
+    session.save(path, answers, &Actor::User).unwrap()
+}
+
+fn asked_about(outcome: SaveOutcome) -> Vec<Finding> {
+    match outcome {
+        SaveOutcome::NeedsAnswer(findings) => findings,
+        other => panic!("it is not asked: {other:?}"),
+    }
+}
+
+fn add_as_text(session: &WorkspaceSession, line: &str) {
+    let text = session.variables_as_text(&orders()).unwrap();
+    let typed = format!("{}{line}\n", text.as_str());
+    session.edit_variables_as_text(&text, &typed).unwrap();
+}
+
+#[test]
+fn a_new_name_that_is_secret_elsewhere_is_labelled_however_it_is_added() {
+    let edit = |session: &WorkspaceSession, change| {
+        session.edit_variable(&orders(), change).unwrap();
+    };
+    let add = |variable: &str| VariableEdit::Add {
+        name: name(variable),
+        value: SecretValue::new(PIN),
+    };
+    let ways: [&dyn Fn(&WorkspaceSession); 6] = [
+        &|session| add_as_text(session, "refund_pin: 4711"),
+        &|session| add_as_text(session, "# refund_pin: 4711"),
+        &|session| edit(session, add("refund_pin")),
+        &|session| {
+            edit(session, add("fresh"));
+            let (from, to) = (name("fresh"), name("refund_pin"));
+            edit(session, VariableEdit::Rename { from, to });
+        },
+        &|session| {
+            let place = session.variables_as_text(&orders()).unwrap();
+            let landed = session.edit_variable_at(place.place(), add("refund_pin"));
+            landed.unwrap();
+        },
+        &|session| {
+            let keep = VariableEdit::KeepScriptValue(name("refund_pin"));
+            edit(session, keep);
+        },
+    ];
+    for (index, add) in ways.iter().enumerate() {
+        let lab = shop();
+        if index == 5 {
+            lab.put_local(&orders(), "refund_pin", PIN);
+        }
+        let session = opened(&lab);
+        add(&session);
+        session.flush().unwrap();
+        let (draft, _) = lab.draft_on_disk("main", &orders()).unwrap();
+        assert!(!draft.contains(PIN), "way {index}");
+        let outcome = save_document(&session, &orders(), &Answers::default());
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }), "way {index}");
+        assert!(!text_of(&lab, &orders()).contains(PIN), "way {index}");
+        let after = loaded(&lab, &orders()).unwrap();
+        assert_eq!(after.secrets[&slot("refund_pin")].expose(), PIN);
+        assert!(!lab.history_text().contains(PIN), "way {index}");
+    }
+}
+
+#[test]
+fn a_new_name_is_plain_when_no_other_document_has_it_as_a_secret() {
+    let lab = shop();
+    let session = opened(&lab);
+    add_as_text(&session, "refund_limit: 4711");
+    let outcome = save_document(&session, &orders(), &Answers::default());
+    assert!(matches!(outcome, SaveOutcome::Saved { .. }));
+    assert!(text_of(&lab, &orders()).contains(PIN));
+}
+
+#[test]
+fn a_label_that_was_taken_off_a_new_name_is_asked_about() {
+    let lab = shop();
+    let session = opened(&lab);
+    add_as_text(&session, "refund_pin: 4711");
+    let take_off = VariableEdit::RemoveSecretLabel(name("refund_pin"));
+    session.edit_variable(&orders(), take_off).unwrap();
+    let outcome = save_document(&session, &orders(), &Answers::default());
+    assert_eq!(asked_about(outcome)[0].secret_in, Some(staging()));
+}
+
+#[test]
+fn a_plain_value_that_stands_under_a_secret_name_is_asked_about_by_the_save() {
+    let as_text = |session: &WorkspaceSession| {
+        let text = session.variables_as_text(&orders()).unwrap();
+        let typed = text.as_str().replace("1234", PIN);
+        session.edit_variables_as_text(&text, &typed).unwrap();
+    };
+    let removed_and_added = |session: &WorkspaceSession| {
+        let remove = VariableEdit::Remove(name("refund_pin"));
+        session.edit_variable(&orders(), remove).unwrap();
+        add_as_text(session, "refund_pin: 4711");
+    };
+    let edits: [&dyn Fn(&WorkspaceSession); 3] = [
+        &as_text,
+        &|session| {
+            let change = set("refund_pin", PIN);
+            session.edit_variable(&orders(), change).unwrap();
+        },
+        &removed_and_added,
+    ];
+    let answers = [Answer::KeepSecret, Answer::SaveAsItIs, Answer::NotASecret];
+    for (edit, answer) in edits.iter().zip(answers) {
+        let lab = shop();
+        let standing = Document::Collection(group(&[("refund_pin", "1234")]));
+        lab.edit_outside(&orders(), standing);
+        let session = opened(&lab);
+        let before = files(&lab);
+        edit(&session);
+        session.flush().unwrap();
+        let (draft, _) = lab.draft_on_disk("main", &orders()).unwrap();
+        assert!(!draft.contains(PIN));
+        let findings = asked_about(save_document(&session, &orders(), &Answers::default()));
+        assert_eq!(files(&lab), before);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].secret_in, Some(staging()));
+        assert_eq!(findings[0].copy_of, None);
+        let answers = Answers::the_same_for(&findings, answer);
+        let outcome = save_document(&session, &orders(), &answers);
+        assert!(matches!(outcome, SaveOutcome::Saved { .. }));
+        let is_secret = answer == Answer::KeepSecret;
+        let after = loaded(&lab, &orders()).unwrap();
+        assert_eq!(after.secrets.contains_key(&slot("refund_pin")), is_secret);
+        assert_eq!(text_of(&lab, &orders()).contains(PIN), !is_secret);
+        assert!(!lab.history_text().contains(PIN));
+        assert!(!lab.history_text().contains("1234"));
+
+        let other = VariableEdit::Add {
+            name: name("other"),
+            value: SecretValue::new("x"),
+        };
+        session.edit_variable(&orders(), other).unwrap();
+        let next = save_document(&session, &orders(), &Answers::default());
+        let asks_again = matches!(next, SaveOutcome::NeedsAnswer(_));
+        assert_eq!(asks_again, answer == Answer::SaveAsItIs, "{answer:?}");
+    }
+}
+
+#[test]
+fn a_file_from_outside_keeps_its_plain_value_until_the_user_answers() {
+    let lab = shop();
+    let session = opened(&lab);
+    let theirs = group(&[
+        ("base_url", "c"),
+        ("refund_pin", "{{other}}"),
+        ("empty", ""),
+    ]);
+    lab.edit_outside(&orders(), Document::Collection(theirs));
+    session.edit_variable(&orders(), set("empty", "1")).unwrap();
+    let outcome = save_document(&session, &orders(), &Answers::default());
+    assert!(matches!(outcome, SaveOutcome::Saved { .. }), "a reference");
+
+    let theirs = environment(&[("refund_pin", PIN), ("other", "o")]);
+    lab.edit_outside(&dev(), theirs.clone());
+    let copy =
+        session.duplicate_environment(&dev(), &NewName::parse("Copy").unwrap(), &Actor::User);
+    assert!(text_of(&lab, &copy.unwrap()).contains(PIN));
+    assert_eq!(loaded(&lab, &dev()).unwrap().document, theirs);
+    session.edit_variable(&dev(), set("other", "new")).unwrap();
+    let findings = asked_about(save_document(&session, &dev(), &Answers::default()));
+    assert_eq!(findings[0].secret_in, Some(staging()));
+    let _undo = saved(save(&session, "third", "3"));
+    assert_eq!(loaded(&lab, &dev()).unwrap().document.variables().len(), 3);
+    for active in [None, Some(&dev())] {
+        session.switch_environment(active, &Actor::User).unwrap();
+    }
+    assert!(!lab.history_text().contains(PIN));
 }
 
 #[test]

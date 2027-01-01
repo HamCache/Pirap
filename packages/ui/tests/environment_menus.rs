@@ -152,6 +152,20 @@ fn a_real_secret_without_its_label_is_still_guarded(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_plain_value_under_a_name_that_is_secret_elsewhere_is_asked_about(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    shop.put_secret(&staging(), "LOG", "demo-log-not-real");
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(LOG, "debug");
+    app.click("save");
+    assert!(app.says("Save a credential in a workspace file?"));
+    assert!(app.says("Secret in staging"), "{:?}", app.texts());
+    assert_eq!(shop.on_disk(&dev())[LOG].1, "info");
+    app.click("label-and-save");
+    assert_eq!(shop.on_disk(&dev())[LOG].1, "secret");
+}
+
+#[gpui_kit::test]
 fn a_variable_is_deleted_only_by_a_save(cx: &mut TestAppContext) {
     in_each_way(cx, |shop, app, by| {
         pick(app, "variable", LOG, by, ("menu-remove", 3));

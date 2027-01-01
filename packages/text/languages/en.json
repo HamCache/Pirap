@@ -723,7 +723,9 @@
       "as_is": "Save as it is",
       "label_and_save": "Label as secret and save",
       "about_copy": "This value is a copy of a secret. If you save it as it is, it goes to `{file}` and everyone who can see the repository can open that file.",
-      "same_as": "Same as `{variable}` in `{environment}`"
+      "same_as": "Same as `{variable}` in `{environment}`",
+      "about_name": "This name is a secret elsewhere. If you save the value as it is, it goes to `{file}` and everyone who can see the repository can open that file.",
+      "secret_in": "Secret in `{document}`"
     },
     "export": {
       "title": "Export {name}",

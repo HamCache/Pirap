@@ -176,7 +176,7 @@ impl WorkspaceSession {
                 stored: ready.as_ref().map(|ready| &ready.loaded),
                 typed_over_scripts: &job.typed_over_scripts,
             };
-            self.labelled_secrets(&job.path, sheet)
+            self.secrets_beside(&job.path, sheet)
         };
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         let answers = saved_before.map_or_else(Answers::default, |saved| {
@@ -310,7 +310,7 @@ impl WorkspaceSession {
             let differences = differences_in_effect(before, after)
                 .into_iter()
                 .map(|difference| {
-                    let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+                    let hide = |value| privacy.hide_value(&difference.name, value);
                     Change {
                         field: privacy.hide(None, difference.name.as_str()),
                         from: difference.from.map(hide),

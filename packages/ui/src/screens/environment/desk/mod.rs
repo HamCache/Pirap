@@ -14,7 +14,8 @@ use pirap_application::{self as application, FieldPlace, RowValue};
 use pirap_components::Toast;
 use pirap_domain::env_file::{ExportFormat, ExportRow as ExportedRow, Sensitivity};
 use pirap_domain::{
-    Actor, BranchKey, DocPath, ImportKind, Origin, SecretValue, TabMenu, VarName, WorkspaceRoot,
+    Actor, BranchKey, DocKind, DocPath, ImportKind, Origin, SecretValue, TabMenu, VarName,
+    WorkspaceRoot,
 };
 use pirap_text::Msg;
 
@@ -192,7 +193,10 @@ impl EnvironmentDesk {
     pub fn title(&self, document: &DocPath) -> SharedString {
         let mut known = self.sight.overview.environments.iter();
         known.find(|summary| summary.path == *document).map_or_else(
-            || document_name(document),
+            || match document.kind() {
+                DocKind::Environment => document_name(document),
+                _ => document.as_str().to_owned().into(),
+            },
             |summary| summary.title.clone().into(),
         )
     }
@@ -418,6 +422,7 @@ impl EnvironmentDesk {
                 variable: holder.variable.to_string().into(),
                 environment: self.title(&holder.document),
             }),
+            secret_in: (finding.secret_in.as_ref()).map(|document| self.title(document)),
             place: place_name(&finding.place),
             value: finding.text(),
             can_be_labelled: finding.remedy != Remedy::EditByHand,

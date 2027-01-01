@@ -80,7 +80,12 @@ impl WorkspaceSession {
         place: &EditPlace,
         change: VariableEdit,
     ) -> Result<Landed, SessionError> {
-        self.edit_at(place, |open, ready| open.edit_variable(ready, change))
+        let secret_names = self.secret_names_for(&change);
+        self.edit_at(place, |open, ready| {
+            open.with_new_names_labelled(ready, &secret_names, |open| {
+                open.edit_variable(ready, change)
+            })
+        })
     }
 
     pub fn edit_document_at(

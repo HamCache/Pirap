@@ -32,7 +32,10 @@ pub fn take_secrets_out(
     let is_secret = |hint: Option<&str>, text: &str| privacy.finds_a_secret_in(hint, text);
     let mut secrets = edited.clone();
     let mut clean = with_changed_text(document, |field| {
-        is_secret(field.hint.as_deref(), &field.text).then(|| {
+        let has_a_secret_name = field
+            .variable_with_a_value()
+            .is_some_and(|name| privacy.secret_names.has(&name));
+        (has_a_secret_name || is_secret(field.hint.as_deref(), &field.text)).then(|| {
             secrets.insert(slot_of(field), SecretValue::new(field.text.clone()));
             String::new()
         })

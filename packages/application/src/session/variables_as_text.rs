@@ -51,15 +51,18 @@ impl WorkspaceSession {
         before: &VariablesText,
         text: &str,
     ) -> Result<Landed, SessionError> {
+        let secret_names = self.secret_names();
         let change = |open: &mut OpenDraft, ready: Option<&ReadyDocument>| {
-            edit_as_text(
-                &mut open.draft.document,
-                &mut open.edited,
-                &mut open.draft.typed_over_scripts,
-                ready.map(|ready| &ready.loaded),
-                &before.variables,
-                text,
-            )
+            open.with_new_names_labelled(ready, &secret_names, |open| {
+                edit_as_text(
+                    &mut open.draft.document,
+                    &mut open.edited,
+                    &mut open.draft.typed_over_scripts,
+                    ready.map(|ready| &ready.loaded),
+                    &before.variables,
+                    text,
+                )
+            })
         };
         self.edit_at(&before.place, change)
     }

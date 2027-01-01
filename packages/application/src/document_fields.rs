@@ -44,6 +44,17 @@ pub struct TextField {
     pub text: String,
 }
 
+impl TextField {
+    pub fn variable_with_a_value(&self) -> Option<VarName> {
+        match (&self.place, self.kind) {
+            (FieldPlace::Variable(name), FieldKind::VariableValue) if !self.text.is_empty() => {
+                VarName::parse(name).ok()
+            }
+            _ => None,
+        }
+    }
+}
+
 struct Leaf {
     steps: Vec<Step>,
     text: String,

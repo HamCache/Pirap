@@ -41,6 +41,20 @@ pub enum VariableEdit {
     Remove(VarName),
 }
 
+impl VariableEdit {
+    pub fn can_bring_a_name(&self) -> bool {
+        match self {
+            Self::Add { .. } | Self::Rename { .. } | Self::KeepScriptValue(_) => true,
+            Self::SetValue { .. }
+            | Self::SetEnabled { .. }
+            | Self::SetDescription { .. }
+            | Self::LabelSecret(_)
+            | Self::RemoveSecretLabel(_)
+            | Self::Remove(_) => false,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum RowValue {
     Plain(String),
