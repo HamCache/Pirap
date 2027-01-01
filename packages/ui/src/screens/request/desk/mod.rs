@@ -13,7 +13,6 @@ mod sending;
 mod tree;
 mod visual;
 
-use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui_kit::{Context, SharedString, Window};
@@ -119,14 +118,6 @@ fn group_choices(session: &WorkspaceSession) -> Vec<GroupChoice> {
         .collect()
 }
 
-fn edited_variables(session: &WorkspaceSession, view: &DocumentView) -> BTreeSet<String> {
-    if view.summary.draft.is_none() {
-        return BTreeSet::new();
-    }
-    let changes = session.draft_differences(&view.summary.path).into_iter();
-    changes.map(|change| change.field.to_string()).collect()
-}
-
 fn group_page(
     session: &WorkspaceSession,
     view: &DocumentView,
@@ -134,7 +125,7 @@ fn group_page(
 ) -> Option<GroupPage> {
     let path = &view.summary.path;
     let group = session.group(path)?;
-    let edited = edited_variables(session, view);
+    let edited = session.changed_variables(path);
     let rows = view.rows.iter();
     Some(GroupPage {
         group,

@@ -550,6 +550,28 @@ fn an_edit_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_variable_called_name_has_no_mark_when_only_the_environment_has_a_new_name(
+    cx: &mut TestAppContext,
+) {
+    let called = |new_name: &str| {
+        let mut document = values(&[("name", "shop"), ("base_url", "http://localhost:3000")]);
+        if let pirap_domain::Document::Environment(environment) = &mut document {
+            environment.name = new_name.to_owned();
+        }
+        document
+    };
+    let shop = Shop::with([(dev_file(), called("Local"))]);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(1, "http://localhost:4000");
+    shop.edit_outside(&dev_file(), called("On this Mac"));
+    app.settle();
+    assert!(app.has(("edited", 1_usize)));
+    assert!(!app.has(("edited", 0_usize)));
+    app.write_value(0, "store");
+    assert!(app.has(("edited", 0_usize)));
+}
+
+#[gpui_kit::test]
 fn a_secret_is_read_from_its_file_only_when_asked(cx: &mut TestAppContext) {
     let shop = Shop::usual();
     let mut app = shop.open(Menu::Environment, cx);
