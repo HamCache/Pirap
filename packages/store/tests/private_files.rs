@@ -773,18 +773,12 @@ fn a_broken_list_of_certificate_files_is_kept_aside_and_its_error_tells_no_path(
     assert!(!is_in_index(folder.path(), "made-up"));
 }
 
-#[test]
-fn a_copy_of_a_collection_takes_the_certificate_files_along_and_its_undo_removes_them() {
-    let folder = temporary();
-    write(
-        &folder.path().join("pirap").join(orders().as_str()),
-        "pirap: 1\n",
-    );
-    let documents = open(folder.path()).documents;
-    choose_a_file(&documents, &orders());
-    let before = snapshot(folder.path());
-    let copy = path("collections/orders-copy/collection.yaml");
-    let undo = documents.change_many(ManyChanges {
+fn orders_as(
+    documents: &dyn DocumentStore,
+    copy: &DocPath,
+    removals: Vec<(DocPath, PrivateFiles)>,
+) -> ManyChanges {
+    ManyChanges {
         as_read: vec![AsRead {
             path: orders(),
             hash: documents.load(&orders()).unwrap().hash,
@@ -798,11 +792,73 @@ fn a_copy_of_a_collection_takes_the_certificate_files_along_and_its_undo_removes
             as_open_as: Some(orders()),
             beside: PrivateValues::default(),
         }],
-        removals: Vec::new(),
-    });
+        removals,
+    }
+}
+
+#[test]
+fn a_copy_of_a_collection_takes_the_certificate_files_along_and_its_undo_removes_them() {
+    let folder = temporary();
+    write(
+        &folder.path().join("pirap").join(orders().as_str()),
+        "pirap: 1\n",
+    );
+    let documents = open(folder.path()).documents;
+    choose_a_file(&documents, &orders());
+    let before = snapshot(folder.path());
+    let copy = path("collections/orders-copy/collection.yaml");
+    let undo = documents.change_many(orders_as(&documents, &copy, Vec::new()));
     let undo = undo.unwrap();
     let known = documents.load_certificates(&orders()).unwrap();
     assert_eq!(documents.load_certificates(&copy), Ok(known));
+    undo.put_back().unwrap();
+    assert_eq!(snapshot(folder.path()), before);
+}
+
+const A_BROKEN_LIST: &str = "certificates: [/keys/made-up";
+
+fn write_orders_with_a_broken_list(folder: &Path) {
+    write(&folder.join("pirap").join(orders().as_str()), "pirap: 1\n");
+    write(&folder.join(PATHS), A_BROKEN_LIST);
+}
+
+#[test]
+fn a_copy_of_a_collection_with_a_broken_list_of_certificate_files_has_no_list() {
+    let folder = temporary();
+    write_orders_with_a_broken_list(folder.path());
+    let documents = open(folder.path()).documents;
+    let before = snapshot(folder.path());
+    let copy = path("collections/orders-copy/collection.yaml");
+    let undo = documents.change_many(orders_as(&documents, &copy, Vec::new()));
+    let undo = undo.unwrap();
+    assert!(documents.load(&copy).is_ok());
+    let copied = folder.path().join("pirap/collections/orders-copy");
+    assert!(!copied.join("certificates.local").exists());
+    assert_eq!(
+        documents.load_certificates(&copy),
+        Ok(CertificatePaths::new())
+    );
+    let kept = fs::read_to_string(folder.path().join(PATHS)).unwrap();
+    assert_eq!(kept, A_BROKEN_LIST);
+    undo.put_back().unwrap();
+    assert_eq!(snapshot(folder.path()), before);
+}
+
+#[test]
+fn a_collection_that_moves_takes_a_broken_list_of_certificate_files_along_as_it_is() {
+    let folder = temporary();
+    write_orders_with_a_broken_list(folder.path());
+    let documents = open(folder.path()).documents;
+    let before = snapshot(folder.path());
+    let moved = path("collections/sales/collection.yaml");
+    let removals = vec![(orders(), PrivateFiles::Remove)];
+    let undo = documents.change_many(orders_as(&documents, &moved, removals));
+    let undo = undo.unwrap();
+    let list = folder
+        .path()
+        .join("pirap/collections/sales/certificates.local");
+    assert_eq!(fs::read_to_string(&list).unwrap(), A_BROKEN_LIST);
+    assert!(!folder.path().join(PATHS).exists());
     undo.put_back().unwrap();
     assert_eq!(snapshot(folder.path()), before);
 }

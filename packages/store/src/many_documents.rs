@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
 use pirap_application::ports::{
-    AsRead, FilesBefore, ManyChanges, NewContent, NewText, PrivateFiles, PrivateValues,
-    SharedFilesBefore, StoreError,
+    AsRead, CertificatePaths, FilesBefore, ManyChanges, NewContent, NewText, PrivateFiles,
+    PrivateValues, SharedFilesBefore, StoreError,
 };
 use pirap_domain::{ContentHash, DocPath, Document};
 
@@ -42,6 +42,7 @@ pub(crate) fn change(
     let mut plan = Plan {
         folder,
         formats,
+        moved: changes.removals.iter().map(|(path, _)| path).collect(),
         as_read: BTreeMap::new(),
         files: Vec::new(),
     };
@@ -68,6 +69,7 @@ pub(crate) fn change(
 struct Plan<'a> {
     folder: &'a WorkspaceFolder,
     formats: &'a Formats,
+    moved: BTreeSet<&'a DocPath>,
     as_read: BTreeMap<&'a DocPath, Vec<u8>>,
     files: Vec<FileChange>,
 }
@@ -166,8 +168,18 @@ impl<'a> Plan<'a> {
         let (Some(from), Some(to)) = (source.certificates_file(), path.certificates_file()) else {
             return Ok(());
         };
-        let taken = certificates::load(self.folder, &from)?;
+        let list = self.folder.read_private(&from)?;
         let before = self.folder.read_private(&to)?;
+        let taken = match certificates::paths_in(&from, list.as_deref()) {
+            Err(StoreError::Parse { .. }) if !self.moved.contains(source) => {
+                CertificatePaths::new()
+            }
+            Err(StoreError::Parse { .. }) if before.is_none() => {
+                self.put(path, to, None, list);
+                return Ok(());
+            }
+            read => read?,
+        };
         if taken.is_empty() {
             self.put(path, to, before.clone(), before);
             return Ok(());
