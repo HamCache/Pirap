@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::WindowId;
 use gpui_kit::profiler::FrameEvent;
@@ -10,6 +10,7 @@ const LATE: Duration = Duration::from_nanos(25_000_000);
 const LONGEST_GAP: Duration = Duration::from_millis(500);
 const SHARE_NEEDED: f64 = 0.8;
 const TRAVEL_NEEDED: f64 = 0.9;
+const TYPED_NEEDED: f64 = 0.9;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Frames {
@@ -43,13 +44,7 @@ impl Frames {
         frames
     }
 
-    pub fn check(
-        &self,
-        scene: &'static str,
-        length: Duration,
-        travelled: usize,
-        rows: usize,
-    ) -> Result<(), NotMeasured> {
+    fn check_pace(&self, scene: &'static str, length: Duration) -> Result<(), NotMeasured> {
         let wanted = length.as_secs_f64() / SIXTY_HERTZ.as_secs_f64();
         let drawn = self.work.len();
         let longest = self.intervals.iter().max().copied().unwrap_or_default();
@@ -61,6 +56,31 @@ impl Frames {
                 longest,
             });
         }
+        Ok(())
+    }
+
+    pub fn check_typing(
+        &self,
+        scene: &'static str,
+        length: Duration,
+        typed: usize,
+        keys: usize,
+    ) -> Result<(), NotMeasured> {
+        self.check_pace(scene, length)?;
+        if (typed as f64) < keys as f64 * TYPED_NEEDED {
+            return Err(NotMeasured::HardlyTyped { scene, typed, keys });
+        }
+        Ok(())
+    }
+
+    pub fn check(
+        &self,
+        scene: &'static str,
+        length: Duration,
+        travelled: usize,
+        rows: usize,
+    ) -> Result<(), NotMeasured> {
+        self.check_pace(scene, length)?;
         if (travelled as f64) < rows as f64 * TRAVEL_NEEDED {
             return Err(NotMeasured::HardlyScrolled {
                 scene,
@@ -75,6 +95,30 @@ impl Frames {
         let late = self.intervals.iter().filter(|gap| **gap > LATE).count();
         late as f64 / self.intervals.len().max(1) as f64
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnswerOnScreen {
+    pub took: Duration,
+    pub stall: Duration,
+}
+
+impl AnswerOnScreen {
+    pub fn new(arrived: Instant, shown: Instant, drawn: &[Instant]) -> Self {
+        Self {
+            took: shown.saturating_duration_since(arrived),
+            stall: longest_gap(arrived, drawn),
+        }
+    }
+}
+
+pub fn longest_gap(since: Instant, drawn: &[Instant]) -> Duration {
+    let pairs = drawn.iter().zip(drawn.iter().skip(1));
+    pairs
+        .filter(|(_, next)| **next > since)
+        .map(|(before, next)| next.saturating_duration_since(*before))
+        .max()
+        .unwrap_or_default()
 }
 
 pub fn percentile(values: &[Duration], share: f64) -> Duration {
@@ -122,6 +166,23 @@ mod tests {
     fn a_list_that_did_not_move_is_not_measured() {
         let checked = frames(60, 17).check("list", SECOND, 899, 1000);
         assert!(matches!(checked, Err(NotMeasured::HardlyScrolled { .. })));
+    }
+
+    #[test]
+    fn a_field_that_lost_keys_is_not_measured() {
+        let typed = |keys| frames(60, 17).check_typing("field", SECOND, keys, 60);
+        assert_eq!(typed(54), Ok(()));
+        assert!(matches!(typed(53), Err(NotMeasured::HardlyTyped { .. })));
+    }
+
+    #[test]
+    fn a_stall_counts_from_the_last_frame_before_the_answer() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let drawn = [at(0), at(300), at(317), at(400), at(420)];
+        let answer = AnswerOnScreen::new(at(320), at(420), &drawn);
+        assert_eq!(answer.took, Duration::from_millis(100));
+        assert_eq!(answer.stall, Duration::from_millis(83));
     }
 
     #[test]

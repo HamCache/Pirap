@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use pirap_domain::env_file::{
     BrokenReason, ExportFormat, ExportRow, ExportedFile, ImportError, ImportWarning, ImportedFile,
@@ -14,14 +14,27 @@ use crate::ports::{EnvironmentFiles, ExternalFileError, ExternalFiles, FileReade
 #[derive(Default)]
 pub struct MemoryFiles {
     files: Mutex<BTreeMap<PathBuf, String>>,
+    links: Mutex<BTreeMap<PathBuf, PathBuf>>,
     last_readers: Mutex<Option<FileReaders>>,
     fail_next: Mutex<Option<ExternalFileError>>,
     read: Mutex<Vec<PathBuf>>,
+    saved: Mutex<BTreeMap<PathBuf, Vec<u8>>>,
+    before_each_look: Mutex<Option<Watch>>,
 }
 
+type Watch = Arc<dyn Fn() + Send + Sync>;
+
 impl MemoryFiles {
+    pub fn before_each_look(&self, watch: impl Fn() + Send + Sync + 'static) {
+        *lock(&self.before_each_look) = Some(Arc::new(watch));
+    }
+
     pub fn put(&self, path: impl Into<PathBuf>, text: impl Into<String>) {
         lock(&self.files).insert(path.into(), text.into());
+    }
+
+    pub fn link(&self, from: impl Into<PathBuf>, to: impl Into<PathBuf>) {
+        lock(&self.links).insert(from.into(), to.into());
     }
 
     pub fn remove(&self, path: &Path) {
@@ -35,6 +48,10 @@ impl MemoryFiles {
     pub fn reads_of(&self, path: &Path) -> usize {
         let read = lock(&self.read);
         read.iter().filter(|read| *read == path).count()
+    }
+
+    pub fn bytes_saved_at(&self, path: &Path) -> Option<Vec<u8>> {
+        lock(&self.saved).get(path).cloned()
     }
 
     pub fn last_readers(&self) -> Option<FileReaders> {
@@ -63,15 +80,33 @@ impl ExternalFiles for MemoryFiles {
             .ok_or_else(|| ExternalFileError::NotFound(path.to_owned()))
     }
 
-    fn write_whole_file(
+    fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError> {
+        let watch = lock(&self.before_each_look).clone();
+        if let Some(watch) = watch {
+            watch();
+        }
+        self.take_failure()?;
+        let target = lock(&self.links).get(path).cloned();
+        let real = target.unwrap_or_else(|| path.to_owned());
+        if self.text(&real).is_some() {
+            Ok(real)
+        } else {
+            Err(ExternalFileError::NotFound(path.to_owned()))
+        }
+    }
+
+    fn write_whole_bytes(
         &self,
         path: &Path,
-        text: &SecretValue,
+        bytes: &[u8],
         readers: FileReaders,
     ) -> Result<(), ExternalFileError> {
         self.take_failure()?;
         *lock(&self.last_readers) = Some(readers);
-        self.put(path, text.expose());
+        lock(&self.saved).insert(path.to_owned(), bytes.to_vec());
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            self.put(path, text);
+        }
         Ok(())
     }
 }

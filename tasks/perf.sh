@@ -21,10 +21,10 @@ measure_the_window() {
     return 1
   fi
   cargo build --release --locked --quiet -p pirap --features perf || return 1
-  PIRAP_DATA_DIR="$work/app" "$built/pirap" --perf "$work/workspace"
+  PIRAP_DATA_DIR="$work/app" "$built/pirap" --perf "$work/workspace" "$work/requests"
 }
 
 measure_the_session >target/perf/session.json || echo "perf: the session was not measured" >&2
-measure_the_window >target/perf/window.json || echo "perf: the window was not measured" >&2
+measure_the_window >target/perf/window.json || echo "perf: not every row of the window was measured" >&2
 
 python3 -B tasks/perf.py target/perf/report.json target/perf/session.json target/perf/window.json

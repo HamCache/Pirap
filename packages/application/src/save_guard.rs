@@ -9,10 +9,13 @@ use pirap_domain::{
     Variable, VariableValue,
 };
 
-use crate::document_fields::{
-    FieldKind, FieldPlace, TextField, text_fields, variable_name_from, with_changed_text,
-};
+use pirap_domain::template::{is_only_a_placeholder, placeholders};
+
+use self::naming::name_of_a_part;
+use crate::document_fields::{FieldKind, FieldPlace, TextField, text_fields, with_changed_text};
 use crate::secret_finder::SecretFinder;
+
+mod naming;
 
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
@@ -66,6 +69,7 @@ pub struct LabelledSecrets {
     holders: BTreeMap<String, SecretHolder>,
     known: Arc<Redactor>,
     long_enough: OnceCell<Redactor>,
+    names_of_others: BTreeMap<VarName, DocPath>,
 }
 
 impl LabelledSecrets {
@@ -87,6 +91,14 @@ impl LabelledSecrets {
             holders,
             known,
             long_enough: OnceCell::new(),
+            names_of_others: BTreeMap::new(),
+        }
+    }
+
+    pub fn with_names_of_others(self, names_of_others: BTreeMap<VarName, DocPath>) -> Self {
+        Self {
+            names_of_others,
+            ..self
         }
     }
 
@@ -228,6 +240,7 @@ pub struct Finding {
     pub remedy: Remedy,
     pub line: usize,
     pub copy_of: Option<SecretHolder>,
+    pub secret_in: Option<DocPath>,
     field: TextField,
     parts: Vec<Range<usize>>,
 }
@@ -245,6 +258,43 @@ impl fmt::Debug for Finding {
 impl Finding {
     pub fn text(&self) -> SecretValue {
         SecretValue::new(&self.field.text)
+    }
+
+    pub fn pointer(&self) -> &str {
+        &self.id.pointer
+    }
+
+    pub fn credentials(&self) -> Vec<SecretValue> {
+        self.texts().map(SecretValue::new).collect()
+    }
+
+    pub fn masked_lines(&self, mask: &str) -> Vec<(usize, String)> {
+        let lines = self.field.text.split_inclusive('\n');
+        let mut start = 0;
+        let mut masked = Vec::new();
+        for (index, line) in lines.enumerate() {
+            let line_start = start;
+            start += line.len();
+            let line = line.trim_end_matches(['\n', '\r']);
+            let end = line_start + line.len();
+            let mut shown = String::new();
+            let mut done = line_start;
+            let mut is_touched = false;
+            for part in &self.parts {
+                if part.start >= end || part.end <= done {
+                    continue;
+                }
+                is_touched = true;
+                shown.push_str(&self.field.text[done..part.start.max(done)]);
+                shown.push_str(mask);
+                done = part.end.min(end);
+            }
+            if is_touched {
+                shown.push_str(&self.field.text[done..end]);
+                masked.push((index + 1, shown));
+            }
+        }
+        masked
     }
 
     fn texts(&self) -> impl Iterator<Item = &str> {
@@ -370,6 +420,7 @@ impl<'a> SaveGuard<'a> {
     pub fn inspect(self, document: &Document) -> Vec<Finding> {
         text_fields(document)
             .into_iter()
+            .filter(|field| field.kind != FieldKind::Choice)
             .filter_map(|field| {
                 let (copies, holder) = self
                     .labelled
@@ -379,6 +430,11 @@ impl<'a> SaveGuard<'a> {
                 if !copies.is_empty() {
                     parts.extend(copies);
                     parts = merged(parts);
+                }
+                let secret_in = self.where_its_name_is_secret(&field);
+                if secret_in.is_some() && parts.is_empty() {
+                    let whole = 0..field.text.len();
+                    parts.push(whole);
                 }
                 let first = parts.first()?;
                 Some(Finding {
@@ -390,15 +446,29 @@ impl<'a> SaveGuard<'a> {
                     remedy: match field.kind {
                         FieldKind::VariableValue => Remedy::LabelAsSecret,
                         FieldKind::AcceptsVariables => Remedy::MoveToSecretVariable,
-                        FieldKind::VariableName | FieldKind::Prose => Remedy::EditByHand,
+                        FieldKind::VariableName | FieldKind::Choice | FieldKind::Prose => {
+                            Remedy::EditByHand
+                        }
                     },
                     line: field.text[..first.start].matches('\n').count() + 1,
                     copy_of: holder.cloned(),
+                    secret_in,
                     field,
                     parts,
                 })
             })
             .collect()
+    }
+
+    fn where_its_name_is_secret(self, field: &TextField) -> Option<DocPath> {
+        let name = field.variable_with_a_value()?;
+        let document = self.labelled?.names_of_others.get(&name)?;
+        let is_answered = self.finder.is_not_secret(&field.text)
+            || self
+                .finder
+                .was_marked_not_secret(name.as_str(), &field.text);
+        let has_nothing_to_hide = is_only_a_placeholder(&field.text) || is_answered;
+        (!has_nothing_to_hide).then(|| document.clone())
     }
 
     pub fn answer_without_asking(self, document: &Document, saved: Option<&Document>) -> Answers {
@@ -411,6 +481,19 @@ impl<'a> SaveGuard<'a> {
             .fold(kept.clone(), |answers, finding| {
                 answers.with(finding, Answer::KeepSecret)
             })
+    }
+
+    pub fn names_of_the_moves(findings: &[Finding], home: &VariableHome<'_>) -> Vec<Vec<VarName>> {
+        let mut moves = Moves::new(home);
+        findings
+            .iter()
+            .map(|finding| {
+                if finding.remedy == Remedy::MoveToSecretVariable {
+                    let _ = moves.text_without(finding);
+                }
+                std::mem::take(&mut moves.in_order)
+            })
+            .collect()
     }
 
     pub fn pass(
@@ -519,6 +602,7 @@ struct Moves<'a> {
     home: &'a VariableHome<'a>,
     values: BTreeMap<VarName, SecretValue>,
     names_used: BTreeSet<VarName>,
+    in_order: Vec<VarName>,
 }
 
 impl<'a> Moves<'a> {
@@ -527,17 +611,25 @@ impl<'a> Moves<'a> {
             home,
             values: BTreeMap::new(),
             names_used: BTreeSet::new(),
+            in_order: Vec::new(),
         }
     }
 
     fn text_without(&mut self, finding: &Finding) -> String {
-        let wanted = variable_name_from(finding.field.hint.as_deref().unwrap_or_default());
-        let mut text = finding.field.text.clone();
-        for part in finding.parts.iter().rev() {
-            let name = self.name_for(&wanted, &SecretValue::new(&text[part.clone()]));
-            text.replace_range(part.clone(), &format!("{{{{{name}}}}}"));
+        let text = &finding.field.text;
+        let mut changed = String::with_capacity(text.len());
+        let mut done = 0;
+        for part in &finding.parts {
+            let wanted = name_of_a_part(&finding.field, part.start);
+            for piece in pieces_beside_variables(text, part) {
+                let name = self.name_for(&wanted, &SecretValue::new(&text[piece.clone()]));
+                changed.push_str(&text[done..piece.start]);
+                changed.push_str(&format!("{{{{{name}}}}}"));
+                done = piece.end;
+            }
         }
-        text
+        changed.push_str(&text[done..]);
+        changed
     }
 
     fn name_for(&mut self, wanted: &VarName, value: &SecretValue) -> VarName {
@@ -555,6 +647,7 @@ impl<'a> Moves<'a> {
             .expect("numbers never run out before names do");
         self.values.insert(name.clone(), value.clone());
         self.names_used.insert(name.clone());
+        self.in_order.push(name.clone());
         name
     }
 
@@ -568,6 +661,20 @@ impl<'a> Moves<'a> {
         let stored = self.home.secrets.get(&SecretSlot::variable(name));
         !self.home.names_in_use.contains(name) && self.values.get(name).or(stored) == Some(value)
     }
+}
+
+fn pieces_beside_variables(text: &str, part: &Range<usize>) -> Vec<Range<usize>> {
+    let mut pieces = Vec::new();
+    let mut start = part.start;
+    for variable in placeholders(&text[part.clone()]) {
+        pieces.push(start..part.start + variable.range.start);
+        start = part.start + variable.range.end;
+    }
+    pieces.push(start..part.end);
+    let has_letters = |piece: &Range<usize>| text[piece.clone()].contains(char::is_alphanumeric);
+    let some_have_letters = pieces.iter().any(has_letters);
+    pieces.retain(|piece| !piece.is_empty() && (has_letters(piece) || !some_have_letters));
+    pieces
 }
 
 #[cfg(test)]

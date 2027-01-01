@@ -323,3 +323,33 @@ fn an_export_that_fails_leaves_the_old_file_and_nothing_else() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "old");
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn the_real_place_of_a_file_is_told_and_a_folder_or_nothing_is_refused() {
+    let folder = temporary();
+    let folder = fs::canonicalize(folder.path()).unwrap();
+    let (file, link) = (folder.join("a.pem"), folder.join("b.pem"));
+    write(&file, "x");
+    symlink(&file, &link).unwrap();
+    let files = UserFiles::default();
+    assert_eq!(files.real_file(&link), Ok(file.clone()));
+    assert_eq!(files.real_file(&folder.join("./a.pem")), Ok(file));
+    let gone = folder.join("gone");
+    let missing = Err(ExternalFileError::NotFound(gone.clone()));
+    assert_eq!(files.real_file(&gone), missing);
+    assert!(matches!(
+        files.real_file(&folder),
+        Err(ExternalFileError::Io { .. })
+    ));
+}
+
+#[test]
+fn bytes_that_are_not_text_are_saved_as_they_are() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("answer.bin");
+    let bytes = [0, 159, 146, 150, 255, b'\r', b'\n'];
+    UserFiles::default()
+        .write_whole_bytes(&file, &bytes, OnlyTheOwner)
+        .expect("saved");
+    assert_eq!(fs::read(&file).expect("read"), bytes);
+}

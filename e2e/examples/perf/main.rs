@@ -5,6 +5,7 @@
 
 mod fixture;
 mod rows;
+mod sending;
 #[path = "../../tests/support/mod.rs"]
 mod support;
 

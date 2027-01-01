@@ -12,36 +12,166 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 29] = [
+const SAME_IN_BOTH: [&str; 148] = [
+    "npm,",
+    "jsr,",
+    "API Key",
+    "AWS Signature",
+    "Access Key",
+    "Access Token URL",
+    "Access Token",
+    "Access token",
+    "Akamai EdgeGrid",
+    "Algorithm",
+    "Auth ID",
+    "Auth Key",
+    "Auth URL",
+    "Auth",
+    "Authorization Code + PKCE",
+    "Authorization",
+    "Basic Auth header",
+    "Basic Auth",
+    "Bearer Token",
+    "Before you start",
+    "Body",
     "Branch",
+    "CPU",
+    "Callback URL",
     "Cargo",
     "Changes",
+    "Cipher suites",
+    "Client Certificates",
+    "Client Credentials",
+    "Client ID",
+    "Client Secret",
+    "Client Token",
+    "Collection",
+    "Collection Orders",
+    "Collections",
     "Commit",
+    "Console",
+    "Consumer Key",
+    "Consumer Secret",
+    "Cookies",
+    "DNS",
+    "Dev Tools",
+    "Digest Auth",
+    "Discovery URL",
     "Docker Compose",
+    "Docs",
+    "Domain",
     "English",
     "Environment",
-    "Export",
+    "Environment dev",
+    "Example",
     "Export dev",
     "Export staging",
+    "Export",
     "Flows",
     "Git",
+    "Grant type",
+    "Grant type: Authorization Code + PKCE",
+    "Grant type: Client Credentials",
+    "Grant type: Implicit",
+    "Grant type: Password Credentials",
     "Graph",
+    "GraphQL",
+    "HTTP",
+    "Hawk",
+    "Header",
+    "Headers",
     "History",
+    "Host",
+    "HttpOnly",
+    "Implicit",
     "Import",
+    "JSON",
+    "JWT Bearer",
+    "Key",
     "Licence",
     "Load test",
     "MB",
     "MCP",
     "MCP: Claude Code",
+    "Method",
+    "Method: GET",
+    "Method: POST",
     "NFTs",
+    "NTLM",
+    "Network",
+    "No Auth",
+    "OpenID Connect",
+    "Orders API",
+    "PEM",
+    "PFX",
+    "Params",
+    "Passphrase",
+    "Performance",
+    "Password Credentials",
+    "Password",
+    "Path",
+    "Payload",
+    "Payments",
+    "Post-response",
+    "Prefix",
+    "Presets",
+    "Proxy",
+    "Query params",
+    "Query",
+    "Redirect",
+    "Refunds",
+    "Refunds: Settings",
+    "Region",
     "Request",
+    "Rules",
+    "Scope",
+    "Script",
+    "Secret Key",
+    "Secret",
+    "Secrets",
+    "Secure",
     "Service",
     "Service: api",
+    "Settings",
+    "Signature method",
     "Staged Changes",
+    "State",
+    "TLS",
+    "Tests",
+    "Text",
+    "Token Secret",
+    "Token",
+    "URL",
+    "Username",
+    "Value",
+    "Variables",
     "Workspace",
-    "git",
+    "binary",
     "git graph",
+    "git",
+    "ms",
+    "none",
+    "orders:read orders:write",
+    "raw",
     "script",
+    "x-www-form-urlencoded",
+    "⌥↑",
+    "⌥↓",
+    "Visualize",
+    "SKU Qty",
+    "{{#each items}}",
+    "  {{#each items}}",
+];
+
+const IN_THE_COOKIES: [&str; 5] = ["csrf", "localhost", "refresh", "session", "theme"];
+
+const IN_A_SENT_REQUEST: [&str; 6] = [
+    "Accept",
+    "Connection",
+    "Cookie",
+    "gzip, br, zstd",
+    "Orders",
+    "TypeError: token is not defined",
 ];
 
 const IN_GIT: [&str; 18] = [
@@ -72,19 +202,96 @@ fn is_data(text: &str) -> bool {
     let is_a_name = [
         "PORT",
         "api",
+        "cart",
+        "closed",
         "dev",
+        "false",
+        "location",
         "main",
+        "notify",
+        "password",
         "production",
         "sandbox",
         "staging",
+        "token",
+        "true",
     ]
     .contains(&text);
     let is_a_commit = match git().view {
         GitView::Ready { commits, .. } => commits.iter().any(|commit| commit.summary == text),
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
-    looks_like_a_value || is_a_name || is_a_commit || IN_GIT.contains(&text)
+    let of_a_request = {
+        let text = text.trim_start_matches('\u{2003}');
+        let shown = text.split_once(", ").map_or(text, |(shown, _)| shown);
+        let (method, name) = shown.split_once(' ').unwrap_or((shown, ""));
+        let is_a_method = METHODS.contains(&method);
+        let is_a_request = |name: &str| REQUESTS.contains(&name) || OF_THE_EXAMPLE.contains(&name);
+        is_a_request(text) || is_a_method && (name.is_empty() || is_a_request(name))
+    };
+    let is_in_the_path = text.starts_with(':');
+    is_in_the_path
+        || looks_like_a_value
+        || is_a_name
+        || is_a_commit
+        || of_a_request
+        || IN_A_REQUEST.contains(&text)
+        || IN_THE_COOKIES.contains(&text)
+        || IN_GIT.contains(&text)
+        || IN_A_SENT_REQUEST.contains(&text)
 }
+
+const METHODS: [&str; 8] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT", "WS"];
+
+const IN_A_REQUEST: [&str; 14] = [
+    "Answers",
+    "Authorization",
+    "Meaning",
+    "Only while testing",
+    "Prevents duplicates",
+    "ReferenceError: totl is not defined",
+    "Send an email after ordering",
+    "Status",
+    "The order is created",
+    "Try without saving",
+    "TypeError: token is not defined",
+    "dev, Environment",
+    "order created",
+    "total is the sum of the items",
+];
+
+const OF_THE_EXAMPLE: [&str; 14] = [
+    "JSONPlaceholder",
+    "Posts",
+    "Users",
+    "Todos",
+    "List posts",
+    "Get a post",
+    "List comments",
+    "Create a post",
+    "Replace a post",
+    "Change the title",
+    "Delete a post",
+    "List users",
+    "Get a user",
+    "List completed todos",
+];
+
+const REQUESTS: [&str; 13] = [
+    "Auth",
+    "Cancel order",
+    "Create order",
+    "List orders",
+    "Order events",
+    "Orders",
+    "Realtime",
+    "Receipt",
+    "Refunds",
+    "Shop chat",
+    "Update order",
+    "Webhooks",
+    "X-Api-Key",
+];
 
 fn speaking(code: &str) -> Settings {
     Settings {
@@ -178,7 +385,7 @@ fn switching_changes_every_text_of_every_screen_at_once(cx: &mut gpui_kit::TestA
             assert!(
                 switched.contains("feat/checkout")
                     || state.starts_with("git-nogit")
-                    || *state == "branch-none",
+                    || ["branch-none", "footer-none", "footer-long"].contains(state),
                 "{state}"
             );
         }

@@ -16,5 +16,9 @@ testing = []
 
 [dependencies]
 pirap-domain.workspace = true
-serde_json.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
+
+[dev-dependencies]
+pirap-application = { path = ".", features = ["testing"] }

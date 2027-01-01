@@ -4,7 +4,7 @@ members = ["e2e", "packages/*"]
 exclude = ["prototype/glass-lab"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
@@ -18,35 +18,62 @@ pirap-codec = { path = "packages/codec" }
 pirap-components = { path = "packages/components" }
 pirap-domain = { path = "packages/domain" }
 pirap-icons = { path = "packages/icons" }
+pirap-net = { path = "packages/net" }
+pirap-script = { path = "packages/script" }
 pirap-store = { path = "packages/store" }
 pirap-text = { path = "packages/text" }
 pirap-themes = { path = "packages/themes" }
 pirap-ui = { path = "packages/ui" }
+pirap-webview = { path = "packages/webview" }
 
+block2 = "0.6.2"
+brotli-decompressor = "6.4.2"
+bytes = "1.12.2"
+encoding_rs = "0.8.44"
+flate2 = "1.2.0"
 futures-channel = "0.3.34"
+getrandom = "0.4.4"
 gix = { version = "0.90.0", default-features = false, features = ["blob-diff", "excludes", "sha1", "sha256"] }
 gpui-kit = "=1.2.0"
 granit-parser = { version = "3.1.1", default-features = false, features = ["std"] }
+h2 = "0.4.21"
+http = "1.6.0"
+httparse = "1.10.1"
+idna = "1.1.0"
 image = { version = "0.25.6", default-features = false }
 indexmap = { version = "2.15.0", features = ["serde"] }
 jiff = "1.1.1"
 libc = "0.2.192"
+lsp-types = "0.97.0"
+markdown = "1.0.0"
+md4 = { version = "0.11.0", default-features = false }
 notify = "9.0.1"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKContentRuleList", "WKContentRuleListStore", "WKContentWorld", "WKFrameInfo", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPreferences", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
+openssl = { version = "0.10.83", features = ["vendored"] }
+psl = "2.1.284"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 quote = "1.0.41"
+resvg = { version = "0.49.0", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
+rquickjs = { version = "0.15.0", default-features = false, features = ["allocator", "array-buffer", "loader", "std"] }
+security-framework = "3.7.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.2.0"
 rustix = { version = "1.1.7", default-features = false, features = ["std", "time"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 syn = { version = "3.0.12", features = ["full"] }
+sysinfo = { version = "0.31.4", default-features = false, features = ["system"] }
 tempfile = "3.27.0"
 thiserror = "2.0.27"
+tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-openssl = "0.6.5"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "std"] }
 unicode-normalization = "0.1.26"
+url = "2.5.9"
+zstd = { version = "0.14.6", default-features = false }
 
 [workspace.lints.rust]
 unused_must_use = "deny"

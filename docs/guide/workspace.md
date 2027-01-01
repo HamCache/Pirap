@@ -22,10 +22,22 @@ The workspace name at the top left switches to another folder.
 
 ## Layout
 
-This is what version `0.1.0` writes:
+A workspace with one collection and one environment looks like this:
 
 ```text
 pirap/
+  workspace.yaml
+  globals.yaml
+  packages.lock.yaml
+  cookies.secret
+  vault.secret
+  collections/
+    shop/
+      collection.yaml
+      Create order.yaml
+      orders/
+        folder.yaml
+        List orders.yaml
   environments/
     dev.yaml
     dev.secret
@@ -35,7 +47,7 @@ pirap/
   .gitignore
 ```
 
-Each environment is one YAML file, named after the environment. [Edit the YAML file](./environments#edit-the-yaml-file) shows what is in it.
+Pirap makes a file when there is something to put in it. Each request and each environment is one YAML file. [Edit the YAML file](./environments#edit-the-yaml-file) shows what is in it.
 
 Pirap follows no symbolic links inside `pirap/`. A link there is not read or written.
 
@@ -44,11 +56,15 @@ Pirap follows no symbolic links inside `pirap/`. A link there is not read or wri
 | Path in `pirap/` | In git | What it holds |
 | --- | --- | --- |
 | `environments/*.yaml` | Yes | Your [environments](./environments) |
-| `*.secret` | No | [Secret values](./secrets) |
-| `*.local` | No | Values that scripts set on this computer, from version `0.2.0` |
+| `collections/**/*.yaml` | Yes | [Collections, folders and requests](./requests), one file each |
+| `workspace.yaml` | Yes | The order of the collections, and [header sets](./requests#headers) |
+| `globals.yaml` | Yes | Variables of the whole workspace |
+| `packages.lock.yaml` | Yes | Versions of [script packages](./scripts#packages) |
+| `*.secret` | No | [Secret values](./secrets). `cookies.secret` holds the [cookies](./requests#cookies) and `vault.secret` the [script vault](./scripts#vault) |
+| `*.local` | No | Values that [scripts](./scripts#where-values-go) set, and the paths of client certificates |
 | `history/` | No | [History](./history) of this computer |
 | `drafts/` | No | [Unsaved edits](./git#drafts), kept for each branch |
-| `.state/` | No | The active environment, the names of the secret variables on each branch, locks and temporary files |
+| `.state/` | No | The active environment, the open tabs and folders, the names of the secret variables on each branch, locks and temporary files |
 | `.gitignore` | No | Keeps the private paths out of git on every branch |
 
 Pirap ignores the private files in two places. It adds these lines to your repository's `.gitignore`:
@@ -65,7 +81,7 @@ A second `.gitignore` inside `pirap/` says the same and is not committed, so it 
 
 ## What is stored elsewhere
 
-[Settings](./settings) that belong to the app and not to a workspace are in `~/Library/Application Support/Pirap/`: the theme, the language, the history limits, the list of workspaces and your answers to its questions.
+[Settings](./settings) that belong to the app and not to a workspace are in `~/Library/Application Support/Pirap/`: the theme, the language, the history limits, the list of workspaces, your answers to its questions, and the [script packages](./scripts#packages) you downloaded.
 
 ## Files of later versions
 
@@ -73,10 +89,6 @@ Each version adds its own files to the same folder:
 
 | Path in `pirap/` | In git | What it will hold | Version |
 | --- | --- | --- | --- |
-| `workspace.yaml`, `globals.yaml` | Yes | The order of the sidebar, and variables of the whole workspace | `0.2.0` |
-| `collections/` | Yes | [Requests](./requests), one file each | `0.2.0` |
-| `packages.lock.yaml` | Yes | Versions of [script packages](./scripts#packages) | `0.2.0` |
-| `cookies.secret`, `vault.secret` | No | Cookies and the [script vault](./scripts#vault) | `0.2.0` |
 | `flows/` | Yes | [Flows](./flows), one folder each | `0.4.0` |
 | `nfts/` | Yes | [NFTs](./nfts) | `0.4.0` |
 | `loadtests/` | Yes | [Load tests](./load-tests) | `0.5.0` |

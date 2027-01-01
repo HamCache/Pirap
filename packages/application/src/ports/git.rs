@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
 use pirap_domain::{BranchInfo, CommitInfo, DocPath, Head};
@@ -22,6 +23,18 @@ pub trait GitReader: Send + Sync {
     fn commits(&self, skip: usize, limit: NonZeroUsize) -> Result<CommitPage, GitError>;
 
     fn is_on_another_branch(&self, document: &DocPath) -> Result<bool, GitError>;
+
+    fn on_other_branches(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError> {
+        let mut found = BTreeSet::new();
+        for document in documents {
+            if self.is_on_another_branch(document)? {
+                found.insert(document.clone());
+            }
+        }
+        Ok(found)
+    }
+
+    fn in_the_last_commit(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError>;
 
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError>;
 }

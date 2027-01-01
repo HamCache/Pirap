@@ -187,6 +187,7 @@ fn a_file_changed_outside_with_a_draft_leaves_the_draft_and_conflicts() {
         base: Some(ContentHash::of(b"old")),
         changed_at: Timestamp::from_millis(1),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: Document::Environment(Environment::default()),
     };
     let watch = Watch::start(&folder);
@@ -410,7 +411,7 @@ fn a_rebase_is_reported_once_it_is_done() {
         sandbox.commit(&repo, &format!("step {number}"));
     }
     let watch = Watch::start(&repo);
-    let slow_step = ["rebase", "--quiet", "--exec=sleep 0.3", "main"];
+    let slow_step = ["rebase", "--quiet", "--exec=sleep 0.9", "main"];
     sandbox.git(&repo, &slow_step);
     let events = watch.until_last_change();
     assert_eq!(heads(&events), [named("feat/x")], "{events:?}");
@@ -426,6 +427,29 @@ fn a_rebase_is_reported_once_it_is_done() {
             documents(&["environments/base.yaml"])
         ]
     );
+}
+
+#[test]
+fn a_rebase_that_stops_at_a_break_is_reported_soon() {
+    let (sandbox, repo) = repository_with_two_branches();
+    write(&repo.join("pirap/environments/base.yaml"), "main");
+    sandbox.commit(&repo, "main moves on");
+    sandbox.git(&repo, &["switch", "--quiet", "feat/x"]);
+    let watch = Watch::start(&repo);
+    let started = Instant::now();
+    let stopped = sandbox
+        .command(&repo, &["rebase", "--quiet", "--interactive", "main"])
+        .env("GIT_SEQUENCE_EDITOR", "echo break >>")
+        .output()
+        .unwrap();
+    assert!(stopped.status.success(), "{stopped:?}");
+    let WatchEvent::HeadMoved(head) = watch.next() else {
+        panic!("the head moved");
+    };
+    assert!(matches!(head.branch, BranchKey::Detached(_)));
+    assert!(started.elapsed() < Duration::from_secs(20));
+    sandbox.git(&repo, &["rebase", "--continue"]);
+    assert_eq!(heads(&watch.until_last_change()), [named("feat/x")]);
 }
 
 #[test]

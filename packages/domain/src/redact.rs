@@ -1,11 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
+use crate::host_spellings::is_long_enough_to_hide;
 use crate::name::cut_to_bytes;
 use crate::secret::{HIDDEN, SecretValue};
+use crate::url_text::forms_of_an_encoded_text;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(transparent)]
@@ -22,6 +24,43 @@ impl RedactedText {
 
     pub fn cut_to_bytes(&self, limit: usize) -> Self {
         Self(cut_to_bytes(&self.0, limit).to_owned())
+    }
+
+    pub fn without_the_last(&self, bytes: usize) -> Self {
+        self.cut_between_stars(cut_to_bytes(&self.0, self.0.len().saturating_sub(bytes)).len())
+    }
+
+    pub(crate) fn json_bytes(&self) -> usize {
+        self.0.chars().map(json_bytes_of).sum()
+    }
+
+    pub(crate) fn cut_to_json_bytes(&self, limit: usize) -> Self {
+        let mut bytes = 0;
+        let end = self.0.char_indices().find(|(_, letter)| {
+            bytes += json_bytes_of(*letter);
+            bytes > limit
+        });
+        match end {
+            Some((end, _)) => self.cut_between_stars(end),
+            None => self.clone(),
+        }
+    }
+
+    fn cut_between_stars(&self, end: usize) -> Self {
+        let (kept, rest) = self.0.split_at(end);
+        let stars_ahead = rest.bytes().take_while(|byte| *byte == b'*').count();
+        let is_inside_the_stars =
+            |before: &usize| kept.ends_with(&HIDDEN[..*before]) && before + stars_ahead >= 3;
+        let stars = (1..HIDDEN.len()).rev().find(is_inside_the_stars);
+        Self(kept[..end - stars.unwrap_or(0)].to_owned())
+    }
+}
+
+fn json_bytes_of(letter: char) -> usize {
+    match letter {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        '\0'..='\u{1f}' => 6,
+        other => other.len_utf8(),
     }
 }
 
@@ -63,23 +102,36 @@ impl Redactor {
     const SHORTEST_FOUND_ENCODED: usize = 2;
 
     pub fn new<'a>(secrets: impl IntoIterator<Item = &'a SecretValue>) -> Self {
-        let secrets: BTreeSet<&str> = secrets
+        let texts: BTreeSet<&str> = secrets
             .into_iter()
             .map(SecretValue::expose)
             .flat_map(|secret| std::iter::once(secret).chain(lines_that_are_secret_alone(secret)))
             .filter(|secret| !secret.is_empty())
             .collect();
+        let in_urls = texts.iter().flat_map(|one| forms_of_an_encoded_text(one));
+        let in_urls = in_urls.filter(|form| form.len() >= Self::SHORTEST_FOUND_ENCODED);
+        let as_they_are = texts.iter().map(|text| text.as_bytes().to_vec());
+        let secrets: BTreeSet<Vec<u8>> = as_they_are.chain(in_urls).collect();
         let needles = |shortest: usize| {
             secrets
                 .iter()
                 .filter(|secret| secret.len() >= shortest)
-                .map(|secret| secret.as_bytes().to_vec())
+                .cloned()
                 .collect()
         };
         Self {
             secrets: needles(1),
             secrets_to_find_encoded: needles(Self::SHORTEST_FOUND_ENCODED),
         }
+    }
+
+    pub fn without_short_secrets<'a>(secrets: impl IntoIterator<Item = &'a SecretValue>) -> Self {
+        let secrets = secrets.into_iter();
+        Self::new(secrets.filter(|secret| is_long_enough_to_hide(secret.expose())))
+    }
+
+    pub fn longest_secret(&self) -> usize {
+        self.secrets.longest
     }
 
     pub fn redact(&self, text: &str) -> RedactedText {
@@ -128,6 +180,7 @@ impl Redactor {
                 spans.extend(twice.in_the_source(self.spans_in(&twice.bytes)));
             }
         }
+        spans.retain(|(start, end)| text.is_char_boundary(*start) && text.is_char_boundary(*end));
         spans
     }
 
@@ -288,8 +341,9 @@ fn json_code(text: &[u8]) -> Option<u32> {
 
 #[derive(Clone, Default)]
 struct Needles {
-    by_first_byte: BTreeMap<u8, Vec<Vec<u8>>>,
+    by_first_byte: Vec<Vec<Vec<u8>>>,
     shortest: usize,
+    longest: usize,
     count: usize,
 }
 
@@ -304,28 +358,29 @@ impl FromIterator<Vec<u8>> for Needles {
                 0 => needle.len(),
                 _ => found.shortest.min(needle.len()),
             };
+            found.longest = found.longest.max(needle.len());
             found.count += 1;
-            found.by_first_byte.entry(first).or_default().push(needle);
+            found.by_first_byte.resize(256, Vec::new());
+            found.by_first_byte[usize::from(first)].push(needle);
         }
         found
     }
 }
 
 impl Needles {
+    fn may_be_in(&self, bytes: usize) -> bool {
+        self.count > 0 && bytes >= self.shortest
+    }
+
     fn spans_in(&self, haystack: &[u8]) -> Vec<(usize, usize)> {
-        if self.count == 0 || haystack.len() < self.shortest {
+        if !self.may_be_in(haystack.len()) {
             return Vec::new();
-        }
-        let mut table = [None; 256];
-        for (first, needles) in &self.by_first_byte {
-            table[usize::from(*first)] = Some(needles);
         }
         haystack
             .iter()
             .enumerate()
-            .filter_map(|(start, byte)| table[usize::from(*byte)].map(|needles| (start, needles)))
-            .flat_map(|(start, needles)| {
-                needles
+            .flat_map(|(start, byte)| {
+                self.by_first_byte[usize::from(*byte)]
                     .iter()
                     .filter(move |needle| haystack[start..].starts_with(needle))
                     .map(move |needle| (start, start + needle.len()))
@@ -334,11 +389,21 @@ impl Needles {
     }
 }
 
+fn length_of_a_run(text: &[u8], digit: impl Fn(u8) -> Option<u8>) -> usize {
+    text.iter().take_while(|b| digit(**b).is_some()).count()
+}
+
 fn hex_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut from = 0;
     while from < text.len() {
-        let digits: Vec<u8> = text[from..].iter().map_while(|b| hex_digit(*b)).collect();
+        let length = length_of_a_run(&text[from..], hex_digit);
+        if !secrets.may_be_in(length / 2) {
+            from += length + 1;
+            continue;
+        }
+        let run = &text[from..from + length];
+        let digits: Vec<u8> = run.iter().filter_map(|b| hex_digit(*b)).collect();
         for offset in 0..digits.len().min(2) {
             let decoded: Vec<u8> = digits[offset..]
                 .as_chunks::<2>()
@@ -359,12 +424,16 @@ fn base64_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut from = 0;
     while from < text.len() {
-        let digits: Vec<u8> = text[from..]
-            .iter()
-            .map_while(|b| base64_digit(*b))
-            .collect();
-        let after = from + digits.len();
+        let length = length_of_a_run(&text[from..], base64_digit);
+        let after = from + length;
         let padding = text[after..].iter().take_while(|b| **b == b'=').count();
+        let next = after + padding.max(usize::from(length == 0));
+        if !secrets.may_be_in(length * 6 / 8) {
+            from = next;
+            continue;
+        }
+        let run = &text[from..after];
+        let digits: Vec<u8> = run.iter().filter_map(|b| base64_digit(*b)).collect();
         for offset in 0..digits.len().min(4) {
             let decoded = decode_base64(&digits[offset..]);
             for (start, end) in secrets.spans_in(&decoded) {
@@ -373,7 +442,7 @@ fn base64_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
                 spans.push((first, last.min(after + padding)));
             }
         }
-        from = after + padding.max(usize::from(digits.is_empty()));
+        from = next;
     }
     spans
 }
@@ -406,6 +475,7 @@ fn decode_base64(digits: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::url_text::{path_value, with_params};
 
     fn redact(secrets: &[&str], text: &str) -> String {
         let secrets: Vec<SecretValue> = secrets.iter().map(|s| SecretValue::new(*s)).collect();
@@ -435,6 +505,53 @@ mod tests {
             redact(&["p@ss/1"], "db://u:p%40ss%2F1@h p%40ss%2f1"),
             "db://u:***@h ***"
         );
+    }
+
+    #[test]
+    fn a_secret_that_is_encoded_already_is_hidden_in_every_url_pirap_writes() {
+        for secret in [
+            "sv=2024%2D01&sig=Zm9vYmFy%3D",
+            "a%2Fb/c?d#e+f",
+            "a&b%2",
+            "a/b%",
+            "%E0%B8%81/&ก%zz",
+        ] {
+            let pair = |name: &str, value: &str| [(name.to_owned(), value.to_owned())];
+            for encodes in [true, false] {
+                let step = path_value(secret, encodes);
+                for (url, hidden) in [
+                    (format!("http://a.test/{step}Dx"), "http://a.test/***Dx"),
+                    (
+                        with_params("http://a.test", &pair("k", &format!("{secret}Dx")), encodes),
+                        "http://a.test?k=***Dx",
+                    ),
+                    (
+                        with_params("http://a.test", &pair(secret, "v"), encodes),
+                        "http://a.test?***=v",
+                    ),
+                ] {
+                    assert_eq!(redact(&[secret], &url), hidden, "{url}");
+                }
+            }
+        }
+        let read_again = "http://a.test/?k=sv=2024-01%26sig=Zm9v%20YmFy%3D";
+        let secret = "sv=2024%2D01&sig=Zm9v YmFy%3D";
+        assert_eq!(redact(&[secret], read_again), "http://a.test/?k=***");
+        assert_eq!(redact(&["%41"], "A test of %41"), "A test of ***");
+    }
+
+    #[test]
+    fn a_secret_with_escapes_of_other_bytes_is_hidden_after_the_rest_is_encoded() {
+        for (secret, sent) in [
+            ("ab%FFcd ef\"gh", "ab%FFcd%20ef%22gh"),
+            ("%C3%28 left-half", "%C3%28%20left-half"),
+            ("ab%ffcd ef%zz", "ab%ffcd%20ef%25zz"),
+        ] {
+            let referer = format!("http://a.test/{sent}?k=v");
+            assert_eq!(redact(&[secret], &referer), "http://a.test/***?k=v");
+            assert_eq!(redact(&[secret], &format!("ก {secret} ก")), "ก *** ก");
+        }
+        assert_eq!(redact(&["%E0%B8 x", "%B8%81"], "กข % x"), "กข % x");
     }
 
     #[test]
@@ -602,5 +719,17 @@ mod tests {
         assert_eq!(text.cut_to_bytes(7).as_str(), "กข");
         assert_eq!(text.cut_to_bytes(6).as_str(), "กข");
         assert_eq!(text.cut_to_bytes(9), text);
+    }
+
+    #[test]
+    fn an_end_taken_away_leaves_no_piece_of_the_stars() {
+        let secret = SecretValue::new("กขค");
+        let redactor = Redactor::new([&secret]);
+        assert_eq!(redactor.longest_secret(), "กขค".len());
+        let text = redactor.redact("aกขคb");
+        let without = |bytes| text.without_the_last(bytes).to_string();
+        let expected = ["a***b", "a***", "a", "a", "a", "", ""];
+        assert_eq!([0, 1, 2, 3, 4, 5, 9].map(without), expected);
+        assert_eq!(redactor.redact("กข").without_the_last(1).as_str(), "ก");
     }
 }

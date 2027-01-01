@@ -36,7 +36,7 @@ places_of_files() {
   step "$test" --quiet
 }
 
-needs_the_window=(pirap pirap-components pirap-e2e pirap-icons pirap-text pirap-themes pirap-ui)
+needs_the_window=(pirap pirap-components pirap-e2e pirap-icons pirap-text pirap-themes pirap-ui pirap-webview)
 part="${1:-all}"
 case "$part" in
   all)

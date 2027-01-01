@@ -8,13 +8,68 @@ use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::screens::environment::model::Kept;
 use pirap_ui::shared::{Command, Menu};
 
-const MODALS: [(&str, &str); 6] = [
+const MODALS: [(&str, &str); 18] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
     ("env-delete", "leave-delete"),
     ("set-confirm", "leave-question"),
     ("env-unwritten", "stay-here"),
+    ("branch", "search-branches"),
+    ("cookie-list", "cookie-add"),
+    ("cookie-add", "cookie-name-field"),
+    ("req-save-to", "request-name"),
+    ("req-guard", "move-and-save"),
+    ("req-newhost", "refuse-host"),
+    ("req-vault", "refuse-vault"),
+    ("req-package", "refuse-packages"),
+    ("req-vizhost", "refuse-page-host"),
+    ("req-set-name", "header-set-name"),
+    ("req-set-delete", "keep-header-set"),
+    ("hist-whole", "history-whole-close"),
+];
+
+const QUESTIONS: [(&str, &[&str]); 5] = [
+    (
+        "req-newhost",
+        &[
+            "Send api_token to collect.example.net?",
+            "Environment dev",
+            "https://collect.example.net:443",
+        ],
+    ),
+    (
+        "req-newhost-many",
+        &[
+            "Environment dev",
+            "Auth of Collection Orders",
+            "files/june/report.pdf",
+        ],
+    ),
+    (
+        "req-newhost-script",
+        &[
+            "Let the script of orders send private values to xn--bcher-kva.test?",
+            "https://xn--bcher-kva.test:443 (bücher.test)",
+            "can send the secrets, cookies and answers it read",
+        ],
+    ),
+    (
+        "req-newhost-cookies",
+        &[
+            "Send the saved cookies to shop.example.com?",
+            "https://shop.example.com:443",
+            "certificate not checked",
+            "through http://xn--bcher-kva.example:3128 (bücher.example)",
+        ],
+    ),
+    (
+        "req-newhost-file",
+        &[
+            "Send latest.pdf to collect.example.net?",
+            "leads to /Users/ann/Documents/invoice.pdf",
+        ],
+    ),
 ];
 
 fn is_open(app: &mut Opened<'_>) -> bool {
@@ -25,6 +80,17 @@ fn press_at(app: &mut Opened<'_>, x: f32, y: f32) {
     app.cx
         .simulate_click(point(px(x), px(y)), gpui_kit::Modifiers::default());
     app.settle();
+}
+
+#[gpui_kit::test]
+fn the_question_before_a_send_says_what_is_carried_and_where(cx: &mut gpui_kit::TestAppContext) {
+    for (state, texts) in QUESTIONS {
+        let mut app = open(&Fakes::default(), Settings::default(), cx);
+        app.show(state);
+        for text in texts {
+            assert!(app.says(text), "{state}: {text}");
+        }
+    }
 }
 
 #[gpui_kit::test]
@@ -54,16 +120,22 @@ fn nothing_outside_a_modal_can_be_reached(cx: &mut gpui_kit::TestAppContext) {
         let sent = app.sent();
         let targets = [
             ("rail", 42., 80.),
-            ("rail settings", 42., 765.),
+            ("rail settings", 42., 735.),
             ("workspace", 150., 26.),
-            ("branch", 320., 26.),
+            ("branch", 60., 785.),
+            ("github", 140., 785.),
+            ("version", 1250., 785.),
             ("language", 1180., 26.),
             ("theme", 1248., 26.),
             ("sidebar", 200., 200.),
             ("sidebar handle", 322., 500.),
-            ("backdrop", 1200., 780.),
+            ("backdrop", 1200., 740.),
         ];
-        for (name, x, y) in targets {
+        let panel = app.find("modal-panel").bounds();
+        let outside = targets
+            .into_iter()
+            .filter(|(_, x, y)| !panel.contains(&point(px(*x), px(*y))));
+        for (name, x, y) in outside {
             press_at(&mut app, x, y);
             assert!(is_open(&mut app), "{state}: {name} closed the modal");
             assert_eq!(app.menu(), menu, "{state}: {name}");
@@ -92,7 +164,7 @@ fn focus_starts_on_the_safe_button_and_stays_inside(cx: &mut gpui_kit::TestAppCo
         assert!(app.is_focused(safe), "{state}");
         for key in ["tab", "shift-tab"] {
             let mut came_back = 0;
-            for _ in 0..24 {
+            for _ in 0..48 {
                 app.press(key);
                 let is_inside = app.cx.update(|window, _| {
                     let panel = window.find("modal-panel").bounds();
@@ -193,11 +265,6 @@ fn escape_still_closes_menus_and_cards(cx: &mut gpui_kit::TestAppContext) {
         press_at(&mut app, 900., 700.);
         assert!(!app.has("choices"), "{dropdown}");
     }
-    app.click("branch");
-    assert!(app.has("branch-panel"));
-    app.press("escape");
-    assert!(!app.has("branch-panel"));
-    assert!(app.is_focused("branch"));
 }
 
 #[gpui_kit::test]

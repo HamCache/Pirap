@@ -168,9 +168,20 @@ impl State {
             }
         });
         self.labels_follow(&from, &to);
+        self.left_secrets_stay_at_home(&from, &to);
+        self.moves.follow_the_branch(&from, &to);
         self.arrive(head, loaded);
         self.followed.branches.insert(from, to);
         beside.into_values().collect()
+    }
+
+    fn left_secrets_stay_at_home(&mut self, from: &BranchKey, to: &BranchKey) {
+        let left = std::mem::take(&mut self.left_with_auth).into_iter();
+        let left = left.map(|((branch, path), left)| {
+            let branch = if branch == *from { to.clone() } else { branch };
+            ((branch, path), left)
+        });
+        self.left_with_auth = left.collect();
     }
 
     pub(super) fn discard_where_it_was(&mut self, branch: &BranchKey, path: &DocPath) {

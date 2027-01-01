@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+pub mod shop;
+pub mod stall;
+
 use std::collections::BTreeMap;
 use std::fs::{self, ReadDir};
 use std::io::ErrorKind;
@@ -75,6 +78,7 @@ pub fn write(folder: &Path, file: &str, text: &str) {
 
 pub fn git(folder: &Path, arguments: &[&str]) -> Vec<u8> {
     let output = Command::new("git")
+        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(arguments)
         .current_dir(folder)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")

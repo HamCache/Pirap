@@ -5,17 +5,20 @@ use std::time::{Duration, Instant};
 
 use pirap_application::RowValue;
 use pirap_application::ports::{HistoryQuery, StopSwitch};
-use pirap_application::session::{Notice, WorkspaceSession};
-use pirap_domain::{Actor, HistoryFilter, HistoryMenu, WorkspacePath};
+use pirap_application::session::{NewName, Notice, Place, WorkspaceSession};
+use pirap_domain::{Actor, DocPath, Document, HistoryFilter, HistoryMenu, WorkspacePath};
 
-use crate::fixture::{CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, document};
+use crate::fixture::{
+    CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, REQUESTS, document, request,
+};
+use crate::sending::{script, send_overhead};
 use crate::support::{git, save_now, set};
 
 type Measure = fn(&Fixture) -> Vec<f64>;
 
 pub const HOLD: &str = "hold";
 
-pub const ROWS: [(&str, Measure); 12] = [
+pub const ROWS: [(&str, Measure); 17] = [
     ("open_workspace", open_workspace),
     ("branch_switch", branch_switch),
     ("history_first_page", history_first_page),
@@ -27,7 +30,12 @@ pub const ROWS: [(&str, Measure); 12] = [
     ("stage_and_unstage_many", stage_and_unstage_many),
     ("save_with_secret", save_with_secret),
     ("edit_and_read", edit_and_read),
+    ("search_requests", search_requests),
+    ("tree_of_requests", tree_of_requests),
+    ("move_many_requests", move_many_requests),
     ("session_memory", session_memory),
+    ("script", script),
+    ("send_overhead", send_overhead),
 ];
 
 const SWITCH_ROUNDS: usize = 20;
@@ -37,17 +45,17 @@ fn millis(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
 }
 
-fn timed<T>(task: impl FnOnce() -> T) -> (f64, T) {
+pub fn timed<T>(task: impl FnOnce() -> T) -> (f64, T) {
     let start = Instant::now();
     let result = task();
     (millis(start.elapsed()), result)
 }
 
-fn repeat(times: usize, mut sample: impl FnMut(usize) -> f64) -> Vec<f64> {
+pub fn repeat(times: usize, mut sample: impl FnMut(usize) -> f64) -> Vec<f64> {
     (0..times).map(&mut sample).collect()
 }
 
-fn silent(fixture: &Fixture) -> Arc<WorkspaceSession> {
+pub fn silent(fixture: &Fixture) -> Arc<WorkspaceSession> {
     fixture.open(Arc::new(|_| {}))
 }
 
@@ -208,6 +216,52 @@ fn edit_and_read(fixture: &Fixture) -> Vec<f64> {
     });
     session.discard_draft(&path, &Actor::User).unwrap();
     took
+}
+
+fn search_requests(fixture: &Fixture) -> Vec<f64> {
+    let session = fixture.open_with_many_requests();
+    let texts = ["", "request", "items/19", "request 1999", "none of these"];
+    repeat(100, |round| {
+        rename_a_request_in_its_draft(&session, round);
+        let (millis, found) = timed(|| session.search(texts[round % texts.len()], 50));
+        assert!(found.len() <= 50);
+        millis
+    })
+}
+
+fn tree_of_requests(fixture: &Fixture) -> Vec<f64> {
+    let session = fixture.open_with_many_requests();
+    repeat(100, |round| {
+        rename_a_request_in_its_draft(&session, round);
+        let (millis, items) = timed(|| session.tree());
+        assert!(items.len() > REQUESTS);
+        millis
+    })
+}
+
+fn rename_a_request_in_its_draft(session: &WorkspaceSession, round: usize) {
+    let edit = |document: &mut Document| {
+        if let Document::Request(request) = document {
+            request.name = format!("Renamed {round}");
+        }
+    };
+    session.edit_document(&request(REQUESTS / 2), edit).unwrap();
+}
+
+fn move_many_requests(fixture: &Fixture) -> Vec<f64> {
+    let session = fixture.open_with_many_requests();
+    let folder: DocPath = "collections/team-0/folder-0/folder.yaml".parse().unwrap();
+    let place = Place::at_the_end_of(&"collections/team-1/collection.yaml".parse().unwrap());
+    repeat(5, |_| {
+        let name = NewName::parse("Moved").unwrap();
+        session
+            .rename_in_tree(&folder, &name, &Actor::User)
+            .unwrap();
+        let (millis, moved) = timed(|| session.move_in_tree(&folder, &place, &Actor::User));
+        let undo = moved.unwrap().undo.unwrap();
+        session.undo_move(&undo, &Actor::User).unwrap();
+        millis
+    })
 }
 
 fn session_memory(fixture: &Fixture) -> Vec<f64> {

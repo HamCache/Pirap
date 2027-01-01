@@ -2,16 +2,20 @@ mod command;
 pub(crate) mod graph;
 mod leak;
 mod leak_box;
+mod names;
+pub(crate) mod rows;
+pub mod variables;
 
 use gpui_kit::SharedString;
 use pirap_application::ports::FoundFile;
-use pirap_domain::{DocPath, HistoryMenu, WorkspaceRoot};
+use pirap_domain::{DocPath, HistoryMenu, RailMenu, WorkspaceRoot};
 use pirap_icons::Icon;
 use pirap_text::Msg;
 
 pub use command::{Command, Outbox, Requests};
 pub use leak::{Exposed, Leak};
 pub use leak_box::{LeakOf, leak_box};
+pub use names::{columns_of, name_in_a_button, short_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Menu {
@@ -74,6 +78,21 @@ impl Menu {
             HistoryMenu::Nfts => Some(Self::Nfts),
             HistoryMenu::LoadTest => Some(Self::LoadTest),
             HistoryMenu::Workspace => None,
+        }
+    }
+}
+
+impl From<RailMenu> for Menu {
+    fn from(menu: RailMenu) -> Self {
+        match menu {
+            RailMenu::Request => Self::Request,
+            RailMenu::Flows => Self::Flows,
+            RailMenu::Nfts => Self::Nfts,
+            RailMenu::LoadTest => Self::LoadTest,
+            RailMenu::History => Self::History,
+            RailMenu::Environment => Self::Environment,
+            RailMenu::Git => Self::Git,
+            RailMenu::Mcp => Self::Mcp,
         }
     }
 }

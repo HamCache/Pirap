@@ -22,8 +22,8 @@ fn file() -> String {
     format!("{STATE}/labels.yaml")
 }
 
-fn unreadable_copy() -> String {
-    format!("{STATE}/labels.unreadable.yaml")
+fn unreadable_copy(number: u32) -> String {
+    format!("{STATE}/labels.unreadable-{number}.yaml")
 }
 
 fn parsed(bytes: &[u8]) -> Result<LabelsOfBranches, StoreError> {
@@ -54,7 +54,7 @@ pub(crate) fn change(
         return Ok(labels);
     }
     if let Some(bytes) = bytes.filter(|bytes| parsed(bytes).is_err()) {
-        folder.replace(&unreadable_copy(), &bytes, FileReaders::OnlyTheOwner)?;
+        folder.keep_aside(unreadable_copy, &bytes)?;
     }
     let text = yaml::write(&LabelsFile {
         pirap: FormatVersion::CURRENT,

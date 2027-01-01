@@ -1,10 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, BoxShadow, FocusHandle, FontWeight, KeyDownEvent, Pixels, Role,
-    SharedString, Window, black, div, px, relative,
+    AnyElement, App, Bounds, BoxShadow, FocusHandle, FontWeight, KeyDownEvent, Keystroke,
+    Modifiers, Pixels, Role, SharedString, Window, black, div, px, relative,
 };
 use pirap_themes::tokens;
 
@@ -23,11 +24,24 @@ pub enum MenuTone {
 
 #[derive(Debug, Clone)]
 pub struct MenuItem {
-    pub id: &'static str,
+    pub id: SharedString,
     pub title: SharedString,
     pub about: Option<SharedString>,
     pub tone: MenuTone,
     pub is_disabled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MenuKeys {
+    pub shown: &'static str,
+    pub held: Modifiers,
+    pub key: &'static str,
+}
+
+impl MenuKeys {
+    fn are_pressed(self, pressed: &Keystroke) -> bool {
+        self.key == pressed.key && self.held == pressed.modifiers
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +58,8 @@ pub struct ContextMenu {
     label: SharedString,
     note: Option<SharedString>,
     items: Vec<MenuItem>,
+    keys: BTreeMap<usize, MenuKeys>,
+    groups: BTreeSet<usize>,
     highlighted: usize,
     place: (Bounds<Pixels>, PopupSide),
     focus: FocusHandle,
@@ -63,6 +79,8 @@ impl ContextMenu {
             label: label.into(),
             note: None,
             items,
+            keys: BTreeMap::new(),
+            groups: BTreeSet::new(),
             highlighted,
             place,
             focus: focus.clone(),
@@ -72,6 +90,16 @@ impl ContextMenu {
 
     pub fn note(mut self, note: Option<SharedString>) -> Self {
         self.note = note;
+        self
+    }
+
+    pub fn keys(mut self, item: usize, keys: MenuKeys) -> Self {
+        self.keys.insert(item, keys);
+        self
+    }
+
+    pub fn group_from(mut self, item: usize) -> Self {
+        self.groups.insert(item);
         self
     }
 
@@ -87,8 +115,10 @@ impl ContextMenu {
             None => item.title.clone(),
         };
         let pick = self.on_event.clone();
+        let keys = self.keys.get(&index).map(|keys| keys.shown);
+        let title = words(item.title.clone()).text_color(ink);
         div()
-            .id(item.id)
+            .id(item.id.clone())
             .test_support()
             .role(Role::MenuItem)
             .named(label)
@@ -106,7 +136,17 @@ impl ContextMenu {
                     .hover(|style| style.bg(tokens.tint))
                     .on_click(move |_, window, cx| pick(MenuEvent::Pick(index), window, cx))
             })
-            .child(words(item.title.clone()).text_color(ink))
+            .map(|item| match keys {
+                Some(keys) => item.aria_keyshortcuts(keys).child(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .gap(px(20.))
+                        .child(title)
+                        .child(words(keys).text_color(tokens.muted)),
+                ),
+                None => item.child(title),
+            })
             .children(item.about.clone().map(|about| {
                 words(about)
                     .text_size(px(11.5))
@@ -124,7 +164,8 @@ impl RenderOnce for ContextMenu {
         let last = self.items.len().saturating_sub(1);
         let mut rows = Vec::new();
         for (index, item) in self.items.iter().enumerate() {
-            if index > 0 && item.tone == MenuTone::Danger {
+            let starts_a_group = item.tone == MenuTone::Danger || self.groups.contains(&index);
+            if index > 0 && starts_a_group {
                 rows.push(
                     div()
                         .h(px(1.))
@@ -140,7 +181,18 @@ impl RenderOnce for ContextMenu {
         let on_key = {
             let (now, tell) = (self.highlighted, self.on_event.clone());
             let is_open: Vec<bool> = self.items.iter().map(|item| !item.is_disabled).collect();
+            let keys = self.keys.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                let mut shown = keys.iter();
+                if let Some((item, _)) = shown.find(|(_, keys)| keys.are_pressed(&event.keystroke))
+                {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    if is_open.get(*item) == Some(&true) {
+                        tell(MenuEvent::Pick(*item), window, cx);
+                    }
+                    return;
+                }
                 let told = match event.keystroke.key.as_str() {
                     "down" if now == last => MenuEvent::Highlight(0),
                     "down" => MenuEvent::Highlight(now + 1),

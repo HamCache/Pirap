@@ -17,6 +17,7 @@ use crate::screens::environment::desk::EnvironmentDesk;
 use crate::screens::git::desk::GitDesk;
 use crate::screens::history::desk::HistoryDesk;
 use crate::screens::leaving::desk::Arrival;
+use crate::screens::request::desk::RequestDesk;
 use crate::screens::settings::model::SettingsPage;
 use crate::shared::{Menu, document_name};
 
@@ -29,6 +30,7 @@ pub(crate) struct Open {
     pub branches: BranchDesk,
     pub history: HistoryDesk,
     pub git: GitDesk,
+    pub request: RequestDesk,
     needs_flush: bool,
     flushing: bool,
     _listening: Task<()>,
@@ -43,6 +45,13 @@ pub(crate) fn line() -> (NoticeSink, Inbox) {
         let _ = sender.unbounded_send(notice);
     };
     (Arc::new(sink), inbox)
+}
+
+fn may_change_which_files_are_there(notice: &Notice) -> bool {
+    matches!(
+        notice,
+        Notice::DocumentsChanged(_) | Notice::WorktreeChanged | Notice::BranchFollowed(_)
+    )
 }
 
 impl Desk {
@@ -86,12 +95,15 @@ impl Desk {
         self.settings_model.clears = None;
         self.settings_model.cleared = None;
         self.settings_model.lower = None;
+        let dev_tools = self.shell.read(cx).dev_tools.clone();
+        dev_tools.update(cx, |tools, cx| tools.attach(session.clone(), cx));
         let before = self.open.replace(Open {
             branch: sight.overview.head.branch.clone(),
             environment: EnvironmentDesk::new(sight, found, &root),
             branches: BranchDesk::default(),
             history: HistoryDesk::default(),
             git: GitDesk::default(),
+            request: RequestDesk::default(),
             session,
             needs_flush: false,
             flushing: false,
@@ -104,6 +116,7 @@ impl Desk {
         self.shell.update(cx, |shell, cx| shell.enter(root, cx));
         self.show_settings(window, cx);
         self.show_environments(window, cx);
+        self.show_requests(window, cx);
         self.show_git(window, cx);
         self.load_branches(window, cx);
         let menu = self.shell.read(cx).menu();
@@ -145,7 +158,8 @@ impl Desk {
         };
         let session = open.session.clone();
         let asked = session.clone();
-        let working = cx.background_spawn(async move { work(&session) });
+        let branch = open.branch.clone();
+        let working = cx.background_spawn(async move { session.pressed_on(&branch, work) });
         cx.spawn_in(window, async move |desk, cx| {
             let done = working.await;
             let _ = desk.update_in(cx, |desk, window, cx| {
@@ -227,7 +241,11 @@ impl Desk {
         self.withdraw(is_about, cx);
     }
 
-    fn name_of(&self, document: &DocPath) -> String {
+    pub(crate) fn name_of(&self, document: &DocPath) -> String {
+        let session = self.open.as_ref().map(|open| &open.session);
+        if let Some(group) = session.and_then(|session| session.group(document)) {
+            return group.name;
+        }
         let name = match &self.open {
             Some(open) => open.environment.title(document),
             None => document_name(document),
@@ -237,6 +255,7 @@ impl Desk {
 
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
         let (mut documents, mut branches, mut history, mut changes) = (false, false, false, false);
+        let files = notices.iter().any(may_change_which_files_are_there);
         for notice in notices {
             match notice {
                 Notice::DocumentsChanged(_)
@@ -292,6 +311,7 @@ impl Desk {
                 Notice::BranchFollowed(to) => {
                     if let Some(open) = &mut self.open {
                         open.git.follow(&to);
+                        open.request.follow_the_runs(&open.branch, &to);
                         open.branch = to;
                     }
                     self.show_history_model(window, cx);
@@ -333,6 +353,11 @@ impl Desk {
         }
         if documents {
             self.refresh_environment(window, cx);
+        }
+        let request = self.open.as_mut().map(|open| &mut open.request);
+        let looks_again = files && request.is_some_and(RequestDesk::must_look_for_files_again);
+        if documents || looks_again {
+            self.show_requests(window, cx);
         }
         if branches {
             self.load_branches(window, cx);

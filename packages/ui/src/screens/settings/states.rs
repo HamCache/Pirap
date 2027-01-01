@@ -14,7 +14,7 @@ pub fn settings() -> SettingsModel {
         file: std::env::home_dir()
             .unwrap_or_default()
             .join("Library/Application Support/Pirap/settings.yaml"),
-        version: "0.1.0".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
         workspace: Some("axum-shop".into()),
         stored: Some(Stored {
             entries: 1284,

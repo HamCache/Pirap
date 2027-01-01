@@ -1,19 +1,29 @@
 use gpui_kit::base::input;
 use gpui_kit::{Action, App, KeyBinding, Menu as MenuBar, MenuItem, OsAction, actions};
 use pirap_components::{LeavePopup, POPUP_CONTEXT};
+use pirap_domain::Settings;
 use pirap_text::{Msg, without_word_ends};
 
-use crate::screens::GIT_CONTEXT;
+use crate::screens::{GIT_CONTEXT, REQUEST_CONTEXT};
 use crate::shared::Menu;
 
 actions!(
     pirap,
     [
         About,
+        OpenSearch,
         OpenSettings,
         OpenFolder,
         CloseWindow,
+        NewRequest,
+        CloseTab,
+        NextTab,
+        PreviousTab,
+        SendRequest,
+        SaveDocument,
+        StopRequest,
         ToggleSidebar,
+        ToggleDevTools,
         CommitChanges,
         Hide,
         HideOthers,
@@ -26,14 +36,25 @@ actions!(
 
 #[derive(Debug, Clone, PartialEq, Action)]
 #[action(namespace = pirap, no_json)]
-pub struct ShowMenu(pub Menu);
+pub struct ShowMenuAt(pub usize);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-o", OpenFolder, None),
         KeyBinding::new("cmd-b", ToggleSidebar, None),
-        KeyBinding::new("cmd-w", CloseWindow, None),
+        KeyBinding::new("alt-cmd-i", ToggleDevTools, None),
+        KeyBinding::new("cmd-k", OpenSearch, None),
+        KeyBinding::new("cmd-t", NewRequest, None),
+        KeyBinding::new("cmd-w", CloseTab, None),
+        KeyBinding::new("shift-cmd-w", CloseWindow, None),
+        KeyBinding::new("ctrl-tab", NextTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("shift-cmd-]", NextTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("shift-cmd-[", PreviousTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("cmd-enter", SendRequest, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("cmd-s", SaveDocument, None),
+        KeyBinding::new("cmd-.", StopRequest, Some(REQUEST_CONTEXT)),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
@@ -47,12 +68,12 @@ pub fn bind_keys(cx: &mut App) {
     ];
     cx.bind_keys(
         keys.into_iter()
-            .zip(Menu::ALL)
-            .map(|(keys, menu)| KeyBinding::new(keys, ShowMenu(menu), None)),
+            .enumerate()
+            .map(|(place, keys)| KeyBinding::new(keys, ShowMenuAt(place), None)),
     );
 }
 
-pub fn set_menu_bar(is_sidebar_hidden: bool, cx: &mut App) {
+pub fn set_menu_bar(settings: &Settings, cx: &mut App) {
     let item = |message: Msg, action: Box<dyn Action>, cx: &App| MenuItem::Action {
         name: without_word_ends(&message.text(cx)),
         action,
@@ -68,11 +89,10 @@ pub fn set_menu_bar(is_sidebar_hidden: bool, cx: &mut App) {
             checked: false,
             disabled: false,
         };
-    let screens = Menu::ALL
-        .into_iter()
-        .filter(|menu| *menu != Menu::Settings)
-        .map(|menu| item(menu.name(), Box::new(ShowMenu(menu)), cx));
-    let sidebar = if is_sidebar_hidden {
+    let screens = settings.menu_order.menus().into_iter().enumerate();
+    let screens =
+        screens.map(|(place, menu)| item(Menu::from(menu).name(), Box::new(ShowMenuAt(place)), cx));
+    let sidebar = if settings.sidebar_is_hidden {
         Msg::SidebarShow
     } else {
         Msg::SidebarHide
@@ -96,8 +116,10 @@ pub fn set_menu_bar(is_sidebar_hidden: bool, cx: &mut App) {
             item(Msg::MenuQuit, Box::new(Quit), cx),
         ]),
         MenuBar::new(Msg::MenuFile.text(cx)).items([
+            item(Msg::MenuNewRequest, Box::new(NewRequest), cx),
             item(Msg::MenuOpenFolder, Box::new(OpenFolder), cx),
             MenuItem::separator(),
+            item(Msg::MenuCloseTab, Box::new(CloseTab), cx),
             item(Msg::MenuCloseWindow, Box::new(CloseWindow), cx),
         ]),
         MenuBar::new(Msg::MenuEdit.text(cx)).items([

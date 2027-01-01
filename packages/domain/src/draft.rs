@@ -18,6 +18,8 @@ pub struct Draft {
     pub changed_at: Timestamp,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub typed_over_scripts: BTreeSet<VarName>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub scripts_wrote_last: BTreeSet<VarName>,
     pub document: Document,
 }
 
@@ -46,6 +48,7 @@ mod tests {
             base: Some(old),
             changed_at: Timestamp::from_millis(1),
             typed_over_scripts: Default::default(),
+            scripts_wrote_last: Default::default(),
             document: Document::Environment(Environment::default()),
         };
         assert!(!draft.conflicts_with(Some(&old)));

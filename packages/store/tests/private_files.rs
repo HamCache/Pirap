@@ -9,18 +9,35 @@ use std::path::Path;
 use std::process::Command;
 
 use files::{
-    dev, environment, git, new_repository, open, path, save, save_with_secret, secret, snapshot,
-    temporary, write,
+    dev, environment, git, is_in_index, mode, new_repository, open, path, root, save,
+    save_with_secret, secret, snapshot, temporary, write,
 };
 use pirap_application::ports::{
-    DocumentStore, ExposedFile, HistoryError, HistoryQuery, HistoryStore, LocalChanges,
+    AppStore, AsRead, CertificateFiles, CertificatePaths, DocumentStore, ExposedFile, HistoryError,
+    HistoryQuery, HistoryStore, LocalChanges, ManyChanges, NewContent, NewText,
     NotPrivate::{self, NotIgnored, TrackedByGit},
-    PruneRule, SaveRequest, SecretChanges, StoreError,
+    PageAnswer, PageHost, PageScript, PrivateFiles, PrivateValues, PruneRule, SaveRequest,
+    ScriptMoment, SecretChanges, StoreError, VaultValues,
 };
+use pirap_application::save_guard;
 use pirap_domain::{
-    Actor, BranchKey, Draft, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
-    SecretMap, Timestamp, VarName, WorkspaceState,
+    Actor, BranchKey, CertificateId, ContentHash, DocPath, Document, Draft, EntryId, Event,
+    EventStamp, Group, HistoryEntry, HistoryFilter, HistoryMenu, LocalMap, SecretMap, SecretValue,
+    Timestamp, VarName, WorkspaceState,
 };
+use pirap_store::AppFolder;
+
+const VAULT: &str = "pirap/vault.secret";
+
+fn put_in_the_vault(
+    documents: &dyn DocumentStore,
+    name: &str,
+    value: &str,
+) -> Result<VaultValues, StoreError> {
+    documents.change_vault(&|values| {
+        values.insert(name.to_owned(), SecretValue::new(value));
+    })
+}
 
 fn refused(file: &str, reason: NotPrivate) -> StoreError {
     StoreError::NotPrivate {
@@ -49,6 +66,7 @@ fn entry_at(number: u128, at: i64) -> HistoryEntry {
             commit: None,
         },
         event: Event::DraftDiscarded { document: dev() },
+        bodies: None,
     }
 }
 
@@ -59,13 +77,14 @@ fn draft() -> Draft {
         base: None,
         changed_at: Timestamp::from_millis(1_000),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: environment("a"),
     }
 }
 
 fn locals() -> LocalChanges {
     LocalChanges {
-        set: [(VarName::parse("order").unwrap(), "7".to_owned())].into(),
+        set: [(VarName::parse("order").unwrap(), "7".into())].into(),
         ..LocalChanges::default()
     }
 }
@@ -356,7 +375,7 @@ fn every_private_place_is_checked() {
     let draft_file = "pirap/drafts/@nogit/environments/dev.yaml";
     let draft_secret = "pirap/drafts/@nogit/environments/dev.secret";
     let state = "pirap/.state/state.yaml";
-    for file in [local, draft_file, draft_secret, state] {
+    for file in [local, draft_file, draft_secret, state, VAULT] {
         track(folder.path(), file);
     }
     let documents = &files.documents;
@@ -376,7 +395,11 @@ fn every_private_place_is_checked() {
         documents.save_state(&WorkspaceState::default()),
         Err(refused(state, TrackedByGit))
     );
-    for file in [local, draft_file, draft_secret, state] {
+    assert_eq!(
+        put_in_the_vault(documents, "key", "hunter2"),
+        Err(refused(VAULT, TrackedByGit))
+    );
+    for file in [local, draft_file, draft_secret, state, VAULT] {
         assert_eq!(fs::read(folder.path().join(file)).unwrap(), b"", "{file}");
     }
 }
@@ -567,4 +590,275 @@ fn a_folder_without_git_keeps_secrets_as_before() {
     documents
         .save(save_with_secret("b", "hunter3", Some(base)))
         .unwrap();
+}
+
+#[test]
+fn values_of_the_vault_come_back_from_a_file_that_only_the_owner_reads() {
+    let folder = temporary();
+    let (one, two) = (open(folder.path()), open(folder.path()));
+    assert_eq!(one.documents.load_vault(), Ok(VaultValues::new()));
+    put_in_the_vault(&one.documents, "a key: #1", "007").unwrap();
+    let all = put_in_the_vault(&two.documents, "other", "two\nlines").unwrap();
+    assert_eq!(all.get("a key: #1"), Some(&SecretValue::new("007")));
+    assert_eq!(one.documents.load_vault(), Ok(all));
+    assert_eq!(mode(&folder.path().join(VAULT)), 0o600);
+    one.documents.change_vault(&VaultValues::clear).unwrap();
+    assert!(!folder.path().join(VAULT).exists());
+}
+
+#[test]
+fn a_value_of_the_vault_stays_out_of_the_index_when_everything_is_added() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    put_in_the_vault(&documents, "key", "hunter2").unwrap();
+    git(folder.path(), &["add", "--all"]);
+    assert!(is_in_index(folder.path(), "pirap:"));
+    assert!(!is_in_index(folder.path(), "hunter2"));
+    assert_eq!(git(folder.path(), &["ls-files", VAULT]), "");
+}
+
+#[test]
+fn a_broken_vault_is_kept_aside_and_its_error_tells_no_value() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    write(&folder.path().join(VAULT), "values: [hunter2");
+    let error = documents.load_vault().unwrap_err();
+    assert!(matches!(error, StoreError::Parse { .. }));
+    assert!(!format!("{error:?} {error}").contains("hunter2"));
+    put_in_the_vault(&documents, "key", "new").unwrap();
+    let aside = folder.path().join("pirap/vault.unreadable-1.secret");
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "values: [hunter2");
+    assert_eq!(mode(&aside), 0o600);
+}
+
+#[test]
+fn a_vault_that_breaks_twice_keeps_both_old_texts() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let broken = ["values: [first", "values: [second"];
+    for text in broken {
+        write(&folder.path().join(VAULT), text);
+        put_in_the_vault(&documents, "key", "new").unwrap();
+    }
+    let files = fs::read_dir(folder.path().join("pirap")).unwrap();
+    let texts: Vec<String> = files
+        .filter_map(|file| fs::read_to_string(file.unwrap().path()).ok())
+        .collect();
+    for text in broken {
+        assert!(texts.iter().any(|kept| kept == text), "{text} is lost");
+    }
+}
+
+#[test]
+fn a_collection_keeps_the_vault_in_its_own_workspace_until_it_is_taken_back() {
+    let folder = temporary();
+    let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));
+    let orders = path("collections/orders/collection.yaml");
+    let bills = path("collections/bills/collection.yaml");
+    let app = || AppFolder::at(folder.path());
+    app().allow_the_vault(&shop, &orders).unwrap();
+    app().allow_the_vault(&shop, &bills).unwrap();
+    let both = [orders.clone(), bills.clone()].into();
+    assert_eq!(app().collections_with_the_vault(&shop), Ok(both));
+    assert_eq!(app().collections_with_the_vault(&pay), Ok([].into()));
+    app().forbid_the_vault(&shop, &orders).unwrap();
+    app().forbid_the_vault(&shop, &orders).unwrap();
+    assert_eq!(app().collections_with_the_vault(&shop), Ok([bills].into()));
+}
+
+#[test]
+fn the_hosts_of_a_page_stay_in_their_own_workspace_until_taken_back_or_drawn_anew() {
+    let folder = temporary();
+    let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));
+    let app = || AppFolder::at(folder.path());
+    let answer = |template: &str, host: &str, moment| PageAnswer {
+        script: PageScript {
+            document: orders(),
+            moment,
+        },
+        template: ContentHash::of(template.as_bytes()),
+        host: PageHost::of(host).unwrap(),
+        is_allowed: true,
+    };
+    let (before, after) = (ScriptMoment::BeforeRequest, ScriptMoment::AfterAnswer);
+    let cdn = answer("one", "https://cdn.test", after);
+    let maps = answer("one", "http://maps.test:8080", after);
+    let other = answer("other", "https://cdn.test", before);
+    for one in [&cdn, &maps, &other] {
+        app().answer_for_a_page(&shop, one.clone()).unwrap();
+    }
+    let all = [cdn.clone(), maps.clone(), other.clone()].into();
+    assert_eq!(app().page_answers(&shop), Ok(all));
+    assert_eq!(app().page_answers(&pay), Ok([].into()));
+    app()
+        .take_back_a_page_answer(&shop, &cdn.script, &cdn.host)
+        .unwrap();
+    assert_eq!(app().page_answers(&shop), Ok([maps, other.clone()].into()));
+    let anew = answer("two", "https://cdn.test", after);
+    app().answer_for_a_page(&shop, anew.clone()).unwrap();
+    assert_eq!(app().page_answers(&shop), Ok([anew, other].into()));
+}
+
+fn orders() -> DocPath {
+    path("collections/orders/collection.yaml")
+}
+
+const PATHS: &str = "pirap/collections/orders/certificates.local";
+
+fn choose_a_file(documents: &dyn DocumentStore, collection: &DocPath) {
+    let row = CertificateId::parse("c1").unwrap();
+    let files = CertificateFiles::Pem {
+        certificate: "/keys/made-up.pem".to_owned(),
+        key: "/keys/made-up.key".to_owned(),
+    };
+    let change = |paths: &mut CertificatePaths| {
+        paths.insert(row.clone(), files.clone());
+    };
+    let changed = documents.change_certificates(collection, &change).unwrap();
+    assert_eq!(documents.load_certificates(collection), Ok(changed));
+}
+
+#[test]
+fn the_files_of_certificates_stay_on_this_computer_until_the_collection_is_deleted() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let documents = open(folder.path()).documents;
+    let saved = documents.save(SaveRequest {
+        path: orders(),
+        document: save_guard::clear(Document::Collection(Group::default())),
+        secrets: SecretChanges::default(),
+        base: None,
+    });
+    let hash = saved.unwrap();
+    choose_a_file(&documents, &orders());
+    assert_eq!(mode(&folder.path().join(PATHS)), 0o600);
+    git(folder.path(), &["add", "--all"]);
+    assert!(!is_in_index(folder.path(), "made-up"));
+    assert_eq!(documents.list().unwrap().without_yaml, []);
+    let refused = documents.load_certificates(&dev());
+    assert!(matches!(refused, Err(StoreError::UnsupportedKind(_))));
+    documents
+        .delete(&orders(), &hash, PrivateFiles::Remove)
+        .unwrap();
+    assert!(!folder.path().join("pirap/collections/orders").exists());
+}
+
+#[test]
+fn a_broken_list_of_certificate_files_is_kept_aside_and_its_error_tells_no_path() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let documents = open(folder.path()).documents;
+    let collection = path("collections/app.local.dev/collection.yaml");
+    let beside = folder.path().join("pirap/collections/app.local.dev");
+    let broken = [
+        "certificates: [/keys/made-up-1",
+        "certificates: [/keys/made-up-2",
+    ];
+    for text in broken {
+        write(&beside.join("certificates.local"), text);
+        let error = documents.load_certificates(&collection).unwrap_err();
+        assert!(matches!(error, StoreError::Parse { .. }));
+        assert!(!format!("{error:?} {error}").contains("made-up"));
+        choose_a_file(&documents, &collection);
+    }
+    for (number, text) in (1..).zip(broken) {
+        let aside = beside.join(format!("certificates.unreadable-{number}.local.local"));
+        assert_eq!(fs::read_to_string(&aside).unwrap(), text);
+        assert_eq!(mode(&aside), 0o600);
+    }
+    assert_eq!(documents.list().unwrap().without_yaml, []);
+    git(folder.path(), &["add", "--all"]);
+    assert!(!is_in_index(folder.path(), "made-up"));
+}
+
+fn orders_as(
+    documents: &dyn DocumentStore,
+    copy: &DocPath,
+    removals: Vec<(DocPath, PrivateFiles)>,
+) -> ManyChanges {
+    ManyChanges {
+        as_read: vec![AsRead {
+            path: orders(),
+            hash: documents.load(&orders()).unwrap().hash,
+            private: PrivateValues::default(),
+        }],
+        writes: vec![NewContent {
+            path: copy.clone(),
+            text: NewText::CopyOf(orders()),
+            secrets: SecretMap::new(),
+            locals: LocalMap::new(),
+            as_open_as: Some(orders()),
+            beside: PrivateValues::default(),
+        }],
+        removals,
+    }
+}
+
+#[test]
+fn a_copy_of_a_collection_takes_the_certificate_files_along_and_its_undo_removes_them() {
+    let folder = temporary();
+    write(
+        &folder.path().join("pirap").join(orders().as_str()),
+        "pirap: 1\n",
+    );
+    let documents = open(folder.path()).documents;
+    choose_a_file(&documents, &orders());
+    let before = snapshot(folder.path());
+    let copy = path("collections/orders-copy/collection.yaml");
+    let undo = documents.change_many(orders_as(&documents, &copy, Vec::new()));
+    let undo = undo.unwrap();
+    let known = documents.load_certificates(&orders()).unwrap();
+    assert_eq!(documents.load_certificates(&copy), Ok(known));
+    undo.put_back().unwrap();
+    assert_eq!(snapshot(folder.path()), before);
+}
+
+const A_BROKEN_LIST: &str = "certificates: [/keys/made-up";
+
+fn write_orders_with_a_broken_list(folder: &Path) {
+    write(&folder.join("pirap").join(orders().as_str()), "pirap: 1\n");
+    write(&folder.join(PATHS), A_BROKEN_LIST);
+}
+
+#[test]
+fn a_copy_of_a_collection_with_a_broken_list_of_certificate_files_has_no_list() {
+    let folder = temporary();
+    write_orders_with_a_broken_list(folder.path());
+    let documents = open(folder.path()).documents;
+    let before = snapshot(folder.path());
+    let copy = path("collections/orders-copy/collection.yaml");
+    let undo = documents.change_many(orders_as(&documents, &copy, Vec::new()));
+    let undo = undo.unwrap();
+    assert!(documents.load(&copy).is_ok());
+    let copied = folder.path().join("pirap/collections/orders-copy");
+    assert!(!copied.join("certificates.local").exists());
+    assert_eq!(
+        documents.load_certificates(&copy),
+        Ok(CertificatePaths::new())
+    );
+    let kept = fs::read_to_string(folder.path().join(PATHS)).unwrap();
+    assert_eq!(kept, A_BROKEN_LIST);
+    undo.put_back().unwrap();
+    assert_eq!(snapshot(folder.path()), before);
+}
+
+#[test]
+fn a_collection_that_moves_takes_a_broken_list_of_certificate_files_along_as_it_is() {
+    let folder = temporary();
+    write_orders_with_a_broken_list(folder.path());
+    let documents = open(folder.path()).documents;
+    let before = snapshot(folder.path());
+    let moved = path("collections/sales/collection.yaml");
+    let removals = vec![(orders(), PrivateFiles::Remove)];
+    let undo = documents.change_many(orders_as(&documents, &moved, removals));
+    let undo = undo.unwrap();
+    let list = folder
+        .path()
+        .join("pirap/collections/sales/certificates.local");
+    assert_eq!(fs::read_to_string(&list).unwrap(), A_BROKEN_LIST);
+    assert!(!folder.path().join(PATHS).exists());
+    undo.put_back().unwrap();
+    assert_eq!(snapshot(folder.path()), before);
 }

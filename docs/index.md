@@ -2,23 +2,23 @@
 layout: home
 title: "Pirap: an API client for macOS that keeps everything in one folder"
 titleTemplate: false
-description: "Pirap is an API client for macOS that keeps its work as files in a folder you choose. Version 0.1.0 manages environments, secrets and history on every git branch."
+description: "Pirap is an API client for macOS that keeps its work as files in a folder you choose. Version 0.2.0 sends HTTP and GraphQL requests and runs pm scripts."
 faq:
   - q: What is Pirap?
-    a: Pirap is a desktop API client for macOS, written in Rust. Version 0.1.0 manages environments, secrets and history as files in a folder you choose. Requests, flows and load tests come in later versions.
+    a: Pirap is a desktop API client for macOS, written in Rust. It sends HTTP and GraphQL requests, runs scripts, and keeps requests, environments and history as files in a folder you choose. Flows and load tests come in later versions.
   - q: Can I send requests with it?
-    a: Not in version 0.1.0. Requests are planned for version 0.2.0. The status page says what each version brings.
+    a: Yes, over HTTP, with a GraphQL body too. To try it without an API of your own, use the example collection. First steps shows how.
   - q: Does Pirap need an account or a cloud?
     a: No. Your work is a folder of YAML files on your Mac. You share it through git or any other tool that shares files.
   - q: Can I move my Postman collections to Pirap?
-    a: Not yet. The import of Postman v2.0, v2.1 and v3 collections is planned for version 0.3.0. Version 0.1.0 can export an environment as a Postman environment.
+    a: Not yet. The import of Postman v2.0, v2.1 and v3 collections is planned for version 0.3.0. Today you can export an environment as a Postman environment.
   - q: How does Pirap relate to axum-autodoc?
     a: They are sister projects. axum-autodoc is a published Rust crate that writes an OpenAPI document from plain axum handlers. Pirap is planned to import that document and call the API from version 0.3.0.
 
 hero:
   name: Pirap
   text: Your API client, in one folder.
-  tagline: A desktop app for macOS. The first version keeps environments and secrets as files beside your code and follows your git branch. Sending requests comes next, in version 0.2.0.
+  tagline: A desktop app for macOS. Send requests, test them with scripts, and keep it all as files beside your code. Pirap follows your git branch.
   image:
     src: /logo.svg
     alt: Pirap logo, a messenger pigeon
@@ -38,12 +38,12 @@ hero:
 
 <div class="pi-home">
 
-<Shot name="environment" alt="The Environment screen: a list of environments, and the variables of dev with their values, types and sources" caption="The Environment screen of version 0.1.0, with sample data." />
+<Shot name="request" alt="The Request screen: a tree of collections, the request Create order with its Params tab, and its response with the status 201 Created, a JSON body and a passed test" caption="The Request screen, with sample data." />
 
 <section aria-labelledby="folder">
 
 <SectionHead id="folder" title="A folder, not an account">
-Environments, drafts and history are plain files. Switch git branch in any tool and the screen follows, with your unsaved drafts kept.
+Requests, environments, drafts and history are plain files. Switch git branch in any tool and the screen follows, with your unsaved drafts kept.
 </SectionHead>
 
 <Split left="Workspace folder" right="What git sees">
@@ -51,6 +51,10 @@ Environments, drafts and history are plain files. Switch git branch in any tool 
 
 ```text
 pirap/
+  collections/
+    orders/
+      collection.yaml
+      Create order.yaml
   environments/
     dev.yaml
     dev.secret
@@ -65,6 +69,7 @@ pirap/
 
 **In git, as YAML**
 
+- `collections/`, with one file for each request
 - `dev.yaml` and `staging.yaml`, with the names of their secrets
 
 **Never in git**
@@ -74,6 +79,22 @@ pirap/
 
 </template>
 </Split>
+
+</section>
+
+<section aria-labelledby="requests">
+
+<SectionHead id="requests" title="Send, test, send again">
+A script after the response can test it and keep a value for the next request. The <code>pm</code> commands are the ones that common Postman scripts use.
+</SectionHead>
+
+```js
+pm.test('status is 200', () => pm.response.to.have.status(200));
+const posts = pm.response.json();
+pm.collectionVariables.set('post_id', posts[0].id);
+```
+
+[Requests](/guide/requests) and [Scripts](/guide/scripts) have the details.
 
 </section>
 

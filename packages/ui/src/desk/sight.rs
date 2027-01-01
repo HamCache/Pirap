@@ -4,7 +4,7 @@ use pirap_application::session::{
     DocumentView, ExportPreview, Overview, SessionError, WorkspaceSession,
 };
 use pirap_domain::env_file::{ExportFormat, SecretsInExport};
-use pirap_domain::{DocPath, SecretValue, TabMenu};
+use pirap_domain::{DocPath, SecretValue, TabMenu, VarName};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Exported {
@@ -34,7 +34,8 @@ pub(crate) struct Sight {
     pub overview: Overview,
     pub shown: Option<DocPath>,
     pub view: Option<DocumentView>,
-    pub edited: BTreeSet<String>,
+    pub edited: BTreeSet<VarName>,
+    pub has_changes: bool,
     pub strays: BTreeMap<DocPath, Vec<SecretValue>>,
     pub export: Option<(Exported, Result<ExportPreview, SessionError>)>,
 }
@@ -73,15 +74,12 @@ impl Sight {
             .or_else(|| overview.active_environment.clone())
             .or_else(first);
         let view = shown.as_ref().and_then(|path| session.document(path));
-        let has_draft = |view: &DocumentView| view.summary.draft.is_some();
         let edited = view
             .as_ref()
-            .filter(|view| has_draft(view))
-            .map(|view| {
-                let differences = session.draft_differences(&view.summary.path).into_iter();
-                differences.map(|change| change.field.to_string()).collect()
-            })
+            .map(|view| session.changed_variables(&view.summary.path))
             .unwrap_or_default();
+        let has_changes = (view.as_ref())
+            .is_some_and(|view| !session.draft_differences(&view.summary.path).is_empty());
         let export = question.export.map(|export| {
             let preview = session.preview_export(&export.document, export.format, export.secrets());
             (export, preview)
@@ -100,6 +98,7 @@ impl Sight {
             shown,
             view,
             edited,
+            has_changes,
             export,
         }
     }

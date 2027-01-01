@@ -1,34 +1,71 @@
+use std::fmt;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{BoxShadow, Context, Role, Task, Window, black, deferred, div, px};
+use gpui_kit::{App, BoxShadow, Context, Role, Task, Window, black, deferred, div, px};
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use crate::{IconButton, Named as _, rich};
+use crate::{Button, IconButton, Named as _, rich};
 
 const SHOWN_FOR: Duration = Duration::from_secs(5);
 const TOAST_LAYER: usize = 3;
 const ABOVE_THE_COMMIT_BAR: f32 = 176.;
+
+type OnTake = Rc<dyn Fn(&mut Window, &mut App)>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Toast {
     Done(Msg),
     Committed(Msg),
     Problem(Msg),
+    Offer(Msg, Offer),
 }
+
+#[derive(Clone)]
+pub struct Offer {
+    label: Msg,
+    take: OnTake,
+}
+
+impl Offer {
+    pub fn new(label: Msg, take: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        Self {
+            label,
+            take: Rc::new(take),
+        }
+    }
+}
+
+impl fmt::Debug for Offer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Offer").field(&self.label).finish()
+    }
+}
+
+impl PartialEq for Offer {
+    fn eq(&self, other: &Self) -> bool {
+        self.label == other.label && Rc::ptr_eq(&self.take, &other.take)
+    }
+}
+
+impl Eq for Offer {}
 
 impl Toast {
     pub fn message(&self) -> &Msg {
         match self {
-            Self::Done(message) | Self::Committed(message) | Self::Problem(message) => message,
+            Self::Done(message)
+            | Self::Committed(message)
+            | Self::Problem(message)
+            | Self::Offer(message, _) => message,
         }
     }
 
     fn is_problem(&self) -> bool {
-        matches!(self, Self::Problem(_))
+        matches!(self, Self::Problem(_) | Self::Offer(..))
     }
 }
 
@@ -91,9 +128,13 @@ impl Render for Toasts {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = tokens(cx);
         let toast = self.shown.clone().map(|toast| {
+            let offer = match &toast {
+                Toast::Offer(_, offer) => Some(offer.clone()),
+                _ => None,
+            };
             let (icon, ink, role) = match toast {
                 Toast::Done(_) | Toast::Committed(_) => (Icon::Check, tokens.green, Role::Status),
-                Toast::Problem(_) => (Icon::Warning, tokens.red, Role::Alert),
+                Toast::Problem(_) | Toast::Offer(..) => (Icon::Warning, tokens.red, Role::Alert),
             };
             let is_committed = matches!(toast, Toast::Committed(_));
             let place = div().absolute().flex().map(|place| {
@@ -132,6 +173,15 @@ impl Render for Toasts {
                         ])
                         .child(icon.sized(16.).text_color(ink))
                         .child(rich(toast.message(), cx).min_w_0())
+                        .children(offer.map(|Offer { label, take }| {
+                            let toasts = cx.entity();
+                            Button::new("toast-offer", label.text(cx)).on_click(
+                                move |_, window, cx| {
+                                    toasts.update(cx, |toasts, cx| toasts.dismiss(cx));
+                                    take(window, cx);
+                                },
+                            )
+                        }))
                         .children((!is_committed).then(|| {
                             IconButton::new(
                                 "dismiss-toast",

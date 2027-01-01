@@ -1,26 +1,34 @@
+use pirap_application::session::{CookieForm, CookiePlace, CookieScope};
 use std::path::PathBuf;
 
 use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
+use pirap_application::ports::HistoryCursor;
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
-    BranchKey, BranchName, DocPath, FilesLayout, HistoryLimits, HistoryMenu, ImportKind,
-    LanguageCode, SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
+    BranchKey, BranchName, DevToolsHeight, DevToolsTab, DocPath, FilesLayout, HistoryLimits,
+    HistoryMenu, ImportKind, LanguageCode, MenuOrder, SecretValue, SidebarWidth, Theme, VarName,
+    WorkspaceRoot,
 };
 
+use crate::screens::cookies::model::FormId;
 use crate::screens::environment::model::{Edit, Kept};
 use crate::screens::git::model::{FileChoice, FilePath, GitPlace, Side};
 use crate::screens::history::model::{Period, WhoFilter};
+use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::Clearing;
 use crate::shared::Menu;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     OpenedMenu(Menu),
     SwitchLanguage(LanguageCode),
     SwitchTheme(Theme),
     ResizeSidebar(SidebarWidth),
+    ResizeDevTools(DevToolsHeight),
+    ShowDevToolsTab(DevToolsTab),
     HideSidebar(bool),
+    ArrangeMenus(MenuOrder),
     ReadSettingsAgain,
     InspectFolder(PathBuf),
     LeaveInspection,
@@ -29,6 +37,16 @@ pub enum Command {
     LeaveApp,
     StayHere,
     LeaveAnyway,
+    OpenCookies,
+    LoadCookies,
+    SaveCookie {
+        asked_by: FormId,
+        before: Option<CookiePlace>,
+        form: CookieForm,
+    },
+    DeleteCookies(CookieScope),
+    UndoCookieDelete,
+    ForgetDeletedCookies,
     LoadBranches,
     LoadMoreCommits,
     InitGit(WorkspaceRoot),
@@ -38,6 +56,7 @@ pub enum Command {
     },
     LeaveSwitchTrouble,
     OpenEditor,
+    OpenRepository,
     ChangeFilesLayout(FilesLayout),
     OpenChanges,
     OpenDraft,
@@ -58,8 +77,11 @@ pub enum Command {
         is_confirmed: bool,
     },
     StopGit,
+    Request(RequestCommand),
     UseEnvironment(Option<DocPath>),
     ShowEnvironment(DocPath),
+    Search(String),
+    RevealRequest(DocPath),
     CreateEnvironment(NewName),
     Edit(Edit),
     RevealSecret {
@@ -143,6 +165,7 @@ pub enum Command {
         branch: Option<BranchKey>,
     },
     LoadMoreHistory,
+    LoadHistoryBodies(HistoryCursor),
     WriteHistoryAgain,
     ChangeLimits(HistoryLimits),
     LowerLimits(HistoryLimits),

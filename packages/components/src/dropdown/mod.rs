@@ -4,7 +4,7 @@ use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, BoxShadow, ElementId, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    Pixels, Role, ScrollHandle, SharedString, Window, black, div, px, relative,
+    Pixels, Rgba, Role, ScrollHandle, SharedString, Window, black, div, px, relative,
 };
 use pirap_icons::Icon;
 use pirap_themes::tokens;
@@ -50,6 +50,7 @@ impl<T> Choice<T> {
 pub enum DropdownLook {
     Pill,
     Field,
+    Compact,
 }
 
 type OnPick<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
@@ -65,6 +66,7 @@ pub struct Dropdown<T: Clone + PartialEq + 'static> {
     icon: Option<Icon>,
     side: PopupSide,
     is_raised: bool,
+    ink: Option<Rgba>,
     on_pick: OnPick<T>,
 }
 
@@ -87,6 +89,7 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
             icon: None,
             side: PopupSide::Left,
             is_raised: false,
+            ink: None,
             on_pick: Rc::new(on_pick),
         }
     }
@@ -94,6 +97,16 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
     pub fn pill(mut self, icon: Icon) -> Self {
         self.look = DropdownLook::Pill;
         self.icon = Some(icon);
+        self
+    }
+
+    pub fn compact(mut self) -> Self {
+        self.look = DropdownLook::Compact;
+        self
+    }
+
+    pub fn ink(mut self, ink: Rgba) -> Self {
+        self.ink = Some(ink);
         self
     }
 
@@ -166,7 +179,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Dropdown<T> {
         let button = self.button(&state, is_open, &trigger, cx);
         let measured = state.clone();
         div()
-            .when(self.look == DropdownLook::Field, |frame| frame.w_full())
+            .when(self.look != DropdownLook::Pill, |frame| frame.w_full())
             .child(button)
             .children(menu)
             .on_prepaint(move |bounds, _, cx| {
@@ -200,6 +213,10 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
             code(shown.clone())
         } else {
             words(shown.clone())
+        };
+        let title = match self.ink {
+            Some(ink) => title.text_color(ink).font_weight(FontWeight::SEMIBOLD),
+            None => title,
         };
         let (count, selected) = (self.choices.len(), self.selected.unwrap_or(0));
         let label = SharedString::from(format!("{}: {shown}", self.label));
@@ -245,6 +262,20 @@ impl<T: Clone + PartialEq + 'static> Dropdown<T> {
         };
         let arrow = turned.sized(16.).text_color(tokens.ink);
         match self.look {
+            DropdownLook::Compact => press
+                .w_full()
+                .h(px(26.))
+                .px(px(6.))
+                .gap(px(4.))
+                .radius(5.)
+                .border_color(if is_open {
+                    tokens.accent.into()
+                } else {
+                    gpui_kit::transparent_black()
+                })
+                .justify_start()
+                .child(title.flex_1().min_w_0().text_left().truncate())
+                .child(arrow),
             DropdownLook::Pill => press
                 .min_h(px(30.))
                 .px(px(11.))

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use common::shop::{Shop, dev as dev_file, env_file, pairs, staging, values};
 use common::{Fakes, Opened, open};
-use gpui_kit::TestAppContext;
+use gpui_kit::{ElementId, TestAppContext, px, size};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
@@ -14,10 +14,13 @@ use pirap_ui::screens::environment::model::{
     Shown, VariableEdit, VariableKind,
 };
 use pirap_ui::screens::environment::states::{dev, exporting, guarded, importing};
+use pirap_ui::shared::variables::AnswersVariables as _;
 use pirap_ui::shared::{Command, Menu};
 
 const HIDDEN: &str = "••••••••••••";
 const API_TOKEN: usize = 3;
+const IN_THE_FILE: &str = "http://localhost:3000";
+const TYPED: &str = "http://localhost:4000";
 
 fn set(app: &mut Opened<'_>, model: EnvironmentModel) {
     let screen = app
@@ -517,6 +520,22 @@ fn a_long_list_draws_only_what_is_seen(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_values_start_where_their_header_starts(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.settle();
+    let starts = app.cx.update(|window, _| {
+        let shown = gpui_kit::base::test_support::texts(window);
+        ["Value", "http://localhost:3000"].map(|wanted| {
+            let found = shown.iter().find(|text| text.text() == wanted);
+            found.expect("the text is shown").bounds().left()
+        })
+    });
+    assert!((starts[0] - starts[1]).abs() < px(2.), "{starts:?}");
+}
+
+#[gpui_kit::test]
 fn an_edit_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
     let shop = Shop::usual();
     let mut app = shop.open(Menu::Environment, cx);
@@ -544,6 +563,28 @@ fn an_edit_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
         ])
     );
     assert!(!shop.has_draft("main", &dev_file()));
+}
+
+#[gpui_kit::test]
+fn a_variable_called_name_has_no_mark_when_only_the_environment_has_a_new_name(
+    cx: &mut TestAppContext,
+) {
+    let called = |new_name: &str| {
+        let mut document = values(&[("name", "shop"), ("base_url", "http://localhost:3000")]);
+        if let pirap_domain::Document::Environment(environment) = &mut document {
+            environment.name = new_name.to_owned();
+        }
+        document
+    };
+    let shop = Shop::with([(dev_file(), called("Local"))]);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(1, "http://localhost:4000");
+    shop.edit_outside(&dev_file(), called("On this Mac"));
+    app.settle();
+    assert!(app.has(("edited", 1_usize)));
+    assert!(!app.has(("edited", 0_usize)));
+    app.write_value(0, "store");
+    assert!(app.has(("edited", 0_usize)));
 }
 
 #[gpui_kit::test]
@@ -838,6 +879,15 @@ fn a_save_that_git_could_take_keeps_the_draft_and_says_what_to_do(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn the_question_says_where_the_name_is_secret(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("env-leak-name");
+    assert!(app.says("Secret in staging"), "{:?}", app.texts());
+    app.show("env-leak");
+    assert!(!app.says("Secret in staging"));
+}
+
+#[gpui_kit::test]
 fn an_answer_about_one_value_is_not_kept_for_another(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-leak");
@@ -866,5 +916,83 @@ fn an_answer_about_one_value_is_not_kept_for_another(cx: &mut TestAppContext) {
                 not_secret: Vec::new()
             },
         }]
+    );
+}
+
+fn tab_to(app: &mut Opened<'_>, id: impl Into<ElementId> + Clone) {
+    for _ in 0..80 {
+        if app.has(id.clone()) && app.is_focused(id.clone()) {
+            return;
+        }
+        app.press("tab");
+    }
+    panic!("the keyboard never reaches it: {:?}", app.labels());
+}
+
+#[gpui_kit::test]
+fn the_save_key_saves_a_value_that_is_still_typed(cx: &mut TestAppContext) {
+    for is_by_keyboard in [false, true] {
+        let shop = Shop::usual();
+        let mut app = shop.open(Menu::Environment, cx);
+        if is_by_keyboard {
+            tab_to(&mut app, ("variable-value", 0_usize));
+            app.press("enter");
+        } else {
+            app.click(("variable-value", 0_usize));
+        }
+        app.replace(TYPED);
+        app.press("cmd-s");
+        assert_eq!(
+            shop.on_disk(&dev_file())[..1],
+            pairs(&[("base_url", TYPED)])
+        );
+        assert!(!shop.has_draft("main", &dev_file()));
+        assert_eq!(app.find("save").disabled(), Some(true));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_save_key_saves_a_draft_when_no_field_has_the_keyboard(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, TYPED);
+    assert_eq!(
+        shop.on_disk(&dev_file())[..1],
+        pairs(&[("base_url", IN_THE_FILE)])
+    );
+    app.press("cmd-s");
+    assert_eq!(
+        shop.on_disk(&dev_file())[..1],
+        pairs(&[("base_url", TYPED)])
+    );
+}
+
+#[gpui_kit::test]
+fn the_save_key_does_nothing_while_save_is_off_or_a_modal_is_open(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    for state in ["env-list", "env-leak", "env-delete-kept"] {
+        app.show(state);
+        let sent = app.sent();
+        app.press("cmd-s");
+        assert_eq!(sent.take(), [], "{state}");
+    }
+    app.show("env-edit");
+    let sent = app.sent();
+    app.press("cmd-s");
+    assert_eq!(sent.take(), [Command::SaveEnvironment(environment("dev"))]);
+}
+
+#[gpui_kit::test]
+fn the_save_key_leaves_the_environment_alone_on_another_menu(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, TYPED);
+    app.click(("menu", Menu::History as usize));
+    app.press("cmd-s");
+    assert_eq!(app.menu(), Menu::History);
+    assert_eq!(
+        shop.on_disk(&dev_file())[..1],
+        pairs(&[("base_url", IN_THE_FILE)])
     );
 }

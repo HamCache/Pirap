@@ -108,6 +108,7 @@ impl FileHistory {
                 remaining: report.remaining,
                 freed_bytes: report.freed_bytes,
             },
+            bodies: None,
         };
         inner
             .waiting

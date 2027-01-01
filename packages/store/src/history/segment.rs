@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 
 use pirap_application::ports::HistoryCursor;
 use pirap_domain::{
-    Actor, BranchKey, EntryId, EventStamp, HistoryFilter, HistoryMenu, StoredEntry, Timestamp,
+    Actor, BranchKey, EntryId, EventStamp, HistoryFilter, HistoryMenu, StoredBodies, StoredEntry,
+    Timestamp,
 };
 use serde::{Deserialize, Serialize};
 
+use super::line::{bodies_in, length_of_the_head};
 use crate::disk::if_present;
 use crate::regular_file::{self, Links};
 
@@ -148,11 +150,16 @@ pub(super) struct Row {
     pub(super) origin: OriginNumber,
     pub(super) offset: u64,
     pub(super) length: u64,
+    pub(super) head: u64,
 }
 
 impl Row {
     fn end(&self) -> u64 {
         self.offset + self.length
+    }
+
+    fn has_bodies(&self) -> bool {
+        self.head < self.length
     }
 
     pub(super) fn day(&self) -> i64 {
@@ -173,6 +180,8 @@ struct IndexLine {
     menu: HistoryMenu,
     offset: u64,
     length: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    head: Option<u64>,
 }
 
 pub(super) fn index_line(row: &Row, origins: &Origins) -> serde_json::Result<String> {
@@ -185,6 +194,7 @@ pub(super) fn index_line(row: &Row, origins: &Origins) -> serde_json::Result<Str
         menu: row.menu,
         offset: row.offset,
         length: row.length,
+        head: row.has_bodies().then_some(row.head),
     })?;
     Ok(line + "\n")
 }
@@ -252,6 +262,7 @@ impl Segment {
                     text.ends_with(b"\n")
                         && line.offset == self.covered
                         && line.length <= self.seen_length - self.covered
+                        && line.head.is_none_or(|head| head < line.length)
                 });
             let Some(line) = line else {
                 return;
@@ -265,6 +276,7 @@ impl Segment {
                 origin: origins.number(line.actor, line.branch),
                 offset: line.offset,
                 length: line.length,
+                head: line.head.unwrap_or(line.length),
             });
             self.index_length += length_of(text);
             self.covered += line.length;
@@ -285,7 +297,8 @@ impl Segment {
             }
             let length = length_of(line);
             if let Ok(entry) = serde_json::from_slice::<StoredEntry>(line) {
-                self.push(&entry.stamp, entry.menu, length, origins)?;
+                let head = length_of(&line[..length_of_the_head(line)]);
+                self.push(&entry.stamp, entry.menu, [head, length], origins)?;
             } else {
                 self.covered += length;
             }
@@ -297,7 +310,7 @@ impl Segment {
         &mut self,
         stamp: &EventStamp,
         menu: HistoryMenu,
-        length: u64,
+        [head, length]: [u64; 2],
         origins: &mut Origins,
     ) -> io::Result<()> {
         let row = Row {
@@ -309,6 +322,7 @@ impl Segment {
             origin: origins.number(stamp.actor.clone(), stamp.branch.clone()),
             offset: self.covered,
             length,
+            head,
         };
         self.index_length += length_of(index_line(&row, origins)?.as_bytes());
         self.rows.push(row);
@@ -371,16 +385,35 @@ pub(super) fn length_of(bytes: &[u8]) -> u64 {
     u64::try_from(bytes.len()).expect("a length in memory fits in 64 bits")
 }
 
-pub(super) fn read_row(data: &File, row: &Row) -> io::Result<Option<StoredEntry>> {
-    let length = usize::try_from(row.length).map_err(|_| io::ErrorKind::FileTooLarge)?;
+fn read_start(data: &File, row: &Row, length: u64) -> io::Result<Option<Vec<u8>>> {
+    let length = usize::try_from(length).map_err(|_| io::ErrorKind::FileTooLarge)?;
     let mut bytes = vec![0; length];
     match data.read_exact_at(&mut bytes, row.offset) {
-        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
-        read => read?,
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(None),
+        read => read.map(|()| Some(bytes)),
     }
-    Ok(serde_json::from_slice::<StoredEntry>(&bytes)
-        .ok()
-        .filter(|entry| entry.stamp.id == row.cursor.id))
+}
+
+fn entry_of(row: &Row, line: &[u8]) -> Option<StoredEntry> {
+    let entry = serde_json::from_slice::<StoredEntry>(line).ok();
+    entry.filter(|entry| entry.stamp.id == row.cursor.id)
+}
+
+pub(super) fn read_row(data: &File, row: &Row) -> io::Result<Option<StoredEntry>> {
+    let Some(mut line) = read_start(data, row, row.head)? else {
+        return Ok(None);
+    };
+    if row.has_bodies() {
+        line.push(b'}');
+    }
+    Ok(entry_of(row, &line))
+}
+
+pub(super) fn read_bodies(data: &File, row: &Row) -> io::Result<Option<StoredBodies>> {
+    let line = read_start(data, row, row.length)?;
+    let line = line.filter(|line| entry_of(row, line).is_some());
+    let line = line.ok_or(io::ErrorKind::InvalidData)?;
+    bodies_in(&line).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
 pub(super) fn without_rows(bytes: &[u8], removed: &[Row]) -> Vec<u8> {

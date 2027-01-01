@@ -6,16 +6,16 @@ pub mod states;
 use std::ops::Range;
 use std::sync::Arc;
 
-use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Bounds, BoxShadow, Context, Div, Entity, FontWeight, Pixels, Role,
-    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, black, div, px,
-    uniform_list,
+    AnyElement, App, Context, Div, Entity, FontWeight, Role, ScrollStrategy, SharedString,
+    Subscription, UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_components::{
-    Button, Field, KeyScroll, Named as _, Notice, PopupSide, Press, Reach, popup, rich, words,
+    Button, Field, IconButton, KeyScroll, ModalFocus, ModalFrame, ModalKind, Named as _, Notice,
+    Press, Reach, rich, tip, words,
 };
 use pirap_domain::graph::GraphRow;
 use pirap_domain::{BranchKey, BranchName, CommitInfo, Timestamp};
@@ -28,20 +28,22 @@ use crate::screens::git::model::GitWork;
 use crate::screens::git::{no_repository, problem_band};
 use crate::shared::graph::{Drawn, Graph, GraphPlace, ROW};
 use crate::shared::{Command, Outbox};
+use crate::shell::footer_button;
 
 const WIDTH: f32 = 820.;
 const HEIGHT: f32 = 452.;
 const LIST_WIDTH: f32 = 236.;
+const BUTTON_WIDTH: f32 = 280.;
+const INNER_RADIUS: f32 = 13.;
 
 pub struct BranchPanel {
     pub model: BranchModel,
     pub now: Timestamp,
     outbox: Outbox,
-    is_open: bool,
+    focus: Option<ModalFocus>,
     picked: Option<BranchName>,
     search: Entity<InputState>,
     trigger: gpui_kit::FocusHandle,
-    place: Bounds<Pixels>,
     scroll: UniformListScrollHandle,
     graph_keys: KeyScroll,
     branch_scroll: UniformListScrollHandle,
@@ -63,11 +65,10 @@ impl BranchPanel {
             model: BranchModel::default(),
             now: Timestamp::from_millis(0),
             outbox,
-            is_open: false,
+            focus: None,
             picked: None,
             search,
             trigger: cx.focus_handle(),
-            place: Bounds::default(),
             scroll: UniformListScrollHandle::new(),
             graph_keys: KeyScroll::new(ROW, cx),
             branch_scroll: UniformListScrollHandle::new(),
@@ -101,11 +102,12 @@ impl BranchPanel {
     }
 
     pub fn is_open(&self) -> bool {
-        self.is_open
+        self.focus.is_some()
     }
 
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.is_open = true;
+        self.trigger.focus(window, cx);
+        self.focus = Some(ModalFocus::open(window, cx));
         self.branch_scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.outbox.send(Command::LoadBranches, cx);
         self.search.update(cx, |search, cx| {
@@ -116,12 +118,23 @@ impl BranchPanel {
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_open {
-            self.is_open = false;
+        if let Some(focus) = self.focus.take() {
             self.leave_the_trouble(cx);
-            self.trigger.focus(window, cx);
+            focus.close(window, cx);
             cx.notify();
         }
+    }
+
+    pub fn leave(&mut self, cx: &mut Context<Self>) {
+        if self.focus.take().is_some() {
+            self.leave_the_trouble(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn focus_the_search(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .update(cx, |search, cx| search.focus(window, cx));
     }
 
     fn shown(&self) -> Option<BranchName> {
@@ -391,6 +404,32 @@ impl BranchPanel {
         Some(line)
     }
 
+    fn header(&self, summary: Option<Msg>, cx: &mut Context<Self>) -> Div {
+        let title = self
+            .shown()
+            .map_or_else(|| self.title(cx), |name| name.to_string().into());
+        let close = IconButton::new("close-branches", Icon::Close, Msg::BranchClose.text(cx))
+            .on_click(cx.listener(|panel, _, window, cx| panel.close(window, cx)));
+        let muted = tokens(cx).muted;
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.))
+            .pl(px(16.))
+            .pr(px(10.))
+            .py(px(6.))
+            .child(
+                words(title)
+                    .min_w_0()
+                    .font_weight(FontWeight::BOLD)
+                    .truncate(),
+            )
+            .children(summary.map(|summary| words(summary.text(cx)).flex_none().text_color(muted)))
+            .child(div().flex_1())
+            .child(close)
+    }
+
     fn history(
         &mut self,
         commits: &[Arc<CommitInfo>],
@@ -424,10 +463,6 @@ impl BranchPanel {
             }
         };
         let is_current = self.shown().is_none_or(|name| self.is_current(&name));
-        let summary = commits_line(count, has_more, is_current);
-        let title = self
-            .shown()
-            .map_or_else(|| self.title(cx), |name| name.to_string().into());
         let tokens = tokens(cx);
         let outbox = self.outbox.clone();
         let total = commits.len();
@@ -452,18 +487,7 @@ impl BranchPanel {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_baseline()
-                    .gap(px(10.))
-                    .px(px(16.))
-                    .pt(px(12.))
-                    .pb(px(8.))
-                    .child(words(title).font_weight(FontWeight::BOLD).truncate())
-                    .child(words(summary.text(cx)).flex_none().text_color(tokens.muted)),
-            )
+            .child(self.header(Some(commits_line(count, has_more, is_current)), cx))
             .children(self.not_committed(cx))
             .child(
                 self.graph_keys
@@ -490,6 +514,7 @@ impl BranchPanel {
             GitView::Ready { branches, .. } => branches.as_slice(),
             GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => &[],
         };
+        let has_commits = matches!(view, GitView::Ready { commits, .. } if !commits.is_empty());
         let main = match &view {
             GitView::Loading => {
                 Notice::new(Msg::CommonLoading.text(cx), Msg::BranchFollows).into_any_element()
@@ -509,7 +534,15 @@ impl BranchPanel {
                     .into_any_element()
             }
             GitView::Ready { commits, .. } if commits.is_empty() => {
-                Notice::new(Msg::BranchNoCommits.text(cx), Msg::BranchFollows).into_any_element()
+                let notice = Notice::new(Msg::BranchNoCommits.text(cx), Msg::BranchFollows);
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(notice)
+                    .into_any_element()
             }
             GitView::Ready {
                 commits,
@@ -521,28 +554,9 @@ impl BranchPanel {
         div()
             .id("branch-panel")
             .test_support()
-            .role(Role::Dialog)
-            .named(Msg::BranchPanel.text(cx))
             .flex()
-            .w(px(WIDTH).min(window.viewport_size().width - px(16.)))
-            .h(px(HEIGHT))
+            .size_full()
             .overflow_hidden()
-            .rounded(px(14.))
-            .border_1()
-            .border_color(tokens.line)
-            .bg(tokens.popover)
-            .text_color(tokens.ink)
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(22.), black().opacity(0.35)).blur_radius(px(56.)),
-            ])
-            .on_key_down(
-                cx.listener(|panel, event: &gpui_kit::KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        panel.close(window, cx);
-                        cx.stop_propagation();
-                    }
-                }),
-            )
             .child(
                 div()
                     .flex()
@@ -551,6 +565,7 @@ impl BranchPanel {
                     .w(px(LIST_WIDTH))
                     .gap(px(8.))
                     .p(px(10.))
+                    .rounded_l(px(INNER_RADIUS))
                     .border_r_1()
                     .border_color(tokens.line)
                     .bg(tokens.sunk)
@@ -570,6 +585,7 @@ impl BranchPanel {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
+                    .children((!has_commits).then(|| self.header(None, cx)))
                     .child(main)
                     .children(self.trouble(cx))
                     .child(self.footer(cx)),
@@ -590,8 +606,6 @@ pub(super) fn commits_line(count: usize, has_more: bool, is_current: bool) -> Ms
 
 impl Render for BranchPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tokens = tokens(cx);
-        let title = self.title(cx);
         let spoken = language(cx);
         if self.placeholder_in != Some(spoken) {
             self.placeholder_in = Some(spoken);
@@ -600,46 +614,27 @@ impl Render for BranchPanel {
                 search.set_placeholder(placeholder, window, cx);
             });
         }
+        let title = self.title(cx);
         let label = SharedString::from(format!("{}: {title}", Msg::TopBranch.text(cx)));
-        let trigger = Press::new("branch", label)
-            .aria_expanded(self.is_open)
+        let name = Msg::BranchPanel.text(cx);
+        let trigger = footer_button("branch", label, cx)
+            .aria_expanded(self.is_open())
             .focus(&self.trigger)
-            .radius(9.)
-            .min_h(px(30.))
-            .px(px(11.))
-            .py(px(3.))
-            .gap(px(7.))
-            .border_1()
-            .border_color(if self.is_open {
-                tokens.accent
-            } else {
-                tokens.line
-            })
-            .bg(tokens.pill)
-            .hover(|style| style.border_color(tokens.accent))
-            .on_click(cx.listener(|panel, _, window, cx| {
-                if panel.is_open {
-                    panel.close(window, cx);
-                } else {
-                    panel.open(window, cx);
-                }
-            }))
-            .child(Icon::Branch.sized(16.).text_color(tokens.ink))
-            .child(words(title).max_w(px(220.)).truncate())
-            .child(Icon::Chevron.sized(16.).text_color(tokens.ink));
-        let panel = self.is_open.then(|| {
-            let content = self.panel(window, cx);
-            let this = cx.entity();
-            popup(self.place, PopupSide::Left, content, move |window, cx| {
-                this.update(cx, |panel, cx| panel.close(window, cx));
-            })
+            .max_w(px(BUTTON_WIDTH))
+            .tooltip(tip(name.clone()))
+            .on_click(cx.listener(|panel, _, window, cx| panel.open(window, cx)))
+            .child(Icon::Branch.sized(15.).text_color(tokens(cx).ink))
+            .child(words(title).min_w_0().truncate());
+        let frame = self
+            .focus
+            .as_ref()
+            .map(|focus| ModalFrame::new("branches-window", name, ModalKind::Form, focus));
+        let window = frame.map(|frame| {
+            frame
+                .w(px(WIDTH))
+                .h(px(HEIGHT))
+                .child(self.panel(window, cx))
         });
-        let this = cx.entity();
-        div()
-            .child(trigger)
-            .children(panel)
-            .on_prepaint(move |bounds, _, cx| {
-                this.update(cx, |panel, _| panel.place = bounds);
-            })
+        div().min_w_0().child(trigger).children(window)
     }
 }

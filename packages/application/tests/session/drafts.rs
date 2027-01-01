@@ -323,11 +323,9 @@ fn secret_everywhere() -> Document {
         },
         variables: vec![variable],
         order: vec!["first".to_owned(), text("an order")],
-        extra: [
-            ("docs".to_owned(), text("docs").into()),
-            ("odd\n~key/".to_owned(), text("odd").into()),
-        ]
-        .into(),
+        docs: text("docs"),
+        extra: [("odd\n~key/".to_owned(), text("odd").into())].into(),
+        ..Group::default()
     })
 }
 
@@ -733,7 +731,7 @@ fn a_label_keeps_the_script_value_and_hides_both_values() {
     let loaded = lab.workspace.documents.load(&dev()).unwrap();
     assert!(loaded.document.variables()[0].is_secret());
     assert_eq!(loaded.secrets[&slot("pin")].expose(), "in-the-file");
-    assert_eq!(loaded.locals[&name("pin")], "blue-horse-7");
+    assert_eq!(loaded.locals[&name("pin")].text(), "blue-horse-7");
     let yaml = serde_json::to_string(&loaded.document).unwrap();
     for written in [draft, yaml, lab.history_text()] {
         for value in ["in-the-file", "blue-horse-7"] {
@@ -773,7 +771,7 @@ fn a_removed_label_shows_the_script_value_and_asks_before_the_hidden_one_is_save
         let expected = if has_a_value_here { "in-the-file" } else { "" };
         let value = VariableValue::Plain(expected.to_owned());
         assert_eq!(loaded.document.variables()[0].value, value);
-        assert_eq!(loaded.locals[&name("pin")], "blue-horse-7");
+        assert_eq!(loaded.locals[&name("pin")].text(), "blue-horse-7");
     }
 }
 

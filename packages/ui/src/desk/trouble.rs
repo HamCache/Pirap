@@ -117,6 +117,10 @@ pub(crate) fn of_opening(error: &SessionError) -> TroubleReason {
         | SessionError::NoValue(_)
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::SecretsUnread(_)
+        | SessionError::NoSuchField(_)
+        | SessionError::HeaderSetNameEmpty
+        | SessionError::HeaderSetNameTaken
+        | SessionError::NoSuchHeaderSet
         | SessionError::BranchMoved => TroubleReason::Unreadable,
     }
 }
@@ -197,6 +201,10 @@ pub(crate) fn of_an_import(error: &SessionError) -> ImportProblem {
         | SessionError::NoValue(_)
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::SecretsUnread(_)
+        | SessionError::NoSuchField(_)
+        | SessionError::HeaderSetNameEmpty
+        | SessionError::HeaderSetNameTaken
+        | SessionError::NoSuchHeaderSet
         | SessionError::BranchMoved => plain(ImportReason::Unreadable),
     }
 }
@@ -226,6 +234,10 @@ pub(crate) fn of_an_export(error: &SessionError) -> WriteFailure {
         | SessionError::NoValue(_)
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::SecretsUnread(_)
+        | SessionError::NoSuchField(_)
+        | SessionError::HeaderSetNameEmpty
+        | SessionError::HeaderSetNameTaken
+        | SessionError::NoSuchHeaderSet
         | SessionError::BranchMoved => WriteFailure::Other,
     }
 }
@@ -286,6 +298,9 @@ pub(crate) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
             ..
         }) => Msg::ToastNewerAnswers,
         SessionError::Watch(_) => Msg::ToastNotWatched,
+        SessionError::HeaderSetNameEmpty => Msg::ToastHeaderSetNameEmpty,
+        SessionError::HeaderSetNameTaken => Msg::ToastHeaderSetNameTaken,
+        SessionError::NoSuchHeaderSet => Msg::ToastHeaderSetGone,
         SessionError::Store(_)
         | SessionError::App(_)
         | SessionError::Git(_)
@@ -294,6 +309,7 @@ pub(crate) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
         | SessionError::Import(_)
         | SessionError::Edit(_)
         | SessionError::Name(_)
+        | SessionError::NoSuchField(_)
         | SessionError::NotOpen(_) => other(),
     }
 }

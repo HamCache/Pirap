@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+icu_segmenter.workspace = true
 jiff.workspace = true
 pirap-domain.workspace = true
 

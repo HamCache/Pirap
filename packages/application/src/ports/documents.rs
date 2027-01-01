@@ -1,11 +1,14 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::path::PathBuf;
 
 use pirap_domain::{
-    BranchKey, ContentHash, DocKind, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, PathError, SecretMap, SecretSlot, Timestamp, VarName, WorkspaceState,
+    BranchKey, ContentHash, Cookies, DocKind, DocPath, Document, Draft, FormatVersion,
+    LabelsOfBranches, LocalMap, PackageLock, PathError, SecretMap, SecretSlot, Timestamp, VarName,
+    WorkspaceState,
 };
 
+use super::{CertificatePaths, ManyChanges, SharedFilesBefore, VaultValues};
 use crate::save_guard::Cleared;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -117,6 +120,27 @@ pub struct SaveRequest {
     pub base: Option<ContentHash>,
 }
 
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct FilesOfADocument {
+    pub yaml: Option<Vec<u8>>,
+    pub secret: Option<Vec<u8>>,
+    pub local: Option<Vec<u8>>,
+}
+
+impl fmt::Debug for FilesOfADocument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilesOfADocument").finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub struct UndoableSave {
+    pub path: DocPath,
+    pub before: FilesOfADocument,
+    pub after: FilesOfADocument,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadedDraft {
     pub draft: Draft,
@@ -143,7 +167,22 @@ pub trait DocumentStore: Send + Sync {
 
     fn load_private_values(&self, path: &DocPath) -> Result<PrivateValues, StoreError>;
 
+    fn check_writable(
+        &self,
+        path: &DocPath,
+        document: &Cleared<Document>,
+        base: Option<&ContentHash>,
+    ) -> Result<(), StoreError>;
+
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError>;
+
+    fn save_undoable(
+        &self,
+        request: SaveRequest,
+        locals: LocalChanges,
+    ) -> Result<UndoableSave, StoreError>;
+
+    fn undo(&self, saved: &UndoableSave) -> Result<(), StoreError>;
 
     fn delete(
         &self,
@@ -151,6 +190,8 @@ pub trait DocumentStore: Send + Sync {
         base: &ContentHash,
         private: PrivateFiles,
     ) -> Result<(), StoreError>;
+
+    fn change_many(&self, changes: ManyChanges) -> Result<SharedFilesBefore, StoreError>;
 
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError>;
 
@@ -196,4 +237,27 @@ pub trait DocumentStore: Send + Sync {
         &self,
         change: &dyn Fn(&mut LabelsOfBranches),
     ) -> Result<LabelsOfBranches, StoreError>;
+
+    fn load_cookies(&self) -> Result<Cookies, StoreError>;
+
+    fn change_cookies(&self, change: &dyn Fn(&mut Cookies)) -> Result<Cookies, StoreError>;
+
+    fn load_vault(&self) -> Result<VaultValues, StoreError>;
+
+    fn change_vault(&self, change: &dyn Fn(&mut VaultValues)) -> Result<VaultValues, StoreError>;
+
+    fn load_certificates(&self, collection: &DocPath) -> Result<CertificatePaths, StoreError>;
+
+    fn change_certificates(
+        &self,
+        collection: &DocPath,
+        change: &dyn Fn(&mut CertificatePaths),
+    ) -> Result<CertificatePaths, StoreError>;
+
+    fn load_package_lock(&self) -> Result<PackageLock, StoreError>;
+
+    fn change_package_lock(
+        &self,
+        change: &dyn Fn(&mut PackageLock),
+    ) -> Result<PackageLock, StoreError>;
 }

@@ -1,10 +1,10 @@
-use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use gix::bstr::ByteSlice;
 use gix::head::Kind;
 use gix::refs::TargetRef;
-use gix::{ObjectId, Repository};
+use gix::{ObjectId, Repository, Tree};
 use pirap_application::ports::GitError;
 use pirap_domain::{BranchInfo, BranchKey, BranchName, Head, RefLabel};
 
@@ -106,22 +106,61 @@ pub(super) fn branches(repository: &Repository) -> Result<Vec<BranchInfo>, GitEr
     Ok(branches)
 }
 
-pub(super) fn is_on_another_branch(
+pub(super) fn files_on_other_branches(
     repository: &Repository,
     root: &Path,
-    file: &Path,
-) -> Result<bool, GitError> {
+    files: &[PathBuf],
+) -> Result<BTreeSet<usize>, GitError> {
+    let Some(folder) = folder_in_the_worktree(repository, root)? else {
+        return Ok(BTreeSet::new());
+    };
+    let files: Vec<PathBuf> = files.iter().map(|file| folder.join(file)).collect();
+    let trees = trees_of_other_branches(repository)?;
+    tree::which_are_there(trees, &files, Part::References)
+}
+
+pub(super) fn files_in_the_last_commit(
+    repository: &Repository,
+    root: &Path,
+    files: &[PathBuf],
+) -> Result<BTreeSet<usize>, GitError> {
+    let (Some(folder), Some(commit)) = (
+        folder_in_the_worktree(repository, root)?,
+        head_commit(repository)?,
+    ) else {
+        return Ok(BTreeSet::new());
+    };
+    let files: Vec<PathBuf> = files.iter().map(|file| folder.join(file)).collect();
+    let tree = tree_of(repository, commit)?;
+    tree::which_are_there(vec![tree], &files, Part::References)
+}
+
+fn folder_in_the_worktree(
+    repository: &Repository,
+    root: &Path,
+) -> Result<Option<PathBuf>, GitError> {
     let Some(worktree) = repository.workdir() else {
-        return Ok(false);
+        return Ok(None);
     };
     let worktree = worktree
         .canonicalize()
         .map_err(unreadable(Part::References))?;
     let root = root.canonicalize().map_err(unreadable(Part::References))?;
-    let file = root
+    let folder = root
         .strip_prefix(&worktree)
+        .map_err(unreadable(Part::References))?;
+    Ok(Some(folder.to_owned()))
+}
+
+fn tree_of(repository: &Repository, commit: ObjectId) -> Result<Tree<'_>, GitError> {
+    repository
+        .find_commit(commit)
         .map_err(unreadable(Part::References))?
-        .join(file);
+        .tree()
+        .map_err(unreadable(Part::References))
+}
+
+fn trees_of_other_branches(repository: &Repository) -> Result<Vec<Tree<'_>>, GitError> {
     let own = head(repository)?.branch;
     let mut tips = HashSet::new();
     let platform = repository
@@ -141,17 +180,9 @@ pub(super) fn is_on_another_branch(
             tips.insert(tip.detach());
         }
     }
-    for tip in tips {
-        let tree = repository
-            .find_commit(tip)
-            .map_err(unreadable(Part::References))?
-            .tree()
-            .map_err(unreadable(Part::References))?;
-        if tree::find(&tree, &file, Part::References)?.is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    tips.into_iter()
+        .map(|tip| tree_of(repository, tip))
+        .collect()
 }
 
 pub(super) struct RefSnapshot {

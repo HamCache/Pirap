@@ -23,6 +23,9 @@ Pirap is a Rust workspace with a Hexagonal architecture. The rules are in the mi
 | `icons`, `themes`, `text` | Icons, colours, and the words in English and Thai |
 | `store` | Files, git, history and watching for changes |
 | `codec` | Import and export formats |
+| `net` | HTTP/1.1 and HTTP/2, login methods, proxies and TLS |
+| `script` | The `pm` script engine, on QuickJS |
+| `webview` | The [page that a script made](./scripts#visualizer), in a locked WebKit view |
 | `pirap` | The program, which wires the others together |
 | `e2e` | Tests that cross crates |
 
@@ -38,8 +41,7 @@ The [README of the packages](https://github.com/HamCache/Pirap/blob/main/package
 
 | Crate | Role | Version |
 | --- | --- | --- |
-| `net` | HTTP, GraphQL, SSE and WebSocket | `0.2.0` and `0.3.0` |
-| `script` | The `pm` script engine, on QuickJS | `0.2.0` |
+| `net` | SSE and WebSocket, added to the crate above | `0.3.0` |
 | `loadgen` | The load generator | `0.5.0` |
 | `mcp` | The MCP server | `0.6.0` |
 

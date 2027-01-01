@@ -1,5 +1,5 @@
 use gpui_kit::{App, Global, SharedString};
-use jiff::civil::Date;
+use jiff::civil::{Date, DateTime};
 use jiff::{ToSpan as _, ZonedDateTime};
 use pirap_domain::Timestamp;
 
@@ -18,14 +18,28 @@ pub fn set_time_zone(zone: TimeZone, cx: &mut App) {
 #[derive(Debug, Clone)]
 pub struct Moment(ZonedDateTime);
 
+fn zone(cx: &App) -> TimeZone {
+    cx.try_global::<Zone>()
+        .map_or_else(TimeZone::system, |zone| zone.0.clone())
+}
+
+const TYPED: &str = "%Y-%m-%d %H:%M";
+
 impl Moment {
     pub fn new(at: Timestamp, cx: &App) -> Self {
-        let zone = cx
-            .try_global::<Zone>()
-            .map_or_else(TimeZone::system, |zone| zone.0.clone());
         let at = jiff::Timestamp::from_millisecond(at.as_millis())
             .unwrap_or(jiff::Timestamp::UNIX_EPOCH);
-        Self(at.to_zoned_datetime(zone))
+        Self(at.to_zoned_datetime(zone(cx)))
+    }
+
+    pub fn from_typed(text: &str, cx: &App) -> Option<Timestamp> {
+        let typed = DateTime::strptime(TYPED, text.trim()).ok()?;
+        let at = zone(cx).to_zoned_datetime(typed).ok()?;
+        Some(Timestamp::from_millis(at.timestamp().as_millisecond()))
+    }
+
+    pub fn typed(&self) -> SharedString {
+        self.0.strftime(TYPED).to_string().into()
     }
 
     pub fn clock(&self) -> SharedString {

@@ -1,7 +1,9 @@
 pub(crate) mod desk;
 pub mod model;
+mod sent;
 #[cfg(any(feature = "dev", debug_assertions))]
 pub mod states;
+mod whole;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -26,6 +28,9 @@ use pirap_text::{Moment, Msg, digits, megabytes};
 use pirap_themes::tokens;
 
 use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, WhoFilter};
+use crate::screens::history::sent::SentRequest;
+use crate::screens::history::whole::Whole;
+use crate::screens::request::DrawSvg;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::soon::soon;
 use crate::shared::{Command, LeakOf, Menu, Outbox, document_name, leak_box};
@@ -55,10 +60,38 @@ pub struct HistoryScreen {
     list: FocusHandle,
     has_copied_command: bool,
     scroll: UniformListScrollHandle,
+    whole: Option<Whole>,
+    opening: Option<EntryId>,
+    draw_svg: Option<DrawSvg>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mood {
+    Plain,
+    Written,
+    Good,
+    Bad,
+}
+
+struct Fact {
+    label: Msg,
+    value: SharedString,
+    mood: Mood,
+}
+
+impl Fact {
+    fn written(label: Msg, value: &RedactedText) -> Self {
+        Self {
+            label,
+            value: value.to_string().into(),
+            mood: Mood::Written,
+        }
+    }
 }
 
 struct Described {
     title: Msg,
+    facts: Vec<Fact>,
     from: Option<SharedString>,
     to: Option<SharedString>,
     differences: Option<Msg>,
@@ -69,6 +102,7 @@ impl Described {
     fn plain(title: Msg) -> Self {
         Self {
             title,
+            facts: Vec::new(),
             from: None,
             to: None,
             differences: None,
@@ -126,6 +160,28 @@ fn describe(event: &LoggedEvent<RedactedText>, cx: &App) -> Described {
     };
     let not_recorded = || Some(Msg::HistoryNotRecorded.text(cx));
     match event {
+        Event::RequestSent {
+            document,
+            environment,
+            method,
+            url,
+            headers,
+            body_bytes,
+            millis,
+            result,
+            tests,
+        } => SentRequest {
+            document,
+            environment: environment.as_ref(),
+            method,
+            url,
+            headers,
+            body_bytes: *body_bytes,
+            millis: *millis,
+            result,
+            tests: *tests,
+        }
+        .described(cx),
         Event::EnvironmentSwitched {
             from,
             to,
@@ -135,7 +191,7 @@ fn describe(event: &LoggedEvent<RedactedText>, cx: &App) -> Described {
             to: to.as_ref().map(document_name),
             differences: Some(Msg::HistoryDifferences),
             changes: differences.clone(),
-            title: Msg::HistoryEnvironmentSwitched,
+            ..Described::plain(Msg::HistoryEnvironmentSwitched)
         },
         Event::VariableChanged {
             name: variable,
@@ -274,7 +330,14 @@ impl HistoryScreen {
             list: cx.focus_handle().tab_stop(true),
             has_copied_command: false,
             scroll: UniformListScrollHandle::new(),
+            whole: None,
+            opening: None,
+            draw_svg: None,
         }
+    }
+
+    pub(crate) fn draw_svg_with(&mut self, draw_svg: DrawSvg) {
+        self.draw_svg = Some(draw_svg);
     }
 
     #[cfg(feature = "perf")]
@@ -566,13 +629,20 @@ impl HistoryScreen {
     }
 
     fn table(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let (from, to) = match self.model.menu {
+            HistoryMenu::Request => (Msg::HistoryResultFrom, Msg::HistoryTimeTo),
+            HistoryMenu::Workspace
+            | HistoryMenu::Flows
+            | HistoryMenu::Nfts
+            | HistoryMenu::LoadTest => (Msg::HistoryFrom, Msg::HistoryTo),
+        };
         let header = COLUMNS.header(
             [
                 Msg::HistoryTime,
                 Msg::HistoryBy,
                 Msg::HistoryEvent,
-                Msg::HistoryFrom,
-                Msg::HistoryTo,
+                from,
+                to,
                 Msg::HistoryBranch,
             ]
             .map(|label| label.text(cx)),
@@ -613,7 +683,7 @@ impl HistoryScreen {
             .into_any_element()
     }
 
-    fn detail(&self, entry: &Entry, cx: &App) -> AnyElement {
+    fn detail(&self, entry: &Entry, cx: &Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let described = describe(&entry.event, cx);
         let at = Moment::new(entry.stamp.at, cx);
@@ -652,7 +722,20 @@ impl HistoryScreen {
                 .mb(px(8.))
                 .font_weight(FontWeight::SEMIBOLD)
         };
-        let has_change = described.from.is_some() || described.to.is_some();
+        let facts: Vec<_> = described
+            .facts
+            .into_iter()
+            .map(|shown| {
+                let value = match shown.mood {
+                    Mood::Written => code(shown.value),
+                    Mood::Plain => words(shown.value),
+                    Mood::Good => words(shown.value).text_color(tokens.green),
+                    Mood::Bad => words(shown.value).text_color(tokens.red),
+                };
+                fact(shown.label, value.into_any_element())
+            })
+            .collect();
+        let has_change = facts.is_empty() && (described.from.is_some() || described.to.is_some());
         let none = Msg::CommonNone.text(cx);
         let side = |text: SharedString, is_new: bool| {
             code(text)
@@ -710,6 +793,7 @@ impl HistoryScreen {
                             .child(code(to).flex_1().min_w_0())
                     }))
             });
+        let whole = self.whole_buttons(entry, cx);
         div()
             .id("history-detail")
             .role(Role::Region)
@@ -723,6 +807,7 @@ impl HistoryScreen {
             .border_color(tokens.line)
             .child(subtitle(described.title))
             .children(change)
+            .children(facts)
             .child(fact(
                 Msg::HistoryTime,
                 words(format!("{} {}", at.date(cx), at.clock())).into_any_element(),
@@ -736,6 +821,7 @@ impl HistoryScreen {
                 };
                 words(about.text(cx)).mt(px(12.)).text_color(tokens.muted)
             }))
+            .children(whole)
             .into_any_element()
     }
 
@@ -785,14 +871,18 @@ impl HistoryScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let whole = self.whole_window(window, cx);
         let tokens = tokens(cx);
         let model = &self.model;
-        let later = Menu::of_history(model.menu).filter(|_| model.entries.is_empty());
+        let has_none = model.entries.is_empty();
+        let is_built = model.menu == HistoryMenu::Request;
+        let later = Menu::of_history(model.menu).filter(|_| has_none && !is_built);
+        let has_nothing_yet = has_none && !model.is_loading && !model.has_filters();
         let body = if let Some(trouble) = model.trouble.clone() {
             self.trouble(&trouble, on_shrink, cx)
         } else if let Some(menu) = later {
             soon(menu, cx)
-        } else if model.is_empty_everywhere {
+        } else if model.is_empty_everywhere || has_nothing_yet {
             Notice::new(Msg::HistoryEmpty.text(cx), Msg::HistoryEmptyAbout).into_any_element()
         } else if model.entries.is_empty() && model.is_loading {
             div().flex_1().into_any_element()
@@ -880,6 +970,7 @@ impl HistoryScreen {
                             .child(words(Msg::HistoryReadOnly.text(cx))),
                     ),
             )
+            .children(whole)
             .into_any_element()
     }
 }

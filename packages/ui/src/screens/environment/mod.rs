@@ -1,6 +1,5 @@
 mod delete;
 pub(crate) mod desk;
-mod editing;
 mod export;
 mod guard;
 mod import;
@@ -13,38 +12,37 @@ mod table;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task,
+    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window, div, px, uniform_list,
 };
 use pirap_application::session::NewName;
 use pirap_components::{
     Button, ButtonKind, Field, IconButton, ModalFocus, Notice, Reach, SideRow, Tone, banner, chip,
-    dot, heading, problem, rich, words,
+    dot, heading, problem, rich, when_a_modal_opens, words,
 };
 use pirap_domain::history::ExportFormat;
-use pirap_domain::{DocPath, ImportKind, SecretValue, VarName, WorkspaceRoot};
+use pirap_domain::{DocPath, ImportKind, WorkspaceRoot};
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use crate::screens::environment::model::{
-    BrokenFile, EnvironmentModel, EnvironmentNotice, Imported, Saved, Shown,
+    BrokenFile, EnvironmentModel, EnvironmentNotice, Imported, Saved, VariableRow,
+};
+use crate::shared::variables::{
+    EditsVariables, OpenMenu, OpensMenus as _, VariableTable, Variables,
 };
 use crate::shared::{Command, LeakOf, Outbox, leak_box};
 
-use editing::Editing;
 pub use export::export_failure;
-use menus::{MenuOf, OpenMenu};
+use menus::MenuOf;
 use strays::Strays;
-
-const COPIED_FOR: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum NameFor {
@@ -73,65 +71,56 @@ pub struct EnvironmentScreen {
     outbox: Outbox,
     naming: Option<Naming>,
     named: Option<Naming>,
-    editing: Option<Editing>,
-    finished: Option<Editing>,
+    variables: VariableTable,
     root: Option<WorkspaceRoot>,
-    away: Vec<Editing>,
-    waiting: HashMap<WorkspaceRoot, (Vec<Editing>, Option<Naming>)>,
+    waiting: HashMap<WorkspaceRoot, Naming>,
     guard: Option<Asking>,
     export: Option<ModalFocus>,
     deleting: Option<ModalFocus>,
-    menu: Option<OpenMenu>,
-    copied: Option<(VarName, bool)>,
-    copied_until: Option<Task<()>>,
-    scroll: UniformListScrollHandle,
-    reach: Reach,
+    menu: Option<OpenMenu<MenuOf>>,
     import_scroll: UniformListScrollHandle,
     import_reach: Reach,
     side_reach: Reach,
     side_scroll: UniformListScrollHandle,
     has_copied_command: bool,
     strays: Strays,
-    visit: usize,
+    _modals: Subscription,
 }
 
 impl EnvironmentScreen {
-    pub fn new(outbox: Outbox) -> Self {
+    pub fn new(outbox: Outbox, cx: &mut Context<Self>) -> Self {
         Self {
             model: EnvironmentModel::default(),
             outbox,
             naming: None,
             named: None,
-            editing: None,
-            finished: None,
+            variables: VariableTable::default(),
             root: None,
-            away: Vec::new(),
             waiting: HashMap::new(),
             guard: None,
             export: None,
             deleting: None,
             menu: None,
-            copied: None,
-            copied_until: None,
-            scroll: UniformListScrollHandle::new(),
-            reach: Reach::default(),
             import_scroll: UniformListScrollHandle::new(),
             import_reach: Reach::default(),
             side_reach: Reach::default(),
             side_scroll: UniformListScrollHandle::new(),
             has_copied_command: false,
             strays: Strays::default(),
-            visit: 0,
+            _modals: when_a_modal_opens(cx, |screen, cx| {
+                screen.menu = None;
+                cx.notify();
+            }),
         }
     }
 
     #[cfg(feature = "perf")]
     pub fn list(&self) -> UniformListScrollHandle {
-        self.scroll.clone()
+        self.variables.scroll().clone()
     }
 
     pub fn set(&mut self, model: EnvironmentModel, window: &mut Window, cx: &mut Context<Self>) {
-        self.finish_what_the_new_model_ends(&model, window, cx);
+        self.finish_what_the_new_rows_end(model.variables(), window, cx);
         let asking = self.guard.take_if(|_| model.guard.is_none());
         let ended = [
             asking.map(|asking| asking.focus),
@@ -157,9 +146,8 @@ impl EnvironmentScreen {
             self.deleting = Some(ModalFocus::open(window, cx));
         }
         if self.model.shown != model.shown {
-            self.visit += 1;
-            self.scroll = UniformListScrollHandle::new();
-            self.reach = Reach::default();
+            self.variables.show_another_document();
+            self.close_menu(window, cx);
             let mut items = model.items.iter();
             let shown = items.position(|item| model.shown.as_ref() == Some(&item.path));
             if let Some(shown) = shown {
@@ -187,10 +175,7 @@ impl EnvironmentScreen {
     }
 
     pub fn unused_name(&self, cx: &App) -> Option<SharedString> {
-        let elsewhere = self
-            .waiting
-            .values()
-            .filter_map(|(_, naming)| naming.as_ref());
+        let elsewhere = self.waiting.values();
         self.naming.iter().chain(elsewhere).find_map(|naming| {
             let typed = naming.input.read(cx).value();
             let typed = typed.trim();
@@ -204,58 +189,25 @@ impl EnvironmentScreen {
     }
 
     pub fn visit(&self) -> usize {
-        self.visit
-    }
-
-    pub fn reveal(
-        &mut self,
-        document: &DocPath,
-        name: &VarName,
-        value: SecretValue,
-        visit: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let row = self.model.rows.iter_mut().find(|row| row.name == *name);
-        let is_same_visit = self.visit == visit && self.model.shown.as_ref() == Some(document);
-        if let Some(row) = row.filter(|_| is_same_visit) {
-            row.value = Shown::Revealed(value);
-            cx.notify();
-        }
-    }
-
-    pub fn copied(&mut self, name: VarName, is_done: bool, cx: &mut Context<Self>) {
-        self.copied = Some((name, is_done));
-        self.copied_until = Some(cx.spawn(async move |screen, cx| {
-            cx.background_executor().timer(COPIED_FOR).await;
-            let _ = screen.update(cx, |screen, cx| {
-                screen.copied = None;
-                cx.notify();
-            });
-        }));
-        cx.notify();
+        self.variables.visit()
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
-        let _ = self.finish_edit(cx);
-        self.visit += 1;
-        for row in &mut self.model.rows {
-            if matches!(row.value, Shown::Revealed(_)) {
-                row.value = Shown::Hidden;
-            }
-        }
+        self.leave_variables(cx);
         self.strays = Strays::default();
         cx.notify();
     }
 
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
-        self.away.extend(self.editing.take());
-        let typed = (std::mem::take(&mut self.away), self.naming.take());
-        (self.finished, self.named) = (None, None);
+        let before = self.root.replace(root.clone());
+        self.enter_variables(before.as_ref(), &root);
+        self.named = None;
+        let naming = self.naming.take();
         self.leave(cx);
-        if let Some(before) = self.root.replace(root.clone()) {
-            self.waiting.insert(before, typed);
+        if let Some((before, naming)) = before.zip(naming) {
+            self.waiting.insert(before, naming);
         }
-        (self.away, self.naming) = self.waiting.remove(&root).unwrap_or_default();
+        self.naming = self.waiting.remove(&root);
     }
 
     fn free_title(&self, title: &str) -> String {
@@ -713,12 +665,25 @@ impl EnvironmentScreen {
         Some(banner("environment-notice", tone, &message, actions, cx).into_any_element())
     }
 
+    fn can_save(&self, cx: &App) -> bool {
+        self.model.edits > 0 || self.has_typed_text(cx)
+    }
+
+    pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = self.model.shown.clone() else {
+            return;
+        };
+        if self.can_save(cx) && self.finish_or_stay(window, cx) {
+            self.outbox.send(Command::SaveEnvironment(shown), cx);
+        }
+    }
+
     fn header(&self, document: &DocPath, cx: &mut Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let is_active = self.model.active.as_ref() == Some(document);
         let has_draft = self.model.edits > 0;
-        let can_save = has_draft || self.has_typed_text(cx);
-        let (save, export, used) = (document.clone(), document.clone(), document.clone());
+        let can_save = self.can_save(cx);
+        let (export, used) = (document.clone(), document.clone());
         let first_found = self.model.found.first().cloned();
         let is_broken = self.model.broken.is_some();
         div()
@@ -793,13 +758,7 @@ impl EnvironmentScreen {
                         ButtonKind::Plain
                     })
                     .disabled(!can_save)
-                    .on_click(cx.listener(move |screen, _, window, cx| {
-                        if screen.finish_or_stay(window, cx) {
-                            screen
-                                .outbox
-                                .send(Command::SaveEnvironment(save.clone()), cx);
-                        }
-                    })),
+                    .on_click(cx.listener(|screen, _, window, cx| screen.save_now(window, cx))),
             )
             .into_any_element()
     }
@@ -888,7 +847,8 @@ impl EnvironmentScreen {
             Some(_) => {}
             None => {
                 let rows = self.model.rows.len();
-                self.reach.follow(rows, &self.scroll, window, cx);
+                let table = &self.variables;
+                table.reach().follow(rows, table.scroll(), window, cx);
             }
         }
         let frame = div().flex().flex_col().size_full().min_w_0();
@@ -920,7 +880,7 @@ impl EnvironmentScreen {
                 let document = document.clone();
                 match self.model.broken {
                     Some(broken) => self.broken(&document, broken, cx),
-                    None => self.table(&document, cx),
+                    None => self.table_of(&document, cx),
                 }
             }
             (None, None) => self.nothing_yet(cx),
@@ -960,5 +920,27 @@ impl EnvironmentScreen {
             .children(deleting)
             .children(menu)
             .into_any_element()
+    }
+}
+
+impl EditsVariables for EnvironmentScreen {
+    fn variables(&self) -> Variables<'_> {
+        self.model.variables()
+    }
+
+    fn rows_of_variables(&mut self) -> &mut [VariableRow] {
+        &mut self.model.rows
+    }
+
+    fn table(&self) -> &VariableTable {
+        &self.variables
+    }
+
+    fn table_mut(&mut self) -> &mut VariableTable {
+        &mut self.variables
+    }
+
+    fn outbox(&self) -> &Outbox {
+        &self.outbox
     }
 }

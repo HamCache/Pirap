@@ -12,6 +12,7 @@ use pirap_icons::Assets;
 use pirap_themes::{Scheme, painted, window_fill};
 use pirap_ui::desk::Desk;
 use pirap_ui::screens::settings::model::SettingsModel;
+use pirap_ui::window::{CHOOSER, FULL, SMALLEST};
 
 use common::{Fakes, start};
 use pirap_ui::dev::states::{STATES, is_chooser, show};
@@ -32,7 +33,18 @@ impl Render for OnBackdrop {
     }
 }
 
-fn picture(state: &str, theme: Theme, language: &str) -> Result<image::RgbaImage, String> {
+#[derive(Clone, Copy)]
+enum Room {
+    Usual,
+    Smallest,
+}
+
+fn picture(
+    state: &str,
+    theme: Theme,
+    language: &str,
+    room: Room,
+) -> Result<image::RgbaImage, String> {
     let platform = gpui_kit::platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(
         platform.text_system(),
@@ -46,11 +58,12 @@ fn picture(state: &str, theme: Theme, language: &str) -> Result<image::RgbaImage
         language: spoken.clone(),
         ..Settings::default()
     };
-    let bounds = if is_chooser(state) {
-        size(px(980.), px(620.))
-    } else {
-        size(px(1280.), px(800.))
+    let (width, height) = match room {
+        Room::Smallest => SMALLEST,
+        Room::Usual if is_chooser(state) => CHOOSER,
+        Room::Usual => FULL,
     };
+    let bounds = size(px(width), px(height));
     let backend = Fakes::with(settings).backend();
     let mut desk = None;
     let window = cx
@@ -100,14 +113,19 @@ fn picture(state: &str, theme: Theme, language: &str) -> Result<image::RgbaImage
 
 fn main() -> Result<(), String> {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
-    let usual = ["target/shots", "all", "dark,light", "th,en"];
+    let usual = ["target/shots", "all", "dark,light", "th,en", "usual"];
     if arguments.len() > usual.len() {
-        return Err("shot [folder] [state,…|all] [light,dark] [en,th]".to_owned());
+        return Err("shot [folder] [state,…|all] [light,dark] [en,th] [usual|smallest]".to_owned());
     }
     let missing = &usual[arguments.len()..];
     arguments.extend(missing.iter().map(|usual| (*usual).to_owned()));
-    let [folder, states, themes, languages] = arguments.as_slice() else {
+    let [folder, states, themes, languages, room] = arguments.as_slice() else {
         return Err("a usual value stands in for each missing one".to_owned());
+    };
+    let room = match room.as_str() {
+        "usual" => Room::Usual,
+        "smallest" => Room::Smallest,
+        _ => return Err(format!("there is no size {room}")),
     };
     let states: Vec<&str> = if states == "all" {
         STATES.to_vec()
@@ -125,7 +143,7 @@ fn main() -> Result<(), String> {
                     _ => return Err(format!("there is no theme {theme}")),
                 };
                 let file = folder.join(format!("{state}-{theme}-{language}.png"));
-                picture(state, wanted, language)?
+                picture(state, wanted, language, room)?
                     .save(&file)
                     .map_err(|error| error.to_string())?;
                 println!("{}", file.display());

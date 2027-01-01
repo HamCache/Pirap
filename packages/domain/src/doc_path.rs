@@ -38,11 +38,13 @@ pub struct DocPath {
 
 const WORKSPACE: &str = "workspace.yaml";
 const GLOBALS: &str = "globals.yaml";
+const CERTIFICATES: &str = "certificates";
 const COLLECTIONS: &str = "collections";
 const ENVIRONMENTS: &str = "environments";
 const FLOWS: &str = "flows";
 const NFTS: &str = "nfts";
 const LOAD_TESTS: &str = "loadtests";
+const UNSAVED: &str = "unsaved";
 const YAML: &str = ".yaml";
 const SECRET: &str = ".secret";
 const LOCAL: &str = ".local";
@@ -74,6 +76,17 @@ impl DocPath {
             text: format!("{COLLECTIONS}/{stem}/collection.yaml"),
             kind: DocKind::Collection,
         }
+    }
+
+    pub fn unsaved_request(stem: &FileStem) -> Self {
+        Self {
+            text: format!("{UNSAVED}/{stem}{YAML}"),
+            kind: DocKind::Request,
+        }
+    }
+
+    pub fn is_unsaved(&self) -> bool {
+        self.directory() == UNSAVED
     }
 
     pub fn folder_in(&self, stem: &FileStem) -> Result<Self, PathError> {
@@ -152,12 +165,52 @@ impl DocPath {
         format!("{above}/{file}").parse().ok()
     }
 
+    pub fn is_of_a_collection(&self) -> bool {
+        self.text.starts_with(COLLECTIONS)
+    }
+
+    pub fn groups_around(&self) -> Vec<Self> {
+        std::iter::successors(self.enclosing_group(), Self::enclosing_group).collect()
+    }
+
+    pub fn holds(&self, other: &Self) -> bool {
+        self != other
+            && self
+                .group_directory()
+                .is_ok_and(|directory| other.is_below(directory))
+    }
+
+    pub fn moved_with(&self, item: &Self, to: &Self) -> Option<Self> {
+        if self == item {
+            return Some(to.clone());
+        }
+        let from = item.group_directory().ok()?;
+        let into = to.group_directory().ok()?;
+        let below = self.is_below(from).then(|| &self.text[from.len()..])?;
+        format!("{into}{below}").parse().ok()
+    }
+
+    fn is_below(&self, directory: &str) -> bool {
+        let below = self.text.strip_prefix(directory);
+        below.is_some_and(|below| below.starts_with('/'))
+    }
+
     pub fn secret_file(&self) -> String {
         format!("{}{SECRET}", self.without_extension())
     }
 
     pub fn local_file(&self) -> String {
         format!("{}{LOCAL}", self.without_extension())
+    }
+
+    pub fn certificates_file(&self) -> Option<String> {
+        let (group, _) = self.text.rsplit_once('/')?;
+        (self.kind == DocKind::Collection).then(|| format!("{group}/{CERTIFICATES}{LOCAL}"))
+    }
+
+    pub fn private_files(&self) -> Vec<String> {
+        let beside = [self.secret_file(), self.local_file()].into_iter();
+        beside.chain(self.certificates_file()).collect()
     }
 
     pub fn from_any_file(path: &str) -> Result<Self, PathError> {
@@ -171,7 +224,7 @@ impl DocPath {
         self.text.strip_suffix(YAML).unwrap_or(&self.text)
     }
 
-    fn directory(&self) -> &str {
+    pub fn directory(&self) -> &str {
         self.text.rsplit_once('/').map_or("", |(above, _)| above)
     }
 }
@@ -205,25 +258,29 @@ impl FromStr for DocPath {
 }
 
 fn kind_at(root: &str, directories: &[FileStem], stem: &FileStem) -> Result<DocKind, PathError> {
-    let reserved = |names: [(&str, Option<DocKind>); 2], other: DocKind| {
+    let reserved = |names: &[(&str, Option<DocKind>)], other: DocKind| {
         let key = stem.clash_key();
-        match names.into_iter().find(|(name, _)| *name == key) {
-            Some((name, Some(kind))) if name == stem.as_str() => Ok(kind),
+        match names.iter().find(|(name, _)| *name == key) {
+            Some((name, Some(kind))) if *name == stem.as_str() => Ok(*kind),
             Some(_) => Err(PathError::ReservedStem(stem.clone())),
             None => Ok(other),
         }
     };
     match (root, directories) {
         (COLLECTIONS, [_]) => reserved(
-            [("collection", Some(DocKind::Collection)), ("folder", None)],
+            &[
+                ("collection", Some(DocKind::Collection)),
+                ("folder", None),
+                (CERTIFICATES, None),
+            ],
             DocKind::Request,
         ),
         (COLLECTIONS, [_, _, ..]) => reserved(
-            [("folder", Some(DocKind::Folder)), ("collection", None)],
+            &[("folder", Some(DocKind::Folder)), ("collection", None)],
             DocKind::Request,
         ),
         (FLOWS, [_]) => reserved(
-            [
+            &[
                 ("flow", Some(DocKind::Flow)),
                 ("layout", Some(DocKind::Layout)),
             ],
@@ -232,6 +289,7 @@ fn kind_at(root: &str, directories: &[FileStem], stem: &FileStem) -> Result<DocK
         (ENVIRONMENTS, []) => Ok(DocKind::Environment),
         (NFTS, []) => Ok(DocKind::Nft),
         (LOAD_TESTS, []) => Ok(DocKind::LoadTest),
+        (UNSAVED, []) => Ok(DocKind::Request),
         _ => Err(PathError::UnknownPlace),
     }
 }
@@ -259,6 +317,18 @@ impl TryFrom<String> for DocPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_that_is_in_no_collection_has_a_place_of_its_own() {
+        let stem = FileStem::parse("request").unwrap();
+        let path = DocPath::unsaved_request(&stem);
+        assert_eq!(path.as_str().parse::<DocPath>().unwrap(), path);
+        assert!(path.is_unsaved());
+        assert_eq!(path.kind(), DocKind::Request);
+        assert_eq!(path.enclosing_group(), None);
+        let saved: DocPath = "collections/unsaved/request.yaml".parse().unwrap();
+        assert!(!saved.is_unsaved());
+    }
 
     fn stem(raw: &str) -> FileStem {
         FileStem::parse(raw).unwrap()
@@ -324,6 +394,17 @@ mod tests {
             let refunds = orders.folder_in(&stem("refunds")).unwrap();
             assert_eq!(refunds.request_in(&stem(name)), reserved);
         }
+        for name in ["certificates", "Certificates"] {
+            let reserved = Err(PathError::ReservedStem(stem(name)));
+            assert_eq!(orders.request_in(&stem(name)), reserved);
+            let refunds = orders.folder_in(&stem("refunds")).unwrap();
+            assert!(refunds.request_in(&stem(name)).is_ok());
+        }
+        let paths = "collections/orders/certificates.local";
+        assert_eq!(orders.certificates_file().as_deref(), Some(paths));
+        let refunds = orders.folder_in(&stem("refunds")).unwrap();
+        assert_eq!(refunds.certificates_file(), None);
+        assert!(DocPath::from_any_file(paths).is_err());
     }
 
     #[test]
@@ -352,6 +433,32 @@ mod tests {
         assert_eq!(orders.enclosing_group(), None);
         assert_eq!(path("flows/checkout/pay.yaml").enclosing_group(), None);
         assert_eq!(request.folder_in(&stem("x")), Err(PathError::UnknownPlace));
+    }
+
+    #[test]
+    fn a_document_moves_with_the_group_around_it() {
+        let orders = path("collections/orders/collection.yaml");
+        let refunds = path("collections/orders/refunds/folder.yaml");
+        let deep = path("collections/orders/refunds/old/create.yaml");
+        let beside = path("collections/orders/refunds2/create.yaml");
+        let old = path("collections/orders/refunds/old/folder.yaml");
+        assert_eq!(deep.groups_around(), [old, refunds.clone(), orders.clone()]);
+        assert!(orders.holds(&refunds) && refunds.holds(&deep));
+        assert!(!refunds.holds(&refunds) && !refunds.holds(&beside));
+        assert!(!deep.holds(&deep));
+
+        let to = path("collections/users/back/folder.yaml");
+        let moved = |document: &DocPath| document.moved_with(&refunds, &to);
+        assert_eq!(moved(&refunds), Some(to.clone()));
+        assert_eq!(
+            moved(&deep),
+            Some(path("collections/users/back/old/create.yaml"))
+        );
+        assert_eq!(moved(&beside), None);
+        assert_eq!(moved(&orders), None);
+        let request = path("collections/users/create.yaml");
+        assert_eq!(deep.moved_with(&deep, &request), Some(request.clone()));
+        assert_eq!(beside.moved_with(&deep, &request), None);
     }
 
     #[test]

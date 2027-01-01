@@ -1,17 +1,20 @@
+mod undo;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pirap_application::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FileReaders, KeptDraft,
-    Listing, LoadedDocument, LoadedDraft, LocalChanges, PrivateFiles, PrivateValues, SaveRequest,
-    SecretChanges, SkippedFile, StoreError,
+    CertificatePaths, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
+    FileReaders, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges,
+    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore, SkippedFile,
+    StoreError, UndoableSave, VaultValues,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
-    BranchKey, ContentHash, DocPath, Document, Draft, LabelsOfBranches, PathError, SecretMap,
-    WorkspaceState,
+    BranchKey, ContentHash, Cookies, DocPath, Document, Draft, LabelsOfBranches, PackageLock,
+    PathError, SecretMap, WorkspaceState,
 };
 use serde::{Serialize, Serializer};
 
@@ -20,7 +23,7 @@ use crate::drafts::{self, OwnDrafts};
 use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{labels, sidecar, state, yaml};
+use crate::{certificates, cookies, labels, many_documents, packages, sidecar, state, vault, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -32,7 +35,7 @@ pub struct FileDocuments {
     own_drafts: Mutex<OwnDrafts>,
 }
 
-struct ClearedFile<'a>(&'a Cleared<Document>);
+pub(crate) struct ClearedFile<'a>(pub(crate) &'a Cleared<Document>);
 
 impl Serialize for ClearedFile<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -78,17 +81,75 @@ impl FileDocuments {
         }
     }
 
+    fn save_alone(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
+        let SaveRequest {
+            path,
+            document,
+            secrets,
+            base,
+        } = request;
+        if document.get().kind() != path.kind() {
+            return Err(StoreError::UnsupportedKind(path.kind()));
+        }
+        let text = text_of(&path, &document)?;
+        self.check_base(&path, base.as_ref())?;
+        self.check_replaceable(&path, &text, base.as_ref())?;
+        let _ = self.folder.protect_repository();
+        let secret_file = path.secret_file();
+        if !secrets.remove.is_empty() {
+            self.folder.check_private(&secret_file)?;
+        }
+        let secrets_before = self.folder.read_private(&secret_file)?;
+        let put_back_secrets = || {
+            let now = self.folder.read_private(&secret_file);
+            if !secrets.set.is_empty() && now.as_ref() != Ok(&secrets_before) {
+                let _ = self.put_back(&secret_file, secrets_before.as_deref());
+            }
+        };
+        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)
+            .inspect_err(|_| put_back_secrets())?;
+        let hash = ContentHash::of(text.as_bytes());
+        if base != Some(hash) {
+            let written = self.folder.replace_if(
+                path.as_str(),
+                text.as_bytes(),
+                FileReaders::AsTheUserSet,
+                || self.check_base(&path, base.as_ref()),
+            );
+            if let Err(error) = written {
+                if !self.is_on_disk(&path, &hash) {
+                    put_back_secrets();
+                }
+                return Err(error);
+            }
+        }
+        sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
+        Ok(hash)
+    }
+
+    fn check_replaceable(
+        &self,
+        path: &DocPath,
+        text: &str,
+        base: Option<&ContentHash>,
+    ) -> Result<(), StoreError> {
+        if base == Some(&ContentHash::of(text.as_bytes())) {
+            Ok(())
+        } else {
+            self.refuse_read_only(path.as_str())
+        }
+    }
+
     fn is_on_disk(&self, path: &DocPath, hash: &ContentHash) -> bool {
         let bytes = self.folder.read(path.as_str());
         bytes.is_ok_and(|bytes| bytes.is_some_and(|bytes| ContentHash::of(&bytes) == *hash))
     }
 
-    fn check_exists(&self, path: &DocPath) -> Result<(), StoreError> {
-        let bytes = self
-            .folder
-            .read(path.as_str())?
-            .ok_or_else(|| not_found(path))?;
-        self.formats.refuse_newer(path.as_str(), &bytes)
+    fn refuse_newer_document(&self, path: &DocPath) -> Result<(), StoreError> {
+        match self.folder.read(path.as_str())? {
+            Some(bytes) => self.formats.refuse_newer(path.as_str(), &bytes),
+            None => Ok(()),
+        }
     }
 
     fn walk(&self, folder: &str, listing: &mut Listing) -> Result<(), StoreError> {
@@ -146,8 +207,17 @@ pub(crate) fn entries(folder: &Path) -> Result<Vec<(String, Entry)>, StoreError>
     Ok(found)
 }
 
+fn text_of(path: &DocPath, document: &Cleared<Document>) -> Result<String, StoreError> {
+    yaml::write(&ClearedFile(document)).map_err(|error| unreadable(path.as_str(), error))
+}
+
 fn is_private(file: &str) -> bool {
     file.ends_with(".secret") || file.ends_with(".local")
+}
+
+fn certificates_of(collection: &DocPath) -> Result<String, StoreError> {
+    let file = collection.certificates_file();
+    file.ok_or_else(|| StoreError::UnsupportedKind(collection.kind()))
 }
 
 fn not_found(path: &DocPath) -> StoreError {
@@ -233,51 +303,30 @@ impl DocumentStore for FileDocuments {
         })
     }
 
+    fn check_writable(
+        &self,
+        path: &DocPath,
+        document: &Cleared<Document>,
+        base: Option<&ContentHash>,
+    ) -> Result<(), StoreError> {
+        self.check_replaceable(path, &text_of(path, document)?, base)
+    }
+
     fn save(&self, request: SaveRequest) -> Result<ContentHash, StoreError> {
-        let SaveRequest {
-            path,
-            document,
-            secrets,
-            base,
-        } = request;
-        if document.get().kind() != path.kind() {
-            return Err(StoreError::UnsupportedKind(path.kind()));
-        }
-        let text = yaml::write(&ClearedFile(&document))
-            .map_err(|error| unreadable(path.as_str(), error))?;
         let _alone = self.folder.lock(LockName::Documents)?;
-        self.check_base(&path, base.as_ref())?;
-        let _ = self.folder.protect_repository();
-        let secret_file = path.secret_file();
-        if !secrets.remove.is_empty() {
-            self.folder.check_private(&secret_file)?;
-        }
-        let secrets_before = self.folder.read_private(&secret_file)?;
-        let put_back_secrets = || {
-            let now = self.folder.read_private(&secret_file);
-            if !secrets.set.is_empty() && now.as_ref() != Ok(&secrets_before) {
-                let _ = self.put_back(&secret_file, secrets_before.as_deref());
-            }
-        };
-        sidecar::add_secrets(&self.folder, &secret_file, &secrets.set)
-            .inspect_err(|_| put_back_secrets())?;
-        let hash = ContentHash::of(text.as_bytes());
-        if base != Some(hash) {
-            let written = self.folder.replace_if(
-                path.as_str(),
-                text.as_bytes(),
-                FileReaders::AsTheUserSet,
-                || self.check_base(&path, base.as_ref()),
-            );
-            if let Err(error) = written {
-                if !self.is_on_disk(&path, &hash) {
-                    put_back_secrets();
-                }
-                return Err(error);
-            }
-        }
-        sidecar::remove_secrets(&self.folder, &secret_file, &secrets.remove)?;
-        Ok(hash)
+        self.save_alone(request)
+    }
+
+    fn save_undoable(
+        &self,
+        request: SaveRequest,
+        locals: LocalChanges,
+    ) -> Result<UndoableSave, StoreError> {
+        self.save_and_look(request, locals)
+    }
+
+    fn undo(&self, saved: &UndoableSave) -> Result<(), StoreError> {
+        self.take_back(saved)
     }
 
     fn delete(
@@ -289,7 +338,7 @@ impl DocumentStore for FileDocuments {
         let _alone = self.folder.lock(LockName::Documents)?;
         self.check_base(path, Some(base))?;
         let beside = match private {
-            PrivateFiles::Remove => vec![path.secret_file(), path.local_file()],
+            PrivateFiles::Remove => path.private_files(),
             PrivateFiles::Keep => Vec::new(),
         };
         for file in &beside {
@@ -302,9 +351,14 @@ impl DocumentStore for FileDocuments {
         self.folder.remove_empty_directories(path.as_str(), "")
     }
 
+    fn change_many(&self, changes: ManyChanges) -> Result<SharedFilesBefore, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        many_documents::change(&self.folder, &self.formats, &changes)
+    }
+
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        self.check_exists(path)?;
+        self.refuse_newer_document(path)?;
         let file = path.secret_file();
         sidecar::add_secrets(&self.folder, &file, &changes.set)?;
         sidecar::remove_secrets(&self.folder, &file, &changes.remove)
@@ -312,7 +366,7 @@ impl DocumentStore for FileDocuments {
 
     fn change_locals(&self, path: &DocPath, changes: LocalChanges) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        self.check_exists(path)?;
+        self.refuse_newer_document(path)?;
         sidecar::change_locals(
             &self.folder,
             &path.local_file(),
@@ -392,5 +446,52 @@ impl DocumentStore for FileDocuments {
     ) -> Result<LabelsOfBranches, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         labels::change(&self.folder, change)
+    }
+
+    fn load_cookies(&self) -> Result<Cookies, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        cookies::load(&self.folder)
+    }
+
+    fn change_cookies(&self, change: &dyn Fn(&mut Cookies)) -> Result<Cookies, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        cookies::change(&self.folder, change)
+    }
+
+    fn load_vault(&self) -> Result<VaultValues, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        vault::load(&self.folder)
+    }
+
+    fn change_vault(&self, change: &dyn Fn(&mut VaultValues)) -> Result<VaultValues, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        vault::change(&self.folder, change)
+    }
+
+    fn load_certificates(&self, collection: &DocPath) -> Result<CertificatePaths, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        certificates::load(&self.folder, &certificates_of(collection)?)
+    }
+
+    fn change_certificates(
+        &self,
+        collection: &DocPath,
+        change: &dyn Fn(&mut CertificatePaths),
+    ) -> Result<CertificatePaths, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        certificates::change(&self.folder, &certificates_of(collection)?, change)
+    }
+
+    fn load_package_lock(&self) -> Result<PackageLock, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        packages::load(&self.folder)
+    }
+
+    fn change_package_lock(
+        &self,
+        change: &dyn Fn(&mut PackageLock),
+    ) -> Result<PackageLock, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        packages::change(&self.folder, change)
     }
 }

@@ -1,0 +1,2378 @@
+{
+  "newman": "6.2.3",
+  "cases": {
+    "after-body": {
+      "tests": [
+        {
+          "name": "has a body",
+          "verdict": "passed"
+        },
+        {
+          "name": "with body",
+          "verdict": "passed"
+        },
+        {
+          "name": "is json",
+          "verdict": "passed"
+        },
+        {
+          "name": "matches",
+          "verdict": "passed"
+        },
+        {
+          "name": "does not match",
+          "verdict": "passed"
+        },
+        {
+          "name": "json body",
+          "verdict": "passed"
+        },
+        {
+          "name": "path",
+          "verdict": "passed"
+        },
+        {
+          "name": "path and value",
+          "verdict": "passed"
+        },
+        {
+          "name": "path and object",
+          "verdict": "passed"
+        },
+        {
+          "name": "no path",
+          "verdict": "passed"
+        },
+        {
+          "name": "wrong value at the path",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response body json at \"id\" to contain 9 but got 7"
+        },
+        {
+          "name": "equal object",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "สมชาย 167 177"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-chai": {
+      "tests": [
+        {
+          "name": "assert",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 1 to equal 2"
+        },
+        {
+          "name": "expect",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "4.3.8 hi aGk="
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-client-error": {
+      "tests": [
+        {
+          "name": "client error",
+          "verdict": "passed"
+        },
+        {
+          "name": "error",
+          "verdict": "passed"
+        },
+        {
+          "name": "not found",
+          "verdict": "passed"
+        },
+        {
+          "name": "not a server error",
+          "verdict": "passed"
+        },
+        {
+          "name": "ok",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status reason 'OK' but got 'NOT FOUND'"
+        },
+        {
+          "name": "forbidden",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status reason 'FORBIDDEN' but got 'NOT FOUND'"
+        },
+        {
+          "name": "bad request",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status reason 'BAD REQUEST' but got 'NOT FOUND'"
+        },
+        {
+          "name": "body",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-console": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "plain 1 true null undefined"
+        },
+        {
+          "kind": "info",
+          "text": "{\"a\":1,\"b\":{\"c\":[1,2]}} [1,\"x\"]"
+        },
+        {
+          "kind": "warn",
+          "text": "careful"
+        },
+        {
+          "kind": "error",
+          "text": "broken"
+        },
+        {
+          "kind": "log",
+          "text": ""
+        },
+        {
+          "kind": "log",
+          "text": " %s x"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-content-info": {
+      "tests": [
+        {
+          "name": "report",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"application/pdf\",\"mimeType\":\"embed\",\"mimeFormat\":\"pdf\",\"charset\":\"utf8\",\"fileExtension\":\"pdf\",\"fileName\":\"my \\\"report\\\".pdf\"}"
+        },
+        {
+          "name": "encoded",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"text/csv\",\"mimeType\":\"text\",\"mimeFormat\":\"plain\",\"charset\":\"utf8\",\"fileExtension\":\"csv\",\"fileName\":\"ก b.csv\"}"
+        },
+        {
+          "name": "image",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"image/png\",\"mimeType\":\"image\",\"mimeFormat\":\"image\",\"charset\":\"utf8\",\"fileExtension\":\"png\",\"fileName\":\"response.png\"}"
+        },
+        {
+          "name": "vendor",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"application/vnd.api+json\",\"mimeType\":\"text\",\"mimeFormat\":\"json\",\"charset\":\"utf8\",\"fileName\":\"response\"}"
+        },
+        {
+          "name": "odd",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"strange/thing\",\"mimeType\":\"unknown\",\"mimeFormat\":\"raw\",\"charset\":\"utf8\",\"fileName\":\"response\"}"
+        },
+        {
+          "name": "bare",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"text/plain\",\"mimeType\":\"text\",\"mimeFormat\":\"plain\",\"charset\":\"utf8\",\"fileExtension\":\"txt\",\"fileName\":\"response.txt\"}"
+        },
+        {
+          "name": "latin",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"text/csv\",\"mimeType\":\"text\",\"mimeFormat\":\"plain\",\"charset\":\"iso-8859-1\",\"fileExtension\":\"csv\",\"fileName\":\"aéb.csv\"}"
+        },
+        {
+          "name": "script",
+          "verdict": "failed",
+          "reason": "Error: {\"contentType\":\"application/javascript\",\"mimeType\":\"text\",\"mimeFormat\":\"script\",\"charset\":\"utf8\",\"fileExtension\":\"js\",\"fileName\":\"response.js\"}"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "{\"contentType\":\"application/json\",\"mimeType\":\"text\",\"mimeFormat\":\"json\",\"charset\":\"utf8\",\"fileExtension\":\"json\",\"fileName\":\"response.json\"}"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-cookie-jar": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "get null s-1"
+        },
+        {
+          "kind": "log",
+          "text": "set null"
+        },
+        {
+          "kind": "log",
+          "text": "all null 3 here"
+        },
+        {
+          "kind": "log",
+          "text": "unset null"
+        },
+        {
+          "kind": "log",
+          "text": "clear 0"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-cookies-encoded": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "a b ก %zz a+b"
+        },
+        {
+          "kind": "log",
+          "text": "{\"spaced\":\"a b\",\"thai\":\"ก\",\"broken\":\"%zz\",\"plus\":\"a+b\"}"
+        },
+        {
+          "kind": "log",
+          "text": "a%20b true false"
+        },
+        {
+          "kind": "log",
+          "text": "null a b"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-cookies": {
+      "tests": [
+        {
+          "name": "as an object",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "s-1 dark undefined"
+        },
+        {
+          "kind": "log",
+          "text": "true false 2"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-crypto": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "0cc175b9c0f1b6a831c399e269772661 ypeBEsobvcr6wjGzmiPcTaeG7/gUfE5yuYB3ha/uSLs="
+        },
+        {
+          "kind": "log",
+          "text": "6e9ef29b75fffc5b7abae527d58fdadb2fe42e7219011976917343065f58ed4a"
+        },
+        {
+          "kind": "log",
+          "text": "4LiB hi"
+        },
+        {
+          "kind": "log",
+          "text": "secret text true"
+        },
+        {
+          "kind": "log",
+          "text": "a44db0523ba61e6875600c6fadfc4b97 128"
+        },
+        {
+          "kind": "log",
+          "text": "b02a154cffd6aedd56e1674f64edf150"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-details": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "Not Found 404 Not Found The requested resource could not be found but may be available again in the future. Subsequent requests by the client are permissible."
+        },
+        {
+          "kind": "log",
+          "text": "Not Found 404 The requested resource could not be found but may be available again in the future. Subsequent requests by the client are permissible."
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "The words for each code in Newman come from Wikipedia under a licence that Pirap may not bundle. Pirap has its own.",
+        "pirap": {
+          "console": [
+            {
+              "kind": "log",
+              "text": "Not Found 404 Not Found There is nothing at this address."
+            },
+            {
+              "kind": "log",
+              "text": "Not Found 404 There is nothing at this address."
+            }
+          ]
+        }
+      }
+    },
+    "after-empty": {
+      "tests": [
+        {
+          "name": "no content",
+          "verdict": "passed"
+        },
+        {
+          "name": "without content",
+          "verdict": "passed"
+        },
+        {
+          "name": "no body",
+          "verdict": "passed"
+        },
+        {
+          "name": "json",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "true 0"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-expect-fails": {
+      "tests": [
+        {
+          "name": "equal",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 7 to equal 8"
+        },
+        {
+          "name": "with a message",
+          "verdict": "failed",
+          "reason": "AssertionError: the id: expected 7 to equal 8"
+        },
+        {
+          "name": "eql",
+          "verdict": "failed",
+          "reason": "AssertionError: expected { a: 1 } to deeply equal { a: 2 }"
+        },
+        {
+          "name": "type",
+          "verdict": "failed",
+          "reason": "AssertionError: expected '7' to be a number"
+        },
+        {
+          "name": "include",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 'abc' to include 'z'"
+        },
+        {
+          "name": "length",
+          "verdict": "failed",
+          "reason": "AssertionError: expected [ 1, 2 ] to have a length of 3 but got 2"
+        },
+        {
+          "name": "property",
+          "verdict": "failed",
+          "reason": "AssertionError: expected { a: 1 } to have property 'b'"
+        },
+        {
+          "name": "true",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 1 to be true"
+        },
+        {
+          "name": "above",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 1 to be above 2"
+        },
+        {
+          "name": "one of",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 'x' to be one of [ 'a', 'b' ]"
+        },
+        {
+          "name": "fail",
+          "verdict": "failed",
+          "reason": "AssertionError: on purpose"
+        },
+        {
+          "name": "not",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 1 to not equal 1"
+        },
+        {
+          "name": "throws",
+          "verdict": "failed",
+          "reason": "AssertionError: expected [Function] to throw an error"
+        },
+        {
+          "name": "no such word",
+          "verdict": "failed",
+          "reason": "Error: Invalid Chai property: purple"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-expect": {
+      "tests": [
+        {
+          "name": "equal",
+          "verdict": "passed"
+        },
+        {
+          "name": "eql",
+          "verdict": "passed"
+        },
+        {
+          "name": "types",
+          "verdict": "passed"
+        },
+        {
+          "name": "strings",
+          "verdict": "passed"
+        },
+        {
+          "name": "members",
+          "verdict": "passed"
+        },
+        {
+          "name": "length",
+          "verdict": "passed"
+        },
+        {
+          "name": "keys",
+          "verdict": "passed"
+        },
+        {
+          "name": "property",
+          "verdict": "passed"
+        },
+        {
+          "name": "one of",
+          "verdict": "passed"
+        },
+        {
+          "name": "within",
+          "verdict": "passed"
+        },
+        {
+          "name": "throws",
+          "verdict": "passed"
+        },
+        {
+          "name": "satisfies",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-headers": {
+      "tests": [
+        {
+          "name": "has",
+          "verdict": "passed"
+        },
+        {
+          "name": "has with value",
+          "verdict": "passed"
+        },
+        {
+          "name": "wrong value",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 'X-Trace' response header to be 't-2' but got 't-1'"
+        },
+        {
+          "name": "missing",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have header with key 'X-None'"
+        },
+        {
+          "name": "not missing",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "application/json; charset=utf-8 undefined true false"
+        },
+        {
+          "kind": "log",
+          "text": "b true false"
+        },
+        {
+          "kind": "log",
+          "text": "X-Trace t-1 X-Trace"
+        },
+        {
+          "kind": "log",
+          "text": "Content-Type = application/json; charset=utf-8"
+        },
+        {
+          "kind": "log",
+          "text": "X-Trace = t-1"
+        },
+        {
+          "kind": "log",
+          "text": "X-Twice = a"
+        },
+        {
+          "kind": "log",
+          "text": "X-Twice = b"
+        },
+        {
+          "kind": "log",
+          "text": "Content-Length = 177"
+        },
+        {
+          "kind": "log",
+          "text": "t-1 [\"a\",\"b\"]"
+        },
+        {
+          "kind": "log",
+          "text": "2"
+        },
+        {
+          "kind": "log",
+          "text": "true"
+        },
+        {
+          "kind": "log",
+          "text": "t-1"
+        },
+        {
+          "kind": "log",
+          "text": "ab"
+        },
+        {
+          "kind": "log",
+          "text": "-1"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-info": {
+      "tests": [
+        {
+          "name": "id",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "test Get order 0 1"
+        },
+        {
+          "kind": "log",
+          "text": "Shop/Orders/Get order Get order"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "next": "Next one"
+    },
+    "after-legacy-copies": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "abc-1 undefined {{token}}-x g"
+        },
+        {
+          "kind": "log",
+          "text": "again again"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "token": "again",
+          "new": "1",
+          "nested": null
+        },
+        "global": {
+          "only_global": "changed"
+        }
+      }
+    },
+    "after-legacy-postman": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "5 string 5"
+        },
+        {
+          "kind": "log",
+          "text": "true true abc-1 g"
+        },
+        {
+          "kind": "log",
+          "text": "undefined undefined"
+        },
+        {
+          "kind": "log",
+          "text": "t-1 undefined"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "number": "5",
+          "token": null
+        },
+        "global": {
+          "shared": null,
+          "only_global": null
+        }
+      },
+      "next": "Next one"
+    },
+    "after-legacy-tests": {
+      "tests": [
+        {
+          "name": "after the old tests",
+          "verdict": "passed"
+        },
+        {
+          "name": "code is 200",
+          "verdict": "passed"
+        },
+        {
+          "name": "has the id",
+          "verdict": "passed"
+        },
+        {
+          "name": "has the word",
+          "verdict": "passed"
+        },
+        {
+          "name": "does not have the word",
+          "verdict": "failed",
+          "reason": "AssertionError: expected false to be truthy"
+        },
+        {
+          "name": "nothing",
+          "verdict": "failed",
+          "reason": "AssertionError: expected undefined to be truthy"
+        },
+        {
+          "name": "has a header",
+          "verdict": "passed"
+        },
+        {
+          "name": "zero",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 0 to be truthy"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "OK number GET http://api.test/order?status=pending&empty= 0"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-locales": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "1/5/2024, 8:04:05 PM | 1/5/2024 | 8:04:05 PM"
+        },
+        {
+          "kind": "log",
+          "text": "2024-01-05 | 05/01/2024 | 1/5/2024, 8:04:05 PM"
+        },
+        {
+          "kind": "log",
+          "text": "1/5/2024, 08:04:05"
+        },
+        {
+          "kind": "log",
+          "text": "Friday, January 5, 2024 at 8:04 PM"
+        },
+        {
+          "kind": "log",
+          "text": "Fri, January 05, 2024"
+        },
+        {
+          "kind": "log",
+          "text": "7/5/2024, 7:00:00 PM"
+        },
+        {
+          "kind": "log",
+          "text": "Invalid Date"
+        },
+        {
+          "kind": "log",
+          "text": "1,234,567.891 $1,234.50 ¥5,000"
+        },
+        {
+          "kind": "log",
+          "text": "26% 1.00 1.01 12,345,678,901,234,567,890"
+        },
+        {
+          "kind": "log",
+          "text": "[\"_x\",\"Ångström\",\"apple\",\"file10\",\"file9\",\"resume\",\"Resume\",\"résumé\",\"Zoo\"]"
+        },
+        {
+          "kind": "log",
+          "text": "-1 -1 0 1"
+        },
+        {
+          "kind": "log",
+          "text": "RangeError"
+        },
+        {
+          "kind": "log",
+          "text": "TypeError"
+        },
+        {
+          "kind": "log",
+          "text": "RangeError"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-lodash": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "A1,B2 3 3 new"
+        },
+        {
+          "kind": "log",
+          "text": "4.17.21 A1,B2 2 orderId"
+        },
+        {
+          "kind": "log",
+          "text": "hello x true"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-login": {
+      "tests": [
+        {
+          "name": "unauthorized",
+          "verdict": "passed"
+        },
+        {
+          "name": "rate limited",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status reason 'TOO MANY REQUESTS' but got 'UNAUTHORIZED'"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-long-reasons": {
+      "tests": [
+        {
+          "name": "long values",
+          "verdict": "failed",
+          "reason": "AssertionError: expected { …(2) } to equal 'something short'"
+        },
+        {
+          "name": "long text",
+          "verdict": "failed",
+          "reason": "AssertionError: expected 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…' to equal 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…'"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "Newman cuts a value in a reason at about 40 letters. Pirap shows it whole, because the reason is read in a wide panel and secrets are hidden before anything is cut.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "long values",
+              "verdict": "failed",
+              "reason": "AssertionError: expected { list: [ 'item number 0', 'item number 1', 'item number 2', 'item number 3', 'item number 4', 'item number 5', 'item number 6', 'item number 7', 'item number 8', 'item number 9', 'item number 10', 'item number 11' ], text: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' } to equal 'something short'"
+            },
+            {
+              "name": "long text",
+              "verdict": "failed",
+              "reason": "AssertionError: expected 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' to equal 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'"
+            }
+          ]
+        }
+      }
+    },
+    "after-moment": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "2.30.1 2020-02-29 10:20:30 Sunday 28 February 2021 true"
+        },
+        {
+          "kind": "log",
+          "text": "2 hours en 1582971630 false"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-next-null": {
+      "tests": [],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "next": null
+    },
+    "after-node-check": {
+      "tests": [
+        {
+          "name": "the library loads",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "false"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-replace-in": {
+      "tests": [
+        {
+          "name": "guid",
+          "verdict": "passed"
+        },
+        {
+          "name": "uuid",
+          "verdict": "passed"
+        },
+        {
+          "name": "timestamp",
+          "verdict": "passed"
+        },
+        {
+          "name": "iso timestamp",
+          "verdict": "passed"
+        },
+        {
+          "name": "random int",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "abc-1-x and abc-1 but not {{none}}"
+        },
+        {
+          "kind": "log",
+          "text": "abc-1 {{only_global}} g {{token}}"
+        },
+        {
+          "kind": "log",
+          "text": "{\"a\":\"abc-1\",\"b\":[\"environment\",1]}"
+        },
+        {
+          "kind": "log",
+          "text": "5 $& abc-1 $1 {{ token }}"
+        },
+        {
+          "kind": "log",
+          "text": "{{loop}}"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-request": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "GET http://api.test/order?status=pending&empty= /order status=pending&empty="
+        },
+        {
+          "kind": "log",
+          "text": "1 pending"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-returns": {
+      "tests": [
+        {
+          "name": "before",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-schema": {
+      "tests": [
+        {
+          "name": "fits",
+          "verdict": "passed"
+        },
+        {
+          "name": "does not fit",
+          "verdict": "failed",
+          "reason": "AssertionError: expected data to satisfy schema but found following errors: \ndata should have required property 'price', data.id should be string"
+        },
+        {
+          "name": "a value fits",
+          "verdict": "passed"
+        },
+        {
+          "name": "a value does not fit",
+          "verdict": "failed",
+          "reason": "AssertionError: expected data to satisfy schema but found following errors: \ndata should have required property 'b'"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "true false 2"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-send-auth": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "Basic dTpw"
+        },
+        {
+          "kind": "log",
+          "text": "Bearer made-up"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-send-await": {
+      "tests": [],
+      "console": [],
+      "error": "SyntaxError: await is only valid in async functions and the top level bodies of modules",
+      "changes": {},
+      "on_purpose": {
+        "why": "Newman 6 has no await outside a function and its pm.sendRequest gives no promise. The Postman app has both.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "awaited",
+              "verdict": "passed"
+            },
+            {
+              "name": "both",
+              "verdict": "passed"
+            }
+          ],
+          "error": null
+        }
+      }
+    },
+    "after-send-history": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "3 [\"cookies\"] 4"
+        },
+        {
+          "kind": "log",
+          "text": "a b true a%20b"
+        },
+        {
+          "kind": "log",
+          "text": "false"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-send-nothing": {
+      "tests": [
+        {
+          "name": "an error came",
+          "verdict": "failed",
+          "reason": "AssertionError: expected { errno: -61, …(4) } to be an error"
+        },
+        {
+          "name": "no response",
+          "verdict": "failed",
+          "reason": "AssertionError: expected PostmanResponse{ …(4) } to be undefined"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "sendrequest: nothing to request"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "Newman hands over the bare error of Node and an empty response. The documentation of Postman promises an error and no response.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "an error came",
+              "verdict": "passed"
+            },
+            {
+              "name": "no response",
+              "verdict": "passed"
+            }
+          ]
+        }
+      }
+    },
+    "after-send-object": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "POST /echo?a=1 1 application/json {\"x\":1}"
+        },
+        {
+          "kind": "log",
+          "text": "PUT l line application/x-www-form-urlencoded a=1%202&b=%E0%B8%81"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-send-parallel": {
+      "tests": [
+        {
+          "name": "all came back",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-send-url": {
+      "tests": [
+        {
+          "name": "no error",
+          "verdict": "passed"
+        },
+        {
+          "name": "created",
+          "verdict": "passed"
+        },
+        {
+          "name": "body",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "201 Created /order/8"
+        },
+        {
+          "kind": "log",
+          "text": "null 404"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "created": "8"
+        }
+      }
+    },
+    "after-server-error": {
+      "tests": [
+        {
+          "name": "server error",
+          "verdict": "passed"
+        },
+        {
+          "name": "is json",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response body to be a valid json but got error Unexpected token 'i' at 1:1"
+        },
+        {
+          "name": "body text",
+          "verdict": "passed"
+        },
+        {
+          "name": "unauthorized",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status reason 'UNAUTHORIZED' but got 'INTERNAL SERVER ERROR'"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-skip": {
+      "tests": [],
+      "console": [],
+      "error": "TypeError: pm.execution.skipRequest is not a function",
+      "changes": {}
+    },
+    "after-status": {
+      "tests": [
+        {
+          "name": "code",
+          "verdict": "passed"
+        },
+        {
+          "name": "reason",
+          "verdict": "passed"
+        },
+        {
+          "name": "ok",
+          "verdict": "passed"
+        },
+        {
+          "name": "success",
+          "verdict": "passed"
+        },
+        {
+          "name": "not an error",
+          "verdict": "passed"
+        },
+        {
+          "name": "wrong code",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status code 201 but got 200"
+        },
+        {
+          "name": "wrong reason",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response to have status reason 'Created' but got 'OK'"
+        },
+        {
+          "name": "is an error",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response code to be 4XX or 5XX but found 200"
+        },
+        {
+          "name": "is a redirection",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response code to be 3XX but found 200"
+        },
+        {
+          "name": "status code",
+          "verdict": "passed"
+        },
+        {
+          "name": "status class",
+          "verdict": "passed"
+        },
+        {
+          "name": "status reason",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "200 OK OK"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-syntax-error": {
+      "tests": [],
+      "console": [],
+      "error": "SyntaxError: Unexpected token '='",
+      "changes": {},
+      "on_purpose": {
+        "why": "The words come from the engine: QuickJS here, V8 in Newman.",
+        "pirap": {
+          "error": "the script cannot be read: variable name expected"
+        }
+      }
+    },
+    "after-test-async": {
+      "tests": [
+        {
+          "name": "waits",
+          "verdict": "passed"
+        },
+        {
+          "name": "fails after a wait",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "Newman passes an async test before it ran and drops a test that is never done. The Postman app waits for the first, and a test without a verdict must not look like a pass.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "waits",
+              "verdict": "passed"
+            },
+            {
+              "name": "fails after a wait",
+              "verdict": "failed",
+              "reason": "AssertionError: expected 1 to equal 2"
+            },
+            {
+              "name": "never done",
+              "verdict": "failed",
+              "reason": "the script ended before the test was done"
+            }
+          ]
+        }
+      }
+    },
+    "after-test-kinds": {
+      "tests": [
+        {
+          "name": "no function",
+          "verdict": "passed"
+        },
+        {
+          "name": "skipped",
+          "verdict": "skipped"
+        },
+        {
+          "name": "throws an error",
+          "verdict": "failed",
+          "reason": "RangeError: too far"
+        },
+        {
+          "name": "throws a word",
+          "verdict": "failed",
+          "reason": "Error: "
+        },
+        {
+          "name": "done twice",
+          "verdict": "passed"
+        },
+        {
+          "name": "done twice",
+          "verdict": "failed",
+          "reason": "Error: again"
+        },
+        {
+          "name": "chained",
+          "verdict": "passed"
+        },
+        {
+          "name": "uses an undefined name",
+          "verdict": "failed",
+          "reason": "ReferenceError: nothing is not defined"
+        },
+        {
+          "name": "done with an error",
+          "verdict": "failed",
+          "reason": "Error: late"
+        },
+        {
+          "name": "done",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "9"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "One test gives one verdict: the first call of done counts.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "no function",
+              "verdict": "passed"
+            },
+            {
+              "name": "skipped",
+              "verdict": "skipped"
+            },
+            {
+              "name": "throws an error",
+              "verdict": "failed",
+              "reason": "RangeError: too far"
+            },
+            {
+              "name": "throws a word",
+              "verdict": "failed",
+              "reason": "Error: "
+            },
+            {
+              "name": "done twice",
+              "verdict": "passed"
+            },
+            {
+              "name": "chained",
+              "verdict": "passed"
+            },
+            {
+              "name": "uses an undefined name",
+              "verdict": "failed",
+              "reason": "ReferenceError: nothing is not defined"
+            },
+            {
+              "name": "done with an error",
+              "verdict": "failed",
+              "reason": "Error: late"
+            },
+            {
+              "name": "done",
+              "verdict": "passed"
+            }
+          ]
+        }
+      }
+    },
+    "after-test-null": {
+      "tests": [
+        {
+          "name": "throws null",
+          "verdict": "passed"
+        },
+        {
+          "name": "throws undefined",
+          "verdict": "passed"
+        },
+        {
+          "name": "goes on",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "The sandbox of Postman marks both tests as not passed. The report of Newman shows them as passed only because it counts tests with an error, and null is none.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "throws null",
+              "verdict": "failed",
+              "reason": "Error: null"
+            },
+            {
+              "name": "throws undefined",
+              "verdict": "failed",
+              "reason": "Error: undefined"
+            },
+            {
+              "name": "goes on",
+              "verdict": "passed"
+            }
+          ]
+        }
+      }
+    },
+    "after-text": {
+      "tests": [
+        {
+          "name": "text",
+          "verdict": "passed"
+        },
+        {
+          "name": "includes",
+          "verdict": "passed"
+        },
+        {
+          "name": "is json",
+          "verdict": "failed",
+          "reason": "AssertionError: expected response body to be a valid json but got error Unexpected token 'ส' at 1:1"
+        },
+        {
+          "name": "reads json",
+          "verdict": "failed",
+          "reason": "JSONError: Unexpected token 'ส' at 1:1\nสวัสดี world\n^"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "สวัสดี world"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "on_purpose": {
+        "why": "Newman adds a line of the answer to the reason. Pirap leaves it out, because a part of a secret value could not be hidden.",
+        "pirap": {
+          "tests": [
+            {
+              "name": "text",
+              "verdict": "passed"
+            },
+            {
+              "name": "includes",
+              "verdict": "passed"
+            },
+            {
+              "name": "is json",
+              "verdict": "failed",
+              "reason": "AssertionError: expected response body to be a valid json but got error Unexpected token 'ส' at 1:1"
+            },
+            {
+              "name": "reads json",
+              "verdict": "failed",
+              "reason": "JSONError: Unexpected token 'ส' at 1:1"
+            }
+          ]
+        }
+      }
+    },
+    "after-throws-later": {
+      "tests": [
+        {
+          "name": "goes on",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": "TypeError: from a timer",
+      "changes": {}
+    },
+    "after-throws": {
+      "tests": [
+        {
+          "name": "before",
+          "verdict": "passed"
+        },
+        {
+          "name": "from a timer",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "one"
+        }
+      ],
+      "error": "TypeError: Cannot read properties of null (reading 'boom')",
+      "changes": {},
+      "on_purpose": {
+        "why": "The words come from the engine: QuickJS here, V8 in Newman.",
+        "pirap": {
+          "error": "TypeError: cannot read property 'boom' of null"
+        }
+      }
+    },
+    "after-timer-and-send": {
+      "tests": [
+        {
+          "name": "the answer comes while a timer is always due",
+          "verdict": "passed"
+        }
+      ],
+      "console": [
+        {
+          "kind": "log",
+          "text": "true"
+        }
+      ],
+      "error": null,
+      "changes": {}
+    },
+    "after-timers": {
+      "tests": [
+        {
+          "name": "order",
+          "verdict": "passed"
+        },
+        {
+          "name": "ticks",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {}
+    },
+    "after-types-two-scripts": {
+      "tests": [
+        {
+          "name": "the number",
+          "verdict": "passed"
+        },
+        {
+          "name": "the flag",
+          "verdict": "passed"
+        },
+        {
+          "name": "nothing",
+          "verdict": "passed"
+        },
+        {
+          "name": "the list",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {
+        "environment": {
+          "id": "7"
+        },
+        "collection": {
+          "note": "null"
+        },
+        "global": {
+          "paid": "false"
+        }
+      }
+    },
+    "after-variable-lists": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "global collection"
+        },
+        {
+          "kind": "log",
+          "text": "more,only_global,shared"
+        },
+        {
+          "kind": "log",
+          "text": "environment c g 1"
+        },
+        {
+          "kind": "log",
+          "text": "{} undefined"
+        },
+        {
+          "kind": "log",
+          "text": "false"
+        },
+        {
+          "kind": "log",
+          "text": "undefined false {}"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "collection": {
+          "only_collection": null
+        },
+        "global": {
+          "shared": null,
+          "only_global": null
+        }
+      }
+    },
+    "after-variable-types": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "number number 5 true"
+        },
+        {
+          "kind": "log",
+          "text": "zero number 0 true"
+        },
+        {
+          "kind": "log",
+          "text": "yes boolean true true"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false true"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object null true"
+        },
+        {
+          "kind": "log",
+          "text": "list object [1,\"b\"] true"
+        },
+        {
+          "kind": "log",
+          "text": "object object {\"a\":{\"b\":1}} true"
+        },
+        {
+          "kind": "log",
+          "text": "empty string \"\" true"
+        },
+        {
+          "kind": "log",
+          "text": "6 1"
+        },
+        {
+          "kind": "log",
+          "text": "5 false 1,b [object Object] null |"
+        },
+        {
+          "kind": "log",
+          "text": "number"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "number": "5",
+          "zero": "0",
+          "yes": "true",
+          "no": "false",
+          "nothing": "null",
+          "list": "[1,\"b\"]",
+          "object": "{\"a\":{\"b\":1}}",
+          "empty": "",
+          "typed": "12"
+        }
+      }
+    },
+    "after-variables": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "environment environment collection global"
+        },
+        {
+          "kind": "log",
+          "text": "c g undefined"
+        },
+        {
+          "kind": "log",
+          "text": "undefined false true"
+        },
+        {
+          "kind": "log",
+          "text": "run environment"
+        },
+        {
+          "kind": "log",
+          "text": "environment"
+        },
+        {
+          "kind": "log",
+          "text": "collection false"
+        },
+        {
+          "kind": "log",
+          "text": "c"
+        },
+        {
+          "kind": "log",
+          "text": "e dev"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "fresh": "e",
+          "shared": null
+        },
+        "collection": {
+          "fresh": "c"
+        },
+        "global": {
+          "fresh": "g"
+        }
+      }
+    },
+    "before-body-form": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "urlencoded 1 true 3 a=1&gone=2"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": "a=1&more=3"
+      }
+    },
+    "before-body-formdata": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "formdata 1 1"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": [
+          [
+            "a",
+            "changed"
+          ],
+          [
+            "more",
+            "3"
+          ]
+        ]
+      }
+    },
+    "before-body-graphql": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "graphql query One { order { id } } {\"id\":7} One"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": "{\"query\":\"query One { order { id } }\",\"operationName\":\"One\",\"variables\":{\"id\":9}}"
+      }
+    },
+    "before-body-new": {
+      "tests": [],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": "new text"
+      }
+    },
+    "before-body-raw": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "raw first false"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": "{\"name\":\"changed\",\"count\":1}"
+      }
+    },
+    "before-body-update": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "urlencoded a=1&b={{token}} 1"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": "a=1&b=abc-1"
+      }
+    },
+    "before-headers": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "true 4"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Added",
+            "b"
+          ],
+          [
+            "X-Line",
+            "from a line"
+          ],
+          [
+            "X-New",
+            "abc-1"
+          ],
+          [
+            "x-one",
+            "changed"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-legacy-request": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "GET undefined undefined false"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "POST",
+        "target": "/echo?status=pending&empty=&late=1",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-New",
+            "2"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-query-insert": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "zero,first,status,middle,empty,before last,last"
+        },
+        {
+          "kind": "log",
+          "text": "zero=0&first=1&status=pending&middle=a b%26c&empty=&before last=8&last=9"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?zero=0&first=1&status=pending&middle=a%20b%26c&empty=&before%20last=8&last=9",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-read": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "GET http://{{host}}/echo?status=pending&empty= {{host}} /echo status=pending&empty= /echo?status=pending&empty="
+        },
+        {
+          "kind": "log",
+          "text": "http [\"{{host}}\"] [\"echo\"] pending true"
+        },
+        {
+          "kind": "log",
+          "text": "{\"status\":\"pending\",\"empty\":\"\"} 2 http://{{host}}/echo?status=pending&empty="
+        },
+        {
+          "kind": "log",
+          "text": "1 true true true"
+        },
+        {
+          "kind": "log",
+          "text": "undefined prerequest"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-skip": {
+      "tests": [
+        {
+          "name": "before",
+          "verdict": "passed"
+        }
+      ],
+      "console": [],
+      "error": null,
+      "changes": {},
+      "is_skipped": true,
+      "request": null
+    },
+    "before-types-two-scripts": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "number number false 5"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "no boolean false false"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "nothing object false null"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "list object true [1,{\"a\":2}]"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "object object false {\"a\":null}"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "big number false 1e+21"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "date string false 1970-01-01T00:00:00.000Z"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "text string false 5"
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "empty string false "
+        },
+        {
+          "kind": "log",
+          "text": "true false string"
+        }
+      ],
+      "error": null,
+      "changes": {
+        "environment": {
+          "number": "5",
+          "no": "false",
+          "nothing": "null",
+          "list": "[1,{\"a\":2}]",
+          "object": "{\"a\":null}",
+          "big": "1e+21",
+          "date": "1970-01-01T00:00:00.000Z",
+          "text": "5",
+          "empty": "",
+          "replaced": "text"
+        },
+        "collection": {
+          "collection_number": "5",
+          "collection_no": "false",
+          "collection_nothing": "null",
+          "collection_list": "[1,{\"a\":2}]",
+          "collection_object": "{\"a\":null}",
+          "collection_big": "1e+21",
+          "collection_date": "1970-01-01T00:00:00.000Z",
+          "collection_text": "5",
+          "collection_empty": ""
+        },
+        "global": {
+          "global_number": "5",
+          "global_no": "false",
+          "global_nothing": "null",
+          "global_list": "[1,{\"a\":2}]",
+          "global_object": "{\"a\":null}",
+          "global_big": "1e+21",
+          "global_date": "1970-01-01T00:00:00.000Z",
+          "global_text": "5",
+          "global_empty": ""
+        }
+      },
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ],
+          [
+            "X-Values",
+            "5 false 1e+21 5 5 5"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-url-path": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "/echo/deep"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo/deep",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-url-update": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "http://api.test/echo/9/x?z={{token}}#part part"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "PATCH",
+        "target": "/echo/9/x?z=abc-1",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-url": {
+      "tests": [],
+      "console": [
+        {
+          "kind": "log",
+          "text": "page=2&sort=asc&q=a b"
+        }
+      ],
+      "error": null,
+      "changes": {},
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?page=2&sort=asc&q=a%20b",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ]
+        ],
+        "body": ""
+      }
+    },
+    "before-variables": {
+      "tests": [],
+      "console": [],
+      "error": null,
+      "changes": {
+        "environment": {
+          "token": "renewed"
+        }
+      },
+      "is_skipped": false,
+      "request": {
+        "method": "GET",
+        "target": "/echo?status=pending&empty=",
+        "headers": [
+          [
+            "X-Gone",
+            "x"
+          ],
+          [
+            "X-One",
+            "1"
+          ],
+          [
+            "X-Run",
+            "r"
+          ],
+          [
+            "X-Token",
+            "renewed"
+          ]
+        ],
+        "body": ""
+      }
+    }
+  }
+}

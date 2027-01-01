@@ -98,7 +98,7 @@ fn secrets_and_locals_change_without_touching_the_document() {
         .change_locals(
             &dev(),
             LocalChanges {
-                set: [(name.clone(), "1042".to_owned())].into(),
+                set: [(name.clone(), "1042".into())].into(),
                 ..LocalChanges::default()
             },
         )
@@ -106,7 +106,7 @@ fn secrets_and_locals_change_without_touching_the_document() {
     let hash = store.save(save("b", Some(before.hash))).unwrap();
     let loaded = store.load(&dev()).unwrap();
     assert_eq!(loaded.secrets[&token()], SecretValue::new("s"));
-    assert_eq!(loaded.locals[&name], "1042");
+    assert_eq!(loaded.locals[&name].text(), "1042");
 
     let mut request = save("c", Some(hash));
     request.secrets.remove.insert(token());
@@ -130,6 +130,7 @@ fn a_draft_belongs_to_its_branch() {
         base: None,
         changed_at: Timestamp::from_millis(5),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: environment("draft"),
     };
     store.save_draft(&draft, &SecretMap::new()).unwrap();
@@ -153,6 +154,7 @@ fn entry(ids: &CountingIds, clock: &ManualClock) -> HistoryEntry {
     HistoryEntry {
         stamp: stamp(ids, clock),
         event: Event::Deleted { document: dev() },
+        bodies: None,
     }
 }
 

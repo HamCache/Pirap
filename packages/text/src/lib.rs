@@ -2,6 +2,7 @@
 
 mod dates;
 mod numbers;
+mod word_ends;
 
 use std::fmt::Write as _;
 
@@ -9,7 +10,8 @@ use gpui_kit::{App, Global, SharedString};
 use pirap_domain::LanguageCode;
 
 pub use dates::{Moment, TimeZone, set_time_zone};
-pub use numbers::{digits, megabytes};
+pub use numbers::{digits, duration, megabytes, size};
+pub use word_ends::{WordEnds, without_word_ends};
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
@@ -42,16 +44,6 @@ impl Language {
 struct Spoken(&'static Language);
 
 impl Global for Spoken {}
-
-const WORD_END: char = '\u{200b}';
-
-pub fn without_word_ends(text: &SharedString) -> SharedString {
-    if text.contains(WORD_END) {
-        text.replace(WORD_END, "").into()
-    } else {
-        text.clone()
-    }
-}
 
 pub fn language(cx: &App) -> &'static Language {
     cx.try_global::<Spoken>()

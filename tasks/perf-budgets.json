@@ -10,9 +10,18 @@
   {"id": "stage_and_unstage_many", "name": "Stage or unstage 10,000 files that git has seen", "unit": "ms", "budget": 2000, "judge": "worst", "from": "proposed"},
   {"id": "save_with_secret", "name": "Save a document and its secret", "unit": "ms", "budget": 50, "judge": "worst", "from": "phase 1"},
   {"id": "edit_and_read", "name": "One edit, then read the page again", "unit": "ms", "budget": 4, "judge": "worst", "from": "proposed"},
+  {"id": "search_requests", "name": "Search 2,000 requests right after an edit", "unit": "ms", "budget": 20, "judge": "worst", "from": "phase 2"},
+  {"id": "tree_of_requests", "name": "The tree of 2,000 requests right after an edit", "unit": "ms", "budget": 16, "judge": "worst", "from": "proposed"},
+  {"id": "move_many_requests", "name": "Move a folder with 50 requests to another Collection", "unit": "ms", "budget": 500, "judge": "worst", "from": "proposed"},
   {"id": "session_memory", "name": "Memory of a session without a window", "unit": "MB", "budget": 60, "judge": "worst", "from": "proposed"},
+  {"id": "script", "name": "One script with tests over a list of 200", "unit": "ms", "budget": 20, "judge": "p95", "from": "T12"},
+  {"id": "send_overhead", "name": "What Pirap adds to one request", "unit": "ms", "budget": 5, "judge": "p95", "from": "T12"},
   {"id": "window_frame", "name": "Work for a frame while scrolling", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T18"},
   {"id": "window_first_content", "name": "First content in the window", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T18"},
   {"id": "window_memory", "name": "Memory of the app", "unit": "MB", "budget": 300, "judge": "worst", "from": "T18"},
-  {"id": "window_idle_cpu", "name": "CPU of the app when idle", "unit": "%", "budget": 1, "judge": "worst", "from": "T18"}
+  {"id": "window_idle_cpu", "name": "CPU of the app when idle", "unit": "%", "budget": 1, "judge": "worst", "from": "T18"},
+  {"id": "window_answer_10mb", "name": "First lines of an answer of 10 MB", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T12"},
+  {"id": "window_answer_10mb_stall", "name": "Longest time without a frame while it comes", "unit": "ms", "budget": 100, "judge": "worst", "from": "T12"},
+  {"id": "window_tabs_50_frame", "name": "Work for a frame while scrolling with 50 tabs", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T12"},
+  {"id": "window_typing_frame", "name": "Work for a frame while typing with 50 tabs", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T12"}
 ]

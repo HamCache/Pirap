@@ -11,15 +11,29 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[[test]]
+name = "visualizer"
+harness = false
+
 [dev-dependencies]
+bytes.workspace = true
+futures-channel.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
+h2.workspace = true
+http.workspace = true
+openssl.workspace = true
 pirap-application = { workspace = true, features = ["testing"] }
 pirap-codec.workspace = true
 pirap-domain.workspace = true
+pirap-net.workspace = true
+pirap-script.workspace = true
 pirap-store.workspace = true
 pirap-text.workspace = true
 pirap-ui.workspace = true
+pirap-webview = { workspace = true, features = ["testing"] }
 proc-macro2.workspace = true
 quote.workspace = true
 serde_json.workspace = true
 syn.workspace = true
+tokio.workspace = true
+tokio-openssl.workspace = true

@@ -87,10 +87,17 @@ impl ExternalFiles for UserFiles {
             .map_err(|_| ExternalFileError::NotText(path.to_owned()))
     }
 
-    fn write_whole_file(
+    fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError> {
+        let failed = error_at(path);
+        let real = fs::canonicalize(path).map_err(&failed)?;
+        check_is_a_file(path, &fs::metadata(&real).map_err(&failed)?)?;
+        Ok(real)
+    }
+
+    fn write_whole_bytes(
         &self,
         path: &Path,
-        text: &SecretValue,
+        bytes: &[u8],
         readers: FileReaders,
     ) -> Result<(), ExternalFileError> {
         let failed = error_at(path);
@@ -105,7 +112,6 @@ impl ExternalFiles for UserFiles {
         if let Some(folder) = target.parent() {
             export_folder::remove_leftovers(folder);
         }
-        let bytes = text.expose().as_bytes();
         ExportFolder::beside(&target, &*self.disk)
             .and_then(|folder| {
                 Prepared::write(&*self.disk, folder.contents(), &target, bytes, readers)?.finish()

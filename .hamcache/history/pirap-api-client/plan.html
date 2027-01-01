@@ -347,15 +347,15 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2027-01-01" data-handoff="2026-12-31-2104-carbon-folder-plan.md">
+<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2027-01-02" data-handoff="2027-01-01-1321-phase-2-six-builders.md">
   <div class="top"><a class="back" href="../index.html">← หน้าโปรเจ็ค</a></div>
   <h1>พิราบ: แอปเรียกและทดสอบ API บน desktop</h1>
-  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2027-01-01</p>
+  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2027-01-02</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="plan.html" aria-current="page">แผนหลัก</a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions">การตัดสินใจ <span class="count">1</span></a>
+    <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -376,7 +376,6 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="phases/04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="#handoffs">เอกสารส่งต่อ <span class="count plain">35</span></a>
   </nav>
 </header>
 <main>
@@ -385,8 +384,8 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>ภาพรวม</h2>
   <p class="lead">เปิดโฟลเดอร์งานหนึ่งโฟลเดอร์ แล้วเรียก API ต่อเป็น Flow ยิง load test และดูประวัติย้อนหลังได้ในแอปเดียว โดยทุกอย่างเก็บเป็นไฟล์ในโฟลเดอร์นั้น</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-31-2104-carbon-folder-plan.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 1 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
-  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no done">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">เสร็จ</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no doing">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">กำลังทำ · การทดสอบ 1/22</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/17</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และสร้าง Request ได้ 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka พร้อม webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/15</span><span class="says">ต่อ request หลายประเภทเป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2027-01-01-1321-phase-2-six-builders.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no done">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">เสร็จ</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no doing">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">กำลังทำ · การทดสอบ 23/24</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/17</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และสร้าง Request ได้ 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka พร้อม webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/15</span><span class="says">ต่อ request หลายประเภทเป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
   <div class="frame">
     <div><b>Goal</b><span>ได้แผนที่ตกลงร่วมกันสำหรับพิราบ แอป desktop สาย Postman ที่เขียนด้วย Rust แบบ Hexagonal และเก็บทุกอย่างใน folder workspace</span></div>
@@ -397,60 +396,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <div class="waiting">
-    <h3>รอคุณตัดสิน · 1 เรื่อง</h3>
-    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 1 เรื่องในงาน "พิราบ: แอปเรียกและทดสอบ API บน desktop" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
-
-1. Footer, Console และ Network มาในช่วง 2 ส่วน Performance กับ Terminal มาในช่วง 3 ใช้ได้ไหม
-   เลือกไว้: แบ่งสองช่วง และไม่แก้ช่วง 1 ที่ใกล้จบ (Q124)
-   เพราะ: Console กับ Network ต้องมี script และการส่ง request ก่อน ส่วน Terminal เป็นงานใหญ่และช่วง 2 มีงานเยอะแล้ว ถ้าอยากเห็น Footer เร็ว ย้ายเฉพาะ Footer ไปช่วง 1 ได้ แต่ต้องแก้แบบร่างกับภาพของช่วง 1 ใหม่
-
-หน้างาน: .hamcache/history/pirap-api-client/plan.html
-อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
-
-กรอบของงานเดิม:
-- Goal: ได้แผนที่ตกลงร่วมกันสำหรับพิราบ แอป desktop สาย Postman ที่เขียนด้วย Rust แบบ Hexagonal และเก็บทุกอย่างใน folder workspace
-- Smallest change: เขียนเฉพาะเอกสารแผน อภิธานศัพท์ และแบบร่าง UI ใน .hamcache/ ยังไม่เขียนโค้ดแอป
-- Done check: ทุกการตัดสินใจในแผนมีคำตอบจากผู้ใช้ ไม่มีคำถามค้าง และผู้ใช้ยืนยันว่าเข้าใจตรงกัน
-
-ส่วนที่งานนี้แตะ:
-- ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด: prototype/glass-lab/
-- ช่วง 1: Workspace, git และ Environment: packages/domain, packages/application, packages/store, packages/codec, packages/ui, e2e
-- ช่วง 2: Request และ pm script: packages/domain, packages/net, packages/script, packages/application, packages/store, packages/ui
-- ช่วง 3: Import, export และ realtime: packages/domain, packages/script, packages/codec, packages/net, packages/terminal, packages/application, packages/store, packages/ui
-- ช่วง 4: Flows และ NFTs: packages/domain, packages/script, packages/application, packages/store, packages/codec, packages/ui
-- ช่วง 5: Load test: packages/domain, packages/application, packages/store, packages/loadgen, packages/codec, packages/ui
-- ช่วง 6: MCP และเก็บงาน: packages/application, packages/store, packages/mcp, packages/ui, packaging/
-
-การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
-- T1 เอกสารจาก axum-autodoc 3.0, 3.1 และ 3.2 import แล้วยิงได้จริง: cargo test -p pirap-e2e --test axum_autodoc สร้าง server ด้วย axum-autodoc ที่มี HTTP, อัปโหลดไฟล์แบบ multipart, SSE, WebSocket และ webhook ตั้ง spec_version ทีละรุ่น แล้ว import จาก /openapi/json (todo)
-- T2 import แล้ว export กลับ ไม่มีข้อมูลหายโดยไม่แจ้ง: cargo test -p pirap-codec --test round_trip กับไฟล์จริงของทุกรูปแบบที่ออกได้ และไฟล์ที่นำเข้าได้อย่างเดียว (todo)
-- T3 สลับ branch แล้ว UI ตาม และร่างไม่หาย: cargo test -p pirap-e2e --test branch_switch สลับไปกลับ 20 รอบบน workspace 500 request (todo)
-- T4 load test ใกล้เคียง k6: cargo run --release -p pirap-e2e --bin k6-compare รันแผนเดียวกันสลับกัน 3 รอบต่อ executor กับ server ในเครื่อง ทั้งแบบตอบ 5 ms, 200 ms และแบบที่ VUs ไม่พอ (todo)
-- T5 MCP ใช้ได้ตอนแอปปิด และกันคำขอที่ไม่มีสิทธิ์: cargo test -p pirap-e2e --test mcp_headless ไม่มี process ของแอป แล้วเรียกด้วย client ของ rmcp (todo)
-- T6 ค่า secret อยู่ใน *.secret เท่านั้น และค่าที่ script ตั้งไม่เข้า git เอง: cargo test -p pirap-e2e --test secret_leak ใช้ค่าสุ่มผ่านตัวแปรลับ, script, OAuth2, cookie, ช่อง Auth, ไฟล์ import, ร่าง, history, export และ MCP สลับไป branch ที่ไม่เคยมีพิราบแล้ว git add -A จากนั้นค้นทั้ง workspace, index และคำตอบของ MCP รวมค่าส่งต่อของ Flow โฟลเดอร์แอป และ log และรหัสที่พิมพ์ใน Header, URL, Body กับตัวแปรที่ไม่ได้ติดป้าย แล้วกดย้ายในคำเตือน อีกรอบพิมพ์รหัสใน Header แล้วส่งและเก็บเป็นร่างโดยไม่กดบันทึก จากนั้นอ่านด้วย get_history (todo)
-- T7 domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง: cargo test -p pirap-e2e --test layers อ่าน cargo metadata และอ่านโค้ดของ packages/domain เพื่อห้ามพาธ std::fs, std::net, std::process ทุกแบบ รวม use ที่จับกลุ่ม (todo)
-- T8 ของที่เคยใช้ได้ยังใช้ได้ทั้งแอป: ./tasks/check.sh รัน fmt, clippy แบบ -D warnings และ test ทั้ง workspace (todo)
-- T9 หน้าจอจริงตรงกับแบบร่างทุกหน้า: เปิด .app ที่ build แล้ว เทียบกับทุกไฟล์ใน drafts/ รวมหน้า import, SSE และ WebSocket ที่ช่วง 3 จะเพิ่ม ทุกสถานะ สองธีม สองภาษา (todo)
-- T10 โค้ดทั้งแอปผ่านผู้ตรวจอิสระ และ test ใหม่จับข้อผิดพลาดได้จริง: hamcache:review รวมด้านความปลอดภัย, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ล้ม (todo)
-- T11 รูปใน docs และ README เป็นหน้าจอจริงของแอป ไม่ใช่แบบร่าง: test -z "$(grep -rilE 'design draft|แบบร่าง' README.md README.th.md docs/index.md docs/guide)" และ ! grep -rlE '^planned:' docs/guide แล้วเปิดทุกภาพใน docs/public/screens กับ docs/public/social-preview.png เทียบกับแอปที่ build แล้ว สองธีม (todo)
-
-คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
-1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
-2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
-3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
-
-เมื่อคุยครบทุกเรื่องแล้ว:
-- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
-- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
-- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
-- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
-    <article class="ask" data-ask="open">
-      <h3>Footer, Console และ Network มาในช่วง 2 ส่วน Performance กับ Terminal มาในช่วง 3 ใช้ได้ไหม</h3>
-      <p><b>เลือกไว้:</b> แบ่งสองช่วง และไม่แก้ช่วง 1 ที่ใกล้จบ (Q124)</p>
-      <p><b>เพราะ:</b> Console กับ Network ต้องมี script และการส่ง request ก่อน ส่วน Terminal เป็นงานใหญ่และช่วง 2 มีงานเยอะแล้ว ถ้าอยากเห็น Footer เร็ว ย้ายเฉพาะ Footer ไปช่วง 1 ได้ แต่ต้องแก้แบบร่างกับภาพของช่วง 1 ใหม่</p>
-    </article>
-  </div>
   <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
   <ul>
     <li>พิราบมี MCP server ที่เปิด port ของตัวเอง และใช้งานได้โดยไม่ต้องเปิดแอป <span class="who">ผู้ใช้</span></li>
@@ -484,8 +429,14 @@ document.addEventListener('DOMContentLoaded', () => {
     <li>ย้ายปุ่ม branch จากแถบบนมามุมล่างซ้ายของ Footer ไหม: ย้ายมามุมล่างซ้าย และเปิดเป็นหน้าต่างกลางจอแทนแผงที่ติดกับปุ่ม (Q128) <span class="who">ผู้ใช้</span></li>
     <li>Terminal มีหนึ่ง shell ต่อ workspace ใช้ได้ไหม: ไม่ ให้เปิดได้หลาย session แบบ VS Code (Q132) ส่วน AI ยังเข้าไม่ถึงตาม Q123 <span class="who">ผู้ใช้</span></li>
     <li>เปลี่ยนชื่อ crates เป็น packages และ scripts เป็น tasks ตาม Carbon ใช้ได้ไหม (Q137): ใช้ <code>packages/</code> กับ <code>tasks/</code> ตามแผน <span class="who">ผู้ใช้</span></li>
+    <li>Footer, Console และ Network มาในช่วง 2 ส่วน Performance กับ Terminal มาในช่วง 3 ใช้ได้ไหม: เอา Performance มาช่วง 2 ด้วย ส่วน Terminal อยู่ช่วง 3 ตามเดิม (Q150) <span class="who">ผู้ใช้</span></li>
   </ul>
   <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>Footer, Console และ Network มาในช่วง 2 ส่วน Performance กับ Terminal มาในช่วง 3 ใช้ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> แบ่งสองช่วง และไม่แก้ช่วง 1 ที่ใกล้จบ (Q124)</p>
+      <p><b>เพราะ:</b> Console กับ Network ต้องมี script และการส่ง request ก่อน ส่วน Terminal เป็นงานใหญ่และช่วง 2 มีงานเยอะแล้ว ถ้าอยากเห็น Footer เร็ว ย้ายเฉพาะ Footer ไปช่วง 1 ได้ แต่ต้องแก้แบบร่างกับภาพของช่วง 1 ใหม่</p>
+    </article>
   <article class="ask" data-ask="settled">
       <h3>เปลี่ยนชื่อ crates เป็น packages และ scripts เป็น tasks ตาม Carbon ใช้ได้ไหม (Q137)</h3>
       <p><b>เลือกไว้:</b> ใช้ชื่อของ Carbon ทุกที่ที่มีคู่เทียบ</p>
@@ -1249,6 +1200,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> Footer, Console และ Network ในช่วง 2 ส่วน Performance และ Terminal ในช่วง 3</p>
       <p class="answer"><b>เลือก</b> Footer, Console และ Network อยู่ในช่วง 2 เพราะ script กับการส่ง request เริ่มที่นั่น Performance และ Terminal อยู่ในช่วง 3 เพราะช่วง 2 มี 19 งานย่อยแล้ว และ Terminal ไม่ต้องรองานอื่น แท็บที่ยังไม่มีไม่แสดง ช่วง 1 ไม่เปลี่ยน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/devtools.html</code> <code>drafts/settings.html</code> <code>drafts/workspace.html</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q150">Q150</a></p>
     </div>
   </div>
   <div class="round">
@@ -1359,6 +1311,23 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="touches"><b>เกี่ยวกับ</b> <code>tasks/branch-check.sh</code> <code>.github/workflows/pr.yml</code> <code>CLAUDE.md</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q59">Q59</a></p>
     </div>
+    <div class="q" id="q144">
+      <p><b>Q144</b> · ใช้ library ของ TLS ตัวไหน จึงปิด TLS บางรุ่นและเลือก cipher ได้</p>
+      <p class="advice"><b>แนะนำ</b> OpenSSL ที่ฝังในแอป</p>
+      <p class="answer"><b>เลือก</b> OpenSSL 4 ที่ฝังในแอปผ่าน crate <code>openssl</code> แบบ <code>vendored</code> กับ hyper และ h2 ลองแล้วคุย TLS 1.0, 1.1, 1.2 และ 1.3 ได้ทั้งหมด และ build สำหรับทั้งสองชิปบน macOS 13 ได้ ส่วน rustls ไม่มี TLS 1.0 กับ 1.1 จึงทำแท็บ Settings ตามร่างไม่ครบ ใบอนุญาต Apache-2.0 ใช้ได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>Cargo.toml</code></p>
+    </div>
+    <div class="q" id="q145">
+      <p><b>Q145</b> · แบ่งหน้าที่ระหว่าง application กับ net อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> application แทนค่าตัวแปรให้เสร็จ แล้ว net เซ็นและส่ง</p>
+      <p class="answer"><b>เลือก</b> application แทนค่าตัวแปร ตรวจไฟล์ที่ผู้ใช้เลือก ขอ token ของ OAuth 2.0 และจำ host ส่วน <code>net</code> เซ็น request, ตอบโจทย์ 401, ตาม redirect และส่งจริง เพราะลายเซ็นต้องทำใหม่ทุกครั้งที่ปลายทางเปลี่ยน ทางที่ไม่เลือกคือเซ็นใน application ซึ่งทำให้ redirect กับ Digest และ NTLM ต้องวนข้ามชั้น คำสั่งส่งเป็นแบบรอจนเสร็จเหมือน port อื่น และหยุดด้วย <code>StopSwitch</code> ตัวเดิม <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>packages/application/src/ports/send.rs</code></p>
+    </div>
+    <div class="q" id="q146">
+      <p><b>Q146</b> · งานข้อ 1 ถึง 19 แบ่ง pull request อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> หนึ่ง pull request ตอนจบช่วง</p>
+      <p class="answer"><b>เลือก</b> รวมใน branch <code>feat/requests</code> และ pull request เดียวชื่อ <code>[v0.2.0]</code> เพราะช่วงนี้ออกรุ่นครั้งเดียว และ pull request ที่เปลี่ยนแอปต้องขึ้นเลขรุ่นทุกครั้ง แต่ละงานย่อยยังผ่าน test ของตัวเองก่อนเริ่มงานถัดไป <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+    </div>
   </div>
   <div class="round">
     <h3>รอบ 19 · ทำให้ CI เร็วขึ้นโดยไม่ตัดเทสต์</h3>
@@ -1366,6 +1335,37 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q143</b> · CI ช้าเพราะเทสต์ UI จะลดเวลาอย่างไร</p>
       <p class="answer"><b>เลือก</b> ไม่ตัดเทสต์ออก แต่ทำสามอย่าง: (1) build library ด้วย <code>opt-level = 1</code> ในโปรไฟล์ dev เพราะเทสต์ UI ใช้ CPU ไปกับ gpui ที่ไม่ได้ optimize (2) แบ่ง <code>check.sh</code> เป็น <code>quick</code>, <code>app</code> และ <code>core</code> ให้ CI รันพร้อมกัน โดย <code>quick</code> คือขั้นที่รันบน ubuntu ได้ เพราะเครื่อง macOS ของ GitHub ต้องรอคิว, <code>app</code> คือเทสต์ของ <code>pirap</code>, <code>pirap-ui</code>, <code>pirap-e2e</code> ที่ต้อง build gpui ส่วน <code>core</code> คือ clippy กับเทสต์ของทุก package ที่เหลือ package ใหม่จึงถูกรันเอง (3) pull request ที่แก้แค่ <code>.hamcache/history/</code> ไม่ต้องรันเทสต์ ส่วน push เข้า <code>main</code> รันครบเสมอ เพราะ release อ่านผลนั้น <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/ci.yml</code> <code>tasks/check.sh</code> <code>Cargo.toml</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 20 · vault, package, Visualize และ Docs ตามแบบร่างใหม่ของหน้า Request</h3>
+    <div class="q" id="q147">
+      <p><b>Q147</b> · เมื่อผู้ใช้ไม่อนุญาต vault หรือไม่ให้ดาวน์โหลด package เกิดอะไรขึ้น และการอนุญาตครอบคลุมแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> script หยุดที่บรรทัดนั้น และอนุญาตทีละ Collection</p>
+      <p class="answer"><b>เลือก</b> script หยุดที่บรรทัดนั้น ถ้าเป็น Pre-request จะไม่ส่ง request และครั้งหน้าถามใหม่ การอนุญาต vault ครอบคลุมทุกค่าและทั้งอ่าน เขียน ลบ ของ Collection นั้น เพดาน 50 MB นับทุก package ของ workspace รวมกัน AI ตอบคำถามเรื่อง package แทนไม่ได้เหมือน vault และถ้า packages.lock.yaml มีรุ่นกับ checksum อยู่แล้ว เครื่องของเพื่อนในทีมยังถามก่อนดาวน์โหลดครั้งแรก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script</code> <code>packages/application</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q148">
+      <p><b>Q148</b> · host ที่อนุญาตให้หน้า Visualize จำไว้นานแค่ไหน และรูปจากอินเทอร์เน็ตใน Docs แสดงอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> จำจนกว่า template เปลี่ยน และไม่โหลดรูปเลย</p>
+      <p class="answer"><b>เลือก</b> จำ host จนกว่า template จะเปลี่ยน และถอนได้จากแถบเหนือหน้า Visualize ส่วน Docs ไม่โหลดรูปจากอินเทอร์เน็ต แสดงกรอบที่มีคำอธิบายรูป ชื่อ host และลิงก์เปิดในเบราว์เซอร์ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/components</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q149">
+      <p><b>Q149</b> · เมื่อมีรหัสที่พิราบย้ายให้ไม่ได้ ปุ่มหลักของหน้าต่างเตือนทำอะไร</p>
+      <p class="advice"><b>แนะนำ</b> ย้ายส่วนที่ย้ายได้แล้วพาไปแก้ส่วนที่เหลือ</p>
+      <p class="answer"><b>เลือก</b> ย้ายค่าที่ย้ายได้ ยังไม่บันทึก แล้วพาไปจุดแรกที่ต้องแก้เอง ปุ่ม บันทึกตามเดิม ยังบันทึกได้ทั้งหมด ถ้าผู้ใช้ทิ้งร่างหลังย้าย ค่าลับที่ย้ายแล้วยังอยู่ในเครื่อง เพราะลบแล้วกู้ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/save_guard.rs</code> <code>packages/ui</code> <code>drafts/request.html</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 21 · ช่วงของแท็บใน Dev Tools</h3>
+    <div class="q" id="q150">
+      <p><b>Q150</b> · Dev Tools แต่ละแท็บมาในช่วงไหน</p>
+      <p class="advice"><b>แนะนำ</b> คงแบบเดิม คือ Performance กับ Terminal มาในช่วง 3</p>
+      <p class="answer"><b>เลือก</b> Footer, Console, Network และ Performance อยู่ในช่วง 2 ส่วน Terminal อยู่ในช่วง 3 แท็บที่ยังไม่มีไม่แสดง <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/devtools.html</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q124">Q124</a></p>
     </div>
   </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
@@ -1395,6 +1395,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <li>ใน Dev Tools ของ Bruno แท็บ Performance วัดทรัพยากรของตัวแอปเอง และแท็บ Terminal เปิดได้หลาย session (ผลค้นเว็บที่อ้าง docs.usebruno.com/debugging/dev-tools, 2026-12-31 ไม่ได้เปิดหน้าเอง)</li>
     <li>Carbon ที่ commit 8d12690 (2026-12-31): Yarn workspaces คือ actions, config และ packages · packages วางแบน 27 โฟลเดอร์ แล้วเขียนชั้น Elements, Primitives และ Components ไว้ใน docs/package-structure.md · component ของ React ทุกตัวอยู่ในโฟลเดอร์ของตัวเองที่ packages/react/src/components มี index, ตัว component, stories, เอกสาร และ __tests__ (packages/react/AGENTS.md และ docs/developer-handbook.md) · e2e/components แยกโฟลเดอร์ตาม component และ script ของ repo อยู่ใน tasks/</li>
     <li>ลองย้ายชั้นนอกในสำเนาที่ edcfce1: cargo metadata เห็นครบ 7 crate และ <code>layers</code> ผ่าน 13/13 ส่วน <code>dev_app_test.py</code> ไม่ผ่านเพราะสร้างโฟลเดอร์ชื่อ scripts ตรง ๆ · ถ่ายภาพ 6 สถานะ สองธีม สองภาษา สองรอบด้วย example <code>shot</code> ได้ไฟล์เหมือนกันทุก byte 24/24 · ผู้ตรวจอิสระลองแยก <code>ui</code> และรวมไฟล์ตามหน้าจอในสำเนาต่อ: compile ได้ทุก target, test ผ่าน 1,155 ตัว ไม่ผ่านตัวเดียวคือ <code>layers</code> ซึ่งต้องเพิ่มกฎชุดออกแบบ และภาพ 24/24 เหมือนเดิมทุก byte · ยังไม่ได้ลองแยกสถานะใน <code>dev</code> กับแบ่ง README</li>
+    <li>Postman ห้ามใช้ชื่อกับโลโก้โดยไม่ได้รับอนุญาต และมีขั้นตอนขออนุญาตใช้โลโก้ (postman.com/legal/logo-usage) เว็บ Docs จึงเอ่ยชื่อเพื่อบอกความจริงเท่านั้น ไม่ใช้โลโก้ และบอกว่าไม่เกี่ยวข้องกัน ส่วน Bruno เป็นเครื่องหมายการค้าของ Anoop M D ตาม README ของโครงการ (ค้นเมื่อ 2027-01-01 จากผลค้นหา ไม่ได้อ่านข้อกำหนดฉบับเต็ม)</li>
   </ul>
 </section>
 
@@ -1515,7 +1516,6 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>บริบท</h2>
   <p>ตอนเริ่มวางแผน repo พิราบยังว่าง ตอนนี้มีเว็บ docs และตัวทดลองของช่วง 0 แต่ยังไม่มีโค้ดของแอปจริง</p>
   <p>งานที่ต้องรองรับคือ <code>axum-autodoc</code> ซึ่งเป็น Rust crate ที่สร้างเอกสาร OpenAPI จากโค้ด axum เอกสารของมันมี WebSocket, SSE และ webhook ที่แอปอ่าน OpenAPI ทั่วไปมักข้ามไป โครงของ crate นั้นแบ่งเป็น <code>domain</code>, <code>application</code> และ <code>adapters</code> (inbound และ outbound) อยู่แล้ว พิราบใช้โครงแบบเดียวกันได้</p>
-  <div class="handoffs" id="handoffs" data-handoffs><h3>เอกสารส่งต่อ</h3><p class="meta">บันทึกที่ session หนึ่งเขียนไว้ให้ session ถัดไปทำต่อ ใหม่สุดอยู่บน</p><ul><li><a href="handoffs/2027-01-01-1321-phase-2-six-builders.md">1 ม.ค. 13:21 · phase 2 six builders</a></li><li><a href="handoffs/2027-01-01-1202-phase-2-four-builders.md">1 ม.ค. 12:02 · phase 2 four builders</a></li><li><a href="handoffs/2027-01-01-1115-phase-2-request-tabs.md">1 ม.ค. 11:15 · phase 2 request tabs</a></li><li><a href="handoffs/2027-01-01-0842-phase-2-straight-line.md">1 ม.ค. 08:42 · phase 2 straight line</a></li><li><a href="handoffs/2027-01-01-0754-token-use-and-phase-2-pace.md">1 ม.ค. 07:54 · token use and phase 2 pace</a></li><li><a href="handoffs/2027-01-01-0726-phase-2-screens.md">1 ม.ค. 07:26 · phase 2 screens</a></li><li><a href="handoffs/2027-01-01-0225-phase-2-request-screen.md">1 ม.ค. 02:25 · phase 2 request screen</a></li><li><a href="handoffs/2027-01-01-0053-phase-2-send-and-footer.md">1 ม.ค. 00:53 · phase 2 send and footer</a></li><li><a href="handoffs/2027-01-01-0028-phase-2-carbon-folders.md">1 ม.ค. 00:28 · phase 2 carbon folders</a></li><li><a href="handoffs/2026-12-31-2218-recent-folders-0-1-1.md">31 ธ.ค. 22:18 · recent folders 0 1 1</a></li><li><a href="handoffs/2026-12-31-2104-carbon-folder-plan.md">31 ธ.ค. 21:04 · carbon folder plan</a></li><li><a href="handoffs/2026-12-31-1612-phase-1-second-review.md">31 ธ.ค. 16:12 · phase 1 second review</a></li><li><a href="handoffs/2026-12-31-1605-footer-cookies-terminal-plan.md">31 ธ.ค. 16:05 · footer cookies terminal plan</a></li><li><a href="handoffs/2026-12-31-1540-footer-dev-tools-plan.md">31 ธ.ค. 15:40 · footer dev tools plan</a></li><li><a href="handoffs/2026-12-31-1501-collection-environment-plan.md">31 ธ.ค. 15:01 · collection environment plan</a></li><li><a href="handoffs/2026-12-31-1445-phase-1-review-round.md">31 ธ.ค. 14:45 · phase 1 review round</a></li><li><a href="handoffs/2026-12-31-1400-phase-1-git-buttons.md">31 ธ.ค. 14:00 · phase 1 git buttons</a></li><li><a href="handoffs/2026-12-31-1250-phase-1-review-fixes.md">31 ธ.ค. 12:50 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-31-1135-phase-1-git-connect.md">31 ธ.ค. 11:35 · phase 1 git connect</a></li><li><a href="handoffs/2026-12-31-1055-phase-1-git-menu.md">31 ธ.ค. 10:55 · phase 1 git menu</a></li><li><a href="handoffs/2026-12-31-1020-phase-1-window-review.md">31 ธ.ค. 10:20 · phase 1 window review</a></li><li><a href="handoffs/2026-12-31-0854-phase-1-second-review.md">31 ธ.ค. 08:54 · phase 1 second review</a></li><li><a href="handoffs/2026-12-30-2234-phase-1-fixes-merging.md">30 ธ.ค. 22:34 · phase 1 fixes merging</a></li><li><a href="handoffs/2026-12-30-2137-phase-1-review-fixes.md">30 ธ.ค. 21:37 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-30-1945-phase-0-done.md">30 ธ.ค. 19:45 · phase 0 done</a></li><li><a href="handoffs/2026-12-30-1844-ready-before-build.md">30 ธ.ค. 18:44 · ready before build</a></li><li><a href="handoffs/2026-12-30-1716-nft-report-html.md">30 ธ.ค. 17:16 · nft report html</a></li><li><a href="handoffs/2026-12-30-1646-docs-review-t5.md">30 ธ.ค. 16:46 · docs review t5</a></li><li><a href="handoffs/2026-12-30-1609-tree-flow-picker-review.md">30 ธ.ค. 16:09 · tree flow picker review</a></li><li><a href="handoffs/2026-12-30-1535-save-warning-review.md">30 ธ.ค. 15:35 · save warning review</a></li><li><a href="handoffs/2026-12-30-1520-secret-warning-decision.md">30 ธ.ค. 15:20 · secret warning decision</a></li><li><a href="handoffs/2026-12-30-1448-docs-site-and-plan-review.md">30 ธ.ค. 14:48 · docs site and plan review</a></li><li><a href="handoffs/2026-12-30-1418-flow-canvas-mcp-language.md">30 ธ.ค. 14:18 · flow canvas mcp language</a></li><li><a href="handoffs/2026-12-30-1356-branch-panel-and-dropdowns.md">30 ธ.ค. 13:56 · branch panel and dropdowns</a></li><li><a href="handoffs/2026-12-30-1335-three-open-decisions.md">30 ธ.ค. 13:35 · three open decisions</a></li></ul></div>
 </section>
 
 <section id="glossary">

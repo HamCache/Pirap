@@ -2,12 +2,15 @@ use std::sync::Arc;
 
 use pirap_application::VariableEdit;
 use pirap_application::ports::{DocumentStore, NotPrivate, StoreError};
-use pirap_application::save_guard::{Answer, Answers, SecretHolder};
-use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::save_guard::{Answer, Answers, Remedy, SecretHolder};
+use pirap_application::session::{
+    MoveOutcome, NewName, SaveOutcome, SessionError, WorkspaceSession,
+};
 use pirap_application::testing::MemoryApp;
 use pirap_domain::history::ClientName;
+use pirap_domain::request::Request;
 use pirap_domain::{
-    Actor, AuthData, DocPath, Document, Event, Group, HeaderEntry, HeaderSet, SecretValue,
+    Actor, AuthData, DocPath, Document, Event, Group, HeaderEntry, HeaderSet, Scripts, SecretValue,
     Variable, VariableValue, Workspace,
 };
 
@@ -424,22 +427,33 @@ fn answer_if_asked(session: &WorkspaceSession) -> SaveOutcome {
 }
 
 #[test]
-fn a_script_value_stays_for_another_branch_until_a_new_value_is_typed() {
-    let removed_or_typed = [
-        (VariableEdit::Remove(name("url")), true),
+fn a_script_value_stays_for_another_branch_until_the_user_changes_the_variable() {
+    let switched_off = VariableEdit::SetEnabled {
+        name: name("url"),
+        enabled: false,
+    };
+    let renamed = VariableEdit::Rename {
+        from: name("url"),
+        to: name("address"),
+    };
+    let edits = [
+        (set("api_key", "typed-9"), true),
         (set("url", "typed"), false),
+        (VariableEdit::Remove(name("url")), false),
+        (switched_off, false),
+        (renamed, false),
     ];
-    for (edit, is_kept) in removed_or_typed {
+    for (edit, is_kept) in edits {
         let lab = Lab::new([(dev(), labelled("api_key"))]);
         lab.put_local(&dev(), "url", "from-a-script");
         lab.workspace.git.put_on_another_branch(dev());
         let session = lab.open();
-        session.edit_variable(&dev(), edit).unwrap();
+        session.edit_variable(&dev(), edit.clone()).unwrap();
         assert!(is_saved(&answer_if_asked(&session)));
         let shows_it = shown(&session, &dev())
             .iter()
             .any(|(_, value)| value == "script:from-a-script");
-        assert_eq!(shows_it, is_kept);
+        assert_eq!(shows_it, is_kept, "{edit:?}");
     }
 }
 
@@ -771,6 +785,74 @@ fn a_renamed_secret_without_a_value_does_not_take_the_value_of_a_removed_one() {
     assert!(lab.on_disk(&dev()).unwrap().1.is_empty());
 }
 
+fn renamed_to_a_removed_secret_of_another_branch() -> (Lab, Arc<WorkspaceSession>) {
+    let mut document = environment(&[("a", ""), ("b", "")]);
+    for variable in document.variables_mut().unwrap() {
+        variable.value = VariableValue::Secret;
+    }
+    let lab = Lab::new([(dev(), document)]);
+    lab.put_secret(&dev(), "b", "of-the-other-branch");
+    lab.workspace.git.put_on_another_branch(dev());
+    let session = lab.open();
+    let rename = VariableEdit::Rename {
+        from: name("a"),
+        to: name("b"),
+    };
+    for edit in [VariableEdit::Remove(name("b")), rename] {
+        session.edit_variable(&dev(), edit).unwrap();
+    }
+    assert!(is_saved(&save(&session)));
+    (lab, session)
+}
+
+fn stored_b(lab: &Lab) -> Option<String> {
+    let (_, secrets) = lab.on_disk(&dev()).unwrap();
+    let value = secrets.get(&slot("b"))?;
+    Some(value.expose().to_owned())
+}
+
+#[test]
+fn a_renamed_secret_never_takes_the_value_that_another_branch_keeps() {
+    let (lab, mut session) = renamed_to_a_removed_secret_of_another_branch();
+    let (saved, _) = lab.on_disk(&dev()).unwrap();
+    let names: Vec<_> = saved.variables().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["b"]);
+    for again in ["after the save", "after a restart", "after another save"] {
+        assert_eq!(
+            shown(&session, &dev()),
+            pairs(&[("b", "missing")]),
+            "{again}"
+        );
+        assert!(session.reveal_secret(&dev(), &name("b")).is_err());
+        assert_eq!(stored_b(&lab).as_deref(), Some("of-the-other-branch"));
+        session.close().unwrap();
+        drop(session);
+        session = lab.open();
+        assert!(is_saved(&save(&session)));
+    }
+    lab.switch_git_to("feature");
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "***")]));
+    lab.switch_git_to("main");
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+}
+
+#[test]
+fn a_renamed_secret_is_done_once_its_own_value_is_typed_or_no_other_branch_has_it() {
+    let (lab, session) = renamed_to_a_removed_secret_of_another_branch();
+    session.edit_variable(&dev(), set("b", "mine-9")).unwrap();
+    assert!(is_saved(&save(&session)));
+    assert_eq!(stored_b(&lab).as_deref(), Some("mine-9"));
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "***")]));
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+
+    let (lab, session) = renamed_to_a_removed_secret_of_another_branch();
+    lab.workspace.git.delete_from_other_branches(&dev());
+    assert!(is_saved(&save(&session)));
+    assert_eq!(stored_b(&lab), None);
+    assert_eq!(shown(&session, &dev()), pairs(&[("b", "missing")]));
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+}
+
 #[test]
 fn a_save_that_would_not_be_private_changes_nothing() {
     let lab = Lab::new([(dev(), environment(&[]))]);
@@ -890,4 +972,180 @@ fn typing_during_a_save_keeps_a_script_value_covered_that_cannot_be_removed() {
     assert!(is_saved(&save(&session)));
     let expected = pairs(&[("a", "one"), ("b", "2")]);
     assert_eq!(shown(&session, &dev()), expected);
+}
+
+fn create_order() -> DocPath {
+    "collections/orders/create.yaml".parse().unwrap()
+}
+
+fn request_with(key: &str, script: &str) -> Document {
+    let header = HeaderEntry {
+        name: "X-Api-Key".to_owned(),
+        value: key.to_owned(),
+        enabled: true,
+        description: String::new(),
+        extra: Default::default(),
+    };
+    Document::Request(Box::new(Request {
+        name: "Create".to_owned(),
+        method: "POST".to_owned(),
+        headers: vec![header],
+        scripts: Scripts {
+            before_request: script.to_owned(),
+            ..Scripts::default()
+        },
+        ..Request::default()
+    }))
+}
+
+const SCRIPT: &str = "password = \"made-up-word-2\"";
+
+fn typed_request() -> (Lab, Arc<WorkspaceSession>) {
+    let lab = Lab::new([
+        (orders(), collection_with(Vec::new(), "")),
+        (create_order(), request_with("", "")),
+    ]);
+    let session = lab.open();
+    session
+        .edit_document(&create_order(), |document| {
+            *document = request_with("made-up-key-1", SCRIPT);
+        })
+        .unwrap();
+    (lab, session)
+}
+
+fn answers_that_move(session: &WorkspaceSession, path: &DocPath, others: Answer) -> Answers {
+    let asked = session.save(path, &Answers::default(), &Actor::User);
+    let SaveOutcome::NeedsAnswer(findings) = asked.unwrap() else {
+        panic!("the guard asks first");
+    };
+    findings
+        .iter()
+        .fold(Answers::default(), |answers, finding| {
+            let movable = finding.remedy == Remedy::MoveToSecretVariable;
+            answers.with(finding, if movable { Answer::KeepSecret } else { others })
+        })
+}
+
+fn move_what_can_move(session: &WorkspaceSession, by_hand: Answer) -> MoveOutcome {
+    let answers = answers_that_move(session, &create_order(), by_hand);
+    session
+        .move_out_of_the_draft(&create_order(), &answers)
+        .unwrap()
+}
+
+#[test]
+fn what_can_move_leaves_the_draft_and_the_request_stays_unsaved() {
+    let (lab, session) = typed_request();
+    let on_disk = lab.on_disk(&create_order()).unwrap();
+
+    let moved = move_what_can_move(&session, Answer::SaveAsItIs);
+
+    assert_eq!(moved, MoveOutcome::Moved(vec![name("x_api_key")]));
+    assert_eq!(lab.on_disk(&create_order()).unwrap(), on_disk);
+    let (home, secrets) = lab.on_disk(&orders()).unwrap();
+    assert_eq!(home.variables(), [Variable::secret(name("x_api_key"))]);
+    assert_eq!(secrets[&slot("x_api_key")].expose(), "made-up-key-1");
+    let draft = session.request(&create_order()).unwrap();
+    assert_eq!(draft.headers[0].value, "{{x_api_key}}");
+    assert_eq!(draft.scripts.before_request, SCRIPT);
+    let (text, secrets) = lab.draft_on_disk("main", &create_order()).unwrap();
+    let kept: Vec<&str> = secrets.values().map(SecretValue::expose).collect();
+    assert_eq!(kept, [SCRIPT]);
+    assert!(!text.contains("made-up-key-1"), "{text}");
+    assert!(!lab.history_text().contains("made-up-key-1"));
+}
+
+#[test]
+fn a_place_marked_not_a_secret_is_not_asked_about_after_the_move() {
+    let (_lab, session) = typed_request();
+
+    let _ = move_what_can_move(&session, Answer::NotASecret);
+
+    let outcome = session
+        .save(&create_order(), &Answers::default(), &Actor::User)
+        .unwrap();
+    assert!(is_saved(&outcome), "{outcome:?}");
+}
+
+#[test]
+fn what_moves_out_of_the_draft_of_a_group_stays_in_the_secrets_of_that_draft() {
+    let folder: DocPath = "collections/orders/eu/folder.yaml".parse().unwrap();
+    let as_folder = |document| match document {
+        Document::Collection(group) => Document::Folder(group),
+        other => other,
+    };
+    let plain = |value: &str| vec![Variable::plain(name("api_key"), value)];
+    let typed = collection_with(plain("made-up-key-3"), "made-up-token-4");
+    let secret = vec![
+        Variable::secret(name("api_key")),
+        Variable::secret(name("token")),
+    ];
+    let moved_away = collection_with(secret, "{{token}}");
+    for (path, typed, expected) in [
+        (orders(), typed.clone(), moved_away.clone()),
+        (folder.clone(), as_folder(typed), as_folder(moved_away)),
+    ] {
+        let lab = Lab::new([
+            (orders(), collection_with(plain("a"), "")),
+            (folder.clone(), as_folder(collection_with(plain("a"), ""))),
+        ]);
+        let on_disk = lab.on_disk(&path).unwrap();
+        let session = lab.open();
+        session
+            .edit_document(&path, |document| *document = typed)
+            .unwrap();
+
+        let answers = answers_that_move(&session, &path, Answer::KeepSecret);
+        let moved = session.move_out_of_the_draft(&path, &answers).unwrap();
+
+        assert_eq!(moved, MoveOutcome::Moved(vec![name("token")]));
+        assert_eq!(lab.on_disk(&path).unwrap(), on_disk);
+        let (text, _) = lab.draft_on_disk("main", &path).unwrap();
+        assert!(!text.contains("made-up"), "{text}");
+        session.close().unwrap();
+        drop(session);
+
+        let outcome = lab.open().save(&path, &Answers::default(), &Actor::User);
+        assert!(is_saved(&outcome.unwrap()));
+        let (saved, secrets) = lab.on_disk(&path).unwrap();
+        assert_eq!(saved, expected);
+        assert_eq!(secrets[&slot("token")].expose(), "made-up-token-4");
+        assert_eq!(secrets[&slot("api_key")].expose(), "made-up-key-3");
+    }
+}
+
+#[test]
+fn typing_while_a_secret_moves_out_of_the_draft_is_kept() {
+    for (typed_key, key_after) in [
+        ("made-up-key-1", "{{x_api_key}}"),
+        ("made-up-key-5", "made-up-key-5"),
+    ] {
+        let (lab, session) = typed_request();
+        session.flush().unwrap();
+        let answers = answers_that_move(&session, &create_order(), Answer::SaveAsItIs);
+        let typing = session.clone();
+        lab.workspace.documents.before_next_write(move || {
+            typing
+                .edit_document(&create_order(), |document| {
+                    *document = request_with(typed_key, SCRIPT);
+                    if let Document::Request(request) = document {
+                        request.url = "https://typed.test".into();
+                    }
+                })
+                .unwrap();
+        });
+
+        let moved = session
+            .move_out_of_the_draft(&create_order(), &answers)
+            .unwrap();
+
+        let is_moved = matches!(moved, MoveOutcome::Moved(_));
+        assert_eq!(is_moved, typed_key != key_after);
+        let draft = session.request(&create_order()).unwrap();
+        assert_eq!(draft.url, "https://typed.test");
+        assert_eq!(draft.headers[0].value, key_after);
+        let (_, secrets) = lab.on_disk(&orders()).unwrap();
+        assert_eq!(secrets[&slot("x_api_key")].expose(), "made-up-key-1");
+    }
 }

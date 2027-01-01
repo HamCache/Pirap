@@ -221,9 +221,8 @@ impl WorkspaceSession {
             }
             self.edit_draft(into, |open, ready| {
                 merge(
-                    &mut open.draft.document,
+                    &mut open.draft,
                     &mut open.edited,
-                    &mut open.draft.typed_over_scripts,
                     ready.map(|ready| &ready.loaded),
                     &incoming,
                     &preview.source,
@@ -320,10 +319,12 @@ impl WorkspaceSession {
         let sheet = page
             .sheet()
             .ok_or_else(|| SessionError::NotOpen(path.clone()))?;
+        let mut secrets_in_use = sheet.secrets_in_use();
+        secrets_in_use.extend(sheet.secrets_from_scripts_in_use());
         let values = LevelValues {
             variables: sheet.document.variables(),
             locals: &sheet.locals_in_use(),
-            secrets: &sheet.secrets_in_use(),
+            secrets: &secrets_in_use,
         };
         let rows = export_rows(values, &holders.secrets(&finder), is_not_secret(&finder));
         let title = sheet.document.title(path).to_owned();
@@ -367,6 +368,12 @@ impl WorkspaceSession {
             );
             Ok(preview)
         })
+    }
+
+    pub fn save_bytes_to(&self, bytes: &[u8], to: &Path) -> Result<(), SessionError> {
+        let readers = FileReaders::OnlyTheOwner;
+        self.app.files.write_whole_bytes(to, bytes, readers)?;
+        Ok(())
     }
 
     pub(super) fn check_sources(&self, notices: &mut Vec<Notice>) {

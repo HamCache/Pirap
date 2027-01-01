@@ -10,7 +10,7 @@ use crate::desk::sight::Sight;
 use crate::screens::git::desk::CommitEnd;
 use crate::screens::git::model::GitPlace;
 use crate::screens::leaving::model::{Leaving, Loss};
-use crate::shared::document_name;
+use crate::shared::variables::EditsVariables as _;
 
 pub(crate) struct Arrival {
     pub session: Arc<WorkspaceSession>,
@@ -56,8 +56,8 @@ impl Desk {
             return;
         }
         self.give_up_the_goal(cx);
-        if self.has_written_everything(cx) {
-            self.move_in(arrival, window, cx);
+        if self.has_written_everything(window, cx) {
+            self.move_in_or_ask(Box::new(arrival), None, window, cx);
             return;
         }
         self.chooser.is_busy = true;
@@ -69,10 +69,33 @@ impl Desk {
         self.write_and_go(goal, window, cx);
     }
 
-    fn has_written_everything(&mut self, cx: &mut Context<Self>) -> bool {
+    fn keep_what_was_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.keep_the_last_edit(cx);
+        let typed = self.shell.read(cx).request.read(cx).typed_and_not_left(cx);
+        if let Some((place, change)) = typed {
+            self.edit_request(&place, change, window, cx);
+        }
+    }
+
+    fn has_written_everything(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.keep_what_was_typed(window, cx);
+        let request = self.shell.read(cx).request.clone();
+        let is_saving = request.update(cx, |screen, cx| {
+            screen.leave_the_card(window, cx);
+            screen.is_saving_from_the_card(cx)
+        });
         let open = self.open.as_ref();
-        open.is_none_or(|open| open.session.is_at_rest())
+        !is_saving && open.is_none_or(|open| open.session.is_at_rest())
+    }
+
+    pub(crate) fn go_on_after_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = self.shell.read(cx).request.read(cx);
+        if request.is_saving_from_the_card(cx) {
+            return;
+        }
+        if let Some(goal) = self.departure.goal.take() {
+            self.write_and_go(goal, window, cx);
+        }
     }
 
     fn give_up_the_goal(&mut self, cx: &mut Context<Self>) {
@@ -118,10 +141,13 @@ impl Desk {
         if is_over {
             self.give_up_the_goal(cx);
         }
+        if self.waits_for_the_card() {
+            return;
+        }
         let Some(goal) = self.departure.goal.take() else {
             return;
         };
-        self.keep_the_last_edit(cx);
+        self.keep_what_was_typed(window, cx);
         let mut loses = None;
         if let Some(open) = &self.open
             && open.session.has_unwritten_drafts()
@@ -133,14 +159,7 @@ impl Desk {
         }
         match goal {
             Goal::Workspace { arrival, .. } => {
-                self.chooser.is_busy = false;
-                self.refresh_chooser(cx);
-                match loses {
-                    Some(loses) => {
-                        self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
-                    }
-                    None => self.move_in(*arrival, window, cx),
-                }
+                self.move_in_or_ask(arrival, loses, window, cx);
             }
             Goal::Quit => {
                 if !self.is_waiting_for_the_commit()
@@ -149,6 +168,23 @@ impl Desk {
                     window.remove_window();
                 }
             }
+        }
+    }
+
+    fn move_in_or_ask(
+        &mut self,
+        arrival: Box<Arrival>,
+        unwritten: Option<Loss>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.chooser.is_busy = false;
+        self.refresh_chooser(cx);
+        match unwritten.or_else(|| self.text_of_the_page(cx)) {
+            Some(loses) => {
+                self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
+            }
+            None => self.move_in(*arrival, window, cx),
         }
     }
 
@@ -181,7 +217,7 @@ impl Desk {
             return false;
         }
         self.give_up_the_goal(cx);
-        if self.has_written_everything(cx) {
+        if self.has_written_everything(window, cx) {
             return self.has_nothing_to_ask(None, None, None, window, cx);
         }
         if let Some(open) = &self.open {
@@ -227,11 +263,31 @@ impl Desk {
     }
 
     fn text_outside_the_drafts(&self, cx: &Context<Self>) -> Option<Loss> {
-        let screen = self.shell.read(cx).environment.read(cx);
-        let without_a_name = screen.text_without_a_name().map(|document| Loss::NoName {
-            environment: document_name(document),
+        let shell = self.shell.read(cx);
+        let screen = shell.environment.read(cx);
+        let typed = screen.text_without_a_name();
+        let typed = typed.or_else(|| shell.request.read(cx).text_without_a_name());
+        let without_a_name = typed.map(|document| Loss::NoName {
+            environment: self.name_of(document).into(),
         });
-        without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
+        let unread = || {
+            let document = shell.request.read(cx).document_of_a_refused_text(cx)?;
+            Some(Loss::UnreadText {
+                name: self.name_of(document).into(),
+            })
+        };
+        without_a_name
+            .or_else(unread)
+            .or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
+            .or_else(|| self.text_of_the_page(cx))
+    }
+
+    fn text_of_the_page(&self, cx: &Context<Self>) -> Option<Loss> {
+        let request = self.shell.read(cx).request.read(cx);
+        request
+            .name_of_an_unsaved_value(cx)
+            .map(Loss::UnsavedValue)
+            .or_else(|| request.unused_name(cx).map(Loss::UnusedName))
     }
 
     fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {

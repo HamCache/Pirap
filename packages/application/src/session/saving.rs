@@ -16,7 +16,8 @@ use crate::privacy::Privacy;
 use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, VariableHome, variable_home,
 };
-use crate::variables::{NOTHING_TYPED_OVER, Sheet, differences_in_the_file};
+use crate::secret_fields::{is_cleared, keep_apart};
+use crate::variables::{NO_NAMES, Sheet, differences_in_the_file, names_set_secretly_by_scripts};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -31,11 +32,20 @@ pub enum SaveOutcome {
     Conflict,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub enum MoveOutcome {
+    Moved(Vec<VarName>),
+    NeedsAnswer(Vec<Finding>),
+    Conflict,
+}
+
 pub(super) struct Job {
     pub path: DocPath,
     pub document: Document,
     pub edited: SecretMap,
     pub typed_over_scripts: BTreeSet<VarName>,
+    pub scripts_wrote_last: BTreeSet<VarName>,
     pub base: Option<ContentHash>,
     pub answers: Answers,
 }
@@ -56,7 +66,23 @@ impl<E: Into<SessionError>> From<E> for Stopped {
     }
 }
 
+enum TakenOut {
+    MovedTo(Vec<VarName>),
+    EditedMeanwhile,
+}
+
 const MOST_SINGLE_CHANGES: usize = 10;
+
+fn keep_the_secrets_apart(
+    document: &mut Document,
+    edited: &mut SecretMap,
+    ready: Option<&ReadyDocument>,
+) {
+    let nothing = SecretMap::new();
+    let stored = ready.map(|ready| &ready.loaded.secrets);
+    let before = document.clone();
+    keep_apart(document, &before, edited, stored.unwrap_or(&nothing));
+}
 
 impl WorkspaceSession {
     pub fn save(
@@ -83,7 +109,7 @@ impl WorkspaceSession {
             let answers = match actor {
                 Actor::Mcp { .. } => {
                     let finder = self.state().finder.clone();
-                    let labelled = self.labelled_secrets(path, open.sheet(before.as_deref()));
+                    let labelled = self.secrets_beside(path, open.sheet(before.as_deref()));
                     let saved = before.as_ref().map(|ready| &ready.loaded.document);
                     SaveGuard::new(&finder)
                         .with_labelled(&labelled)
@@ -96,6 +122,7 @@ impl WorkspaceSession {
                 document: open.draft.document.clone(),
                 edited: open.edited.clone(),
                 typed_over_scripts: open.draft.typed_over_scripts.clone(),
+                scripts_wrote_last: open.draft.scripts_wrote_last.clone(),
                 base: open.draft.base,
                 answers,
             };
@@ -103,6 +130,10 @@ impl WorkspaceSession {
                 Ok(written) => {
                     self.settle_draft(&open, before.as_deref(), &written, notices);
                     self.record_save(path, before.as_deref(), actor, notices);
+                    if let Some(before) = &before {
+                        let before = &before.loaded.document;
+                        let _ = self.forget_certificates_gone_since(before, path);
+                    }
                     let _ = self.write_what_waits(notices);
                     self.check_sources(notices);
                     Ok(SaveOutcome::Saved {
@@ -119,26 +150,105 @@ impl WorkspaceSession {
         })
     }
 
-    pub(super) fn put(&self, job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
-        self.reload_unread_secrets(notices);
-        if let Some(error) = self.state().unread_secrets() {
-            return Err(SessionError::SecretsUnread(error.clone()).into());
-        }
-        let (ready, finder) = {
-            let state = self.state();
-            (state.ready(&job.path).cloned(), state.finder.clone())
-        };
-        let sheet_document = job.document.clone();
+    pub fn move_out_of_the_draft(
+        &self,
+        path: &DocPath,
+        answers: &Answers,
+    ) -> Result<MoveOutcome, SessionError> {
+        self.work_on_this_branch(|notices| {
+            if self.follow_git(notices) {
+                return Err(SessionError::BranchMoved);
+            }
+            let taken_out = loop {
+                let open = {
+                    let state = self.state();
+                    let Some(open) = state.drafts.get(path).cloned() else {
+                        return Ok(MoveOutcome::Moved(Vec::new()));
+                    };
+                    if state.is_in_conflict(path) {
+                        return Ok(MoveOutcome::Conflict);
+                    }
+                    open
+                };
+                match self.take_out(path, open, answers, notices) {
+                    Ok(TakenOut::EditedMeanwhile) => {}
+                    Ok(TakenOut::MovedTo(names)) => break Ok(names),
+                    Err(stopped) => break Err(stopped),
+                }
+            };
+            match taken_out {
+                Ok(moved_to) => {
+                    notices.push(Notice::DraftChanged(path.clone()));
+                    let _ = self.write_what_waits(notices);
+                    self.check_sources(notices);
+                    Ok(MoveOutcome::Moved(moved_to))
+                }
+                Err(Stopped::Outcome(outcome)) => {
+                    let _ = self.write_what_waits(notices);
+                    Ok(match outcome {
+                        SaveOutcome::NeedsAnswer(findings) | SaveOutcome::EditByHand(findings) => {
+                            MoveOutcome::NeedsAnswer(findings)
+                        }
+                        SaveOutcome::Saved { .. }
+                        | SaveOutcome::NothingToSave
+                        | SaveOutcome::Conflict => MoveOutcome::Conflict,
+                    })
+                }
+                Err(Stopped::Failed(error)) => Err(error),
+            }
+        })
+    }
+
+    fn take_out(
+        &self,
+        path: &DocPath,
+        mut open: OpenDraft,
+        answers: &Answers,
+        notices: &mut Vec<Notice>,
+    ) -> Result<TakenOut, Stopped> {
+        self.check_that_secrets_are_read(notices)?;
+        let ready = self.state().ready(path).cloned();
+        let mut document = open.draft.document.clone();
+        keep_the_secrets_apart(&mut document, &mut open.edited, ready.as_deref());
+        let sheet_document = document.clone();
         let sheet = Sheet {
             document: &sheet_document,
-            edited: &job.edited,
+            edited: &open.edited,
             stored: ready.as_ref().map(|ready| &ready.loaded),
-            typed_over_scripts: &job.typed_over_scripts,
+            typed_over_scripts: &open.draft.typed_over_scripts,
+            scripts_wrote_last: &open.draft.scripts_wrote_last,
         };
-        let labelled = self.labelled_secrets(&job.path, sheet);
+        let passed = self.pass_the_guard(path, document, sheet, answers)?;
+        self.remember_not_secret(&passed.not_secret)?;
+        if !passed.for_the_home.is_empty() {
+            self.add_secrets_to(&variable_home(path), &passed.for_the_home, notices)?;
+        }
+        let document = passed.document.into_inner();
+        let mut state = self.state();
+        let now = state.drafts.get(path).map(|now| now.revision);
+        if now != Some(open.revision) {
+            return Ok(TakenOut::EditedMeanwhile);
+        }
+        state.change_draft(path, |draft| {
+            draft.draft.document = document;
+            draft.edited = open.edited;
+            draft.edited.extend(passed.secrets);
+        });
+        Ok(TakenOut::MovedTo(passed.moved_to))
+    }
+
+    fn pass_the_guard(
+        &self,
+        path: &DocPath,
+        document: Document,
+        sheet: Sheet<'_>,
+        answers: &Answers,
+    ) -> Result<Passed, Stopped> {
+        let finder = self.state().finder.clone();
+        let labelled = self.secrets_beside(path, sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
-        let home_path = variable_home(&job.path);
-        let is_this_document = home_path == job.path;
+        let home_path = variable_home(path);
+        let is_this_document = home_path == *path;
         let (names_in_use, secrets) = self
             .state()
             .names_and_secrets_of(&home_path, is_this_document.then_some(sheet));
@@ -147,20 +257,48 @@ impl WorkspaceSession {
             names_in_use,
             secrets: &secrets,
         };
-        let passed =
-            guard
-                .pass(job.document, &job.answers, &home)
-                .map_err(|refusal| match refusal {
-                    Refusal::Unanswered(findings) => {
-                        Stopped::Outcome(SaveOutcome::NeedsAnswer(findings))
-                    }
-                    Refusal::CannotMove(findings) => {
-                        Stopped::Outcome(SaveOutcome::EditByHand(findings))
-                    }
-                    Refusal::TwoVariablesShareAName(name) => {
-                        Stopped::Failed(SessionError::TwoVariablesShareAName(name))
-                    }
-                })?;
+        guard
+            .pass(document, answers, &home)
+            .map_err(|refusal| match refusal {
+                Refusal::Unanswered(findings) => {
+                    Stopped::Outcome(SaveOutcome::NeedsAnswer(findings))
+                }
+                Refusal::CannotMove(findings) => {
+                    Stopped::Outcome(SaveOutcome::EditByHand(findings))
+                }
+                Refusal::TwoVariablesShareAName(name) => {
+                    Stopped::Failed(SessionError::TwoVariablesShareAName(name))
+                }
+            })
+    }
+
+    pub fn names_of_the_moves(&self, path: &DocPath, findings: &[Finding]) -> Vec<Vec<VarName>> {
+        let home_path = variable_home(path);
+        let (names_in_use, secrets) = self.state().names_and_secrets_of(&home_path, None);
+        let home = VariableHome {
+            is_this_document: home_path == *path,
+            names_in_use,
+            secrets: &secrets,
+        };
+        SaveGuard::names_of_the_moves(findings, &home)
+    }
+
+    pub(super) fn put(&self, mut job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
+        self.check_that_secrets_are_read(notices)?;
+        let ready = self.state().ready(&job.path).cloned();
+        keep_the_secrets_apart(&mut job.document, &mut job.edited, ready.as_deref());
+        let sheet_document = job.document.clone();
+        let sheet = Sheet {
+            document: &sheet_document,
+            edited: &job.edited,
+            stored: ready.as_ref().map(|ready| &ready.loaded),
+            typed_over_scripts: &job.typed_over_scripts,
+            scripts_wrote_last: &job.scripts_wrote_last,
+        };
+        let passed = self.pass_the_guard(&job.path, job.document, sheet, &job.answers)?;
+        let home_path = variable_home(&job.path);
+        self.documents
+            .check_writable(&job.path, &passed.document, job.base.as_ref())?;
         self.remember_not_secret(&passed.not_secret)?;
         if !passed.for_the_home.is_empty() {
             self.add_secrets_to(&home_path, &passed.for_the_home, notices)?;
@@ -169,8 +307,18 @@ impl WorkspaceSession {
         let mut locals = sheet.local_changes();
         let removes_a_value = !(secrets.remove.is_empty() && locals.remove.is_empty());
         if removes_a_value && self.is_on_another_branch(&job.path) {
-            secrets.remove.clear();
-            locals.remove.retain(|name| sheet.has_a_new_value(name));
+            let removed = std::mem::take(&mut secrets.remove);
+            for slot in removed {
+                let from_a_script = slot.as_set_by_a_script();
+                if from_a_script.is_some_and(|name| sheet.was_changed_by_the_user(&name)) {
+                    secrets.remove.insert(slot);
+                } else if is_cleared(&slot, sheet.edited) {
+                    secrets.set.insert(slot, SecretValue::new(""));
+                }
+            }
+            locals
+                .remove
+                .retain(|name| sheet.was_changed_by_the_user(name));
         }
         let request = SaveRequest {
             path: job.path.clone(),
@@ -198,6 +346,17 @@ impl WorkspaceSession {
             passed,
             scripts_left,
         })
+    }
+
+    pub(super) fn check_that_secrets_are_read(
+        &self,
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), SessionError> {
+        self.reload_unread_secrets(notices);
+        match self.state().unread_secrets() {
+            Some(error) => Err(SessionError::SecretsUnread(error.clone())),
+            None => Ok(()),
+        }
     }
 
     pub(super) fn is_on_another_branch(&self, path: &DocPath) -> bool {
@@ -253,6 +412,12 @@ impl WorkspaceSession {
         let sources = self.state().secret_sources();
         let secrets = sources.labelled(Some((path, saving)));
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)
+    }
+
+    pub(super) fn secrets_beside(&self, path: &DocPath, saving: Sheet<'_>) -> LabelledSecrets {
+        let elsewhere = self.privacy().secret_names.outside(path);
+        self.labelled_secrets(path, saving)
+            .with_names_of_others(elsewhere)
     }
 
     fn add_secrets_to(
@@ -331,15 +496,20 @@ impl WorkspaceSession {
         let path = &saved.draft.path;
         let mut state = self.state();
         state.keep_sources_read_in_draft(path);
-        let hash = state.ready(path).map(|ready| ready.loaded.hash);
+        let ready = state.ready(path).cloned();
+        let hash = ready.as_ref().map(|ready| ready.loaded.hash);
+        let not_taken_over = saved.sheet(ready.as_deref()).values_not_taken_over();
+        let is_done = saved.without_a_place.is_empty()
+            && scripts_left.is_empty()
+            && not_taken_over.is_empty();
         match state.drafts.get(path).map(|open| open.revision) {
-            Some(revision) if revision == saved.revision => match state.ready(path).cloned() {
-                Some(ready) if !(saved.without_a_place.is_empty() && scripts_left.is_empty()) => {
+            Some(revision) if revision == saved.revision => match ready {
+                Some(ready) if !is_done => {
                     state.change_draft(path, |open| {
                         open.draft.base = hash;
                         open.draft.document = ready.loaded.document.clone();
                         open.draft.typed_over_scripts.clone_from(scripts_left);
-                        open.edited.clear();
+                        open.edited = not_taken_over;
                     });
                 }
                 Some(_) | None => {
@@ -386,7 +556,7 @@ impl WorkspaceSession {
 
     pub fn discard_draft(&self, path: &DocPath, actor: &Actor) -> Result<(), SessionError> {
         self.work_on_this_branch(|notices| {
-            if self.state().drop_draft(path).is_none() {
+            if self.state().drop_what_was_typed(path).is_none() {
                 return Ok(());
             }
             notices.push(Notice::DraftChanged(path.clone()));
@@ -394,8 +564,10 @@ impl WorkspaceSession {
             self.record_now(actor, |_| Event::DraftDiscarded { document }, notices);
             let is_gone = !self.state().knows(path);
             if is_gone {
-                self.state()
-                    .change_workspace(|state| crate::tabs::close_everywhere(state, path));
+                let mut state = self.state();
+                state.follow_to(path, None);
+                state.change_workspace(|state| crate::tabs::close_everywhere(state, path));
+                drop(state);
                 notices.push(Notice::TabsChanged);
             }
             let written = self.write_what_waits(notices);
@@ -420,29 +592,25 @@ impl WorkspaceSession {
             let state = self.state();
             (state.page(path), state.privacy_source())
         };
-        let Page {
-            open: Some(open),
-            ready,
-        } = page
-        else {
-            return Vec::new();
-        };
-        let privacy = self.privacy_from(source);
-        let empty = SecretMap::new();
-        let nothing = blank(&open.draft.document);
-        let before = ready.as_deref().map_or(
-            Sheet {
-                document: &nothing,
-                edited: &empty,
-                stored: None,
-                typed_over_scripts: &NOTHING_TYPED_OVER,
-            },
-            ReadyDocument::sheet,
-        );
-        let after = open.sheet(ready.as_deref());
-        let mut changes = variable_changes(before, after, &privacy);
-        changes.extend(other_changes(before.document, after.document, &privacy));
-        changes
+        let differences = page.compare_with_the_file(|before, after| {
+            let privacy = self.privacy_from(source);
+            let mut changes = variable_changes(before, after, &privacy);
+            changes.extend(other_changes(before.document, after.document, &privacy));
+            changes.extend(secret_field_changes(before, after, &privacy));
+            changes
+        });
+        differences.unwrap_or_default()
+    }
+
+    pub fn changed_variables(&self, path: &DocPath) -> BTreeSet<VarName> {
+        let page = self.state().page(path);
+        let names = page.compare_with_the_file(|before, after| {
+            let differences = differences_in_the_file(before, after).into_iter();
+            differences
+                .map(|difference| difference.name.into_owned())
+                .collect()
+        });
+        names.unwrap_or_default()
     }
 }
 
@@ -468,9 +636,36 @@ impl OpenDraft {
                 typed_over_scripts: BTreeSet::new(),
                 ..self.draft.clone()
             },
-            edited: before.sheet().secrets_in_use(),
+            edited: before
+                .sheet()
+                .secrets_in_use()
+                .into_iter()
+                .chain(before.sheet().field_secrets_in_use())
+                .collect(),
             ..self.clone()
         }
+    }
+}
+
+impl Page {
+    fn compare_with_the_file<T>(
+        &self,
+        compare: impl FnOnce(Sheet<'_>, Sheet<'_>) -> T,
+    ) -> Option<T> {
+        let open = self.open.as_ref()?;
+        let empty = SecretMap::new();
+        let nothing = blank(&open.draft.document);
+        let before = self.ready.as_deref().map_or(
+            Sheet {
+                document: &nothing,
+                edited: &empty,
+                stored: None,
+                typed_over_scripts: &NO_NAMES,
+                scripts_wrote_last: &NO_NAMES,
+            },
+            ReadyDocument::sheet,
+        );
+        Some(compare(before, open.sheet(self.ready.as_deref())))
     }
 }
 
@@ -491,6 +686,7 @@ fn blank(like: &Document) -> Document {
         Document::Globals(_) => Document::Globals(Default::default()),
         Document::Collection(_) => Document::Collection(Default::default()),
         Document::Folder(_) => Document::Folder(Default::default()),
+        Document::Request(_) => Document::Request(Default::default()),
         Document::Environment(_) => Document::Environment(Default::default()),
     }
 }
@@ -514,7 +710,8 @@ fn events_of_a_save(
         }];
     };
     let differences = differences_in_the_file(before.sheet(), after.sheet());
-    let others = other_changes(&before.loaded.document, &after.loaded.document, privacy);
+    let mut others = other_changes(&before.loaded.document, &after.loaded.document, privacy);
+    others.extend(secret_field_changes(before.sheet(), after.sheet(), privacy));
     if differences.len() > MOST_SINGLE_CHANGES {
         let mut changes = variable_changes(before.sheet(), after.sheet(), privacy);
         changes.extend(others);
@@ -523,10 +720,10 @@ fn events_of_a_save(
     let mut events: Vec<Event> = differences
         .iter()
         .map(|difference| {
-            let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+            let hide = |value| privacy.hide_value(&difference.name, value);
             Event::VariableChanged {
                 document: document.clone(),
-                name: privacy.hide_name(difference.name),
+                name: privacy.hide_name(&difference.name),
                 from: difference.from.map(hide),
                 to: difference.to.map(hide),
             }
@@ -549,12 +746,31 @@ pub(super) fn variable_changes(
     differences_in_the_file(before, after)
         .into_iter()
         .map(|difference| {
-            let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+            let hide = |value| privacy.hide_value(&difference.name, value);
             Change {
                 field: privacy.hide(None, difference.name.as_str()),
                 from: difference.from.map(hide),
                 to: difference.to.map(hide),
             }
+        })
+        .collect()
+}
+
+fn secret_field_changes(
+    before: Sheet<'_>,
+    after: Sheet<'_>,
+    privacy: &Privacy,
+) -> Vec<Change<RedactedText>> {
+    let (before, after) = (before.field_secrets_in_use(), after.field_secrets_in_use());
+    let slots: BTreeSet<&SecretSlot> = before.keys().chain(after.keys()).collect();
+    let changed = slots
+        .into_iter()
+        .filter(|slot| before.get(*slot) != after.get(*slot));
+    changed
+        .map(|slot| Change {
+            field: privacy.hide(None, slot.as_str()),
+            from: before.get(slot).map(|_| RedactedText::hidden()),
+            to: after.get(slot).map(|_| RedactedText::hidden()),
         })
         .collect()
 }
@@ -644,6 +860,7 @@ impl State {
                 continue;
             };
             names.extend(ready.loaded.locals.keys().cloned());
+            names.extend(names_set_secretly_by_scripts(&ready.loaded.secrets));
             if path != home {
                 let secret_names = ready.loaded.secrets.keys();
                 names.extend(secret_names.filter_map(SecretSlot::as_variable));

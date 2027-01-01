@@ -9,9 +9,9 @@ use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
-use super::table::HIDDEN_VALUE;
-use super::{COPIED_FOR, EnvironmentScreen};
+use super::EnvironmentScreen;
 use crate::shared::Command;
+use crate::shared::variables::{COPIED_FOR, HIDDEN_VALUE};
 
 const TALLEST: f32 = 160.;
 

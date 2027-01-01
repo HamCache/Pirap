@@ -1,15 +1,39 @@
+mod around_request;
 mod branches;
 mod changes;
+mod consent;
+mod cookies;
+mod dev_log;
 mod environments;
 mod following;
+mod graphql_schema;
+mod group_settings;
+mod header_sets;
 mod labels;
+mod one_variable;
+mod packages;
 mod place;
+mod pressed;
 mod records;
+mod reopened;
+mod request_menu;
+mod requests;
 mod saving;
+mod scripts;
+mod search;
 mod secret_sources;
 mod secrets_in_drafts;
+mod sending;
+mod sent_bodies;
 mod sources;
+mod tokens;
+mod tree;
+mod under_way;
+mod variable_card;
+mod variables_as_text;
+mod vault;
 mod views;
+mod visualizer;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -20,41 +44,76 @@ use std::thread;
 
 use pirap_domain::env_file::ImportError;
 use pirap_domain::{
-    BranchKey, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor, SecretMap,
-    SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
+    BranchKey, Cookies, DocKind, DocPath, Document, Draft, Globals, Head, NameError, Redactor,
+    SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
+pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile, attached_to};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
+pub use cookies::{
+    CookieForm, CookieFormError, CookieGroup, CookieList, CookiePlace, CookieScope, DeletedCookies,
+};
+pub use dev_log::{
+    ConsoleFilter, ConsoleRow, FoundRows, FoundUpTo, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS,
+    NetworkFilter, NetworkRow, RequestOrigin, RequestState, Wake,
+};
 pub use environments::{Deletion, NewName};
+pub use graphql_schema::{LoadedSchema, SchemaProblem};
+pub use group_settings::{
+    AroundGroup, CertificatePart, GoneRow, GroupCounts, HeaderAbove, NewRequestPresets, Preset,
+    ProxyAbove, RowFiles, SecretOfACollection, SecretPlace,
+};
+pub use header_sets::HeaderSetAt;
+pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
-pub use saving::SaveOutcome;
+pub use reopened::{KeptOfTheBody, Reopened};
+pub use request_menu::{RequestItem, RequestMenu};
+pub use requests::{FieldState, SecretFieldView};
+pub use saving::{MoveOutcome, SaveOutcome};
+pub use search::{Found, FoundKind};
 pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,
 };
+pub use tokens::TokenView;
+pub use tree::{
+    CarriedVariable, ExampleWords, InheritedAuth, MovePreview, MoveUndo, Moved, MovedItem, Place,
+    Step, TreeDeletion, TreeError, TreeItem, TreeKind,
+};
+pub use variable_card::{
+    CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,
+};
+pub use variables_as_text::VariablesText;
 pub use views::{
     BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
 };
+pub use visualizer::{HostQuestion, PageAccess, PageAnswerError, PageResource};
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
+use cookies::CookieValues;
 use following::Followed;
+use graphql_schema::Schemas;
 use labels::Labels;
 use secret_sources::{SecretSources, secret_script_values};
 use secrets_in_drafts::SecretsInDrafts;
+use tokens::Logins;
+use vault::VaultSeen;
 
 use crate::draft_secrets::{
-    Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
+    NameList, Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
 };
 use crate::lock;
 use crate::ports::{
     AppStoreError, DiscardedDraft, DocumentStore, DraftSummary, ExposedFile, ExternalFileError,
     GitChanges, GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument,
-    OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
+    OpenWorkspace, PrivateValues, SkippedFile, StoreError, VaultValues, WatchError, WatchEvent,
+    WatchHandle,
 };
-use crate::privacy::Privacy;
+use crate::privacy::{Privacy, SecretNames};
+use crate::secret_fields::{LeftWithAuth, change_apart, typed_in};
 use crate::secret_finder::SecretFinder;
 use crate::settings::SettingsBook;
 use crate::tabs;
@@ -83,12 +142,14 @@ pub enum SessionError {
     Name(#[from] NameError),
     #[error("{0} is not open")]
     NotOpen(DocPath),
-    #[error("there is already an Environment with this name")]
+    #[error("this name is taken")]
     TitleTaken,
     #[error("the name looks like a secret")]
     NameLooksSecret,
     #[error("there is no value for {0} on this computer")]
     NoValue(VarName),
+    #[error("this document has no secret field {0}")]
+    NoSuchField(SecretSlot),
     #[error("two variables are named {0}")]
     TwoVariablesShareAName(VarName),
     #[error("{0} does not name this source")]
@@ -97,6 +158,12 @@ pub enum SessionError {
     BranchMoved,
     #[error("which values are secret is unknown: {0}")]
     SecretsUnread(#[source] StoreError),
+    #[error("a header set needs a name")]
+    HeaderSetNameEmpty,
+    #[error("another header set has this name")]
+    HeaderSetNameTaken,
+    #[error("there is no header set of this name")]
+    NoSuchHeaderSet,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,7 +212,13 @@ pub struct WorkspaceSession {
     folder: PathBuf,
     notify: NoticeSink,
     disk_work: Mutex<()>,
+    pressed: pressed::Pressed,
+    logins: Logins,
+    schemas: Schemas,
+    search_index: search::SearchIndex,
     git_writes: Mutex<()>,
+    dev_log: dev_log::DevLog,
+    sends_under_way: under_way::SendsUnderWay,
     state: Mutex<State>,
     watch: Mutex<Option<Box<dyn WatchHandle>>>,
 }
@@ -161,20 +234,28 @@ struct State {
     drafts_elsewhere: BTreeMap<(BranchKey, DocPath), OpenDraft>,
     drafts_on_disk: BTreeMap<(BranchKey, DocPath), Timestamp>,
     drafts_to_discard: BTreeSet<(BranchKey, DocPath)>,
+    left_with_auth: BTreeMap<(BranchKey, DocPath), LeftWithAuth>,
     followed: Followed,
     kept_drafts_told: BTreeSet<String>,
     labels: Labels,
     workspace: WorkspaceState,
     workspace_is_changed: bool,
     workspace_stays_in_memory: bool,
+    cookies: Result<Cookies, StoreError>,
+    cookies_seen: CookieValues,
+    vault: Result<VaultValues, StoreError>,
+    vault_seen: VaultSeen,
+    cookies_deleted: Vec<cookies::DeletedSet>,
     finder: Arc<SecretFinder>,
-    known_secrets: Option<Arc<Redactor>>,
+    known_secrets: Option<KnownSecrets>,
     secrets_version: u64,
     sources: BTreeMap<DocPath, Vec<SourceView>>,
     history_waiting: Option<HistoryWaiting>,
     exposed: Result<Vec<ExposedFile>, StoreError>,
     last_prune: Option<Timestamp>,
     last_revision: u64,
+    kept_tree: tree::KeptTree,
+    moves: tree::Moves,
 }
 
 #[derive(Clone)]
@@ -204,7 +285,8 @@ struct ReadyDocument {
 impl ReadyDocument {
     fn new(loaded: LoadedDocument, finder: &SecretFinder) -> Self {
         let mut secrets_in_plain_text = secret_texts(&loaded.document, finder);
-        secrets_in_plain_text.extend(secret_script_values(&loaded.locals, finder));
+        let from_scripts = secret_script_values(&loaded.locals, &loaded.secrets, finder);
+        secrets_in_plain_text.extend(from_scripts);
         Self {
             loaded,
             secrets_in_plain_text,
@@ -217,15 +299,14 @@ impl ReadyDocument {
 }
 
 fn secret_texts(document: &Document, finder: &SecretFinder) -> Vec<SecretValue> {
-    text_fields(document)
-        .iter()
-        .flat_map(|field| {
-            finder
-                .parts(field.hint.as_deref(), &field.text)
-                .into_iter()
-                .map(|part| SecretValue::new(&field.text[part]))
-        })
-        .collect()
+    let fields = text_fields(document);
+    let guessed = fields.iter().flat_map(|field| {
+        finder
+            .parts(field.hint.as_deref(), &field.text)
+            .into_iter()
+            .map(|part| SecretValue::new(&field.text[part]))
+    });
+    guessed.chain(typed_in(document).into_values()).collect()
 }
 
 #[derive(Clone)]
@@ -233,6 +314,7 @@ struct OpenDraft {
     draft: Draft,
     edited: SecretMap,
     without_a_place: SecretMap,
+    left_with_auth: LeftWithAuth,
     revision: u64,
     written: u64,
 }
@@ -258,10 +340,12 @@ impl OpenDraft {
                 base,
                 changed_at: now,
                 typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
                 document,
             },
             edited: SecretMap::new(),
             without_a_place: SecretMap::new(),
+            left_with_auth: LeftWithAuth::default(),
             revision: 0,
             written: 0,
         })
@@ -270,11 +354,15 @@ impl OpenDraft {
     fn for_the_disk(&self, privacy: &Privacy) -> (Draft, SecretMap) {
         let (document, mut secrets) = take_secrets_out(&self.draft.document, &self.edited, privacy);
         secrets.extend(self.without_a_place.clone());
+        let mut without_secrets = |kind, names| take_names_out(kind, names, &mut secrets, privacy);
         let typed_over_scripts =
-            take_names_out(&self.draft.typed_over_scripts, &mut secrets, privacy);
+            without_secrets(NameList::TypedOverScripts, &self.draft.typed_over_scripts);
+        let scripts_wrote_last =
+            without_secrets(NameList::ScriptsWroteLast, &self.draft.scripts_wrote_last);
         let draft = Draft {
             document,
             typed_over_scripts,
+            scripts_wrote_last,
             ..self.draft.clone()
         };
         (draft, secrets)
@@ -284,6 +372,7 @@ impl OpenDraft {
         self.draft.base == other.draft.base
             && self.draft.document == other.draft.document
             && self.draft.typed_over_scripts == other.draft.typed_over_scripts
+            && self.draft.scripts_wrote_last == other.draft.scripts_wrote_last
             && self.edited == other.edited
             && self.without_a_place == other.without_a_place
     }
@@ -298,12 +387,43 @@ impl OpenDraft {
         change: VariableEdit,
     ) -> Result<(), EditError> {
         variables::edit(
-            &mut self.draft.document,
+            &mut self.draft,
             &mut self.edited,
-            &mut self.draft.typed_over_scripts,
             ready.map(|ready| &ready.loaded),
             change,
         )
+    }
+
+    fn with_new_names_labelled(
+        &mut self,
+        ready: Option<&ReadyDocument>,
+        secret_names: &SecretNames,
+        change: impl FnOnce(&mut Self) -> Result<(), EditError>,
+    ) -> Result<(), EditError> {
+        let in_the_file = ready.map_or(&[][..], |ready| ready.loaded.document.variables());
+        let plain_in_the_file = in_the_file.iter().filter(|variable| !variable.is_secret());
+        let in_the_draft = self.draft.document.variables().iter();
+        let standing: BTreeSet<VarName> = in_the_draft
+            .chain(plain_in_the_file)
+            .map(|variable| variable.name.clone())
+            .collect();
+        change(self)?;
+        let variables = self.draft.document.variables().iter();
+        let new = variables
+            .filter(|variable| !variable.is_secret())
+            .map(|variable| &variable.name)
+            .filter(|name| !standing.contains(*name) && secret_names.has(name));
+        for name in new.cloned().collect::<Vec<_>>() {
+            self.edit_variable(ready, VariableEdit::LabelSecret(name))?;
+        }
+        Ok(())
+    }
+
+    fn edit_document(&mut self, ready: Option<&ReadyDocument>, change: impl FnOnce(&mut Document)) {
+        let nothing = SecretMap::new();
+        let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
+        let (document, left) = (&mut self.draft.document, &mut self.left_with_auth);
+        change_apart(document, &mut self.edited, stored, left, change);
     }
 
     fn sheet<'a>(&'a self, ready: Option<&'a ReadyDocument>) -> Sheet<'a> {
@@ -312,6 +432,7 @@ impl OpenDraft {
             edited: &self.edited,
             stored: ready.map(|ready| &ready.loaded),
             typed_over_scripts: &self.draft.typed_over_scripts,
+            scripts_wrote_last: &self.draft.scripts_wrote_last,
         }
     }
 }
@@ -331,9 +452,15 @@ impl Page {
     }
 }
 
+#[derive(Clone)]
+struct KnownSecrets {
+    values: Arc<Redactor>,
+    names: Arc<SecretNames>,
+}
+
 struct PrivacySource {
     finder: Arc<SecretFinder>,
-    known: Result<Arc<Redactor>, SecretSources>,
+    known: Result<KnownSecrets, SecretSources>,
     knows_every_secret: bool,
     version: u64,
 }
@@ -433,7 +560,11 @@ impl State {
         let private = self.values_without_a_document.values();
         let unread = private.filter_map(|read| read.as_ref().err());
         let unlisted = self.unlisted.as_ref().into_iter();
-        (unlisted.chain(unread).next()).or_else(|| self.unread_secrets_in_drafts())
+        let in_files = unlisted.chain(unread).next();
+        in_files
+            .or_else(|| self.unread_secrets_in_drafts())
+            .or_else(|| self.unread_cookies())
+            .or_else(|| self.unread_vault())
     }
 
     fn put_values_without_a_document(&mut self, path: &DocPath, read: Option<PrivateRead>) {
@@ -475,6 +606,15 @@ impl State {
         let branch = self.head.branch.clone();
         let dropped = self.drafts.remove(path)?;
         self.forget_draft(branch, path);
+        Some(dropped)
+    }
+
+    fn drop_what_was_typed(&mut self, path: &DocPath) -> Option<OpenDraft> {
+        let dropped = self.drop_draft(path)?;
+        let key = (self.head.branch.clone(), path.clone());
+        if self.left_with_auth.remove(&key).is_some() {
+            self.secrets_changed();
+        }
         Some(dropped)
     }
 
@@ -547,7 +687,13 @@ impl WorkspaceSession {
             folder,
             notify,
             disk_work: Mutex::new(()),
+            pressed: pressed::Pressed::default(),
+            logins: Logins::default(),
+            schemas: Schemas::default(),
+            search_index: search::SearchIndex::default(),
             git_writes: Mutex::new(()),
+            dev_log: dev_log::DevLog::default(),
+            sends_under_way: under_way::SendsUnderWay::default(),
             state: Mutex::new(State {
                 head: Head {
                     branch: workspace
@@ -565,12 +711,18 @@ impl WorkspaceSession {
                 drafts_elsewhere: BTreeMap::new(),
                 drafts_on_disk: BTreeMap::new(),
                 drafts_to_discard: BTreeSet::new(),
+                left_with_auth: BTreeMap::new(),
                 followed: Followed::default(),
                 kept_drafts_told: BTreeSet::new(),
                 labels: Labels::default(),
                 workspace,
                 workspace_is_changed: false,
                 workspace_stays_in_memory: false,
+                cookies: Ok(Cookies::default()),
+                cookies_seen: CookieValues::default(),
+                vault: Ok(VaultValues::new()),
+                vault_seen: VaultSeen::default(),
+                cookies_deleted: Vec::new(),
                 finder,
                 known_secrets: None,
                 secrets_version: 0,
@@ -579,6 +731,8 @@ impl WorkspaceSession {
                 exposed: Ok(Vec::new()),
                 last_prune: None,
                 last_revision: 0,
+                kept_tree: tree::KeptTree::default(),
+                moves: tree::Moves::default(),
             }),
             watch: Mutex::new(None),
         });
@@ -593,6 +747,8 @@ impl WorkspaceSession {
                 Ok(handle) => *lock(&session.watch) = Some(handle),
                 Err(error) => notices.push(Notice::Trouble(error.into())),
             }
+            session.read_cookies(notices);
+            session.read_the_vault(notices);
             session.load_first_time(head, notices);
             session.prune_when_due(notices);
         });
@@ -628,22 +784,23 @@ impl WorkspaceSession {
         task()
     }
 
-    fn work_on_this_branch<T>(
+    fn work_on_this_branch<T, E: From<SessionError>>(
         &self,
-        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, SessionError>,
-    ) -> Result<T, SessionError> {
-        let asked_on = self.state().head.branch.clone();
+        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let asked_on = self.branch_of_the_press();
         self.work(|notices| {
-            let is_still_here = {
-                let state = self.state();
-                state.head.branch == state.followed.now(&asked_on)
-            };
-            if is_still_here {
+            if self.is_still_on(&asked_on) {
                 task(notices)
             } else {
-                Err(SessionError::BranchMoved)
+                Err(SessionError::BranchMoved.into())
             }
         })
+    }
+
+    pub fn is_still_on(&self, asked_on: &BranchKey) -> bool {
+        let state = self.state();
+        state.head.branch == state.followed.now(asked_on)
     }
 
     fn work_while_git_switches<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {
@@ -670,7 +827,10 @@ impl WorkspaceSession {
     fn privacy_from(&self, source: PrivacySource) -> Privacy {
         let finder = source.finder;
         let known = source.known.unwrap_or_else(|holders| {
-            let known = Arc::new(Redactor::new(&holders.secrets(&finder)));
+            let known = KnownSecrets {
+                values: Arc::new(Redactor::new(&holders.secrets(&finder))),
+                names: Arc::new(holders.names()),
+            };
             let mut state = self.state();
             if state.secrets_version == source.version {
                 state.known_secrets = Some(known.clone());
@@ -679,8 +839,22 @@ impl WorkspaceSession {
         });
         Privacy {
             finder,
-            known,
+            known: known.values,
+            secret_names: known.names,
             knows_every_secret: source.knows_every_secret,
+        }
+    }
+
+    fn secret_names(&self) -> SecretNames {
+        let sources = self.state().secret_sources();
+        sources.names()
+    }
+
+    fn secret_names_for(&self, change: &VariableEdit) -> SecretNames {
+        if change.can_bring_a_name() {
+            self.secret_names()
+        } else {
+            SecretNames::default()
         }
     }
 
@@ -689,7 +863,12 @@ impl WorkspaceSession {
     }
 
     pub fn edit_variable(&self, path: &DocPath, change: VariableEdit) -> Result<(), SessionError> {
-        self.edit_draft(path, |open, ready| open.edit_variable(ready, change))?;
+        let secret_names = self.secret_names_for(&change);
+        self.edit_draft(path, |open, ready| {
+            open.with_new_names_labelled(ready, &secret_names, |open| {
+                open.edit_variable(ready, change)
+            })
+        })?;
         self.tell(Notice::DraftChanged(path.clone()));
         Ok(())
     }
@@ -699,8 +878,8 @@ impl WorkspaceSession {
         path: &DocPath,
         change: impl FnOnce(&mut Document),
     ) -> Result<(), SessionError> {
-        self.edit_draft(path, |open, _| {
-            change(&mut open.draft.document);
+        self.edit_draft(path, |open, ready| {
+            open.edit_document(ready, change);
             Ok(())
         })?;
         self.tell(Notice::DraftChanged(path.clone()));
@@ -717,7 +896,10 @@ impl WorkspaceSession {
     }
 
     pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
-        self.change_tabs(|workspace| tabs::open(workspace, menu, path));
+        self.change_tabs(|workspace| {
+            tabs::open_for_good(workspace, menu, path);
+            workspace.was_opened(path);
+        });
     }
 
     pub fn close_tab(&self, menu: TabMenu, path: &DocPath) {
@@ -907,8 +1089,11 @@ impl WorkspaceSession {
             }
             match self.documents.load_draft(branch, path) {
                 Ok(Some(mut loaded)) => {
-                    let hidden_names = take_names_back(&mut loaded.secrets);
-                    loaded.draft.typed_over_scripts.extend(hidden_names);
+                    let mut hidden = |kind| take_names_back(kind, &mut loaded.secrets);
+                    let typed_over = hidden(NameList::TypedOverScripts);
+                    let wrote_last = hidden(NameList::ScriptsWroteLast);
+                    loaded.draft.typed_over_scripts.extend(typed_over);
+                    loaded.draft.scripts_wrote_last.extend(wrote_last);
                     let Restored {
                         document,
                         edited,
@@ -925,6 +1110,7 @@ impl WorkspaceSession {
                         draft,
                         edited,
                         without_a_place,
+                        left_with_auth: LeftWithAuth::default(),
                         revision: 0,
                         written: 0,
                     };
@@ -1012,28 +1198,39 @@ impl WorkspaceSession {
 }
 
 impl State {
-    fn edit_here(
+    fn edit_here<E: Into<SessionError>>(
         &mut self,
         path: &DocPath,
         now: Timestamp,
-        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), EditError>,
+        change: impl FnOnce(&mut OpenDraft, Option<&ReadyDocument>) -> Result<(), E>,
     ) -> Result<(), SessionError> {
         let ready = self.ready(path).cloned();
+        let key = (self.head.branch.clone(), path.clone());
         let mut open = match self.drafts.get(path) {
             Some(open) => open.clone(),
             None => {
                 if let Some(Entry::Broken(error)) = self.documents.get(path) {
                     return Err(error.clone().into());
                 }
-                OpenDraft::new(&self.head.branch, path, ready.as_deref(), now)?
+                let new = OpenDraft::new(&self.head.branch, path, ready.as_deref(), now)?;
+                let left = self.left_with_auth.get(&key).cloned();
+                OpenDraft {
+                    left_with_auth: left.unwrap_or_default(),
+                    ..new
+                }
             }
         };
-        change(&mut open, ready.as_deref())?;
+        change(&mut open, ready.as_deref()).map_err(Into::into)?;
+        self.left_with_auth.remove(&key);
         if self.is_the_file(&open, ready.as_deref()) {
             self.drop_draft(path);
+            if !open.left_with_auth.is_empty() {
+                self.left_with_auth.insert(key, open.left_with_auth);
+            }
         } else {
             open.draft.changed_at = now;
             self.put_draft(open);
+            self.change_workspace(|workspace| tabs::keep_everywhere(workspace, path));
         }
         Ok(())
     }

@@ -36,6 +36,9 @@ fn surroundings() -> GitSurroundings {
     let variables = [
         ("GIT_CONFIG_GLOBAL", "/dev/null"),
         ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", "maintenance.auto"),
+        ("GIT_CONFIG_VALUE_0", "false"),
         ("GIT_AUTHOR_NAME", "Test"),
         ("GIT_AUTHOR_EMAIL", "test@example.test"),
         ("GIT_COMMITTER_NAME", "Test"),
@@ -137,7 +140,11 @@ impl Work {
     }
 
     fn hook(&self, name: &str, script: &str) {
-        program(&self.repo.join(".git/hooks").join(name), script);
+        let script = match name {
+            "post-commit" => format!("{WAIT_FOR_THE_INDEX}{script}"),
+            _ => script.to_owned(),
+        };
+        program(&self.repo.join(".git/hooks").join(name), &script);
     }
 
     fn index(&self) -> String {
@@ -1169,6 +1176,10 @@ impl Teammate {
         Self { shared }
     }
 }
+
+const WAIT_FOR_THE_INDEX: &str = "tries=0\n\
+    while [ -e \"$(git rev-parse --git-dir)/index.lock\" ] && [ $tries -lt 500 ]\n\
+    do sleep 0.02; tries=$((tries + 1)); done\n";
 
 const PULL_AND_PUSH: &str = "git pull -q --rebase && git push -q";
 

@@ -1,0 +1,15 @@
+const order = pm.response.json();
+pm.test('equal', () => pm.expect(order.id).to.equal(8));
+pm.test('with a message', () => pm.expect(order.id, 'the id').to.equal(8));
+pm.test('eql', () => pm.expect({ a: 1 }).to.eql({ a: 2 }));
+pm.test('type', () => pm.expect('7').to.be.a('number'));
+pm.test('include', () => pm.expect('abc').to.include('z'));
+pm.test('length', () => pm.expect([1, 2]).to.have.lengthOf(3));
+pm.test('property', () => pm.expect({ a: 1 }).to.have.property('b'));
+pm.test('true', () => pm.expect(1).to.be.true);
+pm.test('above', () => pm.expect(1).to.be.above(2));
+pm.test('one of', () => pm.expect('x').to.be.oneOf(['a', 'b']));
+pm.test('fail', () => pm.expect.fail('on purpose'));
+pm.test('not', () => pm.expect(1).to.not.equal(1));
+pm.test('throws', () => pm.expect(() => {}).to.throw());
+pm.test('no such word', () => pm.expect(1).to.be.purple);

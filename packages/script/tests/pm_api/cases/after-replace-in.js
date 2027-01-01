@@ -1,0 +1,11 @@
+console.log(pm.variables.replaceIn('{{nested}} and {{token}} but not {{none}}'));
+console.log(pm.environment.replaceIn('{{token}} {{only_global}}'), pm.globals.replaceIn('{{only_global}} {{token}}'));
+console.log(JSON.stringify(pm.variables.replaceIn({ a: '{{token}}', b: ['{{shared}}', 1] })));
+console.log(pm.variables.replaceIn(5), pm.variables.replaceIn('$& {{token}} $1'), pm.variables.replaceIn('{{ token }}'));
+pm.variables.set('loop', '{{loop}}');
+console.log(pm.variables.replaceIn('{{loop}}'));
+pm.test('guid', () => pm.expect(pm.variables.replaceIn('{{$guid}}')).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/));
+pm.test('uuid', () => pm.expect(pm.variables.replaceIn('{{$randomUUID}}')).to.have.lengthOf(36));
+pm.test('timestamp', () => pm.expect(Number(pm.variables.replaceIn('{{$timestamp}}'))).to.be.closeTo(Date.now() / 1000, 2));
+pm.test('iso timestamp', () => pm.expect(pm.variables.replaceIn('{{$isoTimestamp}}')).to.match(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/));
+pm.test('random int', () => pm.expect(Number(pm.variables.replaceIn('{{$randomInt}}'))).to.be.within(0, 1000));

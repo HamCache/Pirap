@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::document::Extra;
+use crate::menu_order::SavedMenuOrder;
 use crate::state::WorkspaceRoot;
 use crate::text::text_value;
 use crate::time::Timestamp;
@@ -100,6 +101,61 @@ impl From<SidebarWidth> for u16 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "u16", into = "u16")]
+pub struct DevToolsHeight(u16);
+
+impl DevToolsHeight {
+    pub const MIN: Self = Self(140);
+    pub const MAX: Self = Self(520);
+    pub const DEFAULT: Self = Self(280);
+
+    pub fn clamped(pixels: u16) -> Self {
+        Self(pixels.clamp(Self::MIN.0, Self::MAX.0))
+    }
+
+    pub const fn pixels(self) -> u16 {
+        self.0
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::DEFAULT
+    }
+}
+
+impl Default for DevToolsHeight {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl From<u16> for DevToolsHeight {
+    fn from(pixels: u16) -> Self {
+        Self::clamped(pixels)
+    }
+}
+
+impl From<DevToolsHeight> for u16 {
+    fn from(height: DevToolsHeight) -> Self {
+        height.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DevToolsTab {
+    #[default]
+    Console,
+    Network,
+    Performance,
+}
+
+impl DevToolsTab {
+    fn is_console(&self) -> bool {
+        *self == Self::Console
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum LimitError {
     #[error("history is kept from 1 to 3650 days")]
@@ -186,6 +242,12 @@ pub struct Settings {
     pub sidebar_is_hidden: bool,
     #[serde(skip_serializing_if = "FilesLayout::is_list")]
     pub changed_files: FilesLayout,
+    #[serde(skip_serializing_if = "SavedMenuOrder::is_first")]
+    pub menu_order: SavedMenuOrder,
+    #[serde(skip_serializing_if = "DevToolsHeight::is_default")]
+    pub dev_tools_height: DevToolsHeight,
+    #[serde(skip_serializing_if = "DevToolsTab::is_console")]
+    pub dev_tools_tab: DevToolsTab,
     pub history: HistoryLimits,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history_limits_need_an_answer: bool,
@@ -214,6 +276,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu_order::RailMenu;
 
     fn root(name: &str) -> WorkspaceRoot {
         WorkspaceRoot::new(format!("/work/{name}")).unwrap()
@@ -280,6 +343,42 @@ mod tests {
     }
 
     #[test]
+    fn the_height_of_the_developer_panel_stays_within_its_limits() {
+        for (raw, kept) in [(0, 140), (140, 140), (301, 301), (520, 520), (9999, 520)] {
+            let height: DevToolsHeight = serde_json::from_str(&raw.to_string()).unwrap();
+            assert_eq!(height.pixels(), kept);
+        }
+    }
+
+    #[test]
+    fn the_developer_panel_keeps_its_height_and_tab_and_never_that_it_was_open() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.dev_tools_height.pixels(), 280);
+        assert_eq!(settings.dev_tools_tab, DevToolsTab::Console);
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(!text.contains("dev_tools"));
+        settings.dev_tools_height = DevToolsHeight::clamped(400);
+        settings.dev_tools_tab = DevToolsTab::Network;
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(
+            text.contains(r#""dev_tools_height":400,"dev_tools_tab":"network""#),
+            "{text}"
+        );
+        assert_eq!(text.matches("dev_tools").count(), 2);
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_the_performance_tab_still_opens() {
+        let older: Settings = serde_json::from_str(r#"{"dev_tools_tab":"network"}"#).unwrap();
+        assert_eq!(older.dev_tools_tab, DevToolsTab::Network);
+        let oldest: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(oldest.dev_tools_tab, DevToolsTab::Console);
+        let chosen: Settings = serde_json::from_str(r#"{"dev_tools_tab":"performance"}"#).unwrap();
+        assert_eq!(chosen.dev_tools_tab, DevToolsTab::Performance);
+    }
+
+    #[test]
     fn a_setting_of_a_newer_app_survives() {
         let mut settings: Settings =
             serde_json::from_str(r#"{"theme":"dark","mcp_port":7472}"#).unwrap();
@@ -313,6 +412,29 @@ mod tests {
         settings.changed_files = FilesLayout::Tree;
         let text = serde_json::to_string(&settings).unwrap();
         assert!(text.contains(r#""changed_files":"tree""#));
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn the_order_of_the_menus_is_written_once_the_user_changes_it() {
+        let mut settings = Settings::default();
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(!text.contains("menu_order"));
+        let moved = settings.menu_order.menus().moved(RailMenu::Git, 0);
+        settings.menu_order.arrange(moved);
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(text.contains(r#""menu_order":["git","request""#));
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_menu_of_a_newer_app_keeps_its_place() {
+        let written = r#""menu_order":["git","teams","mcp","request","flows","nfts","load_test","history","environment","later"]"#;
+        let text = format!(r#"{{"theme":"dark",{written}}}"#);
+        let mut settings: Settings = serde_json::from_str(&text).unwrap();
+        settings.theme = Theme::Light;
+        let text = serde_json::to_string(&settings).unwrap();
+        assert!(text.contains(written), "{text}");
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     }
 

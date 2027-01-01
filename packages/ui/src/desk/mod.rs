@@ -1,9 +1,12 @@
+pub mod pages;
 pub(crate) mod running;
 pub(crate) mod session;
 pub(crate) mod sight;
+pub(crate) mod tables;
 pub(crate) mod trouble;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,33 +14,46 @@ use gpui_kit::{
     AppContext as _, Context, Entity, SharedString, Subscription, Task, Window, WindowAppearance,
 };
 use pirap_application::SettingChange;
-use pirap_application::ports::{Clock, EditorError, SecretClipboard};
+use pirap_application::app_usage::AppUsage;
+use pirap_application::ports::{BrowserOpener, Clock, EditorError, SecretClipboard, UsageReader};
 use pirap_components::Toast;
-use pirap_domain::{Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
-use pirap_text::{Language, Moment, Msg, speak};
+use pirap_domain::{DocPath, Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
+use pirap_text::{Language, Moment, Msg, speak, without_word_ends};
 use pirap_themes::{Scheme, wear};
 
 use crate::actions::set_menu_bar;
 use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
 use crate::screens::leaving::desk::{Arrival, Departure, Leave, Quitting};
+use crate::screens::request::DrawSvg;
+use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
 use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
+use pages::PageViews;
 use running::GitRuns;
 use session::Open;
 use sight::Sight;
+
+const RESULTS_SHOWN: usize = 50;
 
 #[derive(Clone)]
 pub struct Backend {
     pub app: Arc<pirap_application::App>,
     pub clock: Arc<dyn Clock>,
     pub clipboard: Arc<dyn SecretClipboard>,
+    pub browser: Arc<dyn BrowserOpener>,
+    pub usage: Arc<dyn UsageReader>,
+    pub sending: pirap_application::SendPorts,
+    pub pages: Rc<dyn PageViews>,
+    pub draw_svg: DrawSvg,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,
 }
 
+const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const TIME_TO_END_GIT: Duration = Duration::from_secs(60);
+const TIME_TO_END_SENDS: Duration = Duration::from_secs(1);
 
 pub struct Desk {
     pub shell: Entity<Shell>,
@@ -69,8 +85,9 @@ impl Desk {
             settings.theme,
             cx,
         );
-        set_menu_bar(settings.sidebar_is_hidden, cx);
-        let shell = cx.new(|cx| Shell::new(outbox.clone(), &settings, window, cx));
+        set_menu_bar(&settings, cx);
+        let version = backend.version.clone();
+        let shell = cx.new(|cx| Shell::new(outbox.clone(), version, &settings, window, cx));
         let requests =
             cx.subscribe_in(outbox.requests(), window, |desk, _, command, window, cx| {
                 desk.obey(command.clone(), window, cx);
@@ -90,6 +107,18 @@ impl Desk {
             let may_leave = desk.update(cx, |desk, cx| desk.may_leave_the_app(window, cx));
             may_leave.unwrap_or(true)
         });
+        let usage = AppUsage::new(backend.clock.clone(), backend.usage.clone());
+        let dev_tools = shell.read(cx).dev_tools.clone();
+        dev_tools.update(cx, |tools, _| tools.measure_with(usage));
+        let pages = backend.pages.clone();
+        let requests_on_screen = shell.read(cx).request.clone();
+        let draw_svg = backend.draw_svg.clone();
+        requests_on_screen.update(cx, |screen, _| {
+            screen.show_pages_with(pages);
+            screen.draw_svg_with(draw_svg.clone());
+        });
+        let history = shell.read(cx).history.clone();
+        history.update(cx, |screen, _| screen.draw_svg_with(draw_svg));
         let settings_model = SettingsModel {
             file: backend.settings_file.clone(),
             licences: backend.licences.clone(),
@@ -326,6 +355,11 @@ impl Desk {
 
     pub fn finish(&mut self, cx: &mut Context<Self>) {
         self.keep_the_last_edit(cx);
+        let typed = self.shell.read(cx).request.read(cx).typed_and_not_left(cx);
+        if let Some((place, change)) = typed {
+            self.put_in_the_draft(&place, change, cx);
+        }
+        self.save_the_card_at_once(cx);
         let _ = self.backend.app.settings().write();
         if let Some(open) = &self.open {
             let _ = open.session.flush();
@@ -333,7 +367,10 @@ impl Desk {
         self.git_runs.stop_and_wait(TIME_TO_END_GIT);
         self.close_what_was_not_entered();
         if let Some(open) = self.open.take() {
-            let _ = open.session.close();
+            let session = open.session.clone();
+            drop(open);
+            session.wait_for_stopped_sends(TIME_TO_END_SENDS);
+            let _ = session.close();
         }
     }
 
@@ -360,6 +397,19 @@ impl Desk {
         .detach();
     }
 
+    pub(crate) fn open_page(&self, address: String, cx: &mut Context<Self>) {
+        let browser = self.backend.browser.clone();
+        let opening = cx.background_spawn(async move { browser.open_page(&address) });
+        cx.spawn(async move |desk, cx| {
+            if opening.await.is_err() {
+                let _ = desk.update(cx, |desk, cx| {
+                    desk.toast(Toast::Problem(Msg::FooterNoBrowser), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
     fn obey(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         match command {
             Command::OpenedMenu(menu) => {
@@ -368,17 +418,27 @@ impl Desk {
             }
             Command::SwitchLanguage(code) => {
                 speak(Language::of(&code), cx);
-                set_menu_bar(self.settings().sidebar_is_hidden, cx);
                 self.change_settings(SettingChange::Language(code), window, cx);
+                self.set_menu_bar(cx);
             }
             Command::SwitchTheme(theme) => {
                 self.change_settings(SettingChange::Theme(theme), window, cx);
                 self.wear(window.appearance(), cx);
             }
             Command::ResizeSidebar(width) => self.resize_sidebar(width, window, cx),
+            Command::ResizeDevTools(height) => {
+                self.change_settings(SettingChange::DevToolsHeight(height), window, cx);
+            }
+            Command::ShowDevToolsTab(tab) => {
+                self.change_settings(SettingChange::DevToolsTab(tab), window, cx);
+            }
             Command::HideSidebar(is_hidden) => {
                 self.change_settings(SettingChange::SidebarHidden(is_hidden), window, cx);
-                set_menu_bar(is_hidden, cx);
+                self.set_menu_bar(cx);
+            }
+            Command::ArrangeMenus(order) => {
+                self.change_settings(SettingChange::MenuOrder(order), window, cx);
+                self.set_menu_bar(cx);
             }
             Command::ReadSettingsAgain => self.read_settings_again(window, cx),
             Command::InspectFolder(folder) => {
@@ -407,6 +467,7 @@ impl Desk {
             Command::StayHere => self.stay_here(window, cx),
             Command::LeaveAnyway => self.leave_anyway(window, cx),
             Command::OpenEditor => self.open_editor(cx),
+            Command::OpenRepository => self.open_page(REPOSITORY.to_owned(), cx),
             Command::ChangeFilesLayout(layout) => {
                 self.change_settings(SettingChange::ChangedFiles(layout), window, cx);
             }
@@ -426,6 +487,20 @@ impl Desk {
                 is_confirmed,
             } => self.commit(place, message, is_confirmed, window, cx),
             Command::StopGit => self.stop_git(),
+            Command::Request(command) => self.obey_request(command, window, cx),
+            Command::OpenCookies => {
+                let panel = self.shell.read(cx).cookies.clone();
+                panel.update(cx, |panel, cx| panel.open(window, cx));
+            }
+            Command::LoadCookies => self.load_cookies(window, cx),
+            Command::SaveCookie {
+                asked_by,
+                before,
+                form,
+            } => self.save_cookie(asked_by, before, form, window, cx),
+            Command::DeleteCookies(scope) => self.delete_cookies(scope, window, cx),
+            Command::UndoCookieDelete => self.undo_cookie_delete(window, cx),
+            Command::ForgetDeletedCookies => self.forget_deleted_cookies(),
             Command::LoadBranches => {
                 self.load_branches(window, cx);
                 self.read_changes(window, cx);
@@ -436,20 +511,10 @@ impl Desk {
             Command::LoadMoreCommits => self.load_more_commits(window, cx),
             Command::UseEnvironment(document) => self.use_environment(document, window, cx),
             Command::ShowEnvironment(document) => self.show_environment(document, window, cx),
+            Command::Search(text) => self.search(&text, cx),
+            Command::RevealRequest(path) => self.reveal_request(path, window, cx),
             Command::CreateEnvironment(name) => self.create_environment(name, window, cx),
-            Command::Edit(edit) => {
-                let is_kept = self.keep_the_edit(edit, cx);
-                let screen = self.shell.read(cx).environment.clone();
-                screen.update(cx, |screen, cx| {
-                    if is_kept {
-                        screen.edit_is_kept();
-                    } else {
-                        screen.edit_is_refused(window, cx);
-                    }
-                });
-                self.refresh_environment(window, cx);
-                self.flush(window, cx);
-            }
+            Command::Edit(edit) => self.take_the_edit(edit, window, cx),
             Command::RevealSecret { document, name } => {
                 self.reveal_secret(document, name, window, cx);
             }
@@ -518,6 +583,7 @@ impl Desk {
                 branch,
             } => self.show_history(menu, period, who, branch, window, cx),
             Command::LoadMoreHistory => self.load_more_history(window, cx),
+            Command::LoadHistoryBodies(of) => self.load_history_bodies(of, window, cx),
             Command::WriteHistoryAgain => self.write_history_again(window, cx),
             Command::ChangeLimits(limits) => self.change_limits(limits, false, window, cx),
             Command::LowerLimits(limits) => self.change_limits(limits, true, window, cx),
@@ -525,6 +591,39 @@ impl Desk {
             Command::MeasureClearing(clearing) => self.measure_clearing(clearing, window, cx),
             Command::ClearHistory(clearing) => self.clear_history(clearing, window, cx),
         }
+    }
+
+    pub(crate) fn set_menu_bar(&self, cx: &mut Context<Self>) {
+        let settings = self.settings();
+        let rail = self.shell.read(cx).rail.clone();
+        rail.update(cx, |rail, cx| {
+            rail.set_order(settings.menu_order.menus(), cx)
+        });
+        set_menu_bar(&settings, cx);
+    }
+
+    fn search(&mut self, text: &str, cx: &mut Context<Self>) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let no_name = without_word_ends(&Msg::RequestNewRequest.text(cx));
+        let found = open
+            .session
+            .search_with_words_for_no_name(text, &no_name, RESULTS_SHOWN);
+        let search = self.shell.read(cx).search.clone();
+        search.update(cx, |search, cx| search.show_found(found, cx));
+    }
+
+    pub(crate) fn reveal_request(
+        &mut self,
+        path: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(open) = &self.open {
+            open.session.show_groups_around(&path);
+        }
+        self.obey_request(RequestCommand::Show(path), window, cx);
     }
 
     fn resize_sidebar(&mut self, width: SidebarWidth, window: &mut Window, cx: &mut Context<Self>) {

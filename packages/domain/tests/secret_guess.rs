@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use pirap_domain::secret_guess::{
-    Provider, SecretPart, SecretReason, guess, guess_in_file, guess_in_text,
+    Provider, SecretPart, SecretReason, guess, guess_in_a_body, guess_in_file, guess_in_text,
 };
 
 use SecretReason::{
@@ -828,4 +828,84 @@ fn ordinary_lines_of_a_file_are_not_taken_for_secrets() {
         let text = text.replace("{C}", commit).replace("{D}", digest);
         assert_eq!(found_in_file(&text), [""; 0], "{text:?}");
     }
+}
+
+#[test]
+fn a_secret_in_an_xml_element_is_found_by_the_name_of_the_element() {
+    let found = |text: &str| -> Vec<String> {
+        let parts = guess_in_text(text).into_iter();
+        parts.map(|part| text[part.range].to_owned()).collect()
+    };
+    for (text, secret) in [
+        ("<a><password>made-up-1</password></a>", "made-up-1"),
+        (
+            "<x:ApiKey kind=\"b\">\n  made-up-2\n</x:ApiKey>",
+            "made-up-2",
+        ),
+        ("<password><![CDATA[made-up<3]]></password>", "made-up<3"),
+    ] {
+        assert_eq!(found(text), [secret], "{text}");
+    }
+    for text in [
+        "<password>{{password}}</password>",
+        "<password></password>",
+        "<password>true</password>",
+        "<user>ann</user>",
+        "<password><a>made-up-1</a></password>",
+        "1 > 2 </password>",
+    ] {
+        assert!(found(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_secret_that_a_script_sets_is_found_by_its_name() {
+    let found = |text: &str| -> Vec<String> {
+        let parts = guess_in_text(text).into_iter();
+        parts.map(|part| text[part.range].to_owned()).collect()
+    };
+    for text in [
+        "pm.variables.set(\"ops_key\", \"made-up-1\");",
+        "pm.environment.set( 'api_key' , 'made-up-1' )",
+        "request.setRequestHeader('X-Api-Key', 'made-up-1')",
+        "const api_key = 'made-up-1';",
+        "password\t=\t\"made-up-1\"",
+    ] {
+        assert_eq!(found(text), ["made-up-1"], "{text}");
+    }
+    for text in [
+        "pm.variables.set('ops_key', pm.response.json().key)",
+        "pm.variables.set('ops_key', '{{key}}')",
+        "pm.variables.set('user', 'ann')",
+        "pick('password', 'username')",
+        "[\"password\", \"username\"]",
+        "if (token === 'made-up-1') {}",
+        "if (token != 'made-up-1') {}",
+        "const api_key = read();",
+    ] {
+        assert!(found(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_body_holds_every_part_that_its_text_and_its_lines_hold() {
+    let token = joined(&["ghp", "_", &fake(36)]);
+    let random = hex(40);
+    let mut only_in_the_lines = 0;
+    for text in [
+        format!(r#"{{"password":"blue horse","key":"{token}"}}"#),
+        format!("password: blue horse\ncommit: {random}"),
+        "export password = blue-horse-river".to_owned(),
+        "password = \"blue horse\"".to_owned(),
+        "nothing to hide".to_owned(),
+    ] {
+        let (of_the_text, of_the_lines) = (guess_in_text(&text), guess_in_file(&text));
+        let in_the_lines = of_the_lines.iter();
+        only_in_the_lines += in_the_lines
+            .filter(|part| !of_the_text.contains(part))
+            .count();
+        let both = [of_the_text, of_the_lines].concat();
+        assert_eq!(guess_in_a_body(&text), both, "{text}");
+    }
+    assert!(only_in_the_lines > 0);
 }

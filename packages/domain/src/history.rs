@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::doc_path::{DocKind, DocPath};
 use crate::git::{BranchKey, CommitId};
+use crate::kept_body::KeptBodies;
 use crate::name::{NameError, VarName};
 use crate::redact::{RawText, RedactedText, Redactor};
 use crate::secret::SecretSlot;
@@ -182,8 +183,88 @@ pub enum SettingName {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeaderLine<T> {
+    pub name: T,
+    pub value: T,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SendResult<T> {
+    Answered {
+        status: u16,
+        reason: T,
+        headers: Vec<HeaderLine<T>>,
+        body_bytes: u64,
+    },
+    Stopped,
+    Failed {
+        error: T,
+    },
+    NotSent {
+        because: NotSentBecause<T>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum NotSentBecause<T> {
+    NobodyAgreed {
+        hosts: Vec<T>,
+    },
+    ScriptFailed {
+        script: T,
+        line: Option<u32>,
+        error: T,
+    },
+    ScriptSkippedIt {
+        script: T,
+    },
+}
+
+impl<T> NotSentBecause<T> {
+    fn map_text<U>(self, text: &mut dyn FnMut(T) -> U) -> NotSentBecause<U> {
+        match self {
+            Self::NobodyAgreed { hosts } => NotSentBecause::NobodyAgreed {
+                hosts: hosts.into_iter().map(text).collect(),
+            },
+            Self::ScriptFailed {
+                script,
+                line,
+                error,
+            } => NotSentBecause::ScriptFailed {
+                script: text(script),
+                line,
+                error: text(error),
+            },
+            Self::ScriptSkippedIt { script } => NotSentBecause::ScriptSkippedIt {
+                script: text(script),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TestCount {
+    pub passed: u32,
+    pub all: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event<T = RedactedText> {
+    RequestSent {
+        document: DocPath,
+        environment: Option<DocPath>,
+        method: T,
+        url: T,
+        headers: Vec<HeaderLine<T>>,
+        body_bytes: u64,
+        millis: u64,
+        result: SendResult<T>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tests: Option<TestCount>,
+    },
     EnvironmentSwitched {
         from: Option<DocPath>,
         to: Option<DocPath>,
@@ -248,7 +329,8 @@ impl<T> Event<T> {
             | Self::BranchSwitched { .. }
             | Self::SettingChanged { .. }
             | Self::HistoryPruned { .. } => HistoryMenu::Workspace,
-            Self::VariableChanged { document, .. }
+            Self::RequestSent { document, .. }
+            | Self::VariableChanged { document, .. }
             | Self::SecretViewed { document, .. }
             | Self::SecretCopied { document, .. }
             | Self::Imported { into: document, .. }
@@ -269,7 +351,53 @@ impl<T> Event<T> {
                 })
                 .collect::<Vec<_>>()
         };
+        let lines = |list: Vec<HeaderLine<T>>, text: &mut dyn FnMut(T) -> U| {
+            list.into_iter()
+                .map(|line| HeaderLine {
+                    name: text(line.name),
+                    value: text(line.value),
+                })
+                .collect::<Vec<_>>()
+        };
         match self {
+            Self::RequestSent {
+                document,
+                environment,
+                method,
+                url,
+                headers,
+                body_bytes,
+                millis,
+                result,
+                tests,
+            } => Event::RequestSent {
+                document,
+                environment,
+                method: text(method),
+                url: text(url),
+                headers: lines(headers, &mut text),
+                body_bytes,
+                millis,
+                result: match result {
+                    SendResult::Answered {
+                        status,
+                        reason,
+                        headers,
+                        body_bytes,
+                    } => SendResult::Answered {
+                        status,
+                        reason: text(reason),
+                        headers: lines(headers, &mut text),
+                        body_bytes,
+                    },
+                    SendResult::Stopped => SendResult::Stopped,
+                    SendResult::Failed { error } => SendResult::Failed { error: text(error) },
+                    SendResult::NotSent { because } => SendResult::NotSent {
+                        because: because.map_text(&mut text),
+                    },
+                },
+                tests,
+            },
             Self::EnvironmentSwitched {
                 from,
                 to,
@@ -357,6 +485,7 @@ pub struct EventStamp {
 pub struct HistoryEntry {
     pub stamp: EventStamp,
     pub event: Event,
+    pub bodies: Option<KeptBodies>,
 }
 
 #[derive(Serialize)]
@@ -365,6 +494,8 @@ struct EntryFields {
     stamp: EventStamp,
     menu: HistoryMenu,
     event: Event,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bodies: Option<KeptBodies>,
 }
 
 impl From<HistoryEntry> for EntryFields {
@@ -373,6 +504,7 @@ impl From<HistoryEntry> for EntryFields {
             menu: entry.event.menu(),
             stamp: entry.stamp,
             event: entry.event,
+            bodies: entry.bodies,
         }
     }
 }
@@ -382,6 +514,7 @@ impl HistoryEntry {
         Self {
             stamp: self.stamp,
             event: self.event.map_text(|text| text.cut_to_bytes(limit)),
+            bodies: self.bodies,
         }
     }
 }
@@ -491,7 +624,44 @@ mod tests {
             to: None,
         };
         let slot = SecretSlot::parse("variables/api_token").unwrap();
+        let line = || HeaderLine {
+            name: text("Accept"),
+            value: text("text/html"),
+        };
+        let sent = |result| Event::RequestSent {
+            document: "collections/orders/create.yaml".parse().unwrap(),
+            environment: Some(dev()),
+            method: text("POST"),
+            url: text("http://a.test/"),
+            headers: vec![line()],
+            body_bytes: 7,
+            millis: 84,
+            result,
+            tests: Some(TestCount { passed: 1, all: 2 }),
+        };
+        let not_sent = |because| sent(SendResult::NotSent { because });
         vec![
+            sent(SendResult::Answered {
+                status: 201,
+                reason: text("Created"),
+                headers: vec![line()],
+                body_bytes: 9,
+            }),
+            sent(SendResult::Stopped),
+            not_sent(NotSentBecause::NobodyAgreed {
+                hosts: vec![text("a.test:443")],
+            }),
+            not_sent(NotSentBecause::ScriptFailed {
+                script: text("Orders"),
+                line: Some(3),
+                error: text("TypeError"),
+            }),
+            not_sent(NotSentBecause::ScriptSkippedIt {
+                script: text("Orders"),
+            }),
+            sent(SendResult::Failed {
+                error: text("no address"),
+            }),
             Event::EnvironmentSwitched {
                 from: None,
                 to: Some(dev()),
@@ -552,6 +722,7 @@ mod tests {
             let entry = HistoryEntry {
                 stamp: stamp(),
                 event: event.clone(),
+                bodies: None,
             };
             let line = serde_json::to_string(&entry).unwrap();
             let read: StoredEntry = serde_json::from_str(&line).unwrap();
@@ -601,6 +772,7 @@ mod tests {
                 from: Some(text("old hunter2")),
                 to: None,
             },
+            bodies: None,
         };
         let line = serde_json::to_string(&entry).unwrap();
         let stored: StoredEntry = serde_json::from_str(&line).unwrap();
@@ -615,6 +787,7 @@ mod tests {
             let entry = HistoryEntry {
                 stamp: stamp(),
                 event,
+                bodies: None,
             };
             let _ = entry.with_text_cut_to(0).event.map_text(|text| {
                 assert_eq!(text.as_str(), "");

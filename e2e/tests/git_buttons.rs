@@ -37,6 +37,9 @@ fn surroundings(config: &Path) -> GitSurroundings {
     let variables = [
         ("GIT_CONFIG_GLOBAL", config.as_os_str().to_owned()),
         ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ("GIT_CONFIG_COUNT", "1".into()),
+        ("GIT_CONFIG_KEY_0", "maintenance.auto".into()),
+        ("GIT_CONFIG_VALUE_0", "false".into()),
         ("GIT_AUTHOR_NAME", "Test".into()),
         ("GIT_AUTHOR_EMAIL", "test@example.test".into()),
         ("GIT_COMMITTER_NAME", "Test".into()),

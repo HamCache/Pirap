@@ -4,18 +4,18 @@ use std::sync::Arc;
 use pirap_domain::history::Change;
 use pirap_domain::{
     Actor, DocKind, DocPath, Document, Environment, Event, FileStem, NameError, SecretMap,
-    SecretSlot, SecretValue, VarName, clash_key,
+    SecretSlot, SecretValue, VarName, clash_key, secret_set_by_a_script,
 };
 
 use super::saving::{Job, Stopped};
 use super::{Notice, Page, ReadyDocument, SaveOutcome, SessionError, WorkspaceSession};
-use crate::ports::{LocalChanges, PrivateFiles};
+use crate::ports::{LocalChanges, PrivateFiles, SecretChanges};
 use crate::privacy::Privacy;
 use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
-use crate::variables::{Sheet, differences_in_effect};
-
-const ROOM_FOR_A_NUMBER: usize = 12;
+use crate::variables::{
+    Sheet, differences_in_effect, names_set_secretly_by_scripts, script_text_in,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewName(String);
@@ -101,6 +101,7 @@ impl WorkspaceSession {
                 document: Document::Environment(environment),
                 edited: secrets,
                 typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
                 base: None,
                 answers: Answers::default(),
             },
@@ -122,36 +123,47 @@ impl WorkspaceSession {
                 return Err(SessionError::BranchMoved);
             }
             self.check_title_is_free(name, Some(path))?;
-            let ready = self.state().expect_ready(path)?;
-            let mut document = ready.loaded.document.clone();
-            set_title(&mut document, name)?;
-            let base = Some(ready.loaded.hash);
-            self.put_unasked(
-                Job {
-                    path: path.clone(),
-                    document,
-                    edited: SecretMap::new(),
-                    typed_over_scripts: BTreeSet::new(),
-                    base,
-                    answers: Answers::default(),
-                },
-                Some(&ready.loaded.document),
-                notices,
-            )?;
-            let mut state = self.state();
-            let renamed = state.ready(path).map(|ready| ready.loaded.hash);
-            state.change_draft(path, |open| {
-                if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
-                    open.draft.base = renamed;
-                }
-            });
-            drop(state);
-            self.record_save(path, Some(&ready), actor, notices);
-            self.write_what_waits(notices)
+            self.rename_document(path, name, actor, notices)
         })
     }
 
-    fn put_unasked(
+    pub(super) fn rename_document(
+        &self,
+        path: &DocPath,
+        name: &NewName,
+        actor: &Actor,
+        notices: &mut Vec<Notice>,
+    ) -> Result<(), SessionError> {
+        let ready = self.state().expect_ready(path)?;
+        let mut document = ready.loaded.document.clone();
+        set_title(&mut document, name)?;
+        let base = Some(ready.loaded.hash);
+        self.put_unasked(
+            Job {
+                path: path.clone(),
+                document,
+                edited: SecretMap::new(),
+                typed_over_scripts: BTreeSet::new(),
+                scripts_wrote_last: BTreeSet::new(),
+                base,
+                answers: Answers::default(),
+            },
+            Some(&ready.loaded.document),
+            notices,
+        )?;
+        let mut state = self.state();
+        let renamed = state.ready(path).map(|ready| ready.loaded.hash);
+        state.change_draft(path, |open| {
+            if open.draft.base == base && set_title(&mut open.draft.document, name).is_ok() {
+                open.draft.base = renamed;
+            }
+        });
+        drop(state);
+        self.record_save(path, Some(&ready), actor, notices);
+        self.write_what_waits(notices)
+    }
+
+    pub(super) fn put_unasked(
         &self,
         job: Job,
         saved_before: Option<&Document>,
@@ -165,8 +177,9 @@ impl WorkspaceSession {
                 edited: &job.edited,
                 stored: ready.as_ref().map(|ready| &ready.loaded),
                 typed_over_scripts: &job.typed_over_scripts,
+                scripts_wrote_last: &job.scripts_wrote_last,
             };
-            self.labelled_secrets(&job.path, sheet)
+            self.secrets_beside(&job.path, sheet)
         };
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         let answers = saved_before.map_or_else(Answers::default, |saved| {
@@ -213,24 +226,8 @@ impl WorkspaceSession {
     }
 
     fn free_environment_path(&self, name: &NewName) -> Result<DocPath, SessionError> {
-        let taken: BTreeSet<String> = {
-            let state = self.state();
-            let skipped = state.skipped.iter().map(|file| clash_key(&file.file));
-            let known = state.documents.keys().chain(state.drafts.keys());
-            known
-                .chain(state.values_without_a_document.keys())
-                .map(|path| clash_key(path.as_str()))
-                .chain(skipped)
-                .collect()
-        };
-        let first = FileStem::from_name(&name.0)?;
-        let mut start = first.to_string();
-        while start.len() > FileStem::MAX_BYTES - ROOM_FOR_A_NUMBER {
-            start.pop();
-        }
-        let numbered = (2_u32..).filter_map(|n| FileStem::from_name(&format!("{start}-{n}")).ok());
-        let path = std::iter::once(first)
-            .chain(numbered)
+        let taken = self.state().taken_files();
+        let path = FileStem::numbered(&name.0)?
             .map(|stem| DocPath::environment(&stem))
             .find(|path| !taken.contains(&clash_key(path.as_str())));
         Ok(path.expect("numbers never run out before file names do"))
@@ -240,7 +237,10 @@ impl WorkspaceSession {
         let ready = self.state().expect_ready(path)?;
         Ok(Deletion {
             has_secrets: !ready.loaded.secrets.is_empty(),
-            has_script_values: !ready.loaded.locals.is_empty(),
+            has_script_values: !ready.loaded.locals.is_empty()
+                || names_set_secretly_by_scripts(&ready.loaded.secrets)
+                    .next()
+                    .is_some(),
             keeps_private_files: self.is_on_another_branch(path),
         })
     }
@@ -313,7 +313,7 @@ impl WorkspaceSession {
             let differences = differences_in_effect(before, after)
                 .into_iter()
                 .map(|difference| {
-                    let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+                    let hide = |value| privacy.hide_value(&difference.name, value);
                     Change {
                         field: privacy.hide(None, difference.name.as_str()),
                         from: difference.from.map(hide),
@@ -337,14 +337,40 @@ impl WorkspaceSession {
         path: &DocPath,
         name: &VarName,
     ) -> Result<SecretValue, SessionError> {
-        self.hand_out(path, name, |document, slot| Event::SecretViewed {
+        let read = |sheet: Sheet<'_>| sheet.secret_in_effect(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretViewed {
+            document,
+            slot,
+        })
+    }
+
+    pub fn reveal_written_secret(
+        &self,
+        path: &DocPath,
+        name: &VarName,
+    ) -> Result<SecretValue, SessionError> {
+        let read = |sheet: Sheet<'_>| sheet.written_secret(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretViewed {
+            document,
+            slot,
+        })
+    }
+
+    pub fn copy_written_secret(
+        &self,
+        path: &DocPath,
+        name: &VarName,
+    ) -> Result<SecretValue, SessionError> {
+        let read = |sheet: Sheet<'_>| sheet.written_secret(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretCopied {
             document,
             slot,
         })
     }
 
     pub fn copy_secret(&self, path: &DocPath, name: &VarName) -> Result<SecretValue, SessionError> {
-        self.hand_out(path, name, |document, slot| Event::SecretCopied {
+        let read = |sheet: Sheet<'_>| sheet.secret_in_effect(name);
+        self.hand_out(path, name, read, |document, slot| Event::SecretCopied {
             document,
             slot,
         })
@@ -354,15 +380,16 @@ impl WorkspaceSession {
         &self,
         path: &DocPath,
         name: &VarName,
+        read: impl FnOnce(Sheet<'_>) -> Option<SecretValue>,
         event: impl FnOnce(DocPath, SecretSlot) -> Event,
     ) -> Result<SecretValue, SessionError> {
         self.work_on_this_branch(|notices| {
-            let value = self
-                .state()
-                .sheet(path)
-                .ok_or_else(|| SessionError::NotOpen(path.clone()))?
-                .secret_in_effect(name)
-                .ok_or_else(|| SessionError::NoValue(name.clone()))?;
+            let value = {
+                let state = self.state();
+                let sheet = state.sheet(path);
+                let sheet = sheet.ok_or_else(|| SessionError::NotOpen(path.clone()))?;
+                read(sheet).ok_or_else(|| SessionError::NoValue(name.clone()))?
+            };
             let slot = |privacy: &Privacy| SecretSlot::variable(&privacy.hide_name(name));
             let event = |privacy: &Privacy| event(path.clone(), slot(privacy));
             self.record_now(&Actor::User, event, notices);
@@ -378,14 +405,23 @@ impl WorkspaceSession {
     ) -> Result<(), SessionError> {
         self.work_on_this_branch(|notices| {
             let ready: Arc<ReadyDocument> = self.state().expect_ready(path)?;
-            let Some(before) = ready.loaded.locals.get(name) else {
+            let Some(before) = script_text_in(&ready.loaded, name) else {
                 return Err(SessionError::NoValue(name.clone()));
             };
-            let changes = LocalChanges {
-                remove: BTreeSet::from([name.clone()]),
-                ..LocalChanges::default()
-            };
-            self.documents.change_locals(path, changes)?;
+            if let Some((slot, _)) = secret_set_by_a_script(&ready.loaded.secrets, name) {
+                let changes = SecretChanges {
+                    remove: BTreeSet::from([slot.clone()]),
+                    ..SecretChanges::default()
+                };
+                self.documents.change_secrets(path, changes)?;
+            }
+            if ready.loaded.locals.contains_key(name) {
+                let changes = LocalChanges {
+                    remove: BTreeSet::from([name.clone()]),
+                    ..LocalChanges::default()
+                };
+                self.documents.change_locals(path, changes)?;
+            }
             let event = {
                 let privacy = self.privacy();
                 Event::VariableChanged {
@@ -402,12 +438,13 @@ impl WorkspaceSession {
     }
 }
 
-fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError> {
+pub(super) fn set_title(document: &mut Document, name: &NewName) -> Result<(), SessionError> {
     match document {
         Document::Workspace(workspace) => name.0.clone_into(&mut workspace.name),
         Document::Collection(group) | Document::Folder(group) => {
             name.0.clone_into(&mut group.name);
         }
+        Document::Request(request) => name.0.clone_into(&mut request.name),
         Document::Environment(environment) => name.0.clone_into(&mut environment.name),
         Document::Globals(_) => return Err(SessionError::NotOpen(DocPath::globals())),
     }

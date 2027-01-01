@@ -22,8 +22,8 @@ fn file() -> String {
     format!("{STATE}/state.yaml")
 }
 
-fn unreadable_copy() -> String {
-    format!("{STATE}/state.unreadable.yaml")
+fn unreadable_copy(number: u32) -> String {
+    format!("{STATE}/state.unreadable-{number}.yaml")
 }
 
 fn parsed(bytes: &[u8]) -> Result<WorkspaceState, StoreError> {
@@ -46,7 +46,7 @@ pub(crate) fn save(folder: &WorkspaceFolder, state: &WorkspaceState) -> Result<(
         match parsed(&before) {
             Ok(_) => {}
             Err(StoreError::Parse { .. }) => {
-                folder.replace(&unreadable_copy(), &before, FileReaders::OnlyTheOwner)?;
+                folder.keep_aside(unreadable_copy, &before)?;
             }
             Err(error) => return Err(error),
         }

@@ -7,6 +7,7 @@ pub const USAGE: &str = "usage: pirap [--workspace PATH] [--version]";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Call {
+    DrawSvg,
     Version,
     Open(Launch),
     #[cfg(feature = "dev")]
@@ -39,6 +40,7 @@ pub fn read(
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("--version" | "-V") => return Ok(Call::Version),
+            Some(crate::svg::OPTION) => return Ok(Call::DrawSvg),
             Some("--workspace") => {
                 let folder = arguments
                     .next()
@@ -101,6 +103,12 @@ mod tests {
         };
         let folder = launch.workspace.expect("a folder was given");
         assert!(folder.is_absolute() && folder.ends_with("shop"));
+    }
+
+    #[test]
+    fn the_call_that_draws_an_svg_is_known_but_not_told() {
+        assert_eq!(call(&["--draw-svg"], Some("1")), Ok(Call::DrawSvg));
+        assert!(!USAGE.contains("svg"));
     }
 
     #[test]

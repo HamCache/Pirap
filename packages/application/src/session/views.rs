@@ -101,9 +101,8 @@ impl WorkspaceSession {
         if !state.knows(path) {
             return None;
         }
-        let ready = state.ready(path).cloned();
         Some(DocumentView {
-            place: EditPlace::new(state.head.branch.clone(), path.clone(), ready),
+            place: state.edit_place(path),
             summary: state.summary(path),
             rows: state
                 .sheet(path)
@@ -160,7 +159,7 @@ impl State {
         }
     }
 
-    fn draft_view(&self, path: &DocPath) -> Option<DraftView> {
+    pub(super) fn draft_view(&self, path: &DocPath) -> Option<DraftView> {
         let open = self.drafts.get(path)?;
         let ready = self.ready(path).map(Arc::as_ref);
         let after = open.sheet(ready);

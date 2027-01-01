@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -210,6 +211,69 @@ fn an_action_pressed_during_a_switch_waits_and_then_does_nothing() {
         assert_eq!(session.flush(), Ok(()));
         assert!(session.is_at_rest());
     }
+}
+
+#[test]
+fn an_action_that_comes_after_a_switch_does_nothing_on_the_new_branch() {
+    for (what, action) in actions() {
+        let lab = lab_at(head("main"));
+        lab.put_local(&dev(), "script", "7");
+        lab.files.put(env_file(), "NEW=1\n");
+        let session = lab.open();
+        let kind = ImportKind::Dotenv;
+        let preview = session.preview_import(&dev(), &kind, &env_file(), None);
+        let preview = preview.unwrap();
+        session.edit_variable(&dev(), set("a", "typed")).unwrap();
+        lab.switch_git_to("feature");
+        session.edit_variable(&dev(), set("a", "other")).unwrap();
+
+        let answered = session.pressed_on(&branch("main"), |session| {
+            session.flush().unwrap();
+            action(session, &preview)
+        });
+        assert_eq!(answered, Err(SessionError::BranchMoved), "{what}");
+        let documents = lab.workspace.documents.list().unwrap().documents;
+        assert_eq!(documents, [dev()], "{what}");
+        assert_eq!(lab.on_disk(&dev()).unwrap().0, environment(&[("a", "1")]));
+        assert_eq!(shown(&session, &dev())[0].1, "other", "{what}");
+        let (draft, _) = lab.draft_on_disk("feature", &dev()).unwrap();
+        assert!(draft.contains("other"), "{what}: {draft}");
+        assert!(lab.files.text(std::path::Path::new(EXPORT)).is_none());
+        let pressed_now = action(&session, &preview);
+        assert_ne!(pressed_now, Err(SessionError::BranchMoved), "{what}");
+    }
+}
+
+#[test]
+fn a_press_ends_with_its_work_also_when_the_work_breaks() {
+    let lab = lab_at(head("main"));
+    let session = lab.open();
+    lab.switch_git_to("feature");
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    let discard = |session: &WorkspaceSession| session.discard_draft(&dev(), &Actor::User);
+    session.pressed_on(&branch("main"), |session| {
+        assert_eq!(session.pressed_on(&branch("feature"), discard), Ok(()));
+        assert_eq!(discard(session), Err(SessionError::BranchMoved));
+    });
+    let broken = catch_unwind(AssertUnwindSafe(|| {
+        session.pressed_on(&branch("main"), |_| panic!("the work breaks"));
+    }));
+    assert!(broken.is_err());
+    assert_eq!(discard(&session), Ok(()));
+}
+
+#[test]
+fn an_action_pressed_before_the_folder_got_git_is_done() {
+    let lab = lab_at(no_git());
+    let session = lab.open();
+    session.edit_variable(&dev(), set("a", "typed")).unwrap();
+    assert_eq!(init(&session), Ok(()));
+    let saved = session.pressed_on(&BranchKey::NoGit, |session| {
+        session.save(&dev(), &Answers::default(), &Actor::User)
+    });
+    assert!(saved.is_ok(), "{saved:?}");
+    let saved = lab.on_disk(&dev()).unwrap().0;
+    assert_eq!(saved, environment(&[("a", "typed")]));
 }
 
 #[test]

@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
+use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
+
+use super::{PageAnswer, PageHost, PageScript};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AppStoreError {
@@ -82,5 +84,68 @@ pub trait AppStore: Send + Sync {
         &self,
         workspace: &WorkspaceRoot,
         source: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
+    fn known_deliveries(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError>;
+
+    fn remember_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
+    fn forget_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
+    fn chosen_files(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<ContentHash>, AppStoreError>;
+
+    fn choose_file(
+        &self,
+        workspace: &WorkspaceRoot,
+        file: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
+    fn collections_with_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<DocPath>, AppStoreError>;
+
+    fn allow_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError>;
+
+    fn forbid_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError>;
+
+    fn page_answers(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<PageAnswer>, AppStoreError>;
+
+    fn answer_for_a_page(
+        &self,
+        workspace: &WorkspaceRoot,
+        answer: PageAnswer,
+    ) -> Result<(), AppStoreError>;
+
+    fn take_back_a_page_answer(
+        &self,
+        workspace: &WorkspaceRoot,
+        script: &PageScript,
+        host: &PageHost,
     ) -> Result<(), AppStoreError>;
 }

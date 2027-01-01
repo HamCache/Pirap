@@ -1,0 +1,11 @@
+console.log(pm.globals.toObject().shared, pm.collectionVariables.toObject().shared);
+pm.globals.set('more', '1');
+console.log(Object.keys(pm.globals.toObject()).sort().join());
+const all = pm.variables.toObject();
+console.log(all.shared, all.only_collection, all.only_global, all.more);
+pm.globals.clear();
+console.log(JSON.stringify(pm.globals.toObject()), pm.variables.get('only_global'));
+pm.collectionVariables.unset('only_collection');
+pm.collectionVariables.unset('never_was');
+console.log(pm.collectionVariables.has('only_collection'));
+console.log(pm.iterationData.get('x'), pm.iterationData.has('x'), JSON.stringify(pm.iterationData.toObject()));

@@ -14,7 +14,10 @@ const PIRAP: &str = "pirap";
 const DOT_GIT: &str = ".git";
 const LONGEST_GIT_COMMAND: Duration = Duration::from_secs(30);
 const LOCKS: [&str; 2] = ["index.lock", "HEAD.lock"];
-const SEVERAL_STEPS: [&str; 3] = ["rebase-merge", "rebase-apply", "sequencer"];
+const REBASE: &str = "rebase-merge";
+const SEVERAL_STEPS: [&str; 3] = [REBASE, "rebase-apply", "sequencer"];
+const STOPPED_REBASE: [&str; 2] = ["rebase-merge/stopped-sha", "REBASE_HEAD"];
+const DONE_BY_THE_REBASE: &str = "rebase-merge/done";
 const INDEX: &str = "index";
 const UNFINISHED: [&str; 7] = [
     "MERGE_HEAD",
@@ -42,6 +45,7 @@ impl IndexState {
 pub(super) enum GitActivity {
     Idle,
     BetweenSteps,
+    InAStep,
     Writing,
 }
 
@@ -157,12 +161,24 @@ impl Layout {
         let is_of_another = |lock: &Path| is_fresh(lock, now) && !is_a_lock_of_pirap(lock);
         if LOCKS.iter().any(|lock| is_of_another(&git.own.join(lock))) {
             GitActivity::Writing
+        } else if is_rebasing_on(&git.own) {
+            GitActivity::InAStep
         } else if SEVERAL_STEPS.iter().any(|name| git.own.join(name).exists()) {
             GitActivity::BetweenSteps
         } else {
             GitActivity::Idle
         }
     }
+}
+
+fn is_rebasing_on(git: &Path) -> bool {
+    let waits_for_the_user = || {
+        let done = fs::read_to_string(git.join(DONE_BY_THE_REBASE)).unwrap_or_default();
+        let last = done.lines().last().unwrap_or_default().trim();
+        matches!(last, "break" | "b")
+    };
+    let has = |name: &&str| git.join(name).exists();
+    has(&REBASE) && !STOPPED_REBASE.iter().any(has) && !waits_for_the_user()
 }
 
 fn unfinished_git(root: &Path) -> Option<GitFolders> {

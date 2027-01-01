@@ -1,8 +1,12 @@
 #![allow(dead_code)]
 
+pub mod pages;
+pub mod requests;
+pub mod server;
 pub mod shop;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
@@ -17,17 +21,20 @@ use gpui_kit::{
 };
 use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
-    CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
-    MemoryWorkspace, MemoryWorkspaces, RecordingClipboard, RecordingEditor,
+    CountingIds, FakeScripts, FakeSender, FakeUsage, LineCodec, ManualClock, MemoryApp,
+    MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace, MemoryWorkspaces, RecordingBrowser,
+    RecordingClipboard, RecordingEditor, send_ports,
 };
-use pirap_application::{App as Pirap, AppPorts};
+use pirap_application::{App as Pirap, AppPorts, SendPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
 use pirap_text::{TimeZone, set_time_zone};
 use pirap_ui::desk::{Backend, Desk};
+use pirap_ui::screens::request::draw_svg;
 use pirap_ui::shared::{Command, Menu, Outbox};
 use pirap_ui::shell::Shell;
 use pirap_ui::window::prepare;
 
+use pages::FakePages;
 use pirap_ui::dev::states::show;
 pub use pirap_ui::dev::states::{NOW, root};
 
@@ -38,6 +45,11 @@ pub struct Fakes {
     pub clock: Arc<ManualClock>,
     pub files: Arc<MemoryFiles>,
     pub clipboard: Arc<RecordingClipboard>,
+    pub browser: Arc<RecordingBrowser>,
+    pub sender: Arc<FakeSender>,
+    pub scripts: Arc<FakeScripts>,
+    pub usage: Arc<FakeUsage>,
+    pub pages: Rc<FakePages>,
 }
 
 impl Default for Fakes {
@@ -49,6 +61,11 @@ impl Default for Fakes {
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             files: Arc::new(MemoryFiles::default()),
             clipboard: Arc::new(RecordingClipboard::default()),
+            sender: Arc::new(FakeSender::default()),
+            browser: Arc::new(RecordingBrowser::default()),
+            scripts: Arc::new(FakeScripts::default()),
+            usage: Arc::new(FakeUsage::default()),
+            pages: Rc::new(FakePages::default()),
         }
     }
 }
@@ -106,9 +123,18 @@ impl Fakes {
             app: Arc::new(app),
             clock: self.clock.clone(),
             clipboard: self.clipboard.clone(),
+            browser: self.browser.clone(),
+            usage: self.usage.clone(),
+            sending: SendPorts {
+                sender: self.sender.clone(),
+                scripts: self.scripts.clone(),
+                ..send_ports()
+            },
+            pages: self.pages.clone(),
+            draw_svg: Arc::new(draw_svg),
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
-            version: "0.1.0".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
         }
     }
 }
@@ -222,6 +248,13 @@ impl Opened<'_> {
         }
     }
 
+    pub fn settle_until(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
+        self.wait_until(what, |app| {
+            app.settle();
+            is_so(app)
+        });
+    }
+
     pub fn run_the_window_until(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
         let dispatcher = dispatcher(self.cx);
         self.wait_until(what, |app| {
@@ -259,6 +292,12 @@ impl Opened<'_> {
 
     pub fn clipboard(&mut self) -> Option<String> {
         self.cx.read_from_clipboard().and_then(|item| item.text())
+    }
+
+    pub fn shows_the_whole_variable(&mut self, index: usize) -> bool {
+        let value = ("variable-value", index);
+        let add = self.find("add-variable").bounds();
+        self.has(value) && self.find(value).bounds().center().y + px(30.) <= add.top()
     }
 
     pub fn press(&mut self, key: &str) {

@@ -3,13 +3,15 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem, StoreError};
+use pirap_application::ports::{
+    AppStore, AppStoreError, PageAnswer, PageHost, PageScript, SettingsProblem, StoreError,
+};
 use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, Event, FormatVersion, HistoryLimits, LanguageCode, Settings, SidebarWidth,
-    TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
+    Actor, ContentHash, DevToolsHeight, DevToolsTab, DocPath, Event, FormatVersion, HistoryLimits,
+    LanguageCode, Settings, SidebarWidth, TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};
@@ -60,6 +62,74 @@ impl AppStore for BrokenThenGood {
     fn confirm_source(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
         Ok(())
     }
+
+    fn known_deliveries(&self, _: &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn forget_delivery(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        unreachable!("no test of the settings moves an item");
+    }
+
+    fn remember_delivery(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn chosen_files(&self, _: &WorkspaceRoot) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn choose_file(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn collections_with_the_vault(
+        &self,
+        _: &WorkspaceRoot,
+    ) -> Result<BTreeSet<DocPath>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn allow_the_vault(&self, _: &WorkspaceRoot, _: &DocPath) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn forbid_the_vault(&self, _: &WorkspaceRoot, _: &DocPath) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn page_answers(&self, _: &WorkspaceRoot) -> Result<BTreeSet<PageAnswer>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn answer_for_a_page(&self, _: &WorkspaceRoot, _: PageAnswer) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn take_back_a_page_answer(
+        &self,
+        _: &WorkspaceRoot,
+        _: &PageScript,
+        _: &PageHost,
+    ) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_last_height_and_tab_of_the_developer_panel_are_written() {
+    let store = Arc::new(BrokenThenGood::default());
+    let book = SettingsBook::read(store.clone());
+    for height in [300, 900] {
+        let height = DevToolsHeight::clamped(height);
+        book.change(SettingChange::DevToolsHeight(height));
+    }
+    book.change(SettingChange::DevToolsTab(DevToolsTab::Network));
+    book.write().unwrap();
+    let saved = store.saved.lock().unwrap();
+    let last = saved.last().unwrap();
+    assert_eq!(last.dev_tools_height, DevToolsHeight::MAX);
+    assert_eq!(last.dev_tools_tab, DevToolsTab::Network);
 }
 
 #[test]

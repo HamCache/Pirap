@@ -1,6 +1,6 @@
 use pirap_domain::{
-    Actor, Event, EventStamp, HistoryEntry, HistoryFilter, LoggedEntry, RedactedText, Redactor,
-    StoredEntry, Timestamp,
+    Actor, Event, EventStamp, HistoryEntry, HistoryFilter, KeptBodies, LoggedEntry, RedactedText,
+    Redactor, StoredEntry, Timestamp,
 };
 
 use super::{Notice, SessionError, WorkspaceSession};
@@ -39,7 +39,12 @@ impl WorkspaceSession {
         let entry = HistoryEntry {
             event: event(&privacy),
             stamp: self.stamp(actor.clone()),
+            bodies: None,
         };
+        self.append_now(entry, notices);
+    }
+
+    pub(super) fn append_now(&self, entry: HistoryEntry, notices: &mut Vec<Notice>) {
         match self.history.append(entry) {
             Ok(appended) => {
                 notices.push(Notice::HistoryAdded);
@@ -49,7 +54,7 @@ impl WorkspaceSession {
         }
     }
 
-    fn stamp(&self, actor: Actor) -> EventStamp {
+    pub(super) fn stamp(&self, actor: Actor) -> EventStamp {
         let at = self.app.clock.now();
         let head = self.state().head.clone();
         EventStamp {
@@ -94,6 +99,12 @@ impl WorkspaceSession {
             newest_first: page.newest_first.into_iter().map(hide).collect(),
             next: page.next,
         })
+    }
+
+    pub fn history_bodies(&self, of: HistoryCursor) -> Result<Option<KeptBodies>, SessionError> {
+        let stored = self.history.bodies(of)?;
+        let known = self.privacy().known;
+        Ok(stored.map(|stored| stored.redact(&known)))
     }
 
     pub fn history_counts(

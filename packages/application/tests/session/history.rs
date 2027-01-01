@@ -205,9 +205,11 @@ fn history_is_removed_by_age_when_the_user_asks() {
 }
 
 #[test]
-fn a_variable_that_is_switched_off_has_no_value_in_a_switch() {
-    let mut off = environment(&[("url", "a")]);
-    off.variables_mut().unwrap()[0].enabled = false;
+fn a_variable_that_is_switched_off_has_no_value_in_a_switch_until_a_script_sets_it() {
+    let mut off = environment(&[("url", "a"), ("unused", "b")]);
+    for variable in off.variables_mut().unwrap() {
+        variable.enabled = false;
+    }
     let lab = Lab::new([(dev(), off)]);
     lab.put_local(&dev(), "url", "local");
     let session = lab.open();
@@ -217,7 +219,16 @@ fn a_variable_that_is_switched_off_has_no_value_in_a_switch() {
     let Event::EnvironmentSwitched { differences, .. } = lab.events().pop().unwrap().1 else {
         panic!("the switch is recorded");
     };
-    assert_eq!(differences, []);
+    let changed: Vec<_> = differences
+        .iter()
+        .map(|change| {
+            (
+                change.field.as_str(),
+                change.to.as_ref().map(|to| to.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(changed, [("url", Some("local"))]);
 }
 
 #[test]

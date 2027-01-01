@@ -8,6 +8,9 @@
 | `application` | `App`, `session`, `save_guard`, `ports`, and the fakes in `testing` | `domain` and the list in `layers.rs` |
 | `store` | Files, history, git, watcher, app settings | `application`, `domain` |
 | `codec` | Import and export formats | `application`, `domain` |
+| `net` | Requests over HTTP/1.1 and HTTP/2 | `application`, `domain` |
+| `script` | The engine for `pm` scripts, on QuickJS | `application`, `domain` |
+| `webview` | The page that a script made, in a locked WebKit view | `application`, `domain` |
 | `icons` | Icons and pictures | `domain` |
 | `themes` | Colours, gradients and fonts, light and dark | `domain` |
 | `text` | Words in every language, dates and numbers | `domain` |
@@ -24,7 +27,7 @@ Each package has a README with what to know before you change it. `packages/` is
 
 - The budgets are in `tasks/perf-budgets.json`. `judge` names the number that must fit: `median`, `p95` or `worst`.
 - To add a row, add its budget, then a function to `ROWS` in `e2e/examples/perf/rows.rs`. Run one row with `target/release/examples/perf make <folder>` and `measure <folder> <row>`.
-- The rows of the window come from the app: `pirap --perf <workspace>`, built with a feature named `perf`. It prints one JSON object to stdout, with a list of samples for `window_frame`, `window_first_content`, `window_memory` and `window_idle_cpu`, in the units of the budgets. `PIRAP_DATA_DIR` points at a throwaway folder.
+- The rows of the window come from the app: `pirap --perf <workspace> <requests>`, built with a feature named `perf`. It prints one JSON object to stdout, with a list of samples for each row of `perf-budgets.json` whose id starts with `window_`, in the units of the budgets. `PIRAP_DATA_DIR` points at a throwaway folder.
 
 ## Check
 

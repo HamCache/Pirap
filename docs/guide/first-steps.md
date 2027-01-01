@@ -1,18 +1,18 @@
 ---
 title: First steps
-description: A first session in Pirap. Open a folder, import a .env file, save the environment, commit it and switch branch.
+description: A first session in Pirap. Open a folder, import a .env file, save the environment, commit it, switch branch and send a first request.
 faq:
   - q: Does the folder have to be a git repository?
     a: No. Pirap works in any folder. Branch features appear when the folder is in a git repository.
   - q: What does Pirap add to my folder?
     a: One folder named pirap, and lines in your .gitignore that keep secrets, local values, history and drafts out of git.
   - q: Can I send a request?
-    a: Not in version 0.1.0. Requests are planned for version 0.2.0.
+    a: Yes. Step 6 sends one from the example collection, so you need no API of your own.
 ---
 
 # First steps
 
-In this session you open a project folder, bring in its variables, and see Pirap follow your git branch. [Install Pirap](./install) first. A project with a `.env` file in a git repository works best.
+In this session you open a project folder, bring in its variables, see Pirap follow your git branch, and send a request. [Install Pirap](./install) first. A project with a `.env` file in a git repository works best.
 
 ## 1. Open a folder
 
@@ -51,15 +51,28 @@ Change a value in Pirap and do not save it. Then switch branch in a terminal:
 git switch -c try-pirap
 ```
 
-The branch name at the top changes, and your edit is gone from the screen. Go back with `git switch -`, and the draft returns.
+The branch name at the bottom left changes, and your edit is gone from the screen. Go back with `git switch -`, and the draft returns.
 
 Open **History** to see what you did, with the branch of each entry.
+
+## 6. Send your first request
+
+You do not need an API of your own. Open **Request** in the menu on the left. While the workspace has no collection, select **Example collection** under **No collections yet**. Later you can select the same item in the **New** menu.
+
+Pirap writes a collection named **JSONPlaceholder** into your workspace and opens **List posts** in a tab. Nothing is sent yet. Select **Send**, or press <kbd>⌘</kbd><kbd>↩</kbd>, and the posts of one user come back.
+
+Open the **Tests** tab of the response. A script of the request checked the response, and both tests passed. The script also kept the id of the first post, so **Get a post** asks for that post. Select it in the tree and send it.
+
+The requests go to [JSONPlaceholder](https://jsonplaceholder.typicode.com), a free service with made-up data. It only pretends to save, so a request that creates, changes or deletes a post changes nothing there.
+
+Each request is a YAML file in `pirap/collections/`. Commit the collection as you did in step 4, or delete it from its menu in the tree. In **History**, the **Request** tab lists what you sent.
 
 ## Next
 
 - [Environments](./environments) covers the other import formats and export.
 - [Secrets](./secrets) explains the warning before a credential is saved.
-- [Status](./status) says when requests, flows and tests arrive.
+- [Requests](./requests) and [Scripts](./scripts) cover the rest of the Request menu.
+- [Status](./status) says when flows and load tests arrive.
 
 ## Common questions
 

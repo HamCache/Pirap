@@ -1,5 +1,6 @@
+use std::ffi::OsStr;
 use std::hash::{BuildHasher as _, RandomState};
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
@@ -8,7 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSWorkspace};
 use objc2_foundation::{NSArray, NSString};
-use pirap_application::ports::{Clock, EditorError, EditorOpener, IdSource, SecretClipboard};
+use pirap_application::ports::{
+    BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, Randomness,
+    SecretClipboard,
+};
 use pirap_domain::{EntryId, SecretValue, Timestamp, WorkspaceRoot};
 
 pub struct SystemClock;
@@ -44,6 +48,16 @@ impl IdSource for RandomIds {
         let next = (millis << RANDOM_BITS | random_bits()).max(*last + 1);
         *last = next;
         EntryId::new(next)
+    }
+}
+
+pub struct SystemRandomness;
+
+impl Randomness for SystemRandomness {
+    fn bytes(&self) -> [u8; 32] {
+        let mut bytes = [0; 32];
+        getrandom::fill(&mut bytes).expect("macOS always has random bytes");
+        bytes
     }
 }
 
@@ -83,6 +97,54 @@ fn put_on(board: &NSPasteboard, secret: &SecretValue) -> bool {
         ]))
 }
 
+const OPEN: &str = "/usr/bin/open";
+
+fn run(open: &Path, arguments: impl IntoIterator<Item = impl AsRef<OsStr>>) -> io::Result<bool> {
+    let status = Command::new(open)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    Ok(status.success())
+}
+
+pub struct DefaultBrowser {
+    open: PathBuf,
+}
+
+impl DefaultBrowser {
+    const OPENED: [&str; 3] = ["https://", "http://", "mailto:"];
+
+    pub fn opened_by(open: impl Into<PathBuf>) -> Self {
+        Self { open: open.into() }
+    }
+}
+
+fn has_start(address: &str, start: &str) -> bool {
+    let found = address.get(..start.len());
+    found.is_some_and(|found| found.eq_ignore_ascii_case(start))
+}
+
+impl Default for DefaultBrowser {
+    fn default() -> Self {
+        Self::opened_by(OPEN)
+    }
+}
+
+impl BrowserOpener for DefaultBrowser {
+    fn open_page(&self, address: &str) -> Result<(), BrowserError> {
+        if !Self::OPENED.iter().any(|start| has_start(address, start)) {
+            return Err(BrowserError(ErrorKind::InvalidInput));
+        }
+        match run(&self.open, [address]) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(BrowserError(ErrorKind::Other)),
+            Err(error) => Err(BrowserError(error.kind())),
+        }
+    }
+}
+
 pub struct VsCode {
     open: PathBuf,
 }
@@ -97,7 +159,7 @@ impl VsCode {
 
 impl Default for VsCode {
     fn default() -> Self {
-        Self::opened_by("/usr/bin/open")
+        Self::opened_by(OPEN)
     }
 }
 
@@ -106,18 +168,11 @@ impl EditorOpener for VsCode {
         if !root.as_path().is_dir() {
             return Err(EditorError::DidNotStart(ErrorKind::NotFound));
         }
-        let status = Command::new(&self.open)
-            .args(["-b", Self::BUNDLE])
-            .arg(root.as_path())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|error| EditorError::DidNotStart(error.kind()))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(EditorError::NotInstalled)
+        let arguments = ["-b".as_ref(), Self::BUNDLE.as_ref(), root.as_path()];
+        match run(&self.open, arguments) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(EditorError::NotInstalled),
+            Err(error) => Err(EditorError::DidNotStart(error.kind())),
         }
     }
 }
@@ -168,6 +223,14 @@ mod tests {
     }
 
     #[test]
+    fn random_bytes_never_repeat() {
+        let made: std::collections::BTreeSet<_> =
+            (0..100).map(|_| SystemRandomness.bytes()).collect();
+        assert_eq!(made.len(), 100);
+        assert!(!made.contains(&[0; 32]));
+    }
+
+    #[test]
     fn a_secret_is_marked_so_that_clipboard_managers_leave_it_alone() {
         let board = NSPasteboard::pasteboardWithUniqueName();
         let text = |kind: &str| {
@@ -213,6 +276,49 @@ mod tests {
             let lines: Vec<&str> = seen.lines().collect();
             assert_eq!(lines, ["3", "-b", VsCode::BUNDLE, shop.to_str().unwrap()]);
         }
+    }
+
+    #[test]
+    fn a_page_or_a_mail_link_is_opened_once_and_nothing_else_is() {
+        let folder = Folder::new("browser");
+        let seen = folder.0.join("seen");
+        let program = folder.program(r#"printf '%s\n' "$#" "$@" >> "$(dirname "$0")/seen""#);
+        let browser = DefaultBrowser::opened_by(&program);
+        for refused in [
+            "-a Calculator",
+            "/etc/hosts",
+            "file:///etc/hosts",
+            "FILE:///etc/hosts",
+            "mailto",
+            "https:/pirap.test",
+            "ลิงก์",
+            "",
+        ] {
+            let invalid = Err(BrowserError(ErrorKind::InvalidInput));
+            assert_eq!(browser.open_page(refused), invalid);
+        }
+        assert!(!seen.exists());
+        for page in [
+            "https://pirap.test/a?b=c&d=$(e)",
+            "http://127.0.0.1:7473/authorize?state=a%20b",
+            "HTTPS://login.pirap.test/Authorize",
+            "mailto:team@pirap.test",
+            "MailTo:team@pirap.test?subject=hi",
+        ] {
+            assert_eq!(browser.open_page(page), Ok(()));
+            assert_eq!(fs::read_to_string(&seen).unwrap(), format!("1\n{page}\n"));
+            fs::remove_file(&seen).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_browser_that_does_not_open_is_an_error() {
+        let folder = Folder::new("no-browser");
+        let page = "https://pirap.test";
+        let refused = DefaultBrowser::opened_by(folder.program("exit 1"));
+        assert_eq!(refused.open_page(page), Err(BrowserError(ErrorKind::Other)));
+        let gone = DefaultBrowser::opened_by(folder.0.join("nothing-here"));
+        assert_eq!(gone.open_page(page), Err(BrowserError(ErrorKind::NotFound)));
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::{Context, Window};
 use pirap_domain::graph::Lanes;
-use pirap_domain::{CommitInfo, RefLabel, Timestamp};
+use pirap_domain::{BranchKey, CommitInfo, RefLabel, Timestamp};
 use pirap_text::Msg;
 
 use crate::dev::states::{DAY, HOUR, NOW, branch_name, commit, named, root};
@@ -147,22 +147,49 @@ fn refused_switch() -> BranchModel {
     }
 }
 
+fn no_git(shell: &Shell) -> BranchModel {
+    BranchModel {
+        view: GitView::NoRepository,
+        root: shell.workspace.root.clone(),
+        ..BranchModel::default()
+    }
+}
+
+pub fn with_a_long_name() -> BranchModel {
+    let long = branch_name(&format!("feat/{}", "checkout-".repeat(22))[..200]);
+    let mut model = git();
+    model.current = BranchKey::Named(long.clone());
+    if let GitView::Ready { branches, .. } = &mut model.view {
+        branches[0].name = long;
+    }
+    model
+}
+
+pub(crate) fn show_closed(shell: &mut Shell, name: &str, cx: &mut Context<Shell>) -> bool {
+    let model = match name {
+        "none" => no_git(shell),
+        "long" => with_a_long_name(),
+        _ => return false,
+    };
+    shell
+        .branches
+        .update(cx, |branches, cx| branches.set(model, cx));
+    true
+}
+
 pub(crate) fn show(
     shell: &mut Shell,
     name: &str,
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> bool {
+    let no_git = no_git(shell);
     shell.branches.update(cx, |branches, cx| {
         if name == "none" {
-            branches.set(
-                BranchModel {
-                    view: GitView::NoRepository,
-                    root: shell.workspace.root.clone(),
-                    ..BranchModel::default()
-                },
-                cx,
-            );
+            branches.set(no_git, cx);
+        }
+        if name == "long" {
+            branches.set(with_a_long_name(), cx);
         }
         if name == "refused" {
             branches.set(refused_switch(), cx);

@@ -1,8 +1,9 @@
 use gpui_kit::base::{FocusTrapElement as _, TestSupportExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, BoxShadow, FocusHandle, FontWeight, MouseButton, Role, SharedString, Window,
-    anchored, black, deferred, div, point, px,
+    AnyElement, App, BoxShadow, Context, FocusHandle, FontWeight, Global, MouseButton, Overflow,
+    Role, SharedString, StyleRefinement, Subscription, Window, anchored, black, deferred, div,
+    point, px,
 };
 use pirap_themes::tokens;
 
@@ -17,6 +18,17 @@ pub enum ModalKind {
     Form,
 }
 
+struct ModalOpened;
+
+impl Global for ModalOpened {}
+
+pub fn when_a_modal_opens<T: 'static>(
+    cx: &mut Context<T>,
+    then: impl FnMut(&mut T, &mut Context<T>) + 'static,
+) -> Subscription {
+    cx.observe_global::<ModalOpened>(then)
+}
+
 pub struct ModalFocus {
     frame: FocusHandle,
     safe: FocusHandle,
@@ -28,6 +40,7 @@ impl ModalFocus {
         let before = window.focused(cx);
         let safe = cx.focus_handle();
         safe.focus(window, cx);
+        cx.set_global(ModalOpened);
         Self {
             frame: cx.focus_handle(),
             safe,
@@ -48,12 +61,94 @@ impl ModalFocus {
 }
 
 #[derive(IntoElement)]
-pub struct Modal {
+pub struct ModalFrame {
     id: &'static str,
-    title: SharedString,
+    name: SharedString,
     kind: ModalKind,
-    width: f32,
     frame: FocusHandle,
+    style: StyleRefinement,
+    children: Vec<AnyElement>,
+}
+
+impl ModalFrame {
+    pub fn new(
+        id: &'static str,
+        name: impl Into<SharedString>,
+        kind: ModalKind,
+        focus: &ModalFocus,
+    ) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            kind,
+            frame: focus.frame.clone(),
+            style: StyleRefinement::default(),
+            children: Vec::new(),
+        }
+    }
+}
+
+impl Styled for ModalFrame {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl ParentElement for ModalFrame {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ModalFrame {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let tokens = tokens(cx);
+        let role = match self.kind {
+            ModalKind::Question => Role::AlertDialog,
+            ModalKind::Form => Role::Dialog,
+        };
+        let mut panel = div()
+            .id("modal-panel")
+            .test_support()
+            .role(role)
+            .named(self.name)
+            .flex()
+            .max_w_full()
+            .max_h_full()
+            .rounded(px(14.))
+            .border_1()
+            .border_color(tokens.line)
+            .bg(tokens.popover)
+            .text_color(tokens.ink)
+            .shadow(vec![
+                BoxShadow::new(px(0.), px(24.), black().opacity(0.4)).blur_radius(px(60.)),
+            ])
+            .children(self.children);
+        panel.style().refine(&self.style);
+        let scrim = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(window.viewport_size().width)
+            .h(window.viewport_size().height)
+            .p(px(16.))
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            .bg(tokens.scrim)
+            .child(panel)
+            .focus_trap(self.id, &self.frame);
+        deferred(anchored().position(point(px(0.), px(0.))).child(scrim)).with_priority(MODAL_LAYER)
+    }
+}
+
+#[derive(IntoElement)]
+pub struct Modal {
+    frame: ModalFrame,
+    title: SharedString,
+    width: f32,
     about: Option<AnyElement>,
     children: Vec<AnyElement>,
     actions: Vec<AnyElement>,
@@ -66,12 +161,11 @@ impl Modal {
         kind: ModalKind,
         focus: &ModalFocus,
     ) -> Self {
+        let title = title.into();
         Self {
-            id,
-            title: title.into(),
-            kind,
+            frame: ModalFrame::new(id, title.clone(), kind, focus),
+            title,
             width: 490.,
-            frame: focus.frame.clone(),
             about: None,
             children: Vec::new(),
             actions: Vec::new(),
@@ -105,34 +199,14 @@ impl ParentElement for Modal {
 }
 
 impl RenderOnce for Modal {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let tokens = tokens(cx);
-        let role = match self.kind {
-            ModalKind::Question => Role::AlertDialog,
-            ModalKind::Form => Role::Dialog,
-        };
-        let panel = div()
-            .id("modal-panel")
-            .test_support()
-            .role(role)
-            .named(self.title.clone())
-            .flex()
+    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.frame.style().overflow.y = Some(Overflow::Scroll);
+        self.frame
             .flex_col()
             .w(px(self.width))
-            .max_w_full()
-            .max_h_full()
-            .overflow_y_scroll()
             .px(px(22.))
             .pt(px(20.))
             .pb(px(18.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(tokens.line)
-            .bg(tokens.popover)
-            .text_color(tokens.ink)
-            .shadow(vec![
-                BoxShadow::new(px(0.), px(24.), black().opacity(0.4)).blur_radius(px(60.)),
-            ])
             .child(
                 words(self.title)
                     .text_size(px(16.))
@@ -140,7 +214,7 @@ impl RenderOnce for Modal {
             )
             .children(
                 self.about
-                    .map(|about| div().mt(px(4.)).text_color(tokens.muted).child(about)),
+                    .map(|about| div().mt(px(4.)).text_color(tokens(cx).muted).child(about)),
             )
             .child(div().h(px(14.)).flex_none())
             .children(self.children)
@@ -151,22 +225,6 @@ impl RenderOnce for Modal {
                     .items_center()
                     .gap(px(8.))
                     .children(self.actions),
-            );
-        let scrim = div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .w(window.viewport_size().width)
-            .h(window.viewport_size().height)
-            .p(px(16.))
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
-            .bg(tokens.scrim)
-            .child(panel)
-            .focus_trap(self.id, &self.frame);
-        deferred(anchored().position(point(px(0.), px(0.))).child(scrim)).with_priority(MODAL_LAYER)
+            )
     }
 }

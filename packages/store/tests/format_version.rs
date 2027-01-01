@@ -146,7 +146,7 @@ fn a_newer_file_beside_the_document_is_refused_too() {
         ..SecretChanges::default()
     };
     let locals = LocalChanges {
-        set: [(VarName::parse("a").unwrap(), "1".to_owned())].into(),
+        set: [(VarName::parse("a").unwrap(), "1".into())].into(),
         ..LocalChanges::default()
     };
     let beside = folder.path().join("pirap/environments");
@@ -207,6 +207,7 @@ fn a_newer_draft_is_refused_and_still_listed() {
         base: None,
         changed_at: Timestamp::from_millis(1),
         typed_over_scripts: Default::default(),
+        scripts_wrote_last: Default::default(),
         document: environment("a"),
     };
     documents.save_draft(&draft, &SecretMap::new()).unwrap();

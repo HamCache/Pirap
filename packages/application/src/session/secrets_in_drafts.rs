@@ -96,7 +96,11 @@ pub(super) fn known_in_a_draft(file: &DraftSecrets, finder: &SecretFinder) -> Ve
     let secrets = file.secrets.iter().flatten();
     secrets
         .flat_map(|(slot, value)| {
-            if slot.as_variable().is_some() {
+            if !slot.holds_a_secret() {
+                return Vec::new();
+            }
+            let is_whole = slot.is_of_a_field() || slot.is_of_a_token();
+            if slot.as_variable().is_some() || is_whole {
                 return vec![value.clone()];
             }
             let text = value.expose();

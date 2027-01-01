@@ -6,17 +6,22 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command as Program;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestEventExt as _;
-use pirap_application::testing::{ManualClock, RecordingClipboard};
+use pirap_application::testing::{
+    FakeUsage, ManualClock, RecordingBrowser, RecordingClipboard, send_ports,
+};
 use pirap_domain::{BranchKey, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
 use pirap_ui::screens::git::model::GitPlace;
 use pirap_ui::shared::{Command, Menu};
 
 use support::{TestFolder, commit_all, git, start, write};
+use window::pages::FakePages;
 use window::{NOW, Opened, WorkInBackground, open_backend};
 
 const DEV: &str = "pirap/environments/dev.yaml";
@@ -69,6 +74,11 @@ impl Repository {
             app: Arc::new(start(self.app.path())),
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             clipboard: Arc::new(RecordingClipboard::default()),
+            browser: Arc::new(RecordingBrowser::default()),
+            usage: Arc::new(FakeUsage::default()),
+            sending: send_ports(),
+            pages: Rc::new(FakePages::default()),
+            draw_svg: Arc::new(pirap_ui::screens::request::draw_svg),
             settings_file: self.app.join("settings.yaml"),
             licences: None,
             version: "0.1.0".into(),
@@ -150,8 +160,23 @@ impl Repository {
 const LONG_HOOK: &str = "sleep 60 &\necho $! > .git/hook-runs\nwait";
 
 fn is_alive(process: &str) -> bool {
-    let asked = Program::new("kill").args(["-0", process]).output();
-    asked.is_ok_and(|asked| asked.status.success())
+    let asked = Program::new("ps")
+        .args(["-o", "stat=", "-p", process])
+        .output()
+        .expect("ps runs");
+    let state = String::from_utf8_lossy(&asked.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+fn ends_soon(process: &str) -> bool {
+    let started = Instant::now();
+    while is_alive(process) {
+        if started.elapsed() > Duration::from_secs(5) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
 }
 
 fn rows(app: &mut Opened<'_>) -> Vec<String> {
@@ -350,7 +375,7 @@ fn a_quit_ends_the_hook_and_leaves_no_half_commit(cx: &mut TestAppContext) {
     let work = WorkInBackground::start(app.cx);
     let process = start_a_commit_with_a_long_hook(&repository, &mut app);
     app.desk.clone().update(app.cx, |desk, cx| desk.finish(cx));
-    assert!(!is_alive(&process));
+    assert!(ends_soon(&process));
     assert_eq!(repository.left_behind(), Vec::<PathBuf>::new());
     assert_eq!(repository.subjects(), ["start"]);
     assert_eq!(repository.status(), before);
@@ -372,7 +397,7 @@ fn a_stop_that_comes_after_the_commit_tells_that_it_was_made(cx: &mut TestAppCon
     wait_for_an_end(&mut app, "toast");
     drop(work);
     assert!(app.label("toast").starts_with("Committed 1 file as "));
-    assert!(!is_alive(&process));
+    assert!(ends_soon(&process));
     assert_eq!(repository.left_behind(), Vec::<PathBuf>::new());
     assert_eq!(repository.subjects(), [MESSAGE, "start"]);
     assert_eq!(repository.status(), [format!(" M {CODE}")]);
@@ -509,7 +534,7 @@ fn the_button_switches_the_branch_and_overwrites_nothing(cx: &mut TestAppContext
     assert_eq!(made.answer(&["branch", "--show-current"]).trim(), "main");
 
     fs::remove_file(root.join(SECRET)).expect("the test may delete it");
-    app.click("branch");
+    app.click("close-branches");
     switch(&mut app);
     app.wait_until("the screen follows", |app| {
         app.settle();

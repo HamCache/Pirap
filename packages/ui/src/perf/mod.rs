@@ -1,6 +1,8 @@
 mod frames;
+mod requests;
 
 use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use gpui_kit::profiler::{FrameTimingCollector, set_trace_enabled};
@@ -45,6 +47,12 @@ pub enum NotMeasured {
         travelled: usize,
         rows: usize,
     },
+    #[error("{scene}: {typed} of {keys} keys were typed")]
+    HardlyTyped {
+        scene: &'static str,
+        typed: usize,
+        keys: usize,
+    },
     #[error("{0} did not come in time")]
     NeverCame(&'static str),
     #[error("this is not a release build")]
@@ -55,24 +63,46 @@ pub enum NotMeasured {
     NoReading(&'static str),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Start,
+    Lists,
+    Requests,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub workspace: PathBuf,
     pub is_on_screen: bool,
-    pub stops_at_content: bool,
+    pub part: Part,
+}
+
+pub struct Served {
+    pub url: String,
+    pub arrived: Receiver<Instant>,
 }
 
 #[derive(Clone, Copy)]
 pub struct Probe {
     pub memory_in_megabytes: fn() -> Option<f64>,
     pub cpu_time: fn() -> Duration,
+    pub serve_a_big_answer: fn() -> Option<Served>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Measured {
-    pub frame_in_ms: Vec<f64>,
-    pub memory_in_megabytes: f64,
-    pub idle_cpu_in_percent: Vec<f64>,
+pub enum Measured {
+    Start,
+    Lists {
+        frame_in_ms: Vec<f64>,
+        memory_in_megabytes: f64,
+        idle_cpu_in_percent: Vec<f64>,
+    },
+    Requests {
+        tabs_frame_in_ms: Vec<f64>,
+        typing_frame_in_ms: Vec<f64>,
+        answer_in_ms: Vec<f64>,
+        answer_stall_in_ms: Vec<f64>,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -80,16 +110,18 @@ enum Scene {
     History,
     Variables,
     GitGraph,
+    Requests,
 }
 
 impl Scene {
-    const ALL: [Self; 3] = [Self::History, Self::Variables, Self::GitGraph];
+    const LISTS: [Self; 3] = [Self::History, Self::Variables, Self::GitGraph];
 
     fn name(self) -> &'static str {
         match self {
             Self::History => "history",
             Self::Variables => "variables",
             Self::GitGraph => "git graph",
+            Self::Requests => "requests with 50 tabs",
         }
     }
 }
@@ -105,7 +137,7 @@ pub fn run(
     plan: Plan,
     probe: Probe,
     on_content: impl FnOnce() + 'static,
-    finish: impl FnOnce(Result<Option<Measured>, NotMeasured>) -> i32 + 'static,
+    finish: impl FnOnce(Result<Measured, NotMeasured>) -> i32 + 'static,
 ) {
     let launch = Launch {
         workspace: Some(plan.workspace.clone()),
@@ -146,7 +178,22 @@ impl Stage {
         probe: Probe,
         on_content: impl FnOnce(),
         cx: &mut AsyncApp,
-    ) -> Result<Option<Measured>, NotMeasured> {
+    ) -> Result<Measured, NotMeasured> {
+        match plan.part {
+            Part::Start | Part::Lists => self.open_the_variables(cx).await?,
+            Part::Requests => self.open_the_requests(cx).await?,
+        }
+        self.draw(cx)?;
+        on_content();
+        match plan.part {
+            Part::Start => Ok(Measured::Start),
+            _ if cfg!(debug_assertions) => Err(NotMeasured::DebugBuild),
+            Part::Lists => self.play_lists(probe, cx).await,
+            Part::Requests => self.play_requests(probe, cx).await,
+        }
+    }
+
+    async fn open_the_variables(&self, cx: &mut AsyncApp) -> Result<(), NotMeasured> {
         self.wait_for(
             "the first content",
             cx,
@@ -156,20 +203,15 @@ impl Stage {
             },
             None,
         )
-        .await?;
-        self.draw(cx)?;
-        on_content();
-        if plan.stops_at_content {
-            return Ok(None);
-        }
-        if cfg!(debug_assertions) {
-            return Err(NotMeasured::DebugBuild);
-        }
+        .await
+    }
+
+    async fn play_lists(&self, probe: Probe, cx: &mut AsyncApp) -> Result<Measured, NotMeasured> {
         let mut frame_in_ms = Vec::new();
-        for scene in Scene::ALL {
+        for scene in Scene::LISTS {
             let rows = self.prepare(scene, cx).await?;
             let frames = self.scroll(scene, rows, cx).await?;
-            frame_in_ms.extend(frames.work.iter().map(|work| work.as_secs_f64() * 1000.));
+            frame_in_ms.extend(in_milliseconds(&frames.work));
         }
         self.leave(cx)?;
         cx.background_executor().timer(SETTLE).await;
@@ -182,11 +224,11 @@ impl Stage {
             let share = used.as_secs_f64() / started.elapsed().as_secs_f64();
             idle_cpu_in_percent.push(share * 100.);
         }
-        Ok(Some(Measured {
+        Ok(Measured::Lists {
             frame_in_ms,
             memory_in_megabytes: memory,
             idle_cpu_in_percent,
-        }))
+        })
     }
 
     fn update<T>(
@@ -206,6 +248,13 @@ impl Stage {
             .map_err(|error| NotMeasured::NoWindow(error.to_string()))
     }
 
+    fn ask(&self, command: Command, cx: &mut AsyncApp) -> Result<(), NotMeasured> {
+        self.update(cx, |desk, _, cx| {
+            let outbox = desk.shell.read(cx).outbox.clone();
+            outbox.send(command, cx);
+        })
+    }
+
     async fn wait_for(
         &self,
         what: &'static str,
@@ -216,10 +265,7 @@ impl Stage {
         let started = Instant::now();
         while !self.update(cx, |desk, _, cx| is_there(desk, cx))? {
             if let Some(ask) = ask.clone() {
-                self.update(cx, |desk, _, cx| {
-                    let outbox = desk.shell.read(cx).outbox.clone();
-                    outbox.send(ask, cx);
-                })?;
+                self.ask(ask, cx)?;
             }
             if started.elapsed() > LONGEST_WAIT {
                 return Err(NotMeasured::NeverCame(what));
@@ -309,6 +355,7 @@ impl Stage {
                 })
                 .await
             }
+            Scene::Requests => self.open_the_tabs(cx).await,
         }
     }
 
@@ -336,6 +383,7 @@ impl Stage {
                     shell.environment.entity_id(),
                 ),
                 Scene::GitGraph => (shell.branches.read(cx).list(), shell.branches.entity_id()),
+                Scene::Requests => (shell.request.read(cx).list(), shell.request.entity_id()),
             };
             let top = top_row(&list, rows);
             list.scroll_to_item_strict(row, ScrollStrategy::Top);
@@ -352,18 +400,34 @@ impl Stage {
     ) -> Result<Frames, NotMeasured> {
         self.scroll_to(scene, 0, rows, cx)?;
         self.draw(cx)?;
+        let (mut first, mut last) = (usize::MAX, 0);
+        let frames = self
+            .pace(cx, |share, cx| {
+                let row = (share * rows as f64) as usize;
+                let top = self.scroll_to(scene, row.min(rows.saturating_sub(1)), rows, cx)?;
+                (first, last) = (first.min(top), last.max(top));
+                Ok(())
+            })
+            .await?;
+        self.tell(scene.name(), &format!("{rows} rows"), &frames);
+        let travelled = last.saturating_sub(first);
+        frames.check(scene.name(), SCENE, travelled, rows)?;
+        Ok(frames)
+    }
+
+    async fn pace(
+        &self,
+        cx: &mut AsyncApp,
+        mut step: impl FnMut(f64, &mut AsyncApp) -> Result<(), NotMeasured>,
+    ) -> Result<Frames, NotMeasured> {
         set_trace_enabled(self.is_on_screen);
         let mut collector = FrameTimingCollector::new();
         let mut frames = Frames::default();
-        let (mut first, mut last) = (usize::MAX, 0);
         let started = Instant::now();
         let mut drawn_at = None::<Instant>;
         while started.elapsed() < SCENE {
             let tick = Instant::now();
-            let share = started.elapsed().as_secs_f64() / SCENE.as_secs_f64();
-            let row = (share * rows as f64) as usize;
-            let top = self.scroll_to(scene, row.min(rows.saturating_sub(1)), rows, cx)?;
-            (first, last) = (first.min(top), last.max(top));
+            step(started.elapsed().as_secs_f64() / SCENE.as_secs_f64(), cx)?;
             if !self.is_on_screen {
                 self.draw(cx)?;
                 frames.work.push(tick.elapsed());
@@ -379,13 +443,10 @@ impl Stage {
             frames = Frames::of_the_display(&events, self.window.window_id());
             set_trace_enabled(false);
         }
-        self.tell(scene, rows, &frames);
-        let travelled = last.saturating_sub(first);
-        frames.check(scene.name(), SCENE, travelled, rows)?;
         Ok(frames)
     }
 
-    fn tell(&self, scene: Scene, rows: usize, frames: &Frames) {
+    fn tell(&self, scene: &str, amount: &str, frames: &Frames) {
         let ms = |share| percentile(&frames.work, share).as_secs_f64() * 1000.;
         let late = if self.is_on_screen {
             format!("{:.1}% late", frames.late_share() * 100.)
@@ -393,14 +454,20 @@ impl Stage {
             "late frames not measured in a hidden window".to_owned()
         };
         eprintln!(
-            "perf: {}, {rows} rows, {} frames, work p50 {:.2} ms, p95 {:.2} ms, longest {:.2} ms, {late}",
-            scene.name(),
+            "perf: {scene}, {amount}, {} frames, work p50 {:.2} ms, p95 {:.2} ms, longest {:.2} ms, {late}",
             frames.work.len(),
             ms(0.5),
             ms(0.95),
             ms(1.),
         );
     }
+}
+
+fn in_milliseconds(times: &[Duration]) -> Vec<f64> {
+    times
+        .iter()
+        .map(|time| time.as_secs_f64() * 1000.)
+        .collect()
 }
 
 fn top_row(list: &UniformListScrollHandle, rows: usize) -> usize {

@@ -5,7 +5,7 @@ pub use crate::history::ExportFormat;
 use crate::lookup::LevelValues;
 use crate::name::{NameError, VarName};
 use crate::redact::Redactor;
-use crate::secret::{SecretMap, SecretSlot, SecretValue};
+use crate::secret::{SecretMap, SecretSlot, SecretValue, secret_set_by_a_script};
 use crate::secret_guess::{SecretPart, guess};
 use crate::variable::{ImportKind, Origin, Variable, VariableValue};
 
@@ -258,6 +258,8 @@ pub fn export_rows(
     let mut written = HashSet::new();
     let mut names: Vec<VarName> = values.variables.iter().map(|v| v.name.clone()).collect();
     names.extend(values.locals.keys().cloned());
+    let from_scripts = values.secrets.keys();
+    names.extend(from_scripts.filter_map(SecretSlot::as_set_by_a_script));
     names.retain(|name| written.insert(name.clone()));
 
     let mut rows: Vec<ExportRow> = names
@@ -270,15 +272,20 @@ pub fn export_rows(
                 .secrets
                 .get(&SecretSlot::variable(&name))
                 .filter(|_| is_labelled);
-            let local = values.locals.get(&name).filter(|_| enabled);
-            let value = match (local, secret, variable.map(|variable| &variable.value)) {
-                (Some(local), _, _) => Some(SecretValue::new(local)),
+            let secret_from_a_script = secret_set_by_a_script(values.secrets, &name)
+                .map(|(_, secret)| secret)
+                .filter(|_| enabled);
+            let local = values.locals.get(&name);
+            let local = local.map(|value| SecretValue::new(value.text()));
+            let local = secret_from_a_script.cloned().or(local).filter(|_| enabled);
+            let value = match (&local, secret, variable.map(|variable| &variable.value)) {
+                (Some(local), _, _) => Some(local.clone()),
                 (None, Some(secret), _) => Some(secret.clone()),
                 (None, None, Some(VariableValue::Plain(text))) => Some(SecretValue::new(text)),
                 (None, None, Some(VariableValue::Secret) | None) => None,
             };
             let text = value.as_ref().map_or("", SecretValue::expose);
-            let sensitivity = if is_labelled {
+            let sensitivity = if is_labelled || secret_from_a_script.is_some() {
                 Sensitivity::Secret
             } else if !is_not_secret(&name, text) && !guess(name.as_str(), text).is_empty() {
                 Sensitivity::LooksSecret

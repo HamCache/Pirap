@@ -7,6 +7,7 @@ use pirap_domain::env_file::{ImportWarning, LeftOut};
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{DocPath, FormatVersion, ImportKind, SecretValue, VarName};
 
+use crate::shared::variables::Variables;
 use crate::shared::{Exposed, Leak, document_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +215,7 @@ pub struct GuardedValue {
     pub value: SecretValue,
     pub can_be_labelled: bool,
     pub copy_of: Option<Original>,
+    pub secret_in: Option<SharedString>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -310,6 +312,20 @@ pub struct EnvironmentModel {
 }
 
 impl EnvironmentModel {
+    pub fn asks_something(&self) -> bool {
+        self.guard.is_some() || self.export.is_some() || self.deleting.is_some()
+    }
+
+    pub fn variables(&self) -> Variables<'_> {
+        Variables {
+            document: self.shown.as_ref(),
+            place: self.place.as_ref(),
+            rows: &self.rows,
+            is_loading: self.is_loading,
+            is_read_only: self.is_read_only(),
+        }
+    }
+
     pub fn is_read_only(&self) -> bool {
         self.notice == Some(EnvironmentNotice::DraftIsNewer)
     }

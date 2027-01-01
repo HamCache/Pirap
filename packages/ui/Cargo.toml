@@ -16,17 +16,20 @@ dev = []
 perf = ["gpui-kit/profiler", "dep:thiserror"]
 
 [dependencies]
+encoding_rs.workspace = true
 futures-channel.workspace = true
 gpui-kit.workspace = true
+image = { workspace = true, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 pirap-application.workspace = true
 pirap-components.workspace = true
 pirap-domain.workspace = true
 pirap-icons.workspace = true
 pirap-text.workspace = true
 pirap-themes.workspace = true
+resvg.workspace = true
 thiserror = { workspace = true, optional = true }
 
 [dev-dependencies]
-image = { workspace = true, features = ["png"] }
 gpui-kit = { workspace = true, features = ["test-support"] }
 pirap-application = { workspace = true, features = ["testing"] }
+tempfile.workspace = true

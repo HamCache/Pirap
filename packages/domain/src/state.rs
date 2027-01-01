@@ -67,6 +67,8 @@ pub struct TabSet {
     pub tabs: Vec<DocPath>,
     #[serde(default)]
     pub active: Option<DocPath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<DocPath>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,12 +91,26 @@ pub struct WorkspaceState {
     pub draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, Vec<DocPath>>>,
     #[serde(default)]
     pub active_draft_tabs: BTreeMap<BranchKey, BTreeMap<TabMenu, DocPath>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tabs_when_left: BTreeMap<BranchKey, BTreeMap<TabMenu, Vec<DocPath>>>,
     #[serde(default)]
     pub open_folders: Vec<DocPath>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened_last_first: Vec<DocPath>,
     #[serde(default)]
     pub seen_sources: BTreeMap<DocPath, SourceHashes>,
     #[serde(default)]
     pub sources_read_in_drafts: BTreeMap<BranchKey, BTreeMap<DocPath, SourceHashes>>,
+}
+
+impl WorkspaceState {
+    pub const MOST_OPENED: usize = 50;
+
+    pub fn was_opened(&mut self, path: &DocPath) {
+        self.opened_last_first.retain(|other| other != path);
+        self.opened_last_first.insert(0, path.clone());
+        self.opened_last_first.truncate(Self::MOST_OPENED);
+    }
 }
 
 pub type SourceHashes = BTreeMap<String, ContentHash>;
@@ -114,6 +130,20 @@ mod tests {
     }
 
     #[test]
+    fn what_was_opened_last_comes_first_and_the_oldest_falls_off() {
+        let path =
+            |number: usize| -> DocPath { format!("environments/{number}.yaml").parse().unwrap() };
+        let mut state = WorkspaceState::default();
+        for number in 0..=WorkspaceState::MOST_OPENED {
+            state.was_opened(&path(number));
+        }
+        state.was_opened(&path(3));
+        assert_eq!(state.opened_last_first.len(), WorkspaceState::MOST_OPENED);
+        assert_eq!(state.opened_last_first[..2], [path(3), path(50)]);
+        assert!(!state.opened_last_first.contains(&path(0)));
+    }
+
+    #[test]
     fn the_state_reads_back_and_starts_empty() {
         let dev: DocPath = "environments/dev.yaml".parse().unwrap();
         let main: BranchKey = "branch:main".parse().unwrap();
@@ -130,6 +160,7 @@ mod tests {
                 TabSet {
                     tabs: vec![dev.clone()],
                     active: Some(dev.clone()),
+                    preview: Some(dev.clone()),
                 },
             )]),
             draft_tabs: BTreeMap::from([(
@@ -140,7 +171,12 @@ mod tests {
                 main.clone(),
                 BTreeMap::from([(TabMenu::Environment, dev.clone())]),
             )]),
+            tabs_when_left: BTreeMap::from([(
+                main.clone(),
+                BTreeMap::from([(TabMenu::Request, vec![dev.clone()])]),
+            )]),
             open_folders: Vec::new(),
+            opened_last_first: vec![dev.clone()],
             seen_sources: BTreeMap::from([(dev.clone(), hashes.clone())]),
             sources_read_in_drafts: BTreeMap::from([(main, BTreeMap::from([(dev, hashes)]))]),
         };

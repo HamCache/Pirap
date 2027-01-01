@@ -1,7 +1,8 @@
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Entity, Focusable as _, SharedString, StyleRefinement, Styled, Toggled, Window, div, px,
+    App, ClipboardItem, Entity, Focusable as _, SharedString, StyleRefinement, Styled, Toggled,
+    Window, div, px,
 };
 use pirap_icons::Icon;
 use pirap_text::without_word_ends;
@@ -15,6 +16,8 @@ pub enum TextLook {
     Code,
 }
 
+pub(crate) type OnPaste = Box<dyn Fn(&ClipboardItem, &mut Window, &mut App) -> bool>;
+
 #[derive(IntoElement)]
 pub struct Field {
     state: Entity<InputState>,
@@ -24,6 +27,8 @@ pub struct Field {
     is_wrong: bool,
     is_disabled: bool,
     is_number: bool,
+    is_read_only: bool,
+    on_paste: Option<OnPaste>,
     style: StyleRefinement,
 }
 
@@ -41,6 +46,8 @@ impl Field {
             is_wrong: false,
             is_disabled: false,
             is_number: false,
+            is_read_only: false,
+            on_paste: None,
             style: StyleRefinement::default(),
         }
     }
@@ -62,6 +69,19 @@ impl Field {
 
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
+        self
+    }
+
+    pub fn read_only(mut self, is_read_only: bool) -> Self {
+        self.is_read_only = is_read_only;
+        self
+    }
+
+    pub fn on_paste(
+        mut self,
+        takes: impl Fn(&ClipboardItem, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.on_paste = Some(Box::new(takes));
         self
     }
 }
@@ -86,6 +106,9 @@ impl RenderOnce for Field {
             .aria_label(without_word_ends(&self.label))
             .appearance(false)
             .disabled(self.is_disabled)
+            .readonly(self.is_read_only)
+            .when(self.is_read_only, |input| input.text_color(tokens.muted))
+            .when_some(self.on_paste, |input, takes| input.on_paste(takes))
             .px(px(0.))
             .w_full()
             .text_size(px(TEXT_SIZE))
@@ -117,6 +140,7 @@ pub struct Check {
     label: SharedString,
     text: Option<SharedString>,
     is_on: bool,
+    is_disabled: bool,
     on_toggle: OnToggle,
 }
 
@@ -132,6 +156,7 @@ impl Check {
             label: label.into(),
             text: None,
             is_on,
+            is_disabled: false,
             on_toggle: Box::new(on_toggle),
         }
     }
@@ -140,16 +165,22 @@ impl Check {
         self.text = Some(text.into());
         self
     }
+
+    pub fn disabled(mut self, is_disabled: bool) -> Self {
+        self.is_disabled = is_disabled;
+        self
+    }
 }
 
 impl RenderOnce for Check {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = tokens(cx);
         let is_on = self.is_on;
-        let (background, edge) = if is_on {
-            (tokens.accent, tokens.accent)
-        } else {
-            (tokens.panel, tokens.muted)
+        let (background, edge) = match (is_on, self.is_disabled) {
+            (true, false) => (tokens.accent, tokens.accent),
+            (true, true) => (tokens.muted, tokens.muted),
+            (false, false) => (tokens.panel, tokens.muted),
+            (false, true) => (tokens.sunk, tokens.line),
         };
         Press::new(self.id, self.label)
             .role(gpui_kit::Role::CheckBox)
@@ -157,6 +188,7 @@ impl RenderOnce for Check {
             .radius(4.)
             .min_h(px(28.))
             .gap(px(7.))
+            .disabled(self.is_disabled)
             .on_click(move |_, window, cx| (self.on_toggle)(!is_on, window, cx))
             .child(
                 div()

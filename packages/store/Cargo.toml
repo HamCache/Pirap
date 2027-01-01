@@ -12,15 +12,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+flate2.workspace = true
 gix.workspace = true
 libc.workspace = true
 notify.workspace = true
 pirap-application.workspace = true
 pirap-domain.workspace = true
-rustix = { workspace = true, features = ["process"] }
+rustix = { workspace = true, features = ["fs", "process", "time"] }
 serde.workspace = true
 serde-saphyr.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sysinfo.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]

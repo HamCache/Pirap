@@ -338,3 +338,148 @@ fn a_finding_gives_its_place_and_not_its_text() {
     );
     assert!(!format!("{:?}", findings).contains("demo-1"));
 }
+
+fn request(text: &str) -> Document {
+    read(DocKind::Request, text)
+}
+
+fn moved(document: &Document) -> (String, Vec<(String, String)>) {
+    let home = Home {
+        is_this_document: false,
+        ..Home::here()
+    };
+    let passed = home
+        .pass(document, Answer::KeepSecret)
+        .expect("every value can move");
+    let values = passed.for_the_home.iter();
+    let values = values.map(|(name, value)| (name.to_string(), value.expose().to_owned()));
+    (written(passed.document.get()), values.collect())
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let pairs = pairs.iter();
+    pairs
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_variable_inside_a_credential_stays_outside_the_secret_value() {
+    let (text, values) = moved(&request(
+        r#"{"headers":[{"name":"X-Api-Key","value":"made-up-{{region}}-key"}]}"#,
+    ));
+    assert!(
+        text.contains(r#""value":"{{x_api_key}}{{region}}{{x_api_key_2}}""#),
+        "{text}"
+    );
+    assert_eq!(
+        values,
+        pairs(&[("x_api_key", "made-up-"), ("x_api_key_2", "-key")])
+    );
+}
+
+#[test]
+fn a_credential_in_a_body_is_named_after_its_own_label() {
+    let (text, values) = moved(&request(
+        r#"{"body":{"kind":"raw","text":"{\"partner_key\": \"made-up-partner-1\", \"password\": \"made-up-word-2\"}"}}"#,
+    ));
+    assert!(text.contains(r#"\"{{partner_key}}\""#), "{text}");
+    assert_eq!(
+        values,
+        pairs(&[
+            ("partner_key", "made-up-partner-1"),
+            ("password", "made-up-word-2")
+        ])
+    );
+}
+
+#[test]
+fn more_fields_of_a_token_are_asked_about_for_what_they_hold() {
+    let finder = finder();
+    let with = |fields: &str| {
+        request(&format!(
+            r#"{{"auth":{{"type":"oauth2","more_token_fields":"{fields}"}}}}"#
+        ))
+    };
+    let plain = with("audience=blue-horse-7\\nresource=orders");
+    assert!(SaveGuard::new(&finder).inspect(&plain).is_empty());
+    let (text, values) = moved(&with(
+        "audience=blue-horse-7\\nclient_secret=made-up-client-1",
+    ));
+    assert!(
+        text.contains(r"audience=blue-horse-7\nclient_secret={{client_secret}}"),
+        "{text}"
+    );
+    assert_eq!(values, pairs(&[("client_secret", "made-up-client-1")]));
+}
+
+#[test]
+fn the_kind_of_token_openid_connect_sends_is_not_a_credential() {
+    let finder = finder();
+    let login = request(r#"{"auth":{"type":"openid_connect","token":"access_token"}}"#);
+    assert!(SaveGuard::new(&finder).inspect(&login).is_empty());
+}
+
+#[test]
+fn a_token_typed_where_openid_connect_names_its_kind_is_found() {
+    let finder = finder();
+    let login = request(r#"{"auth":{"type":"openid_connect","token":"made-up-bearer-7"}}"#);
+    let findings = SaveGuard::new(&finder).inspect(&login);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].pointer(), "/auth/token");
+}
+
+#[test]
+fn every_line_with_a_credential_is_shown_without_it() {
+    let finder = finder();
+    let document = request(
+        r#"{"scripts":{"before_request":"const a = 1\napi_key = \"made-up-first-1\"\nb()\npassword = \"made-up-second-2\"\r\n"}}"#,
+    );
+    let findings = SaveGuard::new(&finder).inspect(&document);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].pointer(), "/scripts/before_request");
+    assert_eq!(
+        findings[0].masked_lines("***"),
+        [
+            (2, "api_key = \"***\"".to_owned()),
+            (4, "password = \"***\"".to_owned())
+        ]
+    );
+    let credentials: Vec<String> = findings[0]
+        .credentials()
+        .iter()
+        .map(|value| value.expose().to_owned())
+        .collect();
+    assert_eq!(credentials, ["made-up-first-1", "made-up-second-2"]);
+}
+
+#[test]
+fn the_names_of_a_move_are_told_before_it_is_made() {
+    let finder = finder();
+    let document = request(
+        r#"{"headers":[{"name":"X-Api-Key","value":"made-up-one-1"}],"docs":"password = \"made-up-two-2\"","params":[{"name":"token","value":"made-up-three-3"}]}"#,
+    );
+    let findings = SaveGuard::new(&finder).inspect(&document);
+    let home = VariableHome {
+        is_this_document: false,
+        names_in_use: [name("x_api_key")].into(),
+        secrets: &SecretMap::new(),
+    };
+    let names = SaveGuard::names_of_the_moves(&findings, &home);
+    let told: Vec<(&str, Vec<String>)> = findings
+        .iter()
+        .zip(&names)
+        .map(|(finding, names)| {
+            let names = names.iter().map(ToString::to_string);
+            (finding.pointer(), names.collect())
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("/params/0/value", vec!["token".to_owned()]),
+            ("/headers/0/value", vec!["x_api_key_2".to_owned()]),
+            ("/docs", vec![]),
+        ]
+    );
+}

@@ -142,6 +142,7 @@ pub fn guarded() -> EnvironmentModel {
                 value: SecretValue::new("demo-stripe-not-real"),
                 can_be_labelled: true,
                 copy_of: None,
+                secret_in: None,
             }],
         }),
         ..edited()
@@ -179,6 +180,14 @@ fn guarding_a_copy() -> EnvironmentModel {
             variable: "api_token".into(),
             environment: "dev".into(),
         });
+    }
+    model
+}
+
+fn guarding_a_name() -> EnvironmentModel {
+    let mut model = guarded();
+    if let Some(guard) = &mut model.guard {
+        guard.values[0].secret_in = Some("staging".into());
     }
     model
 }
@@ -427,6 +436,7 @@ pub fn environment_state(state: &str) -> Option<EnvironmentModel> {
         "found-open" => exposing(NotPrivate::NotIgnored, 1),
         "leak" => guarded(),
         "leak-copy" => guarding_a_copy(),
+        "leak-name" => guarding_a_name(),
         "source-ask" => needing_a_look(with_notice(
             dev(),
             EnvironmentNotice::SourceAsks {

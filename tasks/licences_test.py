@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
+import json
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import licences
 from licences import LicenceError, Notice, Package, licence_choices, with_every_declared_text
@@ -95,6 +97,55 @@ class ShippedFiles(unittest.TestCase):
         self.assertEqual(
             found, ["LICENSE-MIT", "NOTICE", "terms.txt", ".licenses/Someone-MIT", "src/unicode/LICENSE"]
         )
+
+
+class LicenceFiles(unittest.TestCase):
+    def licence_of(self, text):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "LICENSE").write_text(text, encoding="utf-8")
+            metadata = {
+                "name": "sample",
+                "version": "1.0.0",
+                "license": None,
+                "license_file": "LICENSE",
+                "authors": [],
+                "source": licences.CRATES_IO,
+                "manifest_path": str(Path(folder, "Cargo.toml")),
+            }
+            return licences.crate_package(metadata).licence
+
+    def test_a_crate_that_names_only_a_file_has_the_licence_of_that_file(self):
+        text = licences.STANDARD["MIT"].replace("<year> <copyright holders>", "2025 Someone")
+        self.assertEqual(self.licence_of(text), "MIT")
+
+    def test_a_text_with_terms_of_its_own_is_not_read_as_a_licence(self):
+        terms = " ".join(f"Term {number} forbids use number {number} of it." for number in range(40))
+        self.assertEqual(self.licence_of(licences.STANDARD["MIT"] + terms), "")
+        self.assertEqual(self.licence_of("All rights reserved."), "")
+
+
+class LibrariesOfScripts(unittest.TestCase):
+    def test_every_library_brings_its_text(self):
+        packages = licences.script_packages()
+        self.assertLessEqual({"ajv", "chai", "crypto-js", "lodash", "moment"}, {package.name for package in packages})
+        for package in packages:
+            with self.subTest(package.label):
+                self.assertTrue(with_every_declared_text(package).notices)
+
+    def test_a_missing_text_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library = {"name": "a", "version": "1", "licence": "MIT", "authors": "", "source": "", "folder": "a"}
+            listed = json.dumps([{**library, "notice": "LICENSE"}])
+            Path(folder, "libraries.json").write_text(listed, encoding="utf-8")
+            with self.assertRaises(FileNotFoundError):
+                licences.script_packages(Path(folder))
+
+    def test_they_are_in_the_file_that_ships(self):
+        with (
+            mock.patch.object(licences, "std_packages", return_value=[]),
+            mock.patch.object(licences, "app_packages", return_value=[]),
+        ):
+            self.assertIn("chai-postman 2.0.1", {package.label for package in licences.every_package()})
 
 
 class RustStandardLibrary(unittest.TestCase):
