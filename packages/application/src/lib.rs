@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod app;
+pub mod completion;
 mod document_fields;
 mod draft_secrets;
 mod one_variable;

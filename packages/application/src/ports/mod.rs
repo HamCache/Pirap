@@ -7,6 +7,7 @@ mod git;
 mod history;
 mod login;
 mod many_documents;
+mod pm;
 mod script;
 mod send;
 mod system;
@@ -36,6 +37,7 @@ pub use many_documents::{
     AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
 };
 pub use pirap_domain::ScriptValue;
+pub use pm::{ApiEntry, pm_commands};
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
     ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider,

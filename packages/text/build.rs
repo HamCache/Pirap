@@ -212,6 +212,24 @@ fn variant(name: &str) -> String {
         .collect()
 }
 
+fn generate_lookup(code: &mut String, source: &Language, section: &str) {
+    writeln!(
+        code,
+        "impl Msg {{\npub fn {section}(key: &str) -> Option<Msg> {{\nmatch key {{"
+    )
+    .expect("a String takes every write");
+    for (name, wording) in &source.messages {
+        let key = name
+            .strip_prefix(section)
+            .and_then(|rest| rest.strip_prefix('.'));
+        if let Some(key) = key.filter(|_| wording.placeholders().is_empty()) {
+            writeln!(code, "{key:?} => Some(Msg::{}),", variant(name))
+                .expect("a String takes every write");
+        }
+    }
+    code.push_str("_ => None,\n}\n}\n}\n\n");
+}
+
 fn generate(languages: &[Language]) -> String {
     let source = &languages[0];
     let mut code = String::from("#[derive(Debug, Clone, PartialEq, Eq)]\npub enum Msg {\n");
@@ -261,6 +279,7 @@ fn generate(languages: &[Language]) -> String {
         .expect("a String takes every write");
     }
     code.push_str("}\n}\n\n");
+    generate_lookup(&mut code, source, "pm");
     writeln!(
         code,
         "pub static LANGUAGES: [Language; {}] = [",
