@@ -101,7 +101,8 @@ pub(super) fn shape(headers: &[(String, String)], body: &[u8]) -> Shape {
         return Shape::Picture(format);
     }
     let named = named_language(&media);
-    let charset = charset(headers);
+    let marked = Encoding::for_bom(body).map(|(marked, _)| marked);
+    let charset = charset(headers).map(|named| marked.unwrap_or(named));
     let is_wide = charset.is_some_and(|charset| charset == UTF_16LE || charset == UTF_16BE);
     let is_binary = !is_wide
         && match named {
@@ -127,8 +128,9 @@ pub(super) fn language_of_its_text(shape: Shape, length: usize) -> Option<CodeLa
 }
 
 pub(super) fn decoded(headers: &[(String, String)], body: &[u8]) -> (String, Option<&'static str>) {
-    let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
-    let encoding = charset(headers).unwrap_or(UTF_8);
+    let (encoding, mark) =
+        Encoding::for_bom(body).unwrap_or_else(|| (charset(headers).unwrap_or(UTF_8), 0));
+    let body = &body[mark..];
     let (text, had_errors) = encoding.decode_without_bom_handling(body);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned();
     (text, had_errors.then(|| encoding.name()))

@@ -626,6 +626,15 @@ fn thai_text_is_read_by_the_charset_the_answer_names(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_byte_order_mark_says_the_order_whatever_the_charset_says(cx: &mut TestAppContext) {
+    let served = served();
+    let app = served.send("text/plain; charset=utf-16", [0xfe, 0xff, 0x00, 0x41], cx);
+    let mut app = app;
+    assert_eq!(app.code(), "A");
+    assert_eq!(app.note(), None);
+}
+
+#[gpui_kit::test]
 fn bytes_that_the_charset_cannot_read_are_said_in_the_note(cx: &mut TestAppContext) {
     let served = served();
     let mut app = served.send("text/plain; charset=utf-8", [b'a', 0xff], cx);
