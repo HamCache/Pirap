@@ -12,6 +12,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
+use super::dev_log::{RequestOrigin, Traced};
 use super::group_settings::OnlyRows;
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
@@ -593,7 +594,10 @@ impl<'a> Scripting<'a> {
         if stop.is_stopped() {
             return Err(not_answered(SendError::Stopped));
         }
-        let answer = self.ports.sender.send(&prepared.order, stop);
+        let mut used = self.secrets();
+        used.extend(prepared.secrets.iter().cloned());
+        let traced = Traced::new(self.session, RequestOrigin::Script, self.path, used);
+        let answer = traced.send(self.ports.sender.as_ref(), &prepared.order, stop);
         let answer = answer.map_err(not_answered)?;
         self.learn_the_cookies();
         let size = answer.body.len();

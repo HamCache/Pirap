@@ -1,6 +1,20 @@
 use pirap_domain::{DocPath, Level, RedactedText, Timestamp};
 
-use super::{LineKind, ScriptMoment, TestResult};
+use super::{LineKind, ScriptMoment, Sent, TestResult, Timings};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leg {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub timings: Timings,
+    pub size: Option<u64>,
+}
+
+pub trait TripWatch: Send + Sync {
+    fn leaves(&self, sent: &Sent);
+
+    fn arrived(&self, leg: Leg);
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptPlace {

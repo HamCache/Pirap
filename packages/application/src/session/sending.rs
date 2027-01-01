@@ -12,6 +12,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::add_cookies;
+use super::dev_log::{RequestOrigin, Traced};
 use super::scripts::{Reached, Scripting};
 use super::tokens::{Asking, for_a_login};
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
@@ -285,8 +286,9 @@ impl WorkspaceSession {
         if scripting.stop.is_stopped() {
             return Err(not_answered(SendError::Stopped));
         }
-        let sender = &scripting.ports.sender;
-        let answer = sender.send(&prepared.order, scripting.stop);
+        let sender = scripting.ports.sender.as_ref();
+        let traced = Traced::new(self, RequestOrigin::Send, signing.path, scripting.secrets());
+        let answer = traced.send(sender, &prepared.order, scripting.stop);
         let answer = Arc::new(answer.map_err(not_answered)?);
         if let Document::Request(request) = &scripting.on_screen.document {
             let sent = as_sent(request, &prepared.order);
@@ -321,6 +323,7 @@ impl WorkspaceSession {
                     gate: signing.gate,
                     reached: signing.reached,
                     stop,
+                    path: signing.path,
                 };
                 self.renewed_token(signing.path, &asking)?
             }
@@ -396,6 +399,22 @@ impl WorkspaceSession {
         if let Err(error) = remembered {
             notices.push(Notice::Trouble(error.into()));
         }
+    }
+
+    pub(super) fn hide_header(
+        &self,
+        name: &str,
+        value: &str,
+        used: &[SecretValue],
+    ) -> RedactedText {
+        if NEVER_KEPT
+            .iter()
+            .any(|kept| name.eq_ignore_ascii_case(kept))
+        {
+            return RedactedText::hidden();
+        }
+        let value = Redactor::new(used).redact(value);
+        self.privacy().hide(Some(name), value.as_str())
     }
 
     pub(super) fn hide_used(&self, text: &str, used: &[SecretValue]) -> RedactedText {

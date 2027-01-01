@@ -12,7 +12,7 @@ use pirap_domain::request::{
     TlsVersion,
 };
 
-use super::StopSwitch;
+use super::{StopSwitch, TripWatch};
 
 #[derive(Clone)]
 pub struct SendOrder {
@@ -308,5 +308,15 @@ pub trait Sender: Send + Sync {
         let answer = self.send(order, stop)?;
         download.add(answer.body_size)?;
         Ok(answer)
+    }
+
+    fn send_watched(
+        &self,
+        order: &SendOrder,
+        stop: &StopSwitch,
+        watch: &dyn TripWatch,
+    ) -> Result<Answer, SendError> {
+        let _ = watch;
+        self.send(order, stop)
     }
 }

@@ -46,7 +46,9 @@ pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
-pub use dev_log::{ConsoleRow, MOST_CONSOLE_ROWS, Wake};
+pub use dev_log::{
+    ConsoleRow, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkRow, RequestOrigin, RequestState, Wake,
+};
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
 pub use group_settings::CertificatePart;

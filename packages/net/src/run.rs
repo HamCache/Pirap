@@ -1,7 +1,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pirap_application::ports::{Answer, Credentials, Hop, SendError, SendOrder, Sent, Timings};
+use pirap_application::ports::{
+    Answer, Credentials, Hop, Leg, SendError, SendOrder, Sent, Timings, TripWatch,
+};
 use pirap_domain::request::HttpChoice;
 
 use crate::auth::{Moment, Next, Signer, writes_authorization};
@@ -50,6 +52,8 @@ struct Trip<'a> {
     trusts_the_origin: bool,
     is_bound: bool,
     hops: Vec<Hop>,
+    seen: &'a dyn TripWatch,
+    leg_began: Instant,
 }
 
 struct Reply {
@@ -61,9 +65,15 @@ struct Reply {
     timings: Timings,
 }
 
-pub async fn run(shared: &Shared, order: &SendOrder, watch: &Watch) -> Result<Answer, SendError> {
+pub async fn run(
+    shared: &Shared,
+    order: &SendOrder,
+    watch: &Watch,
+    seen: &dyn TripWatch,
+) -> Result<Answer, SendError> {
     let started = Instant::now();
-    let mut trip = Trip::plan(shared, order, watch).await?;
+    let mut trip = Trip::plan(shared, order, watch, seen).await?;
+    trip.leaves();
     let mut redirects = 0;
     loop {
         let reply = trip.ask_until_accepted().await?;
@@ -77,6 +87,7 @@ pub async fn run(shared: &Shared, order: &SendOrder, watch: &Watch) -> Result<An
         let status = reply.head.status;
         trip.leave(reply).await;
         trip.follow(status, next)?;
+        trip.leaves();
     }
 }
 
@@ -85,6 +96,7 @@ impl<'a> Trip<'a> {
         shared: &'a Shared,
         order: &'a SendOrder,
         watch: &'a Watch,
+        seen: &'a dyn TripWatch,
     ) -> Result<Self, SendError> {
         if !headers::is_token(&order.method) || order.method.eq_ignore_ascii_case("CONNECT") {
             return Err(SendError::BadMethod(order.method.clone()));
@@ -122,7 +134,18 @@ impl<'a> Trip<'a> {
             trusts_the_origin: true,
             is_bound: false,
             hops: Vec::new(),
+            seen,
+            leg_began: Instant::now(),
         })
+    }
+
+    fn leaves(&self) {
+        self.seen.leaves(&Sent {
+            method: self.method.clone(),
+            url: self.target.url(),
+            headers: self.typed.clone(),
+            body_size: 0,
+        });
     }
 
     async fn key(&self) -> Result<Key, SendError> {
@@ -191,6 +214,7 @@ impl<'a> Trip<'a> {
                 held = Some(self.stay(reply).await?);
             } else {
                 self.leave(reply).await;
+                self.leaves();
             }
         }
     }
@@ -263,6 +287,7 @@ impl<'a> Trip<'a> {
         };
         let mut exchange = Exchange::start(live.link, outline, for_the_proxy).await?;
         sent.headers.clone_from(&exchange.sent_headers);
+        self.seen.leaves(&sent);
         let is_strict = self.order.settings.strict_http;
         let (head, first_byte) = exchange.head(&method, is_strict).await?;
         Ok(Reply {
@@ -382,6 +407,17 @@ impl<'a> Trip<'a> {
                 ..reply.sent.clone()
             },
         });
+        let length = find(&reply.head.headers, "Content-Length");
+        self.seen.arrived(Leg {
+            status: reply.head.status,
+            headers: reply.head.headers.clone(),
+            timings: Timings {
+                total: self.leg_began.elapsed(),
+                ..reply.timings
+            },
+            size: length.and_then(|length| length.parse().ok()),
+        });
+        self.leg_began = Instant::now();
     }
 
     fn keep(&self, key: Key, link: Link, facts: Facts) {
