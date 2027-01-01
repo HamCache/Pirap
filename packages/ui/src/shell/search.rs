@@ -68,7 +68,7 @@ impl SearchBox {
         &self.field
     }
 
-    pub fn marked(&self, row: usize) -> Vec<String> {
+    pub fn marked(&self, row: usize, cx: &App) -> Vec<String> {
         let Some(list) = &self.list else {
             return Vec::new();
         };
@@ -76,9 +76,10 @@ impl SearchBox {
         let Some(found) = list.found.get(row) else {
             return Vec::new();
         };
-        marks(&found.name, &words)
+        let name = shown_name(found, cx);
+        marks(&name, &words)
             .into_iter()
-            .map(|range| found.name[range].to_owned())
+            .map(|range| name[range].to_owned())
             .collect()
     }
 
@@ -342,17 +343,21 @@ impl SearchBox {
                 without_word_ends(&Msg::SearchEnvironments.text(cx)).to_string()
             }
         };
+        let name = shown_name(found, cx);
         let spoken_name = match &found.kind {
-            FoundKind::Request { method, .. } => {
-                format!("{} {}, {place}", method::short(method), found.name)
-            }
-            FoundKind::Environment => format!("{}, {place}", found.name),
+            FoundKind::Request { method, .. } => format!("{} {name}", method::short(method)),
+            FoundKind::Environment => name.clone(),
+        };
+        let spoken_name = if place.is_empty() {
+            spoken_name
+        } else {
+            format!("{spoken_name}, {place}")
         };
         let (leading, url) = match &found.kind {
             FoundKind::Request {
                 method: verb, url, ..
             } => {
-                let name = found.name.to_lowercase();
+                let name = name.to_lowercase();
                 let is_in_the_name = words_typed.iter().all(|word| name.contains(word));
                 let url = (!is_in_the_name).then(|| url.clone());
                 (method::method(verb, cx), url)
@@ -391,7 +396,7 @@ impl SearchBox {
                     .gap(px(8.))
                     .child(leading.w(px(METHOD_WIDTH)).flex_none())
                     .child(
-                        highlighted(&found.name, words_typed, cx)
+                        highlighted(&name, words_typed, cx)
                             .flex_1()
                             .min_w_0()
                             .truncate(),
@@ -427,6 +432,14 @@ impl Render for SearchBox {
                 search.update(cx, SearchBox::close);
             })
         }))
+    }
+}
+
+fn shown_name(found: &Found, cx: &App) -> String {
+    if found.has_no_name() {
+        without_word_ends(&Msg::RequestNewRequest.text(cx)).to_string()
+    } else {
+        found.name.clone()
     }
 }
 

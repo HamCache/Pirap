@@ -26,7 +26,7 @@ fn headings(app: &mut Opened<'_>) -> Vec<String> {
 
 fn marked(app: &mut Opened<'_>, row: usize) -> Vec<String> {
     let shell = app.shell.clone();
-    shell.read_with(app.cx, |shell, cx| shell.search.read(cx).marked(row))
+    shell.read_with(app.cx, |shell, cx| shell.search.read(cx).marked(row, cx))
 }
 
 fn compose(app: &mut Opened<'_>, text: &str) {
@@ -312,4 +312,14 @@ fn the_parts_that_match_are_marked_in_the_name(cx: &mut TestAppContext) {
     app.press("escape");
     mouse_search(&mut app, "cre eat");
     assert_eq!(marked(&mut app, 0), ["Creat"]);
+}
+
+#[gpui_kit::test]
+fn a_new_request_with_no_name_is_listed_by_the_words_of_the_sidebar(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.press("cmd-t");
+    keyboard_search(&mut app, "new req");
+    assert_eq!(rows(&mut app), ["GET New request"]);
+    assert_eq!(marked(&mut app, 0), ["New", "req"]);
 }
