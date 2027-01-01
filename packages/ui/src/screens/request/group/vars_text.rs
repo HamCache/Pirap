@@ -9,7 +9,7 @@ use pirap_components::{
     Button, CodeEditor, CodeEvent, CodeLanguage, CodeProblem, CodeText, Press, Tone, banner, words,
 };
 use pirap_domain::variable_text::{TextProblem, WhyUnreadable, write};
-use pirap_domain::{DocPath, NameError, SecretValue, WorkspaceRoot};
+use pirap_domain::{BranchKey, DocPath, NameError, SecretValue, WorkspaceRoot};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
@@ -219,6 +219,23 @@ impl RequestScreen {
             self.texts.waiting.insert(before.clone(), typed);
         }
         self.texts.here = self.texts.waiting.remove(root).unwrap_or_default();
+    }
+
+    pub(in crate::screens::request) fn take_the_variables_along(
+        &mut self,
+        branch: &BranchKey,
+        item: &DocPath,
+        to: &DocPath,
+    ) {
+        self.variables.follow_a_move(branch, item, to);
+        for text in &mut self.texts.here {
+            let before = text.before.as_ref();
+            let before = before.filter(|before| before.place().branch() == branch);
+            if let Some(moved) = before.and_then(|before| before.moved_with(item, to)) {
+                text.path = moved.place().path().clone();
+                text.before = Some(moved);
+            }
+        }
     }
 
     pub(in crate::screens::request) fn follow_the_texts(

@@ -39,6 +39,14 @@ impl EditPlace {
         &self.path
     }
 
+    pub fn moved_with(&self, item: &DocPath, to: &DocPath) -> Option<Self> {
+        let path = self.path.moved_with(item, to)?;
+        Some(Self {
+            path,
+            ..self.clone()
+        })
+    }
+
     pub(super) fn saw_the_same(
         &self,
         name: &VarName,

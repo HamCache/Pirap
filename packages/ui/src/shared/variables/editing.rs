@@ -5,7 +5,7 @@ use gpui_kit::{
 };
 use pirap_application::session::EditPlace;
 use pirap_components::EnterKey;
-use pirap_domain::{DocPath, SecretValue, VarName, WorkspaceRoot};
+use pirap_domain::{BranchKey, DocPath, SecretValue, VarName, WorkspaceRoot};
 
 use super::{VariableTable, Variables, hide_what_is_revealed};
 use crate::screens::environment::model::{
@@ -35,6 +35,20 @@ pub struct Editing {
 }
 
 pub struct Unfinished;
+
+impl VariableTable {
+    pub fn follow_a_move(&mut self, branch: &BranchKey, item: &DocPath, to: &DocPath) {
+        let open = self.editing.iter_mut().chain(&mut self.finished);
+        for editing in open.chain(&mut self.away) {
+            let place = editing.place.as_ref();
+            let place = place.filter(|place| place.branch() == branch);
+            if let Some(moved) = place.and_then(|place| place.moved_with(item, to)) {
+                editing.document = moved.path().clone();
+                editing.place = Some(moved);
+            }
+        }
+    }
+}
 
 fn names_in(rows: &[VariableRow]) -> Vec<VarName> {
     rows.iter().map(|row| row.name.clone()).collect()
