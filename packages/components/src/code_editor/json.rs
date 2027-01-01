@@ -162,8 +162,8 @@ enum Gap {
     LineForced,
 }
 
-#[derive(Default)]
 struct Writer {
+    newline: &'static str,
     text: String,
     closes: Vec<char>,
 }
@@ -175,7 +175,7 @@ impl Writer {
             Gap::Space => self.text.push(' '),
             Gap::Line | Gap::LineForced => {
                 if !self.text.is_empty() {
-                    self.text.push('\n');
+                    self.text.push_str(self.newline);
                 }
                 for _ in &self.closes {
                     self.text.push_str(INDENT);
@@ -320,8 +320,12 @@ fn first_misplaced(pieces: &[Piece], end: usize) -> Option<usize> {
     (!is_empty && expects != Expects::Nothing).then_some(end)
 }
 
-fn written(pieces: &[Piece]) -> Writer {
-    let mut writer = Writer::default();
+fn written(pieces: &[Piece], newline: &'static str) -> Writer {
+    let mut writer = Writer {
+        newline,
+        text: String::new(),
+        closes: Vec::new(),
+    };
     let mut gap = Gap::None;
     let mut before = None;
     for piece in pieces {
@@ -406,9 +410,14 @@ fn formatted(text: &str) -> Result<String, JsonBreak> {
     if let Some(at) = first_misplaced(&pieces, text.trim_end().len()) {
         return Err(broken(at));
     }
-    let mut writer = written(&pieces);
+    let newline = if text.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut writer = written(&pieces, newline);
     if text.ends_with('\n') && !writer.text.is_empty() {
-        writer.text.push('\n');
+        writer.text.push_str(newline);
     }
     Ok(writer.text)
 }

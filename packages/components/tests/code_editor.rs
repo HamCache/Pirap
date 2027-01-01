@@ -470,3 +470,11 @@ fn the_star_that_opens_a_comment_does_not_close_it() {
     let formatted = pirap_components::formatted_json("[/*/ hi , x */ 1]");
     assert_eq!(formatted.as_deref(), Ok("[ /*/ hi , x */\n  1\n]"));
 }
+
+#[gpui_kit::test]
+fn formatting_keeps_the_windows_line_ends(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "{\r\n\"a\":1\r\n}\r\n");
+    let formatted = page.code(|text, window, cx| text.format(window, cx));
+    assert_eq!(formatted, Ok(()));
+    assert_eq!(page.text(), "{\r\n  \"a\": 1\r\n}\r\n");
+}
