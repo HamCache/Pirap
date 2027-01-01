@@ -1,0 +1,187 @@
+use std::collections::BTreeSet;
+
+use pirap_domain::{Actor, DocPath, Document, HeaderEntry, HeaderSet, SecretMap, Workspace};
+
+use super::saving::{Job, SaveOutcome, Stopped};
+use super::{Notice, SessionError, WorkspaceSession};
+use crate::save_guard::{Answers, SaveGuard};
+use crate::variables::Sheet;
+
+impl WorkspaceSession {
+    pub fn save_header_set(
+        &self,
+        name: &str,
+        headers: Vec<HeaderEntry>,
+        answers: &Answers,
+        actor: &Actor,
+    ) -> Result<SaveOutcome, SessionError> {
+        self.change_header_sets(answers, actor, |sets| {
+            let name = free_name(sets, name, None)?;
+            sets.push(HeaderSet {
+                name,
+                headers,
+                extra: Default::default(),
+            });
+            Ok(())
+        })
+    }
+
+    pub fn replace_header_set(
+        &self,
+        name: &str,
+        headers: Vec<HeaderEntry>,
+        answers: &Answers,
+        actor: &Actor,
+    ) -> Result<SaveOutcome, SessionError> {
+        self.change_header_sets(answers, actor, |sets| {
+            let position = position_of(sets, name)?;
+            let set = &mut sets[position];
+            set.headers = keeping_unknown_fields(headers, &set.headers);
+            Ok(())
+        })
+    }
+
+    pub fn rename_header_set(
+        &self,
+        name: &str,
+        new_name: &str,
+        answers: &Answers,
+        actor: &Actor,
+    ) -> Result<SaveOutcome, SessionError> {
+        self.change_header_sets(answers, actor, |sets| {
+            let renamed = position_of(sets, name)?;
+            sets[renamed].name = free_name(sets, new_name, Some(renamed))?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_header_set(
+        &self,
+        name: &str,
+        answers: &Answers,
+        actor: &Actor,
+    ) -> Result<SaveOutcome, SessionError> {
+        self.change_header_sets(answers, actor, |sets| {
+            sets.remove(position_of(sets, name)?);
+            Ok(())
+        })
+    }
+
+    fn change_header_sets(
+        &self,
+        answers: &Answers,
+        actor: &Actor,
+        change: impl FnOnce(&mut Vec<HeaderSet>) -> Result<(), SessionError>,
+    ) -> Result<SaveOutcome, SessionError> {
+        self.work_on_this_branch(|notices| {
+            if self.follow_git(notices) {
+                return Err(SessionError::BranchMoved);
+            }
+            let path = DocPath::workspace();
+            let before = self.state().expect_ready(&path)?;
+            let mut document = before.loaded.document.clone();
+            let Document::Workspace(Workspace { header_sets, .. }) = &mut document else {
+                return Err(SessionError::NotOpen(path));
+            };
+            change(header_sets)?;
+            if document == before.loaded.document {
+                return Ok(SaveOutcome::NothingToSave);
+            }
+            let job = Job {
+                path: path.clone(),
+                base: Some(before.loaded.hash),
+                answers: self.answers_for_workspace(&document, &before.loaded, answers, actor),
+                document,
+                edited: SecretMap::new(),
+                typed_over_scripts: BTreeSet::new(),
+            };
+            let outcome = self.put_header_sets(job, notices)?;
+            if matches!(outcome, SaveOutcome::Saved { .. }) {
+                self.record_save(&path, Some(&before), actor, notices);
+            }
+            let _ = self.write_what_waits(notices);
+            Ok(outcome)
+        })
+    }
+
+    fn answers_for_workspace(
+        &self,
+        document: &Document,
+        stored: &crate::ports::LoadedDocument,
+        given: &Answers,
+        actor: &Actor,
+    ) -> Answers {
+        let finder = self.state().finder.clone();
+        let (nothing, no_names) = (SecretMap::new(), BTreeSet::new());
+        let sheet = Sheet {
+            document,
+            edited: &nothing,
+            stored: Some(stored),
+            typed_over_scripts: &no_names,
+        };
+        let labelled = self.secrets_beside(&DocPath::workspace(), sheet);
+        let guard = SaveGuard::new(&finder).with_labelled(&labelled);
+        match actor {
+            Actor::Mcp { .. } => guard.answer_without_asking(document, Some(&stored.document)),
+            Actor::User | Actor::Git | Actor::Pirap | Actor::Unknown => {
+                given.clone().keeping_what_is_saved(guard, &stored.document)
+            }
+        }
+    }
+
+    fn put_header_sets(
+        &self,
+        job: Job,
+        notices: &mut Vec<Notice>,
+    ) -> Result<SaveOutcome, SessionError> {
+        match self.put(job, notices) {
+            Ok(written) => Ok(SaveOutcome::Saved {
+                labelled: written.passed.labelled,
+                moved_to: written.passed.moved_to,
+            }),
+            Err(Stopped::Outcome(outcome)) => Ok(outcome),
+            Err(Stopped::Failed(error)) => Err(error),
+        }
+    }
+}
+
+fn free_name(
+    sets: &[HeaderSet],
+    name: &str,
+    own_position: Option<usize>,
+) -> Result<String, SessionError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(SessionError::HeaderSetNameEmpty);
+    }
+    let is_used = sets
+        .iter()
+        .enumerate()
+        .any(|(position, set)| Some(position) != own_position && set.name.trim() == name);
+    if is_used {
+        return Err(SessionError::HeaderSetNameTaken);
+    }
+    Ok(name.to_owned())
+}
+
+fn position_of(sets: &[HeaderSet], name: &str) -> Result<usize, SessionError> {
+    sets.iter()
+        .position(|set| set.name == name)
+        .ok_or(SessionError::NoSuchHeaderSet)
+}
+
+fn keeping_unknown_fields(mut headers: Vec<HeaderEntry>, old: &[HeaderEntry]) -> Vec<HeaderEntry> {
+    let mut unclaimed: Vec<&HeaderEntry> = old.iter().collect();
+    for header in &mut headers {
+        let Some(position) = unclaimed.iter().position(|old| old.name == header.name) else {
+            continue;
+        };
+        for (key, value) in &unclaimed.remove(position).extra {
+            header
+                .extra
+                .entry(key.clone())
+                .or_insert_with(|| value.clone());
+        }
+    }
+    headers
+}

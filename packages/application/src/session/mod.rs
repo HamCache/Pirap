@@ -5,6 +5,7 @@ mod consent;
 mod cookies;
 mod environments;
 mod following;
+mod header_sets;
 mod labels;
 mod one_variable;
 mod place;
@@ -128,6 +129,12 @@ pub enum SessionError {
     BranchMoved,
     #[error("which values are secret is unknown: {0}")]
     SecretsUnread(#[source] StoreError),
+    #[error("a header set needs a name")]
+    HeaderSetNameEmpty,
+    #[error("another header set has this name")]
+    HeaderSetNameTaken,
+    #[error("there is no header set of this name")]
+    NoSuchHeaderSet,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
