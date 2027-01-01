@@ -1914,6 +1914,35 @@
       "too_many_variables": "These variables refer to each other too many times to follow them all. Nothing changed",
       "used_since": "{name} came with the move and something else uses it now, so the move stays"
     },
+    "group": {
+      "overview": "Overview",
+      "vars": "Vars",
+      "presets": "Presets",
+      "proxy": "Proxy",
+      "certificates": "Client Certificates",
+      "secrets": "Secrets",
+      "collection": "Collection",
+      "folder": "Folder",
+      "folder_in": "Folder in {names}",
+      "sections_of_a_collection": "Collection sections",
+      "sections_of_a_folder": "Folder sections",
+      "draft": "Draft, not saved",
+      "row_draft": "{name}, draft",
+      "tab_preview": "{name}, preview",
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
+      "close_about": "Keep it as a draft and reopen it from the list on the left.",
+      "headers_of_a_collection": "Sent with every request in this Collection. A request with the same name uses its own value",
+      "headers_of_a_folder": "Sent with every request in this folder. Wins over the same header of the Collection",
+      "headers_from_the_collection": {
+        "one": "{count} more comes from the Collection: {names}",
+        "other": "{count} more come from the Collection: {names}"
+      },
+      "headers_from_a_folder": {
+        "one": "{count} more comes from the folder {folder}: {names}",
+        "other": "{count} more come from the folder {folder}: {names}"
+      }
+    },
     "pm": {
       "pm": "Everything a script can reach in Pirap",
       "test": "Names a check and shows if it passed",

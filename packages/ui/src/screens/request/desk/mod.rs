@@ -13,16 +13,18 @@ mod tree;
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::Sender;
 use pirap_application::session::HeaderSetAt;
-use pirap_application::session::{Conflict, SessionError, TreeError, WorkspaceSession};
+use pirap_application::session::{
+    AroundGroup, AroundRequest, Conflict, SessionError, TreeError, WorkspaceSession,
+};
 use pirap_components::Toast;
 use pirap_domain::request::Request;
-use pirap_domain::{Actor, BranchKey, DocPath, RedactedText, TabMenu};
+use pirap_domain::{Actor, BranchKey, DocPath, Group, RedactedText, TabMenu};
 use pirap_text::Msg;
 
 use crate::desk::{Desk, trouble};
 use crate::screens::request::model::{
-    ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice,
-    SavedAs, ToFix,
+    ChangedField, GroupChoice, GroupPage, Page, Question, RequestCommand, RequestModel,
+    RequestNotice, SavedAs, ToFix,
 };
 use crate::screens::request::sidebar::example_words;
 use card::AskedAbout;
@@ -97,6 +99,33 @@ fn group_choices(session: &WorkspaceSession) -> Vec<GroupChoice> {
         .collect()
 }
 
+fn group_page(session: &WorkspaceSession, path: &DocPath) -> Option<GroupPage> {
+    Some(GroupPage {
+        group: session.group(path)?,
+        around: session.around_group(path)?,
+        secrets: session.secrets_of_a_collection(path),
+    })
+}
+
+fn request_that_stands_in_for(group: &Group) -> Request {
+    Request {
+        headers: group.headers.clone(),
+        auth: group.auth.clone(),
+        scripts: group.scripts.clone(),
+        docs: group.docs.clone(),
+        ..Request::default()
+    }
+}
+
+fn surroundings_that_stand_in_for(around: &AroundGroup) -> AroundRequest {
+    AroundRequest {
+        names: around.names.clone(),
+        auth_above: around.auth_above.clone(),
+        environment: around.environment.clone(),
+        ..AroundRequest::default()
+    }
+}
+
 impl RequestDesk {
     pub fn leave_the_branch(&mut self) {
         self.asked = None;
@@ -122,9 +151,17 @@ impl RequestDesk {
         let page = item.and_then(|item| {
             let titles = session.titles_above(&item.path).into_iter();
             let view = session.document(&item.path)?;
-            let request = session.request(&item.path).unwrap_or_default();
-            let around = session.around_request(sender, &item.path);
-            let mut around = around.unwrap_or_default();
+            let group = group_page(session, &item.path);
+            let (request, mut around) = match &group {
+                Some(page) => (
+                    request_that_stands_in_for(&page.group),
+                    surroundings_that_stand_in_for(&page.around),
+                ),
+                None => (
+                    session.request(&item.path).unwrap_or_default(),
+                    (session.around_request(sender, &item.path)).unwrap_or_default(),
+                ),
+            };
             let key = (branch.clone(), item.path.clone());
             if let Some(host) = self.sends.host(&key) {
                 around.host.clone_from(host);
@@ -140,6 +177,7 @@ impl RequestDesk {
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
                 item: item.clone(),
+                group: group.map(Box::new),
             })
         });
         RequestModel {

@@ -155,6 +155,7 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
         schema_load: Reply::NotSent,
         groups: groups.iter().map(|&group| group.into()).collect(),
         broken: None,
+        group: None,
     }
 }
 

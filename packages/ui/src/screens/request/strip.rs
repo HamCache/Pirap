@@ -10,6 +10,7 @@ use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
+use super::group::GroupKind;
 use super::model::RequestCommand;
 use super::{RequestScreen, method};
 
@@ -77,24 +78,31 @@ impl RequestScreen {
         let has_draft = tab.draft.is_some();
         let name = self.name(&tab.name, cx);
         let (method, spoken_name) = (method::short(&tab.method), name.to_string());
+        let kind = GroupKind::of(&tab.path);
         let label = match (has_draft, is_preview) {
+            (true, _) if kind.is_some() => Msg::GroupRowDraft { name: spoken_name }.text(cx),
+            (false, true) if kind.is_some() => Msg::GroupTabPreview { name: spoken_name }.text(cx),
+            (false, false) if kind.is_some() => name.clone(),
             (true, _) => Msg::RequestRowDraft {
                 method,
                 name: spoken_name,
-            },
+            }
+            .text(cx),
             (false, true) => Msg::RequestTabPreview {
                 method,
                 name: spoken_name,
-            },
+            }
+            .text(cx),
             (false, false) => Msg::RequestRow {
                 method,
                 name: spoken_name,
-            },
+            }
+            .text(cx),
         };
         let focus = self.focus_of_tab(&tab.path, cx);
         let (shown, closed) = (tab.path.clone(), tab.path.clone());
         let group = format!("tab-{index}");
-        let press = Press::new(("tab", index), label.text(cx))
+        let press = Press::new(("tab", index), label)
             .role(Role::Tab)
             .aria_selected(is_active)
             .focus(&focus)
@@ -125,7 +133,10 @@ impl RequestScreen {
                     screen.on_tab_key(index, event, window, cx);
                 }),
             )
-            .child(method::method(&tab.method, cx))
+            .child(match kind {
+                Some(kind) => kind.icon(cx).into_any_element(),
+                None => method::method(&tab.method, cx).into_any_element(),
+            })
             .child(
                 words(name.clone())
                     .flex_1()
@@ -211,7 +222,11 @@ impl RequestScreen {
         let choices: Vec<Choice<DocPath>> = (tabs.iter())
             .map(|tab| {
                 let name = self.name(&tab.name, cx);
-                Choice::new(tab.path.clone(), name, tab.method.clone()).shown_closed_as("")
+                let about = match GroupKind::of(&tab.path) {
+                    Some(kind) => kind.name().text(cx),
+                    None => tab.method.clone().into(),
+                };
+                Choice::new(tab.path.clone(), name, about).shown_closed_as("")
             })
             .collect();
         let drawn: Vec<AnyElement> = (tabs.iter().enumerate())

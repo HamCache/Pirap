@@ -30,7 +30,9 @@ impl RequestScreen {
 
     pub fn send_now(&self, cx: &mut Context<Self>) {
         let page = self.model.page.as_ref();
-        if let Some(page) = page.filter(|page| page.broken.is_none() && !page.reply.is_sending()) {
+        if let Some(page) = page.filter(|page| {
+            page.group.is_none() && page.broken.is_none() && !page.reply.is_sending()
+        }) {
             self.send(RequestCommand::Send(page.item.path.clone()), cx);
         }
     }

@@ -11,11 +11,11 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task, Window, div, px,
-    uniform_list,
+    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Svg, Task, Window,
+    div, px, uniform_list,
 };
-use pirap_application::session::{ExampleWords, NewName, Step, TreeKind};
-use pirap_components::{Button, Choice, Dropdown, Field, SideRow, dot, heading, words};
+use pirap_application::session::{ExampleWords, NewName, Step, TreeItem, TreeKind};
+use pirap_components::{Button, Choice, Dropdown, Field, Press, SideRow, dot, heading, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits, without_word_ends};
@@ -463,6 +463,60 @@ impl RequestScreen {
         .into_any_element()
     }
 
+    fn arrow_of_a_group(
+        &self,
+        index: usize,
+        item: &TreeItem,
+        icon: Svg,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let name = item.name.clone();
+        let label = if item.is_open {
+            Msg::GroupCollapse { name }
+        } else {
+            Msg::GroupExpand { name }
+        };
+        let (path, is_open) = (item.path.clone(), !item.is_open);
+        let arrow = Press::new(("row-arrow", index), label.text(cx))
+            .tab_stop(false)
+            .radius(5.)
+            .on_click(cx.listener(move |screen, _, _, cx| {
+                cx.stop_propagation();
+                let path = path.clone();
+                screen.send(RequestCommand::OpenGroup { path, is_open }, cx);
+            }))
+            .flex()
+            .size(px(22.))
+            .items_center()
+            .justify_center()
+            .child(icon);
+        div()
+            .flex_none()
+            .m(px(-4.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(arrow)
+            .into_any_element()
+    }
+
+    fn press_on_a_group(
+        &self,
+        path: DocPath,
+        (is_open, is_shown, is_again): (bool, bool, bool),
+        cx: &mut Context<Self>,
+    ) {
+        if is_again {
+            self.send(RequestCommand::Keep(path), cx);
+            return;
+        }
+        if is_shown || !is_open {
+            let (path, is_open) = (path.clone(), !is_open);
+            self.send(RequestCommand::OpenGroup { path, is_open }, cx);
+        }
+        if !is_shown {
+            self.send(RequestCommand::Show(path), cx);
+        }
+    }
+
     fn tree_row(&self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let focus = window.use_keyed_state(("row-focus", index), cx, |_, cx| cx.focus_handle());
         let focus = focus.read(cx).clone();
@@ -498,13 +552,14 @@ impl RequestScreen {
             };
             icon.sized(14.).text_color(tokens.muted)
         };
+        let arrow = is_group.then(|| self.arrow_of_a_group(index, item, chevron(), cx));
         let group = |icon: gpui_kit::Svg| {
             div()
                 .flex()
                 .flex_none()
                 .items_center()
                 .gap(px(8.))
-                .child(chevron())
+                .children(arrow)
                 .child(icon)
                 .into_any_element()
         };
@@ -540,12 +595,12 @@ impl RequestScreen {
             is_shown,
             cx.listener(move |screen, event: &ClickEvent, _, cx| {
                 let path = by_click.clone();
-                let command = if is_group {
-                    RequestCommand::OpenGroup {
-                        path,
-                        is_open: !is_open,
-                    }
-                } else if event.click_count() > 1 || event.is_keyboard() && is_shown {
+                if is_group {
+                    let is_again = event.click_count() > 1;
+                    screen.press_on_a_group(path, (is_open, is_shown, is_again), cx);
+                    return;
+                }
+                let command = if event.click_count() > 1 || event.is_keyboard() && is_shown {
                     RequestCommand::Keep(path)
                 } else {
                     RequestCommand::Show(path)

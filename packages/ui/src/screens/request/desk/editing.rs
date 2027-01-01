@@ -1,7 +1,7 @@
 use gpui_kit::{Context, Window};
 use pirap_application::session::EditPlace;
-use pirap_domain::Document;
 use pirap_domain::request::Request;
+use pirap_domain::{Document, Group};
 
 use crate::desk::Desk;
 use crate::screens::request::model::RequestChange;
@@ -24,6 +24,24 @@ fn put(change: RequestChange, request: &mut Request) {
     }
 }
 
+fn put_in_a_group(change: RequestChange, group: &mut Group) {
+    match change {
+        RequestChange::Headers(headers) => group.headers = headers,
+        RequestChange::Auth(auth) => group.auth = auth,
+        RequestChange::BeforeRequest(script) => group.scripts.before_request = script,
+        RequestChange::AfterResponse(script) => group.scripts.after_response = script,
+        RequestChange::Docs(docs) => group.docs = docs,
+        RequestChange::Address(_)
+        | RequestChange::Method(_)
+        | RequestChange::Params(_)
+        | RequestChange::PathVariables(_)
+        | RequestChange::AddedHeadersOff(_)
+        | RequestChange::Body(_)
+        | RequestChange::Settings(_)
+        | RequestChange::Secret { .. } => {}
+    }
+}
+
 impl Desk {
     pub(crate) fn edit_request(
         &mut self,
@@ -42,6 +60,8 @@ impl Desk {
             change => open.session.edit_document_at(place, |document| {
                 if let Document::Request(request) = document {
                     put(change, request);
+                } else if let Some(group) = document.group_mut() {
+                    put_in_a_group(change, group);
                 }
             }),
         };

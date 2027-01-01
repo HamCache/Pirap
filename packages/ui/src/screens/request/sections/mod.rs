@@ -63,7 +63,7 @@ pub(super) struct Sections {
     docs: Option<docs::Docs>,
 }
 
-fn follow_one<T: Tab>(
+pub(super) fn follow_one<T: Tab>(
     tab: &mut Option<T>,
     page: &Page,
     window: &mut Window,
@@ -74,7 +74,7 @@ fn follow_one<T: Tab>(
     }
 }
 
-fn draw_one<T: Tab>(
+pub(super) fn draw_one<T: Tab>(
     tab: &mut Option<T>,
     shown: Shown<'_>,
     window: &mut Window,
@@ -89,7 +89,7 @@ impl Sections {
         self.body.as_ref()
     }
 
-    fn revert(&mut self) {
+    pub fn revert(&mut self) {
         if let Some(auth) = &mut self.auth {
             auth.revert();
         }
@@ -112,7 +112,7 @@ impl Sections {
         self.script.as_mut()
     }
 
-    fn draw(
+    pub fn draw(
         &mut self,
         section: Section,
         shown: Shown<'_>,
@@ -131,7 +131,7 @@ impl Sections {
     }
 }
 
-fn count_of(entries: &[HeaderEntry]) -> Mark {
+pub(super) fn count_of(entries: &[HeaderEntry]) -> Mark {
     let sent = entries.iter();
     let sent = sent.filter(|entry| entry.enabled && !entry.name.trim().is_empty());
     match sent.count() {
@@ -142,6 +142,19 @@ fn count_of(entries: &[HeaderEntry]) -> Mark {
 
 fn dot_when(is_filled: bool) -> Mark {
     if is_filled { Mark::Dot } else { Mark::Nothing }
+}
+
+pub(super) fn marked_choice<T>(value: T, name: &Msg, mark: Mark, cx: &App) -> TabChoice<T> {
+    let name = name.text(cx);
+    let spoken = match &mark {
+        Mark::Nothing => name.clone(),
+        Mark::Count(count) => format!("{name} {count}").into(),
+        Mark::Dot => Msg::RequestTabFilled {
+            name: name.to_string(),
+        }
+        .text(cx),
+    };
+    TabChoice::new(value, name).mark(mark, spoken)
 }
 
 impl Section {
@@ -167,7 +180,7 @@ impl Section {
         }
     }
 
-    fn mark(self, page: &Page) -> Mark {
+    pub fn mark(self, page: &Page) -> Mark {
         match self {
             Self::Params => params::Params::mark(page),
             Self::Auth => auth::Auth::mark(page),
@@ -180,17 +193,7 @@ impl Section {
     }
 
     fn choice(self, page: &Page, cx: &App) -> TabChoice<Self> {
-        let name = self.name().text(cx);
-        let mark = self.mark(page);
-        let spoken = match &mark {
-            Mark::Nothing => name.clone(),
-            Mark::Count(count) => format!("{name} {count}").into(),
-            Mark::Dot => Msg::RequestTabFilled {
-                name: name.to_string(),
-            }
-            .text(cx),
-        };
-        TabChoice::new(self, name).mark(mark, spoken)
+        marked_choice(self, &self.name(), self.mark(page), cx)
     }
 
     pub fn opens(self) -> Msg {
@@ -358,13 +361,13 @@ impl RequestScreen {
 }
 
 #[derive(Default)]
-struct Revealed {
-    scroll: ScrollHandle,
+pub(super) struct Revealed {
+    pub scroll: ScrollHandle,
     focused: Option<FocusHandle>,
 }
 
 impl Revealed {
-    fn reveal(&mut self, table: &Entity<KeyValues>, item: usize, window: &Window, cx: &App) {
+    pub fn reveal(&mut self, table: &Entity<KeyValues>, item: usize, window: &Window, cx: &App) {
         let focused = window.focused(cx);
         if self.focused == focused {
             return;
