@@ -1,3 +1,4 @@
+use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use gpui_kit::ImageFormat;
 use pirap_components::{CodeLanguage, formatted_json};
 
@@ -27,9 +28,16 @@ pub(super) fn media_type(headers: &[(String, String)]) -> String {
     first.trim().to_ascii_lowercase()
 }
 
-fn is_latin_1(headers: &[(String, String)]) -> bool {
-    let written = content_type(headers).unwrap_or_default();
-    written.to_ascii_lowercase().contains("charset=iso-8859-1")
+fn charset(headers: &[(String, String)]) -> Option<&'static Encoding> {
+    let parameters = content_type(headers)?.split(';').skip(1);
+    let mut labels = parameters.filter_map(|parameter| {
+        let (name, value) = parameter.split_once('=')?;
+        let name = name.trim();
+        let is_charset =
+            name.eq_ignore_ascii_case("charset") || name.eq_ignore_ascii_case("encoding");
+        is_charset.then(|| value.trim().trim_matches(['"', '\'']))
+    });
+    Encoding::for_label(labels.next()?.as_bytes())
 }
 
 fn picture(media: &str) -> Option<ImageFormat> {
@@ -84,10 +92,14 @@ pub(super) fn shape(headers: &[(String, String)], body: &[u8]) -> Shape {
         return Shape::Picture(format);
     }
     let named = named_language(&media);
-    let is_binary = match named {
-        Some(_) => body.contains(&0),
-        None => !is_text(body),
-    };
+    let charset = charset(headers);
+    let is_wide = charset.is_some_and(|charset| charset == UTF_16LE || charset == UTF_16BE);
+    let is_binary = !is_wide
+        && match named {
+            Some(_) => body.contains(&0),
+            None if charset.is_some_and(|charset| charset != UTF_8) => body.contains(&0),
+            None => !is_text(body),
+        };
     if is_binary {
         Shape::Binary
     } else if body.len() > TOO_LARGE {
@@ -105,12 +117,15 @@ pub(super) fn language_of_its_text(shape: Shape, length: usize) -> Option<CodeLa
     }
 }
 
-pub(super) fn decoded(headers: &[(String, String)], body: &[u8]) -> String {
+pub(super) fn decoded(
+    headers: &[(String, String)],
+    body: &[u8],
+) -> (String, Option<&'static str>) {
     let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
-    if is_latin_1(headers) {
-        return body.iter().map(|byte| char::from(*byte)).collect();
-    }
-    String::from_utf8_lossy(body).into_owned()
+    let encoding = charset(headers).unwrap_or(UTF_8);
+    let (text, had_errors) = encoding.decode_without_bom_handling(body);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned();
+    (text, had_errors.then(|| encoding.name()))
 }
 
 pub(super) fn pretty(text: &str, language: CodeLanguage) -> Option<String> {
@@ -189,7 +204,7 @@ mod tests {
     #[test]
     fn latin_1_is_read_as_it_says() {
         let latin = headers("text/plain; charset=ISO-8859-1");
-        assert_eq!(decoded(&latin, &[b'c', 0xe9]), "cé");
+        assert_eq!(decoded(&latin, &[b'c', 0xe9]), ("cé".to_owned(), None));
     }
 
     #[test]

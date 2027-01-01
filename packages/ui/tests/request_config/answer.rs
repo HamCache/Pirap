@@ -596,3 +596,42 @@ fn a_save_that_fails_after_another_request_is_shown_names_the_file(cx: &mut Test
         texts.iter().any(|text| text.contains("response.bin"))
     });
 }
+
+#[gpui_kit::test]
+fn thai_text_is_read_by_the_charset_the_answer_names(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("text/plain", "", cx);
+    let came: &[u8] = &[0xca, 0xc7, 0xd1, 0xca, 0xb4, 0xd5];
+    let kinds = [
+        "text/plain; charset=tis-620",
+        "text/plain; Charset=\"windows-874\"",
+        "application/octet-stream; charset='TIS-620'",
+    ];
+    let mut last = Vec::new();
+    for (kind, ending) in kinds.into_iter().zip(*b"123") {
+        last = [came, &[ending]].concat();
+        served.shop.fakes.clock.advance_millis(1000);
+        served.next(kind, last.clone());
+        app.click("send");
+        let said = format!("สวัสดี{}", char::from(ending));
+        wait(&mut app, kind, |app| {
+            app.has("answer-copy") && app.code() == said
+        });
+        assert_eq!(app.note(), None, "{kind}");
+        app.click("answer-copy");
+        assert_eq!(app.clipboard(), Some(said), "{kind}");
+    }
+    app.click("answer-save");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file", |app| app.note().is_some());
+    assert_eq!(served.saved(&target()), Some(last));
+}
+
+#[gpui_kit::test]
+fn bytes_that_the_charset_cannot_read_are_said_in_the_note(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("text/plain; charset=utf-8", [b'a', 0xff], cx);
+    assert_eq!(app.code(), "a\u{fffd}");
+    let note = app.note().expect("it is said");
+    assert!(note.contains("UTF-8"), "{note}");
+}

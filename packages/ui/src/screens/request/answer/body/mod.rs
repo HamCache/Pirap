@@ -70,6 +70,7 @@ pub(super) struct Body {
     view: View,
     language: CodeLanguage,
     raw: SharedString,
+    unread: Option<&'static str>,
     pretty: Pretty,
     code: Entity<CodeText>,
     shown: Option<(View, CodeLanguage)>,
@@ -87,9 +88,9 @@ impl Part for Body {
         let shape = shape::shape(&answer.headers, &answer.body);
         let of_its_text = shape::language_of_its_text(shape, answer.body.len());
         let language = of_its_text.unwrap_or(CodeLanguage::Plain);
-        let raw: SharedString = match of_its_text {
-            Some(_) => shape::decoded(&answer.headers, &answer.body).into(),
-            None => SharedString::default(),
+        let (raw, unread) = match of_its_text {
+            Some(_) => shape::decoded(&answer.headers, &answer.body),
+            None => (String::new(), None),
         };
         let picture = match shape {
             Shape::Picture(format) => {
@@ -107,7 +108,8 @@ impl Part for Body {
             shape,
             is_text: of_its_text.is_some(),
             language,
-            raw,
+            raw: raw.into(),
+            unread,
             pretty: Pretty::NotAsked,
             code,
             shown: None,
