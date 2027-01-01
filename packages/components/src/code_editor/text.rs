@@ -419,6 +419,8 @@ impl CodeText {
                 state.set_highlighter(language.grammar(), cx)
             });
             self.read_variables(cx);
+            self.mark_line(None, cx);
+            self.set_problems(Vec::new(), cx);
             cx.notify();
         }
     }
