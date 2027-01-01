@@ -7,7 +7,10 @@ use pirap_application::ports::{
     Answer, BrowserError, CallbackError, Credentials, DocumentStore, Payload, SecretChanges,
     SendError, SendOrder, StopSwitch, StoreError, WatchEvent,
 };
-use pirap_application::session::{SessionError, TokenView, WorkspaceSession};
+use pirap_application::save_guard::Answers;
+use pirap_application::session::{
+    NewName, Place as PlaceInTree, SessionError, TokenView, WorkspaceSession,
+};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
     RecordingWatcher, answer_to, packages_in_memory,
@@ -22,7 +25,7 @@ use pirap_domain::{
 use serde_json::{Value, json};
 
 use crate::lab::{DAY, Lab, branch, dev, environment, name, staging};
-use crate::sending::{collection, create, request, send_with};
+use crate::sending::{collection, create, path as path_of, request, send_with};
 
 const API: &str = "http://api.test/orders";
 const NOW: i64 = 100 * DAY;
@@ -995,6 +998,62 @@ fn a_token_for_an_unsaved_request_stays_on_the_branch_where_it_was_asked_for() {
         session.flush().unwrap();
         let again = lab.open().token(&path).unwrap();
         assert!(again.is_there && again.is_for_this_login);
+    }
+}
+
+#[test]
+fn a_token_follows_its_request_to_where_it_was_saved_moved_or_thrown_away() {
+    type Change = fn(&WorkspaceSession, &DocPath);
+    let save: Change = |session, path| {
+        let (name, answers) = (NewName::parse("First").unwrap(), Answers::default());
+        let saved = session.save_new_request(path, &collection(), &name, &answers, &Actor::User);
+        assert!(saved.unwrap().1.is_some());
+    };
+    let discard: Change = |session, path| session.discard_draft(path, &Actor::User).unwrap();
+    for (change, new_name, is_saved_first) in [
+        (save, Some("collections/orders/First.yaml"), false),
+        (discard, None, false),
+        (
+            |session: &WorkspaceSession, path: &DocPath| {
+                let name = NewName::parse("New").unwrap();
+                let folder = session.create_folder(&collection(), &name, &Actor::User);
+                let place = PlaceInTree::at_the_end_of(&folder.unwrap());
+                session.move_in_tree(path, &place, &Actor::User).unwrap();
+            },
+            Some("collections/orders/New/First.yaml"),
+            true,
+        ),
+    ] {
+        let lab = Arc::new(Lab::new([(
+            collection(),
+            Document::Collection(Group::default()),
+        )]));
+        let session = Arc::new(lab.open());
+        let mut path = start_with_a_login(&session, "shop app");
+        if is_saved_first {
+            save(&session, &path);
+            path = path_of("collections/orders/First.yaml");
+        }
+        let (here, changed) = (session.clone(), path.clone());
+        let sender = Arc::new(FakeSender::new(move |order, _| {
+            change(&here, &changed);
+            start_with_a_login(&here, "shop app");
+            Ok(answer_to(order, 200, &[], r#"{"access_token":"one"}"#))
+        }));
+        let (login, stop) = (login_with(sender, no_browser), StopSwitch::default());
+        let consent = FakeConsent::yes();
+        let got = session.get_token(&login.ports, &path, &Actor::User, &consent, &stop);
+        assert!(got.is_ok());
+        let tabs = session.request_menu().tabs.into_iter().map(|tab| tab.path);
+        let unsaved: Vec<DocPath> = tabs.filter(DocPath::is_unsaved).collect();
+        assert!(!unsaved.is_empty());
+        for other in unsaved {
+            assert!(!session.token(&other).unwrap().is_there, "{new_name:?}");
+        }
+        if let Some(new_name) = new_name {
+            let now = path_of(new_name);
+            assert!(session.token(&now).unwrap().is_there, "{new_name}");
+        }
     }
 }
 

@@ -162,7 +162,10 @@ impl<'a> WrittenHost<'a> {
             let mut hidden = hidden.filter(|text| is_long_enough_to_hide(text));
             hidden.next().map(str::to_owned)
         });
-        spellings.collect()
+        let address = self.ascii.strip_prefix('[');
+        let address = address.and_then(|address| address.strip_suffix(']'));
+        let address = address.filter(|address| is_long_enough_to_hide(address));
+        spellings.chain(address.map(str::to_owned)).collect()
     }
 
     fn what_follows_the_host(&self, secret: &str) -> Vec<String> {
@@ -273,7 +276,11 @@ mod tests {
                 &["x-bücher", "xn--x-bcher-p2a"],
             ),
             ("https://AbCd。a.test/", "AbCd", &["abcd"]),
-            ("http://[2001:DB8::0:1]/", "DB8", &["[2001:db8::1]"]),
+            (
+                "http://[2001:DB8::0:1]/",
+                "DB8",
+                &["2001:db8::1", "[2001:db8::1]"],
+            ),
             ("https://Ab.a.test/", "Ab", &["ab.a.test"]),
             ("https://abcd.a.test/", "abcd", &[]),
             ("https://ab.a.test/", "ab", &[]),
@@ -312,7 +319,7 @@ mod tests {
             ("[0:0:0:0:0:0:0:0]", Some("[::]")),
             ("[::1]", Some("[::1]")),
             ("[FE80::]", Some("[fe80::]")),
-            ("[::FFFF:1.2.3.4]", Some("[::ffff:102:304]")),
+            ("[::FFFF:1.2.3.4]", Some("[::ffff:1.2.3.4]")),
             ("[1:2:3:4:5:6:7:8:9]", None),
             ("[1::2::3]", None),
             ("[12345::]", None),

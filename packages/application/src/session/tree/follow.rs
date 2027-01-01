@@ -156,6 +156,16 @@ impl State {
             .follow(branch, place.path(), seen, keeps_its_names)
     }
 
+    pub(in crate::session) fn path_after_the_moves(
+        &self,
+        asked_on: &BranchKey,
+        path: &DocPath,
+        moves_seen: usize,
+    ) -> Option<DocPath> {
+        let branch = self.followed.now(asked_on);
+        self.moves.follow(&branch, path, moves_seen, |_, _| true)
+    }
+
     pub(in crate::session) fn place_after_the_moves(&self, place: &EditPlace) -> Option<EditPlace> {
         let branch = self.followed.now(place.branch());
         let seen = self.moves.seen_by(place);

@@ -231,7 +231,7 @@ impl WorkspaceSession {
             },
         };
         let tokens = asking.ask()?;
-        let kept = self.keep_token(&login, tokens, &gate.branch)?;
+        let kept = self.keep_token(&asking, tokens)?;
         Ok(view_of(&login, &kept))
     }
 
@@ -307,16 +307,12 @@ impl WorkspaceSession {
             None => asking.ask()?,
         };
         let token = tokens.chosen_by(login).map(SecretValue::new);
-        self.keep_token(login, tokens, &asking.gate.branch)?;
+        self.keep_token(asking, tokens)?;
         Ok(token?)
     }
 
-    fn keep_token(
-        &self,
-        login: &Login,
-        tokens: Tokens,
-        asked_on: &BranchKey,
-    ) -> Result<SecretMap, SessionError> {
+    fn keep_token(&self, asking: &Asking<'_>, tokens: Tokens) -> Result<SecretMap, SessionError> {
+        let login = asking.login;
         let end = tokens.expires_at.map(|end| end.as_millis().to_string());
         let values = [
             (TokenSlot::Access, tokens.access),
@@ -331,7 +327,14 @@ impl WorkspaceSession {
         });
         let given: SecretMap = given.collect();
         self.work_on_private_files(|notices| {
-            self.write_token(&login.holder, given.clone(), asked_on, notices)
+            let (asked_on, seen) = (&asking.gate.branch, asking.asked_by.moves_seen);
+            let holder = self
+                .state()
+                .path_after_the_moves(asked_on, &login.holder, seen);
+            match holder {
+                Some(holder) => self.write_token(&holder, given.clone(), asked_on, notices),
+                None => Ok(()),
+            }
         })?;
         Ok(given)
     }
