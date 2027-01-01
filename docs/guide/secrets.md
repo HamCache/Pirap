@@ -66,22 +66,22 @@ Pirap also looks for such files when you open a workspace, switch branches or ch
 
 ## Secrets in requests
 
-<Planned :phase="2" />
+A password or key can also be typed straight into a header, a URL or a body. Before Pirap saves such a request, it lists the values that look like credentials. The button **Move 1 and save**, with the number of values, puts each one in a secret variable of the collection. The request still sends the same values.
 
-A password or key can also be typed straight into a header, a URL or a body. The same warning will cover them, and **Move and save** will put each value in a secret variable of the collection.
+A script, the Docs tab and descriptions cannot hold a <code v-pre>{{variable}}</code>. Pirap leaves that text as it is, and **Fix it** takes you to the line so you can replace the value yourself. **Save as it is** saves every value to YAML, as it does for an environment.
 
-| Value | Will be stored in |
+| Value | Stored in |
 | --- | --- |
 | Secret variables of a collection, a folder or the workspace | A `*.secret` file beside its YAML file |
 | Passwords and tokens in the Auth tab, and the proxy password | A `*.secret` file beside the request |
 | Credentials you move when you save a request | A `*.secret` file of the collection |
 | OAuth 2.0 tokens | A `*.secret` file |
-| Cookies | `cookies.secret` |
+| [Cookies](./requests#cookies) | `cookies.secret` |
 | The [script vault](./scripts#vault) | `vault.secret` |
 
-When a script sets a variable whose name or value looks like a credential, Pirap will label it as secret and store it the same way.
+When a script sets a variable whose name or value looks like a credential, Pirap treats it as secret and stores it in a `*.secret` file too.
 
-A script, the Docs tab and descriptions cannot hold a <code v-pre>{{variable}}</code>. Pirap will name the line and leave the text as it is, so you can replace the value yourself.
+The first time a secret goes to a host, Pirap [asks before it sends the request](./requests#the-question-before-a-secret-goes-to-a-new-host).
 
 Credentials found during an [import](./import-export) move the same way from version `0.3.0`, and those in a [flow](./flows) go to its `flow.secret` from version `0.4.0`. [MCP](./mcp#when-an-ai-edits-a-request) adds checks for edits by AI programs in version `0.6.0`.
 

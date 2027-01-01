@@ -18,7 +18,9 @@ History records what happened in a workspace. Each entry says who did it, when, 
 
 ## What is recorded
 
-Version `0.1.0` fills the **Workspace** tab:
+History has one tab for each kind of work.
+
+The **Workspace** tab records:
 
 - Environment and branch switches
 - Added, changed and removed variables, and saved and deleted environments
@@ -27,7 +29,20 @@ Version `0.1.0` fills the **Workspace** tab:
 - Discarded drafts
 - Changed limits and deleted history
 
-Select an entry to see its details, such as each variable that differs between two environments.
+The **Request** tab records:
+
+- Each request you sent, with its status, time, size and how many tests passed
+- Why a request was stopped, was not sent or got no response
+- Requests, folders and collections that were saved or deleted
+
+Select an entry to see its details, such as each variable that differs between two environments. Requests that a script sends with `pm.sendRequest` have no entry. They are in the [Dev Tools](./requests#dev-tools) until you quit.
+
+## See or reopen an old request
+
+Select a request in the **Request** tab:
+
+- **View full request and response** opens the headers and bodies in a window, where you can search and copy them. History keeps up to 1 MB of a body. It does not keep files or content that is not text.
+- **Open in new tab** opens the request as an unsaved one. Nothing is sent until you select **Send**. Its secrets are empty, so fill them in first.
 
 ## Filter the list
 
@@ -42,15 +57,14 @@ The sidebar filters by period, by who did it, and by branch. History opens on **
 
 ## Secrets
 
-Secret values are hidden, and so are values that look like a credential but have no label, unless you marked them as not a credential.
+Secret values are hidden, and so are values that look like a credential but have no label, unless you marked them as not a credential. Headers that carry a login or cookies, such as `Authorization` and `Cookie`, always show `***`.
 
 ## The other tabs
 
-**Request**, **Flows**, **NFTs** and **Load test** are on the screen and stay empty until their features are released.
+**Flows**, **NFTs** and **Load test** are on the screen and stay empty until their features are released.
 
 | Tab | What it will record | Version |
 | --- | --- | --- |
-| Request | Requests sent, with the request and response, and requests saved | `0.2.0` |
 | Flows | Flow runs and changes | `0.4.0` |
 | NFTs | Test runs, their results and changed limits | `0.4.0` |
 | Load test | Load test runs | `0.5.0` |

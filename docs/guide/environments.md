@@ -9,12 +9,12 @@ faq:
   - q: Does Pirap read a source file that a teammate imported?
     a: Not until you agree to it on your computer. Importing the file yourself counts as agreeing.
   - q: Which value wins when a variable is set in several places?
-    a: Version 0.1.0 has environments only, so there is one place. From version 0.2.0, a value a script sets for one run comes first, then the environment, the folder, the collection and last the global value. Flows add a level of their own in version 0.4.0.
+    a: A value a script sets for one send comes first, then the environment, the folder, the collection and last the global value. A value that a script stored on this computer is used before the value in the file of the same place. Flows add a level of their own in version 0.4.0.
 ---
 
 # Environments
 
-An environment is a named set of variables, such as `dev` or `staging`. One is active at a time, and you choose it at the top right of the window. Requests will use the active one from version `0.2.0`.
+An environment is a named set of variables, such as `dev` or `staging`. One is active at a time, and you choose it at the top right of the window. [Requests](./requests) use the active one: <code v-pre>{{base_url}}</code> in a request becomes the value of `base_url` when you send it.
 
 <Shot name="environment" alt="The Environment screen: a list of environments, and the variables of dev with their values, types and sources" caption="The Environment screen, with sample data." />
 
@@ -111,9 +111,11 @@ If Pirap cannot read the file, it names the line and leaves the file alone.
 
 ## Values from scripts
 
-<Planned :phase="2" />
+When a [script](./scripts) sets a variable, the value goes to a `*.local` file on this computer and its type is **This Mac only**. It is used instead of the value in the YAML file. It reaches the YAML file, and so git, only when you select **Save to environment**.
 
-When a [script](./scripts) sets a variable, the value goes to a `*.local` file on this computer and its type is **This Mac only**. It reaches the YAML file, and so git, only when you select **Save to environment**.
+If the variable is labelled as secret, or the value looks like a credential, it goes to the `*.secret` file instead. **Save to environment** then adds only the name to the YAML file.
+
+To go back to the value in the file, choose **Delete script value** in the menu of the variable. A value you type and save also replaces the script's value.
 
 ## More formats
 
