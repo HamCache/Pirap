@@ -49,6 +49,8 @@ struct Offer {
     #[serde(default)]
     peer_dependencies: BTreeMap<String, String>,
     #[serde(default)]
+    optional_dependencies: Value,
+    #[serde(default)]
     peer_dependencies_meta: BTreeMap<String, Peer>,
     #[serde(default)]
     gypfile: bool,
@@ -126,6 +128,7 @@ impl Offer {
     }
 
     fn needs(&self, package: &PackageId) -> Result<Vec<Need>, RegistryError> {
+        let is_needed = |name: &str| self.optional_dependencies.get(name).is_none();
         let is_optional = |name: &str| {
             let peer = self.peer_dependencies_meta.get(name);
             peer.is_some_and(|peer| peer.optional)
@@ -134,7 +137,8 @@ impl Offer {
         let peers =
             peers.filter(|(name, _)| !is_optional(name) && !self.dependencies.contains_key(*name));
         let all = self.dependencies.iter().chain(peers);
-        all.map(|(called, wanted)| need(package, called, wanted))
+        all.filter(|(called, _)| is_needed(called))
+            .map(|(called, wanted)| need(package, called, wanted))
             .collect()
     }
 }
@@ -385,6 +389,23 @@ mod tests {
         assert_eq!(first.checksum, PackageChecksum::of(b"ajv-formats@3.0.1"));
         assert_eq!(first.size, Some(1000));
         assert_eq!(first.dependencies.get("ajv"), Some(&id("npm:ajv@8.17.1")));
+    }
+
+    #[test]
+    fn a_need_that_is_also_optional_is_neither_asked_about_nor_planned() {
+        let native = answer("b", "1.0.0", &[("1.0.0", json!({ "gypfile": true }))]);
+        for field in ["dependencies", "peerDependencies"] {
+            let more = json!({ field: { "b": "1" }, "optionalDependencies": { "b": "1" } });
+            let answers = Answers::from([
+                ("a", answer("a", "1.0.0", &[("1.0.0", more)])),
+                ("b", native.clone()),
+            ]);
+            let planned = plan("npm:a@1.0.0", &PackageLock::default(), &answers);
+            assert_eq!(
+                planned.map(|all| names(&all)),
+                Ok(vec!["npm:a@1.0.0".to_owned()])
+            );
+        }
     }
 
     #[test]
