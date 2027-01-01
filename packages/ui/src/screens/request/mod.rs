@@ -138,10 +138,15 @@ impl RequestScreen {
             root: None,
             ticking: None,
             _modals: when_a_modal_opens(cx, |screen, cx| {
-                screen.menu = None;
+                screen.close_the_menus();
                 cx.notify();
             }),
         }
+    }
+
+    fn close_the_menus(&mut self) {
+        self.menu = None;
+        self.tree.close_the_menu();
     }
 
     pub fn has_modal(&self) -> bool {
@@ -183,6 +188,7 @@ impl RequestScreen {
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
         self.leave_typed_variables(cx);
+        self.close_the_menus();
         if let Some(editor) = &mut self.editor {
             editor.secrets = Secrets::default();
         }

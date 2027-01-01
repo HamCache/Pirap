@@ -1,7 +1,7 @@
 mod common;
 
 use common::Opened;
-use common::requests::{self, open_requests};
+use common::requests::{self, in_orders, open_requests};
 use common::shop::{Shop, dev, dev_document, pairs, staging};
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext};
@@ -9,6 +9,7 @@ use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{Document, FormatVersion};
 use pirap_ui::screens::environment::model::EnvironmentModel;
 use pirap_ui::screens::environment::states::guarded;
+use pirap_ui::screens::request::model::{Question, RequestModel};
 use pirap_ui::shared::Menu;
 
 const BASE_URL: usize = 0;
@@ -499,6 +500,52 @@ fn the_sidebar_stays_while_a_name_is_typed_in_the_tree(cx: &mut TestAppContext) 
         app.press("cmd-b");
         assert!(app.has(("request", 0_usize)), "{by:?}");
         assert!(!app.has("tree-name"), "{by:?}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_of_the_tree_closes_when_a_modal_opens_over_it(cx: &mut TestAppContext) {
+    for by in EACH_WAY {
+        let shop = requests::shop();
+        let mut app = open_requests(&shop, cx);
+        open_menu_of_the_tree(&mut app, "Orders", by);
+        let screen = app
+            .shell
+            .read_with(app.cx, |shell, _| shell.request.clone());
+        let set = |app: &mut Opened<'_>, model| {
+            app.cx.update(|window, cx| {
+                screen.update(cx, |screen, cx| screen.set(model, window, cx));
+            });
+            app.settle();
+        };
+        let before = screen.read_with(app.cx, |screen, _| screen.model.clone());
+        let asking = RequestModel {
+            question: Some(Question::Close {
+                path: in_orders("list"),
+                name: "List".into(),
+            }),
+            ..before.clone()
+        };
+        set(&mut app, asking);
+        assert!(app.has("modal-panel") && !app.has("menu"), "{by:?}");
+        set(&mut app, before);
+        assert!(!app.has("modal-panel") && !app.has("menu"), "{by:?}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_of_the_tree_closes_when_the_menu_of_the_app_changes(cx: &mut TestAppContext) {
+    for by in EACH_WAY {
+        let shop = requests::shop();
+        let mut app = open_requests(&shop, cx);
+        open_menu_of_the_tree(&mut app, "Orders", by);
+        app.press("cmd-6");
+        assert_eq!(app.menu(), Menu::Environment, "{by:?}");
+        app.press("cmd-1");
+        assert_eq!(app.menu(), Menu::Request, "{by:?}");
+        assert!(!app.has("menu"), "{by:?}");
         app.close();
     }
 }

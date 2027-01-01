@@ -74,6 +74,10 @@ impl TreeUi {
         }
     }
 
+    pub(super) fn close_the_menu(&mut self) {
+        self.menu = None;
+    }
+
     pub(super) fn leave(&mut self) {
         self.menu = None;
         self.naming = None;
