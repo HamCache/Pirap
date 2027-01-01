@@ -1041,6 +1041,13 @@ fn a_reader_hears_how_to_open_the_card(cx: &mut TestAppContext) {
     );
 }
 
+fn prod() -> CardContent {
+    let mut content = usual();
+    let holder = holder("environments/prod.yaml", "prod");
+    content.environment = slot(holder, Some(plain("http://prod")), InUse);
+    content
+}
+
 impl Page<'_, Screen> {
     fn show(&mut self, content: CardContent) {
         self.change(|screen, window, cx| {
@@ -1102,6 +1109,67 @@ fn a_click_outside_does_not_write_over_a_change_from_elsewhere(cx: &mut TestAppC
     page.click_outside();
     assert!(page.asked_to_save().is_empty());
     assert!(page.is_open());
+}
+
+#[gpui_kit::test]
+fn a_value_typed_for_one_environment_is_not_offered_to_another(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("http://typed");
+    page.show(prod());
+    page.heard();
+    assert!(page.says("typed for environment dev"));
+    assert_eq!(
+        page.text_of("variable-card-environment").as_deref(),
+        Some("http://typed")
+    );
+    page.press("enter");
+    page.click("variable-card-save");
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.is_open());
+    page.show(usual());
+    assert!(!page.says("typed for environment dev"));
+    page.click("variable-card-save");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "http://typed".to_owned(), None)]
+    );
+}
+
+#[gpui_kit::test]
+fn the_other_value_is_saved_while_one_waits_for_its_environment(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("two");
+    page.press("shift-tab");
+    page.type_over("one");
+    page.show(prod());
+    page.heard();
+    page.click("variable-card-save");
+    assert_eq!(page.asked_to_save(), [(Collection, "one".to_owned(), None)]);
+    let mut saved = prod();
+    saved.collection = Ok(slot(orders(), Some(plain("one")), Overridden));
+    page.tell(CardOutcome::Saved, saved);
+    assert!(page.asked_to_save().is_empty());
+    assert_eq!(
+        page.text_of("variable-card-environment").as_deref(),
+        Some("two")
+    );
+}
+
+#[gpui_kit::test]
+fn a_question_about_one_environment_is_dropped_after_a_switch(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("made-up-token");
+    page.press("enter");
+    let question = CardQuestion::LooksSecret { copy_of: None };
+    page.tell(CardOutcome::NeedsAnswer(question), usual());
+    page.heard();
+    page.show(prod());
+    assert!(!page.is_shown("variable-card-as-is"));
+    assert!(page.asked_to_save().is_empty());
 }
 
 #[gpui_kit::test]

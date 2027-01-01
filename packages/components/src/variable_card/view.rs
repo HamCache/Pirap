@@ -231,15 +231,21 @@ impl VariableCard {
         let tokens = tokens(cx);
         let slot = drawn.content.slot(side)?;
         let field = drawn.opened.field(side)?;
+        let is_stranded = drawn.opened.is_stranded(side, cx);
+        let holder = if is_stranded {
+            &field.holder
+        } else {
+            &slot.holder
+        };
         let (label, title) = match side {
-            CardSide::Collection => (Msg::CardVars, slot.holder.title.clone()),
-            CardSide::Environment if slot.is_global() => {
+            CardSide::Collection => (Msg::CardVars, holder.title.clone()),
+            CardSide::Environment if holder.is_global() => {
                 (Msg::CardGlobal, Msg::CardNoEnvironment.text(cx))
             }
-            CardSide::Environment => (Msg::CardEnvironment, slot.holder.title.clone()),
+            CardSide::Environment => (Msg::CardEnvironment, holder.title.clone()),
         };
         let label = label.text(cx);
-        let standing = standing(slot, cx);
+        let standing = standing(slot, cx).filter(|_| !is_stranded);
         let mut said = format!("{label} {title}");
         if let Some((standing, _)) = &standing {
             said = format!("{said}, {}", standing.text(cx));
@@ -269,7 +275,8 @@ impl VariableCard {
             .mb(px(3.))
             .child(names)
             .children(standing.map(|(_, shown)| shown));
-        let problem = slot.problem.clone().map(|problem| {
+        let problem = slot.problem.clone().filter(|_| !is_stranded);
+        let problem = problem.map(|problem| {
             words(problem)
                 .mt(px(3.))
                 .text_size(px(SMALL))
@@ -406,6 +413,16 @@ impl VariableCard {
     fn alarm(&self, drawn: &Drawn<'_>, cx: &App) -> Option<SharedString> {
         let content = drawn.content;
         let file = |side: CardSide| content.slot(side).map(CardSlot::file).unwrap_or_default();
+        let stranded = drawn.opened.stranded_side(cx).and_then(|side| {
+            let typed_for = &drawn.opened.field(side)?.holder;
+            Some(Msg::CardTypedElsewhere {
+                typed_for: typed_for.place(side, cx).to_string(),
+                now: content.place(side, cx).to_string(),
+            })
+        });
+        if let (Some(message), Step::Typing(_)) = (stranded, &drawn.opened.step) {
+            return Some(message.text(cx));
+        }
         let message = match &drawn.opened.step {
             Step::Asking { side, question, .. } => match question {
                 CardQuestion::LooksSecret { copy_of: None } => {
@@ -503,7 +520,10 @@ impl VariableCard {
             Step::Typing(note) => note,
         };
         if drawn.is_changed {
-            let save = save.on_click(cx.listener(|card, _, _, cx| card.save(cx)));
+            let is_saveable = drawn.opened.saveable_sides(cx).next().is_some();
+            let save = save
+                .disabled(!is_saveable)
+                .on_click(cx.listener(|card, _, _, cx| card.save(cx)));
             let keys = small(Msg::CardKeys.text(cx));
             return foot.child(keys).child(cancel).child(save);
         }

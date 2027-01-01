@@ -5,7 +5,7 @@ use pirap_domain::SecretValue;
 use pirap_text::{Msg, without_word_ends};
 
 use super::VariableCard;
-use super::data::{CardSlot, CardValue};
+use super::data::{CardHolder, CardSlot, CardValue};
 use crate::EnterKey;
 
 const DOTS: SharedString = SharedString::new_static("••••••••••••");
@@ -111,6 +111,7 @@ fn area(
 
 pub(super) struct SlotField {
     pub(super) typed: Typed,
+    pub(super) holder: CardHolder,
     before: SharedString,
     hint: SharedString,
     is_secret: bool,
@@ -134,6 +135,7 @@ impl SlotField {
             line(text.clone(), hint.clone(), is_secret, window, cx)
         };
         Self {
+            holder: slot.holder.clone(),
             before: typed.text(cx),
             typed,
             hint,
@@ -190,6 +192,9 @@ impl SlotField {
     ) -> bool {
         let now = written(slot);
         if self.is_changed(cx) {
+            if self.holder.document != slot.holder.document {
+                return false;
+            }
             let is_other = !is_secret && !self.is_secret && now != self.before;
             if is_other {
                 self.before = now;
@@ -197,6 +202,7 @@ impl SlotField {
             return is_other;
         }
         let is_the_same = !self.is_revealed
+            && self.holder == slot.holder
             && self.is_secret == is_secret
             && self.before == now
             && self.hint == hint(slot, cx);
