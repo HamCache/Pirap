@@ -24,6 +24,8 @@ pub mod labels;
 pub mod lookup;
 pub mod menu_order;
 pub mod name;
+pub mod package_lock;
+pub mod package_version;
 pub mod pkce;
 pub mod redact;
 pub mod request;
@@ -67,6 +69,11 @@ pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
 pub use menu_order::{MenuOrder, RailMenu, SavedMenuOrder};
 pub use name::{FileStem, NameError, VarName, clash_key};
+pub use package_lock::{
+    ChecksumError, LockedPackage, MOST_PACKAGE_BYTES, PackageChecksum, PackageDependencies,
+    PackageId, PackageLock, PackageName, Registry, WrongPackage,
+};
+pub use package_version::{PackageVersion, VersionError, VersionRange};
 pub use redact::{RawText, RedactedText, Redactor};
 pub use script_value::ScriptValue;
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot, secret_set_by_a_script};
