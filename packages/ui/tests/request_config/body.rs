@@ -643,3 +643,29 @@ fn a_content_type_typed_again_keeps_its_note_and_its_place(cx: &mut TestAppConte
     let headers = app.request().headers;
     assert_eq!(headers, [again, HeaderEntry::new("X-One", "1")]);
 }
+
+#[gpui_kit::test]
+fn an_empty_certificate_path_does_not_take_a_body_file_for_a_certificate(cx: &mut TestAppContext) {
+    let mut one = a_form_with_a_file("a.png");
+    one.settings.client_certificate = Some(pirap_domain::request::ClientCertificate::Pem {
+        certificate: "client.pem".to_owned(),
+        key: String::new(),
+        passphrase: String::new(),
+        extra: Default::default(),
+    });
+    let shop = shop_with([(in_orders("list"), one)]);
+    shop.fakes.files.put("/work/shop/a.png", "x");
+    let mut app = crate::common::requests::open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    let place = app.page().place.expect("a request on the screen");
+    app.send(pirap_ui::shared::Command::Request(
+        pirap_ui::screens::request::model::RequestCommand::ChooseFile {
+            place,
+            wanted: pirap_ui::screens::request::model::FilePlace::Again("a.png".into()),
+            file: "/work/shop/a.png".into(),
+        },
+    ));
+    app.settle();
+    assert!(app.page().around.unready_files.is_empty());
+}
