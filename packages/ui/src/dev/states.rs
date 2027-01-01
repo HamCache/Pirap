@@ -103,6 +103,7 @@ pub const STATES: &[&str] = &[
     "req-docs-none",
     "req-tree-menu",
     "req-tree-move",
+    "req-tree-across",
     "req-tree-moved",
     "req-tree-rename",
     "req-tree-drag",

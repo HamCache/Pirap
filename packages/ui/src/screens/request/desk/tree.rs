@@ -1,6 +1,7 @@
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::session::{
-    MoveUndo, Moved, Place, Step, TreeError, TreeItem, TreeKind, WorkspaceSession,
+    MovePreview, MoveUndo, Moved, NewName, Place, Step, TreeError, TreeItem, TreeKind,
+    WorkspaceSession,
 };
 use pirap_domain::{Actor, DocPath};
 use pirap_text::Msg;
@@ -10,6 +11,38 @@ use crate::desk::Desk;
 use crate::screens::request::model::{
     Destination, Landing, MoveNote, Moving, Question, RequestCommand, TreeCommand, TreeNotes,
 };
+
+#[derive(Clone)]
+pub(super) enum Change {
+    Move {
+        item: DocPath,
+        place: Place,
+    },
+    Copy {
+        item: DocPath,
+        name: NewName,
+        place: Place,
+    },
+}
+
+impl Change {
+    pub(super) fn item(&self) -> &DocPath {
+        match self {
+            Self::Move { item, .. } | Self::Copy { item, .. } => item,
+        }
+    }
+
+    fn place(&self) -> &Place {
+        match self {
+            Self::Move { place, .. } | Self::Copy { place, .. } => place,
+        }
+    }
+}
+
+pub(super) struct Across {
+    pub change: Change,
+    told: MovePreview,
+}
 
 #[derive(Default)]
 pub(super) struct TreeDesk {
@@ -66,12 +99,10 @@ fn collection_of(item: &DocPath) -> DocPath {
 fn destinations(session: &WorkspaceSession, item: &DocPath) -> Option<Moving> {
     let tree = session.tree();
     let moved = item_in(&tree, item)?;
-    let collection = collection_of(item);
     let here = item.enclosing_group();
     let places = tree
         .iter()
         .filter(|place| !matches!(place.kind, TreeKind::Request { .. }))
-        .filter(|place| collection_of(&place.path) == collection)
         .filter(|place| place.path != *item && !item.holds(&place.path))
         .map(|place| Destination {
             path: place.path.clone(),
@@ -84,6 +115,30 @@ fn destinations(session: &WorkspaceSession, item: &DocPath) -> Option<Moving> {
         item: item.clone(),
         name: moved.name.into(),
         places,
+    })
+}
+
+fn has_nothing_to_tell(told: &MovePreview) -> bool {
+    let into = told.into.clone();
+    *told
+        == MovePreview {
+            into,
+            ..MovePreview::default()
+        }
+}
+
+pub(super) fn question_of_a_change(
+    session: &WorkspaceSession,
+    across: &Across,
+) -> Option<Question> {
+    let tree = session.tree();
+    let item = item_in(&tree, across.change.item())?;
+    let into = item_in(&tree, across.change.place().into.as_ref()?)?;
+    Some(Question::TreeAcross {
+        name: item.name.into(),
+        group: into.name.into(),
+        is_copy: matches!(across.change, Change::Copy { .. }),
+        told: Box::new(across.told.clone()),
     })
 }
 
@@ -138,11 +193,28 @@ impl Desk {
                 self.ask_about_request(Some(Asked::DeleteFromTree(path)), window, cx);
             }
             TreeCommand::Delete(path) => self.delete_from_the_tree(path, window, cx),
+            TreeCommand::DuplicateInto { item, name, into } => {
+                let place = Place::at_the_end_of(&into);
+                self.move_or_ask(Change::Copy { item, name, place }, window, cx);
+            }
+            TreeCommand::ConfirmAcross => {
+                let asked = self
+                    .open
+                    .as_mut()
+                    .and_then(|open| open.request.asked.take());
+                if let Some(Asked::Across(across)) = asked {
+                    self.ask_about_request(None, window, cx);
+                    self.carry_out(across.change, &across.told, window, cx);
+                }
+            }
             TreeCommand::ChooseWhereToMove(path) => {
                 self.choose_where_to_move(Some(path), window, cx)
             }
             TreeCommand::LeaveTheMove => self.choose_where_to_move(None, window, cx),
-            TreeCommand::Move { item, place } => self.move_in_the_tree(item, place, window, cx),
+            TreeCommand::Move { item, place } => {
+                self.choose_where_to_move(None, window, cx);
+                self.move_or_ask(Change::Move { item, place }, window, cx);
+            }
             TreeCommand::Step { item, step } => self.step_in_the_tree(item, step, window, cx),
             TreeCommand::UndoMove => self.undo_the_move(window, cx),
             TreeCommand::ForgetTheNote => {
@@ -203,33 +275,91 @@ impl Desk {
         self.show_requests(window, cx);
     }
 
-    fn move_in_the_tree(
+    fn move_or_ask(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
+        let into = change.place().into.as_ref();
+        if into.is_none_or(|into| collection_of(into) == collection_of(change.item())) {
+            return self.carry_out(change, &MovePreview::default(), window, cx);
+        }
+        let asked = change.clone();
+        self.in_background(
+            window,
+            cx,
+            move |session| match &asked {
+                Change::Move { item, place } => session.preview_move(item, place),
+                Change::Copy { item, name, place } => {
+                    session.preview_duplicate(item, name, Some(place))
+                }
+            },
+            |desk, previewed, window, cx| match previewed {
+                Ok(told) if has_nothing_to_tell(&told) => {
+                    desk.carry_out(change, &told, window, cx);
+                }
+                Ok(told) => {
+                    let across = Box::new(Across { change, told });
+                    desk.ask_about_request(Some(Asked::Across(across)), window, cx);
+                }
+                Err(error) => desk.complain_about_the_tree(error, cx),
+            },
+        );
+    }
+
+    fn carry_out(
         &mut self,
-        item: DocPath,
-        place: Place,
+        change: Change,
+        told: &MovePreview,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(session) = self.session() else {
             return;
         };
+        let tree = session.tree();
+        let item = change.item().clone();
         let name = name_of(session, &item);
-        let words = match &place.into {
-            Some(into) if item.enclosing_group().as_ref() != Some(into) => {
-                let group = name_of(session, into);
-                Msg::TreeMoved { name, group }
+        let into = change.place().into.clone();
+        let group = into
+            .as_ref()
+            .filter(|into| item.enclosing_group().as_ref() != Some(into))
+            .and_then(|into| item_in(&tree, into))
+            .map(|into| into.name);
+        match change {
+            Change::Move { item, place } => {
+                let words = match group {
+                    Some(group) if told.carried.is_empty() => Msg::TreeMoved { name, group },
+                    Some(group) => Msg::TreeMovedWith { name, group },
+                    None => Msg::TreeStepped { name },
+                };
+                self.change_the_tree(
+                    window,
+                    cx,
+                    move |session| session.move_in_tree(&item, &place, &Actor::User),
+                    |desk, moved, _, _| desk.say_the_move(words, moved),
+                );
             }
-            _ => Msg::TreeStepped { name },
-        };
-        if let Some(open) = &mut self.open {
-            open.request.tree.moving = None;
+            Change::Copy {
+                item,
+                name: copy,
+                place,
+            } => {
+                let words = Msg::TreeCopied {
+                    name,
+                    group: group.unwrap_or_default(),
+                };
+                self.change_the_tree(
+                    window,
+                    cx,
+                    move |session| {
+                        session.duplicate_in_tree(&item, &copy, Some(&place), &Actor::User)
+                    },
+                    |desk, made, _, _| {
+                        if let Some(open) = &mut desk.open {
+                            open.request.tree.say(words, None);
+                            open.request.tree.land_on(made.path);
+                        }
+                    },
+                );
+            }
         }
-        self.change_the_tree(
-            window,
-            cx,
-            move |session| session.move_in_tree(&item, &place, &Actor::User),
-            |desk, moved, _, _| desk.say_the_move(words, moved),
-        );
     }
 
     fn step_in_the_tree(

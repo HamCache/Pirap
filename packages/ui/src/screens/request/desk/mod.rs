@@ -43,6 +43,7 @@ pub(crate) struct RequestDesk {
 }
 
 enum Asked {
+    Across(Box<tree::Across>),
     Close(DocPath),
     Discard(DocPath),
     SaveTo {
@@ -76,6 +77,7 @@ impl Asked {
             | Self::HeaderSetName { path, .. }
             | Self::DeleteHeaderSet { path, .. } => path,
             Self::Guard(guarding) => guarding.path(),
+            Self::Across(across) => across.change.item(),
         }
     }
 }
@@ -175,10 +177,13 @@ impl RequestDesk {
         if let Asked::DeleteFromTree(path) = asked {
             return tree::question_of_a_deletion(session, path);
         }
+        if let Asked::Across(across) = asked {
+            return tree::question_of_a_change(session, across);
+        }
         let item = session.request_item(asked.path())?;
         let name = SharedString::from(item.name);
         Some(match asked {
-            Asked::DeleteFromTree(_) => return None,
+            Asked::DeleteFromTree(_) | Asked::Across(_) => return None,
             Asked::Close(path) => Question::Close {
                 path: path.clone(),
                 name,

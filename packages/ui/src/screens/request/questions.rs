@@ -5,12 +5,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, FontWeight, SharedString, Subscription, Window, div, px,
 };
-use pirap_application::session::{NewName, TreeKind};
+use pirap_application::session::{MovePreview, NewName, TreeKind};
 use pirap_components::{
     Button, ButtonKind, Choice, Columns, Dropdown, Field, Modal, ModalFocus, ModalKind, Track,
     code, rich, words,
 };
-use pirap_domain::DocPath;
+use pirap_domain::{DocPath, VarName};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
@@ -71,6 +71,76 @@ impl Place {
     }
 }
 
+fn what_changes(told: &MovePreview, group: &str) -> Vec<Msg> {
+    let listed = |names: &[VarName]| {
+        let names: Vec<&str> = names.iter().map(VarName::as_str).collect();
+        names.join(", ")
+    };
+    let mut lines = Vec::new();
+    let kept = told.carried.iter().filter(|one| one.from == one.to);
+    let kept: Vec<VarName> = kept.map(|one| one.to.clone()).collect();
+    if !kept.is_empty() {
+        let names = listed(&kept);
+        lines.push(Msg::TreeGoesAlong { names });
+    }
+    for one in told.carried.iter().filter(|one| one.from != one.to) {
+        lines.push(Msg::TreeGoesAs {
+            from: one.from.as_str().to_owned(),
+            to: one.to.as_str().to_owned(),
+            group: group.to_owned(),
+        });
+    }
+    let secrets = told.carried.iter().filter(|one| one.is_secret);
+    let secrets: Vec<VarName> = secrets.map(|one| one.to.clone()).collect();
+    if !secrets.is_empty() {
+        let names = listed(&secrets);
+        lines.push(Msg::TreeStaysSecret { names });
+    }
+    type Line = fn(String) -> Msg;
+    let named: [(&[VarName], Line); 5] = [
+        (&told.with_another_value_there, |names| {
+            Msg::TreeAnotherValue { names }
+        }),
+        (&told.decided_by_the_environment, |names| {
+            Msg::TreeByEnvironment { names }
+        }),
+        (&told.decided_by_another_environment, |names| {
+            Msg::TreeByAnotherEnvironment { names }
+        }),
+        (&told.with_a_value_only_there, |names| Msg::TreeOnlyThere {
+            names,
+        }),
+        (&told.with_an_unsaved_value, |names| Msg::TreeUnsaved {
+            names,
+        }),
+    ];
+    for (names, line) in named {
+        if !names.is_empty() {
+            lines.push(line(listed(names)));
+        }
+    }
+    if told.auth.is_some() {
+        lines.push(Msg::TreeAuthChanges);
+    }
+    let scripts: [(&[DocPath], fn(String) -> Msg); 3] = [
+        (&told.scripts_that_stop, |count| Msg::TreeScriptsStop {
+            count,
+        }),
+        (&told.scripts_that_start, |count| Msg::TreeScriptsStart {
+            count,
+        }),
+        (&told.scripts_with_computed_names, |count| {
+            Msg::TreeScriptsComputed { count }
+        }),
+    ];
+    for (paths, line) in scripts {
+        if !paths.is_empty() {
+            lines.push(line(paths.len().to_string()));
+        }
+    }
+    lines
+}
+
 fn problem_of(typed: &str) -> Msg {
     if typed.trim().is_empty() {
         Msg::EnvironmentNameEmpty
@@ -121,7 +191,8 @@ impl RequestScreen {
             | Question::Changes { .. }
             | Question::HeaderSetName { .. }
             | Question::DeleteHeaderSet { .. }
-            | Question::DeleteFromTree { .. } => None,
+            | Question::DeleteFromTree { .. }
+            | Question::TreeAcross { .. } => None,
         };
         self.asking = Some(Asking {
             focus,
@@ -264,6 +335,43 @@ impl RequestScreen {
         let asking = self.asking.as_ref()?;
         let focus = &asking.focus;
         Some(match question {
+            Question::TreeAcross {
+                name,
+                group,
+                is_copy,
+                told,
+            } => {
+                let (name, group) = (name.to_string(), group.to_string());
+                let (title, confirm) = if is_copy {
+                    let title = Msg::TreeCopyTitle {
+                        name,
+                        group: group.clone(),
+                    };
+                    (title, Msg::MenuDuplicate)
+                } else {
+                    let title = Msg::TreeMoveTitle {
+                        name,
+                        group: group.clone(),
+                    };
+                    (title, Msg::TreeMoveConfirm)
+                };
+                let confirm_command = RequestCommand::Tree(TreeCommand::ConfirmAcross);
+                let lines = what_changes(&told, &group).into_iter();
+                Modal::new(
+                    "across-question",
+                    title.text(cx),
+                    ModalKind::Question,
+                    focus,
+                )
+                .children(lines.map(|line| words(line.text(cx))))
+                .space()
+                .action(self.cancel(focus, cx))
+                .action(
+                    self.button("confirm-across", confirm, confirm_command, cx)
+                        .kind(ButtonKind::Primary),
+                )
+                .into_any_element()
+            }
             Question::DeleteFromTree {
                 path,
                 name,

@@ -5,9 +5,11 @@ use std::time::Duration;
 use common::Opened;
 use common::requests::{document, open_requests, path, request};
 use common::shop::{Shop, dev, dev_document};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px};
 use pirap_application::ports::DocumentStore as _;
-use pirap_domain::{Document, Group};
+use pirap_domain::request::Request;
+use pirap_domain::{Document, Group, VarName, Variable, VariableValue};
 
 const ORDERS: &str = "collections/orders/collection.yaml";
 const REALTIME: &str = "collections/orders/realtime/folder.yaml";
@@ -344,5 +346,193 @@ fn two_thousand_rows_build_only_those_in_view(cx: &mut TestAppContext) {
     drag(&mut app, "R0002", "R0005", 0.2);
     assert!((10..100).contains(&built(&mut app)), "{}", built(&mut app));
     app.press("escape");
+    app.close();
+}
+
+const USERS: &str = "collections/users/collection.yaml";
+
+fn with_value(name: &str, value: &str) -> Variable {
+    Variable::plain(VarName::parse(name).expect("a test name"), value)
+}
+
+fn two_collections() -> Shop {
+    let users = Group {
+        variables: vec![with_value("api_key", "made-up-of-users")],
+        ..group("Users", &[])
+    };
+    let orders = Group {
+        variables: vec![
+            with_value("api_key", "made-up-of-orders"),
+            with_value("page", "2"),
+            Variable::secret(VarName::parse("token").expect("a test name")),
+        ],
+        ..group("Orders", &["list.yaml", "create.yaml"])
+    };
+    let list = Request {
+        url: "http://shop.test/{{api_key}}/{{page}}/{{token}}".to_owned(),
+        ..request("List", "GET")
+    };
+    let shop = Shop::with([
+        (dev(), dev_document()),
+        (path(ORDERS), Document::Collection(orders)),
+        (path(LIST), document(list)),
+        (path(CREATE), document(request("Create", "POST"))),
+        (path(USERS), Document::Collection(users)),
+    ]);
+    shop.put_secret(&path(ORDERS), "token", "made-up-token");
+    shop
+}
+
+fn variables_of(shop: &Shop, file: &str) -> Vec<(String, String)> {
+    let loaded = shop.workspace.documents.load(&path(file));
+    let Document::Collection(group) = loaded.expect("the document is there").document else {
+        panic!("{file} is no collection");
+    };
+    let plain = |variable: Variable| match variable.value {
+        VariableValue::Plain(value) => (variable.name.as_str().to_owned(), value),
+        _ => (variable.name.as_str().to_owned(), "kept apart".to_owned()),
+    };
+    group.variables.into_iter().map(plain).collect()
+}
+
+fn url_of(shop: &Shop, file: &str) -> Option<String> {
+    match shop.workspace.documents.load(&path(file)).ok()?.document {
+        Document::Request(request) => Some(request.url),
+        other => panic!("{file} is no request: {other:?}"),
+    }
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = |&(name, value): &(&str, &str)| (name.to_owned(), value.to_owned());
+    pairs.iter().map(owned).collect()
+}
+
+#[gpui_kit::test]
+fn a_drop_into_another_collection_asks_and_shows_what_goes_along(cx: &mut TestAppContext) {
+    let shop = two_collections();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let moved = "collections/users/list.yaml";
+    let before = variables_of(&shop, USERS);
+
+    let to = drag(&mut app, "List", "Users", 0.5);
+    release(&mut app, to);
+    app.wait_until("the question is asked", |app| app.has("confirm-across"));
+
+    assert!(app.says("Move \"List\" to \"Users\"?"), "{:?}", app.texts());
+    assert!(
+        app.says("Variables that go along: page, token"),
+        "{:?}",
+        app.texts()
+    );
+    assert!(app.says("Stays secret: token"));
+    assert!(app.says(
+        "\"Users\" has another value for api_key, so the request will use api_key_2 and send the same value as before"
+    ));
+    assert!(!app.texts().iter().any(|text| text.contains("made-up")));
+    assert!(app.is_focused("leave-question"));
+    assert!(url_of(&shop, LIST).is_some(), "nothing before the answer");
+
+    app.click("leave-question");
+    assert!(!app.has("confirm-across"));
+    assert!(url_of(&shop, LIST).is_some());
+    assert_eq!(variables_of(&shop, USERS), before);
+
+    let to = drag(&mut app, "List", "Users", 0.5);
+    release(&mut app, to);
+    app.wait_until("the question is asked", |app| app.has("confirm-across"));
+    app.click("confirm-across");
+    app.wait_until("the move is said", |app| {
+        app.says("Moved \"List\" to \"Users\" with the variables it uses")
+    });
+
+    assert_eq!(url_of(&shop, LIST), None);
+    assert_eq!(
+        url_of(&shop, moved).as_deref(),
+        Some("http://shop.test/{{api_key_2}}/{{page}}/{{token}}")
+    );
+    assert_eq!(
+        variables_of(&shop, USERS),
+        pairs(&[
+            ("api_key", "made-up-of-users"),
+            ("api_key_2", "made-up-of-orders"),
+            ("page", "2"),
+            ("token", "kept apart"),
+        ])
+    );
+    let carried = shop.secret_on_disk(&path(USERS), "token");
+    assert_eq!(
+        carried.as_ref().map(|value| value.expose()),
+        Some("made-up-token")
+    );
+
+    app.click("tree-undo");
+    app.wait_until("the move is undone", |app| app.says("Moved back"));
+    assert!(url_of(&shop, LIST).is_some());
+    assert_eq!(variables_of(&shop, USERS), before);
+    app.close();
+}
+
+#[gpui_kit::test]
+fn a_request_that_takes_nothing_moves_to_another_collection_at_once(cx: &mut TestAppContext) {
+    let shop = two_collections();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+
+    let to = drag(&mut app, "Create", "Users", 0.5);
+    release(&mut app, to);
+
+    app.wait_until("the move is said", |app| {
+        app.says("Moved \"Create\" to \"Users\"")
+    });
+    assert!(!app.has("confirm-across"));
+    assert!(url_of(&shop, "collections/users/create.yaml").is_some());
+    app.close();
+}
+
+#[gpui_kit::test]
+fn move_to_and_duplicate_to_reach_another_collection(cx: &mut TestAppContext) {
+    let shop = two_collections();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let open = |app: &mut Opened<'_>, item: &'static str| {
+        let row = app.row("List");
+        app.cx
+            .update(|window, cx| window.right_click(("request", row), cx));
+        app.settle();
+        app.click(item);
+    };
+
+    open(&mut app, "tree-move-to");
+    assert!(app.label("destination-0").contains("Already here"));
+    app.click("destination-1");
+    app.wait_until("the question is asked", |app| app.has("confirm-across"));
+    assert!(app.is_focused("leave-question"));
+    app.press("enter");
+    assert!(!app.has("confirm-across"));
+    assert!(url_of(&shop, LIST).is_some());
+
+    open(&mut app, "tree-duplicate-to");
+    assert!(app.says("Duplicate \"List\" to"), "{:?}", app.texts());
+    app.click("destination-1");
+    app.wait_until("the question is asked", |app| app.has("confirm-across"));
+    assert!(
+        app.says("Duplicate \"List\" to \"Users\"?"),
+        "{:?}",
+        app.texts()
+    );
+    app.click("confirm-across");
+    app.wait_until("the copy is said", |app| {
+        app.says("Copied \"List\" to \"Users\"")
+    });
+
+    assert_eq!(
+        url_of(&shop, LIST).as_deref(),
+        Some("http://shop.test/{{api_key}}/{{page}}/{{token}}")
+    );
+    assert_eq!(
+        url_of(&shop, "collections/users/List.yaml").as_deref(),
+        Some("http://shop.test/{{api_key_2}}/{{page}}/{{token}}")
+    );
     app.close();
 }
