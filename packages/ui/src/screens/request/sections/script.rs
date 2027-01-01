@@ -2,8 +2,8 @@ mod snippets;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Window, div, px};
-use pirap_application::ports::ScriptMoment;
-use pirap_application::{SendProblem, WhyStopped};
+use pirap_application::ports::{ScriptMoment, ScriptPlace, Visual};
+use pirap_application::{DrawnByScript, SendProblem, WhyStopped};
 use pirap_components::{Dropdown, Mark, PopupSide, Switch, SwitchChoice, words};
 use pirap_domain::Snippet;
 use pirap_text::Msg;
@@ -24,6 +24,13 @@ pub(super) struct Script {
     fault: Option<(ScriptMoment, u32)>,
 }
 
+fn line_of_a_template(drawn: &DrawnByScript) -> Option<(&ScriptPlace, Option<u32>)> {
+    match &drawn.visual {
+        Visual::Problem(problem) => Some((&drawn.place, problem.line)),
+        Visual::Page(_) | Visual::Cleared => None,
+    }
+}
+
 fn fault_of(page: &Page) -> Option<(ScriptMoment, u32)> {
     let own = &page.item.path;
     let (place, line) = match &page.reply {
@@ -32,10 +39,11 @@ fn fault_of(page: &Page) -> Option<(ScriptMoment, u32)> {
             WhyStopped::SkippedTheRequest => return None,
         },
         Reply::Answered(got) => {
-            let mut problems = got.scripts.problems.iter();
-            let found =
-                problems.find(|one| one.place.document == *own && one.error.line.is_some())?;
-            (&found.place, found.error.line)
+            let problems = got.scripts.problems.iter();
+            let problems = problems.map(|one| (&one.place, one.error.line));
+            let template = got.scripts.visual.as_ref().and_then(line_of_a_template);
+            let mut wrong = problems.chain(template);
+            wrong.find(|(place, line)| place.document == *own && line.is_some())?
         }
         _ => return None,
     };
@@ -162,6 +170,19 @@ impl Script {
             code.update(cx, |code, cx| code.mark_line(None, cx));
         }
         self.fault = None;
+    }
+
+    pub(super) fn add(
+        &mut self,
+        moment: ScriptMoment,
+        lines: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let code = self.editor_of(moment).code().clone();
+        let first = code.read(cx).text(cx).lines().count() + 1;
+        code.update(cx, |code, cx| code.append_lines(lines, window, cx));
+        self.jump(moment, u32::try_from(first).unwrap_or(u32::MAX), window, cx);
     }
 
     fn insert(&self, snippet: Snippet, window: &mut Window, cx: &mut App) {

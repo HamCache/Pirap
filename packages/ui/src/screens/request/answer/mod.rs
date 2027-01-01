@@ -5,13 +5,13 @@ mod headers;
 mod package_refusal;
 mod reason;
 mod tests;
+mod visualize;
 mod waiting;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Rgba, SharedString, Window, div, px};
 use pirap_application::ports::ScriptMoment;
 use pirap_components::{Mark, TabChoice, TabRow, Tone, banner, words};
-use pirap_domain::DocPath;
 use pirap_text::{Msg, duration, size};
 use pirap_themes::{Tokens, tokens};
 
@@ -28,6 +28,7 @@ pub enum AnswerPart {
     Headers,
     Cookies,
     Tests,
+    Visualize,
 }
 
 trait Part: Sized {
@@ -49,6 +50,7 @@ pub(super) struct AnswerParts {
     headers: Option<headers::Headers>,
     cookies: Option<cookies::Cookies>,
     tests: Option<tests::Tests>,
+    visualize: visualize::PageOnScreen,
 }
 
 fn draw_one<T: Part>(
@@ -69,17 +71,18 @@ impl AnswerParts {
             headers: None,
             cookies: None,
             tests: None,
+            visualize: visualize::PageOnScreen::default(),
         }
     }
 
     fn draw(
         &mut self,
         part: AnswerPart,
-        own: &DocPath,
+        page: &Page,
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
-        let got = &self.got;
+        let (got, own) = (&self.got, &page.item.path);
         match part {
             AnswerPart::Body => {
                 let body = self
@@ -95,12 +98,19 @@ impl AnswerParts {
                 tests.own = Some(own.clone());
                 tests.draw(got, window, cx)
             }
+            AnswerPart::Visualize => visualize::draw(&self.visualize, got, page, window, cx),
         }
     }
 }
 
 impl AnswerPart {
-    const ALL: [Self; 4] = [Self::Body, Self::Headers, Self::Cookies, Self::Tests];
+    const ALL: [Self; 5] = [
+        Self::Body,
+        Self::Headers,
+        Self::Cookies,
+        Self::Tests,
+        Self::Visualize,
+    ];
 
     fn choice(self, got: &Got, cx: &App) -> TabChoice<Self> {
         let (name, mark) = match self {
@@ -108,6 +118,7 @@ impl AnswerPart {
             Self::Headers => (Msg::RequestAnswerHeaders, headers::Headers::mark(got)),
             Self::Cookies => (Msg::RequestAnswerCookies, cookies::Cookies::mark(got)),
             Self::Tests => (Msg::RequestAnswerTests, tests::Tests::mark(got)),
+            Self::Visualize => (Msg::RequestAnswerVisualize, Mark::Nothing),
         };
         let name = name.text(cx);
         let spoken = match &mark {
@@ -185,6 +196,7 @@ impl RequestScreen {
     pub(super) fn show_part(&mut self, part: AnswerPart, cx: &mut Context<Self>) {
         if let Some(page) = &self.model.page {
             self.answer_part.insert(page.item.path.clone(), part);
+            self.ask_for_the_page(cx);
             cx.notify();
         }
     }
@@ -229,7 +241,7 @@ impl RequestScreen {
             .answer_parts
             .entry(path)
             .or_insert(kept.unwrap_or_else(|| AnswerParts::of(got)));
-        let shown = parts.draw(part, &page.item.path, window, cx);
+        let shown = parts.draw(part, page, window, cx);
         div()
             .flex_1()
             .min_h_0()

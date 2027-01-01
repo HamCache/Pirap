@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::SharedString;
@@ -19,6 +20,7 @@ use pirap_domain::{
 use pirap_text::Msg;
 
 use super::outcome::{Got, Reply};
+use crate::desk::pages::PageToOpen;
 use crate::screens::environment::model::{BrokenFile, VariableRow};
 use crate::shared::variables::Variables;
 
@@ -53,6 +55,7 @@ pub struct Page {
     pub around: AroundRequest,
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
+    pub drawn: Option<Rc<PageToOpen>>,
     pub downloading: Option<Downloading>,
     pub is_in_the_lock: bool,
     pub token: Option<TokenModel>,
@@ -299,6 +302,7 @@ pub enum RequestCommand {
     Token(TokenCommand),
     LoadSchema(DocPath),
     StopSchema(DocPath),
+    LookAtThePage(DocPath),
     OpenEnvironment,
     ShowInFinder(DocPath),
     OpenLink(String),

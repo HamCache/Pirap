@@ -26,6 +26,7 @@ mod vault_question;
 pub(in crate::screens) use answer::body::{Body as AnswerBody, HoldsBody};
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::prelude::*;
@@ -39,6 +40,7 @@ use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
+use crate::desk::pages::PageViews;
 use crate::shared::Outbox;
 use crate::shared::variables::{EditsVariables as _, OpenMenu, OpensMenus as _, VariableTable};
 use answer::{AnswerPart, AnswerParts};
@@ -72,6 +74,7 @@ pub struct RequestScreen {
     group_tab: HashMap<DocPath, GroupTab>,
     answer_part: HashMap<DocPath, AnswerPart>,
     answer_parts: HashMap<DocPath, AnswerParts>,
+    pages: Option<Rc<dyn PageViews>>,
     panes: Entity<Split>,
     docs_panes: Entity<Split>,
     variables: VariableTable,
@@ -100,6 +103,7 @@ impl RequestScreen {
             group_tab: HashMap::new(),
             answer_part: HashMap::new(),
             answer_parts: HashMap::new(),
+            pages: None,
             panes: cx.new(|cx| {
                 let usual = SplitShares {
                     side_by_side: 0.52,
@@ -186,6 +190,7 @@ impl RequestScreen {
                     .scroll_to_item(row, ScrollStrategy::Nearest);
             }
         }
+        self.see_to_the_page(window, cx);
         cx.notify();
     }
 

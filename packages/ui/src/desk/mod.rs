@@ -107,6 +107,9 @@ impl Desk {
         let usage = AppUsage::new(backend.clock.clone(), backend.usage.clone());
         let dev_tools = shell.read(cx).dev_tools.clone();
         dev_tools.update(cx, |tools, _| tools.measure_with(usage));
+        let pages = backend.pages.clone();
+        let requests_on_screen = shell.read(cx).request.clone();
+        requests_on_screen.update(cx, |screen, _| screen.show_pages_with(pages));
         let settings_model = SettingsModel {
             file: backend.settings_file.clone(),
             licences: backend.licences.clone(),

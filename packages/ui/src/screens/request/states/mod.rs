@@ -155,6 +155,7 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
         },
         secrets: Vec::new(),
         reply: Reply::NotSent,
+        drawn: None,
         downloading: None,
         is_in_the_lock: false,
         token: None,
@@ -485,7 +486,10 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         screen.set(model, window, cx);
         match open {
             Some(Place::Request(section)) => screen.show_section(section, window, cx),
-            Some(Place::Answer(part)) => screen.show_part(part, cx),
+            Some(Place::Answer(part)) => {
+                screen.show_part(part, cx);
+                screen.see_to_the_page(window, cx);
+            }
             Some(Place::Group(shown)) => shown.show(screen, window, cx),
             None => {}
         }
