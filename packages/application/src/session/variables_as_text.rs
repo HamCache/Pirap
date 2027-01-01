@@ -22,8 +22,8 @@ impl VariablesText {
         &self.place
     }
 
-    pub fn moved_with(&self, item: &DocPath, to: &DocPath) -> Option<Self> {
-        let place = self.place.moved_with(item, to)?;
+    pub fn after_the_moves_of(&self, session: &WorkspaceSession) -> Option<Self> {
+        let place = self.place.after_the_moves_of(session)?;
         Some(Self {
             place,
             ..self.clone()

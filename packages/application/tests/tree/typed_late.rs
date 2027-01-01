@@ -3,7 +3,10 @@ use pirap_application::session::{EditPlace, Landed, Notice, Place, SessionError}
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
 use pirap_domain::{Actor, DocPath, Document};
 
-use crate::shop::{create, get, move_to, new_name, orders, path, refund, returns, shop, users};
+use crate::lab::Lab;
+use crate::shop::{
+    create, folder, get, move_to, new_name, orders, path, refund, request, returns, shop, users,
+};
 
 fn place_of(session: &WorkspaceSession, path: &DocPath) -> EditPlace {
     session.document(path).unwrap().place
@@ -97,7 +100,7 @@ fn a_letter_for_a_deleted_request_stays_out_of_the_one_that_was_there_before() {
     let session = lab.open();
     let moved = move_to(&session, &get(), &Place::at_the_end_of(&orders()));
     let json = r#"{"name":"Another","url":"http://a.test/another"}"#;
-    lab.edit_outside(&get(), crate::shop::request(json));
+    lab.edit_outside(&get(), request(json));
     let place = place_of(&session, &get());
     session.delete_in_tree(&get(), &Actor::User).unwrap();
     let late = type_url(&session, &place, "http://a.test/late");
@@ -113,7 +116,7 @@ fn a_letter_for_a_moved_request_stays_out_of_the_one_that_took_its_new_place() {
     let moved = move_to(&session, &get(), &Place::at_the_end_of(&orders()));
     session.delete_in_tree(&moved, &Actor::User).unwrap();
     let json = r#"{"name":"Another","url":"http://a.test/another"}"#;
-    lab.edit_outside(&moved, crate::shop::request(json));
+    lab.edit_outside(&moved, request(json));
     let late = type_url(&session, &place, "http://a.test/late");
     assert_eq!(late, Err(SessionError::NotOpen(get())));
     assert_eq!(url_of(&session, &moved), "http://a.test/another");
@@ -161,4 +164,67 @@ fn the_window_hears_of_each_move_once_and_not_of_a_first_save() {
     assert_eq!(targets, [Some(moved)]);
     assert!(!session.has_moves_to_tell());
     assert!(session.take_the_moves().is_empty());
+}
+
+fn others(below: &str) -> DocPath {
+    path(&format!("collections/users/returns/{below}"))
+}
+
+fn shop_with_two_folders_of_one_file_name() -> Lab {
+    let lab = shop();
+    let documents = &lab.workspace.documents;
+    documents.edit_outside(others("folder.yaml"), folder(r#"{"name":"Others"}"#));
+    let json = r#"{"name":"Other refund","url":"http://a.test/other"}"#;
+    documents.edit_outside(others("refund.yaml"), request(json));
+    lab
+}
+
+#[test]
+fn a_followed_place_stays_with_its_folder_where_another_one_was_before() {
+    for is_deleted in [false, true] {
+        let lab = shop_with_two_folders_of_one_file_name();
+        let session = lab.open();
+        let place = place_of(&session, &others("refund.yaml"));
+        let first = if is_deleted {
+            session.delete_in_tree(&returns(), &Actor::User).unwrap();
+            None
+        } else {
+            let there = Place::at_the_end_of(&users());
+            Some(move_to(&session, &returns(), &there))
+        };
+        let place = place.after_the_moves_of(&session).unwrap();
+        let moved = move_to(
+            &session,
+            &others("folder.yaml"),
+            &Place::at_the_end_of(&orders()),
+        );
+        assert_eq!(moved, returns());
+        let place = place.after_the_moves_of(&session).unwrap();
+        assert_eq!(*place.path(), refund());
+        type_url(&session, &place, "http://a.test/typed").unwrap();
+        assert_eq!(url_of(&session, &refund()), "http://a.test/typed");
+        if let Some(first) = first {
+            let inside = refund().moved_with(&returns(), &first).unwrap();
+            assert_eq!(url_of(&session, &inside), "http://a.test/refund");
+        }
+    }
+}
+
+#[test]
+fn a_place_of_an_earlier_visit_follows_the_moves_of_this_one() {
+    let lab = shop();
+    let to_users = |session: &WorkspaceSession| {
+        move_to(session, &returns(), &Place::at_the_end_of(&users()));
+    };
+    let session = lab.open();
+    to_users(&session);
+    let back = Place::at_the_end_of(&orders());
+    move_to(&session, &others("folder.yaml"), &back);
+    let place = place_of(&session, &refund());
+    drop(session);
+    let session = lab.open();
+    to_users(&session);
+    type_url(&session, &place, "http://a.test/typed").unwrap();
+    let there = url_of(&session, &others("refund.yaml"));
+    assert_eq!(there, "http://a.test/typed");
 }

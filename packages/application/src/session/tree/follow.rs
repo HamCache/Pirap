@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 use pirap_domain::{
     BranchKey, ContentHash, DocPath, Document, SecretValue, Variable, WorkspaceState,
@@ -48,8 +49,21 @@ impl Departure {
     }
 }
 
+#[derive(Clone)]
+pub(in crate::session) struct MovesSeen {
+    list: Arc<()>,
+    count: usize,
+}
+
+impl MovesSeen {
+    pub(in crate::session) fn count(&self) -> usize {
+        self.count
+    }
+}
+
 #[derive(Default)]
 pub(in crate::session) struct Moves {
+    list: Arc<()>,
     kept: VecDeque<Departure>,
     dropped: usize,
     told: usize,
@@ -81,12 +95,21 @@ impl Moves {
         untold
     }
 
-    fn seen_at(&self, branch: &BranchKey, path: &DocPath) -> usize {
+    fn seen_at(&self, branch: &BranchKey, path: &DocPath) -> MovesSeen {
         let last = self
             .kept
             .iter()
             .rposition(|one| one.branch == *branch && one.takes_along(path));
-        self.dropped + last.map_or(0, |last| last + 1)
+        MovesSeen {
+            list: self.list.clone(),
+            count: self.dropped + last.map_or(0, |last| last + 1),
+        }
+    }
+
+    fn seen_by(&self, place: &EditPlace) -> usize {
+        let seen = place.moves_seen();
+        let is_of_this_visit = Arc::ptr_eq(&seen.list, &self.list);
+        if is_of_this_visit { seen.count } else { 0 }
     }
 
     fn follow(
@@ -120,8 +143,19 @@ impl State {
         let keeps_its_names =
             |one: &Departure, path: &DocPath| !one.with_other_names.contains(path);
         let branch = &self.head.branch;
+        let seen = self.moves.seen_by(place);
         self.moves
-            .follow(branch, place.path(), place.moves_seen(), keeps_its_names)
+            .follow(branch, place.path(), seen, keeps_its_names)
+    }
+
+    pub(in crate::session) fn place_after_the_moves(&self, place: &EditPlace) -> Option<EditPlace> {
+        let branch = self.followed.now(place.branch());
+        let seen = self.moves.seen_by(place);
+        let path = self
+            .moves
+            .follow(&branch, place.path(), seen, |_, _| true)?;
+        let moves_seen = self.moves.seen_at(&branch, &path);
+        Some(place.now_at(branch, path, moves_seen))
     }
 
     pub(in crate::session) fn follow_to(&mut self, from: &DocPath, to: Option<&DocPath>) {

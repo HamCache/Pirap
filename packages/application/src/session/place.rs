@@ -6,6 +6,7 @@ use pirap_domain::{
     BranchKey, ContentHash, DocPath, Document, SecretSlot, SecretValue, Timestamp, VarName,
 };
 
+use super::tree::MovesSeen;
 use super::{Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
 use crate::variables::{Sheet, VariableEdit};
 
@@ -14,7 +15,7 @@ pub struct EditPlace {
     branch: BranchKey,
     path: DocPath,
     ready: Option<Arc<ReadyDocument>>,
-    moves_seen: usize,
+    moves_seen: MovesSeen,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +29,7 @@ impl EditPlace {
         branch: BranchKey,
         path: DocPath,
         ready: Option<Arc<ReadyDocument>>,
-        moves_seen: usize,
+        moves_seen: MovesSeen,
     ) -> Self {
         Self {
             branch,
@@ -46,16 +47,16 @@ impl EditPlace {
         &self.path
     }
 
-    pub fn moved_with(&self, item: &DocPath, to: &DocPath) -> Option<Self> {
-        let path = self.path.moved_with(item, to)?;
-        Some(Self {
-            path,
-            ..self.clone()
-        })
+    pub fn after_the_moves_of(&self, session: &WorkspaceSession) -> Option<Self> {
+        session.state().place_after_the_moves(self)
     }
 
-    pub(super) fn moves_seen(&self) -> usize {
-        self.moves_seen
+    pub(super) fn now_at(&self, branch: BranchKey, path: DocPath, moves_seen: MovesSeen) -> Self {
+        Self::new(branch, path, self.ready.clone(), moves_seen)
+    }
+
+    pub(super) fn moves_seen(&self) -> &MovesSeen {
+        &self.moves_seen
     }
 
     pub(super) fn saw_the_same(
@@ -78,7 +79,7 @@ impl EditPlace {
 
 impl PartialEq for EditPlace {
     fn eq(&self, other: &Self) -> bool {
-        let seen = |place: &Self| (place.file(), place.moves_seen);
+        let seen = |place: &Self| (place.file(), place.moves_seen.count());
         (&self.branch, &self.path, seen(self)) == (&other.branch, &other.path, seen(other))
     }
 }

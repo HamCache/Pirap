@@ -433,7 +433,6 @@ impl Desk {
                     move |desk, moved, window, cx| {
                         match moved {
                             Ok(moved) => {
-                                desk.take_typed_variables_along(asked.item(), &moved.path, cx);
                                 desk.say_the_move(words, moved);
                             }
                             Err(error) => desk.refuse_the_change(&asked, error, cx),
@@ -479,26 +478,15 @@ impl Desk {
         let Some(session) = self.session() else {
             return;
         };
-        let (name, from) = (name_of(session, &item), item.clone());
+        let name = name_of(session, &item);
         self.change_the_tree(
             window,
             cx,
             move |session| session.step_in_tree(&item, step, &Actor::User),
-            move |desk, moved, _, cx| {
-                desk.take_typed_variables_along(&from, &moved.path, cx);
+            move |desk, moved, _, _| {
                 desk.say_the_move(Msg::TreeStepped { name }, moved);
             },
         );
-    }
-
-    fn take_typed_variables_along(&self, item: &DocPath, to: &DocPath, cx: &mut Context<Self>) {
-        let Some(branch) = self.open.as_ref().map(|open| open.branch.clone()) else {
-            return;
-        };
-        let screen = self.shell.read(cx).request.clone();
-        screen.update(cx, |screen, _| {
-            screen.take_the_variables_along(&branch, item, to);
-        });
     }
 
     fn say_the_move(&mut self, words: Msg, moved: Moved) {
@@ -522,7 +510,6 @@ impl Desk {
             |desk, back, window, cx| {
                 let back = match back {
                     Ok(back) => {
-                        desk.take_typed_variables_along(&moved, &back, cx);
                         if let Some(open) = &mut desk.open {
                             open.request.tree.say(Msg::TreeMovedBack, None);
                         }
