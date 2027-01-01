@@ -56,7 +56,6 @@ pub(crate) struct RequestDesk {
     asked: Option<Asked>,
     saved: Option<(DocPath, SavedAs)>,
     to_fix: Option<(DocPath, ToFix)>,
-    fixes: u64,
     sends: Sends,
     tokens: Sends,
     tree: tree::TreeDesk,
@@ -182,11 +181,6 @@ impl RequestDesk {
 
     pub fn must_look_for_files_again(&mut self) -> bool {
         self.files.look_again()
-    }
-
-    fn next_fix(&mut self) -> u64 {
-        self.fixes += 1;
-        self.fixes
     }
 
     fn model(
