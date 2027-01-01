@@ -716,6 +716,9 @@ impl RequestScreen {
             )
             .on_key_down(
                 cx.listener(move |screen, event: &KeyDownEvent, window, cx| {
+                    if renaming {
+                        return;
+                    }
                     let pressed = &event.keystroke;
                     if pressed.key == "f10" && pressed.modifiers.shift {
                         cx.stop_propagation();

@@ -848,3 +848,24 @@ fn a_drop_on_the_drafts_moves_nothing(cx: &mut TestAppContext) {
     assert!(!app.has("tree-undo"), "nothing was moved");
     app.close();
 }
+
+#[gpui_kit::test]
+fn option_with_an_arrow_in_the_name_of_a_row_leaves_the_row_where_it_is(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = opened(&shop, cx);
+    let as_shown = rows(&mut app);
+    start_to_rename(&mut app, "Create", "Make");
+
+    for key in ["alt-up", "alt-down", "alt-down"] {
+        app.press(key);
+        assert_eq!(rows(&mut app), as_shown, "{key}");
+        assert!(!app.has("tree-undo"), "{key}: nothing was moved");
+        assert!(app.is_focused("tree-name"), "{key}");
+    }
+    assert_eq!(order_of(&shop, ORDERS), AS_MADE);
+    app.press("enter");
+    app.wait_until("the typed name is used", |app| {
+        rows(app).contains(&"Make".to_owned())
+    });
+    app.close();
+}
