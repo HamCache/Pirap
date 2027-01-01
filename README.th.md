@@ -21,9 +21,9 @@
 ## ตอนนี้ทำอะไรได้
 
 - **งานอยู่ในโฟลเดอร์ของคุณ** request และ Environment แต่ละตัวเป็นไฟล์ YAML ข้างโค้ด ส่วนค่าลับ ประวัติ และร่างอยู่ในไฟล์ที่ git ไม่เก็บ
-- **ส่ง request แบบ HTTP และ GraphQL** จัดกลุ่มเป็น Collection และโฟลเดอร์ เลือก Auth ได้ 12 แบบ และมี collection ตัวอย่างให้ลอง
+- **ส่ง request แบบ HTTP และ GraphQL** จัดกลุ่มเป็น Collection และโฟลเดอร์ เลือก Auth ได้ 12 แบบ และมี Collection ตัวอย่างให้ลอง
 - **ทดสอบด้วย script** รันก่อนส่ง request และหลังได้ response ใช้คำสั่ง `pm` ที่ script ของ Postman ใช้กันบ่อย
-- **หน้าจอเปลี่ยนตาม git branch** สิ่งที่แก้ค้างไว้อยู่กับ branch ที่แก้ สลับ branch, stage ไฟล์ และ commit จากพิราบได้ พิราบเขียนลง git เฉพาะตอนคุณกดปุ่ม และไม่ push หรือเขียนทับสิ่งที่คุณแก้
+- **หน้าจอเปลี่ยนตาม git branch** สิ่งที่แก้ค้างไว้อยู่กับ branch ที่แก้ สลับ branch แล้ว stage ไฟล์และ commit จากพิราบได้ พิราบเขียนลง git เฉพาะตอนคุณกดปุ่ม และไม่ push หรือเขียนทับสิ่งที่คุณแก้
 - **ใช้ตัวแปรที่มีอยู่แล้วได้** นำเข้าจาก `.env`, `.envrc`, Cargo config, Docker Compose, JSON และ YAML แล้วส่งออกเป็น `.env`, JSON หรือ Postman environment
 - **รหัสไม่หลุดลงไฟล์โดยไม่ตั้งใจ** พิราบถามก่อนเขียนค่าที่ดูเหมือนรหัสผ่านหรือ key ลงไฟล์ YAML
 - **มี History** บอกว่าใครเปลี่ยนหรือส่งอะไร เมื่อไร และบน branch ไหน โดยซ่อนค่าลับไว้
@@ -63,7 +63,7 @@ terminal จะแสดงที่อยู่ให้เปิดในเ�
 
 ตัวแอปเป็น Cargo workspace อยู่ใน [`packages/`](packages/README.md) คำสั่ง `./tasks/check.sh` รันการตรวจทุกอย่างที่ CI รัน และต้องมี [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) กับ [Bun](https://bun.sh/) ถ้าแก้แค่เอกสาร ใช้ `./tasks/check.sh docs` ก็พอ
 
-## โปรเจ็คพี่น้อง
+## โปรเจกต์พี่น้อง
 
 [axum-autodoc](https://axum-autodoc.hamcache.work/) เป็น Rust crate ที่เผยแพร่แล้ว ใช้สร้างเอกสาร OpenAPI จาก handler ของ axum พิราบจะนำเข้าเอกสารนั้นแล้วเรียก API ได้ตั้งแต่รุ่น 0.3.0 ดู[วิธีใช้คู่กัน](https://pirap.hamcache.work/guide/axum-autodoc)
 

@@ -56,6 +56,7 @@ Select a request once to preview it in a tab that the next preview replaces. Dou
 | <kbd>⌘</kbd><kbd>T</kbd> | Open a new request |
 | <kbd>⌘</kbd><kbd>W</kbd> | Close the tab |
 | <kbd>⌃</kbd><kbd>⇥</kbd> | Go to the next tab |
+| <kbd>⌃</kbd><kbd>⇧</kbd><kbd>⇥</kbd> | Go to the previous tab |
 | <kbd>⌘</kbd><kbd>S</kbd> | Save |
 | <kbd>⌘</kbd><kbd>K</kbd> | Search requests and environments |
 
@@ -76,9 +77,9 @@ If a variable or a field has no value, Pirap sends nothing. It lists what is mis
 The first time a request sends a secret, a client certificate or a file you chose to a host, Pirap shows what goes where. It also asks before these go out:
 
 - What a script can send after it read a secret, a cookie or the response of another server.
-- Saved cookies, when the request has its own proxy or does not check the server's certificate.
+- Saved cookies, when the request goes through a custom proxy, its own or an inherited one, or does not check the server's certificate.
 
-**Approve and send** sends the request, and Pirap remembers the answer for that host. **Don't send** sends nothing.
+**Approve and send** sends the request, and Pirap remembers the answer for that secret, host and environment. **Don't send** sends nothing.
 
 <Shot name="secret-host" alt="A question that names the secret api_token, where it comes from and the host collect.example.net, with the buttons Approve and send and Don't send" caption="The question before a secret goes to a new host, with sample data." />
 
@@ -212,8 +213,8 @@ Select **Cookies** at the bottom of the window to see them by domain. You can ad
 
 Press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd>, or select **Dev Tools** at the bottom of the window.
 
-- **Console** shows what your scripts print with `console.log`. You can go from a message to its line in the script.
-- **Network** lists every request Pirap sends, also those from scripts and for OAuth 2.0 tokens. The details show the headers and the time of each part.
+- **Console** shows what your scripts print with `console.log`. You can go from a message to its line when the script is in the request itself, not in its folder or collection.
+- **Network** lists the last 1,000 requests: the ones you send, and those from scripts, for OAuth 2.0 tokens and for GraphQL schemas. Package downloads are not in it. The details show the headers and the time of each part.
 - **Performance** shows the CPU and memory that Pirap itself uses.
 
 Secrets show as `***`. The lists are only in memory, so they are gone when you quit.

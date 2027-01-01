@@ -3,7 +3,7 @@ title: Scripts
 description: Pirap runs pre-request and post-response scripts with the pm commands common Postman scripts use, plus autocomplete, snippets and a sandbox with no file access.
 faq:
   - q: Will my Postman scripts run in Pirap?
-    a: Scripts that use the supported pm commands are written to give the same results as in Postman. The tests of Pirap compare them with Newman, the Postman command line tool. Newman has no vault, so the vault and packages follow the examples in Postman's documentation. An unsupported command stops with its name and line number.
+    a: Scripts that use the supported pm commands are written to give the same results as in Postman. An unsupported command stops with its name and line number.
   - q: Do scripts with pm.vault, pm.visualizer or npm packages work?
     a: Yes. Pirap asks before a script opens the vault, downloads a package or lets a visualizer page load from a host.
   - q: Can a script read files on my computer?
@@ -85,7 +85,7 @@ const { z } = pm.require("npm:zod@4.1.0");
 ```
 
 - Packages come from npm or JSR, always with an exact version. Without a version, the script stops and tells you to add one.
-- Pirap asks before the first download and shows the size and what else the package brings in. All packages together can use up to 50 MB.
+- Pirap first asks the registry for the versions and sizes. Then it shows the size and what else the package brings in, and downloads nothing until you agree. All packages together can use up to 50 MB.
 - `packages.lock.yaml` in the workspace records each version and its checksum. It is in git, so your team runs the same code. If a download does not match the checksum, Pirap deletes it.
 - A package runs in the same sandbox as your script. One that needs files or Node.js modules stops with a message.
 - Packages from a Postman team library (`@team/name`) cannot be downloaded. Copy their code into the script instead.
