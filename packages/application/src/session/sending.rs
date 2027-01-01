@@ -4,21 +4,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pirap_domain::history::{HeaderLine, NotSentBecause, SendResult, TestCount};
-use pirap_domain::request::Request;
+use pirap_domain::request::{Body, Request};
 use pirap_domain::{
-    Actor, Delivery, DocPath, Document, Event, Head, HistoryEntry, RedactedText, Redactor,
-    SecretValue,
+    Actor, Delivery, DocPath, Document, Event, Head, HistoryEntry, KeptBodies, RedactedText,
+    Redactor, SecretValue,
 };
 
 use super::consent::Gate;
 use super::cookies::add_cookies;
 use super::dev_log::{RequestOrigin, Traced};
 use super::scripts::{Reached, Scripting};
+use super::sent_bodies::{Hiding, WhatWasSent};
 use super::tokens::{Asking, for_a_login};
 use super::variable_card::groups_around;
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
 use crate::ports::{Answer, Consent, ExternalFileError, Payload, SendError, SendOrder, StopSwitch};
-use crate::privacy::Privacy;
 use crate::sending::{
     Around, FileUse, Level, LoginProblem, OnScreen, Prepared, SendPorts, SendProblem, SentAnswer,
     WhyStopped, as_sent, hosts_of, prepare, with_token,
@@ -78,6 +78,9 @@ struct Told {
     url: String,
     headers: Vec<(String, String)>,
     body_bytes: u64,
+    written_headers: Vec<(String, String)>,
+    payload: Payload,
+    is_graphql: bool,
     used: Vec<SecretValue>,
     waited: Duration,
     tests: Option<TestCount>,
@@ -96,6 +99,9 @@ impl Told {
             url: request.url.clone(),
             headers: Vec::new(),
             body_bytes: 0,
+            written_headers: Vec::new(),
+            payload: Payload::Empty,
+            is_graphql: false,
             used: Vec::new(),
             waited: Duration::ZERO,
             tests: None,
@@ -103,7 +109,13 @@ impl Told {
         }
     }
 
-    fn see(&mut self, order: &SendOrder) {
+    fn see(&mut self, order: &SendOrder, document: &Document) {
+        self.written_headers.clone_from(&order.headers);
+        self.payload.clone_from(&order.payload);
+        self.is_graphql = matches!(
+            document,
+            Document::Request(request) if matches!(request.body, Body::GraphQl(_))
+        );
         self.method.clone_from(&order.method);
         self.url.clone_from(&order.url);
         self.headers.clone_from(&order.headers);
@@ -118,10 +130,9 @@ impl Told {
         &self,
         document: &DocPath,
         result: &Result<Arc<Answer>, SendProblem>,
-        privacy: &Privacy,
+        hiding: &Hiding<'_>,
     ) -> Event {
-        let used = Redactor::new(&self.used);
-        let hide = |name: Option<&str>, text: &str| privacy.hide(name, used.redact(text).as_str());
+        let hide = |name: Option<&str>, text: &str| hiding.text(name, text);
         let lines = |headers: &[(String, String)]| {
             let line = |(name, value): &(String, String)| HeaderLine {
                 name: hide(None, name),
@@ -154,6 +165,15 @@ impl Told {
             },
             tests: self.tests,
         }
+    }
+
+    fn bodies(&self, result: &Result<Arc<Answer>, SendProblem>, hiding: &Hiding<'_>) -> KeptBodies {
+        let sent = WhatWasSent {
+            headers: &self.written_headers,
+            payload: &self.payload,
+            is_graphql: self.is_graphql,
+        };
+        hiding.bodies(&sent, result.as_ref().ok().map(AsRef::as_ref))
     }
 }
 
@@ -233,7 +253,13 @@ impl WorkspaceSession {
                 .as_ref()
                 .is_err_and(is_refused_before_anything_is_sent);
             if told.is_worth_an_entry && !is_refused {
-                let event = told.event(path, &result, &self.privacy());
+                let hiding = Hiding {
+                    used: Redactor::new(&told.used),
+                    privacy: &self.privacy(),
+                    folder: &self.folder,
+                };
+                let event = told.event(path, &result, &hiding);
+                let bodies = Some(told.bodies(&result, &hiding));
                 let mut stamp = self.stamp(actor.clone());
                 stamp.branch = told.head.branch.clone();
                 stamp.commit.clone_from(&told.head.commit);
@@ -241,7 +267,7 @@ impl WorkspaceSession {
                     HistoryEntry {
                         stamp,
                         event,
-                        bodies: None,
+                        bodies,
                     },
                     notices,
                 );
@@ -271,7 +297,7 @@ impl WorkspaceSession {
         ran?;
         let mut prepared = self.prepare_to_send(&scripting.on_screen, scripting.around())?;
         scripting.carry_what_scripts_reached(&mut prepared)?;
-        told.see(&prepared.order);
+        told.see(&prepared.order, &scripting.on_screen.document);
         told.used.append(&mut prepared.secrets);
         if prepared.uses_cookies {
             add_cookies(&scripting.jar, &mut prepared)?;

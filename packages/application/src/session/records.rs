@@ -1,6 +1,6 @@
 use pirap_domain::{
-    Actor, Event, EventStamp, HistoryEntry, HistoryFilter, LoggedEntry, RedactedText, Redactor,
-    StoredEntry, Timestamp,
+    Actor, Event, EventStamp, HistoryEntry, HistoryFilter, KeptBodies, LoggedEntry, RedactedText,
+    Redactor, StoredEntry, Timestamp,
 };
 
 use super::{Notice, SessionError, WorkspaceSession};
@@ -99,6 +99,12 @@ impl WorkspaceSession {
             newest_first: page.newest_first.into_iter().map(hide).collect(),
             next: page.next,
         })
+    }
+
+    pub fn history_bodies(&self, of: HistoryCursor) -> Result<Option<KeptBodies>, SessionError> {
+        let stored = self.history.bodies(of)?;
+        let known = self.privacy().known;
+        Ok(stored.map(|stored| stored.redact(&known)))
     }
 
     pub fn history_counts(

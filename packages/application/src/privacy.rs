@@ -53,6 +53,15 @@ impl Privacy {
         self.known.redact_with(text, self.finder.parts(name, text))
     }
 
+    pub fn hide_body(&self, text: &str) -> RedactedText {
+        if !self.knows_every_secret && !text.is_empty() {
+            return RedactedText::hidden();
+        }
+        let mut parts = self.finder.parts(None, text);
+        parts.append(&mut self.finder.parts_in_a_file(text));
+        self.known.redact_with(text, parts)
+    }
+
     pub fn finds_a_secret_in(&self, name: Option<&str>, text: &str) -> bool {
         let may_hold_one = !self.knows_every_secret && !text.is_empty();
         may_hold_one || self.finder.looks_secret(name, text) || self.known.finds_a_secret_in(text)

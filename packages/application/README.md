@@ -61,6 +61,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | Change the tree of Collections | `create_collection`, `create_folder`, `create_request`, `rename_in_tree`, `duplicate_in_tree`, `move_in_tree`, `step_in_tree`, `delete_in_tree`. See below. |
 | Find a request or an Environment | `search`. With no text, what was opened last comes first. A new request without a name answers `Found::has_no_name`, and its `name` is empty: show your own words for it, and give them to `search_with_words_for_no_name` so they find it. |
 | Search history | Pass the text to `history` and `history_counts`. |
+| Open what an entry sent and received | `history_bodies` with the cursor of the entry. A list, a search and the counts never read a body. `None` is an entry from before bodies were kept. |
 | Delete old history | `preview_removal`, ask, then `remove_history`. |
 | Close a workspace or quit | `close` writes the drafts and the history that waits. |
 | Once an hour | `do_regular_work` writes what waits and prunes history once a day. |
@@ -96,6 +97,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 
 `send` takes the request, its folders, its Collection, the Environment and the globals as they are on screen, under a short lock. After that it holds no lock until the answer is there, so sends run side by side and the user can go on, also to another branch. `SentAnswer::branch` and the history entry name the branch and the commit the request left from.
 
+- `sent_bodies.rs` turns what was sent and received into `KeptBodies` for History: text only, the secrets hidden first and the text cut after. Of a long body it reads the first megabyte and a margin, hides, and throws the margin away, so that a secret across the cut leaves no start.
 - `sending/` builds the `SendOrder` and reads no disk. `SendProblem` says why nothing was sent; only `NotAnswered`, and a login that failed on the way, come after something was sent, and each of those has a history entry, as a stop has.
 - `SendProblem::Missing` lists every variable, path variable and secret field without a value at once. A step of the path such as `:id` needs an enabled row with a value. When its row is switched off, it is sent as it is typed.
 - A value of a variable may name other variables. A secret value is used as it is.

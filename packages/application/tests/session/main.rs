@@ -48,6 +48,8 @@ mod scripts;
 #[cfg(test)]
 mod sending;
 #[cfg(test)]
+mod sent_bodies;
+#[cfg(test)]
 mod settings;
 #[cfg(test)]
 mod sources;
