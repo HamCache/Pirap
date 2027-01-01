@@ -1,13 +1,18 @@
+mod menu;
+mod naming;
+mod note;
+
 use std::ops::Range;
 
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    SharedString, Subscription, Window, div, px, uniform_list,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
+    MouseButton, MouseDownEvent, SharedString, Subscription, Task, Window, div, px, uniform_list,
 };
 use pirap_application::session::{ExampleWords, NewName, TreeKind};
 use pirap_components::{Button, Choice, Dropdown, Field, SideRow, dot, heading, words};
+use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits, without_word_ends};
 use pirap_themes::tokens;
@@ -20,11 +25,39 @@ const ROW_HEIGHT: f32 = 30.;
 const METHOD_WIDTH: f32 = 36.;
 const STEP: f32 = 14.;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum New {
     Request,
     Collection,
     Example,
+    Folder(DocPath),
+}
+
+pub(super) struct TreeUi {
+    menu: Option<menu::OpenTreeMenu>,
+    naming: Option<naming::TreeNaming>,
+    fading: Option<Task<()>>,
+    fading_number: Option<u64>,
+    is_note_hovered: bool,
+    note_focus: FocusHandle,
+}
+
+impl TreeUi {
+    pub(super) fn new(cx: &mut App) -> Self {
+        Self {
+            menu: None,
+            naming: None,
+            fading: None,
+            fading_number: None,
+            is_note_hovered: false,
+            note_focus: cx.focus_handle(),
+        }
+    }
+
+    pub(super) fn leave(&mut self) {
+        self.menu = None;
+        self.naming = None;
+    }
 }
 
 pub(super) struct Naming {
@@ -40,6 +73,7 @@ enum Line {
     Draft(usize),
     TreeHead,
     Tree(usize),
+    NewName(usize),
     NoCollections,
     Example,
 }
@@ -59,6 +93,12 @@ impl RequestScreen {
                 0 => 2,
                 rows => rows,
             }
+            + usize::from(self.row_of_the_naming().is_some())
+    }
+
+    fn line_of_the_naming(&self) -> Option<usize> {
+        let (row, _) = self.row_of_the_naming()?;
+        Some(self.lines_of_the_drafts() + 1 + row)
     }
 
     fn line_at(&self, index: usize) -> Line {
@@ -69,7 +109,11 @@ impl RequestScreen {
             Some(0) => Line::TreeHead,
             Some(1) if self.model.menu.tree.is_empty() => Line::NoCollections,
             Some(_) if self.model.menu.tree.is_empty() => Line::Example,
-            Some(row) => Line::Tree(row - 1),
+            Some(row) => match self.row_of_the_naming() {
+                Some((named, depth)) if row - 1 == named => Line::NewName(depth),
+                Some((named, _)) if row - 1 > named => Line::Tree(row - 2),
+                _ => Line::Tree(row - 1),
+            },
         }
     }
 
@@ -77,7 +121,10 @@ impl RequestScreen {
         let menu = &self.model.menu;
         let active = menu.active.as_ref()?;
         let row = menu.tree.iter().position(|item| item.path == *active)?;
-        Some(self.lines_of_the_drafts() + 1 + row)
+        let is_below = self
+            .row_of_the_naming()
+            .is_some_and(|(named, _)| named <= row);
+        Some(self.lines_of_the_drafts() + 1 + row + usize::from(is_below))
     }
 
     pub(super) fn send(&self, command: RequestCommand, cx: &mut Context<Self>) {
@@ -150,7 +197,7 @@ impl RequestScreen {
         let choice = |new, title: Msg, about: Msg, cx: &Context<Self>| {
             Choice::new(new, title.text(cx), about.text(cx))
         };
-        let choices = vec![
+        let mut choices = vec![
             choice(
                 New::Request,
                 Msg::RequestNewRequest,
@@ -170,12 +217,25 @@ impl RequestScreen {
                 cx,
             ),
         ];
+        if let Some(into) = self.group_for_a_new_folder() {
+            choices.push(choice(
+                New::Folder(into),
+                Msg::TreeNewFolder,
+                Msg::TreeNewFolderAbout,
+                cx,
+            ));
+        }
         let screen = cx.entity();
         let pick = move |new: &New, window: &mut Window, cx: &mut gpui_kit::App| {
             screen.update(cx, |screen, cx| match new {
                 New::Request => screen.send(RequestCommand::Create, cx),
                 New::Collection => screen.start_naming(window, cx),
                 New::Example => screen.send(RequestCommand::CreateExample, cx),
+                New::Folder(into) => {
+                    let of = naming::NameFor::NewFolder(into.clone());
+                    let before = window.focused(cx);
+                    screen.start_naming_in_the_tree(of, before, window, cx);
+                }
             });
         };
         let label = Msg::RequestNewLabel.text(cx);
@@ -183,6 +243,14 @@ impl RequestScreen {
             .pill(Icon::Plus)
             .when_empty(Msg::RequestNew.text(cx))
             .into_any_element()
+    }
+
+    fn group_for_a_new_folder(&self) -> Option<DocPath> {
+        let menu = &self.model.menu;
+        let active = menu.active.as_ref().and_then(DocPath::enclosing_group);
+        let shown = |path: &DocPath| menu.tree.iter().any(|item| item.path == *path);
+        let first = menu.tree.first().map(|item| item.path.clone());
+        active.filter(shown).or(first)
     }
 
     fn name_field(&self, naming: &Naming, cx: &mut Context<Self>) -> AnyElement {
@@ -245,6 +313,9 @@ impl RequestScreen {
             .h_full()
             .child(start)
             .child(list)
+            .children(self.problem_of_the_naming(cx))
+            .children(self.note_of_the_tree(cx))
+            .children(self.tree_menu(cx))
             .into_any_element()
     }
 
@@ -289,6 +360,10 @@ impl RequestScreen {
                 .into_any_element(),
             Line::Draft(index) => self.draft_row(index, cx),
             Line::Tree(index) => self.tree_row(index, cx),
+            Line::NewName(depth) => div()
+                .h(px(ROW_HEIGHT))
+                .child(self.name_in_the_tree(depth, cx))
+                .into_any_element(),
         }
     }
 
@@ -377,6 +452,11 @@ impl RequestScreen {
                 .bg(tokens.line)
         });
         let indent = item.depth as f32 * STEP;
+        let renaming = self.tree.naming.as_ref().is_some_and(
+            |naming| matches!(&naming.of, naming::NameFor::Rename(named) if *named == path),
+        );
+        let more = self.row_menu_button(index, &path, &item.name, cx);
+        let (for_menu, for_press) = (path.clone(), path.clone());
         let (by_click, by_key) = (path.clone(), path);
         let row = SideRow::new(
             ("request", index),
@@ -410,24 +490,49 @@ impl RequestScreen {
         div()
             .id(("tree-row", index))
             .relative()
-            .on_key_down(cx.listener(move |screen, event: &KeyDownEvent, _, cx| {
-                let wanted = match event.keystroke.key.as_str() {
-                    "right" => true,
-                    "left" => false,
-                    _ => return,
-                };
-                if is_group && wanted != is_open {
-                    let path = by_key.clone();
-                    let command = RequestCommand::OpenGroup {
-                        path,
-                        is_open: wanted,
-                    };
-                    screen.send(command, cx);
+            .group("tree-row")
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
+                    window.prevent_default();
                     cx.stop_propagation();
-                }
-            }))
-            .child(row)
+                    screen.open_tree_menu_at(for_press.clone(), event.position, window, cx);
+                }),
+            )
+            .on_key_down(
+                cx.listener(move |screen, event: &KeyDownEvent, window, cx| {
+                    let pressed = &event.keystroke;
+                    if pressed.key == "f10" && pressed.modifiers.shift {
+                        cx.stop_propagation();
+                        screen.open_tree_menu_by_key(for_menu.clone(), window, cx);
+                        return;
+                    }
+                    let wanted = match event.keystroke.key.as_str() {
+                        "right" => true,
+                        "left" => false,
+                        _ => return,
+                    };
+                    if is_group && wanted != is_open {
+                        let path = by_key.clone();
+                        let command = RequestCommand::OpenGroup {
+                            path,
+                            is_open: wanted,
+                        };
+                        screen.send(command, cx);
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .child(div().when(renaming, |row| row.opacity(0.)).child(row))
             .children(guides)
+            .child(more)
+            .children(renaming.then(|| {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .occlude()
+                    .child(self.name_in_the_tree(item.depth, cx))
+            }))
             .into_any_element()
     }
 }

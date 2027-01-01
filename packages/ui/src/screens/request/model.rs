@@ -4,10 +4,12 @@ use gpui_kit::SharedString;
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, TokenView,
+    TreeKind,
 };
 use pirap_components::RowId;
 use pirap_domain::request::{Body, Request, RequestSettings};
 use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue};
+use pirap_text::Msg;
 
 use super::outcome::{Got, Reply};
 use crate::screens::environment::model::BrokenFile;
@@ -18,6 +20,7 @@ pub struct RequestModel {
     pub page: Option<Page>,
     pub notice: Option<RequestNotice>,
     pub question: Option<Question>,
+    pub from_tree: TreeNotes,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,6 +93,12 @@ pub enum Question {
     DeleteHeaderSet {
         path: DocPath,
         set: HeaderSetAt,
+    },
+    DeleteFromTree {
+        path: DocPath,
+        name: SharedString,
+        kind: TreeKind,
+        has_draft: bool,
     },
 }
 
@@ -194,6 +203,50 @@ pub enum RequestCommand {
         path: DocPath,
         change: HeaderSetChange,
     },
+    Tree(TreeCommand),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TreeCommand {
+    CreateRequest { into: DocPath, name: NewName },
+    CreateFolder { into: DocPath, name: NewName },
+    Rename { path: DocPath, name: NewName },
+    Duplicate { path: DocPath, name: NewName },
+    AskToDelete(DocPath),
+    Delete(DocPath),
+    ChooseWhereToMove(DocPath),
+    LeaveTheMove,
+    Move { item: DocPath, into: DocPath },
+    UndoMove,
+    ForgetTheNote,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TreeNotes {
+    pub moving: Option<Moving>,
+    pub note: Option<MoveNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Moving {
+    pub item: DocPath,
+    pub name: SharedString,
+    pub places: Vec<Destination>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Destination {
+    pub path: DocPath,
+    pub name: SharedString,
+    pub level: usize,
+    pub is_here: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MoveNote {
+    pub words: Msg,
+    pub can_undo: bool,
+    pub number: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

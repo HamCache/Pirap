@@ -5,7 +5,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Context, Entity, FontWeight, SharedString, Subscription, Window, div, px,
 };
-use pirap_application::session::NewName;
+use pirap_application::session::{NewName, TreeKind};
 use pirap_components::{
     Button, ButtonKind, Choice, Columns, Dropdown, Field, Modal, ModalFocus, ModalKind, Track,
     code, rich, words,
@@ -16,7 +16,7 @@ use pirap_themes::tokens;
 
 use super::RequestScreen;
 use super::header_sets::Naming;
-use super::model::{ChangedField, GroupChoice, Question, RequestCommand, SaveInto};
+use super::model::{ChangedField, GroupChoice, Question, RequestCommand, SaveInto, TreeCommand};
 
 const CHANGES: Columns<3> = Columns {
     tracks: [Track::Share(140.), Track::Share(190.), Track::Share(190.)],
@@ -120,7 +120,8 @@ impl RequestScreen {
             | Question::NewHost { .. }
             | Question::Changes { .. }
             | Question::HeaderSetName { .. }
-            | Question::DeleteHeaderSet { .. } => None,
+            | Question::DeleteHeaderSet { .. }
+            | Question::DeleteFromTree { .. } => None,
         };
         self.asking = Some(Asking {
             focus,
@@ -263,6 +264,44 @@ impl RequestScreen {
         let asking = self.asking.as_ref()?;
         let focus = &asking.focus;
         Some(match question {
+            Question::DeleteFromTree {
+                path,
+                name,
+                kind,
+                has_draft,
+            } => {
+                let name = name.to_string();
+                let (title, about) = match kind {
+                    TreeKind::Collection => (
+                        Msg::TreeDeleteCollection { name },
+                        Msg::TreeDeleteCollectionAbout,
+                    ),
+                    TreeKind::Folder => {
+                        (Msg::TreeDeleteFolder { name }, Msg::TreeDeleteFolderAbout)
+                    }
+                    TreeKind::Request { .. } if has_draft => {
+                        (Msg::TreeDeleteRequest { name }, Msg::TreeDeleteDraftAbout)
+                    }
+                    TreeKind::Request { .. } => {
+                        (Msg::TreeDeleteRequest { name }, Msg::TreeDeleteAbout)
+                    }
+                };
+                let delete = RequestCommand::Tree(TreeCommand::Delete(path));
+                Modal::new(
+                    "delete-question",
+                    title.text(cx),
+                    ModalKind::Question,
+                    focus,
+                )
+                .about(words(about.text(cx)))
+                .space()
+                .action(self.cancel(focus, cx))
+                .action(
+                    self.button("confirm-delete", Msg::MenuDelete, delete, cx)
+                        .kind(ButtonKind::Danger),
+                )
+                .into_any_element()
+            }
             Question::Close { path, name } => {
                 let title = Msg::RequestCloseTitle {
                     name: self.name(&name, cx).to_string(),

@@ -1,0 +1,245 @@
+use gpui_kit::{Context, SharedString, Window};
+use pirap_application::session::{
+    MoveUndo, Place, TreeError, TreeItem, TreeKind, WorkspaceSession,
+};
+use pirap_domain::{Actor, DocPath};
+use pirap_text::Msg;
+
+use super::Asked;
+use crate::desk::Desk;
+use crate::screens::request::model::{
+    Destination, MoveNote, Moving, Question, RequestCommand, TreeCommand, TreeNotes,
+};
+
+#[derive(Default)]
+pub(super) struct TreeDesk {
+    moving: Option<DocPath>,
+    undo: Option<MoveUndo>,
+    said: Option<Msg>,
+    times_said: u64,
+}
+
+impl TreeDesk {
+    fn say(&mut self, message: Msg, undo: Option<MoveUndo>) {
+        self.said = Some(message);
+        self.undo = undo;
+        self.times_said += 1;
+    }
+
+    fn fall_silent(&mut self) {
+        self.said = None;
+        self.undo = None;
+    }
+
+    pub(super) fn notes(&self, session: &WorkspaceSession) -> TreeNotes {
+        TreeNotes {
+            moving: (self.moving.as_ref()).and_then(|item| destinations(session, item)),
+            note: self.said.clone().map(|words| MoveNote {
+                words,
+                can_undo: self.undo.is_some(),
+                number: self.times_said,
+            }),
+        }
+    }
+}
+
+fn item_in(tree: &[TreeItem], path: &DocPath) -> Option<TreeItem> {
+    tree.iter().find(|item| item.path == *path).cloned()
+}
+
+fn name_of(session: &WorkspaceSession, path: &DocPath) -> String {
+    item_in(&session.tree(), path).map_or_else(String::new, |item| item.name)
+}
+
+fn collection_of(item: &DocPath) -> DocPath {
+    let above = std::iter::successors(item.enclosing_group(), DocPath::enclosing_group);
+    above.last().unwrap_or_else(|| item.clone())
+}
+
+fn destinations(session: &WorkspaceSession, item: &DocPath) -> Option<Moving> {
+    let tree = session.tree();
+    let moved = item_in(&tree, item)?;
+    let collection = collection_of(item);
+    let here = item.enclosing_group();
+    let places = tree
+        .iter()
+        .filter(|place| !matches!(place.kind, TreeKind::Request { .. }))
+        .filter(|place| collection_of(&place.path) == collection)
+        .filter(|place| place.path != *item && !item.holds(&place.path))
+        .map(|place| Destination {
+            path: place.path.clone(),
+            name: SharedString::from(place.name.clone()),
+            level: place.depth,
+            is_here: here.as_ref() == Some(&place.path),
+        })
+        .collect();
+    Some(Moving {
+        item: item.clone(),
+        name: moved.name.into(),
+        places,
+    })
+}
+
+pub(super) fn question_of_a_deletion(
+    session: &WorkspaceSession,
+    path: &DocPath,
+) -> Option<Question> {
+    let item = item_in(&session.tree(), path)?;
+    Some(Question::DeleteFromTree {
+        path: path.clone(),
+        name: item.name.into(),
+        has_draft: item.has_draft,
+        kind: item.kind,
+    })
+}
+
+impl Desk {
+    pub(super) fn obey_tree(
+        &mut self,
+        command: TreeCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match command {
+            TreeCommand::CreateRequest { into, name } => self.change_the_tree(
+                window,
+                cx,
+                move |session| session.create_request(&into, &name, &Actor::User),
+                |desk, made, window, cx| {
+                    desk.obey_request(RequestCommand::Keep(made), window, cx);
+                },
+            ),
+            TreeCommand::CreateFolder { into, name } => self.change_the_tree(
+                window,
+                cx,
+                move |session| session.create_folder(&into, &name, &Actor::User),
+                |_, _, _, _| {},
+            ),
+            TreeCommand::Rename { path, name } => self.change_the_tree(
+                window,
+                cx,
+                move |session| session.rename_in_tree(&path, &name, &Actor::User),
+                |_, (), _, _| {},
+            ),
+            TreeCommand::Duplicate { path, name } => self.change_the_tree(
+                window,
+                cx,
+                move |session| session.duplicate_in_tree(&path, &name, None, &Actor::User),
+                |_, _, _, _| {},
+            ),
+            TreeCommand::AskToDelete(path) => {
+                self.ask_about_request(Some(Asked::DeleteFromTree(path)), window, cx);
+            }
+            TreeCommand::Delete(path) => self.delete_from_the_tree(path, window, cx),
+            TreeCommand::ChooseWhereToMove(path) => {
+                self.choose_where_to_move(Some(path), window, cx)
+            }
+            TreeCommand::LeaveTheMove => self.choose_where_to_move(None, window, cx),
+            TreeCommand::Move { item, into } => self.move_in_the_tree(item, into, window, cx),
+            TreeCommand::UndoMove => self.undo_the_move(window, cx),
+            TreeCommand::ForgetTheNote => {
+                if let Some(open) = &mut self.open {
+                    open.request.tree.fall_silent();
+                }
+                self.show_requests(window, cx);
+            }
+        }
+    }
+
+    fn change_the_tree<T: Send + 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&WorkspaceSession) -> Result<T, TreeError> + Send + 'static,
+        then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.in_background(window, cx, change, |desk, changed, window, cx| {
+            match changed {
+                Ok(made) => then(desk, made, window, cx),
+                Err(error) => desk.complain_about_the_tree(error, cx),
+            }
+            desk.show_requests(window, cx);
+            desk.flush(window, cx);
+        });
+    }
+
+    fn delete_from_the_tree(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_about_request(None, window, cx);
+        let tabs = self.session().map(|session| session.request_menu().tabs);
+        for tab in tabs.into_iter().flatten() {
+            if tab.path == path || path.holds(&tab.path) {
+                self.forget_the_send(&tab.path);
+            }
+        }
+        self.change_the_tree(
+            window,
+            cx,
+            move |session| session.delete_in_tree(&path, &Actor::User),
+            |desk, (), _, _| {
+                if let Some(open) = &mut desk.open {
+                    open.request.tree.fall_silent();
+                }
+            },
+        );
+    }
+
+    fn choose_where_to_move(
+        &mut self,
+        item: Option<DocPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(open) = &mut self.open {
+            open.request.tree.moving = item;
+        }
+        self.show_requests(window, cx);
+    }
+
+    fn move_in_the_tree(
+        &mut self,
+        item: DocPath,
+        into: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let name = name_of(session, &item);
+        let group = name_of(session, &into);
+        if let Some(open) = &mut self.open {
+            open.request.tree.moving = None;
+        }
+        self.change_the_tree(
+            window,
+            cx,
+            move |session| {
+                let place = Place::at_the_end_of(&into);
+                session.move_in_tree(&item, &place, &Actor::User)
+            },
+            |desk, moved, _, _| {
+                if let Some(open) = &mut desk.open {
+                    let words = Msg::TreeMoved { name, group };
+                    open.request.tree.say(words, moved.undo);
+                }
+            },
+        );
+    }
+
+    fn undo_the_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let undo = (self.open.as_mut()).and_then(|open| open.request.tree.undo.take());
+        let Some(undo) = undo else {
+            return;
+        };
+        self.change_the_tree(
+            window,
+            cx,
+            move |session| session.undo_move(&undo, &Actor::User),
+            |desk, _, _, _| {
+                if let Some(open) = &mut desk.open {
+                    open.request.tree.say(Msg::TreeMovedBack, None);
+                }
+            },
+        );
+    }
+}
