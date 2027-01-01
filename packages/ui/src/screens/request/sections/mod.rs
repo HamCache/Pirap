@@ -256,7 +256,7 @@ impl RequestScreen {
         }
     }
 
-    pub(super) fn show_script_line(
+    pub(crate) fn show_script_line(
         &mut self,
         moment: ScriptMoment,
         line: u32,

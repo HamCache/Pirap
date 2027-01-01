@@ -396,6 +396,12 @@ impl Desk {
                 self.wear(window.appearance(), cx);
             }
             Command::ResizeSidebar(width) => self.resize_sidebar(width, window, cx),
+            Command::ResizeDevTools(height) => {
+                self.change_settings(SettingChange::DevToolsHeight(height), window, cx);
+            }
+            Command::ShowDevToolsTab(tab) => {
+                self.change_settings(SettingChange::DevToolsTab(tab), window, cx);
+            }
             Command::HideSidebar(is_hidden) => {
                 self.change_settings(SettingChange::SidebarHidden(is_hidden), window, cx);
                 self.set_menu_bar(cx);

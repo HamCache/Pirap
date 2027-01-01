@@ -16,14 +16,15 @@ use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, tex
 use crate::actions::{
     About, CloseTab, CloseWindow, Minimize, NewRequest, NextTab, OpenFolder, OpenSearch,
     OpenSettings, PreviousTab, Quit, SaveDocument, SendRequest, ShowMenuAt, StopRequest,
-    ToggleSidebar, Zoom,
+    ToggleDevTools, ToggleSidebar, Zoom,
 };
 use crate::screens::choose::model::Chooser;
+use crate::screens::dev_tools::Opened;
 use crate::screens::leaving::model::Leaving;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::{
-    BranchPanel, ChooseScreen, CookiePanel, EnvironmentScreen, GitScreen, GitTab, HistoryScreen,
-    RequestScreen, SettingsScreen, leave_modal, soon, soon_sidebar,
+    BranchPanel, ChooseScreen, CookiePanel, DevTools, EnvironmentScreen, GitScreen, GitTab,
+    HistoryScreen, RequestScreen, SettingsScreen, leave_modal, soon, soon_sidebar,
 };
 use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
@@ -50,6 +51,7 @@ pub struct Shell {
     pub rail: Entity<Rail>,
     pub toasts: Entity<Toasts>,
     pub search: Entity<SearchBox>,
+    pub dev_tools: Entity<DevTools>,
     version: SharedString,
     is_choosing: bool,
     menu: Menu,
@@ -57,6 +59,7 @@ pub struct Shell {
     leaving: Option<(Leaving, ModalFocus)>,
     _sidebar_moves: Subscription,
     _search_picks: Subscription,
+    _dev_tools_opens: Subscription,
     _focus_lost: Subscription,
 }
 
@@ -83,6 +86,10 @@ impl Shell {
         let picks = cx.subscribe(&search, |shell, _, Picked(found), cx| {
             shell.open_found(found, cx);
         });
+        let dev_tools = cx.new(|cx| DevTools::new(outbox.clone(), settings, window, cx));
+        let opens = cx.subscribe_in(&dev_tools, window, |shell, _, opened, window, cx| {
+            shell.open_from_dev_tools(opened, window, cx);
+        });
         let root = cx.focus_handle();
         root.focus(window, cx);
         let focus_lost = cx.on_focus_lost(window, |shell, window, cx| {
@@ -100,6 +107,7 @@ impl Shell {
             toasts: cx.new(|_| Toasts::default()),
             sidebar,
             search,
+            dev_tools,
             rail: cx.new(|cx| Rail::new(outbox.clone(), settings.menu_order.menus(), cx)),
             outbox,
             version,
@@ -110,6 +118,7 @@ impl Shell {
             leaving: None,
             _sidebar_moves: moves,
             _search_picks: picks,
+            _dev_tools_opens: opens,
             _focus_lost: focus_lost,
         }
     }
@@ -187,6 +196,7 @@ impl Shell {
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
         self.cookies.update(cx, CookiePanel::leave);
+        self.dev_tools.update(cx, DevTools::detach);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();
@@ -271,6 +281,35 @@ impl Shell {
         if !self.has_modal(cx) {
             self.chooser
                 .update(cx, |chooser, cx| chooser.ask_for_folder(cx));
+        }
+    }
+
+    fn toggle_dev_tools(&mut self, cx: &mut Context<Self>) {
+        if !self.has_modal(cx) && !self.is_choosing() {
+            self.dev_tools.update(cx, DevTools::toggle);
+            cx.notify();
+        }
+    }
+
+    fn open_from_dev_tools(
+        &mut self,
+        opened: &Opened,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show(Menu::Request, cx);
+        if !self.is_at(Menu::Request) {
+            return;
+        }
+        self.outbox
+            .send(Command::RevealRequest(opened.request.clone()), cx);
+        if let Some((moment, line)) = opened.at {
+            let request = self.request.clone();
+            cx.defer_in(window, move |_, window, cx| {
+                request.update(cx, |screen, cx| {
+                    screen.show_script_line(moment, line, window, cx);
+                });
+            });
         }
     }
 
@@ -391,9 +430,14 @@ impl Shell {
         let main = self.main(window, cx);
         let handle = width.map(|_| {
             self.sidebar.update(cx, |sidebar, cx| {
-                sidebar.handle(RAIL_WIDTH, window, cx).into_any_element()
+                sidebar.handle(0., window, cx).into_any_element()
             })
         });
+        let dev_tools = self
+            .dev_tools
+            .read(cx)
+            .is_open()
+            .then(|| self.dev_tools.clone());
         let waiting = self.workspace.waiting_for_you;
         let shell = cx.entity();
         let rail = self.rail.update(cx, |rail, cx| {
@@ -418,31 +462,47 @@ impl Shell {
                     .flex_1()
                     .min_h_0()
                     .child(rail)
-                    .children(width.zip(side).map(|(width, side)| {
-                        div()
-                            .id("sidebar")
-                            .test_support()
-                            .flex_none()
-                            .w(px(width))
-                            .h_full()
-                            .overflow_y_scroll()
-                            .px(px(8.))
-                            .py(px(10.))
-                            .border_r_1()
-                            .border_color(tokens.line)
-                            .child(side)
-                    }))
                     .child(
                         div()
-                            .relative()
+                            .flex()
+                            .flex_col()
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .bg(tokens.panel)
-                            .children(panel_backdrop(look(cx)))
-                            .child(div().relative().size_full().child(main)),
-                    )
-                    .children(handle),
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .children(width.zip(side).map(|(width, side)| {
+                                        div()
+                                            .id("sidebar")
+                                            .test_support()
+                                            .flex_none()
+                                            .w(px(width))
+                                            .h_full()
+                                            .overflow_y_scroll()
+                                            .px(px(8.))
+                                            .py(px(10.))
+                                            .border_r_1()
+                                            .border_color(tokens.line)
+                                            .child(side)
+                                    }))
+                                    .child(
+                                        div()
+                                            .relative()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .h_full()
+                                            .bg(tokens.panel)
+                                            .children(panel_backdrop(look(cx)))
+                                            .child(div().relative().size_full().child(main)),
+                                    )
+                                    .children(handle),
+                            )
+                            .children(dev_tools),
+                    ),
             )
             .into_any_element()
     }
@@ -464,8 +524,14 @@ impl Render for Shell {
                         shell.show_settings(SettingsPage::General, cx);
                     });
                 };
-                let footer =
-                    footer.in_workspace(self.branches.clone(), self.cookies.clone(), on_version);
+                let toggling = cx.entity();
+                let on_dev_tools = move |_: &mut Window, cx: &mut gpui_kit::App| {
+                    toggling.update(cx, |shell, cx| shell.toggle_dev_tools(cx));
+                };
+                let is_open = self.dev_tools.read(cx).is_open();
+                let footer = footer
+                    .in_workspace(self.branches.clone(), self.cookies.clone(), on_version)
+                    .dev_tools(is_open, on_dev_tools);
                 (self.working(root, window, cx), footer)
             }
             None => (self.chooser.clone().into_any_element(), footer),
@@ -523,6 +589,7 @@ impl Render for Shell {
                 shell.toggle_search(window, cx);
             }))
             .on_action(cx.listener(|shell, _: &ToggleSidebar, _, cx| shell.toggle_sidebar(cx)))
+            .on_action(cx.listener(|shell, _: &ToggleDevTools, _, cx| shell.toggle_dev_tools(cx)))
             .on_action(cx.listener(|shell, _: &OpenFolder, _, cx| shell.open_folder(cx)))
             .on_action(cx.listener(|shell, _: &NewRequest, _, cx| {
                 shell.in_the_requests(cx, |requests, cx| requests.create(cx));

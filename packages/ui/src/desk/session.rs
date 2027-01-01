@@ -88,6 +88,8 @@ impl Desk {
         self.settings_model.clears = None;
         self.settings_model.cleared = None;
         self.settings_model.lower = None;
+        let dev_tools = self.shell.read(cx).dev_tools.clone();
+        dev_tools.update(cx, |tools, cx| tools.attach(session.clone(), cx));
         let before = self.open.replace(Open {
             branch: sight.overview.head.branch.clone(),
             environment: EnvironmentDesk::new(sight, found, &root),

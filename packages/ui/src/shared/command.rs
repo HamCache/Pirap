@@ -5,8 +5,9 @@ use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
-    BranchKey, BranchName, DocPath, FilesLayout, HistoryLimits, HistoryMenu, ImportKind,
-    LanguageCode, MenuOrder, SecretValue, SidebarWidth, Theme, VarName, WorkspaceRoot,
+    BranchKey, BranchName, DevToolsHeight, DevToolsTab, DocPath, FilesLayout, HistoryLimits,
+    HistoryMenu, ImportKind, LanguageCode, MenuOrder, SecretValue, SidebarWidth, Theme, VarName,
+    WorkspaceRoot,
 };
 
 use crate::screens::environment::model::{Edit, Kept};
@@ -22,6 +23,8 @@ pub enum Command {
     SwitchLanguage(LanguageCode),
     SwitchTheme(Theme),
     ResizeSidebar(SidebarWidth),
+    ResizeDevTools(DevToolsHeight),
+    ShowDevToolsTab(DevToolsTab),
     HideSidebar(bool),
     ArrangeMenus(MenuOrder),
     ReadSettingsAgain,
