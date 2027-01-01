@@ -747,6 +747,20 @@ fn each_kind_of_certificate_keeps_its_own_passphrase(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_value_without_a_row_leaves_no_mark_and_outlives_reset(cx: &mut TestAppContext) {
+    let mut first = request("List", "GET");
+    first.settings.server_cipher_order = true;
+    let shop = shop(first);
+    let mut app = open_settings(&shop, cx);
+    assert_eq!(app.section_name(SETTINGS), "Settings");
+    assert_eq!(app.find("reset-settings").disabled(), Some(true));
+    click(&mut app, "config-strict-http");
+    click(&mut app, "reset-settings");
+    assert!(app.request().settings.server_cipher_order);
+    assert!(!app.request().settings.strict_http);
+}
+
+#[gpui_kit::test]
 fn an_address_is_kept_when_send_or_another_tab_is_clicked_right_after_it(cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));
     let mut app = open_settings(&shop, cx);

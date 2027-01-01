@@ -146,6 +146,7 @@ fn connection_head(page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
 fn is_untouched(settings: &RequestSettings) -> bool {
     let first = RequestSettings {
         run_scripts: settings.run_scripts,
+        server_cipher_order: settings.server_cipher_order,
         extra: settings.extra.clone(),
         ..RequestSettings::default()
     };
@@ -202,7 +203,8 @@ impl RequestScreen {
         alter(self, cx, |settings| {
             *settings = RequestSettings {
                 run_scripts: settings.run_scripts,
-                        extra: std::mem::take(&mut settings.extra),
+                server_cipher_order: settings.server_cipher_order,
+                extra: std::mem::take(&mut settings.extra),
                 ..RequestSettings::default()
             };
         });
