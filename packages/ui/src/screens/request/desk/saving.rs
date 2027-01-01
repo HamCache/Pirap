@@ -96,6 +96,12 @@ impl Guarding {
         &self.saving.path
     }
 
+    pub fn is_over(&self, session: &WorkspaceSession) -> bool {
+        let item = session.request_item(&self.saving.path);
+        let has_a_draft = item.is_some_and(|item| item.draft.is_some());
+        self.saving.header_sets.is_none() && !has_a_draft
+    }
+
     fn group(&self, session: &WorkspaceSession) -> Option<String> {
         match &self.saving.into {
             Some((group, _)) => Some(collection_of(session, group)),
@@ -173,15 +179,6 @@ pub(super) struct Waiting {
     typed: u64,
 }
 
-impl Waiting {
-    fn is_over(&self, session: &WorkspaceSession) -> bool {
-        let saving = &self.guarding.saving;
-        let item = session.request_item(&saving.path);
-        let has_a_draft = item.is_some_and(|item| item.draft.is_some());
-        saving.header_sets.is_none() && !has_a_draft
-    }
-}
-
 impl Desk {
     pub(super) fn typed_so_far(&self, cx: &Context<Self>) -> u64 {
         self.shell.read(cx).typed_so_far()
@@ -231,10 +228,11 @@ impl Desk {
         }
     }
 
-    pub(super) fn forget_what_waits(&mut self, path: &DocPath) {
-        if let Some(open) = &mut self.open {
-            let is_this = |waiting: &mut Waiting| waiting.guarding.saving.path == *path;
-            let _ = open.request.waiting.take_if(is_this);
+    pub(super) fn forget_what_waits(&mut self, path: &DocPath, cx: &mut Context<Self>) {
+        let is_this = |waiting: &mut Waiting| waiting.guarding.saving.path == *path;
+        let open = self.open.as_mut();
+        if open.is_some_and(|open| open.request.waiting.take_if(is_this).is_some()) {
+            self.withdraw(|message| matches!(message, Msg::ToastSaveWaits { .. }), cx);
         }
     }
 
@@ -250,7 +248,7 @@ impl Desk {
             return;
         };
         let waited = open.request.waiting.take();
-        if let Some(waited) = waited.filter(|waiting| !waiting.is_over(&open.session)) {
+        if let Some(waited) = waited.filter(|waiting| !waiting.guarding.is_over(&open.session)) {
             self.ask_about_request(Some(Asked::Guard(waited.guarding)), window, cx);
         }
     }

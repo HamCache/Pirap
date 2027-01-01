@@ -1,6 +1,6 @@
 mod common;
 
-use common::requests::{enter, in_orders, open_requests, path, request, shop, shop_with};
+use common::requests::{document, enter, in_orders, open_requests, path, request, shop, shop_with};
 use common::shop::Shop;
 use common::{Opened, open, root};
 use gpui_kit::test::{TestInput, TestWindowExt as _};
@@ -445,6 +445,77 @@ fn a_yes_to_move_and_save_counts_only_once_the_question_can_be_read(cx: &mut Tes
 
     assert!(!app.says(TITLE), "{:?}", app.texts());
     assert_eq!(saved_request(&shop).headers[0].value, "{{x_api_key}}");
+}
+
+fn let_the_question_wait(app: &mut Opened<'_>, command: RequestCommand) {
+    app.click("url");
+    start(app, command);
+    type_before_the_answers(app, "x");
+    app.settle();
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert!(app.has("toast"));
+}
+
+fn has_no_question_and_no_draft(shop: &Shop, app: &mut Opened<'_>) {
+    app.settle();
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert!(!app.has("toast"), "{:?}", app.label("toast"));
+    assert!(!shop.has_draft("main", &in_orders("create")));
+}
+
+fn open_create_while_its_question_waits<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_create(shop, cx);
+    type_a_key(&mut app);
+    let_the_question_wait(&mut app, RequestCommand::Save(in_orders("create")));
+    app
+}
+
+#[gpui_kit::test]
+fn what_waits_is_forgotten_when_the_draft_is_discarded(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create_while_its_question_waits(&shop, cx);
+    app.click("restore-request");
+    app.click("confirm-discard");
+    has_no_question_and_no_draft(&shop, &mut app);
+}
+
+#[gpui_kit::test]
+fn what_waits_is_forgotten_when_the_tab_closes_without_its_draft(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create_while_its_question_waits(&shop, cx);
+    app.press("cmd-w");
+    app.click("discard-and-close");
+    has_no_question_and_no_draft(&shop, &mut app);
+}
+
+#[gpui_kit::test]
+fn what_waits_is_forgotten_when_the_file_is_used(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create_while_its_question_waits(&shop, cx);
+    let mut outside = request("Create", "POST");
+    outside.url = "http://shop.test/outside".to_owned();
+    shop.edit_outside(&in_orders("create"), document(outside));
+    app.settle();
+    app.click("use-file");
+    has_no_question_and_no_draft(&shop, &mut app);
+}
+
+#[gpui_kit::test]
+fn a_question_that_is_open_ends_when_its_draft_is_gone(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    start(&mut app, RequestCommand::Discard(in_orders("create")));
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    has_no_question_and_no_draft(&shop, &mut app);
+
+    type_a_key(&mut app);
+    app.click("save-request");
+    assert!(app.says(TITLE), "{:?}", app.texts());
+    app.send(Command::Request(RequestCommand::Discard(in_orders(
+        "create",
+    ))));
+    has_no_question_and_no_draft(&shop, &mut app);
 }
 
 #[gpui_kit::test]

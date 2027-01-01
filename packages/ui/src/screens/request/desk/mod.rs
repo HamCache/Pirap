@@ -371,7 +371,11 @@ impl Desk {
                 screen.set_aside_the_texts_of_the_gone(&open.branch, is_there);
             });
         }
-        if requests.question(&open.session).is_none() {
+        let is_over = matches!(
+            &requests.asked,
+            Some(Asked::Guard(guarding)) if guarding.is_over(&open.session)
+        );
+        if is_over || requests.question(&open.session).is_none() {
             requests.asked = None;
         }
         let mut model = open.request.model(&open.session, &open.branch, sender);
@@ -531,6 +535,7 @@ impl Desk {
             }
             RequestCommand::Close(path) => self.close_request(path, window, cx),
             RequestCommand::CloseAnyway { path, keeps_draft } => {
+                self.forget_what_waits(&path, cx);
                 self.ask_about_request(None, window, cx);
                 self.close_the_tab(&path, !keeps_draft, window, cx);
             }
@@ -546,6 +551,7 @@ impl Desk {
                 self.ask_about_request(Some(Asked::Discard(path)), window, cx);
             }
             RequestCommand::Discard(path) | RequestCommand::UseFile(path) => {
+                self.forget_what_waits(&path, cx);
                 if let Some(open) = &mut self.open {
                     open.request.to_fix = None;
                     open.request.saved = None;
@@ -762,7 +768,7 @@ impl Desk {
         if path.is_unsaved() {
             self.ask_about_request(Some(Asked::SaveTo { path, closes }), window, cx);
         } else {
-            self.forget_what_waits(&path);
+            self.forget_what_waits(&path, cx);
             self.ask_about_request(None, window, cx);
             self.save_with_answers(Saving::of(path, closes), window, cx);
         }
