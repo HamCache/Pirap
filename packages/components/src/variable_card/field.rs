@@ -197,7 +197,14 @@ impl SlotField {
     }
 
     pub(super) fn can_be_copied(&self, cx: &App) -> bool {
-        self.is_stored_secret && !self.is_changed(cx)
+        match self.is_secret {
+            true => self.is_stored_secret && !self.is_changed(cx),
+            false => !self.text(cx).is_empty(),
+        }
+    }
+
+    pub(super) fn plain_text(&self, cx: &App) -> Option<SharedString> {
+        Some(self.text(cx)).filter(|_| !self.is_secret)
     }
 
     pub(super) fn settle(&mut self, cx: &App) {

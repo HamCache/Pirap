@@ -1,8 +1,8 @@
 use gpui_kit::base::{FocusTrapElement as _, TestSupportExt as _};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, AvailableSpace, BoxShadow, Context, Div, FontWeight, KeyDownEvent, Role,
-    SharedString, Window, black, canvas, deferred, div, px, size,
+    AnyElement, App, AvailableSpace, BoxShadow, ClipboardItem, Context, Div, FontWeight,
+    KeyDownEvent, Role, SharedString, Window, black, canvas, deferred, div, px, size,
 };
 use pirap_domain::{DocKind, DocPath, Level, ValueSource};
 use pirap_icons::Icon;
@@ -369,7 +369,7 @@ impl VariableCard {
         let copy = field.can_be_copied(cx).then(|| {
             let label = Msg::CardCopy { place }.text(cx);
             IconButton::new(("variable-card-copy", side as usize), Icon::Copy, label)
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(CardEvent::CopyAsked(side))))
+                .on_click(cx.listener(move |card, _, _, cx| card.copy(side, cx)))
         });
         div()
             .flex()
@@ -378,6 +378,24 @@ impl VariableCard {
             .child(div().flex_1().min_w_0().child(input))
             .children(eye)
             .children(copy)
+    }
+
+    fn copy(&mut self, side: CardSide, cx: &mut Context<Self>) {
+        let Some(opened) = &mut self.opened else {
+            return;
+        };
+        let field = opened.field(side);
+        let Some(text) = field.and_then(|field| field.plain_text(cx)) else {
+            cx.emit(CardEvent::CopyAsked(side));
+            return;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+        if let Step::Typing(note) = &mut opened.step
+            && !matches!(note, Note::ChangedElsewhere(_))
+        {
+            *note = Note::Copied;
+        }
+        cx.notify();
     }
 
     fn paste(

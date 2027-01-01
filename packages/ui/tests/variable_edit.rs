@@ -524,3 +524,12 @@ fn an_edited_secret_that_cannot_be_saved_is_masked_on_another_menu(cx: &mut Test
         Some("made-up-edited")
     );
 }
+
+#[gpui_kit::test]
+fn the_copy_button_puts_a_plain_value_on_the_clipboard(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(COPY);
+    assert_eq!(app.clipboard().as_deref(), Some(OLD));
+    assert!(app.says("Copied"));
+}

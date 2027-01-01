@@ -505,6 +505,7 @@ fn both_values_are_saved_one_after_the_other_and_undone_backwards(cx: &mut TestA
     page.enter();
     page.type_over("two");
     page.press("shift-tab");
+    page.press("shift-tab");
     page.type_over("one");
     page.heard();
     page.press("enter");
@@ -1170,6 +1171,7 @@ fn the_other_value_is_saved_while_one_waits_for_its_environment(cx: &mut TestApp
     page.enter();
     page.type_over("two");
     page.press("shift-tab");
+    page.press("shift-tab");
     page.type_over("one");
     page.show(prod());
     page.heard();
@@ -1203,6 +1205,7 @@ fn a_question_about_one_environment_is_dropped_after_a_switch(cx: &mut TestAppCo
 fn a_failed_undo_names_the_file_that_was_not_undone(cx: &mut TestAppContext) {
     let mut page = page(cx, usual());
     page.enter();
+    page.press("shift-tab");
     page.press("shift-tab");
     page.type_over("one");
     page.press("enter");
