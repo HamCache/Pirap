@@ -17,7 +17,7 @@ use pirap_domain::{
     Variable, secret_set_by_a_script,
 };
 
-pub(crate) use as_sent::as_sent;
+pub(crate) use as_sent::{as_sent, graphql_as_sent};
 pub(crate) use certificate_rows::{FilesHere, RowCertificate};
 pub(crate) use credentials::{Login, with_token};
 pub(crate) use fill::{Around, names_with_a_value};
