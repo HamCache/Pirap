@@ -30,14 +30,14 @@ impl Load {
 
     pub fn to(self, address: &Address) -> BTreeSet<Carried> {
         let to = ServerOrigin::of(address);
-        self.to_all_but(Some(&to))
+        self.into_what_all_get_but(Some(&to))
     }
 
-    pub fn to_anyone(self) -> BTreeSet<Carried> {
-        self.to_all_but(None)
+    pub fn into_what_anyone_gets(self) -> BTreeSet<Carried> {
+        self.into_what_all_get_but(None)
     }
 
-    fn to_all_but(self, own: Option<&ServerOrigin>) -> BTreeSet<Carried> {
+    fn into_what_all_get_but(self, own: Option<&ServerOrigin>) -> BTreeSet<Carried> {
         let Self {
             mut for_anyone,
             answers,

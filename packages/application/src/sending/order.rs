@@ -139,8 +139,11 @@ pub(crate) fn prepare(
         filled.carried.to(&address),
         environment,
     );
-    let to_the_proxy =
-        deliveries_to_the_proxy(of_the_proxy.carried.to_anyone(), &settings, environment)?;
+    let to_the_proxy = deliveries_to_the_proxy(
+        of_the_proxy.carried.into_what_anyone_gets(),
+        &settings,
+        environment,
+    )?;
     deliveries.extend(to_the_proxy.iter().cloned());
     let mut secrets = filled.secrets;
     secrets.extend(of_the_proxy.secrets);
@@ -200,8 +203,11 @@ pub(crate) fn prepare_login(
     let (_, Some(mut login)) = auth? else {
         return Err(LoginProblem::NoLogin.into());
     };
-    let to_the_proxy =
-        deliveries_to_the_proxy(of_the_proxy.carried.to_anyone(), &settings, environment)?;
+    let to_the_proxy = deliveries_to_the_proxy(
+        of_the_proxy.carried.into_what_anyone_gets(),
+        &settings,
+        environment,
+    )?;
     login.known.secrets.extend(of_the_proxy.secrets);
     Ok(PreparedLogin {
         login,

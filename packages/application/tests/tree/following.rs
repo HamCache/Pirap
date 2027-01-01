@@ -271,7 +271,7 @@ fn a_tab_that_is_only_looked_at_stays_so_after_a_move() {
     move_to(&session, &returns(), &Place::at_the_end_of(&users()));
     let tabs = session.overview().tabs[&TabMenu::Request].clone();
     let new = there("returns/refund.yaml");
-    assert_eq!(tabs.tabs, [new.clone()]);
+    assert_eq!(tabs.tabs, std::slice::from_ref(&new));
     assert_eq!(tabs.preview, Some(new));
 
     session.preview_tab(TabMenu::Request, &get());
