@@ -188,6 +188,7 @@ impl RequestScreen {
         index: usize,
         of: &DocPath,
         name: &str,
+        has_keys: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
@@ -225,7 +226,7 @@ impl RequestScreen {
             .top(px(3.))
             .right(px(4.))
             .occlude()
-            .when(!is_open, |frame| {
+            .when(!is_open && !has_keys, |frame| {
                 frame
                     .opacity(0.)
                     .group_hover("tree-row", |style| style.opacity(1.))

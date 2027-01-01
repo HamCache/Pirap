@@ -1751,7 +1751,9 @@
       "delete_about": "You can restore only what is committed to git.",
       "into_itself": "A folder cannot move inside itself",
       "outside_collection": "This can only be inside a collection",
-      "collection_inside": "A collection cannot be inside another"
+      "collection_inside": "A collection cannot be inside another",
+      "too_many_variables": "These variables refer to each other too many times to follow them all. Nothing changed",
+      "used_since": "{name} came with the move and something else uses it now, so the move stays"
     },
     "pm": {
       "pm": "Everything a script can reach in Pirap",

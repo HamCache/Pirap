@@ -287,9 +287,14 @@ impl Desk {
             TreeError::CollectionInsideAnother => {
                 return self.toast(Toast::Problem(Msg::TreeCollectionInside), cx);
             }
-            TreeError::TooManyVariables | TreeError::UsedSince(_) | TreeError::MayNotCreate => {
-                SessionError::NotOpen(DocPath::workspace())
+            TreeError::TooManyVariables => {
+                return self.toast(Toast::Problem(Msg::TreeTooManyVariables), cx);
             }
+            TreeError::UsedSince(name) => {
+                let name = name.as_str().to_owned();
+                return self.toast(Toast::Problem(Msg::TreeUsedSince { name }), cx);
+            }
+            TreeError::MayNotCreate => SessionError::NotOpen(DocPath::workspace()),
         };
         self.complain(&error, cx);
     }

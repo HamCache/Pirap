@@ -446,6 +446,9 @@ fn a_drop_into_another_collection_asks_and_shows_what_goes_along(cx: &mut TestAp
         app.says("Moved \"List\" to \"Users\" with the variables it uses")
     });
 
+    app.wait_until("the closed collection takes the focus", |app| {
+        has_focus(app, "Users")
+    });
     assert_eq!(url_of(&shop, LIST), None);
     assert_eq!(
         url_of(&shop, moved).as_deref(),
@@ -534,5 +537,38 @@ fn move_to_and_duplicate_to_reach_another_collection(cx: &mut TestAppContext) {
         url_of(&shop, "collections/users/List.yaml").as_deref(),
         Some("http://shop.test/{{api_key_2}}/{{page}}/{{token}}")
     );
+    app.close();
+}
+
+#[gpui_kit::test]
+fn an_undo_that_is_refused_says_why_and_the_focus_goes_to_the_row(cx: &mut TestAppContext) {
+    let shop = two_collections();
+    let ping = path("collections/users/ping.yaml");
+    (shop.workspace.documents).edit_outside(ping, document(request("Ping", "GET")));
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let to = drag(&mut app, "List", "Users", 0.5);
+    release(&mut app, to);
+    app.wait_until("the question is asked", |app| app.has("confirm-across"));
+    app.click("confirm-across");
+    app.wait_until("the move is said", |app| app.has("tree-undo"));
+    app.click_row("Users");
+    app.click_row("Ping");
+    app.change_url("http://shop.test/{{api_key_2}}");
+
+    for _ in 0..60 {
+        if app.is_focused("tree-undo") {
+            break;
+        }
+        app.press("tab");
+    }
+    app.press("enter");
+
+    app.wait_until("the refusal is said", |app| {
+        app.says("api_key_2 came with the move and something else uses it now, so the move stays")
+    });
+    assert!(!app.has("tree-undo"));
+    assert!(has_focus(&mut app, "List"), "{:?}", app.texts());
+    assert!(url_of(&shop, "collections/users/list.yaml").is_some());
     app.close();
 }

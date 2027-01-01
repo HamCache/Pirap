@@ -47,14 +47,14 @@ pub(super) struct Across {
 #[derive(Default)]
 pub(super) struct TreeDesk {
     moving: Option<DocPath>,
-    undo: Option<MoveUndo>,
+    undo: Option<(MoveUndo, DocPath)>,
     said: Option<Msg>,
     times_said: u64,
     landing: Option<Landing>,
 }
 
 impl TreeDesk {
-    fn say(&mut self, message: Msg, undo: Option<MoveUndo>) {
+    fn say(&mut self, message: Msg, undo: Option<(MoveUndo, DocPath)>) {
         self.said = Some(message);
         self.undo = undo;
         self.times_said += 1;
@@ -246,17 +246,20 @@ impl Desk {
     fn delete_from_the_tree(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
         self.ask_about_request(None, window, cx);
         let tabs = self.session().map(|session| session.request_menu().tabs);
-        for tab in tabs.into_iter().flatten() {
-            if tab.path == path || path.holds(&tab.path) {
-                self.forget_the_send(&tab.path);
-            }
-        }
+        let branch = self.open.as_ref().map(|open| open.branch.clone());
+        let inside: Vec<_> = (tabs.into_iter().flatten())
+            .filter(|tab| tab.path == path || path.holds(&tab.path))
+            .filter_map(|tab| Some((branch.clone()?, tab.path)))
+            .collect();
         self.change_the_tree(
             window,
             cx,
             move |session| session.delete_in_tree(&path, &Actor::User),
-            |desk, (), _, _| {
+            move |desk, (), _, _| {
                 if let Some(open) = &mut desk.open {
+                    for key in &inside {
+                        open.request.forget_the_runs(key);
+                    }
                     open.request.tree.fall_silent();
                 }
             },
@@ -383,25 +386,40 @@ impl Desk {
 
     fn say_the_move(&mut self, words: Msg, moved: Moved) {
         if let (Some(open), Some(undo)) = (&mut self.open, moved.undo) {
-            open.request.tree.say(words, Some(undo));
+            open.request
+                .tree
+                .say(words, Some((undo, moved.path.clone())));
             open.request.tree.land_on(moved.path);
         }
     }
 
     fn undo_the_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let undo = (self.open.as_mut()).and_then(|open| open.request.tree.undo.take());
-        let Some(undo) = undo else {
+        let Some((undo, moved)) = undo else {
             return;
         };
-        self.change_the_tree(
+        self.in_background(
             window,
             cx,
             move |session| session.undo_move(&undo, &Actor::User),
-            |desk, back, _, _| {
+            |desk, back, window, cx| {
+                let back = match back {
+                    Ok(back) => {
+                        if let Some(open) = &mut desk.open {
+                            open.request.tree.say(Msg::TreeMovedBack, None);
+                        }
+                        back
+                    }
+                    Err(error) => {
+                        desk.complain_about_the_tree(error, cx);
+                        moved
+                    }
+                };
                 if let Some(open) = &mut desk.open {
-                    open.request.tree.say(Msg::TreeMovedBack, None);
                     open.request.tree.land_on(back);
                 }
+                desk.show_requests(window, cx);
+                desk.flush(window, cx);
             },
         );
     }

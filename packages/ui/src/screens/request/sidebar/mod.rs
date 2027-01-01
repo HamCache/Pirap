@@ -49,6 +49,7 @@ pub(super) struct TreeUi {
     landed_number: u64,
     drag: Option<drag::Drag>,
     rows_built: Cell<usize>,
+    row_with_keys: Cell<Option<usize>>,
 }
 
 impl TreeUi {
@@ -64,6 +65,7 @@ impl TreeUi {
             lands_on: None,
             landed_number: 0,
             drag: None,
+            row_with_keys: Cell::new(None),
             rows_built: Cell::new(0),
         }
     }
@@ -149,8 +151,12 @@ impl RequestScreen {
             return;
         }
         self.tree.landed_number = landing.number;
-        self.tree.lands_on = Some(landing.path.clone());
-        if let Some(line) = self.line_of_the_row(&landing.path) {
+        let around = std::iter::successors(Some(landing.path.clone()), DocPath::enclosing_group);
+        let shown = around
+            .filter_map(|path| Some((self.line_of_the_row(&path)?, path)))
+            .next();
+        self.tree.lands_on = shown.as_ref().map(|(_, path)| path.clone());
+        if let Some((line, _)) = shown {
             self.side_scroll
                 .scroll_to_item(line, ScrollStrategy::Nearest);
         }
@@ -178,6 +184,11 @@ impl RequestScreen {
     #[cfg(any(feature = "dev", debug_assertions))]
     pub fn rows_built(&self) -> usize {
         self.tree.rows_built.get()
+    }
+
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub fn row_with_the_keys(&self) -> Option<usize> {
+        self.tree.row_with_keys.get()
     }
 
     pub fn is_naming(&self) -> bool {
@@ -344,11 +355,11 @@ impl RequestScreen {
         };
         let screen = cx.entity();
         let reach = self.side_reach.clone();
-        let list = uniform_list("requests", total, move |range: Range<usize>, _, cx| {
+        let list = uniform_list("requests", total, move |range: Range<usize>, window, cx| {
             reach.rows(range, cx, |index, cx| {
                 screen.update(cx, |screen, cx| {
                     let is_there = index < screen.lines();
-                    is_there.then(|| screen.line(screen.line_at(index), cx))
+                    is_there.then(|| screen.line(screen.line_at(index), window, cx))
                 })
             })
         })
@@ -372,7 +383,7 @@ impl RequestScreen {
             .into_any_element()
     }
 
-    fn line(&self, line: Line, cx: &mut Context<Self>) -> AnyElement {
+    fn line(&self, line: Line, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree.rows_built.set(self.tree.rows_built.get() + 1);
         let tokens = tokens(cx);
         let head = |heading: Div| {
@@ -413,7 +424,7 @@ impl RequestScreen {
                 )
                 .into_any_element(),
             Line::Draft(index) => self.draft_row(index, cx),
-            Line::Tree(index) => self.tree_row(index, cx),
+            Line::Tree(index) => self.tree_row(index, window, cx),
             Line::NewName(depth) => div()
                 .h(px(ROW_HEIGHT))
                 .child(self.name_in_the_tree(depth, cx))
@@ -452,7 +463,15 @@ impl RequestScreen {
         .into_any_element()
     }
 
-    fn tree_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn tree_row(&self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let focus = window.use_keyed_state(("row-focus", index), cx, |_, cx| cx.focus_handle());
+        let focus = focus.read(cx).clone();
+        let has_keys = focus.contains_focused(window, cx) && window.last_input_was_keyboard();
+        if has_keys {
+            self.tree.row_with_keys.set(Some(index));
+        } else if self.tree.row_with_keys.get() == Some(index) {
+            self.tree.row_with_keys.set(None);
+        }
         let tokens = tokens(cx);
         let item = &self.model.menu.tree[index];
         let is_shown = self.model.menu.active.as_ref() == Some(&item.path);
@@ -509,7 +528,7 @@ impl RequestScreen {
         let renaming = self.tree.naming.as_ref().is_some_and(
             |naming| matches!(&naming.of, naming::NameFor::Rename(named) if *named == path),
         );
-        let more = self.row_menu_button(index, &path, &item.name, cx);
+        let more = self.row_menu_button(index, &path, &item.name, has_keys, cx);
         let (for_menu, for_press) = (path.clone(), path.clone());
         let for_step = path.clone();
         let is_landing = self.tree.lands_on.as_ref() == Some(&path);
@@ -609,7 +628,12 @@ impl RequestScreen {
                     }
                 }),
             )
-            .child(div().when(renaming, |row| row.opacity(0.)).child(row))
+            .child(
+                div()
+                    .track_focus(&focus)
+                    .when(renaming, |row| row.opacity(0.))
+                    .child(row),
+            )
             .children(guides)
             .child(more)
             .children(marks)

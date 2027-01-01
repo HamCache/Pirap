@@ -1562,7 +1562,9 @@
       "delete_about": "กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
       "into_itself": "ย้ายโฟลเดอร์ไปไว้ในตัวเองไม่ได้",
       "outside_collection": "อยู่ได้ใน Collection เท่านั้น",
-      "collection_inside": "Collection อยู่ใน Collection อื่นไม่ได้"
+      "collection_inside": "Collection อยู่ใน Collection อื่นไม่ได้",
+      "too_many_variables": "ตัวแปรเหล่านี้อ้างถึงกันเกินกว่าจะไล่ได้ครบ จึงไม่มีอะไรเปลี่ยน",
+      "used_since": "{name} ที่ตามมาตอนย้ายมีที่อื่นใช้อยู่แล้ว จึงเลิกการย้ายไม่ได้"
     },
     "pm": {
       "pm": "ทุกอย่างที่ script เรียกใช้ได้ในพิราบ",
