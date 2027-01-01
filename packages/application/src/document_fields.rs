@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
+use pirap_domain::request::{AuthKind, TokenChoice};
 use pirap_domain::script_names::names_in_a_script;
 use pirap_domain::template::placeholders;
 use pirap_domain::{DocKind, Document, VarName};
@@ -320,7 +321,10 @@ fn describe(body: &Value, earlier: &[usize], document: DocKind, leaf: Leaf) -> T
         [.., "key" | "name"] if beside("value").is_some() => {
             (FieldPlace::Other { field }, FieldKind::Prose, None)
         }
-        ["auth", "token"] if beside("type").as_deref() == Some("openid_connect") => {
+        ["auth", "token"]
+            if beside("type").as_deref() == Some(AuthKind::OpenIdConnect.key())
+                && TokenChoice::from_key(&text).is_some() =>
+        {
             (FieldPlace::Auth { field }, FieldKind::Choice, None)
         }
         ["auth", ..] => (

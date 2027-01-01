@@ -421,6 +421,15 @@ fn the_kind_of_token_openid_connect_sends_is_not_a_credential() {
 }
 
 #[test]
+fn a_token_typed_where_openid_connect_names_its_kind_is_found() {
+    let finder = finder();
+    let login = request(r#"{"auth":{"type":"openid_connect","token":"made-up-bearer-7"}}"#);
+    let findings = SaveGuard::new(&finder).inspect(&login);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].pointer(), "/auth/token");
+}
+
+#[test]
 fn every_line_with_a_credential_is_shown_without_it() {
     let finder = finder();
     let document = request(
