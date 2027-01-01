@@ -165,6 +165,27 @@ impl State {
             to: to.cloned(),
             with_other_names: BTreeSet::new(),
         });
+        self.left_secrets_follow(from, to);
+    }
+
+    fn left_secrets_follow(&mut self, from: &DocPath, to: Option<&DocPath>) {
+        let is_taken = |(branch, path): &(BranchKey, DocPath)| {
+            *branch == self.head.branch && (path == from || from.holds(path))
+        };
+        let taken: Vec<_> = self
+            .left_with_auth
+            .keys()
+            .filter(|key| is_taken(key))
+            .cloned()
+            .collect();
+        for key in taken {
+            let left = self.left_with_auth.remove(&key);
+            let target = to.and_then(|to| key.1.moved_with(from, to));
+            if let (Some(left), Some(target)) = (left, target) {
+                self.left_with_auth.insert((key.0, target), left);
+            }
+        }
+        self.secrets_changed();
     }
 
     fn place_now(&self, logged: &DocPath, moves_seen: usize) -> Option<DocPath> {
@@ -233,6 +254,7 @@ impl State {
                 to: Some(relocation.to.clone()),
                 with_other_names: relocation.renames.keys().cloned().collect(),
             });
+            self.left_secrets_follow(&relocation.item, Some(&relocation.to));
         }
     }
 

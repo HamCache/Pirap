@@ -609,6 +609,15 @@ impl State {
         Some(dropped)
     }
 
+    fn drop_what_was_typed(&mut self, path: &DocPath) -> Option<OpenDraft> {
+        let dropped = self.drop_draft(path)?;
+        let key = (self.head.branch.clone(), path.clone());
+        if self.left_with_auth.remove(&key).is_some() {
+            self.secrets_changed();
+        }
+        Some(dropped)
+    }
+
     fn forget_draft(&mut self, branch: BranchKey, path: &DocPath) {
         self.discard_where_it_was(&branch, path);
         if self

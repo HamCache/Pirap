@@ -556,7 +556,7 @@ impl WorkspaceSession {
 
     pub fn discard_draft(&self, path: &DocPath, actor: &Actor) -> Result<(), SessionError> {
         self.work_on_this_branch(|notices| {
-            if self.state().drop_draft(path).is_none() {
+            if self.state().drop_what_was_typed(path).is_none() {
                 return Ok(());
             }
             notices.push(Notice::DraftChanged(path.clone()));
