@@ -50,6 +50,8 @@ use answer::{AnswerPart, AnswerParts};
 use card::PageCard;
 use editor::Editor;
 use group::GroupTab;
+use group::vars_text::OpenTexts;
+pub(crate) use group::vars_text::WhyRefused;
 use inputs::Secrets;
 use model::{Page, RequestCommand, RequestModel};
 use questions::Asking;
@@ -81,6 +83,7 @@ pub struct RequestScreen {
     panes: Entity<Split>,
     docs_panes: Entity<Split>,
     variables: VariableTable,
+    texts: OpenTexts,
     menu: Option<OpenMenu<VarName>>,
     root: Option<WorkspaceRoot>,
     ticking: Option<Task<()>>,
@@ -129,6 +132,7 @@ impl RequestScreen {
                 Split::new(for_writing, cx)
             }),
             variables: VariableTable::default(),
+            texts: OpenTexts::default(),
             menu: None,
             root: None,
             ticking: None,
@@ -146,6 +150,7 @@ impl RequestScreen {
     pub fn enter(&mut self, root: WorkspaceRoot, cx: &mut Context<Self>) {
         let before = self.root.replace(root.clone());
         self.enter_variables(before.as_ref(), &root);
+        self.take_the_texts_along(before.as_ref(), &root, cx);
         self.leave_variables(cx);
         self.leave_the_page(cx);
         self.naming = None;
@@ -175,7 +180,7 @@ impl RequestScreen {
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
-        self.leave_variables(cx);
+        self.leave_typed_variables(cx);
         if let Some(editor) = &mut self.editor {
             editor.secrets = Secrets::default();
         }
@@ -193,6 +198,7 @@ impl RequestScreen {
             self.close_menu(window, cx);
         }
         let before = std::mem::replace(&mut self.model, model);
+        self.follow_the_texts(window, cx);
         self.open_what_waited();
         self.keep_menu_open(window, cx);
         let is_open = self.card.card.read(cx).is_open();

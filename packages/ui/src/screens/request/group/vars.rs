@@ -11,7 +11,7 @@ use pirap_domain::{DocPath, VarName};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
-use super::{GroupKind, GroupTab, about_the_tab};
+use super::{GroupKind, about_the_tab};
 use crate::screens::environment::model::{Change, Edit, VariableEdit, VariableKind, VariableRow};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::Page;
@@ -300,6 +300,9 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(text) = self.variables_as_text(page, cx) {
+            return text;
+        }
         let name = self.name(&page.item.name, cx).to_string();
         let hint = match GroupKind::of(&page.item.path) {
             Some(GroupKind::Folder) => Msg::GroupVarsOfAFolder { name },
@@ -316,20 +319,13 @@ impl RequestScreen {
                 div()
                     .flex()
                     .flex_none()
+                    .items_center()
+                    .justify_between()
                     .px(px(16.))
                     .py(px(10.))
-                    .child(self.add_a_variable(&page.item.path, cx)),
+                    .child(self.add_a_variable(&page.item.path, cx))
+                    .child(self.text_or_table_switch(cx)),
             )
             .into_any_element()
-    }
-
-    pub(in crate::screens::request) fn show_the_unfinished_variable(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.show_group_tab(GroupTab::Vars, window, cx);
-        self.open_what_waited();
-        self.focus_the_edit(window, cx);
     }
 }

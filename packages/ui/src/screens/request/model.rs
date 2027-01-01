@@ -8,7 +8,7 @@ use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundGroup, AroundRequest, CertificatePart, EditPlace, KeptOfTheBody, MovePreview, NewName,
     Place, RequestItem, RequestMenu, RowFiles, SecretFieldView, SecretOfACollection, Step,
-    TokenView, TreeKind,
+    TokenView, TreeKind, VariablesText,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
@@ -72,6 +72,7 @@ pub struct GroupPage {
     pub secrets: Vec<SecretOfACollection>,
     pub certificate_files: Vec<RowFiles>,
     pub rows: Vec<VariableRow>,
+    pub as_text: Option<VariablesText>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,6 +254,7 @@ pub enum RequestCommand {
     CreateExample,
     Show(DocPath),
     Keep(DocPath),
+    KeepTyped,
     OpenGroup {
         path: DocPath,
         is_open: bool,

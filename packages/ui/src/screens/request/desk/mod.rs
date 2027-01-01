@@ -37,7 +37,6 @@ use crate::screens::request::model::{
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sidebar::example_words;
-use crate::shared::variables::EditsVariables as _;
 use card::AskedAbout;
 use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
@@ -143,6 +142,7 @@ fn group_page(
         secrets: session.secrets_of_a_collection(path),
         certificate_files: files.of(path),
         rows: rows.map(|row| variable_row(row, &edited)).collect(),
+        as_text: session.variables_as_text(path),
     })
 }
 
@@ -448,6 +448,7 @@ impl Desk {
         match command {
             RequestCommand::Tree(command) => self.obey_tree(command, window, cx),
             RequestCommand::Card(command) => self.obey_card(command, window, cx),
+            RequestCommand::KeepTyped => {}
             RequestCommand::Create => {
                 let create = |session: &WorkspaceSession| {
                     session.start_request();
@@ -633,7 +634,7 @@ impl Desk {
         };
         let screen = self.shell.read(cx).request.clone();
         screen.update(cx, |screen, cx| {
-            let is_unfinished = screen.has_unfinished_text_of(path);
+            let is_unfinished = screen.has_unfinished_variables_of(path, cx);
             if is_unfinished {
                 screen.show_the_unfinished_variable(window, cx);
             }
@@ -680,6 +681,8 @@ impl Desk {
         if path.is_unsaved() {
             self.forget_the_send(&path);
         }
+        let screen = self.shell.read(cx).request.clone();
+        screen.update(cx, |screen, _| screen.give_up_the_text_of(&path));
         self.in_background(
             window,
             cx,

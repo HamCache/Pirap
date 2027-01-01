@@ -9,7 +9,6 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::{Page, RequestChange, RequestCommand, RequestNotice, SavedAs};
 use crate::screens::environment::model::BrokenFile;
-use crate::shared::variables::EditsVariables as _;
 
 impl RequestScreen {
     pub(super) fn does(
@@ -32,7 +31,7 @@ impl RequestScreen {
                 && (page.item.path.is_unsaved()
                     || page.item.draft.is_some()
                     || typed.is_some()
-                    || self.has_typed_text(cx))
+                    || self.has_typed_variables(cx))
         });
         if let Some(page) = to_save {
             if let Some((place, change)) = typed {

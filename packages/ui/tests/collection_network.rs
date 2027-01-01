@@ -702,6 +702,42 @@ fn a_missing_secret_of_a_folder_opens_the_tab_that_keeps_it(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn a_missing_secret_variable_opens_the_variables_of_its_group(cx: &mut TestAppContext) {
+    for (language, by) in WAYS {
+        for (group, name) in [(orders(), "partner_key"), (refunds(), "refund_pin")] {
+            let shop = shop_of(
+                with_a_secret("partner_key", named("Orders")),
+                with_a_secret("refund_pin", named("Refunds")),
+            );
+            let mut app = open_in(language, &shop, cx);
+            app.open_group("Orders");
+            app.show_tab("Secrets", by);
+            let id = VarName::parse(name).expect("a variable can have this name");
+            app.push(
+                &format!("enter-{group}-{}", SecretSlot::variable(&id).as_str()),
+                by,
+            );
+            assert_eq!(app.page().item.path, group, "{language} {by:?}");
+            let vars = if language == "th" {
+                "ตัวแปร"
+            } else {
+                "Vars"
+            };
+            let tab = app.tab_named(vars);
+            assert_eq!(app.find(tab).selected(), Some(true), "{language} {by:?}");
+            assert!(app.has(("variable-value", 0_usize)), "{language} {by:?}");
+            app.click(("variable-value", 0_usize));
+            app.replace("made-up-typed");
+            app.press("enter");
+            app.save(by);
+            let kept = shop.secret_on_disk(&group, name);
+            assert_eq!(kept, Some(SecretValue::new("made-up-typed")), "{language}");
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
 fn restore_takes_back_a_secret_typed_in_the_list(cx: &mut TestAppContext) {
     let shop = a_shop_with_secrets();
     let mut app = open_in("en", &shop, cx);

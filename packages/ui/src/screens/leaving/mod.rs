@@ -36,6 +36,9 @@ pub fn leave_modal(leaving: &Leaving, focus: &ModalFocus, outbox: &Outbox, cx: &
         Loss::NoName { environment } => Msg::LeaveNoName {
             name: environment.to_string(),
         },
+        Loss::UnreadText { name } => Msg::LeaveUnreadText {
+            name: name.to_string(),
+        },
         Loss::UnusedName(name) => Msg::LeaveUnusedName {
             name: name.to_string(),
         },
