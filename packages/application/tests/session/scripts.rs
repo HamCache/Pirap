@@ -5,7 +5,7 @@ use std::time::Duration;
 use pirap_application::ports::{
     Answer, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
     ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
-    StopSwitch, TestResult, TestVerdict, ValueChange,
+    StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
@@ -1567,4 +1567,111 @@ fn a_draft_that_only_covered_a_script_value_ends_when_a_script_sets_a_new_one() 
         let summary = session.document(&dev()).unwrap().summary;
         assert!(summary.draft.is_none(), "{value}");
     }
+}
+
+#[test]
+fn a_variable_switched_off_or_removed_is_not_sent_while_another_branch_has_the_document() {
+    let order = name("order");
+    let off = VariableEdit::SetEnabled {
+        name: order.clone(),
+        enabled: false,
+    };
+    for value in ["42", LOGIN_TOKEN] {
+        for edit in [off.clone(), VariableEdit::Remove(order.clone())] {
+            let bench = a_script_sets_the_order("collection after", Level::Environment, value);
+            bench.lab.workspace.git.put_on_another_branch(dev());
+            bench.send().unwrap();
+            let session = &bench.session;
+            session.edit_variable(&dev(), edit.clone()).unwrap();
+            save(session, &dev());
+            assert_eq!(bench.private(&dev()), (vec![], vec![]), "{edit:?}");
+            assert!(
+                matches!(bench.send(), Err(SendProblem::Missing(_))),
+                "{edit:?}"
+            );
+            assert_eq!(bench.urls().len(), 1, "{edit:?}");
+        }
+    }
+}
+
+fn a_script_sets_a_global_order(value: &'static str) -> Bench {
+    let work = on("own after", move |_, outcome| {
+        outcome.changes = vec![change(Level::Global, "order", Some(value))];
+    });
+    let bench = Bench::new(shop("http://{{host}}/{{order}}"), work);
+    let typed = VariableEdit::Add {
+        name: name("order"),
+        value: SecretValue::new("typed"),
+    };
+    let globals = DocPath::globals();
+    bench.session.edit_variable(&globals, typed).unwrap();
+    bench
+}
+
+#[test]
+fn a_global_value_of_a_script_is_sent_while_the_globals_are_a_new_draft() {
+    let globals = DocPath::globals();
+    for value in ["42", LOGIN_TOKEN] {
+        let bench = a_script_sets_a_global_order(value);
+        bench.send().unwrap();
+        bench.send().unwrap();
+        let sent = format!("http://api.test/{value}");
+        assert_eq!(bench.urls(), ["http://api.test/typed".to_owned(), sent]);
+        let (file, _) = bench.lab.on_disk(&globals).unwrap();
+        assert!(file.variables().is_empty(), "the draft is not saved");
+        let draft = bench.session.document(&globals).unwrap().summary.draft;
+        assert!(draft.is_some(), "the typed text is not lost");
+
+        bench.session.close().unwrap();
+        let session = bench.lab.open();
+        let row = if value == "42" { "script:42" } else { "***" };
+        assert_eq!(order_shown(&session, &globals), row);
+        save(&session, &globals);
+        let order = order_in_the_file(&bench, &globals);
+        assert_eq!(order, Some(Variable::plain(name("order"), "typed")));
+        assert_eq!(order_shown(&session, &globals), row);
+    }
+}
+
+#[test]
+fn a_global_typed_after_the_script_wins_while_the_globals_are_a_new_draft() {
+    let globals = DocPath::globals();
+    let bench = a_script_sets_a_global_order("42");
+    bench.send().unwrap();
+    let last = set("order", "last");
+    bench.session.edit_variable(&globals, last).unwrap();
+    bench.send().unwrap();
+    assert_eq!(bench.urls()[1], "http://api.test/last");
+    let last = set("order", "newest");
+    bench.session.edit_variable(&globals, last).unwrap();
+    save(&bench.session, &globals);
+    assert_eq!(bench.private(&globals), (vec![], vec![]));
+    assert_eq!(order_shown(&bench.session, &globals), "newest");
+}
+
+#[test]
+fn a_value_of_a_script_wins_over_the_older_typing_on_a_branch_that_was_left_during_the_send() {
+    let mut bench = a_script_sets_the_order("own after", Level::Environment, "42");
+    let workspace = bench.lab.workspace.clone();
+    bench.sender = Arc::new(FakeSender::new(move |order, _| {
+        let head = crate::lab::head("feature");
+        workspace.git.switch_to(head.clone());
+        workspace.watcher.send(&WatchEvent::HeadMoved(head));
+        Ok(answer_to(order, 200, &[], ""))
+    }));
+    let session = bench.session.clone();
+    session
+        .edit_variable(&dev(), set("order", "typed"))
+        .unwrap();
+    bench.send().unwrap();
+    assert_eq!(
+        session.overview().head.branch,
+        crate::lab::branch("feature")
+    );
+    bench.lab.switch_git_to("main");
+    assert_eq!(order_shown(&session, &dev()), "script:42");
+    save(&session, &dev());
+    let order = order_in_the_file(&bench, &dev());
+    assert_eq!(order, Some(Variable::plain(name("order"), "typed")));
+    assert_eq!(order_shown(&session, &dev()), "script:42");
 }

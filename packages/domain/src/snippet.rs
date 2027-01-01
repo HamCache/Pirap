@@ -36,7 +36,7 @@ impl Snippet {
                 "pm.test(\"has Content-Type\", () => {\n  pm.response.to.have.header(\"Content-Type\");\n});"
             }
             Self::SendRequest => {
-                "pm.sendRequest(pm.request.url.toString(), (err, res) => {\n  console.log(res.code);\n});"
+                "pm.sendRequest(pm.request.url.toString(), (err, res) => {\n  console.log(err ? err.message : res.code);\n});"
             }
         }
     }

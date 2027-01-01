@@ -5,15 +5,16 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::request::Request;
 use pirap_domain::{
-    Address, Carried, DocKind, DocPath, Document, Globals, Level as LevelName, LevelValues,
-    RedactedText, Redactor, ResolvedValue, RunValue, SecretMap, SecretSlot, SecretValue, VarName,
+    Address, BranchKey, Carried, DocKind, DocPath, Document, Globals, Level as LevelName,
+    LevelValues, RedactedText, Redactor, ResolvedValue, RunValue, SecretMap, SecretSlot,
+    SecretValue, VarName,
 };
 
 use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
-use super::{Notice, State, WorkspaceSession};
+use super::{Notice, OpenDraft, State, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
@@ -606,7 +607,8 @@ impl<'a> Scripting<'a> {
             let kept_in = self.keep_one(change, &privacy, &mut for_the_disk);
             written.push((name, level, kept_in));
         }
-        let not_kept = self.session.keep_script_values(for_the_disk);
+        let branch = &self.on_screen.head.branch;
+        let not_kept = self.session.keep_script_values(branch, for_the_disk);
         for (name, level, kept_in) in written {
             let kept_in = match kept_in {
                 KeptIn::LocalFile(document) | KeptIn::SecretFile(document)
@@ -815,7 +817,7 @@ impl WorkspaceSession {
         }
     }
 
-    fn keep_script_values(&self, values: ForTheDisk) -> BTreeSet<DocPath> {
+    fn keep_script_values(&self, sent_on: &BranchKey, values: ForTheDisk) -> BTreeSet<DocPath> {
         if values.0.is_empty() {
             return BTreeSet::new();
         }
@@ -823,6 +825,7 @@ impl WorkspaceSession {
             let mut not_kept = BTreeSet::new();
             let mut documents = Vec::new();
             let mut marked = Vec::new();
+            let mut is_marked_elsewhere = false;
             for (document, (secrets, locals)) in values.0 {
                 self.make_sure_globals_exist(&document, notices);
                 let names = names_set_by(&secrets, &locals);
@@ -831,23 +834,31 @@ impl WorkspaceSession {
                 if let Err(error) = kept {
                     notices.push(Notice::Trouble(error.into()));
                     not_kept.insert(document.clone());
-                } else if self.state().scripts_wrote(&document, names) {
-                    marked.push(document.clone());
+                } else {
+                    let mut state = self.state();
+                    is_marked_elsewhere |=
+                        state.scripts_wrote_elsewhere(sent_on, &document, &names);
+                    if state.scripts_wrote(&document, names) {
+                        marked.push(document.clone());
+                    }
                 }
                 documents.push(document);
             }
             self.reload(&documents, notices);
-            if !marked.is_empty() {
+            if is_marked_elsewhere || !marked.is_empty() {
                 self.state().drop_drafts_that_are_the_file(&marked);
                 let _ = self.write_what_waits(notices);
                 notices.extend(marked.into_iter().map(Notice::DraftChanged));
+            }
+            if is_marked_elsewhere {
+                notices.push(Notice::BranchesChanged);
             }
             not_kept
         })
     }
 
     fn make_sure_globals_exist(&self, document: &DocPath, notices: &mut Vec<Notice>) {
-        if *document != DocPath::globals() || self.state().knows(document) {
+        if *document != DocPath::globals() || self.state().documents.contains_key(document) {
             return;
         }
         let job = Job {
@@ -859,9 +870,24 @@ impl WorkspaceSession {
             base: None,
             answers: Answers::default(),
         };
-        if let Err(Stopped::Failed(error)) = self.put(job, notices) {
-            notices.push(Notice::Trouble(error));
+        match self.put(job, notices) {
+            Ok(_) => self.base_the_new_draft_on_its_file(document, notices),
+            Err(Stopped::Failed(error)) => notices.push(Notice::Trouble(error)),
+            Err(Stopped::Outcome(_)) => {}
         }
+    }
+
+    fn base_the_new_draft_on_its_file(&self, document: &DocPath, notices: &mut Vec<Notice>) {
+        let mut state = self.state();
+        let file = state.ready(document).map(|ready| ready.loaded.hash);
+        let is_new = |open: &OpenDraft| open.draft.base.is_none();
+        if file.is_none() || !state.drafts.get(document).is_some_and(is_new) {
+            return;
+        }
+        state.change_draft(document, |open| open.draft.base = file);
+        drop(state);
+        let _ = self.write_what_waits(notices);
+        notices.push(Notice::DraftChanged(document.clone()));
     }
 }
 
@@ -889,6 +915,31 @@ impl State {
             typed_over.retain(|name| !names.contains(name));
             open.draft.scripts_wrote_last.extend(names);
         });
+        true
+    }
+
+    fn scripts_wrote_elsewhere(
+        &mut self,
+        sent_on: &BranchKey,
+        document: &DocPath,
+        names: &BTreeSet<VarName>,
+    ) -> bool {
+        let branch = self.followed.now(sent_on);
+        if branch == self.head.branch {
+            return false;
+        }
+        let revision = self.next_revision();
+        let Some(open) = self.drafts_elsewhere.get_mut(&(branch, document.clone())) else {
+            return false;
+        };
+        if names.is_subset(&open.draft.scripts_wrote_last) {
+            return false;
+        }
+        let typed_over = &mut open.draft.typed_over_scripts;
+        typed_over.retain(|name| !names.contains(name));
+        open.draft.scripts_wrote_last.extend(names.iter().cloned());
+        open.revision = revision;
+        self.secrets_changed();
         true
     }
 

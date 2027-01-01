@@ -6,7 +6,6 @@ use serde_json::Value;
 pub const MOST_SCHEMA_BYTES: usize = 16 * 1024 * 1024;
 pub const MOST_SCHEMA_ENTRIES: usize = 200_000;
 const MOST_WRAPPERS: usize = 16;
-const MOST_MESSAGE_CHARS: usize = 300;
 const OF_THE_INTROSPECTION: &str = "__";
 
 pub const INTROSPECTION_OPERATION: &str = "IntrospectionQuery";
@@ -232,6 +231,8 @@ fn tokens_before(text: &str) -> Option<Vec<Token<'_>>> {
                 Token::Name(word)
             };
             (Some(token), length)
+        } else if rest.starts_with("{{") {
+            (Some(Token::Literal), rest.find("}}")? + 2)
         } else if "{}()[]:!$@=|&".contains(first) {
             (Some(Token::Punctuator(first)), 1)
         } else {
@@ -346,6 +347,7 @@ impl<'s, 'q> Place<'s, 'q> {
                     self.frames.pop();
                 }
                 (Token::Name(name), None) => used.push(name),
+                (Token::Literal, None) => used.push(""),
                 (Token::Punctuator(':'), None) => {
                     self.expect_a_value();
                 }
@@ -456,6 +458,10 @@ impl<'s, 'q> Place<'s, 'q> {
                     used: Vec::new(),
                     value_of: None,
                 });
+            }
+            Token::Literal => {
+                *field = None;
+                self.next_selection = None;
             }
             Token::Spread => {
                 *field = None;
@@ -621,9 +627,7 @@ fn refusal(answer: &Value) -> UnreadableSchema {
         .or_else(|| answer.pointer("/message"))
         .and_then(Value::as_str);
     match message {
-        Some(message) => {
-            UnreadableSchema::Refused(message.chars().take(MOST_MESSAGE_CHARS).collect())
-        }
+        Some(message) => UnreadableSchema::Refused(message.to_owned()),
         None => UnreadableSchema::NotASchema,
     }
 }

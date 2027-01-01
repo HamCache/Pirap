@@ -6,7 +6,7 @@ use pirap_domain::graphql::{
 };
 use pirap_domain::request::{Body, GraphQl};
 use pirap_domain::{
-    Actor, BranchKey, ContentHash, DocPath, Document, Extra, Redactor, SecretValue, Timestamp,
+    Actor, BranchKey, ContentHash, DocPath, Document, Extra, SecretValue, Timestamp,
 };
 
 use super::consent::Gate;
@@ -14,8 +14,10 @@ use super::cookies::add_cookies;
 use super::sending::Signing;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
-use crate::ports::{Answer, Consent, SendError, StopSwitch};
-use crate::sending::{OnScreen, Prepared, SendPorts, SendProblem};
+use crate::ports::{Answer, Consent, Randomness, SendError, StopSwitch};
+use crate::sending::{Around, OnScreen, SendPorts, SendProblem};
+
+const MOST_MESSAGE_CHARS: usize = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedSchema {
@@ -45,13 +47,21 @@ struct Server {
     url: ContentHash,
 }
 
-impl Server {
-    fn of(on_screen: &OnScreen, prepared: &Prepared) -> Self {
-        Self {
-            branch: on_screen.head.branch.clone(),
-            url: ContentHash::of(prepared.order.url.as_bytes()),
-        }
+struct SameBytes([u8; 32]);
+
+impl Randomness for SameBytes {
+    fn bytes(&self) -> [u8; 32] {
+        self.0
     }
+}
+
+fn two_fixed_moments() -> [(Timestamp, SameBytes); 2] {
+    let mut other = [1; 32];
+    other[..7].fill(0);
+    [
+        (Timestamp::from_millis(0), SameBytes([0; 32])),
+        (Timestamp::from_millis(1000), SameBytes(other)),
+    ]
 }
 
 #[derive(Default)]
@@ -75,29 +85,46 @@ fn introspecting(on_screen: &OnScreen) -> Option<OnScreen> {
     Some(asking)
 }
 
-fn read(answer: &Answer, used: &[SecretValue]) -> Result<Schema, SchemaProblem> {
-    let is_too_large = answer.is_body_cut || answer.body.len() > MOST_SCHEMA_BYTES;
-    let schema = if is_too_large {
-        Err(UnreadableSchema::TooLarge)
-    } else {
-        Schema::of_the_answer(&answer.body)
-    };
-    schema.map_err(|why| {
-        let why = match why {
-            UnreadableSchema::Refused(said) => {
-                let said = Redactor::new(used).redact(&said);
-                UnreadableSchema::Refused(said.as_str().to_owned())
-            }
-            why => why,
-        };
-        SchemaProblem::Unreadable {
-            status: answer.status,
-            why,
-        }
-    })
-}
-
 impl WorkspaceSession {
+    fn server_of(&self, asking: &OnScreen, stop: &StopSwitch) -> Result<Server, SendProblem> {
+        let mut urls = Vec::new();
+        for (now, random) in &two_fixed_moments() {
+            let around = Around {
+                stop,
+                now: *now,
+                random: Some(random),
+            };
+            urls.push(self.prepare_to_send(asking, around)?.order.url);
+        }
+        Ok(Server {
+            branch: asking.head.branch.clone(),
+            url: ContentHash::of(urls.join("\n").as_bytes()),
+        })
+    }
+
+    fn read_schema(&self, answer: &Answer, used: &[SecretValue]) -> Result<Schema, SchemaProblem> {
+        let is_too_large = answer.is_body_cut || answer.body.len() > MOST_SCHEMA_BYTES;
+        let schema = if is_too_large {
+            Err(UnreadableSchema::TooLarge)
+        } else {
+            Schema::of_the_answer(&answer.body)
+        };
+        schema.map_err(|why| {
+            let why = match why {
+                UnreadableSchema::Refused(said) => {
+                    let said = self.hide_used(&said, used);
+                    let said = said.as_str().chars().take(MOST_MESSAGE_CHARS);
+                    UnreadableSchema::Refused(said.collect())
+                }
+                why => why,
+            };
+            SchemaProblem::Unreadable {
+                status: answer.status,
+                why,
+            }
+        })
+    }
+
     pub fn load_schema(
         &self,
         ports: &SendPorts,
@@ -110,7 +137,7 @@ impl WorkspaceSession {
         let asking =
             introspecting(&on_screen).ok_or_else(|| SchemaProblem::NotGraphQl(path.clone()))?;
         let mut prepared = self.prepare_to_send(&asking, self.around(Some(ports), stop))?;
-        let server = Server::of(&asking, &prepared);
+        let server = self.server_of(&asking, stop)?;
         let jar = self.cookie_jar();
         if prepared.uses_cookies {
             add_cookies(&jar, &mut prepared)?;
@@ -137,7 +164,7 @@ impl WorkspaceSession {
         let answer = answer.map_err(not_answered)?;
         let loaded = LoadedSchema {
             at: self.app.clock.now(),
-            schema: Arc::new(read(&answer, &used)?),
+            schema: Arc::new(self.read_schema(&answer, &used)?),
         };
         lock(&self.schemas.0).insert(server, loaded.clone());
         Ok(loaded)
@@ -149,10 +176,7 @@ impl WorkspaceSession {
         }
         let asking = introspecting(on_screen)?;
         let stop = StopSwitch::default();
-        let prepared = self
-            .prepare_to_send(&asking, self.around(None, &stop))
-            .ok()?;
-        let server = Server::of(&asking, &prepared);
+        let server = self.server_of(&asking, &stop).ok()?;
         lock(&self.schemas.0).get(&server).cloned()
     }
 }

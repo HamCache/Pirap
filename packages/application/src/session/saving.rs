@@ -184,13 +184,15 @@ impl WorkspaceSession {
             let removed = std::mem::take(&mut secrets.remove);
             for slot in removed {
                 let from_a_script = slot.as_set_by_a_script();
-                if from_a_script.is_some_and(|name| sheet.has_a_new_value(&name)) {
+                if from_a_script.is_some_and(|name| sheet.was_changed_by_the_user(&name)) {
                     secrets.remove.insert(slot);
                 } else if is_cleared(&slot, sheet.edited) {
                     secrets.set.insert(slot, SecretValue::new(""));
                 }
             }
-            locals.remove.retain(|name| sheet.has_a_new_value(name));
+            locals
+                .remove
+                .retain(|name| sheet.was_changed_by_the_user(name));
         }
         let request = SaveRequest {
             path: job.path.clone(),
