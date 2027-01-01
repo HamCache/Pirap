@@ -2,6 +2,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gpui_kit::base::test_support::texts;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{TestAppContext, px, size};
 use pirap_application::ports::{SendError, TestResult, TestVerdict};
@@ -729,6 +730,108 @@ fn a_failed_test_jumps_to_its_line_in_the_script(cx: &mut TestAppContext) {
         app.request().scripts.after_response,
         "let a = 1;\nxcheck(a);"
     );
+}
+
+fn passed(name: impl Into<String>) -> TestResult {
+    TestResult {
+        name: name.into(),
+        verdict: TestVerdict::Passed,
+    }
+}
+
+fn failed(name: String) -> TestResult {
+    let reason = "expected 2 to equal 1".to_owned();
+    let line = Some(1);
+    TestResult {
+        name,
+        verdict: TestVerdict::Failed { reason, line },
+    }
+}
+
+fn with_results(results: Vec<TestResult>, cx: &mut TestAppContext) -> Opened<'_> {
+    let mut request = requests::request("List", "GET");
+    request.scripts.after_response = "check();".to_owned();
+    let mut shop = shop(request);
+    shop.fakes.scripts = Arc::new(FakeScripts::new(move |order, _, _| {
+        let mut outcome = outcome_of(order);
+        outcome.tests.clone_from(&results);
+        outcome
+    }));
+    shop.fakes.sender = Arc::new(FakeSender::new(|order, _| {
+        Ok(answer_to(order, 200, &[], b"{}".to_vec()))
+    }));
+    let mut app = open_list(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    app
+}
+
+fn results_drawn(app: &mut Opened<'_>) -> Vec<String> {
+    let drawn = app.cx.update(|window, _| texts(window));
+    let drawn = drawn.iter().map(|text| text.text().to_owned());
+    drawn.filter(|text| text.starts_with("test ")).collect()
+}
+
+#[gpui_kit::test]
+fn only_the_test_results_in_view_are_drawn(cx: &mut TestAppContext) {
+    let results = (0..3_000).map(|at| passed(format!("test {at}"))).collect();
+    let mut app = with_results(results, cx);
+    app.click_label("Tests 3,000/3,000");
+    let drawn = results_drawn(&mut app);
+    assert!((3..60).contains(&drawn.len()), "{} are drawn", drawn.len());
+    assert_eq!(drawn[0], "test 0");
+
+    app.press("tab");
+    app.press("end");
+    let drawn = results_drawn(&mut app);
+    assert!((3..60).contains(&drawn.len()), "{} are drawn", drawn.len());
+    assert_eq!(drawn[drawn.len() - 1], "test 2999");
+    app.press("home");
+    assert_eq!(results_drawn(&mut app)[0], "test 0");
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_finds_two_test_results_of_one_name(cx: &mut TestAppContext) {
+    let mut app = with_results(vec![passed("is ready"), passed("is ready")], cx);
+    app.cx.simulate_accessibility_activation();
+    app.click_label("Tests 2/2");
+    let tree = app.cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree = tree.expect("a screen reader listens");
+    assert_eq!(tree.matches("is ready, passed").count(), 2, "{tree}");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_the_line_of_every_failed_test(cx: &mut TestAppContext) {
+    const FAILED: usize = 40;
+    let results = (0..FAILED).map(|at| failed(format!("test {at}"))).collect();
+    let mut app = with_results(results, cx);
+    app.click_label("Tests 0/40");
+    app.press("tab");
+    let there = (0..FAILED).map(|at| ("tab", at));
+    let back = (0..FAILED - 1).rev().map(|at| ("shift-tab", at));
+    for (key, at) in there.chain(back) {
+        app.press(key);
+        let id = ("test-line", at);
+        assert!(app.has(id), "{key} does not draw {at}");
+        assert!(app.is_focused(id), "{key} passes {at} by");
+        assert!(app.find(id).visible(), "{key}: {at} is out of sight");
+    }
+}
+
+#[gpui_kit::test]
+fn the_strip_under_the_body_speaks_the_language_and_counts_the_rest(cx: &mut TestAppContext) {
+    let results = (0..3).map(|at| passed(format!("test {at}"))).collect();
+    let mut app = with_results(results, cx);
+    let english = app.label("answer-strip");
+    assert!(english.starts_with("test 0 "), "{english}");
+    assert!(english.contains('2'), "{english}");
+    app.cx.update(|_, cx| {
+        let thai = pirap_domain::LanguageCode::parse("th").expect("the app has Thai");
+        pirap_text::speak(pirap_text::Language::of(&thai), cx);
+    });
+    app.settle();
+    let thai = app.label("answer-strip");
+    assert!(thai.starts_with("test 0 ") && thai != english, "{thai}");
 }
 
 #[gpui_kit::test]

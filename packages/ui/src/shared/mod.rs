@@ -3,6 +3,7 @@ pub(crate) mod graph;
 mod leak;
 mod leak_box;
 mod names;
+pub(crate) mod rows;
 pub mod variables;
 
 use gpui_kit::SharedString;
