@@ -66,6 +66,11 @@ impl<E: Into<SessionError>> From<E> for Stopped {
     }
 }
 
+enum TakenOut {
+    MovedTo(Vec<VarName>),
+    EditedMeanwhile,
+}
+
 const MOST_SINGLE_CHANGES: usize = 10;
 
 fn keep_the_secrets_apart(
@@ -154,17 +159,24 @@ impl WorkspaceSession {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
-            let open = {
-                let state = self.state();
-                let Some(open) = state.drafts.get(path).cloned() else {
-                    return Ok(MoveOutcome::Moved(Vec::new()));
+            let taken_out = loop {
+                let open = {
+                    let state = self.state();
+                    let Some(open) = state.drafts.get(path).cloned() else {
+                        return Ok(MoveOutcome::Moved(Vec::new()));
+                    };
+                    if state.is_in_conflict(path) {
+                        return Ok(MoveOutcome::Conflict);
+                    }
+                    open
                 };
-                if state.is_in_conflict(path) {
-                    return Ok(MoveOutcome::Conflict);
+                match self.take_out(path, open, answers, notices) {
+                    Ok(TakenOut::EditedMeanwhile) => {}
+                    Ok(TakenOut::MovedTo(names)) => break Ok(names),
+                    Err(stopped) => break Err(stopped),
                 }
-                open
             };
-            match self.take_out(path, open, answers, notices) {
+            match taken_out {
                 Ok(moved_to) => {
                     notices.push(Notice::DraftChanged(path.clone()));
                     let _ = self.write_what_waits(notices);
@@ -193,7 +205,7 @@ impl WorkspaceSession {
         mut open: OpenDraft,
         answers: &Answers,
         notices: &mut Vec<Notice>,
-    ) -> Result<Vec<VarName>, Stopped> {
+    ) -> Result<TakenOut, Stopped> {
         self.check_that_secrets_are_read(notices)?;
         let ready = self.state().ready(path).cloned();
         let mut document = open.draft.document.clone();
@@ -212,12 +224,17 @@ impl WorkspaceSession {
             self.add_secrets_to(&variable_home(path), &passed.for_the_home, notices)?;
         }
         let document = passed.document.into_inner();
-        self.state().change_draft(path, |draft| {
+        let mut state = self.state();
+        let now = state.drafts.get(path).map(|now| now.revision);
+        if now != Some(open.revision) {
+            return Ok(TakenOut::EditedMeanwhile);
+        }
+        state.change_draft(path, |draft| {
             draft.draft.document = document;
             draft.edited = open.edited;
             draft.edited.extend(passed.secrets);
         });
-        Ok(passed.moved_to)
+        Ok(TakenOut::MovedTo(passed.moved_to))
     }
 
     fn pass_the_guard(

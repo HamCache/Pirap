@@ -1114,3 +1114,38 @@ fn what_moves_out_of_the_draft_of_a_group_stays_in_the_secrets_of_that_draft() {
         assert_eq!(secrets[&slot("api_key")].expose(), "made-up-key-3");
     }
 }
+
+#[test]
+fn typing_while_a_secret_moves_out_of_the_draft_is_kept() {
+    for (typed_key, key_after) in [
+        ("made-up-key-1", "{{x_api_key}}"),
+        ("made-up-key-5", "made-up-key-5"),
+    ] {
+        let (lab, session) = typed_request();
+        session.flush().unwrap();
+        let answers = answers_that_move(&session, &create_order(), Answer::SaveAsItIs);
+        let typing = session.clone();
+        lab.workspace.documents.before_next_write(move || {
+            typing
+                .edit_document(&create_order(), |document| {
+                    *document = request_with(typed_key, SCRIPT);
+                    if let Document::Request(request) = document {
+                        request.url = "https://typed.test".into();
+                    }
+                })
+                .unwrap();
+        });
+
+        let moved = session
+            .move_out_of_the_draft(&create_order(), &answers)
+            .unwrap();
+
+        let is_moved = matches!(moved, MoveOutcome::Moved(_));
+        assert_eq!(is_moved, typed_key != key_after);
+        let draft = session.request(&create_order()).unwrap();
+        assert_eq!(draft.url, "https://typed.test");
+        assert_eq!(draft.headers[0].value, key_after);
+        let (_, secrets) = lab.on_disk(&orders()).unwrap();
+        assert_eq!(secrets[&slot("x_api_key")].expose(), "made-up-key-1");
+    }
+}
