@@ -5,7 +5,7 @@ use pirap_domain::{Actor, DocKind, DocPath, Document, Event, FileStem, Group, Se
 
 use super::super::request_menu::open_groups_around;
 use super::super::saving::Job;
-use super::super::{NewName, Notice, SessionError, WorkspaceSession};
+use super::super::{NewName, Notice, SessionError, State, WorkspaceSession};
 use super::plan::{Groups, Regrouped, Relocation, Task, as_read, with_removals};
 use super::{MovePreview, Moved, Place, TreeDeletion, TreeError, check_is_in_the_tree};
 use crate::ports::ManyChanges;
@@ -66,7 +66,8 @@ impl WorkspaceSession {
                 state.check_name_is_free(kind, into, name.as_str(), None)?;
                 state.free_path(kind, into, FileStem::numbered(name.as_str())?)?
             };
-            self.put_unasked(new_file(&path, named(kind, name)), None, notices)?;
+            let document = self.state().with_presets(named(kind, name), &path);
+            self.put_unasked(new_file(&path, document), None, notices)?;
             self.record_save(&path, None, actor, notices);
             self.state().change_workspace(|workspace| {
                 open_groups_around(workspace, &path);
@@ -280,6 +281,33 @@ impl WorkspaceSession {
         self.forbid_the_vault_to_a_deleted(item, notices);
         notices.extend(drafts.into_iter().map(Notice::DraftChanged));
         notices.push(Notice::TabsChanged);
+    }
+}
+
+impl State {
+    fn with_presets(&self, mut document: Document, path: &DocPath) -> Document {
+        let Document::Request(request) = &mut document else {
+            return document;
+        };
+        let (mut method, mut url) = (None, None);
+        for path in path.groups_around() {
+            let saved = self
+                .ready(&path)
+                .and_then(|ready| ready.loaded.document.group());
+            if let Some(group) = saved {
+                let named = group.presets.method.as_ref();
+                let named = named.filter(|method| !method.trim().is_empty());
+                method = method.or(named);
+                url = url.or(group.presets.url.as_ref());
+            }
+        }
+        if let Some(method) = method {
+            request.method.clone_from(method);
+        }
+        if let Some(url) = url {
+            request.url.clone_from(url);
+        }
+        document
     }
 }
 

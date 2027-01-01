@@ -576,6 +576,9 @@ impl<'a> Scripting<'a> {
         let mut on_screen = self.with_what_the_script_set(set_so_far);
         on_screen.document = Document::Request(Box::new(request));
         on_screen.own.auth = auth;
+        for level in &mut on_screen.groups {
+            level.group.headers.clear();
+        }
         on_screen.own.token = SecretMap::new();
         let finder = self.session.state().finder.clone();
         let no_file = |_, file: &str| Err(SendProblem::FileNotChosen(PathBuf::from(file)));
