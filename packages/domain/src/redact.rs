@@ -25,6 +25,10 @@ impl RedactedText {
         Self(cut_to_bytes(&self.0, limit).to_owned())
     }
 
+    pub fn without_the_last(&self, bytes: usize) -> Self {
+        self.cut_between_stars(cut_to_bytes(&self.0, self.0.len().saturating_sub(bytes)).len())
+    }
+
     pub(crate) fn json_bytes(&self) -> usize {
         self.0.chars().map(json_bytes_of).sum()
     }
@@ -35,9 +39,13 @@ impl RedactedText {
             bytes += json_bytes_of(*letter);
             bytes > limit
         });
-        let Some((end, _)) = end else {
-            return self.clone();
-        };
+        match end {
+            Some((end, _)) => self.cut_between_stars(end),
+            None => self.clone(),
+        }
+    }
+
+    fn cut_between_stars(&self, end: usize) -> Self {
         let (kept, rest) = self.0.split_at(end);
         let stars_ahead = rest.bytes().take_while(|byte| *byte == b'*').count();
         let is_inside_the_stars =
@@ -114,6 +122,10 @@ impl Redactor {
             secrets: needles(1),
             secrets_to_find_encoded: needles(Self::SHORTEST_FOUND_ENCODED),
         }
+    }
+
+    pub fn longest_secret(&self) -> usize {
+        self.secrets.longest
     }
 
     pub fn redact(&self, text: &str) -> RedactedText {
@@ -325,6 +337,7 @@ fn json_code(text: &[u8]) -> Option<u32> {
 struct Needles {
     by_first_byte: BTreeMap<u8, Vec<Vec<u8>>>,
     shortest: usize,
+    longest: usize,
     count: usize,
 }
 
@@ -339,6 +352,7 @@ impl FromIterator<Vec<u8>> for Needles {
                 0 => needle.len(),
                 _ => found.shortest.min(needle.len()),
             };
+            found.longest = found.longest.max(needle.len());
             found.count += 1;
             found.by_first_byte.entry(first).or_default().push(needle);
         }
@@ -685,5 +699,17 @@ mod tests {
         assert_eq!(text.cut_to_bytes(7).as_str(), "กข");
         assert_eq!(text.cut_to_bytes(6).as_str(), "กข");
         assert_eq!(text.cut_to_bytes(9), text);
+    }
+
+    #[test]
+    fn an_end_taken_away_leaves_no_piece_of_the_stars() {
+        let secret = SecretValue::new("กขค");
+        let redactor = Redactor::new([&secret]);
+        assert_eq!(redactor.longest_secret(), "กขค".len());
+        let text = redactor.redact("aกขคb");
+        let without = |bytes| text.without_the_last(bytes).to_string();
+        let expected = ["a***b", "a***", "a", "a", "a", "", ""];
+        assert_eq!([0, 1, 2, 3, 4, 5, 9].map(without), expected);
+        assert_eq!(redactor.redact("กข").without_the_last(1).as_str(), "ก");
     }
 }
