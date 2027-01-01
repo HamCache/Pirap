@@ -74,6 +74,10 @@ impl TreeUi {
         }
     }
 
+    pub(super) fn close_the_menu(&mut self) {
+        self.menu = None;
+    }
+
     pub(super) fn leave(&mut self) {
         self.menu = None;
         self.naming = None;
@@ -227,7 +231,9 @@ impl RequestScreen {
     }
 
     pub fn is_naming(&self) -> bool {
+        let in_the_tree = self.tree.naming.as_ref();
         self.naming.is_some()
+            || in_the_tree.is_some_and(|naming| self.naming_is_possible(&naming.of))
     }
 
     pub(super) fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {

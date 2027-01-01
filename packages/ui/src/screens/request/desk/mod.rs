@@ -366,6 +366,12 @@ impl Desk {
         }
         requests.forget_deleted_requests(&open.session, &open.branch);
         (requests.reopened).forget_the_gone(&open.session, &open.branch);
+        if open.session.current_branch() == open.branch {
+            let is_there = |path: &DocPath| open.session.request_item(path).is_some();
+            screen.update(cx, |screen, _| {
+                screen.set_aside_the_texts_of_the_gone(&open.branch, is_there);
+            });
+        }
         if requests.question(&open.session).is_none() {
             requests.asked = None;
         }

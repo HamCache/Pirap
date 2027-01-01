@@ -285,6 +285,12 @@ impl Opened<'_> {
         self.cx.read_from_clipboard().and_then(|item| item.text())
     }
 
+    pub fn shows_the_whole_variable(&mut self, index: usize) -> bool {
+        let value = ("variable-value", index);
+        let add = self.find("add-variable").bounds();
+        self.has(value) && self.find(value).bounds().center().y + px(30.) <= add.top()
+    }
+
     pub fn press(&mut self, key: &str) {
         self.cx.update(|window, cx| window.press(key, cx));
         self.settle();

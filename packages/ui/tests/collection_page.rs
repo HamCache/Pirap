@@ -412,6 +412,9 @@ fn the_keyboard_opens_a_group_and_shows_its_page(cx: &mut TestAppContext) {
     assert!(app.has(inside));
     assert_eq!(app.tabs(), ["Orders, preview*"]);
     app.press("enter");
+    assert_eq!(app.tabs(), ["Orders*"]);
+    assert!(app.has(inside), "the first press on it keeps its tab");
+    app.press("enter");
     assert!(!app.has(inside));
 }
 

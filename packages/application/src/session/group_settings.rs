@@ -60,6 +60,7 @@ pub struct NewRequestPresets {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AroundGroup {
+    pub names_beside: BTreeSet<String>,
     pub names: BTreeSet<VarName>,
     pub counts: GroupCounts,
     pub auth_above: Option<AuthAbove>,
@@ -317,6 +318,7 @@ impl WorkspaceSession {
         let environment = state.active_environment();
         let names = state.on_screen(path).map(|all| names_with_a_value(&all));
         Some(AroundGroup {
+            names_beside: state.names_beside(path),
             names: names.unwrap_or_default(),
             counts: state.counts_of(path, group),
             auth_above: state.auth_above(path),

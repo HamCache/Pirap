@@ -36,6 +36,7 @@ pub struct Variables<'a> {
 pub struct VariableTable {
     editing: Option<Editing>,
     finished: Option<Editing>,
+    added: Option<VarName>,
     away: Vec<Editing>,
     waiting: HashMap<WorkspaceRoot, Vec<Editing>>,
     copied: Option<(VarName, bool)>,
@@ -48,6 +49,7 @@ pub struct VariableTable {
 impl VariableTable {
     pub fn show_another_document(&mut self) {
         self.visit += 1;
+        self.added = None;
         self.scroll = UniformListScrollHandle::new();
         self.reach = Reach::default();
     }

@@ -26,6 +26,15 @@ impl State {
         }
     }
 
+    pub(in crate::session) fn names_beside(&self, item: &DocPath) -> BTreeSet<String> {
+        let group = item.enclosing_group();
+        let children = self.children_of(group.as_ref()).into_iter();
+        let beside = children.filter(|path| path.kind() == item.kind() && path != item);
+        beside
+            .map(|path| self.title_in_the_file(&path).to_lowercase())
+            .collect()
+    }
+
     pub(super) fn free_name_in_both(
         &self,
         item: &DocPath,

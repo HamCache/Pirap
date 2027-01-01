@@ -35,6 +35,7 @@ struct OpenText {
     refused: Option<WhyRefused>,
     is_settled: bool,
     is_leaving: bool,
+    is_gone: bool,
     _typing: Subscription,
 }
 
@@ -71,6 +72,15 @@ fn reason(why: WhyUnreadable) -> Msg {
 impl OpenText {
     fn is_changed(&self, cx: &App) -> bool {
         !self.is_settled && self.code.read(cx).text(cx) != self.shown
+    }
+
+    fn is_waiting(&self, cx: &App) -> bool {
+        !self.is_gone && self.is_changed(cx)
+    }
+
+    fn was_written_on(&self, branch: &BranchKey) -> bool {
+        let before = self.before.as_ref();
+        before.is_some_and(|before| before.place().branch() == branch)
     }
 
     fn is_on_the_branch_of(&self, place: Option<&EditPlace>) -> bool {
@@ -147,7 +157,7 @@ impl RequestScreen {
     }
 
     pub(crate) fn typed_texts(&self, cx: &App) -> Vec<(VariablesText, SecretValue)> {
-        let typed = self.texts.here.iter().filter(|text| text.is_changed(cx));
+        let typed = self.texts.here.iter().filter(|text| text.is_waiting(cx));
         typed
             .filter_map(|text| {
                 let value = text.code.read(cx).text(cx).to_string();
@@ -159,7 +169,7 @@ impl RequestScreen {
     pub(crate) fn document_of_a_refused_text(&self, cx: &App) -> Option<&DocPath> {
         let waiting = self.texts.waiting.values().flatten();
         let mut texts = self.texts.here.iter().chain(waiting);
-        let refused = texts.find(|text| text.is_changed(cx))?;
+        let refused = texts.find(|text| text.is_waiting(cx))?;
         Some(&refused.path)
     }
 
@@ -190,6 +200,24 @@ impl RequestScreen {
         cx.notify();
     }
 
+    pub(crate) fn set_aside_the_texts_of_the_gone(
+        &mut self,
+        branch: &BranchKey,
+        is_there: impl Fn(&DocPath) -> bool,
+    ) {
+        let here = self.texts.here.iter_mut();
+        for text in here.filter(|text| text.was_written_on(branch)) {
+            text.is_gone = !is_there(&text.path);
+        }
+    }
+
+    pub(crate) fn drop_the_texts_in(&mut self, branch: &BranchKey, deleted: &DocPath) {
+        self.texts.here.retain(|text| {
+            let is_inside = text.path == *deleted || deleted.holds(&text.path);
+            !(is_inside && text.was_written_on(branch))
+        });
+    }
+
     pub(in crate::screens::request) fn give_up_the_text_of(&mut self, path: &DocPath) {
         if let Some(text) = self.text_at_home_mut().filter(|text| text.path == *path) {
             text.is_settled = true;
@@ -202,7 +230,7 @@ impl RequestScreen {
     }
 
     fn keep_the_typed_text(&self, cx: &mut Context<Self>) {
-        if self.texts.here.iter().any(|text| text.is_changed(cx)) {
+        if self.texts.here.iter().any(|text| text.is_waiting(cx)) {
             self.send(RequestCommand::KeepTyped, cx);
         }
     }
@@ -308,6 +336,7 @@ impl RequestScreen {
             refused: None,
             is_settled: false,
             is_leaving: false,
+            is_gone: false,
             _typing: typing,
         });
         cx.notify();

@@ -1,5 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
+use pirap_application::session::NewName;
 use pirap_components::{Choice, Dropdown, Mark, code};
 use pirap_domain::request::ProxyChoice;
 use pirap_text::Msg;
@@ -31,10 +32,29 @@ fn name_of(page: &Page) -> String {
     group.map_or_else(String::new, |page| page.group.name.clone())
 }
 
+fn kept_name(typed: &str, page: &Page) -> Result<String, Msg> {
+    if typed == name_of(page) {
+        return Ok(typed.to_owned());
+    }
+    let name = typed.trim();
+    if name.is_empty() {
+        return Err(Msg::GroupFolderNameMissing);
+    }
+    if NewName::parse(name).is_err() {
+        return Err(Msg::EnvironmentNameInvalid);
+    }
+    let group = page.group.as_ref();
+    let beside = group.map(|group| &group.around.names_beside);
+    if beside.is_some_and(|names| names.contains(&name.to_lowercase())) {
+        return Err(Msg::EnvironmentNameTaken);
+    }
+    Ok(name.to_owned())
+}
+
 fn name_box(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> TextBox {
-    TextBox::of_a_page(
+    TextBox::kept_as(
         "folder-name",
-        |typed| !typed.trim().is_empty(),
+        |typed, page| kept_name(typed, page).ok(),
         name_of,
         |typed, _| Some(RequestChange::GroupName(typed.to_owned())),
         page,
@@ -106,12 +126,9 @@ fn presets_choice(
 
 impl FolderSettings {
     fn name_row(&self, shown: &Shown<'_>, cx: &Context<RequestScreen>) -> AnyElement {
-        let is_wrong = self.name.is_wrong(shown.page, cx);
-        let note = if is_wrong {
-            Note::Wrong(Msg::GroupFolderNameMissing)
-        } else {
-            Note::About(Msg::GroupFolderNameAbout)
-        };
+        let refused = kept_name(&self.name.typed(cx), shown.page).err();
+        let is_wrong = refused.is_some();
+        let note = refused.map_or(Note::About(Msg::GroupFolderNameAbout), Note::Wrong);
         let field = self.name.field(Msg::GroupFolderName.text(cx), shown.names);
         let field = div().w(px(320.)).child(field.wrong(is_wrong));
         noted_row("folder-name", Msg::GroupFolderName, note, false, field, cx)

@@ -9,9 +9,9 @@ use pirap_ui::screens::request::model::{RequestCommand, TreeCommand};
 use pirap_ui::shared::{Command, Menu};
 
 use super::common::requests::{enter, open_requests, path};
-use super::common::shop::{Shop, dev, head};
+use super::common::shop::{Shop, dev, dev_document, head};
 use super::common::{Opened, open_as_saved};
-use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refunds, shop_of};
+use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refund, refunds, shop_of};
 
 const BASE_URL: usize = 0;
 const LOG: usize = 1;
@@ -1015,6 +1015,139 @@ fn a_value_and_its_labels_fit_in_the_smallest_window(cx: &mut TestAppContext) {
                 );
             }
         }
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_name_of_a_folder_follows_the_rules_of_the_tree(cx: &mut TestAppContext) {
+    for (language, tab, taken, invalid) in [
+        (
+            "en",
+            "Settings",
+            "This name is in use",
+            "This cannot be a file name. Use a letter or a number.",
+        ),
+        (
+            "th",
+            "Settings",
+            "ชื่อนี้มีแล้ว",
+            "ใช้เป็นชื่อไฟล์ไม่ได้ ใส่ตัวอักษรหรือตัวเลขด้วย",
+        ),
+    ] {
+        for by in [By::Mouse, By::Keyboard] {
+            let shop = shop_of_three_folders();
+            let mut app = open_in(language, &shop, cx);
+            app.open_group("Refunds");
+            app.click_arrow("Orders");
+            app.show_tab(tab, by);
+            for (typed, why) in [("returns", taken), (" Returns ", taken), ("...", invalid)] {
+                app.type_in("folder-name", typed, by);
+                assert!(
+                    app.says(why),
+                    "{language} {by:?} {typed}: {:?}",
+                    app.texts()
+                );
+                app.save(by);
+                let name = on_disk(&shop, &refunds()).name;
+                assert_eq!(name, "Refunds", "{language} {by:?} {typed}");
+            }
+            app.type_in("folder-name", "Money ", by);
+            app.write("back ");
+            assert!(!app.says(taken) && !app.says(invalid), "{language} {by:?}");
+            app.save(by);
+            let name = on_disk(&shop, &refunds()).name;
+            assert_eq!(name, "Money back", "{language} {by:?}");
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_app_ends_without_asking_about_the_text_of_a_deleted_folder(cx: &mut TestAppContext) {
+    for is_deleted_here in [true, false] {
+        for returns in [false, true] {
+            let what = format!("here: {is_deleted_here}, returns: {returns}");
+            let shop = shop();
+            let mut app = open_requests(&shop, cx);
+            app.open_vars_of("Refunds");
+            app.write_the_variables(BROKEN, By::Mouse);
+            app.show_tab(HEADERS, By::Mouse);
+            let file = shop.workspace.documents.load(&refunds());
+            let file = file.expect("the folder is there").document;
+            if is_deleted_here {
+                let row = app.row("Refunds");
+                app.click(("row-menu", row));
+                app.click("tree-delete");
+                app.click("confirm-delete");
+            } else {
+                shop.delete_outside(&refund());
+                shop.delete_outside(&refunds());
+            }
+            app.wait_until("the folder is gone", |app| {
+                app.settle();
+                app.tabs().is_empty()
+            });
+            if returns {
+                shop.edit_outside(&refunds(), file);
+                app.settle();
+                app.click_row("Refunds");
+                app.show_tab("Vars", By::Mouse);
+                assert_eq!(app.is_shown_as_text(), !is_deleted_here, "{what}");
+                if !is_deleted_here {
+                    assert_eq!(app.lines(), BROKEN, "{what}");
+                }
+            }
+            let asks = returns && !is_deleted_here;
+            app.cx.simulate_keystrokes("cmd-q");
+            let is_open = !app.cx.windows().is_empty();
+            assert_eq!(is_open, asks, "{what}");
+            if is_open {
+                assert!(app.has("stay-here"), "{what}");
+                app.close();
+            }
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_long_environment_name_ends_inside_its_label(cx: &mut TestAppContext) {
+    let shop = shop();
+    let name = "a-very-long-name-of-an-environment-".repeat(4);
+    let Document::Environment(mut environment) = dev_document() else {
+        unreachable!("dev is an environment");
+    };
+    environment.name.clone_from(&name);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(dev(), Document::Environment(environment));
+    let mut app = open_requests(&shop, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.open_group("Orders");
+    app.show_tab("Vars", By::Mouse);
+    app.send(Command::UseEnvironment(Some(dev())));
+    let covered = format!("{name} uses the environment value");
+    app.wait_until("the page knows the environment", |app| app.shows(&covered));
+    let label = app.place_of_text(&covered);
+    let line = app.find(("variable-value", BASE_URL)).bounds();
+    assert!(label.right() < line.right(), "{label:?} {line:?}");
+}
+
+#[gpui_kit::test]
+fn a_variable_just_added_to_a_folder_is_whole_in_the_smallest_window(cx: &mut TestAppContext) {
+    for count in (4..12_usize).chain([40]) {
+        let rows = (0..count).map(|index| Variable::plain(variable(&format!("name_{index}")), "1"));
+        let with_many = Group {
+            variables: rows.collect(),
+            ..folder()
+        };
+        let shop = shop_of(collection(), with_many);
+        let mut app = open_requests(&shop, cx);
+        app.cx.simulate_resize(size(px(900.), px(624.)));
+        app.open_vars_of("Refunds");
+        app.click("add-variable");
+        app.write("zone");
+        app.press("enter");
+        assert!(app.shows_the_whole_variable(count), "{count}");
         app.close();
     }
 }

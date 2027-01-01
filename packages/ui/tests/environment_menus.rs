@@ -1,13 +1,15 @@
 mod common;
 
 use common::Opened;
-use common::shop::{Shop, dev, dev_document, pairs, staging};
+use common::requests::{self, in_orders, open_requests};
+use common::shop::{Shop, dev, dev_document, pairs, staging, values};
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use gpui_kit::{MouseButton, TestAppContext};
+use gpui_kit::{MouseButton, TestAppContext, px, size};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{Document, FormatVersion};
 use pirap_ui::screens::environment::model::EnvironmentModel;
 use pirap_ui::screens::environment::states::guarded;
+use pirap_ui::screens::request::model::{Question, RequestModel};
 use pirap_ui::shared::Menu;
 
 const BASE_URL: usize = 0;
@@ -443,5 +445,123 @@ fn the_name_field_says_what_it_names(cx: &mut TestAppContext) {
         app.click(item);
         assert_eq!(app.label("environment-name"), label);
         app.press("escape");
+    }
+}
+
+#[gpui_kit::test]
+fn a_menu_closes_when_its_environment_is_deleted_elsewhere(cx: &mut TestAppContext) {
+    for (of, index) in [("variable", BASE_URL), ("environment", DEV)] {
+        for by in EACH_WAY {
+            let shop = Shop::usual();
+            let mut app = shop.open(Menu::Environment, cx);
+            open_menu(&mut app, of, index, by);
+            shop.delete_outside(&dev());
+            app.wait_until("staging is shown", |app| {
+                app.settle();
+                app.says("https://staging.test")
+            });
+            assert!(!app.has("menu"), "{of} {by:?}");
+            assert_eq!(shop.on_disk(&staging()).len(), 1, "{of} {by:?}");
+            app.close();
+        }
+    }
+}
+
+fn open_menu_of_the_tree(app: &mut Opened<'_>, name: &str, by: By) {
+    let row = app.row(name);
+    match by {
+        By::Mouse => app.click(("row-menu", row)),
+        By::RightClick => {
+            app.cx
+                .update(|window, cx| window.right_click(("request", row), cx));
+            app.settle();
+        }
+        By::Keys => {
+            app.click_row(name);
+            app.press("shift-f10");
+        }
+    }
+    assert!(app.has("menu"), "{by:?}");
+}
+
+#[gpui_kit::test]
+fn the_sidebar_stays_while_a_name_is_typed_in_the_tree(cx: &mut TestAppContext) {
+    for by in EACH_WAY {
+        let shop = requests::shop();
+        let mut app = open_requests(&shop, cx);
+        open_menu_of_the_tree(&mut app, "Orders", by);
+        app.click("tree-rename");
+        app.replace("Purchases");
+        app.press("cmd-b");
+        assert!(app.has("tree-name"), "{by:?}");
+        assert!(app.is_focused("tree-name"), "{by:?}");
+        app.press("escape");
+        assert!(!app.has(("request", 0_usize)), "{by:?}");
+        app.press("cmd-b");
+        assert!(app.has(("request", 0_usize)), "{by:?}");
+        assert!(!app.has("tree-name"), "{by:?}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_of_the_tree_closes_when_a_modal_opens_over_it(cx: &mut TestAppContext) {
+    for by in EACH_WAY {
+        let shop = requests::shop();
+        let mut app = open_requests(&shop, cx);
+        open_menu_of_the_tree(&mut app, "Orders", by);
+        let screen = app
+            .shell
+            .read_with(app.cx, |shell, _| shell.request.clone());
+        let set = |app: &mut Opened<'_>, model| {
+            app.cx.update(|window, cx| {
+                screen.update(cx, |screen, cx| screen.set(model, window, cx));
+            });
+            app.settle();
+        };
+        let before = screen.read_with(app.cx, |screen, _| screen.model.clone());
+        let asking = RequestModel {
+            question: Some(Question::Close {
+                path: in_orders("list"),
+                name: "List".into(),
+            }),
+            ..before.clone()
+        };
+        set(&mut app, asking);
+        assert!(app.has("modal-panel") && !app.has("menu"), "{by:?}");
+        set(&mut app, before);
+        assert!(!app.has("modal-panel") && !app.has("menu"), "{by:?}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_of_the_tree_closes_when_the_menu_of_the_app_changes(cx: &mut TestAppContext) {
+    for by in EACH_WAY {
+        let shop = requests::shop();
+        let mut app = open_requests(&shop, cx);
+        open_menu_of_the_tree(&mut app, "Orders", by);
+        app.press("cmd-6");
+        assert_eq!(app.menu(), Menu::Environment, "{by:?}");
+        app.press("cmd-1");
+        assert_eq!(app.menu(), Menu::Request, "{by:?}");
+        assert!(!app.has("menu"), "{by:?}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_variable_just_added_is_whole_in_the_smallest_window(cx: &mut TestAppContext) {
+    for count in (4..12_usize).chain([40]) {
+        let names: Vec<String> = (0..count).map(|index| format!("name_{index}")).collect();
+        let rows: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "1")).collect();
+        let shop = Shop::with([(dev(), values(&rows))]);
+        let mut app = shop.open(Menu::Environment, cx);
+        app.cx.simulate_resize(size(px(900.), px(624.)));
+        app.click("add-variable");
+        app.write("zone");
+        app.press("enter");
+        assert!(app.shows_the_whole_variable(count), "{count}");
+        app.close();
     }
 }

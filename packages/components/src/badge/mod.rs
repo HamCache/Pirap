@@ -77,5 +77,5 @@ pub fn chip(text: impl Into<SharedString>, cx: &App) -> Div {
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .child(dot(cx))
-        .child(words(text))
+        .child(words(text).min_w_0().truncate())
 }
