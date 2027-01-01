@@ -119,6 +119,19 @@ impl Sends {
         self.changed.extend(changed.map(|one| (to.clone(), one)));
     }
 
+    pub fn follow(&mut self, from: &BranchKey, to: &BranchKey) {
+        let mut kept: Vec<TabKey> = self.running.keys().cloned().collect();
+        kept.extend(self.replies.keys().cloned());
+        kept.extend(self.changed.keys().cloned());
+        kept.sort();
+        kept.dedup();
+        for (branch, path) in kept {
+            if branch == *from {
+                self.rename(&(branch, path.clone()), &(to.clone(), path));
+            }
+        }
+    }
+
     fn key_of(&self, id: u64) -> Option<TabKey> {
         let mut running = self.running.iter();
         let found = running.find(|(_, running)| running.id == id);
@@ -161,6 +174,12 @@ impl RequestDesk {
     pub(super) fn rename_the_runs(&mut self, from: &TabKey, to: &TabKey) {
         for runs in [&mut self.sends, &mut self.tokens] {
             runs.rename(from, to);
+        }
+    }
+
+    pub(crate) fn follow_the_runs(&mut self, from: &BranchKey, to: &BranchKey) {
+        for runs in [&mut self.sends, &mut self.tokens] {
+            runs.follow(from, to);
         }
     }
 

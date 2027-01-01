@@ -296,6 +296,7 @@ impl Desk {
                 Notice::BranchFollowed(to) => {
                     if let Some(open) = &mut self.open {
                         open.git.follow(&to);
+                        open.request.follow_the_runs(&open.branch, &to);
                         open.branch = to;
                     }
                     self.show_history_model(window, cx);

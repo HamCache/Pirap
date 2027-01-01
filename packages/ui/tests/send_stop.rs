@@ -458,3 +458,19 @@ fn discarding_a_new_request_stops_its_send(cx: &mut TestAppContext) {
     assert_eq!(app.label("send"), "Send");
     wait(&mut app, "the stop arrives", |_| server.saw_a_stop(LIST));
 }
+
+#[gpui_kit::test]
+fn a_send_and_its_answer_follow_the_branch_that_git_init_names(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    shop.workspace.git.switch_to(common::shop::no_git());
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.label("send"), "Stop");
+    server.answer(LIST, 200, "after git init");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    assert!(!server.saw_a_stop(LIST));
+}
