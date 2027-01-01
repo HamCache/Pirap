@@ -71,6 +71,7 @@ pub(super) struct Body {
     language: CodeLanguage,
     raw: SharedString,
     unread: Option<&'static str>,
+    is_by_line: bool,
     pretty: Pretty,
     code: Entity<CodeText>,
     shown: Option<(View, CodeLanguage)>,
@@ -110,6 +111,7 @@ impl Part for Body {
             language,
             raw: raw.into(),
             unread,
+            is_by_line: shape::is_by_line(&answer.headers),
             pretty: Pretty::NotAsked,
             code,
             shown: None,
@@ -143,18 +145,19 @@ impl Part for Body {
 impl Body {
     fn format(&mut self, got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) {
         let (text, language) = (self.raw.clone(), self.language);
+        let is_by_line = self.is_by_line;
         let made = |pretty: Option<String>| match pretty {
             Some(text) => Pretty::Made(text.into()),
             None => Pretty::NotPossible,
         };
         if text.len() <= FORMATTED_APART {
-            self.pretty = made(shape::pretty(&text, language));
+            self.pretty = made(shape::pretty(&text, language, is_by_line));
             return;
         }
         self.pretty = Pretty::Making;
         let formatting = cx
             .background_executor()
-            .spawn(async move { shape::pretty(&text, language) });
+            .spawn(async move { shape::pretty(&text, language, is_by_line) });
         let got = got.clone();
         cx.spawn_in(window, async move |screen, cx| {
             let pretty = formatting.await;

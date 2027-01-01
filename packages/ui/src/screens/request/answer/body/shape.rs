@@ -22,6 +22,15 @@ fn content_type(headers: &[(String, String)]) -> Option<&str> {
     found.next().map(|(_, value)| value.as_str())
 }
 
+pub(super) fn is_by_line(headers: &[(String, String)]) -> bool {
+    let media = media_type(headers);
+    let name = media.split_once('/').map(|(_, name)| name);
+    matches!(
+        name,
+        Some("x-ndjson" | "ndjson" | "jsonl" | "x-jsonl" | "x-jsonlines")
+    )
+}
+
 pub(super) fn media_type(headers: &[(String, String)]) -> String {
     let written = content_type(headers).unwrap_or_default();
     let first = written.split(';').next().unwrap_or_default();
@@ -56,7 +65,7 @@ fn picture(media: &str) -> Option<ImageFormat> {
 fn named_language(media: &str) -> Option<CodeLanguage> {
     let (kind, name) = media.split_once('/')?;
     let language = match name {
-        "json" | "x-ndjson" => CodeLanguage::Json,
+        "json" | "x-ndjson" | "ndjson" | "jsonl" | "x-jsonl" | "x-jsonlines" => CodeLanguage::Json,
         "xml" => CodeLanguage::Xml,
         "html" => CodeLanguage::Html,
         "javascript" | "ecmascript" | "x-javascript" => CodeLanguage::JavaScript,
@@ -128,8 +137,14 @@ pub(super) fn decoded(
     (text, had_errors.then(|| encoding.name()))
 }
 
-pub(super) fn pretty(text: &str, language: CodeLanguage) -> Option<String> {
+pub(super) fn pretty(text: &str, language: CodeLanguage, is_by_line: bool) -> Option<String> {
     match language {
+        CodeLanguage::Json if is_by_line => {
+            let lines = text.lines().filter(|line| !line.trim().is_empty());
+            let formatted: Option<Vec<String>> =
+                lines.map(|line| formatted_json(line).ok()).collect();
+            formatted.map(|lines| lines.join("\n"))
+        }
         CodeLanguage::Json => formatted_json(text).ok(),
         CodeLanguage::JavaScript
         | CodeLanguage::GraphQl

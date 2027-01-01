@@ -635,3 +635,12 @@ fn bytes_that_the_charset_cannot_read_are_said_in_the_note(cx: &mut TestAppConte
     let note = app.note().expect("it is said");
     assert!(note.contains("UTF-8"), "{note}");
 }
+
+#[gpui_kit::test]
+fn each_line_of_ndjson_is_formatted_and_not_called_wrong(cx: &mut TestAppContext) {
+    let served = served();
+    let came = "{\"id\":1}\n{\"id\":2}\n";
+    let mut app = served.send("application/x-ndjson", came, cx);
+    assert_eq!(app.code(), "{\n  \"id\": 1\n}\n{\n  \"id\": 2\n}");
+    assert_eq!(app.note(), None);
+}
