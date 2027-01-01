@@ -294,9 +294,14 @@ impl WorkspaceSession {
     ) -> Result<SecretValue, SendProblem> {
         let login = asking.login;
         let _one_at_a_time = self.logins.start(&login.holder, asking.stop)?;
-        let now_kept = match self.state().on_screen(path) {
-            Ok(on_screen) => on_screen.auth().map(|(holder, _)| holder.token.clone()),
-            Err(_) => None,
+        let (asked_on, seen) = (&asking.gate.branch, asking.asked_by.moves_seen);
+        let now_kept = {
+            let state = self.state();
+            let is_here = state.head.branch == state.followed.now(asked_on);
+            let path = state.path_after_the_moves(asked_on, path, seen);
+            let on_screen = path.filter(|_| is_here);
+            let on_screen = on_screen.and_then(|path| state.on_screen(&path).ok());
+            on_screen.and_then(|now| now.auth().map(|(holder, _)| holder.token.clone()))
         };
         let now_kept = now_kept.unwrap_or_else(|| login.kept.clone());
         if let Some(token) = self.usable_or_renewable(login, &now_kept)? {
