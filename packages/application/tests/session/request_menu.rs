@@ -253,3 +253,15 @@ fn an_edit_or_a_second_opening_keeps_the_tab_of_a_preview() {
     session.open_tab(TabMenu::Request, &list);
     assert_eq!(tabs(&session), ["create", "list*"]);
 }
+
+#[test]
+fn a_tab_of_a_collection_has_the_name_of_the_collection() {
+    let lab = shop();
+    let session = lab.open();
+    session.preview_tab(TabMenu::Request, &orders());
+    session.flush().unwrap();
+    let menu = lab.open().request_menu();
+    assert_eq!(menu.active, Some(orders()));
+    let names: Vec<_> = menu.tabs.iter().map(|tab| tab.name.as_str()).collect();
+    assert_eq!(names, ["Orders"]);
+}

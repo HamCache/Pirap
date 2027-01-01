@@ -10,7 +10,7 @@ use super::model::{Page, RequestChange, RequestCommand, RequestNotice, SavedAs};
 use crate::screens::environment::model::BrokenFile;
 
 impl RequestScreen {
-    fn does(
+    pub(super) fn does(
         &self,
         id: &'static str,
         label: Msg,

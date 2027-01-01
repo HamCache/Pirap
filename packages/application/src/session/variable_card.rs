@@ -180,7 +180,7 @@ impl LevelsAround {
     }
 }
 
-fn groups_around(used_in: &DocPath) -> impl Iterator<Item = DocPath> {
+pub(super) fn groups_around(used_in: &DocPath) -> impl Iterator<Item = DocPath> {
     let is_a_group = matches!(used_in.kind(), DocKind::Collection | DocKind::Folder);
     let first = if is_a_group {
         Some(used_in.clone())

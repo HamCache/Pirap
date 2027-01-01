@@ -12,6 +12,7 @@ use pirap_themes::tokens;
 use super::settings::toggle;
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
+use crate::screens::request::group::{GroupKind, hint};
 use crate::screens::request::inputs::{CodeBox, Completes};
 use crate::screens::request::model::{Page, RequestChange};
 use crate::screens::request::outcome::Reply;
@@ -98,13 +99,18 @@ impl Tab for Script {
             }
             ScriptMoment::AfterAnswer => self.after.editor(Msg::ScriptAfter.text(cx), shown.names),
         };
+        let order = match GroupKind::of(&page.item.path) {
+            Some(GroupKind::Collection) => hint(&Msg::GroupScriptOfACollection, cx),
+            Some(GroupKind::Folder) => hint(&Msg::GroupScriptOfAFolder, cx),
+            None => self.order(page, cx).into_any_element(),
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
             .min_h_0()
             .child(self.bar(cx))
-            .child(self.order(page, cx))
+            .child(order)
             .child(div().flex_1().min_h_0().child(editor))
             .into_any_element()
     }

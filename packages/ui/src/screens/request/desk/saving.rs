@@ -10,6 +10,7 @@ use pirap_text::Msg;
 use super::Asked;
 use super::guarded::guarded;
 use crate::desk::Desk;
+use crate::screens::request::group::GroupKind;
 use crate::screens::request::model::{
     GuardAnswer, HeaderSetChange, RequestGuard, SaveInto, SavedAs, Spot, ToFix, chosen_for_a_set,
 };
@@ -94,10 +95,11 @@ impl Guarding {
         &self.saving.path
     }
 
-    fn group(&self) -> Option<DocPath> {
-        let into = self.saving.into.as_ref();
-        let group = into.map(|(group, _)| group.clone());
-        group.or_else(|| self.saving.path.enclosing_group())
+    fn group(&self, session: &WorkspaceSession) -> Option<String> {
+        match &self.saving.into {
+            Some((group, _)) => Some(collection_of(session, group)),
+            None => keeper_of_the_secrets_of(session, &self.saving.path),
+        }
     }
 
     fn moves_first(&self) -> bool {
@@ -120,21 +122,19 @@ impl Guarding {
             Some((_, name)) => name.as_str().to_owned(),
             None => path.file_stem().to_owned(),
         };
-        let group = self.group();
-        let title = group.as_ref().map(|group| collection_of(session, group));
-        let mut home = group.unwrap_or_else(|| path.clone());
-        if self.saving.into.is_some() {
-            while let Some(outer) = home.enclosing_group() {
-                home = outer;
+        let home = match &self.saving.into {
+            Some((group, _)) => {
+                let outer = group.groups_around().into_iter().last();
+                outer.unwrap_or_else(|| group.clone())
             }
-        } else {
-            home = path.clone();
-        }
+            None => path.clone(),
+        };
+        let group = self.group(session);
         RequestGuard {
             values: self.fields(session, &home),
             path,
             file: format!("{stem}.yaml").into(),
-            group: title.unwrap_or_default().into(),
+            group: group.unwrap_or_default().into(),
             moves_first: self.moves_first(),
         }
     }
@@ -152,6 +152,13 @@ impl Guarding {
                 guarded(finding, names.unwrap_or_default())
             })
             .collect()
+    }
+}
+
+fn keeper_of_the_secrets_of(session: &WorkspaceSession, path: &DocPath) -> Option<String> {
+    match GroupKind::of(path) {
+        Some(_) => Some(session.title_of(path)),
+        None => (path.enclosing_group()).map(|group| collection_of(session, &group)),
     }
 }
 
@@ -230,13 +237,13 @@ impl Desk {
                     }
                     Ok((SaveOutcome::Saved { labelled, moved_to }, path)) => {
                         let count = labelled.len() + moved_to.len();
-                        let group = path.enclosing_group();
+                        let group = keeper_of_the_secrets_of(&open.session, &path);
                         let saved = match group {
                             _ if saving.is_as_typed => SavedAs::AsTyped,
                             _ if saving.is_all_not_secret => SavedAs::NotSecret,
                             Some(group) if count > 0 => SavedAs::Moved {
                                 count,
-                                group: collection_of(&open.session, &group).into(),
+                                group: group.into(),
                             },
                             Some(_) | None => SavedAs::Plainly,
                         };

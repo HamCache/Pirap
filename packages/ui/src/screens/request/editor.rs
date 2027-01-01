@@ -7,6 +7,7 @@ use pirap_domain::{BranchKey, DocPath};
 
 use super::RequestScreen;
 use super::card::{PageCard, follow_with_the_card};
+use super::group::GroupTabs;
 use super::inputs::Secrets;
 use super::model::{Page, RequestChange, RequestCommand};
 use super::sections::Sections;
@@ -32,6 +33,7 @@ pub(super) struct Editor {
     pub address: Entity<VariableText>,
     pub secrets: Secrets,
     pub sections: Sections,
+    pub group: GroupTabs,
     _typing: Subscription,
 }
 
@@ -69,6 +71,7 @@ impl Editor {
             address,
             secrets: Secrets::default(),
             sections: Sections::default(),
+            group: GroupTabs::default(),
             _typing: typing,
         }
     }
@@ -91,6 +94,7 @@ impl Editor {
         }
         self.secrets.follow(before, page, window, cx);
         self.sections.follow(page, window, cx);
+        self.group.follow(page, window, cx);
     }
 }
 

@@ -5,15 +5,22 @@ use pirap_components::{CardContent, CardEvent, CardOutcome, FollowedByACard, Var
 use pirap_domain::DocPath;
 
 use super::RequestScreen;
+use super::group::GroupTab;
 use super::model::{CardCommand, RequestCommand};
 use super::sections::Section;
 use crate::desk::trouble;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartOfAPage {
+    Section(Section),
+    Group(GroupTab),
+}
 
 pub(super) struct PageCard {
     pub card: Entity<VariableCard>,
     pub window: Option<AnyWindowHandle>,
     shown: Option<CardContent>,
-    over: Option<(DocPath, Section)>,
+    over: Option<(DocPath, PartOfAPage)>,
     _asks: Subscription,
 }
 
@@ -118,7 +125,14 @@ impl RequestScreen {
 
     pub(super) fn follow_the_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let page = self.model.page.as_ref();
-        let here = page.map(|page| (page.item.path.clone(), self.section_of(&page.item.path)));
+        let here = page.map(|page| {
+            let path = &page.item.path;
+            let part = match page.group {
+                Some(_) => PartOfAPage::Group(self.group_tab_of(path)),
+                None => PartOfAPage::Section(self.section_of(path)),
+            };
+            (path.clone(), part)
+        });
         let before = std::mem::replace(&mut self.card.over, here.clone());
         let has_another = before
             .zip(here)

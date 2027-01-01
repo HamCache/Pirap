@@ -888,7 +888,7 @@ fn a_value_of_a_script_is_shown_above_and_can_be_cleared(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn a_value_from_a_folder_names_it_without_a_link_to_a_page_not_built(cx: &mut TestAppContext) {
+fn a_value_from_a_folder_names_it_and_opens_its_page(cx: &mut TestAppContext) {
     let folder = "collections/orders/refunds/folder.yaml";
     let mut content = usual();
     content.in_use = Some(in_use(
@@ -901,19 +901,25 @@ fn a_value_from_a_folder_names_it_without_a_link_to_a_page_not_built(cx: &mut Te
     page.enter();
     assert!(page.says("The value in use is customer-request"));
     assert!(page.says("From the Vars of the folder Refunds"));
-    assert!(!page.is_shown("variable-card-elsewhere"));
+    page.heard();
+    page.click("variable-card-elsewhere");
+    assert_eq!(page.heard(), [CardEvent::OpenAsked(path(folder))]);
 }
 
 #[gpui_kit::test]
-fn a_draft_of_a_collection_has_no_link_to_a_page_not_built(cx: &mut TestAppContext) {
+fn a_draft_of_a_collection_opens_its_page(cx: &mut TestAppContext) {
     let mut content = usual();
     if let Ok(collection) = &mut content.collection {
         collection.is_in_a_draft = true;
     }
+    let collection = content.collection.as_ref().expect("it has a Collection");
+    let collection = collection.holder.document.clone();
     let mut page = page(cx, content);
     page.enter();
     assert!(page.says("Orders has a draft that changes this variable"));
-    assert!(!page.is_shown("variable-card-draft-above"));
+    page.heard();
+    page.click("variable-card-draft-above");
+    assert_eq!(page.heard(), [CardEvent::OpenAsked(collection)]);
 }
 
 #[gpui_kit::test]

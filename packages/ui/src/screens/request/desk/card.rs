@@ -425,12 +425,15 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(document.kind(), DocKind::Environment | DocKind::Globals) {
-            return;
+        match document.kind() {
+            DocKind::Environment | DocKind::Globals => {
+                self.shell
+                    .update(cx, |shell, cx| shell.show(Menu::Environment, cx));
+                self.show_environment(document, window, cx);
+            }
+            DocKind::Collection | DocKind::Folder => self.reveal_request(document, window, cx),
+            _ => {}
         }
-        self.shell
-            .update(cx, |shell, cx| shell.show(Menu::Environment, cx));
-        self.show_environment(document, window, cx);
     }
 }
 

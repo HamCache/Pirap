@@ -15,6 +15,7 @@ use super::cookies::add_cookies;
 use super::dev_log::{RequestOrigin, Traced};
 use super::scripts::{Reached, Scripting};
 use super::tokens::{Asking, for_a_login};
+use super::variable_card::groups_around;
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
 use crate::ports::{Answer, Consent, ExternalFileError, Payload, SendError, SendOrder, StopSwitch};
 use crate::privacy::Privacy;
@@ -43,10 +44,8 @@ impl State {
         let own = self.level(path)?.ok_or_else(not_open)?;
         let document = self.sheet(path).ok_or_else(not_open)?.document.clone();
         let mut groups = Vec::new();
-        let mut above = path.enclosing_group();
-        while let Some(group) = above {
+        for group in groups_around(path) {
             groups.extend(self.level(&group)?);
-            above = group.enclosing_group();
         }
         let environment = match self.active_environment().cloned() {
             Some(active) => self.level(&active)?,

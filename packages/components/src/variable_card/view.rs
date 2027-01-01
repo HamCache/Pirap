@@ -34,7 +34,10 @@ fn shortened(value: &str) -> String {
 }
 
 fn has_a_page(document: &DocPath) -> bool {
-    matches!(document.kind(), DocKind::Environment | DocKind::Globals)
+    matches!(
+        document.kind(),
+        DocKind::Environment | DocKind::Globals | DocKind::Collection | DocKind::Folder
+    )
 }
 
 fn side_name(side: CardSide) -> &'static str {

@@ -4,6 +4,7 @@ pub(crate) mod desk;
 mod editor;
 mod files;
 mod fixing;
+mod group;
 mod guard;
 mod header;
 mod header_sets;
@@ -39,6 +40,7 @@ use crate::shared::Outbox;
 use answer::{AnswerPart, AnswerParts};
 use card::PageCard;
 use editor::Editor;
+use group::GroupTab;
 use inputs::Secrets;
 use model::{Page, RequestCommand, RequestModel};
 use questions::Asking;
@@ -63,6 +65,7 @@ pub struct RequestScreen {
     editor: Option<Editor>,
     card: PageCard,
     section: HashMap<DocPath, Section>,
+    group_tab: HashMap<DocPath, GroupTab>,
     answer_part: HashMap<DocPath, AnswerPart>,
     answer_parts: HashMap<DocPath, AnswerParts>,
     panes: Entity<Split>,
@@ -86,6 +89,7 @@ impl RequestScreen {
             editor: None,
             card: PageCard::new(cx),
             section: HashMap::new(),
+            group_tab: HashMap::new(),
             answer_part: HashMap::new(),
             answer_parts: HashMap::new(),
             panes: cx.new(|cx| {
@@ -250,6 +254,7 @@ impl RequestScreen {
         let body = match &page {
             Some(page) => match page.broken {
                 Some(broken) => self.broken(page, broken, cx),
+                None if page.group.is_some() => self.group_page(page, window, cx),
                 None => self.page(page, window, cx),
             },
             None => self.nothing_open(cx),

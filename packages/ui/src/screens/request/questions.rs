@@ -15,6 +15,7 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use super::RequestScreen;
+use super::group::GroupKind;
 use super::header_sets::Naming;
 use super::model::{ChangedField, GroupChoice, Question, RequestCommand, SaveInto, TreeCommand};
 
@@ -414,6 +415,10 @@ impl RequestScreen {
                 .into_any_element()
             }
             Question::Close { path, name } => {
+                let about = match GroupKind::of(&path) {
+                    Some(_) => Msg::GroupCloseAbout,
+                    None => Msg::RequestCloseAbout,
+                };
                 let title = Msg::RequestCloseTitle {
                     name: self.name(&name, cx).to_string(),
                 };
@@ -427,7 +432,7 @@ impl RequestScreen {
                     ModalKind::Question,
                     focus,
                 )
-                .about(words(Msg::RequestCloseAbout.text(cx)))
+                .about(words(about.text(cx)))
                 .action(
                     self.button(
                         "discard-and-close",

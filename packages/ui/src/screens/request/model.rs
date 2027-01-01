@@ -4,13 +4,15 @@ use gpui_kit::SharedString;
 use pirap_application::ports::{ScriptMoment, VaultQuestion};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
-    SecretFieldView, Step, TokenView, TreeKind,
+    AroundGroup, AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
+    SecretFieldView, SecretOfACollection, Step, TokenView, TreeKind,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
 use pirap_domain::request::{Body, Request, RequestSettings};
-use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue, VarName};
+use pirap_domain::{
+    AuthData, Delivery, DocPath, Group, HeaderEntry, SecretSlot, SecretValue, VarName,
+};
 use pirap_text::Msg;
 
 use super::outcome::{Got, Reply};
@@ -37,6 +39,14 @@ pub struct Page {
     pub schema_load: Reply,
     pub groups: Vec<SharedString>,
     pub broken: Option<BrokenFile>,
+    pub group: Option<Box<GroupPage>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupPage {
+    pub group: Group,
+    pub around: AroundGroup,
+    pub secrets: Vec<SecretOfACollection>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
