@@ -414,6 +414,9 @@ impl WorkspaceSession {
                 cookie.same_site = old.same_site;
                 cookie.created_at = old.created_at;
                 cookies.remove(&old);
+                if old.value == cookie.value {
+                    cookie.private_to_scripts_of = old.private_to_scripts_of;
+                }
             }
             put_checked(cookies, cookie);
         })?;
@@ -525,6 +528,7 @@ fn cookie_of(form: &CookieForm, now: Timestamp) -> Result<Cookie, CookieFormErro
         is_http_only: false,
         same_site: None,
         created_at: now,
+        private_to_scripts_of: None,
     };
     match Cookies::default().put(cookie.clone()) {
         Ok(()) => Ok(cookie),

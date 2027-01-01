@@ -260,6 +260,34 @@ fn a_changed_cookie_keeps_what_the_server_set_and_leaves_its_old_place() {
 }
 
 #[test]
+fn a_cookie_stays_private_to_its_scripts_until_the_user_types_another_value() {
+    let lab = Lab::new([]);
+    let session = lab.open();
+    let scripts_of: DocPath = "collections/shop/collection.yaml".parse().unwrap();
+    let from = Address::of("https://a.test/").unwrap();
+    session
+        .change_cookies(|cookies| {
+            let now = Timestamp::from_millis(2);
+            cookies
+                .take_private("sid=v1", &from, now, &scripts_of)
+                .unwrap();
+        })
+        .unwrap();
+    let private_to = || {
+        let cookies = session.cookies().unwrap();
+        cookies.iter().next().unwrap().private_to_scripts_of.clone()
+    };
+    let moved = form("sid", "v1", "b.test");
+    let before = place(&session, "sid");
+    session.save_cookie(Some(&before), &moved).unwrap();
+    assert_eq!(private_to(), Some(scripts_of.clone()));
+    let before = place(&session, "sid");
+    let typed = form("sid", "v2", "b.test");
+    session.save_cookie(Some(&before), &typed).unwrap();
+    assert_eq!(private_to(), None);
+}
+
+#[test]
 fn a_form_that_no_cookie_can_come_from_is_refused_and_changes_nothing() {
     let (_lab, session) = three_cookies();
     let before = place(&session, "cart");
