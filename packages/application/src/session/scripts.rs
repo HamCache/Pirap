@@ -359,15 +359,18 @@ impl<'a> Scripting<'a> {
 
     fn may_hide_a_secret(&self, home: &DocPath) -> bool {
         let collection = &self.reached.document;
+        let is_of_the_collection = |path: &DocPath| collection.holds(path) || path == collection;
+        let is_shared = !is_of_the_collection(home);
         let with_the_vault = self.session.collections_with_the_vault();
-        if with_the_vault.map_or(true, |allowed| allowed.contains(collection)) {
+        if with_the_vault.map_or(true, |allowed| {
+            allowed.contains(collection) || (is_shared && !allowed.is_empty())
+        }) {
             return true;
         }
-        let outlives_the_environment = home.kind() != DocKind::Environment;
-        let could_be_read = |path: &DocPath| {
-            collection.holds(path)
-                || path == collection
-                || (path.kind() == DocKind::Environment && outlives_the_environment)
+        let could_be_read = |path: &DocPath| match path.kind() {
+            DocKind::Environment => home.kind() != DocKind::Environment,
+            DocKind::Collection | DocKind::Folder => is_shared || is_of_the_collection(path),
+            _ => false,
         };
         let state = self.session.state();
         let open = state.documents.keys().chain(state.drafts.keys());

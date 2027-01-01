@@ -1831,6 +1831,25 @@ fn a_secret_that_is_out_of_sight_of_the_later_request_counts_when_scripts_could_
 }
 
 #[test]
+fn a_shared_value_counts_the_secrets_of_every_collection_that_could_have_stored_it() {
+    let payments = path("collections/payments/collection.yaml");
+    let asks = |level: Level| {
+        let mut documents = with_a_later(shop("https://api.test/orders"), &their_copy());
+        let group = group("Payments", "", "");
+        documents.push((payments.clone(), Document::Collection(group)));
+        let bench = Bench::in_a(
+            with_a_secret_in(Lab::new(documents), &payments),
+            stores_a_copy(level),
+        );
+        bench.send().unwrap();
+        asked_by(&bench, &FakeConsent::no()).0
+    };
+    assert_eq!(asks(Level::Global), to_their_host());
+    assert_eq!(asks(Level::Environment), to_their_host());
+    assert_eq!(asks(Level::Collection), []);
+}
+
+#[test]
 fn a_collection_that_may_read_the_vault_asks_about_what_its_scripts_stored() {
     let documents = with_a_later(shop("https://api.test/orders"), &their_copy());
     let bench = Bench::new(documents, stores_a_copy(Level::Collection));
