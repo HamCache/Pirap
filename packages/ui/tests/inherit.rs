@@ -129,6 +129,7 @@ impl Opened<'_> {
         self.wait_until("the answer", |app| {
             app.settle();
             if app.has("approve-host") {
+                shop.fakes.clock.advance_millis(1000);
                 app.click("approve-host");
             }
             shop.fakes.sender.orders().len() > before && app.says("200 OK")
