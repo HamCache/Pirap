@@ -525,11 +525,10 @@ impl Desk {
         })
         .detach();
         cx.spawn_in(window, async move |desk, cx| {
-            let Ok(ended) = finished.await else {
-                return;
-            };
-            let _ = desk.update_in(cx, |desk, window, cx| {
-                desk.hear_the_end(which, id, reply_of(ended), window, cx);
+            let ended = finished.await;
+            let _ = desk.update_in(cx, |desk, window, cx| match ended {
+                Ok(ended) => desk.hear_the_end(which, id, reply_of(ended), window, cx),
+                Err(_) => desk.hear_the_break(which, id, window, cx),
             });
         })
         .detach();
@@ -573,6 +572,20 @@ impl Desk {
             }
         }
         self.show_requests(window, cx);
+    }
+
+    fn hear_the_break(
+        &mut self,
+        which: Work,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let runs = self.open.as_mut().map(|open| open.request.runs(which));
+        if runs.is_some_and(|runs| runs.key_of(id).is_some()) {
+            self.toast(Toast::Problem(Msg::ToastNotDone), cx);
+            self.hear_the_end(which, id, Reply::NotSent, window, cx);
+        }
     }
 
     fn hear_the_end(
