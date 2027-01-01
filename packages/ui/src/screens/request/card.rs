@@ -1,5 +1,5 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Window};
+use gpui_kit::{AnyWindowHandle, App, Context, Entity, SharedString, Subscription, Window};
 use pirap_application::session::SessionError;
 use pirap_components::{CardContent, CardEvent, CardOutcome, FollowedByACard, VariableCard};
 use pirap_domain::DocPath;
@@ -94,7 +94,16 @@ impl RequestScreen {
             .update(cx, |card, cx| card.show(content, window, cx));
     }
 
-    pub(super) fn leave_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn is_saving_from_the_card(&self, cx: &App) -> bool {
+        self.card.card.read(cx).is_saving()
+    }
+
+    pub(crate) fn name_of_an_unsaved_value(&self, cx: &App) -> Option<SharedString> {
+        let name = self.card.card.read(cx).name_of_unsaved_text(cx)?;
+        Some(name.to_string().into())
+    }
+
+    pub(crate) fn leave_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.card.card.update(cx, |card, cx| card.leave(window, cx));
     }
 

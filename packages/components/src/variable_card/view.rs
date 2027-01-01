@@ -19,7 +19,7 @@ use super::{Note, Opened, Step, VariableCard};
 use crate::utilities::words::rich_in;
 use crate::{Button, Check, Field, IconButton, Named as _, Press, TextArea, spoken, words};
 
-const CARD_LAYER: usize = 2;
+const CARD_LAYER: usize = 1;
 const LONGEST_SHOWN: usize = 160;
 const SMALL: f32 = 12.;
 

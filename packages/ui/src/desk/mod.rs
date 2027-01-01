@@ -350,6 +350,7 @@ impl Desk {
         if let Some((place, change)) = typed {
             self.put_in_the_draft(&place, change, cx);
         }
+        self.save_the_card_at_once(cx);
         let _ = self.backend.app.settings().write();
         if let Some(open) = &self.open {
             let _ = open.session.flush();

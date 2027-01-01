@@ -9,7 +9,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
-use pirap_domain::request::{ProxyChoice, ProxyServer};
+use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
 use pirap_domain::{Document, Group, SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
 use pirap_ui::screens::choose::model::Chooser;
@@ -366,4 +366,104 @@ fn a_proxy_url_typed_and_not_left_is_kept_when_the_app_ends_at_once(cx: &mut Tes
     let draft = documents.load_draft(&head("main").branch, &in_orders("list"));
     let draft = format!("{:?}", draft.expect("the drafts can be read"));
     assert!(draft.contains(PROXY_URL), "{draft}");
+}
+
+const CARD: &str = "variable-card";
+const IN_THE_CARD: &str = "variable-card-environment";
+const LOOKS_SECRET: &str = "made-up-9f8e7d6c5b4a39281706";
+const NOT_SAVED: &str = "The value you typed for {name} is not saved.";
+
+fn shop_with_a_card() -> Shop {
+    let list = Request {
+        url: "{{base_url}}".to_owned(),
+        ..request("List", "GET")
+    };
+    let shop = shop_with([(in_orders("list"), list)]);
+    shop.fakes.add_workspace("/work/other");
+    shop
+}
+
+fn type_in_the_card(app: &mut Opened<'_>, value: &str) {
+    app.send(Command::UseEnvironment(Some(dev())));
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("url");
+    app.press("cmd-left");
+    app.press("alt-enter");
+    app.replace(value);
+    assert_eq!(app.find(IN_THE_CARD).value(), Some(value));
+}
+
+fn base_url(shop: &Shop) -> String {
+    shop.on_disk(&dev())[0].1.clone()
+}
+
+fn is_asked_about(app: &mut Opened<'_>, name: &str) -> bool {
+    let about = NOT_SAVED.replace("{name}", name);
+    app.has("stay-here") && app.says(&about)
+}
+
+#[gpui_kit::test]
+fn a_value_typed_in_the_card_is_saved_when_the_app_is_left(cx: &mut TestAppContext) {
+    for leave in LEAVES {
+        let shop = shop_with_a_card();
+        let mut app = open_requests(&shop, cx);
+        type_in_the_card(&mut app, TYPED);
+        leave(&mut app);
+        app.cx.run_until_parked();
+        assert_eq!(base_url(&shop), TYPED);
+        assert!(app.cx.windows().is_empty());
+    }
+}
+
+#[gpui_kit::test]
+fn a_value_typed_in_the_card_is_saved_when_the_app_ends_at_once(cx: &mut TestAppContext) {
+    let shop = shop_with_a_card();
+    let mut app = open_requests(&shop, cx);
+    type_in_the_card(&mut app, TYPED);
+    (app.desk.clone()).update(app.cx, |desk, cx| desk.finish(cx));
+    assert_eq!(base_url(&shop), TYPED);
+}
+
+#[gpui_kit::test]
+fn a_value_that_waits_for_an_answer_is_asked_about_when_the_app_is_left(cx: &mut TestAppContext) {
+    for leave in LEAVES {
+        let shop = shop_with_a_card();
+        let before = base_url(&shop);
+        let mut app = open_requests(&shop, cx);
+        type_in_the_card(&mut app, LOOKS_SECRET);
+        leave(&mut app);
+        app.settle();
+        assert!(is_asked_about(&mut app, "base_url"), "{:?}", app.texts());
+        app.click("stay-here");
+        assert!(app.has(CARD));
+        assert_eq!(app.find(IN_THE_CARD).value(), Some(LOOKS_SECRET));
+        leave(&mut app);
+        app.settle();
+        assert!(is_asked_about(&mut app, "base_url"), "{:?}", app.texts());
+        app.cx.update(|window, cx| window.click("leave-anyway", cx));
+        app.cx.run_until_parked();
+        assert!(app.cx.windows().is_empty());
+        assert_eq!(base_url(&shop), before);
+    }
+}
+
+#[gpui_kit::test]
+fn a_value_that_could_not_be_saved_is_asked_about_when_the_app_is_left(cx: &mut TestAppContext) {
+    for leave in LEAVES {
+        let shop = shop_with_a_card();
+        let mut app = open_requests(&shop, cx);
+        type_in_the_card(&mut app, TYPED);
+        let documents = &shop.workspace.documents;
+        documents.break_document(&dev(), Some(StoreError::DiskFull));
+        leave(&mut app);
+        app.settle();
+        assert!(is_asked_about(&mut app, "base_url"), "{:?}", app.texts());
+        documents.break_document(&dev(), None);
+        app.click("stay-here");
+        leave(&mut app);
+        app.cx.run_until_parked();
+        assert!(app.cx.windows().is_empty());
+        assert_eq!(base_url(&shop), TYPED);
+    }
 }

@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use gpui_kit::{
     App, Context, EntityId, EventEmitter, FocusHandle, SharedString, Subscription, Task, Window,
 };
-use pirap_domain::SecretValue;
+use pirap_domain::{SecretValue, VarName};
 
 pub use data::{
     CardAnswer, CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide,
@@ -161,6 +161,32 @@ impl VariableCard {
 
     pub fn is_open(&self) -> bool {
         self.opened.is_some()
+    }
+
+    pub fn is_saving(&self) -> bool {
+        let step = self.opened.as_ref().map(|opened| &opened.step);
+        matches!(step, Some(Step::Saving(_)))
+    }
+
+    pub fn name_of_unsaved_text(&self, cx: &App) -> Option<&VarName> {
+        let opened = self.opened.as_ref()?;
+        opened.is_changed(cx).then_some(&opened.spot.place.name)
+    }
+
+    pub fn texts_to_save(&self, cx: &App) -> Vec<(CardSide, SecretValue)> {
+        let can_be_saved = |opened: &&Opened| match &opened.step {
+            Step::Typing(Note::Failed(_) | Note::ChangedElsewhere(_)) | Step::Asking { .. } => {
+                false
+            }
+            Step::Typing(_) | Step::Saving(_) => true,
+        };
+        let Some(opened) = self.opened.as_ref().filter(can_be_saved) else {
+            return Vec::new();
+        };
+        let sides = opened.saveable_sides(cx);
+        sides
+            .filter_map(|side| Some((side, opened.field(side)?.value(cx))))
+            .collect()
     }
 
     pub fn show(&mut self, content: CardContent, window: &mut Window, cx: &mut Context<Self>) {
