@@ -22,7 +22,7 @@ Status: Phase 1 (workspace, git, Environment, secrets, History) is released, fir
 
 ## Commands
 
-- Everything CI checks: `./tasks/check.sh` (fmt, clippy, tests, licences)
+- Everything CI checks: `./tasks/check.sh` (fmt, clippy, tests, licences, docs site). It needs Bun; `./tasks/check.sh docs` is enough when only documents changed
 - Performance gate: `./tasks/perf.sh` with nothing else running; budgets are in `tasks/perf-budgets.json`
 - App to look at: `./tasks/dev-app.sh` builds `target/Pirap Dev.app` and prints how to open it behind other windows
 - Pictures of the docs and READMEs: `./tasks/doc-shots.sh` draws them from the app, off screen. It needs `cwebp`. Run it after a screen changes
