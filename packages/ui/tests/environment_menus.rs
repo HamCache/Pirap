@@ -1,6 +1,7 @@
 mod common;
 
 use common::Opened;
+use common::requests::{self, open_requests};
 use common::shop::{Shop, dev, dev_document, pairs, staging};
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext};
@@ -462,5 +463,42 @@ fn a_menu_closes_when_its_environment_is_deleted_elsewhere(cx: &mut TestAppConte
             assert_eq!(shop.on_disk(&staging()).len(), 1, "{of} {by:?}");
             app.close();
         }
+    }
+}
+
+fn open_menu_of_the_tree(app: &mut Opened<'_>, name: &str, by: By) {
+    let row = app.row(name);
+    match by {
+        By::Mouse => app.click(("row-menu", row)),
+        By::RightClick => {
+            app.cx
+                .update(|window, cx| window.right_click(("request", row), cx));
+            app.settle();
+        }
+        By::Keys => {
+            app.click_row(name);
+            app.press("shift-f10");
+        }
+    }
+    assert!(app.has("menu"), "{by:?}");
+}
+
+#[gpui_kit::test]
+fn the_sidebar_stays_while_a_name_is_typed_in_the_tree(cx: &mut TestAppContext) {
+    for by in EACH_WAY {
+        let shop = requests::shop();
+        let mut app = open_requests(&shop, cx);
+        open_menu_of_the_tree(&mut app, "Orders", by);
+        app.click("tree-rename");
+        app.replace("Purchases");
+        app.press("cmd-b");
+        assert!(app.has("tree-name"), "{by:?}");
+        assert!(app.is_focused("tree-name"), "{by:?}");
+        app.press("escape");
+        assert!(!app.has(("request", 0_usize)), "{by:?}");
+        app.press("cmd-b");
+        assert!(app.has(("request", 0_usize)), "{by:?}");
+        assert!(!app.has("tree-name"), "{by:?}");
+        app.close();
     }
 }

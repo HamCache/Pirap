@@ -227,7 +227,9 @@ impl RequestScreen {
     }
 
     pub fn is_naming(&self) -> bool {
+        let in_the_tree = self.tree.naming.as_ref();
         self.naming.is_some()
+            || in_the_tree.is_some_and(|naming| self.naming_is_possible(&naming.of))
     }
 
     pub(super) fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
