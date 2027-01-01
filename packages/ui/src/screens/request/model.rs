@@ -292,7 +292,6 @@ pub enum RequestCommand {
     Create,
     Reopen(Arc<LoggedEntry<RedactedText>>),
     CloseReopenedLine(DocPath),
-    CreateCollection(NewName),
     CreateExample,
     Show(DocPath),
     Keep(DocPath),
