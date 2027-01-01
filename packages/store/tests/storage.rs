@@ -1033,6 +1033,21 @@ const LISTS: [(&str, Remember, Remembered); 4] = [
 ];
 
 #[test]
+fn a_delivery_that_is_forgotten_leaves_the_others() {
+    let folder = temporary();
+    let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));
+    let app = AppFolder::at(folder.path());
+    let (one, other) = (ContentHash::of(b"one"), ContentHash::of(b"other"));
+    for (workspace, delivery) in [(&shop, one), (&shop, other), (&pay, one)] {
+        app.remember_delivery(workspace, delivery).unwrap();
+    }
+    app.forget_delivery(&shop, one).unwrap();
+    app.forget_delivery(&shop, one).unwrap();
+    assert_eq!(app.known_deliveries(&shop), Ok([other].into()));
+    assert_eq!(app.known_deliveries(&pay), Ok([one].into()));
+}
+
+#[test]
 fn what_the_user_confirmed_is_kept_per_workspace_and_per_question() {
     let folder = temporary();
     let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));

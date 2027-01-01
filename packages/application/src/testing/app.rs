@@ -146,6 +146,18 @@ impl AppStore for MemoryApp {
         Ok(())
     }
 
+    fn forget_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        if let Some(known) = lock(&self.deliveries).get_mut(workspace) {
+            known.remove(&delivery);
+        }
+        Ok(())
+    }
+
     fn chosen_files(
         &self,
         workspace: &WorkspaceRoot,
