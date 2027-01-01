@@ -40,14 +40,26 @@ pub fn put(slot: &SecretSlot, value: SecretValue, edited: &mut SecretMap, stored
     }
 }
 
+fn one_for_each_slot(fields: Vec<SecretField>) -> Vec<SecretField> {
+    let mut chosen: Vec<SecretField> = Vec::new();
+    for field in fields {
+        match chosen.iter_mut().find(|other| other.slot == field.slot) {
+            Some(other) if field.is_typed() || other.text.is_none() => *other = field,
+            Some(_) => {}
+            None => chosen.push(field),
+        }
+    }
+    chosen
+}
+
 pub fn keep_apart(
     document: &mut Document,
     before: &Document,
     edited: &mut SecretMap,
     stored: &SecretMap,
 ) {
-    let before = before.secret_fields();
-    for field in document.secret_fields() {
+    let before = one_for_each_slot(before.secret_fields());
+    for field in one_for_each_slot(document.secret_fields()) {
         let old = before.iter().find(|old| old.slot == field.slot);
         let had_a_text = old.is_some_and(|old| old.text.is_some());
         let is_changed = old.is_none_or(|old| old.text != field.text);

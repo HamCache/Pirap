@@ -71,31 +71,38 @@ impl Document {
             };
             return;
         }
-        let place = if *slot == SecretSlot::proxy_password() {
+        let places = if *slot == SecretSlot::proxy_password() {
             let server = self.proxy_mut().and_then(ProxyChoice::server_mut);
-            server.map(|server| &mut server.password)
+            server
+                .map(|server| &mut server.password)
+                .into_iter()
+                .collect()
         } else {
-            self.passphrase_mut(slot)
+            self.passphrases_mut(slot)
         };
-        if let Some(place) = place {
-            *place = text.unwrap_or_default();
+        let text = text.unwrap_or_default();
+        for place in places {
+            place.clone_from(&text);
         }
     }
 
-    fn passphrase_mut(&mut self, slot: &SecretSlot) -> Option<&mut String> {
+    fn passphrases_mut(&mut self, slot: &SecretSlot) -> Vec<&mut String> {
         match self {
             Self::Collection(group) | Self::Folder(group) => {
-                let mut rows = group.client_certificates.iter_mut();
-                rows.find(|row| SecretSlot::certificate_of_a_row(&row.id) == *slot)
+                let rows = group.client_certificates.iter_mut();
+                rows.filter(|row| SecretSlot::certificate_of_a_row(&row.id) == *slot)
                     .map(|row| &mut row.passphrase)
+                    .collect()
             }
             Self::Request(request) => {
                 let certificate = request.settings.client_certificate.as_mut();
                 certificate
                     .filter(|certificate| certificate.passphrase_slot() == *slot)
                     .map(ClientCertificate::passphrase_mut)
+                    .into_iter()
+                    .collect()
             }
-            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => None,
+            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => Vec::new(),
         }
     }
 
@@ -210,6 +217,17 @@ mod tests {
                 assert_eq!(text, Some(format!("new {slot}")));
             }
         }
+    }
+
+    #[test]
+    fn rows_that_share_an_id_are_changed_together() {
+        let text = r#"{"client_certificates":[
+            {"id":"c1","host":"a.test","kind":"pem"},
+            {"id":"c1","host":"b.test","kind":"pfx","passphrase":"made-up-words"}]}"#;
+        let mut document = Document::Collection(serde_json::from_str(text).unwrap());
+        let slot = document.secret_fields()[1].slot.clone();
+        document.set_secret_field(&slot, None);
+        assert!(fields(&document).iter().all(|(_, text)| text.is_none()));
     }
 
     #[test]

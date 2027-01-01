@@ -613,3 +613,39 @@ fn the_names_with_a_value_on_a_group_include_its_own_variables() {
     assert!(names(&outer()).contains(&above) && names(&outer()).contains(&own));
     assert!(names(&collection()).contains(&above) && !names(&collection()).contains(&own));
 }
+
+#[test]
+fn a_passphrase_typed_in_one_of_two_rows_with_the_same_id_is_not_saved_in_the_document() {
+    for (first, second) in [
+        ("", "off"),
+        ("", "./made-up-words"),
+        ("", "made-up-words"),
+        ("./made-up-words", ""),
+        ("./made-up-words", "{{pass}}"),
+        ("{{pass}}", "./made-up-words"),
+        ("", ""),
+    ] {
+        let rows = format!(
+            r#"{{"client_certificates":[
+                {{"id":"c1","host":"a.test","kind":"pem","passphrase":"{first}"}},
+                {{"id":"c1","host":"b.test","kind":"pfx","passphrase":"{second}"}}]}}"#
+        );
+        let lab = lab("{}", "{}", &rows);
+        let session = lab.open();
+        let rename = |document: &mut Document| {
+            if let Document::Collection(group) = document {
+                group.name = "Orders".to_owned();
+            }
+        };
+        session.edit_document(&collection(), rename).unwrap();
+        let saved = session.save(&collection(), &Answers::default(), &Actor::User);
+        assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+        let (document, secrets) = lab.on_disk(&collection()).unwrap();
+        let fields = document.secret_fields();
+        assert!(fields.iter().all(|field| field.text.is_none()));
+        let typed = [first, second]
+            .into_iter()
+            .find(|text| !text.is_empty() && !text.starts_with('{'));
+        assert_eq!(secrets.values().next().map(SecretValue::expose), typed);
+    }
+}
