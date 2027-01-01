@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::Opened;
-use common::requests::{document, enter, in_orders, open_requests, request, shop_with};
+use common::requests::{document, enter, in_orders, open_requests, path, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use gpui_kit::test::TestQueryExt as _;
@@ -16,7 +16,7 @@ use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of}
 use pirap_domain::request::{
     Body, BodyKind, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request,
 };
-use pirap_domain::{Address, Cookies, LanguageCode, Settings, Timestamp};
+use pirap_domain::{Address, Cookies, Document, Group, LanguageCode, Settings, Timestamp};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::{Command, Menu};
 
@@ -1023,4 +1023,113 @@ fn a_file_chosen_late_keeps_the_text_typed_in_the_body(cx: &mut TestAppContext) 
         panic!("not raw");
     };
     assert_eq!(text, TYPED);
+}
+
+const REFUND: &str = "http://shop.test/Refund";
+
+fn with_folders(server: &SlowServer) -> Shop {
+    let shop = shop(server);
+    let documents = &shop.workspace.documents;
+    for (folder, name) in [("returns", "Returns"), ("archive", "Archive")] {
+        let group = Group {
+            name: name.to_owned(),
+            ..Group::default()
+        };
+        let file = path(&format!("collections/orders/{folder}/folder.yaml"));
+        documents.edit_outside(file, Document::Folder(group));
+    }
+    let refund = path("collections/orders/returns/refund.yaml");
+    documents.edit_outside(refund, document(request("Refund", "GET")));
+    shop
+}
+
+fn move_to(app: &mut Opened<'_>, name: &str, group: &str) {
+    let row = app.row(name);
+    app.click(("row-menu", row));
+    app.click("tree-move-to");
+    let place = (0..9)
+        .map(|index| format!("destination-{index}"))
+        .find(|place| app.has(place.clone()) && app.label(place.clone()).contains(group));
+    app.click(place.unwrap_or_else(|| panic!("{group} is not offered")));
+    wait(app, "the move is said", |app| app.has("tree-undo"));
+}
+
+fn move_back(app: &mut Opened<'_>) {
+    app.click("tree-undo");
+    wait(app, "the undo is said", |app| app.says("Moved back"));
+}
+
+#[gpui_kit::test]
+fn a_running_send_goes_along_when_its_request_moves(cx: &mut TestAppContext) {
+    for comes_back in [false, true] {
+        let server = SlowServer::default();
+        let shop = with_folders(&server);
+        let mut app = open_both(&shop, cx);
+        app.click("request-section-5");
+        app.click("send");
+        wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+        move_to(&mut app, "List", "Archive");
+        if comes_back {
+            move_back(&mut app);
+        }
+        assert_eq!(app.label("send"), "Stop", "back: {comes_back}");
+        assert!(!server.saw_a_stop(LIST));
+        assert!(app.has("request-settings"), "the page keeps its tab");
+        server.answer(LIST, 201, "of the moved one");
+        wait(&mut app, "the answer is shown", |app| {
+            app.says("201 Created")
+        });
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn an_answer_goes_along_when_its_request_moves(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_folders(&server);
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    server.answer(LIST, 201, "of the moved one");
+    wait(&mut app, "the answer is shown", |app| {
+        app.says("201 Created")
+    });
+    app.click("request-section-5");
+    move_to(&mut app, "List", "Archive");
+    assert!(app.says("201 Created"));
+    assert!(app.has("request-settings"), "the page keeps its tab");
+    move_back(&mut app);
+    assert!(app.says("201 Created"));
+    assert!(app.has("request-settings"), "the page keeps its tab");
+}
+
+#[gpui_kit::test]
+fn the_sends_inside_a_folder_go_along_when_it_moves(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_folders(&server);
+    let second = path("collections/orders/returns/again.yaml");
+    let again = document(request("Again", "GET"));
+    shop.workspace.documents.edit_outside(second, again);
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_arrow("Returns");
+    for (at, name) in ["Refund", "Again"].into_iter().enumerate() {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+        app.click("send");
+        wait(&mut app, "the server gets it", |_| {
+            server.got().len() == at + 1
+        });
+    }
+    move_to(&mut app, "Returns", "Archive");
+    assert!(!server.saw_a_stop(REFUND));
+    for (tab, url, status) in [
+        (0_usize, REFUND, "202 Accepted"),
+        (1, "http://shop.test/Again", "201 Created"),
+    ] {
+        app.click(("tab", tab));
+        assert_eq!(app.label("send"), "Stop");
+        let code = if tab == 0 { 202 } else { 201 };
+        server.answer(url, code, "moved");
+        wait(&mut app, "its answer is shown", |app| app.says(status));
+    }
 }

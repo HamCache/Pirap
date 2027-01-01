@@ -77,8 +77,8 @@ pub use sources::{
 };
 pub use tokens::TokenView;
 pub use tree::{
-    CarriedVariable, ExampleWords, InheritedAuth, MovePreview, MoveUndo, Moved, Place, Step,
-    TreeDeletion, TreeError, TreeItem, TreeKind,
+    CarriedVariable, ExampleWords, InheritedAuth, MovePreview, MoveUndo, Moved, MovedItem, Place,
+    Step, TreeDeletion, TreeError, TreeItem, TreeKind,
 };
 pub use variable_card::{
     CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,
@@ -249,6 +249,7 @@ struct State {
     exposed: Result<Vec<ExposedFile>, StoreError>,
     last_prune: Option<Timestamp>,
     last_revision: u64,
+    moves_to_tell: Vec<MovedItem>,
 }
 
 #[derive(Clone)]
@@ -711,6 +712,7 @@ impl WorkspaceSession {
                 exposed: Ok(Vec::new()),
                 last_prune: None,
                 last_revision: 0,
+                moves_to_tell: Vec::new(),
             }),
             watch: Mutex::new(None),
         });

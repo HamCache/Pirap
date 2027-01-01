@@ -44,6 +44,7 @@ pub(super) struct TreeUi {
     fading_number: Option<u64>,
     is_note_hovered: bool,
     note_focus: FocusHandle,
+    side: FocusHandle,
     landing: FocusHandle,
     lands_on: Option<DocPath>,
     landed_number: u64,
@@ -61,6 +62,7 @@ impl TreeUi {
             fading_number: None,
             is_note_hovered: false,
             note_focus: cx.focus_handle(),
+            side: cx.focus_handle(),
             landing: cx.focus_handle(),
             lands_on: None,
             landed_number: 0,
@@ -74,6 +76,7 @@ impl TreeUi {
         self.menu = None;
         self.naming = None;
         self.drag = None;
+        self.lands_on = None;
     }
 }
 
@@ -163,11 +166,23 @@ impl RequestScreen {
     }
 
     fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tree.lands_on.take().is_some() {
+        if self.tree.lands_on.take().is_none() {
+            return;
+        }
+        if self.has_the_focus_or_nothing_has(window, cx) {
             self.tree.landing.focus(window, cx);
             window.focus_next(cx);
-            cx.notify();
         }
+        cx.notify();
+    }
+
+    fn has_the_focus_or_nothing_has(&self, window: &Window, cx: &mut App) -> bool {
+        let side = &self.tree.side;
+        window.focused(cx).is_none_or(|focused| {
+            !focused.is_rendered(window)
+                || side.contains_focused(window, cx)
+                || side.within_focused(window, cx)
+        })
     }
 
     pub(super) fn index_of_the_active(&self) -> Option<usize> {
@@ -367,6 +382,7 @@ impl RequestScreen {
         .flex_1()
         .min_h_0();
         div()
+            .track_focus(&self.tree.side)
             .flex()
             .flex_col()
             .gap(px(6.))

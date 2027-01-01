@@ -36,6 +36,7 @@ use gpui_kit::{
     AnyElement, Context, Entity, FocusHandle, ScrollHandle, ScrollStrategy, Subscription, Task,
     UniformListScrollHandle, Window, div,
 };
+use pirap_application::session::MovedItem;
 use pirap_components::{Button, Notice, Reach, Split, SplitPanes, SplitShares, when_a_modal_opens};
 use pirap_domain::{DocPath, VarName, WorkspaceRoot};
 use pirap_icons::Icon;
@@ -84,6 +85,13 @@ pub struct RequestScreen {
     root: Option<WorkspaceRoot>,
     ticking: Option<Task<()>>,
     _modals: Subscription,
+}
+
+fn rename_the_keys<T>(kept: &mut HashMap<DocPath, T>, moved: &MovedItem) {
+    let renamed = std::mem::take(kept).into_iter();
+    *kept = renamed
+        .map(|(path, one)| (moved.target_of(&path).unwrap_or(path), one))
+        .collect();
 }
 
 impl RequestScreen {
@@ -139,11 +147,31 @@ impl RequestScreen {
         let before = self.root.replace(root.clone());
         self.enter_variables(before.as_ref(), &root);
         self.leave_variables(cx);
+        self.leave_the_page(cx);
         self.naming = None;
         self.tree.leave();
-        self.tab_focus.clear();
         self.side_scroll = UniformListScrollHandle::new();
         cx.notify();
+    }
+
+    fn leave_the_page(&mut self, cx: &mut Context<Self>) {
+        self.model.page = None;
+        self.editor = None;
+        self.card = PageCard::new(cx);
+        self.menu = None;
+        self.tab_focus.clear();
+        self.section.clear();
+        self.group_tab.clear();
+        self.answer_part.clear();
+        self.answer_parts.clear();
+    }
+
+    pub(super) fn follow_the_move(&mut self, moved: &MovedItem) {
+        rename_the_keys(&mut self.tab_focus, moved);
+        rename_the_keys(&mut self.section, moved);
+        rename_the_keys(&mut self.group_tab, moved);
+        rename_the_keys(&mut self.answer_part, moved);
+        rename_the_keys(&mut self.answer_parts, moved);
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {

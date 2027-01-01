@@ -26,7 +26,6 @@ use crate::screens::{
     BranchPanel, ChooseScreen, CookiePanel, DevTools, EnvironmentScreen, GitScreen, GitTab,
     HistoryScreen, RequestScreen, SettingsScreen, leave_modal, soon, soon_sidebar,
 };
-use crate::shared::variables::EditsVariables as _;
 use crate::shared::{Command, Menu, Outbox, WorkspaceModel};
 
 pub use footer::{FOOTER_HEIGHT, Footer, footer_button};
@@ -201,7 +200,7 @@ impl Shell {
         self.search.update(cx, SearchBox::close);
         self.rail.update(cx, Rail::be_still);
         self.environment.update(cx, EnvironmentScreen::leave);
-        self.request.update(cx, RequestScreen::leave_variables);
+        self.request.update(cx, RequestScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
         self.cookies.update(cx, CookiePanel::leave);
         self.history.update(cx, HistoryScreen::leave);

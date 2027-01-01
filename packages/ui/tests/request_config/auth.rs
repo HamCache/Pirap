@@ -6,10 +6,10 @@ use pirap_ui::screens::request::model::{RequestCommand, TokenCommand, TokenModel
 use pirap_ui::screens::request::outcome::Reply;
 use pirap_ui::shared::{Command, Menu};
 
-use crate::common::Opened;
 use crate::common::requests::{document, in_orders, path, request};
 use crate::common::server::SlowServer;
-use crate::common::shop::{Shop, dev, dev_document};
+use crate::common::shop::{Shop, dev, dev_document, head};
+use crate::common::{Opened, root};
 use crate::{AUTH, open_list, shop, wait};
 
 fn basic() -> Request {
@@ -707,4 +707,106 @@ fn a_cleared_size_stays_empty_and_shows_the_usual_one_as_a_hint(cx: &mut TestApp
     assert_eq!(app.auth_text("most_body_bytes").as_deref(), Some("9"));
     app.write_in("Max body size", "131072");
     assert_eq!(app.shown_in("Max body size"), "131072");
+}
+
+const SHOWN: &str = "made-up-password";
+const ITS_OWN: &str = "made-up-other";
+
+fn with_another_workspace(shop: &Shop) -> Shop {
+    let other = crate::shop(basic());
+    let workspaces = &shop.fakes.workspaces;
+    workspaces.add(root("/work/other"), other.workspace.clone());
+    other.put_secret_in(&in_orders("list"), password(), ITS_OWN);
+    other
+}
+
+fn open_in_both<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_list(shop, cx);
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    app.click_row("Orders");
+    app.click_row("List");
+    app.send(Command::OpenWorkspace(shop.root.clone()));
+    app
+}
+
+impl Opened<'_> {
+    fn show_the_password(&mut self) {
+        self.section(AUTH);
+        self.click("show-auth/password");
+        wait(self, "it is shown", |app| app.shown_in("Password") == SHOWN);
+    }
+
+    fn go_to_the_other(&mut self) {
+        self.send(Command::OpenWorkspace(root("/work/other")));
+        assert_eq!(self.label("workspace"), "Workspace: other");
+    }
+
+    fn shows_the_password(&mut self) -> bool {
+        self.has("show-auth/password") && self.shown_in("Password") == SHOWN
+    }
+}
+
+#[gpui_kit::test]
+fn a_secret_shown_in_one_workspace_is_hidden_in_another(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), SHOWN);
+    with_another_workspace(&shop);
+    let mut app = open_in_both(&shop, cx);
+    app.show_the_password();
+    app.go_to_the_other();
+    assert!(!app.shows_the_password());
+    assert!(!app.says(SHOWN));
+    assert!(
+        !app.has("show-auth/password"),
+        "the page starts at its first tab"
+    );
+    app.section(AUTH);
+    assert!(app.has("show-auth/password"));
+    assert!(!app.shows_the_password());
+
+    app.send(Command::OpenWorkspace(shop.root.clone()));
+    assert!(!app.shows_the_password(), "the visit has ended");
+}
+
+#[gpui_kit::test]
+fn a_letter_typed_in_another_workspace_brings_no_secret_along(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), SHOWN);
+    let other = with_another_workspace(&shop);
+    let mut app = open_in_both(&shop, cx);
+    app.show_the_password();
+    app.go_to_the_other();
+    if !app.has("show-auth/password") {
+        app.section(AUTH);
+    }
+    app.click_label("Password");
+    app.press("end");
+    app.write("z");
+    let documents = &other.workspace.documents;
+    wait(&mut app, "the draft is written", |_| {
+        other.has_draft("main", &in_orders("list"))
+    });
+    let draft = documents.load_draft(&head("main").branch, &in_orders("list"));
+    let draft = draft.expect("the drafts can be read");
+    let secrets = draft.expect("there is a draft").secrets;
+    let typed = secrets.get(&password()).map(SecretValue::expose);
+    assert_eq!(typed, Some("made-up-otherz"));
+}
+
+#[gpui_kit::test]
+fn a_visit_to_the_folder_chooser_hides_a_shown_secret(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), SHOWN);
+    shop.fakes.add_workspace("/work/other");
+    let mut app = open_list(&shop, cx);
+    app.show_the_password();
+    app.press("cmd-o");
+    app.cx
+        .simulate_path_prompt_response(|_| Some(vec!["/work/other".into()]));
+    app.settle();
+    assert!(!app.has("rail"));
+    app.click("leave-folder");
+    assert!(app.has("rail"));
+    assert!(app.has("show-auth/password"));
+    assert!(!app.shows_the_password());
 }

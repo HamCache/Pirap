@@ -262,3 +262,19 @@ fn values_that_another_branch_needs_stay_beside_the_old_place() {
     );
     assert!(name("kept").as_str() == "kept" && lab.on_disk(&orders()).is_ok());
 }
+
+#[test]
+fn a_tab_that_is_only_looked_at_stays_so_after_a_move() {
+    let lab = shop();
+    let session = lab.open();
+    session.preview_tab(TabMenu::Request, &refund());
+    move_to(&session, &returns(), &Place::at_the_end_of(&users()));
+    let tabs = session.overview().tabs[&TabMenu::Request].clone();
+    let new = there("returns/refund.yaml");
+    assert_eq!(tabs.tabs, [new.clone()]);
+    assert_eq!(tabs.preview, Some(new));
+
+    session.preview_tab(TabMenu::Request, &get());
+    let tabs = session.overview().tabs[&TabMenu::Request].clone();
+    assert_eq!(tabs.tabs, [get()], "the next look takes its place");
+}

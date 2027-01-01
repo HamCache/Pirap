@@ -27,8 +27,8 @@ impl FilesOfRows {
         found.map(|(_, files)| files.clone()).unwrap_or_default()
     }
 
-    fn look_again(&mut self) {
-        self.asked = None;
+    pub fn look_again(&mut self) -> bool {
+        self.asked.take().is_some()
     }
 
     fn must_look(&mut self, shown: Option<RowsShown>) -> Option<(u64, DocPath)> {

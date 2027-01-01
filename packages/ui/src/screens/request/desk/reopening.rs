@@ -44,6 +44,15 @@ impl ReopenedTabs {
         }
     }
 
+    pub fn keys(&self) -> impl Iterator<Item = &TabKey> {
+        self.0.keys()
+    }
+
+    pub fn rename(&mut self, from: &TabKey, to: &TabKey) {
+        let note = self.0.remove(from);
+        self.0.extend(note.map(|note| (to.clone(), note)));
+    }
+
     pub fn follow(&mut self, from: &BranchKey, to: &BranchKey) {
         let notes = std::mem::take(&mut self.0).into_iter();
         let moved = notes.map(|((on, path), note)| {

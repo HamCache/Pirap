@@ -9,7 +9,7 @@ use pirap_components::{Offer, Toast};
 use pirap_domain::{Actor, DocPath};
 use pirap_text::Msg;
 
-use super::Asked;
+use super::{Asked, number_of_this_time};
 use crate::desk::Desk;
 use crate::screens::request::model::{
     Destination, Landing, MoveNote, Moving, Question, RequestCommand, TreeCommand, TreeNotes,
@@ -60,7 +60,7 @@ pub(super) struct TreeDesk {
     moving: Option<DocPath>,
     undo: Option<(MoveUndo, DocPath)>,
     said: Option<Msg>,
-    times_said: u64,
+    number_said: u64,
     landing: Option<Landing>,
 }
 
@@ -68,12 +68,14 @@ impl TreeDesk {
     fn say(&mut self, message: Msg, undo: Option<(MoveUndo, DocPath)>) {
         self.said = Some(message);
         self.undo = undo;
-        self.times_said += 1;
+        self.number_said = number_of_this_time();
     }
 
     fn land_on(&mut self, path: DocPath) {
-        let number = self.landing.as_ref().map_or(0, |last| last.number) + 1;
-        self.landing = Some(Landing { path, number });
+        self.landing = Some(Landing {
+            path,
+            number: number_of_this_time(),
+        });
     }
 
     fn fall_silent(&mut self) {
@@ -87,7 +89,7 @@ impl TreeDesk {
             note: self.said.clone().map(|words| MoveNote {
                 words,
                 can_undo: self.undo.is_some(),
-                number: self.times_said,
+                number: self.number_said,
             }),
             landing: self.landing.clone(),
         }

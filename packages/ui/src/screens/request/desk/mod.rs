@@ -14,6 +14,7 @@ mod tree;
 mod visual;
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::{PackageRefusal, ScriptFault, Sender};
@@ -44,12 +45,17 @@ use sending::{About, Sends, Work};
 
 const PACKAGE_LOCK: &str = "pirap/packages.lock.yaml";
 
+static TIMES: AtomicU64 = AtomicU64::new(1);
+
+fn number_of_this_time() -> u64 {
+    TIMES.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Default)]
 pub(crate) struct RequestDesk {
     asked: Option<Asked>,
     saved: Option<(DocPath, SavedAs)>,
     to_fix: Option<(DocPath, ToFix)>,
-    fixes: u64,
     sends: Sends,
     tokens: Sends,
     tree: tree::TreeDesk,
@@ -170,11 +176,11 @@ impl RequestDesk {
         self.to_fix = None;
         self.visuals = visual::Visuals::default();
         self.tree = tree::TreeDesk::default();
+        self.files.look_again();
     }
 
-    fn next_fix(&mut self) -> u64 {
-        self.fixes += 1;
-        self.fixes
+    pub fn must_look_for_files_again(&mut self) -> bool {
+        self.files.look_again()
     }
 
     fn model(
@@ -349,6 +355,13 @@ impl Desk {
         };
         let sender = &*self.backend.sending.sender;
         let requests = &mut open.request;
+        let screen = self.shell.read(cx).request.clone();
+        for moved in open.session.take_the_moves() {
+            requests.follow_the_move(&moved);
+            if moved.branch == open.branch {
+                screen.update(cx, |screen, _| screen.follow_the_move(&moved));
+            }
+        }
         requests.forget_deleted_requests(&open.session, &open.branch);
         (requests.reopened).forget_the_gone(&open.session, &open.branch);
         let model = open.request.model(&open.session, &open.branch, sender);
@@ -363,8 +376,7 @@ impl Desk {
         };
         let rows = certificates::rows_shown(&model);
         open.request.held.show(shown, now);
-        let shell = self.shell.read(cx);
-        let (screen, branches) = (shell.request.clone(), shell.branches.clone());
+        let branches = self.shell.read(cx).branches.clone();
         if model.question.is_some() {
             branches.update(cx, |branches, cx| branches.close(window, cx));
         }

@@ -1,5 +1,7 @@
 mod common;
 
+use std::path::Path;
+
 use common::requests::{document, enter, in_orders, path, request};
 use common::shop::{Shop, dev};
 use common::{Opened, open};
@@ -709,4 +711,62 @@ fn restore_takes_back_a_secret_typed_in_the_list(cx: &mut TestAppContext) {
     app.discard();
     assert_eq!(kept_password(&shop, &orders()), None);
     assert_eq!(app.value("proxy/password").as_deref(), Some(""));
+}
+
+fn wait(app: &mut Opened<'_>, what: &str, is_so: impl Fn(&mut Opened<'_>) -> bool) {
+    app.wait_until(what, |app| {
+        app.settle();
+        is_so(app)
+    });
+}
+
+fn with_every_file<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_in("en", shop, cx);
+    app.open_group("Orders");
+    app.show_tab("Client Certificates", By::Mouse);
+    wait(&mut app, "the files are missing", |app| {
+        app.has("certificates-missing")
+    });
+    app.push("certificates-choose", By::Mouse);
+    app.answer_with(shop, "/keys/pay.pem");
+    app.answer_with(shop, "/keys/pay.key");
+    wait(&mut app, "no files are missing", |app| {
+        !app.has("certificates-missing")
+    });
+    app
+}
+
+fn one_certificate() -> Group {
+    with_certificates(vec![certificate(
+        "pay",
+        "pay.example.com",
+        CertificateKind::Pem,
+    )])
+}
+
+#[gpui_kit::test]
+fn a_certificate_file_that_goes_and_comes_back_is_noticed(cx: &mut TestAppContext) {
+    let shop = shop_of(one_certificate(), named("Refunds"));
+    let mut app = with_every_file(&shop, cx);
+    shop.fakes.files.remove(Path::new("/keys/pay.pem"));
+    shop.files_changed();
+    wait(&mut app, "the bar is back", |app| {
+        app.has("certificates-missing")
+    });
+    shop.fakes.files.put("/keys/pay.pem", "x");
+    shop.files_changed();
+    wait(&mut app, "the bar is gone", |app| {
+        !app.has("certificates-missing")
+    });
+}
+
+#[gpui_kit::test]
+fn another_branch_looks_for_the_certificate_files_again(cx: &mut TestAppContext) {
+    let shop = shop_of(one_certificate(), named("Refunds"));
+    let mut app = with_every_file(&shop, cx);
+    shop.fakes.files.remove(Path::new("/keys/pay.pem"));
+    shop.switch_git_to("feature");
+    wait(&mut app, "the bar is back", |app| {
+        app.has("certificates-missing")
+    });
 }

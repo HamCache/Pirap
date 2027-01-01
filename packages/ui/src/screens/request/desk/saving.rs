@@ -371,7 +371,7 @@ impl Desk {
         open.request.to_fix = None;
         let group = keeper_of_the_secrets_of(&session, &path);
         let to_fix = ToFix {
-            number: open.request.next_fix(),
+            number: super::number_of_this_time(),
             first: at.unwrap_or_default(),
             moved: 0,
             group: group.unwrap_or_default().into(),

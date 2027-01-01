@@ -2,12 +2,13 @@ mod common;
 
 use common::requests::{enter, in_orders, open_requests, request, shop, shop_with};
 use common::shop::Shop;
-use common::{Opened, open};
+use common::{Opened, open, root};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::DocumentStore as _;
 
 use pirap_domain::{Document, HeaderEntry, LanguageCode, Settings};
 use pirap_ui::screens::request::model::RequestChange;
+use pirap_ui::shared::Command;
 
 const KEY: &str = "made-up-9f8e7d6c5b4a39281706";
 const IN_A_SCRIPT: &str = "made-up-1a2b3c4d5e6f70819203";
@@ -209,4 +210,29 @@ fn the_window_and_the_bar_speak_thai(cx: &mut TestAppContext) {
     assert!(reads(&mut app, "ยังไม่ได้บันทึก"));
     assert!(reads(&mut app, "จุดที่ 1 จาก 3:"));
     assert!(app.says("จุดถัดไป"));
+}
+
+#[gpui_kit::test]
+fn the_first_place_to_fix_is_shown_in_every_workspace(cx: &mut TestAppContext) {
+    let (first, other) = (shop(), shop());
+    let elsewhere = root("/work/other");
+    let workspaces = &first.fakes.workspaces;
+    workspaces.add(elsewhere.clone(), other.workspace.clone());
+    let mut app = open_create(&first, cx);
+    for is_the_second in [false, true] {
+        if is_the_second {
+            app.send(Command::OpenWorkspace(elsewhere.clone()));
+            app.click_row("Orders");
+            app.click_row("Create");
+        }
+        type_what_cannot_be_moved(&mut app);
+        app.click("request-section-6");
+        app.press("cmd-s");
+        assert!(app.says(TITLE));
+        app.press("enter");
+        assert!(reads(&mut app, "Place 1 of 3:"));
+        app.write("now ");
+        let note = app.page().request.headers[0].description.clone();
+        assert!(note.contains("now "), "the place has the cursor: {note}");
+    }
 }
