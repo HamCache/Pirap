@@ -30,6 +30,7 @@ fn cookie(domain: &str, name: &str, value: &str, order: i64) -> Cookie {
         is_http_only: false,
         same_site: None,
         created_at: Timestamp::from_millis(order),
+        private_to_scripts_of: None,
     }
 }
 

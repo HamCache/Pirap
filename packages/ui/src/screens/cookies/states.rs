@@ -65,6 +65,7 @@ fn group(domain: &str, drawn: &[Drawn], cx: &mut Context<CookiePanel>) -> Cookie
             is_http_only: cookie.is_http_only,
             same_site: None,
             created_at: Timestamp::from_millis(0),
+            private_to_scripts_of: None,
         })
         .collect();
     CookieGroup {

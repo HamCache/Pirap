@@ -8,7 +8,7 @@ use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::screens::environment::model::Kept;
 use pirap_ui::shared::{Command, Menu};
 
-const MODALS: [(&str, &str); 12] = [
+const MODALS: [(&str, &str); 14] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
@@ -16,6 +16,8 @@ const MODALS: [(&str, &str); 12] = [
     ("set-confirm", "leave-question"),
     ("env-unwritten", "stay-here"),
     ("branch", "search-branches"),
+    ("cookie-list", "cookie-add"),
+    ("cookie-add", "cookie-name-field"),
     ("req-save-to", "request-name"),
     ("req-guard", "move-and-save"),
     ("req-newhost", "refuse-host"),
@@ -145,7 +147,7 @@ fn focus_starts_on_the_safe_button_and_stays_inside(cx: &mut gpui_kit::TestAppCo
         assert!(app.is_focused(safe), "{state}");
         for key in ["tab", "shift-tab"] {
             let mut came_back = 0;
-            for _ in 0..24 {
+            for _ in 0..48 {
                 app.press(key);
                 let is_inside = app.cx.update(|window, _| {
                     let panel = window.find("modal-panel").bounds();
