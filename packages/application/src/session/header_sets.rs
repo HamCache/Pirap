@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use pirap_domain::{Actor, DocPath, Document, HeaderEntry, HeaderSet, SecretMap, Workspace};
 
 use super::saving::{Job, SaveOutcome, Stopped};
-use super::{Notice, SessionError, WorkspaceSession};
+use super::{Notice, ReadyDocument, SessionError, WorkspaceSession};
 use crate::save_guard::{Answers, SaveGuard};
 use crate::variables::Sheet;
 
@@ -78,36 +79,47 @@ impl WorkspaceSession {
                 return Err(SessionError::BranchMoved);
             }
             let path = DocPath::workspace();
-            let before = self.state().expect_ready(&path)?;
-            let mut document = before.loaded.document.clone();
+            let before = self.workspace_file(&path)?;
+            let stored = before.as_ref().map(|ready| &ready.loaded);
+            let blank = Document::Workspace(Workspace::default());
+            let saved = stored.map_or(&blank, |loaded| &loaded.document);
+            let mut document = saved.clone();
             let Document::Workspace(Workspace { header_sets, .. }) = &mut document else {
                 return Err(SessionError::NotOpen(path));
             };
             change(header_sets)?;
-            if document == before.loaded.document {
+            if document == *saved {
                 return Ok(SaveOutcome::NothingToSave);
             }
             let job = Job {
                 path: path.clone(),
-                base: Some(before.loaded.hash),
-                answers: self.answers_for_workspace(&document, &before.loaded, answers, actor),
+                base: stored.map(|loaded| loaded.hash),
+                answers: self.answers_for_workspace(&document, stored, answers, actor),
                 document,
                 edited: SecretMap::new(),
                 typed_over_scripts: BTreeSet::new(),
             };
             let outcome = self.put_header_sets(job, notices)?;
             if matches!(outcome, SaveOutcome::Saved { .. }) {
-                self.record_save(&path, Some(&before), actor, notices);
+                self.record_save(&path, before.as_deref(), actor, notices);
             }
             let _ = self.write_what_waits(notices);
             Ok(outcome)
         })
     }
 
+    fn workspace_file(&self, path: &DocPath) -> Result<Option<Arc<ReadyDocument>>, SessionError> {
+        match self.state().expect_ready(path) {
+            Ok(ready) => Ok(Some(ready)),
+            Err(SessionError::NotOpen(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     fn answers_for_workspace(
         &self,
         document: &Document,
-        stored: &crate::ports::LoadedDocument,
+        stored: Option<&crate::ports::LoadedDocument>,
         given: &Answers,
         actor: &Actor,
     ) -> Answers {
@@ -116,15 +128,19 @@ impl WorkspaceSession {
         let sheet = Sheet {
             document,
             edited: &nothing,
-            stored: Some(stored),
+            stored,
             typed_over_scripts: &no_names,
         };
         let labelled = self.secrets_beside(&DocPath::workspace(), sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         match actor {
-            Actor::Mcp { .. } => guard.answer_without_asking(document, Some(&stored.document)),
+            Actor::Mcp { .. } => {
+                guard.answer_without_asking(document, stored.map(|loaded| &loaded.document))
+            }
             Actor::User | Actor::Git | Actor::Pirap | Actor::Unknown => {
-                given.clone().keeping_what_is_saved(guard, &stored.document)
+                let blank = Document::Workspace(Workspace::default());
+                let saved = stored.map_or(&blank, |loaded| &loaded.document);
+                given.clone().keeping_what_is_saved(guard, saved)
             }
         }
     }
