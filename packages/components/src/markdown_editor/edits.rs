@@ -278,7 +278,7 @@ impl Page<'_> {
         let end = self.text[at..]
             .find('\n')
             .map_or(self.text.len(), |length| at + length);
-        if at < end && self.text[..end].ends_with('\r') {
+        if end < self.text.len() && self.text[..end].ends_with('\r') {
             end - 1
         } else {
             end
@@ -807,6 +807,17 @@ mod tests {
                 ("a\r\n[b]\r\n", "a\r\n```\r\n[b]\r\n```\r\n"),
             ],
         );
+    }
+
+    #[test]
+    fn a_selection_that_ends_with_a_windows_line_break_leaves_no_stray_return() {
+        let table = "| [Name] | Meaning |\r\n| --- | --- |\r\n|  |  |";
+        check(
+            Table,
+            &[("[a\r\n]b", &format!("a\r\n\r\n{table}\r\n\r\nb"))],
+        );
+        check(CodeBlock, &[("[a\r\n]b", "```\r\n[a]\r\n```\r\nb")]);
+        check(Heading, &[("[a\r\n]b", "[# a]\r\nb")]);
     }
 
     fn letters(text: &str) -> Vec<char> {
