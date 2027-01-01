@@ -5,14 +5,27 @@ use std::rc::Rc;
 use gpui_kit::component::input::{InputEvent, InputState, TextDecoration};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, Pixels,
-    Point, SharedString, StrikethroughStyle, Subscription, UnderlineStyle, Window, px,
+    App, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    HighlightStyle, Pixels, Point, SharedString, StrikethroughStyle, Subscription, UnderlineStyle,
+    Window, px,
 };
 use pirap_domain::VarName;
 use pirap_domain::template::{Placeholder, placeholders};
 use pirap_themes::{Scheme, Tokens, look};
 
 use super::attention::{Attention, place_in};
+
+const MARKS: [(char, char); 3] = [('\n', '␊'), ('\r', '␍'), ('\t', '␉')];
+
+fn marked(text: &str) -> String {
+    let mark = |one| (MARKS.iter().find(|(real, _)| *real == one)).map_or(one, |(_, mark)| *mark);
+    text.chars().map(mark).collect()
+}
+
+fn unmarked(text: &str) -> String {
+    let real = |one| (MARKS.iter().find(|(_, mark)| *mark == one)).map_or(one, |(real, _)| *real);
+    text.chars().map(real).collect()
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct KnownNames(Option<Rc<BTreeSet<VarName>>>);
@@ -128,7 +141,7 @@ impl VariableText {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(marked(&text.into())));
         let typing = cx.subscribe(&input, |text, _, event, cx| match event {
             InputEvent::Change => {
                 text.read_variables(cx);
@@ -165,6 +178,15 @@ impl VariableText {
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
+        let shown = self.shown(cx);
+        if MARKS.iter().any(|(_, mark)| shown.contains(*mark)) {
+            unmarked(&shown).into()
+        } else {
+            shown
+        }
+    }
+
+    fn shown(&self, cx: &App) -> SharedString {
         self.input.read(cx).value()
     }
 
@@ -176,11 +198,49 @@ impl VariableText {
     ) {
         let text = text.into();
         if self.text(cx) != text {
+            let shown = marked(&text);
             self.input
-                .update(cx, |input, cx| input.set_value(text, window, cx));
+                .update(cx, |input, cx| input.set_value(shown, window, cx));
             self.read_variables(cx);
             cx.notify();
         }
+    }
+
+    pub(super) fn paste_marked(
+        &self,
+        clip: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(text) = clip.text() else {
+            return false;
+        };
+        if !text.contains(MARKS.map(|(real, _)| real)) {
+            return false;
+        }
+        let shown = marked(&text);
+        self.input
+            .update(cx, |input, cx| input.replace(shown, window, cx));
+        true
+    }
+
+    pub(super) fn copy_marked(
+        &self,
+        then_remove: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let selected = self.input.read(cx).selected_value();
+        let real = unmarked(&selected);
+        if real == selected.as_ref() {
+            return false;
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(real));
+        if then_remove {
+            self.input
+                .update(cx, |input, cx| input.replace("", window, cx));
+        }
+        true
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -189,7 +249,7 @@ impl VariableText {
 
     fn read_variables(&mut self, cx: &App) {
         if self.has_variables {
-            self.variables = placeholders(&self.text(cx));
+            self.variables = placeholders(&self.shown(cx));
         }
         self.painted = None;
     }
@@ -234,7 +294,7 @@ impl VariableText {
                 }),
                 ..HighlightStyle::default()
             };
-            vec![TextDecoration::new(0..self.text(cx).len(), line)]
+            vec![TextDecoration::new(0..self.shown(cx).len(), line)]
         } else {
             self.variables
                 .iter()

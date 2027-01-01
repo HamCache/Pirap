@@ -267,7 +267,7 @@ fn several_pasted_lines_make_several_rows(cx: &mut TestAppContext) {
     page.click("value-0");
     page.press("cmd-a");
     page.paste("a: 1\nb: 2");
-    assert_eq!(page.shown()[0].2, "a: 1 b: 2", "a value stays one value");
+    assert_eq!(page.shown()[0].2, "a: 1\nb: 2", "a value stays one value");
 }
 
 #[gpui_kit::test]
@@ -409,4 +409,19 @@ fn five_hundred_rows_draw_only_what_is_seen(cx: &mut TestAppContext) {
     }
     page.settle();
     assert!(page.is_shown("key-499"), "the end is reached");
+}
+
+#[gpui_kit::test]
+fn an_edit_of_a_cell_keeps_the_line_breaks_of_its_row(cx: &mut TestAppContext) {
+    let mut page = page(cx, vec![row("key", "one\ntwo\tthree", "line 1\nline 2")]);
+    page.click("value-0");
+    page.press("end");
+    page.write("!");
+    page.click("description-0");
+    page.press("end");
+    page.write("!");
+    assert_eq!(
+        page.shown(),
+        [is(true, "key", "one\ntwo\tthree!", "line 1\nline 2!")]
+    );
 }

@@ -331,3 +331,26 @@ fn a_disabled_field_takes_no_text(cx: &mut TestAppContext) {
     page.settle();
     assert_eq!(page.text(), "{{id}}");
 }
+
+#[gpui_kit::test]
+fn an_edit_keeps_the_line_breaks_and_tabs_and_shows_them(cx: &mut TestAppContext) {
+    let mut page = page(cx, "one\r\ntwo\t{{base_url}}");
+    let shown = |page: &mut Page<'_, Form>| {
+        page.view.read_with(page.cx, |form, cx| {
+            form.url.read(cx).input().read(cx).value().to_string()
+        })
+    };
+    assert_eq!(shown(&mut page), "one␍␊two␉{{base_url}}");
+    page.focus();
+    page.press("cmd-right");
+    page.write("!");
+    assert_eq!(page.text(), "one\r\ntwo\t{{base_url}}!");
+    page.press("cmd-a");
+    page.press("cmd-c");
+    let copied = page.cx.read_from_clipboard().and_then(|clip| clip.text());
+    assert_eq!(copied.as_deref(), Some("one\r\ntwo\t{{base_url}}!"));
+    page.press("cmd-x");
+    assert_eq!(page.text(), "");
+    let cut = page.cx.read_from_clipboard().and_then(|clip| clip.text());
+    assert_eq!(cut.as_deref(), Some("one\r\ntwo\t{{base_url}}!"));
+}
