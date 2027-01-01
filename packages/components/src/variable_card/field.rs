@@ -43,6 +43,13 @@ fn needs_an_area(text: &str) -> bool {
     text.contains(['\r', '\n', '\t'])
 }
 
+fn without_one_line_end(text: &str) -> &str {
+    ["\r\n", "\n", "\r"]
+        .iter()
+        .find_map(|end| text.strip_suffix(end))
+        .unwrap_or(text)
+}
+
 fn written(slot: &CardSlot) -> SharedString {
     match &slot.value {
         Some(CardValue::Plain(text)) => text.clone(),
@@ -248,8 +255,14 @@ impl SlotField {
         let Typed::Line(line) = &self.typed else {
             return false;
         };
-        if !needs_an_area(clip.trim_end_matches(['\r', '\n'])) {
-            return false;
+        let kept = without_one_line_end(clip);
+        if !needs_an_area(kept) {
+            let has_a_line_end = kept != clip;
+            if has_a_line_end {
+                let kept = kept.to_owned();
+                line.update(cx, |line, cx| line.replace(kept, window, cx));
+            }
+            return has_a_line_end;
         }
         let (mut text, selected) = {
             let line = line.read(cx);

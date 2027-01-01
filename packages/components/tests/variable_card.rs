@@ -1041,6 +1041,44 @@ fn a_reader_hears_how_to_open_the_card(cx: &mut TestAppContext) {
     );
 }
 
+impl Page<'_, Screen> {
+    fn show(&mut self, content: CardContent) {
+        self.change(|screen, window, cx| {
+            let card = screen.card.clone();
+            card.update(cx, |card, cx| card.show(content, window, cx));
+        });
+    }
+
+    fn click_outside(&mut self) {
+        self.cx
+            .simulate_click(point(px(890.), px(610.)), Modifiers::default());
+        self.settle();
+    }
+
+    fn paste(&mut self, text: &str) {
+        self.cx
+            .write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+        self.press("cmd-v");
+    }
+}
+
+#[gpui_kit::test]
+fn a_pasted_line_end_is_not_part_of_the_value(cx: &mut TestAppContext) {
+    for end in ["\n", "\r\n", "\r"] {
+        let mut page = page(cx, usual());
+        page.enter();
+        page.press("cmd-a");
+        page.paste(&format!("token{end}"));
+        page.heard();
+        page.press("enter");
+        assert_eq!(
+            page.asked_to_save(),
+            [(Environment, "token".to_owned(), None)],
+            "{end:?}"
+        );
+    }
+}
+
 #[gpui_kit::test]
 fn a_failed_undo_names_the_file_that_was_not_undone(cx: &mut TestAppContext) {
     let mut page = page(cx, usual());
