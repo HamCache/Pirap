@@ -174,7 +174,7 @@ pub fn create() -> RequestModel {
     RequestModel {
         menu: RequestMenu {
             drafts: vec![shown.clone(), new_request()],
-            tree: tree(),
+            tree: tree().into(),
             tabs: vec![shown.clone(), receipt, new_request(), list.clone()],
             active: Some(shown.path.clone()),
             preview: Some(list.path),

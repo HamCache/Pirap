@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use pirap_domain::request::Request;
 use pirap_domain::{
@@ -29,7 +30,7 @@ pub struct RequestItem {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RequestMenu {
     pub drafts: Vec<RequestItem>,
-    pub tree: Vec<TreeItem>,
+    pub tree: Arc<Vec<TreeItem>>,
     pub tabs: Vec<RequestItem>,
     pub active: Option<DocPath>,
     pub preview: Option<DocPath>,
@@ -87,7 +88,8 @@ impl State {
 
 impl WorkspaceSession {
     pub fn request_menu(&self) -> RequestMenu {
-        let state = self.state();
+        let mut state = self.state();
+        let tree = state.shown_tree();
         let nothing_open = TabSet::default();
         let tabs = state.workspace.open_tabs.get(&TabMenu::Request);
         let tabs = tabs.unwrap_or(&nothing_open);
@@ -98,7 +100,7 @@ impl WorkspaceSession {
                 .filter(|path| path.kind() == DocKind::Request)
                 .map(item)
                 .collect(),
-            tree: state.shown_tree(),
+            tree,
             tabs: tabs.tabs.iter().map(item).collect(),
             active: tabs.active.clone(),
             preview: tabs.preview.clone(),

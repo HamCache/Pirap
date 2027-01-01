@@ -73,7 +73,7 @@ pub fn state(words: &ExampleWords) -> RequestModel {
         from_tree: Default::default(),
         menu: RequestMenu {
             drafts: Vec::new(),
-            tree: tree(),
+            tree: tree().into(),
             tabs: vec![shown],
             active: Some(at.clone()),
             preview: Some(at),

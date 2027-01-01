@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui_kit::{Context, Window};
 use pirap_application::session::{AroundGroup, GroupCounts, TreeItem, TreeKind};
 use pirap_domain::Group;
@@ -64,7 +66,7 @@ fn opened(path_of: &str, groups: &[&'static str], group: Group, has_draft: bool)
         };
         let last = model.menu.tree.len();
         let place = if is_folder { last - 1 } else { last };
-        model.menu.tree.insert(place, row);
+        Arc::make_mut(&mut model.menu.tree).insert(place, row);
     }
     let mut page = page(shown, groups);
     group.docs.clone_into(&mut page.request.docs);

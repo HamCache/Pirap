@@ -151,15 +151,9 @@ impl State {
 }
 
 impl State {
-    fn whole_tree(&self) -> Vec<TreeItem> {
+    pub(super) fn whole_tree(&self) -> Vec<TreeItem> {
         let mut items = Vec::new();
         self.add_items(&self.all_children(), None, 0, true, &mut items);
-        items
-    }
-
-    pub(in crate::session) fn shown_tree(&self) -> Vec<TreeItem> {
-        let mut items = self.whole_tree();
-        items.retain(|item| item.is_shown);
         items
     }
 }

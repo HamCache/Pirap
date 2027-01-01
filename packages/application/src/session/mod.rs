@@ -253,6 +253,7 @@ struct State {
     last_prune: Option<Timestamp>,
     last_revision: u64,
     moves_to_tell: Vec<MovedItem>,
+    kept_tree: tree::KeptTree,
     moves_followed: Vec<tree::Departure>,
 }
 
@@ -719,6 +720,7 @@ impl WorkspaceSession {
                 exposed: Ok(Vec::new()),
                 last_prune: None,
                 last_revision: 0,
+                kept_tree: tree::KeptTree::default(),
                 moves_to_tell: Vec::new(),
                 moves_followed: Vec::new(),
             }),
