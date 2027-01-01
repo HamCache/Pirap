@@ -195,7 +195,8 @@ impl RequestScreen {
         let row = down - (self.lines_of_the_drafts() + 1) as f32;
         let last = tree.len() - 1;
         let (row, part) = match row {
-            above if above < 0. => (0, 0.),
+            among_the_drafts if among_the_drafts < -1. => return None,
+            on_the_heading if on_the_heading < 0. => (0, 0.),
             below if below >= tree.len() as f32 => (last, 1.),
             row => (row as usize, row.fract()),
         };

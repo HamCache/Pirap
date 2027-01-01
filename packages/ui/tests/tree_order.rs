@@ -829,3 +829,22 @@ fn rows_can_be_dragged_after_the_row_that_gets_a_name_is_deleted(cx: &mut TestAp
     );
     app.close();
 }
+
+#[gpui_kit::test]
+fn a_drop_on_the_drafts_moves_nothing(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = opened(&shop, cx);
+    app.click_row("List");
+    app.change_url("http://shop.test/changed");
+    app.wait_until("the draft is listed", |app| app.has(("draft", 0_usize)));
+    let as_it_was = every_file(&shop);
+    let as_shown = rows(&mut app);
+
+    let draft = app.find(("draft", 0_usize)).bounds().center();
+    drop_at(&mut app, "Create", draft);
+
+    assert_eq!(every_file(&shop), as_it_was);
+    assert_eq!(rows(&mut app), as_shown);
+    assert!(!app.has("tree-undo"), "nothing was moved");
+    app.close();
+}
