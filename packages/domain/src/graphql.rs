@@ -6,7 +6,6 @@ use serde_json::Value;
 pub const MOST_SCHEMA_BYTES: usize = 16 * 1024 * 1024;
 pub const MOST_SCHEMA_ENTRIES: usize = 200_000;
 const MOST_WRAPPERS: usize = 16;
-const MOST_MESSAGE_CHARS: usize = 300;
 const OF_THE_INTROSPECTION: &str = "__";
 
 pub const INTROSPECTION_OPERATION: &str = "IntrospectionQuery";
@@ -621,9 +620,7 @@ fn refusal(answer: &Value) -> UnreadableSchema {
         .or_else(|| answer.pointer("/message"))
         .and_then(Value::as_str);
     match message {
-        Some(message) => {
-            UnreadableSchema::Refused(message.chars().take(MOST_MESSAGE_CHARS).collect())
-        }
+        Some(message) => UnreadableSchema::Refused(message.to_owned()),
         None => UnreadableSchema::NotASchema,
     }
 }

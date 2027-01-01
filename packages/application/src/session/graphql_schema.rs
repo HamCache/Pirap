@@ -6,7 +6,7 @@ use pirap_domain::graphql::{
 };
 use pirap_domain::request::{Body, GraphQl};
 use pirap_domain::{
-    Actor, BranchKey, ContentHash, DocPath, Document, Extra, Redactor, SecretValue, Timestamp,
+    Actor, BranchKey, ContentHash, DocPath, Document, Extra, SecretValue, Timestamp,
 };
 
 use super::consent::Gate;
@@ -16,6 +16,8 @@ use super::{SessionError, WorkspaceSession};
 use crate::lock;
 use crate::ports::{Answer, Consent, Randomness, SendError, StopSwitch};
 use crate::sending::{Around, OnScreen, SendPorts, SendProblem};
+
+const MOST_MESSAGE_CHARS: usize = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadedSchema {
@@ -83,28 +85,6 @@ fn introspecting(on_screen: &OnScreen) -> Option<OnScreen> {
     Some(asking)
 }
 
-fn read(answer: &Answer, used: &[SecretValue]) -> Result<Schema, SchemaProblem> {
-    let is_too_large = answer.is_body_cut || answer.body.len() > MOST_SCHEMA_BYTES;
-    let schema = if is_too_large {
-        Err(UnreadableSchema::TooLarge)
-    } else {
-        Schema::of_the_answer(&answer.body)
-    };
-    schema.map_err(|why| {
-        let why = match why {
-            UnreadableSchema::Refused(said) => {
-                let said = Redactor::new(used).redact(&said);
-                UnreadableSchema::Refused(said.as_str().to_owned())
-            }
-            why => why,
-        };
-        SchemaProblem::Unreadable {
-            status: answer.status,
-            why,
-        }
-    })
-}
-
 impl WorkspaceSession {
     fn server_of(&self, asking: &OnScreen, stop: &StopSwitch) -> Result<Server, SendProblem> {
         let mut urls = Vec::new();
@@ -119,6 +99,29 @@ impl WorkspaceSession {
         Ok(Server {
             branch: asking.head.branch.clone(),
             url: ContentHash::of(urls.join("\n").as_bytes()),
+        })
+    }
+
+    fn read_schema(&self, answer: &Answer, used: &[SecretValue]) -> Result<Schema, SchemaProblem> {
+        let is_too_large = answer.is_body_cut || answer.body.len() > MOST_SCHEMA_BYTES;
+        let schema = if is_too_large {
+            Err(UnreadableSchema::TooLarge)
+        } else {
+            Schema::of_the_answer(&answer.body)
+        };
+        schema.map_err(|why| {
+            let why = match why {
+                UnreadableSchema::Refused(said) => {
+                    let said = self.hide_used(&said, used);
+                    let said = said.as_str().chars().take(MOST_MESSAGE_CHARS);
+                    UnreadableSchema::Refused(said.collect())
+                }
+                why => why,
+            };
+            SchemaProblem::Unreadable {
+                status: answer.status,
+                why,
+            }
         })
     }
 
@@ -161,7 +164,7 @@ impl WorkspaceSession {
         let answer = answer.map_err(not_answered)?;
         let loaded = LoadedSchema {
             at: self.app.clock.now(),
-            schema: Arc::new(read(&answer, &used)?),
+            schema: Arc::new(self.read_schema(&answer, &used)?),
         };
         lock(&self.schemas.0).insert(server, loaded.clone());
         Ok(loaded)
