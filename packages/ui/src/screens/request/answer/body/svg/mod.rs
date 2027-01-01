@@ -30,6 +30,8 @@ static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
     Arc::new(fonts)
 });
 
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 pub(super) struct Drawn {
     pub png: Vec<u8>,
     pub width: f32,
@@ -37,6 +39,7 @@ pub(super) struct Drawn {
 }
 
 pub(super) fn drawn(svg: Vec<u8>) -> Option<Drawn> {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     thread::Builder::new()
         .name("draw-svg".to_owned())
         .stack_size(STACK)
