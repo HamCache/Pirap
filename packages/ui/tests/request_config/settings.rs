@@ -839,3 +839,44 @@ fn an_address_is_kept_when_send_or_another_tab_is_clicked_right_after_it(cx: &mu
     app.section(crate::HEADERS);
     assert_eq!(url_of(&mut app), "http://proxy.corp:8080");
 }
+
+#[gpui_kit::test]
+fn reset_forgets_the_passphrase_of_the_kind_that_was_left(cx: &mut TestAppContext) {
+    for reset in ["reset-settings", "reset-config-certificate"] {
+        let shop = shop(request("List", "GET"));
+        let mut app = open_settings(&shop, cx);
+        reveal(&mut app, "config-certificate");
+        app.pick("config-certificate", 1);
+        let (slot, label) = ("certificate/passphrase", "Certificate passphrase");
+        write(&mut app, slot, label, "made-up-pem");
+        reveal(&mut app, "config-certificate");
+        app.pick("config-certificate", 2);
+        click(&mut app, reset);
+        reveal(&mut app, "config-certificate");
+        app.pick("config-certificate", 1);
+        let (id, file) = ("choose-certificate-file", "certs/client.pem");
+        choose(&mut app, &shop, id, file);
+        choose(&mut app, &shop, "choose-key-file", "certs/client.key");
+        let (_, _, passphrase) = pem(&sent(&mut app, &shop)).expect("a PEM certificate");
+        assert_eq!(passphrase, "", "{reset}");
+    }
+}
+
+#[gpui_kit::test]
+fn reset_forgets_the_password_of_a_proxy_that_was_left(cx: &mut TestAppContext) {
+    for reset in ["reset-settings", "reset-config-proxy"] {
+        let shop = shop(request("List", "GET"));
+        let mut app = open_settings(&shop, cx);
+        own_proxy(&mut app);
+        let (slot, label) = ("proxy/password", "Proxy password");
+        write(&mut app, slot, label, "made-up-password");
+        reveal(&mut app, "config-proxy");
+        app.pick("config-proxy", 2);
+        click(&mut app, reset);
+        own_proxy(&mut app);
+        write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+        leave(&mut app);
+        let (_, _, password, _) = own(&sent(&mut app, &shop)).expect("an own proxy");
+        assert_eq!(password, "", "{reset}");
+    }
+}

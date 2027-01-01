@@ -227,11 +227,14 @@ impl RequestScreen {
     }
 
     fn forget_left_behind(&mut self, proxy: bool, certificate: bool, cx: &mut Context<Self>) {
+        let mut left = Vec::new();
         if let Some(fields) = self.proxy_fields().filter(|_| proxy) {
-            fields.left_behind = None;
+            let server = fields.left_behind.take();
+            left.extend(server.map(|_| SecretSlot::proxy_password()));
         }
         if let Some(tab) = self.settings_tab().filter(|_| certificate) {
-            tab.left_behind_certificates.clear();
+            let certificates = tab.left_behind_certificates.drain(..);
+            left.extend(certificates.map(|one| one.passphrase_slot()));
         }
         let slots = [
             (proxy, SecretSlot::proxy_password()),
@@ -244,7 +247,7 @@ impl RequestScreen {
                 let mut kept = page.secrets.iter();
                 kept.any(|field| field.slot == slot && field.state != FieldState::Empty)
             });
-            if is_kept {
+            if is_kept || left.contains(&slot) {
                 let value = SecretValue::new(String::new());
                 self.change(RequestChange::Secret { slot, value }, cx);
             }

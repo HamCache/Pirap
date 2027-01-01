@@ -538,3 +538,20 @@ fn a_new_secret_wins_over_the_one_left_with_its_kind_of_auth() {
     let filled = FieldState::FilledByAVariable("{{shop_password}}".to_owned());
     assert_eq!(states(&session), [("auth/password".to_owned(), filled)]);
 }
+
+#[test]
+fn a_secret_of_a_field_that_was_left_can_be_forgotten() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    session
+        .set_secret_field(&create(), &field("auth/token"), SecretValue::new(TOKEN))
+        .unwrap();
+    change(&session, |request| request.auth = None);
+    session
+        .set_secret_field(&create(), &field("auth/token"), SecretValue::new(""))
+        .unwrap();
+    change(&session, |request| {
+        request.auth = serde_json::from_str(r#"{"type":"bearer"}"#).unwrap();
+    });
+    assert_eq!(token(&session), None);
+}
