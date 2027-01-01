@@ -89,7 +89,7 @@ impl RequestScreen {
                 } else {
                     line.to_string()
                 };
-                code(shown).min_w_0().truncate().into_any_element()
+                code(shown).min_w_0().into_any_element()
             })
             .collect()
     }
@@ -298,7 +298,7 @@ impl RequestScreen {
             .gap(px(8.))
             .flex_shrink(1.)
             .min_h(px(70.))
-            .max_h(px(360.))
+            .max_h(px(440.))
             .overflow_y_scroll();
         if let Some(rows) = movable_rows {
             if has_stuck {
@@ -328,9 +328,14 @@ impl RequestScreen {
         .wide()
         .about(rich(&about, cx))
         .child(list);
-        if movable > 0 {
-            modal = modal.child(words(moves.text(cx)).my(px(12.)).text_color(tokens.muted));
-        }
+        modal = modal.child(if movable > 0 {
+            words(moves.text(cx))
+                .my(px(12.))
+                .text_color(tokens.muted)
+                .into_any_element()
+        } else {
+            div().flex_none().h(px(12.)).into_any_element()
+        });
         if movable + stuck > 0 {
             modal = modal.action(
                 Button::new("save-as-it-is", Msg::GuardAsIs.text(cx))
