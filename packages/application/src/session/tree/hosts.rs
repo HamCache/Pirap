@@ -1,13 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
-use pirap_domain::{Address, Carried, Delivery, DocKind, DocPath, SecretSlot};
+use pirap_domain::{Address, Carried, Delivery, DocKind, DocPath, SecretSlot, VarName};
 
-use super::super::WorkspaceSession;
 use super::super::tokens::for_a_login;
-use super::carry::Holder;
+use super::super::{State, WorkspaceSession};
+use super::carry::{Holder, Reading};
 use super::plan::Plan;
+use super::surroundings::Surroundings;
 use crate::ports::StopSwitch;
 use crate::sending::{Level, OnScreen, Prepared, deliveries_to, deliveries_to_the_browser};
+
+const LONGEST_LOOK: Duration = Duration::from_secs(5);
 
 impl WorkspaceSession {
     pub(super) fn known_hosts_after(&self, plan: &Plan) -> Vec<Delivery> {
@@ -18,6 +22,8 @@ impl WorkspaceSession {
         }
         let requests = plan.documents.iter();
         let requests = requests.filter(|path| path.kind() == DocKind::Request);
+        let started = Instant::now();
+        let requests = requests.take_while(|_| started.elapsed() < LONGEST_LOOK);
         let deliveries = requests.flat_map(|request| self.deliveries_in_every_environment(request));
         deliveries
             .filter(|delivery| known.contains(&delivery.key()))
@@ -26,24 +32,48 @@ impl WorkspaceSession {
     }
 
     fn deliveries_in_every_environment(&self, request: &DocPath) -> Vec<Delivery> {
-        let (on_screen, environments) = {
+        let (on_screen, environments, mentioned) = {
             let state = self.state();
-            (state.on_screen(request), state.environments())
+            let mentioned = state.names_mentioned_around(request);
+            (state.on_screen(request), state.environments(), mentioned)
         };
         let Ok(mut on_screen) = on_screen else {
             return Vec::new();
         };
-        let environments = environments.into_iter().map(|(_, level)| Some(level));
-        let mut deliveries = Vec::new();
-        let stop = StopSwitch::default();
-        for environment in environments.chain([None::<Level>]) {
+        let mut deliveries_with = |environment: Option<Level>| {
             on_screen.environment = environment;
-            let around = self.around(None, &stop);
-            if let Ok(prepared) = self.prepare_to_send(&on_screen, around) {
-                deliveries.extend(all_that_may_go_out(&on_screen, prepared));
+            let stop = StopSwitch::default();
+            let prepared = self.prepare_to_send(&on_screen, self.around(None, &stop));
+            let prepared = prepared.ok().into_iter();
+            prepared
+                .flat_map(|prepared| all_that_may_go_out(&on_screen, prepared))
+                .collect::<Vec<Delivery>>()
+        };
+        let without_an_environment = deliveries_with(None);
+        let mut deliveries = without_an_environment.clone();
+        for (path, level) in environments {
+            let environment = Surroundings::of_an_environment(level.clone());
+            if environment.declared().is_disjoint(&mentioned) {
+                let same = without_an_environment.iter().cloned();
+                deliveries.extend(same.map(|delivery| Delivery {
+                    environment: Some(path.clone()),
+                    ..delivery
+                }));
+            } else {
+                deliveries.extend(deliveries_with(Some(level)));
             }
         }
         deliveries
+    }
+}
+
+impl State {
+    fn names_mentioned_around(&self, request: &DocPath) -> BTreeSet<VarName> {
+        let around = request.groups_around().into_iter();
+        let around = around.chain([request.clone(), DocPath::globals()]);
+        around
+            .flat_map(|path| self.names_used_in(&path, Reading::TheScreen).0)
+            .collect()
     }
 }
 
