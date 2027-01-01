@@ -1,3 +1,4 @@
+pub mod pages;
 pub(crate) mod running;
 pub(crate) mod session;
 pub(crate) mod sight;
@@ -5,6 +6,7 @@ pub(crate) mod tables;
 pub(crate) mod trouble;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,6 +28,7 @@ use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
 use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
+use pages::PageViews;
 use running::GitRuns;
 use session::Open;
 use sight::Sight;
@@ -40,6 +43,7 @@ pub struct Backend {
     pub browser: Arc<dyn BrowserOpener>,
     pub usage: Arc<dyn UsageReader>,
     pub sending: pirap_application::SendPorts,
+    pub pages: Rc<dyn PageViews>,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,

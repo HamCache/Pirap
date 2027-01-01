@@ -16,7 +16,9 @@ dev = ["pirap-ui/dev"]
 perf = ["pirap-ui/perf", "dep:rustix", "dep:serde_json"]
 
 [dependencies]
+futures-channel.workspace = true
 getrandom.workspace = true
+gpui-kit.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
@@ -28,6 +30,7 @@ pirap-script.workspace = true
 pirap-store.workspace = true
 pirap-text.workspace = true
 pirap-ui.workspace = true
+pirap-webview.workspace = true
 rustix = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 thiserror.workspace = true

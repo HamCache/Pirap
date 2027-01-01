@@ -5,6 +5,7 @@ mod window;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::test::TestWindowExt as _;
@@ -18,6 +19,7 @@ use pirap_ui::shared::{Command, Menu};
 
 use RailMenu::{Environment, Flows, Git, History, LoadTest, Mcp, Nfts, Request};
 use support::{TestFolder, commit_all, files_below, git, start, write};
+use window::pages::FakePages;
 use window::{NOW, Opened, open_backend};
 
 const DEV: &str = "pirap/environments/dev.yaml";
@@ -63,6 +65,7 @@ fn open<'a>(
         browser: Arc::new(RecordingBrowser::default()),
         usage: Arc::new(FakeUsage::default()),
         sending: send_ports(),
+        pages: Rc::new(FakePages::default()),
         settings_file: app_folder.join(SETTINGS),
         licences: None,
         version: "0.1.0".into(),

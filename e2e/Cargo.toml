@@ -17,6 +17,7 @@ harness = false
 
 [dev-dependencies]
 bytes.workspace = true
+futures-channel.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 h2.workspace = true
 http.workspace = true

@@ -4,6 +4,7 @@ mod window;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ use pirap_ui::desk::Backend;
 use pirap_ui::shared::{Command, Menu};
 
 use support::{TestFolder, commit_all, environment, git, open, set, start, wait_until, write};
+use window::pages::FakePages;
 use window::{NOW, Opened, WorkInBackground, open_backend};
 
 const DEV: &str = "pirap/environments/dev.yaml";
@@ -139,6 +141,7 @@ impl Repository {
             browser: Arc::new(RecordingBrowser::default()),
             usage: Arc::new(FakeUsage::default()),
             sending: send_ports(),
+            pages: Rc::new(FakePages::default()),
             settings_file: self.app.join("settings.yaml"),
             licences: None,
             version: "0.1.0".into(),
