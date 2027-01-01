@@ -90,6 +90,35 @@ fn answered(status: u16, body: &str) -> Reply {
     }))
 }
 
+fn of_a_kind(content_type: &str, body: Vec<u8>) -> RequestModel {
+    let Reply::Answered(got) = answered(200, "") else {
+        return with(Reply::NotSent);
+    };
+    let mut sent = (*got).clone();
+    sent.answer.headers = vec![("content-type".to_owned(), content_type.to_owned())];
+    sent.answer.body_size = body.len() as u64;
+    sent.answer.body = body;
+    sent.scripts = ScriptReport::default();
+    with(Reply::Answered(Got::new(sent)))
+}
+
+fn long_list(bytes: usize) -> Vec<u8> {
+    let row = "{\"sku\":\"SEED-1KG\",\"qty\":2},";
+    let rows = row.repeat(bytes / row.len() + 1);
+    format!("[{}]", rows.trim_end_matches(',')).into_bytes()
+}
+
+const PICTURE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><rect width="160" height="120" rx="12" fill="#3b82f6"/><circle cx="80" cy="60" r="34" fill="#fff"/></svg>"##;
+
+fn passed_only(reply: Reply) -> Reply {
+    let Reply::Answered(got) = reply else {
+        return reply;
+    };
+    let mut sent = (*got).clone();
+    sent.scripts.tests.truncate(1);
+    Reply::Answered(Got::new(sent))
+}
+
 fn with(reply: Reply) -> RequestModel {
     changed(|page| page.reply = reply)
 }
@@ -150,7 +179,14 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         _ => AnswerPart::Body,
     };
     let model = match name {
-        "ok" | "answer-headers" | "answer-cookies" | "answer-tests" => with(answered(201, BODY)),
+        "ok" => with(passed_only(answered(201, BODY))),
+        "answer-headers" | "answer-cookies" | "answer-tests" => with(answered(201, BODY)),
+        "answer-empty" => of_a_kind("application/json", Vec::new()),
+        "answer-binary" => of_a_kind("application/pdf", vec![b'%', 0, 1, 2]),
+        "answer-picture" => of_a_kind("image/svg+xml", PICTURE.as_bytes().to_vec()),
+        "answer-not-json" => of_a_kind("application/json", b"{\"id\": 1042,".to_vec()),
+        "answer-large" => of_a_kind("application/json", long_list(2 * 1024 * 1024)),
+        "answer-too-large" => of_a_kind("application/json", long_list(21 * 1024 * 1024)),
         "sending" => sending(now),
         "stopped" => with(Reply::Stopped),
         "error" => with(Reply::Failed(SendProblem::NotAnswered {

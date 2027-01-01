@@ -63,7 +63,7 @@ impl Body {
         );
         div()
             .flex_none()
-            .w(px(210.))
+            .w(px(180.))
             .child(switch)
             .into_any_element()
     }
@@ -73,7 +73,7 @@ impl Body {
             .map(|language| Choice::new(language, language_name(language, cx), ""))
             .to_vec();
         let (screen, got) = (cx.entity(), got.clone());
-        Dropdown::new(
+        let dropdown = Dropdown::new(
             "answer-language",
             Msg::AnswerLanguage.text(cx),
             choices,
@@ -91,7 +91,8 @@ impl Body {
             },
         )
         .compact()
-        .into_any_element()
+        .into_any_element();
+        div().flex_none().w(px(112.)).child(dropdown).into_any_element()
     }
 
     fn wrap_switch(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
@@ -182,19 +183,25 @@ impl Body {
                 screen.update(cx, |screen, cx| screen.save_answer(&got_here, window, cx));
             });
         buttons.push(save.into_any_element());
+        let tools = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(2.))
+            .ml_auto()
+            .children(wrap)
+            .children(buttons);
         div()
             .flex()
             .flex_none()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(px(6.))
             .px(px(12.))
             .py(px(6.))
             .children(views)
             .children(languages)
-            .child(div().flex_1())
-            .children(wrap)
-            .children(buttons)
+            .child(tools)
             .into_any_element()
     }
 
