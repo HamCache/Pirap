@@ -13,7 +13,7 @@ use pirap_components::{
     LeavePopup, Named as _, POPUP_CONTEXT, PopupSide, popup, spoken, styled, words,
 };
 use pirap_icons::Icon;
-use pirap_text::{Msg, without_word_ends};
+use pirap_text::{Language, Msg, language, without_word_ends};
 use pirap_themes::{LINE_HEIGHT, TEXT_SIZE, text_font, tokens};
 
 use crate::screens::request::method;
@@ -40,6 +40,7 @@ pub struct SearchBox {
     scroll: ScrollHandle,
     place: Bounds<Pixels>,
     list: Option<List>,
+    placeholder_in: Option<&'static Language>,
 }
 
 impl EventEmitter<Picked> for SearchBox {}
@@ -59,6 +60,7 @@ impl SearchBox {
             scroll: ScrollHandle::new(),
             place: Bounds::default(),
             list: None,
+            placeholder_in: None,
         }
     }
 
@@ -78,6 +80,18 @@ impl SearchBox {
             .into_iter()
             .map(|range| found.name[range].to_owned())
             .collect()
+    }
+
+    fn word_the_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let spoken = language(cx);
+        if self.placeholder_in == Some(spoken) {
+            return;
+        }
+        self.placeholder_in = Some(spoken);
+        let placeholder = without_word_ends(&Msg::SearchField.text(cx));
+        self.field.update(cx, |field, cx| {
+            field.set_placeholder(placeholder, window, cx);
+        });
     }
 
     pub(crate) fn place_under(&mut self, place: Bounds<Pixels>) {
@@ -100,9 +114,7 @@ impl SearchBox {
         cx: &mut Context<Self>,
     ) {
         let back = window.focused(cx);
-        let placeholder = without_word_ends(&Msg::SearchField.text(cx));
         self.field.update(cx, |field, cx| {
-            field.set_placeholder(placeholder, window, cx);
             field.set_value(query.clone(), window, cx);
         });
         self.list = Some(List {
@@ -405,7 +417,8 @@ impl SearchBox {
 }
 
 impl Render for SearchBox {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.word_the_field(window, cx);
         let search = cx.entity();
         let place = self.place;
         div().children(self.list.as_ref().map(|list| {

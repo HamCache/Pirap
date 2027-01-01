@@ -186,7 +186,8 @@ fn is_data(text: &str) -> bool {
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
     let of_a_request = {
-        let (method, name) = text.split_once(' ').unwrap_or((text, ""));
+        let shown = text.split_once(", ").map_or(text, |(shown, _)| shown);
+        let (method, name) = shown.split_once(' ').unwrap_or((shown, ""));
         let is_a_method = METHODS.contains(&method);
         let is_a_request = |name: &str| REQUESTS.contains(&name) || OF_THE_EXAMPLE.contains(&name);
         is_a_request(text) || is_a_method && (name.is_empty() || is_a_request(name))
@@ -202,9 +203,9 @@ fn is_data(text: &str) -> bool {
         || IN_A_SENT_REQUEST.contains(&text)
 }
 
-const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT"];
+const METHODS: [&str; 8] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT", "WS"];
 
-const IN_A_REQUEST: [&str; 13] = [
+const IN_A_REQUEST: [&str; 14] = [
     "Answers",
     "Authorization",
     "Meaning",
@@ -216,6 +217,7 @@ const IN_A_REQUEST: [&str; 13] = [
     "The order is created",
     "Try without saving",
     "TypeError: token is not defined",
+    "dev, Environment",
     "order created",
     "total is the sum of the items",
 ];
@@ -237,7 +239,7 @@ const OF_THE_EXAMPLE: [&str; 14] = [
     "List completed todos",
 ];
 
-const REQUESTS: [&str; 11] = [
+const REQUESTS: [&str; 12] = [
     "Auth",
     "Cancel order",
     "Create order",
@@ -246,6 +248,7 @@ const REQUESTS: [&str; 11] = [
     "Orders",
     "Realtime",
     "Receipt",
+    "Shop chat",
     "Update order",
     "Webhooks",
     "X-Api-Key",
