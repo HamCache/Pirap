@@ -9,7 +9,7 @@ use pirap_ui::screens::request::model::{RequestCommand, TreeCommand};
 use pirap_ui::shared::{Command, Menu};
 
 use super::common::requests::{enter, open_requests, path};
-use super::common::shop::{Shop, dev, head};
+use super::common::shop::{Shop, dev, dev_document, head};
 use super::common::{Opened, open_as_saved};
 use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refund, refunds, shop_of};
 
@@ -1108,6 +1108,28 @@ fn the_app_ends_without_asking_about_the_text_of_a_deleted_folder(cx: &mut TestA
             }
         }
     }
+}
+
+#[gpui_kit::test]
+fn a_long_environment_name_ends_inside_its_label(cx: &mut TestAppContext) {
+    let shop = shop();
+    let name = "a-very-long-name-of-an-environment-".repeat(4);
+    let Document::Environment(mut environment) = dev_document() else {
+        unreachable!("dev is an environment");
+    };
+    environment.name.clone_from(&name);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(dev(), Document::Environment(environment));
+    let mut app = open_requests(&shop, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.open_group("Orders");
+    app.show_tab("Vars", By::Mouse);
+    app.send(Command::UseEnvironment(Some(dev())));
+    let covered = format!("{name} uses the environment value");
+    app.wait_until("the page knows the environment", |app| app.shows(&covered));
+    let label = app.place_of_text(&covered);
+    let line = app.find(("variable-value", BASE_URL)).bounds();
+    assert!(label.right() < line.right(), "{label:?} {line:?}");
 }
 
 #[gpui_kit::test]
