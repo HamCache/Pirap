@@ -14,7 +14,9 @@ use pirap_application::RowValue;
 use pirap_application::ports::{ChangesError, StopSwitch};
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
-use pirap_application::testing::{ManualClock, RecordingBrowser, RecordingClipboard, send_ports};
+use pirap_application::testing::{
+    FakeUsage, ManualClock, RecordingBrowser, RecordingClipboard, send_ports,
+};
 use pirap_domain::{Actor, BranchName, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
 use pirap_ui::shared::{Command, Menu};
@@ -135,6 +137,7 @@ impl Repository {
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             clipboard: Arc::new(RecordingClipboard::default()),
             browser: Arc::new(RecordingBrowser::default()),
+            usage: Arc::new(FakeUsage::default()),
             sending: send_ports(),
             settings_file: self.app.join("settings.yaml"),
             licences: None,
