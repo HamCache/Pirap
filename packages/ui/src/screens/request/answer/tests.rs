@@ -7,6 +7,7 @@ use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
+use super::failure::Problem;
 use super::{Part, centred};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::outcome::Got;
@@ -81,21 +82,14 @@ impl Part for Tests {
                     let id = ("script-line", at);
                     jump_to_line(id, problem.place.moment, line, cx)
                 });
-                let name = problem.place.title.clone();
-                let title = match problem.error.line {
-                    Some(line) => Msg::RequestFailScriptLine {
-                        name,
-                        line: digits(line),
-                    },
-                    None => Msg::RequestFailScript { name },
-                };
+                let Problem { title, refusal } = Problem::of(problem, self.own.as_ref());
                 let said = title.text(cx);
-                row(Icon::Warning, tokens.red, said.clone(), said.to_string())
-                    .child(
-                        code(problem.error.fault.to_string())
-                            .flex_1()
-                            .text_color(tokens.red),
-                    )
+                let (ink, why) = match refusal {
+                    Some(refusal) => (tokens.amber, words(refusal.text(cx))),
+                    None => (tokens.red, code(problem.error.fault.to_string())),
+                };
+                row(Icon::Warning, ink, said.clone(), said.to_string())
+                    .child(why.flex_1().min_w_0().text_color(ink))
                     .children(jump)
             });
         let mut rows: Vec<_> = problems.collect();

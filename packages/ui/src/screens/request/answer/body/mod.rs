@@ -11,6 +11,7 @@ use gpui_kit::{
     img, px,
 };
 use pirap_components::{Button, CodeEditor, CodeLanguage, CodeText, Mark, MarkdownView, words};
+use pirap_domain::DocPath;
 use pirap_text::{Msg, size};
 use pirap_themes::tokens;
 
@@ -65,6 +66,7 @@ fn is_previewed_first(cx: &mut App) -> bool {
 }
 
 pub(super) struct Body {
+    pub own: Option<DocPath>,
     shape: Shape,
     is_text: bool,
     view: View,
@@ -117,6 +119,7 @@ impl Part for Body {
             shown: None,
             picture,
             note: None,
+            own: None,
         }
     }
 
@@ -137,7 +140,7 @@ impl Part for Body {
             .children(toolbar)
             .child(content)
             .children(self.note(cx))
-            .children(strip::strip(got, cx))
+            .children(strip::strip(got, self.own.as_ref(), cx))
             .into_any_element()
     }
 }

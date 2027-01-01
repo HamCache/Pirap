@@ -214,3 +214,79 @@ fn a_question_after_the_answer_says_the_old_value_stays(cx: &mut TestAppContext)
     wait(&mut app, "the answer is shown", |app| app.says("200 OK"));
     assert_eq!(allowed(&shop), 0);
 }
+
+#[gpui_kit::test]
+fn a_refused_send_says_so_and_offers_to_send_again(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "en", cx);
+    ask(&mut app, &shop);
+    app.click("refuse-vault");
+    wait(&mut app, "the refusal is shown", |app| {
+        app.has("send-again")
+    });
+    for words in [
+        "The request was not sent",
+        "You did not allow the vault, so the script stopped at line 2 of Pre-request",
+        "Send again and Pirap asks again",
+    ] {
+        assert!(app.says(words), "{words}: {:?}", app.texts());
+    }
+    assert!(!app.says("the script may not use the vault"));
+    assert_eq!(app.label("way-out"), "Go to line 2");
+
+    app.click("way-out");
+    assert!(app.says("Pre-request"), "{:?}", app.texts());
+    shop.fakes.clock.advance_millis(1000);
+    app.click("send-again");
+    wait(&mut app, "the vault is asked for again", |app| {
+        app.has("allow-vault")
+    });
+}
+
+#[gpui_kit::test]
+fn a_refused_send_says_so_in_thai(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "th", cx);
+    ask(&mut app, &shop);
+    app.click("refuse-vault");
+    wait(&mut app, "the refusal is shown", |app| {
+        app.has("send-again")
+    });
+    for words in [
+        "ไม่ได้ส่ง request",
+        "คุณไม่อนุญาตให้ใช้ vault script จึงหยุดที่ Pre-request บรรทัด 2",
+        "ส่งอีกครั้งแล้วพิราบจะถามใหม่",
+    ] {
+        assert!(app.says(words), "{words}: {:?}", app.texts());
+    }
+    assert_eq!(app.label("way-out"), "ไปที่บรรทัด 2");
+}
+
+#[gpui_kit::test]
+fn a_refusal_after_the_answer_is_told_beside_the_tests(cx: &mut TestAppContext) {
+    for (language, title, said) in [
+        (
+            "en",
+            "The script stopped at line 2 of Post-response.",
+            "You did not allow the vault. The old value is unchanged.",
+        ),
+        (
+            "th",
+            "script หยุดที่ Post-response บรรทัด 2",
+            "คุณไม่อนุญาตให้ใช้ vault ค่าเดิมไม่เปลี่ยน",
+        ),
+    ] {
+        let write = VaultUse::Write(SecretValue::new("made-up-new"));
+        let shop = shop(false, write);
+        let mut app = open_the_request(&shop, language, cx);
+        ask(&mut app, &shop);
+        app.click("refuse-vault");
+        wait(&mut app, "the answer is shown", |app| app.says("200 OK"));
+        let told = format!("{title} {said}");
+        assert!(app.says(&told), "{told}: {:?}", app.texts());
+        app.click("answer-parts-3");
+        for words in [title, said] {
+            assert!(app.says(words), "{words}: {:?}", app.texts());
+        }
+    }
+}

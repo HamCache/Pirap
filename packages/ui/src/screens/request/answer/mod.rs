@@ -80,7 +80,13 @@ impl AnswerParts {
     ) -> AnyElement {
         let got = &self.got;
         match part {
-            AnswerPart::Body => draw_one(&mut self.body, got, window, cx),
+            AnswerPart::Body => {
+                let body = self
+                    .body
+                    .get_or_insert_with(|| body::Body::new(got, window, cx));
+                body.own = Some(own.clone());
+                body.draw(got, window, cx)
+            }
             AnswerPart::Headers => draw_one(&mut self.headers, got, window, cx),
             AnswerPart::Cookies => draw_one(&mut self.cookies, got, window, cx),
             AnswerPart::Tests => {

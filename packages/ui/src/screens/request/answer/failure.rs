@@ -1,8 +1,10 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
-use pirap_application::ports::{ScriptMoment, SendError};
-use pirap_application::{Missing, SendProblem, StoppedByScript, WhyMissing, WhyStopped};
+use pirap_application::ports::{ScriptFault, ScriptMoment, SendError};
+use pirap_application::{
+    Missing, ScriptProblem, SendProblem, StoppedByScript, WhyMissing, WhyStopped,
+};
 use pirap_domain::{DocPath, SecretSlot};
 use pirap_text::{Msg, digits, duration};
 
@@ -11,6 +13,7 @@ use crate::screens::request::sections::Section;
 
 pub(in crate::screens::request) enum About {
     Said(Msg),
+    NotAllowed(Msg),
     Technical(String),
     Listed(Msg, Vec<Lack>),
 }
@@ -111,6 +114,11 @@ fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
             Msg::RequestFailScriptSkipAbout,
             way,
         ),
+        WhyStopped::Failed(error) if error.fault == ScriptFault::VaultNotAllowed => Failure {
+            title: Msg::RequestFailAgreed,
+            about: About::NotAllowed(why_the_vault_stopped_it(stopped, error.line, own)),
+            way,
+        },
         WhyStopped::Failed(error) => {
             let title = match error.line {
                 Some(line) => Msg::RequestFailScriptLine {
@@ -120,6 +128,47 @@ fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
                 None => Msg::RequestFailScript { name },
             };
             technical(title, &error.fault.to_string(), way)
+        }
+    }
+}
+
+fn why_the_vault_stopped_it(stopped: &StoppedByScript, line: Option<u32>, own: &DocPath) -> Msg {
+    let name = stopped.place.title.clone();
+    match line {
+        Some(line) if stopped.place.document == *own => {
+            Msg::RequestVaultNotSent { line: digits(line) }
+        }
+        Some(line) => Msg::RequestVaultNotSentBy {
+            name,
+            line: digits(line),
+        },
+        None => Msg::RequestVaultNotSentAt { name },
+    }
+}
+
+pub(in crate::screens::request) struct Problem {
+    pub title: Msg,
+    pub refusal: Option<Msg>,
+}
+
+impl Problem {
+    pub fn of(problem: &ScriptProblem, own: Option<&DocPath>) -> Self {
+        let name = problem.place.title.clone();
+        let is_refused = problem.error.fault == ScriptFault::VaultNotAllowed;
+        let is_own = own == Some(&problem.place.document);
+        let title = match problem.error.line {
+            Some(line) if is_refused && is_own => {
+                Msg::RequestVaultStoppedAfter { line: digits(line) }
+            }
+            Some(line) => Msg::RequestFailScriptLine {
+                name,
+                line: digits(line),
+            },
+            None => Msg::RequestFailScript { name },
+        };
+        Self {
+            title,
+            refusal: is_refused.then_some(Msg::RequestVaultKept),
         }
     }
 }
