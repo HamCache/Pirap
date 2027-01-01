@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use pirap_domain::{
-    ContentHash, Document, Draft, ImportSource, LocalMap, NameError, Origin, ScriptValue,
+    ContentHash, Document, Draft, ImportSource, LocalMap, LocalValue, NameError, Origin,
     SecretField, SecretMap, SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
     secret_set_by_a_script,
 };
@@ -213,7 +213,7 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn locals_in_use(self) -> LocalMap {
-        let in_use = |(name, _): &(&VarName, &ScriptValue)| self.script_text(name).is_some();
+        let in_use = |(name, _): &(&VarName, &LocalValue)| self.script_text(name).is_some();
         let in_use = self.locals().iter().filter(in_use);
         in_use
             .map(|(name, value)| (name.clone(), value.clone()))
@@ -517,7 +517,7 @@ pub fn names_set_secretly_by_scripts(secrets: &SecretMap) -> impl Iterator<Item 
 pub fn script_text_in<'a>(stored: &'a LoadedDocument, name: &VarName) -> Option<&'a str> {
     let secret = secret_set_by_a_script(&stored.secrets, name);
     let secret = secret.map(|(_, value)| value.expose());
-    secret.or_else(|| stored.locals.get(name).map(ScriptValue::text))
+    secret.or_else(|| stored.locals.get(name).map(LocalValue::text))
 }
 
 fn without_a_value(name: &VarName) -> SecretSlot {

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    DocKind, DocPath, ResolvedValue, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName,
-    Variable,
+    DocKind, DocPath, LocalValue, ResolvedValue, ScriptValue, SecretMap, SecretSlot, SecretValue,
+    VarName, Variable,
 };
 
 use super::super::{Entry, ReadyDocument, State};
@@ -24,7 +24,7 @@ pub(super) struct Addition {
     pub name: VarName,
     pub variable: Option<Variable>,
     pub secret: Option<SecretValue>,
-    pub local: Option<ScriptValue>,
+    pub local: Option<LocalValue>,
     pub secret_from_a_script: Option<ScriptValue>,
 }
 
@@ -285,7 +285,7 @@ pub(super) fn names_in_values(sheet: Sheet<'_>) -> BTreeSet<VarName> {
     let secrets: SecretMap = sheet.field_secrets_in_use();
     let secrets = secrets.values().map(SecretValue::expose);
     let locals = sheet.locals_in_use();
-    let texts = secrets.chain(locals.values().map(ScriptValue::text));
+    let texts = secrets.chain(locals.values().map(LocalValue::text));
     texts.flat_map(placeholders).map(|one| one.name).collect()
 }
 

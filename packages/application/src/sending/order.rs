@@ -358,7 +358,12 @@ impl ValuesOfScripts for NobodyIsAsked {
     }
 }
 
-pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {
+struct WhereItGoes {
+    address: Address,
+    is_private: bool,
+}
+
+fn where_it_goes(on_screen: &OnScreen) -> Option<WhereItGoes> {
     let Document::Request(request) = &on_screen.document else {
         return None;
     };
@@ -370,9 +375,19 @@ pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {
     };
     let mut filled = Filled::default();
     let url = url_of(request, &mut Filling::new(on_screen, around), &mut filled);
-    let address = Address::of(&url).ok()?;
-    let is_private = !filled.secrets.is_empty();
-    (!is_private).then(|| format!("{}:{}", address.host, address.port))
+    Some(WhereItGoes {
+        address: Address::of(&url).ok()?,
+        is_private: !filled.secrets.is_empty(),
+    })
+}
+
+pub(crate) fn address_of(on_screen: &OnScreen) -> Option<Address> {
+    where_it_goes(on_screen).map(|found| found.address)
+}
+
+pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {
+    let found = where_it_goes(on_screen).filter(|found| !found.is_private)?;
+    Some(format!("{}:{}", found.address.host, found.address.port))
 }
 
 fn url_of(request: &Request, filling: &mut Filling<'_>, into: &mut Filled) -> String {

@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, PackageLock, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName,
-    WorkspaceState,
+    LocalMap, LocalValue, PackageLock, Reach, ScriptValue, SecretMap, SecretSlot, SecretValue,
+    VarName, WorkspaceState,
 };
 
 use super::lock;
@@ -209,6 +209,12 @@ fn change_locals(locals: &mut LocalMap, changes: LocalChanges) {
 
 type Texts = BTreeMap<String, String>;
 
+const REACHES: [(&str, Reach); 3] = [
+    ("private:", Reach::Private),
+    ("harmless:", Reach::NothingPrivate),
+    ("", Reach::Unknown),
+];
+
 const TEXT: &str = "text:";
 const JSON: &str = "json:";
 
@@ -232,11 +238,13 @@ fn texts_of_locals(locals: &LocalMap) -> Texts {
     let locals = locals.iter();
     locals
         .map(|(name, value)| {
-            let kind = match value {
+            let kind = match value.value {
                 ScriptValue::Text(_) => TEXT,
                 ScriptValue::Json(_) => JSON,
             };
-            (name.to_string(), format!("{kind}{}", value.text()))
+            let mut reaches = REACHES.iter().filter(|(_, reach)| *reach == value.reach);
+            let reach = reaches.next().map_or("", |(mark, _)| mark);
+            (name.to_string(), format!("{reach}{kind}{}", value.text()))
         })
         .collect()
 }
@@ -252,10 +260,14 @@ fn private_values_in(files: &FilesOfADocument) -> (SecretMap, LocalMap) {
             .collect(),
         locals
             .filter_map(|(name, value)| {
+                let mut reaches = REACHES.iter();
+                let (value, reach) =
+                    reaches.find_map(|(mark, reach)| Some((value.strip_prefix(mark)?, *reach)))?;
                 let json = value.strip_prefix(JSON);
                 let json = json.map(|text| ScriptValue::Json(text.to_owned()));
                 let text = || Some(ScriptValue::from(value.strip_prefix(TEXT)?));
-                Some((VarName::parse(&name).ok()?, json.or_else(text)?))
+                let value = json.or_else(text)?;
+                Some((VarName::parse(&name).ok()?, LocalValue { value, reach }))
             })
             .collect(),
     )

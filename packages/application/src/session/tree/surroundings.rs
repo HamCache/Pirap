@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    DocKind, DocPath, Level as LevelName, LevelValues, LookupScope, Resolved, ResolvedValue,
-    ScriptValue, SecretSlot, SecretValue, VarName, Variable, VariableValue,
+    DocKind, DocPath, Level as LevelName, LevelValues, LocalValue, LookupScope, Resolved,
+    ResolvedValue, ScriptValue, SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
 use super::TreeError;
@@ -58,7 +58,7 @@ pub(super) struct Found {
     pub value: ResolvedValue,
     pub variable: Option<Variable>,
     pub secret: Option<SecretValue>,
-    pub local: Option<ScriptValue>,
+    pub local: Option<LocalValue>,
     pub secret_from_a_script: Option<ScriptValue>,
 }
 
@@ -178,7 +178,7 @@ impl Found {
         };
         let is_secret = !matches!(self.value, ResolvedValue::Plain(_));
         let from_a_script = self.local.as_ref().filter(|_| !is_secret);
-        let from_a_script = from_a_script.map(ScriptValue::text);
+        let from_a_script = from_a_script.map(LocalValue::text);
         let texts = written.into_iter().chain(from_a_script);
         let names = texts.flat_map(placeholders).map(|one| one.name);
         names.collect()
