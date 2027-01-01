@@ -1,16 +1,22 @@
 mod common;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use common::requests::{in_orders, open_requests, path, request, shop_with};
 use common::shop::Shop;
 use common::{Fakes, Opened, open, open_as_saved};
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext, point, px};
-use pirap_application::ports::{AppStore as _, LineKind, ScriptLine, ScriptMoment};
-use pirap_application::session::{NewName, Place};
-use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
-use pirap_domain::{LanguageCode, Settings};
+use pirap_application::SendPorts;
+use pirap_application::ports::{AppStore as _, LineKind, ScriptLine, ScriptMoment, StopSwitch};
+use pirap_application::session::{
+    ConsoleFilter, MOST_CONSOLE_ROWS, NewName, Place, WorkspaceSession,
+};
+use pirap_application::testing::{FakeConsent, FakeScripts, FakeSender, answer_to, outcome_of};
+use pirap_domain::{Actor, DevToolsTab, LanguageCode, Settings};
 use pirap_ui::screens::request::model::{RequestCommand, SaveInto, TreeCommand};
 use pirap_ui::shared::Command;
 
@@ -273,6 +279,45 @@ fn the_console_shows_what_scripts_print_and_filters_searches_and_clears(cx: &mut
 }
 
 #[gpui_kit::test]
+fn a_search_takes_in_lines_that_come_later(cx: &mut TestAppContext) {
+    let shop = printing(usual_lines());
+    let mut app = sent(&shop, cx);
+    app.press("alt-cmd-i");
+    app.click("dev-console-search");
+    app.write("stock");
+    let before = lines_of(&mut app, "dev-line", 20);
+    assert_eq!(before.len(), 1);
+    shop.fakes.clock.advance_millis(5_000);
+    app.click("send");
+    app.settle();
+    let after = lines_of(&mut app, "dev-line", 20);
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert_eq!(after[0], before[0]);
+    for id in after {
+        assert!(app.label(("dev-line", id)).contains("stock is low"));
+    }
+}
+
+#[gpui_kit::test]
+fn a_tab_shows_what_came_while_another_was_open(cx: &mut TestAppContext) {
+    let shop = printing(usual_lines());
+    let mut app = sent(&shop, cx);
+    app.press("alt-cmd-i");
+    assert_eq!(lines_shown(&mut app).len(), 3);
+    app.click("dev-tabs-1");
+    let requests = lines_of(&mut app, "dev-request", 30).len();
+    assert_eq!(requests, 1);
+    app.click("dev-tabs-2");
+    shop.fakes.clock.advance_millis(5_000);
+    app.click("send");
+    app.settle();
+    app.click("dev-tabs-1");
+    assert_eq!(lines_of(&mut app, "dev-request", 30).len(), 2);
+    app.click("dev-tabs-0");
+    assert_eq!(lines_shown(&mut app).len(), 6);
+}
+
+#[gpui_kit::test]
 fn a_secret_that_a_script_prints_shows_as_stars(cx: &mut TestAppContext) {
     let shop = printing(vec![line(LineKind::Log, "token demo-token-not-real", 1)]);
     let mut app = sent(&shop, cx);
@@ -515,5 +560,164 @@ fn a_row_of_a_deleted_request_says_so_and_opens_no_tab(cx: &mut TestAppContext) 
         assert!(app.says(gone), "{:?}", app.texts());
         assert_eq!(app.tabs(), tabs);
         app.close();
+    }
+}
+
+const LONG_LINE: usize = 10_000;
+
+fn a_long_line(number: usize) -> ScriptLine {
+    let words = format!("{number} of the lines a script printed ");
+    line(LineKind::Log, &words.repeat(LONG_LINE / words.len()), 1)
+}
+
+fn printing_when_told(
+    ports: SendPorts,
+    lines: impl Fn(&str) -> usize + Send + Sync + 'static,
+) -> SendPorts {
+    let scripts = FakeScripts::new(move |order, host, _| {
+        for number in 0..lines(&order.source) {
+            host.print(a_long_line(number));
+        }
+        outcome_of(order)
+    });
+    let logins = AtomicUsize::new(0);
+    let sender = FakeSender::new(move |order, _| {
+        if let (Some(jar), true) = (&order.cookies, order.url.ends_with("/cookie")) {
+            let login = logins.fetch_add(1, Ordering::SeqCst);
+            jar.take(&order.url, &[format!("session=made-up-{login}-value")]);
+        }
+        Ok(answer_to(order, 200, &[], "{}"))
+    });
+    SendPorts {
+        sender: Arc::new(sender),
+        scripts: Arc::new(scripts),
+        ..ports
+    }
+}
+
+struct LongLog<'a> {
+    app: Opened<'a>,
+    session: Arc<WorkspaceSession>,
+    ports: SendPorts,
+}
+
+impl<'a> LongLog<'a> {
+    fn open(cx: &'a mut TestAppContext) -> Self {
+        let scripted = |name: &str, url: &str, script: &str| {
+            let mut asked = request(name, "GET");
+            asked.url = url.to_owned();
+            asked.scripts.before_request = script.to_owned();
+            asked
+        };
+        let plain = "http://api.test/orders";
+        let shop = shop_with([
+            (in_orders("many"), scripted("Many", plain, "many")),
+            (in_orders("one"), scripted("One", plain, "one")),
+            (in_orders("none"), scripted("None", plain, "")),
+            (
+                in_orders("cookie"),
+                scripted("Cookie", "http://api.test/cookie", ""),
+            ),
+        ]);
+        let mut app = open_requests(&shop, cx);
+        app.press("alt-cmd-i");
+        let backend = shop.fakes.backend();
+        let opened = backend.app.open(&shop.root, Arc::new(|_| {}));
+        let session = opened.expect("the workspace opens");
+        let ports = printing_when_told(backend.sending, |source| match source {
+            "many" => MOST_CONSOLE_ROWS,
+            "one" => 1,
+            _ => 0,
+        });
+        let tools = app
+            .shell
+            .read_with(app.cx, |shell, _| shell.dev_tools.clone());
+        let attached = session.clone();
+        tools.update(app.cx, |tools, cx| tools.attach(attached, cx));
+        let mut log = Self {
+            app,
+            session,
+            ports,
+        };
+        log.send("many");
+        log.app.settle();
+        log
+    }
+
+    fn send(&self, name: &str) {
+        let consent = FakeConsent::yes();
+        let stop = StopSwitch::default();
+        let path = in_orders(name);
+        let sent = self
+            .session
+            .send(&self.ports, &path, &Actor::User, &consent, &stop);
+        sent.expect("the answer comes back");
+    }
+
+    fn show(&mut self, tab: DevToolsTab) {
+        let shell = self.app.shell.clone();
+        let tools = shell.read_with(self.app.cx, |shell, _| shell.dev_tools.clone());
+        tools.update(self.app.cx, |tools, cx| tools.show_tab(tab, cx));
+        self.app.settle();
+    }
+
+    fn after_sending(&mut self, name: &str) -> Duration {
+        let took = self.typical(|log| log.send(name), |log| log.app.cx.run_until_parked());
+        self.expect_a_full_list_with_its_newest_line_drawn();
+        took
+    }
+
+    fn expect_a_full_list_with_its_newest_line_drawn(&mut self) {
+        let every = ConsoleFilter::All;
+        let lines = self.session.find_in_console(every, "", None).ids;
+        assert_eq!(lines.len(), MOST_CONSOLE_ROWS);
+        let newest = lines[lines.len() - 1];
+        let is_drawn = self.app.has(("dev-line", newest));
+        assert_eq!(is_drawn, self.app.has("dev-console-list"));
+    }
+
+    fn redraw(&mut self) {
+        let shell = self.app.shell.clone();
+        let tools = shell.read_with(self.app.cx, |shell, _| shell.dev_tools.clone());
+        tools.update(self.app.cx, |_, cx| cx.notify());
+    }
+
+    fn typical(&mut self, before: impl Fn(&Self), measured: impl Fn(&mut Self)) -> Duration {
+        let mut times: Vec<Duration> = (0..9)
+            .map(|_| {
+                before(self);
+                let start = Instant::now();
+                measured(self);
+                start.elapsed()
+            })
+            .collect();
+        times.sort();
+        times[times.len() / 2]
+    }
+}
+
+#[gpui_kit::test]
+#[cfg_attr(debug_assertions, ignore = "measured in a release build")]
+fn a_new_row_among_5000_lines_of_10_kilobytes_costs_the_window_under_4_milliseconds(
+    cx: &mut TestAppContext,
+) {
+    let mut log = LongLog::open(cx);
+    let mut times = BTreeMap::new();
+    for tab in [DevToolsTab::Console, DevToolsTab::Network] {
+        log.show(tab);
+        assert_eq!(log.app.has("dev-console-list"), tab == DevToolsTab::Console);
+        let frame = log.typical(|_| {}, LongLog::redraw);
+        let line = log.after_sending("one");
+        let request = log.after_sending("none");
+        let cookie = log.after_sending("cookie");
+        println!(
+            "{tab:?}: a frame {frame:?}, a line {line:?}, a request {request:?}, a cookie {cookie:?}"
+        );
+        times.insert(format!("{tab:?}, a line"), line);
+        times.insert(format!("{tab:?}, a request"), request);
+        times.insert(format!("{tab:?}, a cookie"), cookie);
+    }
+    for (step, took) in times {
+        assert!(took < Duration::from_millis(4), "{step}: {took:?}");
     }
 }

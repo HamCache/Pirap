@@ -6,13 +6,16 @@ use gpui_kit::{
     KeyDownEvent, ListAlignment, ListState, Role, SharedString, Window, div, list, px,
 };
 use pirap_application::ports::{LineKind, ScriptMoment};
-use pirap_application::session::{ConsoleFilter, ConsoleRow, WorkspaceSession};
+use pirap_application::session::{
+    ConsoleFilter, ConsoleRow, FoundRows, FoundUpTo, WorkspaceSession,
+};
 use pirap_components::{Button, Named as _, Press, focus_ring, words};
 use pirap_domain::{DocPath, Timestamp};
 use pirap_icons::Icon;
 use pirap_text::{Moment, Msg, without_word_ends};
 use pirap_themes::{CODE_FAMILY, tokens};
 
+use super::found::{Change, Filter, Found};
 use super::{DevTools, filter_switch, no_entries, toolbar};
 
 const TIME_WIDTH: f32 = 92.;
@@ -79,10 +82,8 @@ fn clock_with_millis(at: Timestamp, cx: &App) -> SharedString {
 }
 
 pub(super) struct Console {
-    pub(super) search: Entity<InputState>,
-    filter: ConsoleFilter,
-    rows: Vec<ConsoleEntry>,
-    is_log_empty: bool,
+    pub(super) found: Found<ConsoleFilter>,
+    samples: Vec<ConsoleEntry>,
     list: ListState,
     focus: FocusHandle,
     current: Option<u64>,
@@ -93,10 +94,8 @@ impl Console {
         let list = ListState::new(0, ListAlignment::Top, px(OVERDRAW));
         list.set_follow_mode(FollowMode::Tail);
         Self {
-            search,
-            filter: ConsoleFilter::default(),
-            rows: Vec::new(),
-            is_log_empty: true,
+            found: Found::new(search),
+            samples: Vec::new(),
             list,
             focus: cx.focus_handle().tab_stop(true),
             current: None,
@@ -104,46 +103,62 @@ impl Console {
     }
 
     pub(super) fn forget(&mut self) {
-        self.show(Vec::new(), true);
+        self.found.forget();
+        self.samples.clear();
+        self.list.splice(0..self.list.item_count(), 0);
         self.current = None;
     }
 
-    pub(super) fn read(&mut self, session: &WorkspaceSession, cx: &App) {
-        let search = self.search.read(cx).value();
-        let rows = session.find_in_console(self.filter, &search);
-        let is_log_empty = rows.is_empty() && session.console().is_empty();
-        let rows = rows.iter().map(|row| ConsoleEntry::of(row)).collect();
-        self.show(rows, is_log_empty);
-    }
-
-    pub(super) fn show(&mut self, rows: Vec<ConsoleEntry>, is_log_empty: bool) {
-        let first = rows.first().map(|row| row.id);
-        let dropped = first.map_or(self.rows.len(), |first| {
-            self.rows.iter().take_while(|row| row.id < first).count()
-        });
-        let kept = &self.rows[dropped..];
-        let is_added_to =
-            kept.len() <= rows.len() && kept.iter().zip(&rows).all(|(old, new)| old.id == new.id);
-        if is_added_to {
-            let kept = kept.len();
-            self.list.splice(0..dropped, 0);
-            self.list.splice(kept..kept, rows.len() - kept);
-        } else {
-            self.list.reset(rows.len());
-        }
-        self.rows = rows;
-        self.is_log_empty = is_log_empty;
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub(super) fn show_samples(&mut self, samples: Vec<ConsoleEntry>) {
+        self.forget();
+        self.found.ids = samples.iter().map(|sample| sample.id).collect();
+        self.found.is_log_empty = samples.is_empty();
+        self.list.reset(samples.len());
+        self.samples = samples;
     }
 
     fn index_of_the_current(&self) -> Option<usize> {
-        let current = self.current?;
-        self.rows.iter().position(|row| row.id == current)
+        self.found.index_of(self.current?)
+    }
+}
+
+impl Filter for ConsoleFilter {
+    fn part(tools: &mut DevTools) -> &mut Found<Self> {
+        &mut tools.console.found
+    }
+
+    fn show(tools: &mut DevTools, rows: FoundRows) {
+        let console = &mut tools.console;
+        match console.found.take(rows) {
+            Change::All => console.list.reset(console.found.ids.len()),
+            Change::Ends { gone, kept, added } => {
+                console.list.splice(0..gone, 0);
+                console.list.splice(kept..kept, added);
+            }
+        }
+    }
+
+    fn find(self, session: &WorkspaceSession, search: &str, since: Option<FoundUpTo>) -> FoundRows {
+        session.find_in_console(self, search, since)
     }
 }
 
 impl DevTools {
+    fn console_entry(&self, id: u64) -> Option<ConsoleEntry> {
+        match &self.session {
+            Some(session) => Some(ConsoleEntry::of(&*session.console_row(id)?)),
+            None => self
+                .console
+                .samples
+                .iter()
+                .find(|one| one.id == id)
+                .cloned(),
+        }
+    }
+
     fn pick_console_filter(&mut self, filter: ConsoleFilter, cx: &mut Context<Self>) {
-        self.console.filter = filter;
+        self.console.found.filter = filter;
         self.read_again(cx);
     }
 
@@ -158,7 +173,7 @@ impl DevTools {
 
     fn open_line(&mut self, id: u64, cx: &mut Context<Self>) {
         self.console.current = Some(id);
-        if let Some(row) = self.console.rows.iter().find(|row| row.id == id) {
+        if let Some(row) = self.console_entry(id) {
             let at = row.line_of_the_request();
             self.open_where_it_is_now(&row.request, row.moves_seen, at, cx);
         }
@@ -166,15 +181,15 @@ impl DevTools {
     }
 
     fn step_to(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(row) = self.console.rows.get(index) {
-            self.console.current = Some(row.id);
+        if let Some(id) = self.console.found.ids.get(index) {
+            self.console.current = Some(*id);
             self.console.list.scroll_to_reveal_item(index);
             cx.notify();
         }
     }
 
     fn on_console_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let last = self.console.rows.len().saturating_sub(1);
+        let last = self.console.found.ids.len().saturating_sub(1);
         let at = self.console.index_of_the_current();
         match event.keystroke.key.as_str() {
             "up" => self.step_to(at.map_or(last, |at| at.saturating_sub(1)), cx),
@@ -198,7 +213,8 @@ impl DevTools {
         cx: &mut Context<Self>,
     ) {
         let current = self.console.index_of_the_current();
-        let row = current.and_then(|index| self.console.rows.get(index));
+        let id = current.and_then(|index| self.console.found.ids.get(index));
+        let row = id.and_then(|id| self.console_entry(*id));
         match row {
             Some(row) if TextSelection::selected_text(window, cx).is_empty() => {
                 let text = without_word_ends(&row.text);
@@ -209,7 +225,8 @@ impl DevTools {
     }
 
     fn console_line(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.console.rows.get(index) else {
+        let id = self.console.found.ids.get(index);
+        let Some(row) = id.and_then(|id| self.console_entry(*id)) else {
             return div().into_any_element();
         };
         let tokens = tokens(cx);
@@ -313,7 +330,7 @@ impl DevTools {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.console.is_log_empty {
+        if self.console.found.is_log_empty {
             return no_entries(Msg::DevToolsNoMessages, Msg::DevToolsNoMessagesAbout, cx);
         }
         let tokens = tokens(cx);
@@ -326,7 +343,7 @@ impl DevTools {
                 (ConsoleFilter::Warnings, Msg::DevToolsWarnings),
                 (ConsoleFilter::Errors, Msg::DevToolsErrors),
             ],
-            self.console.filter,
+            self.console.found.filter,
             move |filter, _, cx| {
                 tools.update(cx, |tools, cx| tools.pick_console_filter(*filter, cx));
             },
@@ -334,7 +351,7 @@ impl DevTools {
         );
         let clear = Button::new("dev-console-clear", Msg::DevToolsClear.text(cx))
             .on_click(cx.listener(|tools, _, window, cx| tools.clear_the_console(window, cx)));
-        let body = if self.console.rows.is_empty() {
+        let body = if self.console.found.ids.is_empty() {
             no_entries(Msg::DevToolsNoMatch, Msg::DevToolsNoMatchAbout, cx)
         } else {
             let tools = cx.entity();
@@ -366,7 +383,7 @@ impl DevTools {
             .min_h_0()
             .child(toolbar(
                 filter,
-                ("dev-console-search", &self.console.search),
+                ("dev-console-search", &self.console.found.search),
                 clear,
                 cx,
             ))

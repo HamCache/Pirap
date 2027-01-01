@@ -278,7 +278,10 @@ fn every_line_and_request_of_a_send_is_listed_and_no_secret_is_shown_or_written(
     for row in &network {
         assert!(row.time.is_some(), "{row:?}");
     }
-    assert_eq!(session.find_in_network(NetworkFilter::Errors, "").len(), 1);
+    assert_eq!(
+        session.find_in_network(NetworkFilter::Errors, "").ids.len(),
+        1
+    );
 
     let shown = format!("{console:?}{network:?}");
     assert_no_secret(&shown);
@@ -338,7 +341,8 @@ fn a_flood_of_lines_keeps_the_list_within_its_cap_and_another_workspace_starts_e
     assert_eq!(long.printed.text.as_str().len(), 10 * 1024);
     assert_eq!(
         session
-            .find_in_console(ConsoleFilter::All, "line 9999")
+            .find_in_console(ConsoleFilter::All, "line 9999", None)
+            .ids
             .len(),
         1
     );

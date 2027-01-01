@@ -9,7 +9,7 @@ use gpui_kit::{
     SharedString, UniformListScrollHandle, Window, div, px, relative, uniform_list,
 };
 use pirap_application::session::{
-    NetworkFilter, NetworkRow, RequestOrigin, RequestState, WorkspaceSession,
+    FoundRows, FoundUpTo, NetworkFilter, NetworkRow, RequestOrigin, RequestState, WorkspaceSession,
 };
 use pirap_components::{Button, Named as _, Press, focus_ring, words};
 use pirap_domain::DocPath;
@@ -17,6 +17,7 @@ use pirap_icons::Icon;
 use pirap_text::{Msg, duration, size, without_word_ends};
 use pirap_themes::{CODE_FAMILY, tokens};
 
+use super::found::{Filter, Found};
 use super::{DevTools, filter_switch, no_entries, toolbar};
 use crate::screens::request::method::method;
 use crate::shell::RAIL_WIDTH;
@@ -136,10 +137,8 @@ fn millis(time: Duration) -> u64 {
 }
 
 pub(super) struct Network {
-    pub(super) search: Entity<InputState>,
-    filter: NetworkFilter,
-    rows: Vec<NetworkEntry>,
-    is_log_empty: bool,
+    pub(super) found: Found<NetworkFilter>,
+    samples: Vec<NetworkEntry>,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
     current: Option<u64>,
@@ -149,10 +148,8 @@ pub(super) struct Network {
 impl Network {
     pub(super) fn new(search: Entity<InputState>, cx: &mut Context<DevTools>) -> Self {
         Self {
-            search,
-            filter: NetworkFilter::default(),
-            rows: Vec::new(),
-            is_log_empty: true,
+            found: Found::new(search),
+            samples: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             focus: cx.focus_handle().tab_stop(true),
             current: None,
@@ -161,22 +158,18 @@ impl Network {
     }
 
     pub(super) fn forget(&mut self) {
-        self.show(Vec::new(), true);
+        self.found.forget();
+        self.samples.clear();
         self.current = None;
         self.is_detailed = false;
     }
 
-    pub(super) fn read(&mut self, session: &WorkspaceSession, cx: &App) {
-        let search = self.search.read(cx).value();
-        let rows = session.find_in_network(self.filter, &search);
-        let is_log_empty = rows.is_empty() && session.network().is_empty();
-        let rows = rows.iter().map(|row| NetworkEntry::of(row)).collect();
-        self.show(rows, is_log_empty);
-    }
-
-    pub(super) fn show(&mut self, rows: Vec<NetworkEntry>, is_log_empty: bool) {
-        self.rows = rows;
-        self.is_log_empty = is_log_empty;
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub(super) fn show_samples(&mut self, samples: Vec<NetworkEntry>) {
+        self.forget();
+        self.found.ids = samples.iter().map(|sample| sample.id).collect();
+        self.found.is_log_empty = samples.is_empty();
+        self.samples = samples;
     }
 
     pub(super) fn detail(&mut self, id: u64) {
@@ -185,13 +178,21 @@ impl Network {
     }
 
     fn index_of_the_current(&self) -> Option<usize> {
-        let current = self.current?;
-        self.rows.iter().position(|row| row.id == current)
+        self.found.index_of(self.current?)
+    }
+}
+
+impl Filter for NetworkFilter {
+    fn part(tools: &mut DevTools) -> &mut Found<Self> {
+        &mut tools.network.found
     }
 
-    fn current_row(&self) -> Option<&NetworkEntry> {
-        self.index_of_the_current()
-            .and_then(|index| self.rows.get(index))
+    fn show(tools: &mut DevTools, rows: FoundRows) {
+        tools.network.found.take(rows);
+    }
+
+    fn find(self, session: &WorkspaceSession, search: &str, _: Option<FoundUpTo>) -> FoundRows {
+        session.find_in_network(self, search)
     }
 }
 
@@ -240,8 +241,26 @@ fn cells(
 }
 
 impl DevTools {
+    fn network_entry(&self, id: u64) -> Option<NetworkEntry> {
+        match &self.session {
+            Some(session) => Some(NetworkEntry::of(&*session.network_row(id)?)),
+            None => self
+                .network
+                .samples
+                .iter()
+                .find(|one| one.id == id)
+                .cloned(),
+        }
+    }
+
+    fn entry_in_detail(&self) -> Option<NetworkEntry> {
+        let id = self.network.current.filter(|_| self.network.is_detailed)?;
+        self.network.found.index_of(id)?;
+        self.network_entry(id)
+    }
+
     fn pick_network_filter(&mut self, filter: NetworkFilter, cx: &mut Context<Self>) {
-        self.network.filter = filter;
+        self.network.found.filter = filter;
         self.read_again(cx);
     }
 
@@ -266,14 +285,14 @@ impl DevTools {
     }
 
     fn open_the_request(&mut self, id: u64, cx: &mut Context<Self>) {
-        if let Some(row) = self.network.rows.iter().find(|row| row.id == id) {
+        if let Some(row) = self.network_entry(id) {
             self.open_where_it_is_now(&row.request, row.moves_seen, None, cx);
         }
     }
 
     fn step_to_request(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(row) = self.network.rows.get(index) {
-            self.network.current = Some(row.id);
+        if let Some(id) = self.network.found.ids.get(index) {
+            self.network.current = Some(*id);
             self.network
                 .scroll
                 .scroll_to_item(index, ScrollStrategy::Nearest);
@@ -287,7 +306,7 @@ impl DevTools {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let last = self.network.rows.len().saturating_sub(1);
+        let last = self.network.found.ids.len().saturating_sub(1);
         let at = self.network.index_of_the_current();
         match event.keystroke.key.as_str() {
             "up" => self.step_to_request(at.map_or(last, |at| at.saturating_sub(1)), cx),
@@ -306,7 +325,8 @@ impl DevTools {
     }
 
     fn network_line(&self, index: usize, room: Room, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.network.rows.get(index) else {
+        let id = self.network.found.ids.get(index);
+        let Some(row) = id.and_then(|id| self.network_entry(*id)) else {
             return div().into_any_element();
         };
         let tokens = tokens(cx);
@@ -391,7 +411,7 @@ impl DevTools {
             heading(Msg::DevToolsTime, cx),
             heading(Msg::DevToolsSize, cx),
         );
-        let total = self.network.rows.len();
+        let total = self.network.found.ids.len();
         let tools = cx.entity();
         let lines = uniform_list("dev-requests", total, move |range: Range<usize>, _, cx| {
             tools.update(cx, |tools, cx| {
@@ -586,7 +606,7 @@ impl DevTools {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.network.is_log_empty {
+        if self.network.found.is_log_empty {
             return no_entries(Msg::DevToolsNoRequests, Msg::DevToolsNoRequestsAbout, cx);
         }
         let tools = cx.entity();
@@ -597,7 +617,7 @@ impl DevTools {
                 (NetworkFilter::Errors, Msg::DevToolsErrors),
                 (NetworkFilter::Scripts, Msg::DevToolsScripts),
             ],
-            self.network.filter,
+            self.network.found.filter,
             move |filter, _, cx| {
                 tools.update(cx, |tools, cx| tools.pick_network_filter(*filter, cx));
             },
@@ -606,11 +626,7 @@ impl DevTools {
         let clear = Button::new("dev-network-clear", Msg::DevToolsClear.text(cx))
             .on_click(cx.listener(|tools, _, window, cx| tools.clear_the_network(window, cx)));
         let available = f32::from(window.viewport_size().width) - RAIL_WIDTH;
-        let detailed = self
-            .network
-            .current_row()
-            .filter(|_| self.network.is_detailed)
-            .cloned();
+        let detailed = self.entry_in_detail();
         let detail = detailed
             .as_ref()
             .map(|_| DETAIL_WIDTH.min(available * DETAIL_SHARE));
@@ -618,7 +634,7 @@ impl DevTools {
             is_narrow: available - detail.unwrap_or_default() < NARROW_TABLE,
             detail,
         };
-        let body = if self.network.rows.is_empty() {
+        let body = if self.network.found.ids.is_empty() {
             no_entries(Msg::DevToolsNoMatch, Msg::DevToolsNoMatchAbout, cx)
         } else {
             let details = detailed
@@ -641,7 +657,7 @@ impl DevTools {
             .min_h_0()
             .child(toolbar(
                 filter,
-                ("dev-network-search", &self.network.search),
+                ("dev-network-search", &self.network.found.search),
                 clear,
                 cx,
             ))

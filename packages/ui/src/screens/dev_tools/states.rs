@@ -36,10 +36,8 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         };
         tools.is_open = true;
         tools.tab = tab;
-        let has_no_messages = messages.is_empty();
-        tools.console.show(messages, has_no_messages);
-        let has_no_requests = requests.is_empty();
-        tools.network.show(requests, has_no_requests);
+        tools.console.show_samples(messages);
+        tools.network.show_samples(requests);
         if let Some(id) = detail {
             tools.network.detail(id);
         }
