@@ -140,6 +140,7 @@ fn moved_with(delivery: Delivery, plan: &Plan) -> Option<Delivery> {
         Carried::Script { document } => Carried::Script {
             document: plan.relocation.target_of(document)?,
         },
+        Carried::Cookies => return None,
     };
     Some(Delivery { what, ..delivery })
 }

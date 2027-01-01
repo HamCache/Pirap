@@ -10,7 +10,7 @@ use pirap_domain::{
 };
 
 use super::consent::Gate;
-use super::cookies::WorkspaceCookies;
+use super::cookies::{WorkspaceCookies, add_cookies};
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
 use super::{Notice, WorkspaceSession};
@@ -49,14 +49,14 @@ pub(super) struct Scripting<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Origin {
+pub(super) struct Origin {
     is_tls: bool,
     host: String,
     port: u16,
 }
 
 impl Origin {
-    fn of(address: &Address) -> Self {
+    pub fn of(address: &Address) -> Self {
         Self {
             is_tls: address.is_tls,
             host: address.host.clone(),
@@ -495,8 +495,8 @@ impl<'a> Scripting<'a> {
         let around = self.session.around(Some(self.ports), stop);
         let mut prepared = prepare(&on_screen, &finder, &no_file, around)?;
         self.carry_what_scripts_reached(&mut prepared)?;
+        add_cookies(&self.jar, &mut prepared)?;
         self.gate.pass(&prepared.deliveries, stop)?;
-        prepared.order.cookies = Some(self.jar.clone());
         let not_answered = |error| SendProblem::NotAnswered {
             branch: self.on_screen.head.branch.clone(),
             error,

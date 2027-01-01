@@ -12,6 +12,7 @@ pub enum Carried {
     Certificate { document: DocPath, file: String },
     Attached { document: DocPath, file: String },
     Script { document: DocPath },
+    Cookies,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -122,6 +123,10 @@ mod tests {
                 what: Carried::Script {
                     document: dev.parse().unwrap(),
                 },
+                ..first.clone()
+            },
+            Delivery {
+                what: Carried::Cookies,
                 ..first.clone()
             },
             Delivery {

@@ -208,9 +208,8 @@ pub(crate) fn deliveries_to(
     carried: BTreeSet<Carried>,
     environment: Option<&DocPath>,
 ) -> BTreeSet<Delivery> {
-    let sends_auth_on = settings.follow_redirects && settings.send_auth_to_other_hosts;
     let to = Destination::new(address, settings.verify_tls, through(&settings.proxy))
-        .that_sends_auth_on(sends_auth_on);
+        .that_sends_auth_on(sends_auth_on(settings));
     deliver(carried, &to, environment)
 }
 
@@ -489,6 +488,14 @@ fn certificates(on_screen: &OnScreen, request: &Request) -> Option<Carried> {
         document: on_screen.own.path.clone(),
         file: file.clone(),
     })
+}
+
+pub(crate) fn is_safe_route(settings: &SendSettings) -> bool {
+    settings.verify_tls && !matches!(settings.proxy, Proxy::Custom { .. })
+}
+
+fn sends_auth_on(settings: &SendSettings) -> bool {
+    settings.follow_redirects && settings.send_auth_to_other_hosts
 }
 
 fn through(proxy: &Proxy) -> Through {

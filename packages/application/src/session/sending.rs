@@ -11,6 +11,7 @@ use pirap_domain::{
 };
 
 use super::consent::Gate;
+use super::cookies::add_cookies;
 use super::scripts::Scripting;
 use super::tokens::{Asking, for_a_login};
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
@@ -257,7 +258,7 @@ impl WorkspaceSession {
         told.see(&prepared.order);
         told.used.append(&mut prepared.secrets);
         if prepared.uses_cookies {
-            prepared.order.cookies = Some(scripting.jar.clone());
+            add_cookies(&scripting.jar, &mut prepared)?;
         }
         self.sign_when_agreed(scripting, &mut prepared, told)?;
         scripting.also_hide(&told.used);

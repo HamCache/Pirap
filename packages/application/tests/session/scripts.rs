@@ -1,10 +1,11 @@
+use std::slice;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
-    ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
-    StopSwitch, TestResult, TestVerdict, ValueChange,
+    Answer, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent, ScriptFault,
+    ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue, StopSwitch,
+    TestResult, TestVerdict, ValueChange,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
@@ -806,31 +807,69 @@ fn a_request_of_a_script_that_nobody_agreed_to_is_not_sent() {
     assert_eq!(bench.sent().0, SendResult::NotSent { because });
 }
 
-#[test]
-fn cookies_that_a_script_read_ask_only_when_they_go_to_another_host() {
-    let cookies_of = |host: &'static str| {
-        on("own before", move |script, _| {
-            let jar: Arc<dyn CookieJar> = script.cookies().unwrap();
-            let read = jar.header_for(&format!("http://{host}/"));
-            assert_eq!(read.unwrap().expose(), "cart=7");
-        })
-    };
-    let asks = |host: &'static str| {
-        let bench = Bench::new(shop("{{host}}"), cookies_of(host));
-        let from = Address::of(&format!("http://{host}/")).unwrap();
+fn put_a_cookie(bench: &Bench, url: &str) {
+    let from = Address::of(url).unwrap();
+    let change = |cookies: &mut Cookies| {
         let now = Timestamp::from_millis(0);
-        let change = |cookies: &mut Cookies| {
-            cookies.take("cart=7", &from, now).unwrap();
-        };
-        bench.session.change_cookies(change).unwrap();
-        bench.send().unwrap();
-        (
-            asked(&bench).len(),
-            bench.sender.orders()[0].is_payload_private,
-        )
+        cookies.take("cart=7", &from, now).unwrap();
     };
-    assert_eq!(asks("api.test"), (0, true));
-    assert_eq!(asks("bank.test"), (1, true));
+    bench.session.change_cookies(change).unwrap();
+}
+
+const ROUTE_OF_THE_WORKSPACE: &str = r#"{"proxy":{"custom":{"url":"http://proxy.test:3128"}}}"#;
+const UNCHECKED_ROUTE: &str = r#"{"verify_tls":false}"#;
+
+fn shop_by(url: &str, settings: &str) -> Vec<(DocPath, Document)> {
+    let mut documents = shop(url);
+    let Document::Request(request) = &mut documents[3].1 else {
+        panic!("the last one is the request");
+    };
+    request.settings = serde_json::from_str(settings).unwrap();
+    documents
+}
+
+#[test]
+fn a_request_of_a_script_takes_cookies_through_a_proxy_only_after_a_yes() {
+    for settings in [ROUTE_OF_THE_WORKSPACE, UNCHECKED_ROUTE] {
+        let bench_that = |consent| {
+            let bench = Bench {
+                consent,
+                ..Bench::new(
+                    shop_by("https://api.test/orders", settings),
+                    on("own before", |script, _| {
+                        let _ = script.send(&get("https://bank.test/"), &StopSwitch::default());
+                    }),
+                )
+            };
+            put_a_cookie(&bench, "https://bank.test/");
+            bench
+        };
+        let refused = bench_that(FakeConsent::no());
+        let _ = refused.send();
+        let bank = ("bank.test".to_owned(), Carried::Cookies);
+        assert_eq!(asked(&refused), slice::from_ref(&bank), "{settings}");
+        assert_eq!(refused.urls(), ["https://api.test/orders"]);
+
+        let agreed = bench_that(FakeConsent::yes());
+        agreed.send().unwrap();
+        assert!(asked(&agreed).contains(&bank), "{settings}");
+        let sent = agreed.sender.cookie_headers();
+        assert_eq!(sent, [Some("cart=7".to_owned()), None]);
+        let before = agreed.consent.asked().len();
+        agreed.send().unwrap();
+        assert_eq!(agreed.consent.asked().len(), before, "both are known now");
+    }
+}
+
+#[test]
+fn a_request_of_a_script_takes_cookies_by_a_safe_route_unasked() {
+    let sends = sends_in_turn("own before", &["https://api.test/login"]);
+    let bench = Bench::new(shop("https://api.test/orders"), sends);
+    put_a_cookie(&bench, "https://api.test/");
+    bench.send().unwrap();
+    assert_eq!(asked(&bench), []);
+    let cookie = Some("cart=7".to_owned());
+    assert_eq!(bench.sender.cookie_headers(), [cookie.clone(), cookie]);
 }
 
 fn sends_in_turn(source: &'static str, urls: &'static [&'static str]) -> Box<Work> {
