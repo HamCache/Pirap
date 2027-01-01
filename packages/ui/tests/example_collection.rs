@@ -4,7 +4,7 @@ use common::Opened;
 use common::requests::{enter, path};
 use common::shop::Shop;
 use common::{open, requests::open_requests};
-use gpui_kit::TestAppContext;
+use gpui_kit::{MouseDownEvent, MouseUpEvent, PlatformInput, TestAppContext};
 use pirap_domain::{LanguageCode, Settings};
 
 const LIST_POSTS: &str = "{{base_url}}/posts?userId={{user_id}}";
@@ -98,4 +98,36 @@ fn the_narrowest_sidebar_holds_both_ways_to_make_the_example(cx: &mut TestAppCon
             "{control} {bounds:?} leaves the sidebar {sidebar:?}"
         );
     }
+}
+
+#[gpui_kit::test]
+fn a_second_click_before_the_example_is_made_makes_no_second_one(cx: &mut TestAppContext) {
+    let shop = Shop::with([]);
+    let mut app = open_requests(&shop, cx);
+    let position = app.find("example-collection").bounds().center();
+
+    app.cx.update(|window, cx| {
+        for click_count in [1, 2] {
+            let down = MouseDownEvent {
+                position,
+                click_count,
+                ..MouseDownEvent::default()
+            };
+            window.dispatch_event(PlatformInput::MouseDown(down), cx);
+            let up = MouseUpEvent {
+                position,
+                click_count,
+                ..MouseUpEvent::default()
+            };
+            window.dispatch_event(PlatformInput::MouseUp(up), cx);
+        }
+    });
+    app.settle();
+
+    app.row("JSONPlaceholder");
+    let names = names(&mut app);
+    assert!(
+        !names.iter().any(|name| name == "JSONPlaceholder 2"),
+        "{names:?}"
+    );
 }
