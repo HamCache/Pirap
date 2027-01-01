@@ -39,7 +39,7 @@ use inputs::Secrets;
 use model::{Page, RequestCommand, RequestModel};
 use questions::Asking;
 use sections::Section;
-use sidebar::Naming;
+use sidebar::{Naming, TreeUi};
 
 pub const REQUEST_CONTEXT: &str = "PirapRequest";
 const TICK: Duration = Duration::from_millis(100);
@@ -50,6 +50,7 @@ pub struct RequestScreen {
     outbox: Outbox,
     naming: Option<Naming>,
     asking: Option<Asking>,
+    tree: TreeUi,
     tab_focus: HashMap<DocPath, FocusHandle>,
     tab_scroll: ScrollHandle,
     side_reach: Reach,
@@ -69,6 +70,7 @@ impl RequestScreen {
             outbox,
             naming: None,
             asking: None,
+            tree: TreeUi::new(cx),
             tab_focus: HashMap::new(),
             tab_scroll: ScrollHandle::new(),
             side_reach: Reach::default(),
@@ -94,6 +96,7 @@ impl RequestScreen {
 
     pub fn enter(&mut self, cx: &mut Context<Self>) {
         self.naming = None;
+        self.tree.leave();
         self.tab_focus.clear();
         self.side_scroll = UniformListScrollHandle::new();
         cx.notify();
@@ -112,6 +115,8 @@ impl RequestScreen {
         let before = std::mem::replace(&mut self.model, model);
         self.follow_the_page(before.page.as_ref(), window, cx);
         self.keep_time(window, cx);
+        self.keep_the_tree_menu_open(window, cx);
+        self.let_the_note_fade(window, cx);
         let menu = &self.model.menu;
         self.tab_focus
             .retain(|path, _| menu.tabs.iter().any(|tab| tab.path == *path));

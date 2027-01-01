@@ -6,6 +6,7 @@ mod hosts;
 mod saving;
 mod secrets;
 mod sending;
+mod tree;
 
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::Sender;
@@ -31,6 +32,7 @@ pub(crate) struct RequestDesk {
     saved: Option<(DocPath, SavedAs)>,
     sends: Sends,
     tokens: Sends,
+    tree: tree::TreeDesk,
     hosts: HostQuestions,
     schemas: Sends,
 }
@@ -55,6 +57,7 @@ enum Asked {
         path: DocPath,
         rows: Vec<ChangedField>,
     },
+    DeleteFromTree(DocPath),
 }
 
 impl Asked {
@@ -62,6 +65,7 @@ impl Asked {
         match self {
             Self::Close(path)
             | Self::Discard(path)
+            | Self::DeleteFromTree(path)
             | Self::SaveTo { path, .. }
             | Self::Changes { path, .. }
             | Self::HeaderSetName { path, .. }
@@ -86,6 +90,7 @@ impl RequestDesk {
     pub fn leave_the_branch(&mut self) {
         self.asked = None;
         self.saved = None;
+        self.tree = tree::TreeDesk::default();
     }
 
     fn model(
@@ -130,6 +135,7 @@ impl RequestDesk {
                 page.broken = page.broken.filter(|_| !can_be_read);
                 page
             }),
+            from_tree: self.tree.notes(session),
             menu,
         }
     }
@@ -161,9 +167,13 @@ impl RequestDesk {
 
     fn question(&self, session: &WorkspaceSession) -> Option<Question> {
         let asked = self.asked.as_ref()?;
+        if let Asked::DeleteFromTree(path) = asked {
+            return tree::question_of_a_deletion(session, path);
+        }
         let item = session.request_item(asked.path())?;
         let name = SharedString::from(item.name);
         Some(match asked {
+            Asked::DeleteFromTree(_) => return None,
             Asked::Close(path) => Question::Close {
                 path: path.clone(),
                 name,
@@ -259,12 +269,16 @@ impl Desk {
             TreeError::NotInTheTree(path) | TreeError::AddedSince(path) => {
                 SessionError::NotOpen(path)
             }
-            TreeError::IntoItself
-            | TreeError::OutsideACollection
-            | TreeError::CollectionInsideAnother
-            | TreeError::TooManyVariables
-            | TreeError::UsedSince(_)
-            | TreeError::MayNotCreate => SessionError::NotOpen(DocPath::workspace()),
+            TreeError::IntoItself => return self.toast(Toast::Problem(Msg::TreeIntoItself), cx),
+            TreeError::OutsideACollection => {
+                return self.toast(Toast::Problem(Msg::TreeOutsideCollection), cx);
+            }
+            TreeError::CollectionInsideAnother => {
+                return self.toast(Toast::Problem(Msg::TreeCollectionInside), cx);
+            }
+            TreeError::TooManyVariables | TreeError::UsedSince(_) | TreeError::MayNotCreate => {
+                SessionError::NotOpen(DocPath::workspace())
+            }
         };
         self.complain(&error, cx);
     }
@@ -276,6 +290,7 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         match command {
+            RequestCommand::Tree(command) => self.obey_tree(command, window, cx),
             RequestCommand::Create => {
                 let create = |session: &WorkspaceSession| {
                     session.start_request();

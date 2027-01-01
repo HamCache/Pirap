@@ -70,6 +70,7 @@ pub fn state(words: &ExampleWords) -> RequestModel {
         .collect();
     page.around.host = Some("jsonplaceholder.typicode.com".to_owned());
     RequestModel {
+        from_tree: Default::default(),
         menu: RequestMenu {
             drafts: Vec::new(),
             tree: tree(),

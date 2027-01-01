@@ -186,6 +186,7 @@ fn is_data(text: &str) -> bool {
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
     let of_a_request = {
+        let text = text.trim_start_matches('\u{2003}');
         let shown = text.split_once(", ").map_or(text, |(shown, _)| shown);
         let (method, name) = shown.split_once(' ').unwrap_or((shown, ""));
         let is_a_method = METHODS.contains(&method);

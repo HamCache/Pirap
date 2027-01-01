@@ -1,0 +1,365 @@
+mod common;
+
+use std::time::Duration;
+
+use common::Opened;
+use common::requests::{document, open_requests, path, request};
+use common::shop::{Shop, dev, dev_document};
+use gpui_kit::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
+use pirap_application::ports::DocumentStore as _;
+use pirap_domain::{DocPath, Document, Group};
+
+#[derive(Debug, Clone, Copy)]
+enum By {
+    Mouse,
+    RightClick,
+    Keys,
+}
+
+const EACH_WAY: [By; 3] = [By::Mouse, By::RightClick, By::Keys];
+
+const ORDERS: &str = "collections/orders/collection.yaml";
+const REALTIME: &str = "collections/orders/realtime/folder.yaml";
+const LIST: &str = "collections/orders/list.yaml";
+const CREATE: &str = "collections/orders/create.yaml";
+const EVENTS: &str = "collections/orders/realtime/events.yaml";
+
+fn group(name: &str, order: &[&str]) -> Group {
+    Group {
+        name: name.to_owned(),
+        order: order.iter().map(|&entry| entry.to_owned()).collect(),
+        ..Group::default()
+    }
+}
+
+fn shop() -> Shop {
+    let orders = group("Orders", &["list.yaml", "create.yaml", "realtime"]);
+    Shop::with([
+        (dev(), dev_document()),
+        (path(ORDERS), Document::Collection(orders)),
+        (path(LIST), document(request("List", "GET"))),
+        (path(CREATE), document(request("Create", "POST"))),
+        (path(REALTIME), Document::Folder(group("Realtime", &[]))),
+        (path(EVENTS), document(request("Events", "GET"))),
+    ])
+}
+
+fn in_each_way(cx: &mut TestAppContext, check: impl Fn(&Shop, &mut Opened<'_>, By)) {
+    for by in EACH_WAY {
+        let shop = shop();
+        let mut app = open_requests(&shop, cx);
+        app.click_row("Orders");
+        app.click_row("Realtime");
+        check(&shop, &mut app, by);
+        app.close();
+    }
+}
+
+fn is_on_disk(shop: &Shop, file: &str) -> bool {
+    shop.workspace.documents.load(&path(file)).is_ok()
+}
+
+fn title_on_disk(shop: &Shop, file: &str) -> String {
+    let file: DocPath = path(file);
+    let loaded = shop.workspace.documents.load(&file);
+    let loaded = loaded.expect("the document is there");
+    loaded.document.title(&file).to_owned()
+}
+
+fn title_in_the_row(shop: &Shop, app: &mut Opened<'_>, name: &str) -> (String, String) {
+    let row = app.row(name);
+    let shell = app.shell.clone();
+    let file = shell.read_with(app.cx, |shell, cx| {
+        shell.request.read(cx).model.menu.tree[row].path.clone()
+    });
+    let title = title_on_disk(shop, file.as_str());
+    (file.as_str().to_owned(), title)
+}
+
+fn has_row(app: &mut Opened<'_>, name: &str) -> bool {
+    let shell = app.shell.clone();
+    shell.read_with(app.cx, |shell, cx| {
+        let menu = &shell.request.read(cx).model.menu;
+        menu.tree.iter().any(|item| item.name == name)
+    })
+}
+
+fn tab_to(app: &mut Opened<'_>, id: impl Fn() -> gpui_kit::ElementId) {
+    for _ in 0..60 {
+        if app.has(id()) && app.is_focused(id()) {
+            return;
+        }
+        app.press("tab");
+    }
+    panic!("Tab does not reach {:?}", id());
+}
+
+fn open_menu(app: &mut Opened<'_>, name: &str, by: By) {
+    let row = app.row(name);
+    match by {
+        By::Mouse => app.click(("row-menu", row)),
+        By::RightClick => {
+            app.cx
+                .update(|window, cx| window.right_click(("request", row), cx));
+            app.settle();
+        }
+        By::Keys => {
+            tab_to(app, || ("request", row).into());
+            app.press("shift-f10");
+        }
+    }
+    assert!(
+        app.has("menu"),
+        "{by:?} opens the menu of {name}: {:?}",
+        app.labels()
+    );
+}
+
+fn pick(app: &mut Opened<'_>, name: &str, by: By, (item, place): (&'static str, usize)) {
+    open_menu(app, name, by);
+    match by {
+        By::Mouse | By::RightClick => app.click(item),
+        By::Keys => {
+            for _ in 0..place {
+                app.press("down");
+            }
+            app.press("enter");
+        }
+    }
+}
+
+fn confirm_delete(app: &mut Opened<'_>, by: By) {
+    match by {
+        By::Mouse | By::RightClick => app.click("confirm-delete"),
+        By::Keys => {
+            assert!(app.is_focused("leave-question"));
+            tab_to(app, || "confirm-delete".into());
+            app.press("enter");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_of_a_row_offers_what_its_kind_can_do(cx: &mut TestAppContext) {
+    let all = [
+        "tree-open",
+        "tree-new-request",
+        "tree-new-folder",
+        "tree-rename",
+        "tree-duplicate",
+        "tree-move-to",
+        "tree-delete",
+    ];
+    in_each_way(cx, |_, app, by| {
+        let expected: [(&str, &[&str]); 3] = [
+            (
+                "Orders",
+                &[
+                    "tree-new-request",
+                    "tree-new-folder",
+                    "tree-rename",
+                    "tree-duplicate",
+                    "tree-delete",
+                ],
+            ),
+            (
+                "Realtime",
+                &[
+                    "tree-new-request",
+                    "tree-new-folder",
+                    "tree-rename",
+                    "tree-move-to",
+                    "tree-delete",
+                ],
+            ),
+            (
+                "List",
+                &[
+                    "tree-open",
+                    "tree-rename",
+                    "tree-duplicate",
+                    "tree-move-to",
+                    "tree-delete",
+                ],
+            ),
+        ];
+        for (name, offered) in expected {
+            open_menu(app, name, by);
+            for id in all {
+                assert_eq!(app.has(id), offered.contains(&id), "{name} {id} {by:?}");
+            }
+            app.press("escape");
+            assert!(!app.has("menu"), "{by:?}");
+        }
+    });
+}
+
+#[gpui_kit::test]
+fn delete_asks_first_and_takes_out_only_what_was_deleted(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        for name in ["Events", "Create"] {
+            let row = app.row(name);
+            app.click_twice(("request", row));
+        }
+
+        pick(app, "Realtime", by, ("tree-delete", 4));
+        assert!(app.says("Delete the folder \"Realtime\"?"), "{by:?}");
+        assert!(app.says(
+            "Its requests and drafts are deleted too. You can restore only what is committed to git."
+        ));
+        match by {
+            By::Mouse | By::RightClick => app.click("leave-question"),
+            By::Keys => app.press("enter"),
+        }
+        assert!(!app.has("confirm-delete"), "{by:?}");
+        assert!(is_on_disk(shop, EVENTS), "{by:?}");
+
+        pick(app, "Realtime", by, ("tree-delete", 4));
+        confirm_delete(app, by);
+        app.wait_until("the folder is gone", |app| !has_row(app, "Realtime"));
+        assert!(!is_on_disk(shop, EVENTS), "{by:?}");
+        assert!(is_on_disk(shop, CREATE), "{by:?}");
+        let tabs = app.tabs();
+        assert!(!tabs.iter().any(|tab| tab.contains("Events")), "{tabs:?}");
+        assert!(tabs.iter().any(|tab| tab.contains("Create")), "{tabs:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn a_new_request_and_a_new_folder_are_named_in_the_tree(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        pick(app, "Realtime", by, ("tree-new-request", 0));
+        assert!(app.is_focused("tree-name"), "{by:?}");
+        app.write("Ping");
+        app.press("enter");
+        app.wait_until("the request is there", |app| has_row(app, "Ping"));
+        let (file, title) = title_in_the_row(shop, app, "Ping");
+        assert!(file.starts_with("collections/orders/realtime/"), "{file}");
+        assert_eq!(title, "Ping");
+        assert!(app.tabs().iter().any(|tab| tab.contains("Ping")), "{by:?}");
+
+        pick(app, "Orders", by, ("tree-new-folder", 1));
+        app.write("Hooks");
+        app.press("enter");
+        app.wait_until("the folder is there", |app| has_row(app, "Hooks"));
+        let (file, title) = title_in_the_row(shop, app, "Hooks");
+        assert!(file.starts_with("collections/orders/"), "{file}");
+        assert!(file.ends_with("/folder.yaml"), "{file}");
+        assert_eq!(title, "Hooks");
+        assert!(!app.has("tree-name"), "{by:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn the_new_menu_makes_a_folder_in_the_collection(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+
+    app.pick("new-item", 3);
+    app.write("Hooks");
+    app.press("enter");
+
+    app.wait_until("the folder is there", |app| has_row(app, "Hooks"));
+    let (file, _) = title_in_the_row(&shop, &mut app, "Hooks");
+    assert!(file.starts_with("collections/orders/"), "{file}");
+    assert!(file.ends_with("/folder.yaml"), "{file}");
+}
+
+#[gpui_kit::test]
+fn a_name_that_cannot_be_used_is_said_and_escape_leaves(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        pick(app, "Orders", by, ("tree-new-request", 0));
+        app.press("enter");
+        assert!(app.says("Enter a name"), "{by:?}");
+        app.write("list");
+        app.press("enter");
+        assert!(app.says("This name is in use"), "{by:?}");
+        app.press("escape");
+        assert!(!app.has("tree-name"), "{by:?}");
+        assert!(!app.says("This name is in use"), "{by:?}");
+        assert!(!is_on_disk(shop, "collections/orders/list-2.yaml"));
+    });
+}
+
+#[gpui_kit::test]
+fn rename_changes_the_name_where_the_row_is(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        pick(app, "List", by, ("tree-rename", 1));
+        assert!(app.is_focused("tree-name"), "{by:?}");
+        app.replace("All orders");
+        app.press("enter");
+        app.wait_until("the name is new", |app| has_row(app, "All orders"));
+        assert_eq!(title_on_disk(shop, LIST), "All orders");
+
+        pick(app, "Realtime", by, ("tree-rename", 2));
+        app.replace("Live");
+        app.press("enter");
+        app.wait_until("the folder is renamed", |app| has_row(app, "Live"));
+        assert_eq!(title_on_disk(shop, REALTIME), "Live");
+    });
+}
+
+#[gpui_kit::test]
+fn duplicate_offers_a_free_name_and_makes_the_copy(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        pick(app, "List", by, ("tree-duplicate", 2));
+        assert!(app.is_focused("tree-name"), "{by:?}");
+        app.press("enter");
+        app.wait_until("the copy is there", |app| has_row(app, "List 2"));
+        let (file, title) = title_in_the_row(shop, app, "List 2");
+        assert_ne!(file, LIST);
+        assert_eq!(title, "List 2");
+        assert_eq!(title_on_disk(shop, LIST), "List");
+    });
+}
+
+#[gpui_kit::test]
+fn move_to_lists_the_places_of_the_collection_and_can_be_undone(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        let moved = "collections/orders/realtime/list.yaml";
+        pick(app, "List", by, ("tree-move-to", 3));
+        assert!(app.says("Move \"List\" to"), "{by:?}");
+        assert!(
+            app.label("destination-0").contains("Already here"),
+            "{by:?}"
+        );
+        match by {
+            By::Mouse | By::RightClick => app.click("destination-1"),
+            By::Keys => app.press("enter"),
+        }
+        app.wait_until(&format!("the move is said {by:?}"), |app| {
+            app.says("Moved \"List\" to \"Realtime\"")
+        });
+        assert!(is_on_disk(shop, moved), "{by:?}");
+        assert!(!is_on_disk(shop, LIST), "{by:?}");
+
+        match by {
+            By::Mouse | By::RightClick => app.click("tree-undo"),
+            By::Keys => {
+                tab_to(app, || "tree-undo".into());
+                app.press("enter");
+            }
+        }
+        app.wait_until("the move is undone", |app| app.says("Moved back"));
+        assert!(is_on_disk(shop, LIST), "{by:?}");
+        assert!(!is_on_disk(shop, moved), "{by:?}");
+        assert!(!app.has("tree-undo"), "{by:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn the_word_about_a_move_leaves_after_a_while(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    pick(&mut app, "List", By::Mouse, ("tree-move-to", 3));
+    app.click("destination-1");
+    app.wait_until("the move is said", |app| app.has("tree-undo"));
+
+    app.cx.executor().advance_clock(Duration::from_secs(10));
+    app.settle();
+
+    assert!(!app.has("tree-undo"));
+    assert!(!app.says("Moved \"List\" to \"Realtime\""));
+}
