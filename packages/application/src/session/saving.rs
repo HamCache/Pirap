@@ -215,6 +215,7 @@ impl WorkspaceSession {
         self.state().change_draft(path, |draft| {
             draft.draft.document = document;
             draft.edited = open.edited;
+            draft.edited.extend(passed.secrets);
         });
         Ok(passed.moved_to)
     }

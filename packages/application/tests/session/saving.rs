@@ -1014,19 +1014,21 @@ fn typed_request() -> (Lab, Arc<WorkspaceSession>) {
     (lab, session)
 }
 
-fn move_what_can_move(session: &WorkspaceSession, by_hand: Answer) -> MoveOutcome {
-    let asked = session
-        .save(&create_order(), &Answers::default(), &Actor::User)
-        .unwrap();
-    let SaveOutcome::NeedsAnswer(findings) = asked else {
+fn answers_that_move(session: &WorkspaceSession, path: &DocPath, others: Answer) -> Answers {
+    let asked = session.save(path, &Answers::default(), &Actor::User);
+    let SaveOutcome::NeedsAnswer(findings) = asked.unwrap() else {
         panic!("the guard asks first");
     };
-    let answers = findings
+    findings
         .iter()
         .fold(Answers::default(), |answers, finding| {
             let movable = finding.remedy == Remedy::MoveToSecretVariable;
-            answers.with(finding, if movable { Answer::KeepSecret } else { by_hand })
-        });
+            answers.with(finding, if movable { Answer::KeepSecret } else { others })
+        })
+}
+
+fn move_what_can_move(session: &WorkspaceSession, by_hand: Answer) -> MoveOutcome {
+    let answers = answers_that_move(session, &create_order(), by_hand);
     session
         .move_out_of_the_draft(&create_order(), &answers)
         .unwrap()
@@ -1064,4 +1066,51 @@ fn a_place_marked_not_a_secret_is_not_asked_about_after_the_move() {
         .save(&create_order(), &Answers::default(), &Actor::User)
         .unwrap();
     assert!(is_saved(&outcome), "{outcome:?}");
+}
+
+#[test]
+fn what_moves_out_of_the_draft_of_a_group_stays_in_the_secrets_of_that_draft() {
+    let folder: DocPath = "collections/orders/eu/folder.yaml".parse().unwrap();
+    let as_folder = |document| match document {
+        Document::Collection(group) => Document::Folder(group),
+        other => other,
+    };
+    let plain = |value: &str| vec![Variable::plain(name("api_key"), value)];
+    let typed = collection_with(plain("made-up-key-3"), "made-up-token-4");
+    let secret = vec![
+        Variable::secret(name("api_key")),
+        Variable::secret(name("token")),
+    ];
+    let moved_away = collection_with(secret, "{{token}}");
+    for (path, typed, expected) in [
+        (orders(), typed.clone(), moved_away.clone()),
+        (folder.clone(), as_folder(typed), as_folder(moved_away)),
+    ] {
+        let lab = Lab::new([
+            (orders(), collection_with(plain("a"), "")),
+            (folder.clone(), as_folder(collection_with(plain("a"), ""))),
+        ]);
+        let on_disk = lab.on_disk(&path).unwrap();
+        let session = lab.open();
+        session
+            .edit_document(&path, |document| *document = typed)
+            .unwrap();
+
+        let answers = answers_that_move(&session, &path, Answer::KeepSecret);
+        let moved = session.move_out_of_the_draft(&path, &answers).unwrap();
+
+        assert_eq!(moved, MoveOutcome::Moved(vec![name("token")]));
+        assert_eq!(lab.on_disk(&path).unwrap(), on_disk);
+        let (text, _) = lab.draft_on_disk("main", &path).unwrap();
+        assert!(!text.contains("made-up"), "{text}");
+        session.close().unwrap();
+        drop(session);
+
+        let outcome = lab.open().save(&path, &Answers::default(), &Actor::User);
+        assert!(is_saved(&outcome.unwrap()));
+        let (saved, secrets) = lab.on_disk(&path).unwrap();
+        assert_eq!(saved, expected);
+        assert_eq!(secrets[&slot("token")].expose(), "made-up-token-4");
+        assert_eq!(secrets[&slot("api_key")].expose(), "made-up-key-3");
+    }
 }
