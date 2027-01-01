@@ -474,3 +474,36 @@ fn a_package_reaches_no_file_and_no_network() {
     let paths = ["/thief", "/thief/-/1.0.0.tgz", "/orders"];
     assert_eq!(bench.registry.paths(), paths);
 }
+
+#[test]
+fn what_a_script_made_of_a_secret_reaches_no_proxy_of_a_registry_before_a_yes() {
+    let bench = Bench::new();
+    let proxy = Registry::open();
+    let makes_a_value = "pirap: 1\nname: Shop\nscripts:\n  before_request: |\n    \
+        const token = pm.environment.get('token');\n    \
+        pm.variables.set('who', token.split('').reverse().join(''));\n";
+    let collection = "pirap/collections/shop/collection.yaml";
+    write(bench.folder.path(), collection, makes_a_value);
+    let text = format!(
+        "pirap: 1\nname: Orders\nmethod: GET\nurl: {}/orders\nsettings:\n  proxy:\n    custom:\n      url: {}\n      username: '{{{{who}}}}'\nscripts:\n  before_request: pm.require('npm:sides@1.0.0');\n",
+        bench.registry.url, proxy.url
+    );
+    write(
+        bench.folder.path(),
+        "pirap/collections/shop/orders.yaml",
+        &text,
+    );
+    bench.session.refresh();
+    let sent_with = |consent: &FakeConsent| {
+        let sent = send(&bench.session, &bench.ports, &request("orders"), consent);
+        let problem = sent.expect_err("the package is not there").to_string();
+        assert!(!problem.contains(TOKEN), "{problem}");
+        problem
+    };
+    sent_with(&FakeConsent::no().on_packages(|_, _| true));
+    assert_eq!(proxy.received(), Vec::<String>::new());
+    assert_eq!(bench.registry.received(), Vec::<String>::new());
+    sent_with(&agrees());
+    let received = proxy.received();
+    assert!(received[0].contains("/sides"), "{received:?}");
+}

@@ -91,6 +91,7 @@ impl WorkspaceSession {
         let mut urls = Vec::new();
         for (now, random) in &two_fixed_moments() {
             let around = Around {
+                scripts: self,
                 stop,
                 now: *now,
                 random: Some(random),

@@ -5,8 +5,8 @@ use std::thread;
 use pirap_application::ports::{
     AppStoreError, Certificate, Credentials, DocumentStore, LoadedPackages, PackageCall,
     PackagePorts, PackageQuestion, PackageRefusal, PackageRegistries, Payload, Proxy, ScriptError,
-    ScriptEvent, ScriptHost, ScriptMoment, ScriptOutcome, SendError, SendOrder, StopSwitch,
-    StoreError, WatchEvent, WhyNoPackage,
+    ScriptEvent, ScriptHost, ScriptMoment, ScriptOutcome, ScriptValue, SendError, SendOrder,
+    StopSwitch, StoreError, ValueChange, WatchEvent, WhyNoPackage,
 };
 use pirap_application::session::WorkspaceSession;
 use pirap_application::testing::{
@@ -14,7 +14,7 @@ use pirap_application::testing::{
 };
 use pirap_application::{SendPorts, SendProblem, SentAnswer};
 use pirap_domain::{
-    Actor, Address, Cookies, LockedPackage, MOST_PACKAGE_BYTES, PackageChecksum, PackageId,
+    Actor, Address, Cookies, Level, LockedPackage, MOST_PACKAGE_BYTES, PackageChecksum, PackageId,
     PackageLock, RegistryError, SecretSlot, SecretValue, Timestamp, WrongPackage,
 };
 use serde_json::{Value, json};
@@ -26,6 +26,8 @@ const NPM: &str = "https://registry.npmjs.org";
 const JSR: &str = "https://npm.jsr.io";
 const API: &str = "https://api.test/orders";
 const KEPT: &str = "blue-horse-7";
+const KEPT_BACKWARDS: &str = "7-esroh-eulb";
+const SETS: &str = "sets a value for this run";
 
 type Answers = BTreeMap<String, (u16, Vec<u8>)>;
 type Loaded = Result<LoadedPackages, PackageRefusal>;
@@ -154,6 +156,14 @@ impl Bench {
         let (seen, typed) = (loaded.clone(), typed.to_owned());
         let scripts = FakeScripts::new(move |order, host, stop| {
             let mut outcome = outcome_of(order);
+            if order.source == SETS {
+                outcome.changes = vec![ValueChange {
+                    level: Level::Run,
+                    name: "who".to_owned(),
+                    value: Some(ScriptValue::from(KEPT_BACKWARDS)),
+                }];
+                return outcome;
+            }
             let one = host.package(&call(&typed), stop);
             seen.lock().unwrap().push(one.clone());
             fail_with(&mut outcome, one);
@@ -613,6 +623,138 @@ fn a_registry_is_reached_through_the_proxy_after_its_password_was_agreed() {
     );
     let asked = &bench.consent.asked()[0];
     assert!(format!("{asked:?}").contains("proxy.test"));
+}
+
+fn shop_with_a_proxy_named_by_a_script(has_a_secret: bool) -> Lab {
+    let secret = json!([{"name": "token", "secret": true}]);
+    let variables = if has_a_secret { secret } else { json!([]) };
+    let lab = lab_with(
+        &json!({"name": "Orders", "variables": variables, "scripts": {"before_request": SETS}}),
+        &json!({
+            "url": API, "scripts": {"before_request": "own before"},
+            "settings": {"proxy": {"custom": {
+                "url": "http://proxy.test:8080", "username": "{{who}}",
+            }}},
+        }),
+    );
+    if has_a_secret {
+        lab.put_secret(&collection(), "token", KEPT);
+    }
+    lab
+}
+
+fn hosts_asked(consent: &FakeConsent) -> BTreeSet<String> {
+    let asked = consent.asked().into_iter().flatten();
+    asked.map(|one| one.to.host).collect()
+}
+
+#[test]
+fn what_a_script_made_of_a_secret_asks_before_the_proxy_of_a_registry_takes_it() {
+    let with = |has_a_secret, consent: FakeConsent| {
+        let lab = shop_with_a_proxy_named_by_a_script(has_a_secret);
+        Bench::new(lab, two(), consent, "npm:a@1.0.0")
+    };
+    let bench = with(true, FakeConsent::no().on_packages(|_, _| true));
+    assert_eq!(bench.refusal(), PackageRefusal::Declined(id("npm:a@1.0.0")));
+    assert!(bench.urls().is_empty(), "the proxy got no connection");
+    assert!(hosts_asked(&bench.consent).contains("proxy.test"));
+    let bench = with(true, agrees());
+    bench.load();
+    let first = &bench.sender.orders()[0];
+    assert_eq!(first.url, format!("{NPM}/a"));
+    assert!(
+        matches!(&first.settings.proxy, Proxy::Custom { username, .. }
+        if username == KEPT_BACKWARDS)
+    );
+    let bench = with(false, agrees());
+    bench.load();
+    assert_eq!(hosts_asked(&bench.consent), BTreeSet::new());
+}
+
+#[test]
+fn a_name_that_may_hide_a_secret_asks_before_a_registry_hears_it() {
+    let npm = "registry.npmjs.org".to_owned();
+    let jsr = "npm.jsr.io".to_owned();
+    for (typed, hosts) in [
+        (format!("npm:{KEPT_BACKWARDS}@1.0.0"), vec![npm.clone()]),
+        (format!("jsr:@shop/{KEPT_BACKWARDS}@1.0.0"), vec![jsr, npm]),
+    ] {
+        let lab = lab_with(
+            &json!({"name": "Orders", "variables": [{"name": "token", "secret": true}]}),
+            &json!({"url": API, "scripts": {"before_request": "own before"}}),
+        );
+        lab.put_secret(&collection(), "token", KEPT);
+        let refuses = FakeConsent::no().on_packages(|_, _| true);
+        let bench = Bench::new(lab, two(), refuses, &typed);
+        assert_eq!(bench.refusal(), PackageRefusal::Declined(id(&typed)));
+        assert!(bench.urls().is_empty(), "{typed}");
+        assert_eq!(hosts_asked(&bench.consent), hosts.into_iter().collect());
+    }
+}
+
+fn whose_answers_take(
+    answers: Answers,
+    bytes_of: impl Fn(&str) -> u64 + Send + Sync + 'static,
+) -> Bench {
+    Bench::answering(shop(), agrees(), "npm:a@1.0.0", move |order, _| {
+        let (status, body) = answers.get(&order.url).cloned().unwrap();
+        let mut answer = answer_to(order, status, &[], body);
+        answer.body_size = bytes_of(&order.url);
+        Ok(answer)
+    })
+}
+
+fn too_long(package: &str, most: u64) -> PackageRefusal {
+    PackageRefusal::NoAnswer {
+        package: id(package).name,
+        why: WhyNoPackage::LongerThan(most),
+    }
+}
+
+#[test]
+fn all_archives_of_one_download_share_the_limit() {
+    let with = |bytes| {
+        whose_answers_take(
+            two(),
+            move |url| {
+                if url.ends_with(".tgz") { bytes } else { 1 }
+            },
+        )
+    };
+    let bench = with(MOST_PACKAGE_BYTES / 2 + 1);
+    let refusal = bench.refusal();
+    assert_eq!(refusal, too_long("npm:b@1.0.0", MOST_PACKAGE_BYTES));
+    assert!(bench.kept_nothing());
+    with(MOST_PACKAGE_BYTES / 2).load();
+}
+
+#[test]
+fn all_descriptions_of_one_package_share_a_limit() {
+    const MIB: u64 = 1024 * 1024;
+    let names = ["a", "b", "c", "d", "e"];
+    let chain = || {
+        answers_of(names.iter().enumerate().map(|(place, name)| {
+            let next = names.get(place + 1);
+            Offer {
+                needs: next.map_or(json!({}), |next| json!({ *next: "1.0.0" })),
+                ..offer(NPM, name)
+            }
+        }))
+    };
+    let with = |bytes| {
+        whose_answers_take(
+            chain(),
+            move |url| {
+                if url.ends_with(".tgz") { 1 } else { bytes }
+            },
+        )
+    };
+    let bench = with(52 * MIB);
+    assert_eq!(bench.refusal(), too_long("npm:e@1.0.0", 256 * MIB));
+    assert!(bench.questions().is_empty());
+    let bench = with(65 * MIB);
+    assert_eq!(bench.refusal(), too_long("npm:a@1.0.0", 64 * MIB));
+    with(51 * MIB).load();
 }
 
 #[test]

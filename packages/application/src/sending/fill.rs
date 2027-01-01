@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
@@ -14,8 +14,15 @@ const MOST_FILLED_BYTES: usize = 32 * 1024 * 1024;
 const BYTES_OF_ONE_STEP: usize = 64;
 const MOST_LEVELS_OF_VALUES: usize = 32;
 
+pub(crate) trait ValuesOfScripts {
+    fn may_hide_a_secret(&self, collection: &DocPath, home: &DocPath) -> bool;
+
+    fn reached_something_private(&self) -> bool;
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
+    pub scripts: &'a dyn ValuesOfScripts,
     pub stop: &'a StopSwitch,
     pub now: Timestamp,
     pub random: Option<&'a dyn Randomness>,
@@ -25,6 +32,7 @@ pub(crate) struct Around<'a> {
 pub(super) struct Filled {
     pub carried: BTreeSet<Carried>,
     pub secrets: Vec<SecretValue>,
+    pub has_a_value_of_a_script: bool,
 }
 
 pub(super) struct Filling<'a> {
@@ -34,7 +42,7 @@ pub(super) struct Filling<'a> {
     filled_bytes: usize,
     trouble: Option<SendProblem>,
     pub missing: BTreeSet<Missing>,
-    pub homes_of_script_values: BTreeSet<DocPath>,
+    homes_that_may_hide_a_secret: BTreeMap<DocPath, bool>,
 }
 
 fn values(level: &Level) -> LevelValues<'_> {
@@ -91,7 +99,7 @@ impl<'a> Filling<'a> {
             filled_bytes: 0,
             trouble: None,
             missing: BTreeSet::new(),
-            homes_of_script_values: BTreeSet::new(),
+            homes_that_may_hide_a_secret: BTreeMap::new(),
         }
     }
 
@@ -136,15 +144,35 @@ impl<'a> Filling<'a> {
         let Some(home) = self.home(level).cloned() else {
             return;
         };
-        self.homes_of_script_values.insert(home);
+        if self.is_a_secret_in_sight() || self.may_hide_a_secret(home) {
+            into.carried.insert(self.carried_by_a_script());
+        }
+    }
+
+    fn is_a_secret_in_sight(&self) -> bool {
         let on_screen = self.on_screen;
         let mut in_sight = (on_screen.environment.iter())
             .chain(&on_screen.groups)
             .chain(&on_screen.globals);
-        if in_sight.any(Level::has_a_secret) {
-            into.carried.insert(Carried::Script {
-                document: on_screen.holder_of_the_scripts().clone(),
-            });
+        in_sight.any(Level::has_a_secret)
+    }
+
+    fn may_hide_a_secret(&mut self, home: DocPath) -> bool {
+        let collection = self.on_screen.holder_of_the_scripts();
+        let scripts = self.around.scripts;
+        let known = self.homes_that_may_hide_a_secret.entry(home);
+        *known.or_insert_with_key(|home| scripts.may_hide_a_secret(collection, home))
+    }
+
+    fn carried_by_a_script(&self) -> Carried {
+        Carried::Script {
+            document: self.on_screen.holder_of_the_scripts().clone(),
+        }
+    }
+
+    pub fn note_what_this_run_reached(&self, into: &mut Filled) {
+        if into.has_a_value_of_a_script && self.around.scripts.reached_something_private() {
+            into.carried.insert(self.carried_by_a_script());
         }
     }
 
@@ -192,6 +220,7 @@ impl<'a> Filling<'a> {
         if !self.may_go_on(more_bytes, inside.len()) {
             return String::new();
         }
+        into.has_a_value_of_a_script |= level == LevelName::Run || source.is_a_script();
         match value {
             ResolvedValue::Plain(text) => {
                 if source.is_a_script() {
