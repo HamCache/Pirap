@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 use std::ops::Range;
 
@@ -335,7 +335,7 @@ fn json_code(text: &[u8]) -> Option<u32> {
 
 #[derive(Clone, Default)]
 struct Needles {
-    by_first_byte: BTreeMap<u8, Vec<Vec<u8>>>,
+    by_first_byte: Vec<Vec<Vec<u8>>>,
     shortest: usize,
     longest: usize,
     count: usize,
@@ -354,27 +354,27 @@ impl FromIterator<Vec<u8>> for Needles {
             };
             found.longest = found.longest.max(needle.len());
             found.count += 1;
-            found.by_first_byte.entry(first).or_default().push(needle);
+            found.by_first_byte.resize(256, Vec::new());
+            found.by_first_byte[usize::from(first)].push(needle);
         }
         found
     }
 }
 
 impl Needles {
+    fn may_be_in(&self, bytes: usize) -> bool {
+        self.count > 0 && bytes >= self.shortest
+    }
+
     fn spans_in(&self, haystack: &[u8]) -> Vec<(usize, usize)> {
-        if self.count == 0 || haystack.len() < self.shortest {
+        if !self.may_be_in(haystack.len()) {
             return Vec::new();
-        }
-        let mut table = [None; 256];
-        for (first, needles) in &self.by_first_byte {
-            table[usize::from(*first)] = Some(needles);
         }
         haystack
             .iter()
             .enumerate()
-            .filter_map(|(start, byte)| table[usize::from(*byte)].map(|needles| (start, needles)))
-            .flat_map(|(start, needles)| {
-                needles
+            .flat_map(|(start, byte)| {
+                self.by_first_byte[usize::from(*byte)]
                     .iter()
                     .filter(move |needle| haystack[start..].starts_with(needle))
                     .map(move |needle| (start, start + needle.len()))
@@ -383,11 +383,21 @@ impl Needles {
     }
 }
 
+fn length_of_a_run(text: &[u8], digit: impl Fn(u8) -> Option<u8>) -> usize {
+    text.iter().take_while(|b| digit(**b).is_some()).count()
+}
+
 fn hex_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut from = 0;
     while from < text.len() {
-        let digits: Vec<u8> = text[from..].iter().map_while(|b| hex_digit(*b)).collect();
+        let length = length_of_a_run(&text[from..], hex_digit);
+        if !secrets.may_be_in(length / 2) {
+            from += length + 1;
+            continue;
+        }
+        let run = &text[from..from + length];
+        let digits: Vec<u8> = run.iter().filter_map(|b| hex_digit(*b)).collect();
         for offset in 0..digits.len().min(2) {
             let decoded: Vec<u8> = digits[offset..]
                 .as_chunks::<2>()
@@ -408,12 +418,16 @@ fn base64_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut from = 0;
     while from < text.len() {
-        let digits: Vec<u8> = text[from..]
-            .iter()
-            .map_while(|b| base64_digit(*b))
-            .collect();
-        let after = from + digits.len();
+        let length = length_of_a_run(&text[from..], base64_digit);
+        let after = from + length;
         let padding = text[after..].iter().take_while(|b| **b == b'=').count();
+        let next = after + padding.max(usize::from(length == 0));
+        if !secrets.may_be_in(length * 6 / 8) {
+            from = next;
+            continue;
+        }
+        let run = &text[from..after];
+        let digits: Vec<u8> = run.iter().filter_map(|b| base64_digit(*b)).collect();
         for offset in 0..digits.len().min(4) {
             let decoded = decode_base64(&digits[offset..]);
             for (start, end) in secrets.spans_in(&decoded) {
@@ -422,7 +436,7 @@ fn base64_spans(text: &[u8], secrets: &Needles) -> Vec<(usize, usize)> {
                 spans.push((first, last.min(after + padding)));
             }
         }
-        from = after + padding.max(usize::from(digits.is_empty()));
+        from = next;
     }
     spans
 }

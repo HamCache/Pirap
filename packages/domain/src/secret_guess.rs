@@ -61,6 +61,12 @@ pub fn guess_in_file(text: &str) -> Vec<SecretPart> {
     lines::find(text)
 }
 
+pub fn guess_in_a_body(text: &str) -> Vec<SecretPart> {
+    let mut parts = text::find(text);
+    parts.extend(lines::among(text, parts.clone()));
+    parts
+}
+
 pub fn guess_in_text(text: &str) -> Vec<SecretPart> {
     text::find(text)
 }

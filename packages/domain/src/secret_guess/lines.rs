@@ -1,13 +1,18 @@
 use std::ops::Range;
 
-use super::name::{NameHint, hint};
+use super::name::{Hints, NameHint};
 use super::{SecretPart, SecretReason, by_name, text};
 
 const START_OF_A_YAML_STRUCTURE: [char; 4] = ['|', '>', '{', '['];
 const SCHEMES: [&str; 3] = ["bearer", "basic", "token"];
 
 pub(super) fn find(whole: &str) -> Vec<SecretPart> {
-    let mut found = text::find(whole).into_iter().peekable();
+    among(whole, text::find(whole))
+}
+
+pub(super) fn among(whole: &str, found: Vec<SecretPart>) -> Vec<SecretPart> {
+    let mut found = found.into_iter().peekable();
+    let mut hints = Hints::default();
     let mut parts = Vec::new();
     let mut heading = None;
     let mut start = 0;
@@ -17,12 +22,12 @@ pub(super) fn find(whole: &str) -> Vec<SecretPart> {
         while let Some(part) = found.next_if(|part| part.range.start < end) {
             let is_random = part.reason == SecretReason::LooksRandom;
             let at = part.range.start - start;
-            if !is_random || !is_public(line, at, &names, heading.as_ref()) {
+            if !is_random || !is_public(line, at, &names, heading.as_ref(), &mut hints) {
                 parts.push(part);
             }
         }
         for named in &names {
-            if hint(named.name) == NameHint::Secret {
+            if hints.of(named.name) == NameHint::Secret {
                 let value = &line[named.value.clone()];
                 let offset = start + named.value.start;
                 parts.extend(by_name(value, text::find(value)).into_iter().map(|part| {
@@ -45,7 +50,13 @@ struct Named<'a> {
     is_a_heading: bool,
 }
 
-fn is_public(line: &str, at: usize, names: &[Named<'_>], heading: Option<&Named<'_>>) -> bool {
+fn is_public<'a>(
+    line: &'a str,
+    at: usize,
+    names: &[Named<'a>],
+    heading: Option<&Named<'a>>,
+    hints: &mut Hints<'a>,
+) -> bool {
     let beside = name_at_the_end(line[..at].trim_end_matches(|character: char| {
         character.is_whitespace() || "\"'`([/#@:=".contains(character)
     }));
@@ -56,7 +67,7 @@ fn is_public(line: &str, at: usize, names: &[Named<'_>], heading: Option<&Named<
     [Some(beside), nearest, of_an_item]
         .into_iter()
         .flatten()
-        .any(|name| hint(name) == NameHint::NotRandom)
+        .any(|name| hints.of(name) == NameHint::NotRandom)
 }
 
 fn is_an_item(line: &str) -> bool {

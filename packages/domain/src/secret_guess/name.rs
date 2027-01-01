@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum NameHint {
     Secret,
@@ -219,6 +221,15 @@ const RANDOM_BUT_PUBLIC: [&str; 22] = [
     "uid",
     "uuid",
 ];
+
+#[derive(Default)]
+pub(super) struct Hints<'a>(HashMap<&'a str, NameHint>);
+
+impl<'a> Hints<'a> {
+    pub(super) fn of(&mut self, name: &'a str) -> NameHint {
+        *self.0.entry(name).or_insert_with(|| hint(name))
+    }
+}
 
 pub(super) fn hint(name: &str) -> NameHint {
     let words = words(name);

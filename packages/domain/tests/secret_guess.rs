@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use pirap_domain::secret_guess::{
-    Provider, SecretPart, SecretReason, guess, guess_in_file, guess_in_text,
+    Provider, SecretPart, SecretReason, guess, guess_in_a_body, guess_in_file, guess_in_text,
 };
 
 use SecretReason::{
@@ -885,4 +885,27 @@ fn a_secret_that_a_script_sets_is_found_by_its_name() {
     ] {
         assert!(found(text).is_empty(), "{text}");
     }
+}
+
+#[test]
+fn a_body_holds_every_part_that_its_text_and_its_lines_hold() {
+    let token = joined(&["ghp", "_", &fake(36)]);
+    let random = hex(40);
+    let mut only_in_the_lines = 0;
+    for text in [
+        format!(r#"{{"password":"blue horse","key":"{token}"}}"#),
+        format!("password: blue horse\ncommit: {random}"),
+        "export password = blue-horse-river".to_owned(),
+        "password = \"blue horse\"".to_owned(),
+        "nothing to hide".to_owned(),
+    ] {
+        let (of_the_text, of_the_lines) = (guess_in_text(&text), guess_in_file(&text));
+        let in_the_lines = of_the_lines.iter();
+        only_in_the_lines += in_the_lines
+            .filter(|part| !of_the_text.contains(part))
+            .count();
+        let both = [of_the_text, of_the_lines].concat();
+        assert_eq!(guess_in_a_body(&text), both, "{text}");
+    }
+    assert!(only_in_the_lines > 0);
 }
