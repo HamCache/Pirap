@@ -55,8 +55,8 @@ pub use cookies::{
     CookieForm, CookieFormError, CookieGroup, CookieList, CookiePlace, CookieScope, DeletedCookies,
 };
 pub use dev_log::{
-    ConsoleFilter, ConsoleRow, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkFilter, NetworkRow,
-    RequestOrigin, RequestState, Wake,
+    ConsoleFilter, ConsoleRow, FoundRows, FoundUpTo, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS,
+    NetworkFilter, NetworkRow, RequestOrigin, RequestState, Wake,
 };
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};

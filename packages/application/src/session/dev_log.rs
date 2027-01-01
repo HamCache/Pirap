@@ -188,9 +188,67 @@ impl NetworkRow {
 
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Learned {
+    used: usize,
+    version: u64,
+}
+
+impl Learned {
+    fn or_less(self, other: Self) -> Self {
+        Self {
+            used: self.used.min(other.used),
+            version: self.version.min(other.version),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FoundUpTo {
+    id: u64,
+    learned: Learned,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundRows {
+    pub ids: Vec<u64>,
+    pub oldest: Option<u64>,
+    pub goes_on: bool,
+    pub up_to: FoundUpTo,
+}
+
+struct Logged<T> {
+    row: Arc<T>,
+    hidden_with: Learned,
+}
+
+impl<T> Clone for Logged<T> {
+    fn clone(&self) -> Self {
+        Self {
+            row: self.row.clone(),
+            hidden_with: self.hidden_with,
+        }
+    }
+}
+
+type Log<T> = VecDeque<Logged<T>>;
+
+trait LogRow: Clone + PartialEq {
+    fn id(&self) -> u64;
+    fn log_in(rows: &mut Rows) -> &mut Log<Self>;
+    fn hidden_by(&self, hider: &LaterHider) -> Self;
+}
+
+fn find_logged<T: LogRow>(rows: &mut Rows, id: u64) -> Option<&mut Logged<T>> {
+    let log = T::log_in(rows);
+    let at = log.binary_search_by_key(&id, |one| one.row.id()).ok()?;
+    log.get_mut(at)
+}
+
 #[derive(Default)]
 pub(super) struct DevLog {
     rows: Mutex<Rows>,
+    hider: Mutex<Option<Arc<LaterHider>>>,
     revision: AtomicU64,
     is_unread: AtomicBool,
     wake: Mutex<Option<Wake>>,
@@ -198,12 +256,10 @@ pub(super) struct DevLog {
 
 #[derive(Default)]
 struct Rows {
-    console: VecDeque<Arc<ConsoleRow>>,
-    network: VecDeque<Arc<NetworkRow>>,
+    console: Log<ConsoleRow>,
+    network: Log<NetworkRow>,
     last_id: u64,
     used: Vec<SecretValue>,
-    has_new_secrets: bool,
-    hidden_at: u64,
 }
 
 impl Rows {
@@ -232,7 +288,10 @@ impl DevLog {
             if rows.console.len() >= MOST_CONSOLE_ROWS {
                 rows.console.pop_front();
             }
-            rows.console.push_back(Arc::new(row));
+            rows.console.push_back(Logged {
+                row: Arc::new(row),
+                hidden_with: Learned::default(),
+            });
         }
         self.changed();
     }
@@ -240,20 +299,21 @@ impl DevLog {
     pub fn learned(&self, used: &[SecretValue]) {
         let has_rows = {
             let mut rows = lock(&self.rows);
+            let known_before = rows.used.len();
             for secret in used {
                 if !rows.used.contains(secret) {
                     rows.used.push(secret.clone());
-                    rows.has_new_secrets = true;
                 }
             }
-            rows.has_new_secrets && !(rows.console.is_empty() && rows.network.is_empty())
+            let has_rows = !(rows.console.is_empty() && rows.network.is_empty());
+            has_rows && rows.used.len() > known_before
         };
         if has_rows {
             self.changed();
         }
     }
 
-    fn add_request(&self, mut row: NetworkRow) -> u64 {
+    fn add_request(&self, hidden_with: Learned, mut row: NetworkRow) -> u64 {
         let id = {
             let mut rows = lock(&self.rows);
             row.id = rows.next_id();
@@ -261,21 +321,24 @@ impl DevLog {
             if rows.network.len() >= MOST_NETWORK_ROWS {
                 rows.network.pop_front();
             }
-            rows.network.push_back(Arc::new(row));
+            rows.network.push_back(Logged {
+                row: Arc::new(row),
+                hidden_with,
+            });
             id
         };
         self.changed();
         id
     }
 
-    fn change_request(&self, id: u64, change: impl FnOnce(&mut NetworkRow)) {
+    fn change_request(&self, id: u64, hidden_with: Learned, change: impl FnOnce(&mut NetworkRow)) {
         {
             let mut rows = lock(&self.rows);
-            let mut newest_first = rows.network.iter_mut().rev();
-            let Some(row) = newest_first.find(|row| row.id == id) else {
+            let Some(logged) = find_logged::<NetworkRow>(&mut rows, id) else {
                 return;
             };
-            change(Arc::make_mut(row));
+            logged.hidden_with = logged.hidden_with.or_less(hidden_with);
+            change(Arc::make_mut(&mut logged.row));
         }
         self.changed();
     }
@@ -291,9 +354,8 @@ impl DevLog {
         }
     }
 
-    fn read<T>(&self, copy: impl FnOnce(&Rows) -> T) -> T {
+    fn is_read(&self) {
         self.is_unread.store(false, Ordering::Release);
-        copy(&lock(&self.rows))
     }
 }
 
@@ -308,18 +370,58 @@ impl WorkspaceSession {
         self.dev_log.is_unread.store(false, Ordering::Release);
     }
 
-    pub fn find_in_console(&self, filter: ConsoleFilter, search: &str) -> Vec<Arc<ConsoleRow>> {
-        let search = search.to_lowercase();
-        let mut rows = self.console();
-        rows.retain(|row| filter.lets_through(row.printed.kind) && row.has(&search));
-        rows
+    pub fn find_in_console(
+        &self,
+        filter: ConsoleFilter,
+        search: &str,
+        since: Option<FoundUpTo>,
+    ) -> FoundRows {
+        let lets_through = |row: &ConsoleRow| filter.lets_through(row.printed.kind);
+        self.find_rows(search, since, lets_through, ConsoleRow::has)
     }
 
-    pub fn find_in_network(&self, filter: NetworkFilter, search: &str) -> Vec<Arc<NetworkRow>> {
-        let search = search.to_lowercase();
-        let mut rows = self.network();
-        rows.retain(|row| filter.lets_through(row) && row.has(&search));
-        rows
+    pub fn find_in_network(&self, filter: NetworkFilter, search: &str) -> FoundRows {
+        let lets_through = |row: &NetworkRow| filter.lets_through(row);
+        self.find_rows(search, None, lets_through, NetworkRow::has)
+    }
+
+    fn find_rows<T: LogRow>(
+        &self,
+        search: &str,
+        since: Option<FoundUpTo>,
+        lets_through: impl Fn(&T) -> bool,
+        has: impl Fn(&T, &str) -> bool,
+    ) -> FoundRows {
+        self.dev_log.is_read();
+        let learned = self.learned_so_far();
+        let since = since.filter(|found| search.is_empty() || found.learned == learned);
+        let after = since.map_or(0, |found| found.id);
+        let (mut ids, oldest, last_id) = {
+            let mut rows = lock(&self.dev_log.rows);
+            let last_id = rows.last_id;
+            let log = T::log_in(&mut rows);
+            let first = log.partition_point(|one| one.row.id() <= after);
+            let new = log.range(first..).filter(|one| lets_through(&one.row));
+            let ids: Vec<u64> = new.map(|one| one.row.id()).collect();
+            (ids, log.front().map(|one| one.row.id()), last_id)
+        };
+        if !search.is_empty() {
+            let search = search.to_lowercase();
+            let hider = self.later_hider();
+            ids.retain(|id| {
+                let row = self.hidden_row::<T>(*id, &hider);
+                row.is_some_and(|row| has(&row, &search))
+            });
+        }
+        FoundRows {
+            ids,
+            oldest,
+            goes_on: since.is_some(),
+            up_to: FoundUpTo {
+                id: last_id,
+                learned,
+            },
+        }
     }
 
     pub fn clear_console(&self) {
@@ -333,73 +435,135 @@ impl WorkspaceSession {
     }
 
     pub fn network(&self) -> Vec<Arc<NetworkRow>> {
-        self.hide_the_older_rows();
-        let network = |rows: &Rows| rows.network.iter().cloned().collect();
-        self.dev_log.read(network)
+        self.every_row()
     }
 
     pub fn console(&self) -> Vec<Arc<ConsoleRow>> {
-        self.hide_the_older_rows();
-        let console = |rows: &Rows| rows.console.iter().cloned().collect();
-        self.dev_log.read(console)
+        self.every_row()
     }
 
-    fn hide_the_older_rows(&self) {
-        let version = self.state().secrets_version;
-        let used = {
+    pub fn network_row(&self, id: u64) -> Option<Arc<NetworkRow>> {
+        self.hidden_row(id, &self.later_hider())
+    }
+
+    pub fn console_row(&self, id: u64) -> Option<Arc<ConsoleRow>> {
+        self.hidden_row(id, &self.later_hider())
+    }
+
+    fn every_row<T: LogRow>(&self) -> Vec<Arc<T>> {
+        self.dev_log.is_read();
+        let ids: Vec<u64> = {
             let mut rows = lock(&self.dev_log.rows);
-            if !rows.has_new_secrets && rows.hidden_at == version {
-                return;
-            }
-            rows.has_new_secrets = false;
-            rows.hidden_at = version;
-            rows.used.clone()
+            let log = T::log_in(&mut rows);
+            log.iter().map(|one| one.row.id()).collect()
         };
-        let hider = LaterHider {
-            used: Redactor::new(&used),
-            privacy: self.privacy(),
+        let hider = self.later_hider();
+        let rows = ids.into_iter().filter_map(|id| self.hidden_row(id, &hider));
+        rows.collect()
+    }
+
+    fn hidden_row<T: LogRow>(&self, id: u64, hider: &LaterHider) -> Option<Arc<T>> {
+        let logged = find_logged::<T>(&mut lock(&self.dev_log.rows), id)?.clone();
+        if logged.hidden_with == hider.learned {
+            return Some(logged.row);
+        }
+        let hidden = logged.row.hidden_by(hider);
+        let row = if hidden == *logged.row {
+            logged.row.clone()
+        } else {
+            Arc::new(hidden)
         };
         let mut rows = lock(&self.dev_log.rows);
-        for row in &mut rows.console {
-            let mut hidden = ConsoleRow::clone(row);
-            match &mut hidden.kept {
-                Some(kept) => {
-                    kept.text = hider.hide(&kept.text);
-                    hidden.printed.text = kept.shown();
-                }
-                None => {
-                    let text = hider.hide(&hidden.printed.text);
-                    hidden.printed.text = text.cut_to_bytes(MOST_BYTES_OF_A_TEXT);
-                }
-            }
-            if hidden != **row {
-                *row = Arc::new(hidden);
-            }
-        }
-        for row in &mut rows.network {
-            let mut hidden = NetworkRow::clone(row);
-            hidden.url = hider.hide_shown(&row.url);
-            hidden.state = match &row.state {
-                RequestState::Answered { status, reason } => RequestState::Answered {
-                    status: *status,
-                    reason: hider.hide_shown(reason),
-                },
-                RequestState::Failed(why) => RequestState::Failed(hider.hide_shown(why)),
-                state @ (RequestState::UnderWay | RequestState::Stopped) => state.clone(),
+        if let Some(now) = find_logged::<T>(&mut rows, id)
+            && Arc::ptr_eq(&now.row, &logged.row)
+        {
+            *now = Logged {
+                row: row.clone(),
+                hidden_with: hider.learned,
             };
-            let headers = hidden.sent_headers.iter_mut();
-            for (name, value) in headers.chain(&mut hidden.received_headers) {
-                *name = hider.hide_name(name);
-                *value = hider.hide_shown(value);
+        }
+        Some(row)
+    }
+
+    fn learned_so_far(&self) -> Learned {
+        let version = self.state().secrets_version;
+        let used = lock(&self.dev_log.rows).used.len();
+        Learned { used, version }
+    }
+
+    fn later_hider(&self) -> Arc<LaterHider> {
+        let learned = self.learned_so_far();
+        let kept = lock(&self.dev_log.hider).clone();
+        if let Some(hider) = kept.filter(|hider| hider.learned == learned) {
+            return hider;
+        }
+        let used = lock(&self.dev_log.rows).used.clone();
+        let hider = Arc::new(LaterHider {
+            learned,
+            used: Redactor::new(&used),
+            privacy: self.privacy(),
+        });
+        *lock(&self.dev_log.hider) = Some(hider.clone());
+        hider
+    }
+}
+
+impl LogRow for ConsoleRow {
+    fn id(&self) -> u64 {
+        self.id
+    }
+
+    fn log_in(rows: &mut Rows) -> &mut Log<Self> {
+        &mut rows.console
+    }
+
+    fn hidden_by(&self, hider: &LaterHider) -> Self {
+        let mut hidden = self.clone();
+        match &mut hidden.kept {
+            Some(kept) => {
+                kept.text = hider.hide(&kept.text);
+                hidden.printed.text = kept.shown();
             }
-            if hidden != **row {
-                *row = Arc::new(hidden);
+            None => {
+                let text = hider.hide(&hidden.printed.text);
+                hidden.printed.text = text.cut_to_bytes(MOST_BYTES_OF_A_TEXT);
             }
         }
+        hidden
+    }
+}
+
+impl LogRow for NetworkRow {
+    fn id(&self) -> u64 {
+        self.id
+    }
+
+    fn log_in(rows: &mut Rows) -> &mut Log<Self> {
+        &mut rows.network
+    }
+
+    fn hidden_by(&self, hider: &LaterHider) -> Self {
+        let mut hidden = self.clone();
+        hidden.url = hider.hide_shown(&self.url);
+        hidden.state = match &self.state {
+            RequestState::Answered { status, reason } => RequestState::Answered {
+                status: *status,
+                reason: hider.hide_shown(reason),
+            },
+            RequestState::Failed(why) => RequestState::Failed(hider.hide_shown(why)),
+            state @ (RequestState::UnderWay | RequestState::Stopped) => state.clone(),
+        };
+        let headers = hidden.sent_headers.iter_mut();
+        for (name, value) in headers.chain(&mut hidden.received_headers) {
+            *name = hider.hide_name(name);
+            *value = hider.hide_shown(value);
+        }
+        hidden
     }
 }
 
 struct LaterHider {
+    learned: Learned,
     used: Redactor,
     privacy: Privacy,
 }
@@ -491,34 +655,38 @@ impl<'a> Traced<'a> {
     }
 
     fn open(&self, method: &str, url: &str, headers: &[(String, String)]) {
+        let learned = self.session.learned_so_far();
         let method = self.hide(method).to_string();
         let url = self.hide(url);
         let sent_headers = self.hide_headers(headers);
         let dev_log = &self.session.dev_log;
         let mut legs = lock(&self.legs);
         if legs.is_open {
-            dev_log.change_request(legs.row, |row| {
+            dev_log.change_request(legs.row, learned, |row| {
                 row.method = method;
                 row.url = url;
                 row.sent_headers = sent_headers;
             });
             return;
         }
-        legs.row = dev_log.add_request(NetworkRow {
-            id: 0,
-            at: self.session.app.clock.now(),
-            request: self.asked_by.path.clone(),
-            moves_seen: self.asked_by.moves_seen,
-            origin: self.origin,
-            method,
-            url,
-            state: RequestState::UnderWay,
-            time: None,
-            timings: None,
-            size: None,
-            sent_headers,
-            received_headers: Vec::new(),
-        });
+        legs.row = dev_log.add_request(
+            learned,
+            NetworkRow {
+                id: 0,
+                at: self.session.app.clock.now(),
+                request: self.asked_by.path.clone(),
+                moves_seen: self.asked_by.moves_seen,
+                origin: self.origin,
+                method,
+                url,
+                state: RequestState::UnderWay,
+                time: None,
+                timings: None,
+                size: None,
+                sent_headers,
+                received_headers: Vec::new(),
+            },
+        );
         legs.is_open = true;
         legs.began = Instant::now();
     }
@@ -526,6 +694,7 @@ impl<'a> Traced<'a> {
     fn answered(&self, answer: &Answer) {
         let sent = &answer.sent;
         self.open(&sent.method, &sent.url, &sent.headers);
+        let learned = self.session.learned_so_far();
         let mut legs = lock(&self.legs);
         let mut timings = answer.timings;
         timings.total = timings.total.saturating_sub(legs.spent_before);
@@ -534,27 +703,32 @@ impl<'a> Traced<'a> {
             reason: self.hide(&answer.reason),
         };
         let received_headers = self.hide_headers(&answer.headers);
-        self.session.dev_log.change_request(legs.row, |row| {
-            row.state = state;
-            row.time = Some(timings.total);
-            row.timings = Some(timings);
-            row.size = Some(answer.body_size);
-            row.received_headers = received_headers;
-        });
+        self.session
+            .dev_log
+            .change_request(legs.row, learned, |row| {
+                row.state = state;
+                row.time = Some(timings.total);
+                row.timings = Some(timings);
+                row.size = Some(answer.body_size);
+                row.received_headers = received_headers;
+            });
         legs.is_open = false;
     }
 
     fn failed(&self, error: &SendError) {
+        let learned = self.session.learned_so_far();
         let state = match error {
             SendError::Stopped => RequestState::Stopped,
             error => RequestState::Failed(self.hide(&error.to_string())),
         };
         let mut legs = lock(&self.legs);
         let time = legs.is_open.then(|| legs.began.elapsed());
-        self.session.dev_log.change_request(legs.row, |row| {
-            row.state = state;
-            row.time = time.or(row.time);
-        });
+        self.session
+            .dev_log
+            .change_request(legs.row, learned, |row| {
+                row.state = state;
+                row.time = time.or(row.time);
+            });
         legs.is_open = false;
     }
 }
@@ -565,6 +739,7 @@ impl TripWatch for Traced<'_> {
     }
 
     fn arrived(&self, leg: Leg) {
+        let learned = self.session.learned_so_far();
         let state = RequestState::Answered {
             status: leg.status,
             reason: self.hide(""),
@@ -575,13 +750,15 @@ impl TripWatch for Traced<'_> {
             return;
         }
         legs.spent_before = legs.spent_before.saturating_add(leg.timings.total);
-        self.session.dev_log.change_request(legs.row, |row| {
-            row.state = state;
-            row.time = Some(leg.timings.total);
-            row.timings = Some(leg.timings);
-            row.size = leg.size;
-            row.received_headers = received_headers;
-        });
+        self.session
+            .dev_log
+            .change_request(legs.row, learned, |row| {
+                row.state = state;
+                row.time = Some(leg.timings.total);
+                row.timings = Some(leg.timings);
+                row.size = leg.size;
+                row.received_headers = received_headers;
+            });
         legs.is_open = false;
     }
 }

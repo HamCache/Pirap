@@ -1,4 +1,5 @@
 mod console;
+mod found;
 mod network;
 mod performance;
 #[cfg(any(feature = "dev", debug_assertions))]
@@ -16,7 +17,7 @@ use gpui_kit::{
 };
 use pirap_application::app_usage::AppUsage;
 use pirap_application::ports::ScriptMoment;
-use pirap_application::session::{Wake, WorkspaceSession};
+use pirap_application::session::{ConsoleFilter, NetworkFilter, Wake, WorkspaceSession};
 use pirap_components::{Button, Field, Named as _, Press, Switch, SwitchChoice, TabChoice, TabRow};
 use pirap_domain::{DevToolsHeight, DevToolsTab, DocPath, Settings};
 use pirap_icons::Icon;
@@ -57,7 +58,7 @@ struct Drag {
 pub struct DevTools {
     outbox: Outbox,
     session: Option<Arc<WorkspaceSession>>,
-    read: Option<u64>,
+    read: Option<(DevToolsTab, u64)>,
     is_open: bool,
     height: DevToolsHeight,
     tab: DevToolsTab,
@@ -200,14 +201,21 @@ impl DevTools {
     }
 
     fn read_the_log(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = &self.session else { return };
-        let revision = session.dev_log_revision();
-        if self.read == Some(revision) {
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        let now = (self.tab, session.dev_log_revision());
+        if self.read == Some(now) {
             return;
         }
-        self.read = Some(revision);
-        self.console.read(session, cx);
-        self.network.read(session, cx);
+        let is_looked_for = match self.tab {
+            DevToolsTab::Console => self.look_for::<ConsoleFilter>(&session, cx),
+            DevToolsTab::Network => self.look_for::<NetworkFilter>(&session, cx),
+            DevToolsTab::Performance => false,
+        };
+        if is_looked_for {
+            self.read = Some(now);
+        }
     }
 
     fn word_the_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -217,7 +225,7 @@ impl DevTools {
         }
         self.spoken = Some(spoken);
         let placeholder = without_word_ends(&Msg::DevToolsSearch.text(cx));
-        for field in [&self.console.search, &self.network.search] {
+        for field in [&self.console.found.search, &self.network.found.search] {
             field.update(cx, |field, cx| {
                 field.set_placeholder(placeholder.clone(), window, cx);
             });

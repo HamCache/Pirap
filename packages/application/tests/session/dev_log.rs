@@ -476,8 +476,23 @@ fn a_password_in_a_url_and_a_secret_in_an_error_are_hidden() {
     assert_hidden(&network, &[SECRET, AS_URL, "made-up-pass-w0rd"]);
 }
 
-#[test]
-fn a_secret_learned_later_hides_the_rows_kept_before_it() {
+struct LearnsLater {
+    lab: Lab,
+    login: DocPath,
+    ports: SendPorts,
+}
+
+impl LearnsLater {
+    fn learn(&self, session: &WorkspaceSession) {
+        let stop = StopSwitch::default();
+        let consent = FakeConsent::yes();
+        session
+            .get_token(&self.ports, &self.login, &Actor::User, &consent, &stop)
+            .expect("the token comes back");
+    }
+}
+
+fn learns_later() -> LearnsLater {
     let auth = json!({
         "type": "oauth2", "grant": "client_credentials",
         "token_url": "http://login.test/token", "client_id": "shop",
@@ -495,7 +510,6 @@ fn a_secret_learned_later_hides_the_rows_kept_before_it() {
     let login: DocPath = crate::sending::path("collections/orders/new/login.yaml");
     documents.push((login.clone(), self::request(&with_a_login.to_string())));
     let lab = Lab::new(documents);
-    let session = opened(&lab);
     let mut ports = running(Box::new(|_, host, _| {
         host.print(line(LineKind::Log, format!("got {LATER}"), 1));
         let cut = format!("{}{LATER}", "x".repeat(10 * 1024 - 12));
@@ -505,14 +519,17 @@ fn a_secret_learned_later_hides_the_rows_kept_before_it() {
         let token = format!(r#"{{"access_token":"{LATER}","expires_in":60}}"#);
         Ok(answer_to(order, 200, &[("X-Back", LATER)], token))
     }));
-    send(&session, &ports);
+    LearnsLater { lab, login, ports }
+}
+
+#[test]
+fn a_secret_learned_later_hides_the_rows_kept_before_it() {
+    let later = learns_later();
+    let session = opened(&later.lab);
+    send(&session, &later.ports);
     assert!(format!("{:?}", session.console()).contains(LATER));
     let revision = session.dev_log_revision();
-    let stop = StopSwitch::default();
-    let consent = FakeConsent::yes();
-    session
-        .get_token(&ports, &login, &Actor::User, &consent, &stop)
-        .unwrap();
+    later.learn(&session);
     assert!(session.dev_log_revision() > revision);
     let console = format!("{:?}", session.console());
     let network = format!("{:?}", session.network());
@@ -551,14 +568,16 @@ fn noisy() -> SendPorts {
 }
 
 fn texts(session: &WorkspaceSession, filter: ConsoleFilter, search: &str) -> Vec<String> {
-    let rows = session.find_in_console(filter, search);
-    let texts = rows.iter().map(|row| row.printed.text.to_string());
+    let found = session.find_in_console(filter, search, None).ids;
+    let rows = found.iter().filter_map(|id| session.console_row(*id));
+    let texts = rows.map(|row| row.printed.text.to_string());
     texts.collect()
 }
 
 fn urls(session: &WorkspaceSession, filter: NetworkFilter, search: &str) -> Vec<String> {
-    let rows = session.find_in_network(filter, search);
-    let urls = rows.iter().map(|row| row.url.to_string());
+    let found = session.find_in_network(filter, search).ids;
+    let rows = found.iter().filter_map(|id| session.network_row(*id));
+    let urls = rows.map(|row| row.url.to_string());
     urls.collect()
 }
 
@@ -587,6 +606,83 @@ fn each_list_is_searched_and_filtered() {
     assert_eq!(urls(&session, NetworkFilter::Scripts, ""), [rate]);
     assert_eq!(urls(&session, NetworkFilter::All, "503"), [orders]);
     assert_eq!(urls(&session, NetworkFilter::All, "RATE"), [rate]);
+}
+
+#[test]
+fn a_search_goes_on_from_the_last_row_it_saw() {
+    let lab = Lab::new(scripted("http://api.test/orders"));
+    let session = opened(&lab);
+    let find = |since| session.find_in_console(ConsoleFilter::All, "stock", since);
+    send(&session, &noisy());
+    let first = find(None);
+    assert!(!first.goes_on);
+    assert_eq!(first.ids.len(), 2);
+    send(&session, &noisy());
+    let second = find(Some(first.up_to));
+    assert!(second.goes_on);
+    assert_eq!(second.ids.len(), 2);
+    assert!(second.ids[0] > first.ids[1]);
+    assert_eq!([first.ids, second.ids].concat(), find(None).ids);
+}
+
+#[test]
+fn a_search_starts_again_after_a_secret_is_learned() {
+    let later = learns_later();
+    let session = opened(&later.lab);
+    send(&session, &later.ports);
+    let find = |since| session.find_in_console(ConsoleFilter::All, LATER, since);
+    let before = find(None);
+    assert_eq!(before.ids.len(), 1);
+    assert_eq!(urls(&session, NetworkFilter::All, LATER).len(), 1);
+    let request = session.find_in_network(NetworkFilter::All, LATER).ids[0];
+    later.learn(&session);
+    let after = find(Some(before.up_to));
+    assert!(!after.goes_on);
+    assert_eq!(after.ids, [0; 0]);
+    assert_eq!(urls(&session, NetworkFilter::All, LATER), [""; 0]);
+    let line = session.console_row(before.ids[0]).unwrap();
+    let request = session.network_row(request).unwrap();
+    assert_hidden(&format!("{line:?} {request:?}"), &[LATER]);
+}
+
+#[test]
+fn a_row_read_alone_is_hidden_as_soon_as_a_secret_is_learned() {
+    let later = learns_later();
+    let session = opened(&later.lab);
+    send(&session, &later.ports);
+    let line = session.console()[0].id;
+    let request = session.network()[0].id;
+    let shown = || {
+        let line = session.console_row(line).unwrap();
+        let request = session.network_row(request).unwrap();
+        [format!("{line:?}"), format!("{request:?}")]
+    };
+    assert!(shown().iter().all(|row| row.contains(LATER)));
+    later.learn(&session);
+    assert_hidden(&shown().concat(), &[LATER]);
+}
+
+#[test]
+fn the_oldest_row_of_a_search_follows_the_rows_that_fall_off() {
+    let lab = Lab::new(scripted("{{host}}"));
+    let session = opened(&lab);
+    let printing = |count: usize| {
+        running(Box::new(move |order, host, _| {
+            for number in 0..count * usize::from(order.source == "before") {
+                host.print(line(LineKind::Log, number.to_string(), 1));
+            }
+        }))
+    };
+    let all = ConsoleFilter::All;
+    assert_eq!(session.find_in_console(all, "", None).oldest, None);
+    send(&session, &printing(MOST_CONSOLE_ROWS));
+    let first = session.find_in_console(all, "", None);
+    assert_eq!(first.oldest, Some(first.ids[0]));
+    send(&session, &printing(10));
+    let second = session.find_in_console(all, "", Some(first.up_to));
+    assert_eq!(second.ids.len(), 10);
+    assert_eq!(second.oldest, Some(first.ids[10]));
+    assert!(session.console_row(first.ids[0]).is_none());
 }
 
 #[test]
