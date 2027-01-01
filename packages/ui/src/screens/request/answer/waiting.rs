@@ -87,7 +87,9 @@ impl RequestScreen {
                 self.show_script_line(*moment, *line, window, cx);
             }
             Way::Environment => self.send(RequestCommand::OpenEnvironment, cx),
-            Way::ChooseFile(path) => self.choose_again(path.clone(), window, cx),
+            Way::ChooseFile(purpose, path) => {
+                self.choose_again(*purpose, path.clone(), window, cx);
+            }
         }
     }
 
@@ -107,7 +109,7 @@ impl RequestScreen {
                 Some(name) => Msg::RequestOpenEnvironment { name: name.clone() },
                 None => Msg::RequestOpenEnvironments,
             },
-            Way::ChooseFile(_) => Msg::RequestChooseFile,
+            Way::ChooseFile(..) => Msg::RequestChooseFile,
         };
         Button::new(id, label.text(cx))
             .on_click(cx.listener(move |screen, _, window, cx| screen.follow_way(&way, window, cx)))

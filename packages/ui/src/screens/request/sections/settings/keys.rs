@@ -16,13 +16,23 @@ impl Followed {
         window: &Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
+        self.around_as("request-settings", rows, window, cx)
+    }
+
+    pub fn around_as(
+        &mut self,
+        id: &'static str,
+        rows: Vec<AnyElement>,
+        window: &Window,
+        cx: &mut App,
+    ) -> impl IntoElement + use<> {
         self.rows.resize_with(rows.len(), || cx.focus_handle());
         self.reveal(window, cx);
         let tracked = self.rows.iter().zip(rows);
         let rows =
             tracked.map(|(focus, row)| div().w_full().flex_none().track_focus(focus).child(row));
         div()
-            .id("request-settings")
+            .id(id)
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)

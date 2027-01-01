@@ -513,7 +513,7 @@ impl FilesHere for WorkspaceSession {
         let (certificate, written) =
             self.files_of_a_row(files)
                 .map_err(|problem| match problem {
-                    SendProblem::FileNotChosen(_)
+                    SendProblem::FileNotChosen(..)
                     | SendProblem::ExternalFile(ExternalFileError::NotFound(_)) => missing(),
                     problem => problem,
                 })?;
@@ -537,8 +537,8 @@ impl FilesHere for WorkspaceSession {
 pub(super) struct OnlyRows<'a>(pub &'a WorkspaceSession);
 
 impl FilesHere for OnlyRows<'_> {
-    fn chosen(&self, _: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
-        Err(SendProblem::FileNotChosen(PathBuf::from(file)))
+    fn chosen(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
+        Err(SendProblem::FileNotChosen(purpose, PathBuf::from(file)))
     }
 
     fn of_a_row(

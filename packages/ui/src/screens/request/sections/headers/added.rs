@@ -1,5 +1,7 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, Entity, FontWeight, Role, SharedString, Stateful, div, px};
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Stateful, px,
+};
 use pirap_application::ports::{AddedHeader, AddedState, AddedValue};
 use pirap_components::{Check, Columns, Named as _, Press, Track, code, words};
 use pirap_domain::request::{Auth, AuthKind, Place};
@@ -196,12 +198,12 @@ fn line(
         })
 }
 
-pub(super) fn table(rows: &[Row], page: &Page, cx: &mut gpui_kit::Context<RequestScreen>) -> Div {
+pub(super) fn lines(rows: &[Row], page: &Page, cx: &mut Context<RequestScreen>) -> Vec<AnyElement> {
     let screen = cx.entity();
     let lines = rows.iter().enumerate();
     let lines = lines.map(|(index, row)| {
         let check = switch(row, page, screen.clone(), cx);
-        line(index, row, check, screen.clone(), cx)
+        line(index, row, check, screen.clone(), cx).into_any_element()
     });
-    div().flex().flex_col().flex_none().children(lines)
+    lines.collect()
 }

@@ -1,6 +1,7 @@
 mod added;
 mod sets;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FontWeight, Global, Toggled, Window, div, px};
 use pirap_components::{Mark, Press, words};
@@ -86,27 +87,29 @@ impl Tab for Headers {
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
-        self.revealed.reveal(&self.own.table, 2, window, cx);
         let own = self.own.element(Msg::HeadersTab, shown.names, cx);
         let shows_added = *self.shows_added.read(cx);
         let rows = added::rows(shown.page, cx);
         let added_switch = self.added_switch(rows.len(), shows_added, cx);
         let actions = [added_switch].into_iter().chain(self.own.switch(cx));
-        let block = shows_added.then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .child(head(Msg::HeadersAdded.text(cx), []))
-                .child(added::table(&rows, shown.page, cx))
-                .child(
-                    words(Msg::HeadersAddedHint.text(cx))
-                        .px(px(16.))
-                        .py(px(4.))
-                        .text_size(px(12.))
-                        .text_color(tokens(cx).muted),
-                )
-        });
+        let mut shown_rows = vec![
+            head(Msg::HeadersTab.text(cx), actions).into_any_element(),
+            self.sets.draw(shown.page, &self.own.table, cx),
+            own.into_any_element(),
+        ];
+        if shows_added {
+            let hint = words(Msg::HeadersAddedHint.text(cx))
+                .px(px(16.))
+                .py(px(4.))
+                .text_size(px(12.))
+                .text_color(tokens(cx).muted);
+            shown_rows.push(head(Msg::HeadersAdded.text(cx), []).into_any_element());
+            shown_rows.extend(added::lines(&rows, shown.page, cx));
+            shown_rows.push(hint.into_any_element());
+        }
+        let shown_rows = self
+            .revealed
+            .around((&self.own.table, 2), shown_rows, window, cx);
         div()
             .id("headers")
             .size_full()
@@ -114,10 +117,8 @@ impl Tab for Headers {
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.revealed.scroll)
-            .child(head(Msg::HeadersTab.text(cx), actions))
-            .child(self.sets.draw(shown.page, &self.own.table, cx))
-            .child(div().flex_none().child(own))
-            .children(block)
+            .children(shown_rows)
+            .test_support()
             .into_any_element()
     }
 }

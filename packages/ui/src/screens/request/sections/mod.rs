@@ -400,17 +400,39 @@ impl RequestScreen {
 #[derive(Default)]
 pub(super) struct Revealed {
     pub scroll: ScrollHandle,
+    rows: Vec<FocusHandle>,
     focused: Option<FocusHandle>,
 }
 
 impl Revealed {
-    pub fn reveal(&mut self, table: &Entity<KeyValues>, item: usize, window: &Window, cx: &App) {
+    pub fn around(
+        &mut self,
+        (table, place): (&Entity<KeyValues>, usize),
+        rows: Vec<AnyElement>,
+        window: &Window,
+        cx: &mut App,
+    ) -> Vec<AnyElement> {
+        self.rows.resize_with(rows.len(), || cx.focus_handle());
+        self.reveal(table, place, window, cx);
+        let tracked = self.rows.iter().zip(rows);
+        let rows =
+            tracked.map(|(focus, row)| div().w_full().flex_none().track_focus(focus).child(row));
+        rows.map(IntoElement::into_any_element).collect()
+    }
+
+    fn reveal(&mut self, table: &Entity<KeyValues>, item: usize, window: &Window, cx: &App) {
         let focused = window.focused(cx);
         if self.focused == focused {
             return;
         }
         self.focused = focused;
         if !window.last_input_was_keyboard() {
+            return;
+        }
+        let holds = |row: &FocusHandle| row.contains_focused(window, cx);
+        let holder = self.rows.iter().position(holds);
+        if let Some(holder) = holder.filter(|holder| *holder != item) {
+            self.scroll.scroll_to_item(holder);
             return;
         }
         let row = table.read(cx).focused_row_span(window, cx);

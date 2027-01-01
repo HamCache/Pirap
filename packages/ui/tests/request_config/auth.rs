@@ -1,4 +1,7 @@
-use gpui_kit::{ClipboardItem, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
+use gpui_kit::{
+    ClipboardItem, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px,
+    size,
+};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
 use pirap_domain::{AuthData, DocPath, Document, Group, SecretSlot, SecretValue};
@@ -106,6 +109,36 @@ fn the_eye_shows_a_secret_until_it_is_closed_or_the_menu_is_left(cx: &mut TestAp
     assert_eq!(app.menu(), Menu::Request);
     assert!(app.shown_in("Password").is_empty());
     assert!(app.page().item.draft.is_none(), "looking is not an edit");
+}
+
+#[gpui_kit::test]
+fn one_press_hides_a_password_that_was_just_typed(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.write_in("Password", "made-up-password");
+    app.one_slow_press_hides("show-auth/password", "Password", "made-up-password");
+}
+
+#[gpui_kit::test]
+fn a_press_that_ends_beside_the_eye_hides_and_the_keyboard_still_shows(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.write_in("Password", "made-up-password");
+    let eye = app.find("show-auth/password").bounds().center();
+    let (button, held) = (MouseButton::Left, Modifiers::default());
+    app.cx.simulate_mouse_down(eye, button, held);
+    app.settle();
+    let beside = app.find("url").bounds().center();
+    app.cx.simulate_mouse_up(beside, button, held);
+    app.settle();
+    assert!(app.shown_in("Password").is_empty());
+    app.tab_to("the eye", |app| app.is_focused("show-auth/password"));
+    app.press("space");
+    wait(&mut app, "the keyboard shows it", |app| {
+        app.shown_in("Password") == "made-up-password"
+    });
 }
 
 #[gpui_kit::test]
@@ -445,6 +478,21 @@ fn an_edgegrid_login_is_filled_by_mouse_and_by_keyboard(cx: &mut TestAppContext)
         Write("Max body size", "most_body_bytes", "2048"),
     ];
     fill(cx, EDGE_GRID, "akamai_edgegrid", &steps);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_never_leads_out_of_sight_in_auth(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", HAWK, By::Mouse);
+    app.cx.simulate_resize(size(px(1280.), px(420.)));
+    app.settle();
+    assert!(!app.is_inside("auth", "auth-advanced"));
+    app.keyboard_shows("auth", "tab", &["auth-advanced"]);
+    app.press("space");
+    app.keyboard_shows("auth", "tab", &["auth-timestamp"]);
+    app.keyboard_shows("auth", "shift-tab", &["auth-advanced", "auth-kind"]);
 }
 
 #[gpui_kit::test]
@@ -809,4 +857,82 @@ fn a_visit_to_the_folder_chooser_hides_a_shown_secret(cx: &mut TestAppContext) {
     assert!(app.has("rail"));
     assert!(app.has("show-auth/password"));
     assert!(!app.shows_the_password());
+}
+
+const OAUTH2: usize = 6;
+const UNKNOWN: usize = 14;
+
+fn shown_in_the_password(app: &mut Opened<'_>) -> String {
+    let label = app.editor("Password");
+    app.shown_in(&label)
+}
+
+#[gpui_kit::test]
+fn variables_typed_side_by_side_in_a_secret_keep_the_space_between_them(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.write_in("Password", "{{first}}");
+    app.write(" ");
+    assert_eq!(shown_in_the_password(&mut app), "{{first}} ");
+    app.write("{{second}}");
+    assert_eq!(shown_in_the_password(&mut app), "{{first}} {{second}}");
+    app.replace("{{first}}");
+    app.write(" ");
+    app.click("url");
+    assert_eq!(shown_in_the_password(&mut app), "{{first}}");
+}
+
+impl Opened<'_> {
+    fn secret_behind(&mut self, eye: &'static str, label: &str) -> String {
+        self.click(eye);
+        let hides = format!("Hide {label}");
+        wait(self, "it is shown", |app| app.label(eye) == hides);
+        self.shown_in(label)
+    }
+}
+
+#[gpui_kit::test]
+fn each_kind_of_login_keeps_the_secret_typed_for_it(cx: &mut TestAppContext) {
+    for (one, other, eye, label) in [
+        (BASIC, DIGEST, "show-auth/password", "Password"),
+        (
+            OAUTH2,
+            EDGE_GRID,
+            "show-auth/client_secret",
+            "Client Secret",
+        ),
+    ] {
+        let shop = shop(request("List", "GET"));
+        let mut cx = cx.clone();
+        let mut app = open_list(&shop, &mut cx);
+        app.cx.simulate_resize(size(px(1280.), px(1600.)));
+        app.section(AUTH);
+        app.turn("auth-kind", one, By::Mouse);
+        app.write_in(label, "made-up-first");
+        app.turn("auth-kind", other, By::Mouse);
+        app.write_in(label, "made-up-second");
+        app.turn("auth-kind", one, By::Mouse);
+        assert_eq!(app.secret_behind(eye, label), "made-up-first");
+        app.turn("auth-kind", other, By::Mouse);
+        assert_eq!(app.secret_behind(eye, label), "made-up-second");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_login_of_an_unknown_kind_can_be_picked_again(cx: &mut TestAppContext) {
+    let fields = [("type", "made-up-kind"), ("realm", "shop")];
+    let fields = fields.map(|(key, value)| (key.to_owned(), value.into()));
+    let unknown = AuthData(fields.into_iter().collect());
+    let mut one = request("List", "GET");
+    one.auth = Some(unknown.clone());
+    let shop = shop(one);
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", BASIC, By::Keyboard);
+    assert_eq!(app.auth_text("realm"), None);
+    app.turn("auth-kind", UNKNOWN, By::Mouse);
+    assert_eq!(app.request().auth, Some(unknown));
+    assert!(app.page().item.draft.is_none());
 }

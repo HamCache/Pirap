@@ -78,7 +78,7 @@ impl Opened<'_> {
         self.request().body.kind()
     }
 
-    fn editor(&mut self, name: &str) -> String {
+    pub(super) fn editor(&mut self, name: &str) -> String {
         let marked = [
             format!("{name}. "),
             format!("{name}, no value"),
@@ -876,4 +876,71 @@ fn a_raw_body_offers_the_names_of_variables(cx: &mut TestAppContext) {
     app.write("{{shop");
     app.press("enter");
     assert_eq!(app.raw_body().1, "{{shop_host}}");
+}
+
+#[gpui_kit::test]
+fn choose_file_of_a_body_without_a_file_leaves_the_certificate_alone(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut one = a_form_with_a_file("");
+    one.url = "https://shop.test/List".to_owned();
+    one.settings.client_certificate = Some(pirap_domain::request::ClientCertificate::Pfx {
+        file: String::new(),
+        passphrase: String::new(),
+        extra: Default::default(),
+    });
+    let mut shop = shop(one);
+    shop.fakes.sender = server.sender();
+    let mut app = open_list(&shop, cx);
+    app.section(PARAMS);
+    assert!(!app.has("body-kind"));
+    app.click("send");
+    wait(&mut app, "the failure", |app| {
+        app.labels().iter().any(|label| label == "Choose file")
+    });
+    app.click_label("Choose file");
+    assert!(!app.cx.did_prompt_for_paths());
+    assert!(app.has("body-kind"));
+}
+
+#[gpui_kit::test]
+fn the_variables_of_a_query_do_not_offer_its_fields(cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    press_button(&mut app, "Load schema", With::Mouse);
+    wait(&mut app, "it is sent", |_| server.got() == [GRAPH]);
+    server.answer(GRAPH, 200, ORDERS);
+    wait(&mut app, "the schema", |app| {
+        app.label("graphql-schema") == "Load again"
+    });
+    let variables = app.editor("Variables");
+    app.click_label(&variables);
+    app.write("{ o");
+    let labels = app.labels();
+    assert!(!labels.contains(&"owner".to_owned()), "{labels:?}");
+}
+
+#[gpui_kit::test]
+fn a_cleared_content_type_leaves_no_second_one_behind(cx: &mut TestAppContext) {
+    let mut one = request("List", "POST");
+    let noted = HeaderEntry {
+        description: "needed by the gateway".to_owned(),
+        ..HeaderEntry::new("content-type", "c/d")
+    };
+    one.headers = vec![
+        HeaderEntry::new("Content-Type", "a/b"),
+        HeaderEntry::new("X-One", "1"),
+        noted.clone(),
+    ];
+    let shop = shop(one);
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", URLENCODED, With::Mouse);
+    app.click_label("Content-Type");
+    app.press("cmd-a");
+    app.press("backspace");
+    assert_eq!(app.shown_in("Content-Type"), "");
+    assert_eq!(app.request().headers, [HeaderEntry::new("X-One", "1")]);
+    app.write("e/f");
+    let headers = app.request().headers;
+    let again = HeaderEntry::new("Content-Type", "e/f");
+    assert_eq!(headers, [again, HeaderEntry::new("X-One", "1"), noted]);
 }

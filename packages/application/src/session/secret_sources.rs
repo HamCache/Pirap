@@ -14,7 +14,7 @@ use crate::draft_secrets::labelled_name;
 use crate::ports::{DraftSecrets, PrivateValues};
 use crate::privacy::SecretNames;
 use crate::save_guard::SecretHolder;
-use crate::secret_fields::typed_in;
+use crate::secret_fields::{LeftWithAuth, typed_in};
 use crate::secret_finder::SecretFinder;
 use crate::variables::Sheet;
 
@@ -24,6 +24,7 @@ pub(super) struct SecretSources {
     without_a_document: BTreeMap<DocPath, Arc<PrivateValues>>,
     drafts: BTreeMap<DocPath, OpenDraft>,
     waiting_elsewhere: Vec<OpenDraft>,
+    left_with_auth: Vec<(DocPath, LeftWithAuth)>,
     in_closed_drafts: Vec<Arc<DraftSecrets>>,
     labels_of_branches: Arc<LabelsOfBranches>,
     cookies_seen: CookieValues,
@@ -48,12 +49,15 @@ impl State {
         let private = self.values_without_a_document.iter();
         let private = private.filter_map(|(path, read)| Some((path.clone(), read.clone().ok()?)));
         let waiting = self.waiting_elsewhere().map(|(_, open)| open.clone());
+        let left_with_auth = self.left_with_auth.iter();
+        let left_with_auth = left_with_auth.map(|((_, path), left)| (path.clone(), left.clone()));
         SecretSources {
             shown_branch: self.head.branch.clone(),
             ready: ready.collect(),
             without_a_document: private.collect(),
             drafts: self.drafts.clone(),
             waiting_elsewhere: waiting.collect(),
+            left_with_auth: left_with_auth.collect(),
             in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
             labels_of_branches: self.labels.known(),
             cookies_seen: self.cookies_seen.clone(),
@@ -107,9 +111,24 @@ impl SecretSources {
                 (value.clone(), holder(document, name))
             }));
         }
+        found.extend(self.left_secrets().map(|(document, slot, value)| {
+            let name = variable_name_from(slot.as_str());
+            (value.clone(), holder(document, name))
+        }));
         let kept = self.kept_for_others(saving);
         found.extend(kept.map(|(document, variable, value)| (value, holder(document, variable))));
         found
+    }
+
+    fn left_secrets(&self) -> impl Iterator<Item = (&DocPath, &SecretSlot, &SecretValue)> {
+        let drafts = self.drafts.values().chain(&self.waiting_elsewhere);
+        let in_drafts = drafts.map(|open| (&open.draft.path, &open.left_with_auth));
+        let beside = self.left_with_auth.iter().map(|(path, left)| (path, left));
+        in_drafts.chain(beside).flat_map(|(path, left)| {
+            let values = left.edits().flatten();
+            let secret = values.filter(|(slot, _)| slot.is_of_a_field() && slot.holds_a_secret());
+            secret.map(move |(slot, value)| (path, slot, value))
+        })
     }
 
     pub(super) fn names(&self) -> SecretNames {

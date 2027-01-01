@@ -26,12 +26,17 @@ impl OpenDraft {
         value: SecretValue,
     ) -> Result<(), SessionError> {
         let document = &mut self.draft.document;
-        let mut fields = document.secret_fields().into_iter();
-        if !fields.any(|field| field.slot == *slot) {
-            return Err(SessionError::NoSuchField(slot.clone()));
-        }
         let nothing = SecretMap::new();
         let stored = ready.map_or(&nothing, |ready| &ready.loaded.secrets);
+        let mut fields = document.secret_fields().into_iter();
+        if !fields.any(|field| field.slot == *slot) {
+            if !value.expose().is_empty() || !slot.is_of_a_field() {
+                return Err(SessionError::NoSuchField(slot.clone()));
+            }
+            self.left_with_auth.forget(slot);
+            secret_fields::put(slot, value, &mut self.edited, stored);
+            return Ok(());
+        }
         if is_only_a_placeholder(value.expose()) {
             let text = value.expose().trim().to_owned();
             document.set_secret_field(slot, Some(text));

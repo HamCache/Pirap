@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
 use gpui_kit::{App, Context, PathPromptOptions, Window};
+use pirap_application::FileUse;
 use pirap_application::session::CertificatePart;
 use pirap_domain::CertificateId;
-use pirap_domain::request::{Body, ClientCertificate};
+use pirap_domain::request::ClientCertificate;
 
 use pirap_text::Msg;
 
@@ -123,7 +124,7 @@ impl RequestScreen {
         .detach();
     }
 
-    fn empty_file_field(&self) -> Option<FilePlace> {
+    fn empty_field_of_the_certificate(&self) -> Option<FilePlace> {
         let request = &self.model.page.as_ref()?.request;
         let part = match &request.settings.client_certificate {
             Some(ClientCertificate::Pem { certificate, .. }) if certificate.is_empty() => {
@@ -137,25 +138,26 @@ impl RequestScreen {
             }
             _ => None,
         };
-        let body = match &request.body {
-            Body::Binary { file, .. } if file.is_empty() => Some(FilePlace::Body),
-            _ => None,
-        };
-        part.map(FilePlace::Certificate).or(body)
+        part.map(FilePlace::Certificate)
     }
 
     pub(super) fn choose_again(
         &mut self,
+        purpose: FileUse,
         file: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !file.as_os_str().is_empty() {
             self.choose_file(FilePlace::Again(file), window, cx);
-        } else if let Some(empty) = self.empty_file_field() {
-            self.choose_file(empty, window, cx);
-        } else {
-            self.show_section(Section::Body, window, cx);
+            return;
+        }
+        match purpose {
+            FileUse::Body => self.show_section(Section::Body, window, cx),
+            FileUse::Certificate => match self.empty_field_of_the_certificate() {
+                Some(empty) => self.choose_file(empty, window, cx),
+                None => self.show_section(Section::Settings, window, cx),
+            },
         }
     }
 }

@@ -436,3 +436,122 @@ fn a_request_changed_outside_is_read_again() {
     lab.workspace.watcher.send(&gone);
     assert_eq!(session.request(&create()), None);
 }
+
+fn log_in_with(session: &WorkspaceSession, kind: &str) {
+    let auth = format!(r#"{{"type":"{kind}","username":"ann"}}"#);
+    change(session, |request| {
+        request.auth = serde_json::from_str(&auth).unwrap();
+    });
+}
+
+fn put_password(session: &WorkspaceSession, text: &str) {
+    let value = SecretValue::new(text);
+    let slot = field("auth/password");
+    session.set_secret_field(&create(), &slot, value).unwrap();
+}
+
+fn password(session: &WorkspaceSession) -> Option<String> {
+    let value = session.reveal_field(&create(), &field("auth/password"));
+    Some(value.ok()?.expose().to_owned())
+}
+
+const FIRST: &str = "made-up-first";
+const SECOND: &str = "made-up-second";
+
+#[test]
+fn each_kind_of_auth_keeps_the_secret_typed_for_it() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    log_in_with(&session, "basic");
+    put_password(&session, FIRST);
+    log_in_with(&session, "digest");
+    assert_eq!(password(&session).as_deref(), Some(FIRST));
+    put_password(&session, SECOND);
+    log_in_with(&session, "basic");
+    assert_eq!(password(&session).as_deref(), Some(FIRST));
+    log_in_with(&session, "digest");
+    assert_eq!(password(&session).as_deref(), Some(SECOND));
+    put_password(&session, "");
+    log_in_with(&session, "basic");
+    log_in_with(&session, "digest");
+    assert_eq!(password(&session), None);
+}
+
+#[test]
+fn a_secret_left_with_its_kind_of_auth_outlives_a_look_at_the_saved_one() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    log_in_with(&session, "basic");
+    put_password(&session, FIRST);
+    assert!(is_saved(&session));
+    log_in_with(&session, "digest");
+    put_password(&session, SECOND);
+    log_in_with(&session, "basic");
+    assert_eq!(password(&session).as_deref(), Some(FIRST));
+    assert!(session.draft_differences(&create()).is_empty());
+    log_in_with(&session, "digest");
+    assert_eq!(password(&session).as_deref(), Some(SECOND));
+}
+
+#[test]
+fn a_secret_left_with_its_kind_of_auth_is_still_known_as_a_secret() {
+    for is_first_saved in [false, true] {
+        let documents = [
+            (create(), without_token()),
+            (dev(), environment(&[("note", "x")])),
+        ];
+        let lab = Lab::new(documents);
+        let session = lab.open();
+        log_in_with(&session, "basic");
+        put_password(&session, FIRST);
+        if is_first_saved {
+            assert!(is_saved(&session));
+        }
+        log_in_with(&session, "digest");
+        put_password(&session, SECOND);
+        log_in_with(&session, "basic");
+        session.edit_variable(&dev(), set("note", SECOND)).unwrap();
+        let answers = Answers::default();
+        let outcome = session.save(&dev(), &answers, &Actor::User).unwrap();
+        let is_asked = matches!(outcome, SaveOutcome::NeedsAnswer(_));
+        assert!(is_asked, "{is_first_saved}: {outcome:?}");
+    }
+}
+
+#[test]
+fn a_new_secret_wins_over_the_one_left_with_its_kind_of_auth() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    log_in_with(&session, "basic");
+    put_password(&session, FIRST);
+    log_in_with(&session, "digest");
+    change(&session, |request| {
+        let auth = format!(r#"{{"type":"basic","password":"{SECOND}"}}"#);
+        request.auth = serde_json::from_str(&auth).unwrap();
+    });
+    assert_eq!(password(&session).as_deref(), Some(SECOND));
+    log_in_with(&session, "digest");
+    change(&session, |request| {
+        let auth = r#"{"type":"basic","password":"{{shop_password}}"}"#;
+        request.auth = serde_json::from_str(auth).unwrap();
+    });
+    let filled = FieldState::FilledByAVariable("{{shop_password}}".to_owned());
+    assert_eq!(states(&session), [("auth/password".to_owned(), filled)]);
+}
+
+#[test]
+fn a_secret_of_a_field_that_was_left_can_be_forgotten() {
+    let lab = Lab::new([(create(), without_token())]);
+    let session = lab.open();
+    session
+        .set_secret_field(&create(), &field("auth/token"), SecretValue::new(TOKEN))
+        .unwrap();
+    change(&session, |request| request.auth = None);
+    session
+        .set_secret_field(&create(), &field("auth/token"), SecretValue::new(""))
+        .unwrap();
+    change(&session, |request| {
+        request.auth = serde_json::from_str(r#"{"type":"bearer"}"#).unwrap();
+    });
+    assert_eq!(token(&session), None);
+}

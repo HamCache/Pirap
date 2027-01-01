@@ -624,13 +624,13 @@ fn a_file_is_sent_only_after_the_user_chose_it_for_that_use() {
     for file in [inside, keys[0], keys[1]] {
         lab.files.put(file, "x");
     }
-    let refused = |file: &Path| SendProblem::FileNotChosen(file.to_owned());
-    assert_eq!(problem_of(&session), refused(inside));
+    let refused = |purpose, file: &Path| SendProblem::FileNotChosen(purpose, file.to_owned());
+    assert_eq!(problem_of(&session), refused(FileUse::Body, inside));
     let choose = |purpose, file: &Path| session.choose_file(purpose, file).unwrap();
     choose(FileUse::Certificate, inside);
-    assert_eq!(problem_of(&session), refused(inside));
+    assert_eq!(problem_of(&session), refused(FileUse::Body, inside));
     assert_eq!(choose(FileUse::Body, inside), "files/r.pdf");
-    assert_eq!(problem_of(&session), refused(keys[0]));
+    assert_eq!(problem_of(&session), refused(FileUse::Certificate, keys[0]));
     assert_eq!(choose(FileUse::Certificate, keys[0]), "/keys/me.pem");
     choose(FileUse::Certificate, keys[1]);
 
@@ -671,7 +671,7 @@ fn a_chosen_name_that_now_leads_to_another_file_is_refused() {
     let sent = Payload::Attached(PathBuf::from(safe));
     assert_eq!(order_of(&session).payload, sent);
     lab.files.link(link, private);
-    let refused = SendProblem::FileNotChosen(PathBuf::from(link));
+    let refused = SendProblem::FileNotChosen(FileUse::Body, PathBuf::from(link));
     assert_eq!(problem_of(&session), refused);
 }
 

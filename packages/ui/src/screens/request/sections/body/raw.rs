@@ -143,7 +143,7 @@ impl GraphQlView {
                 window,
                 cx,
             )
-            .completing(Completes::GraphQl, page, cx)
+            .completing(Completes::Text, page, cx)
             .followed_with_the_card(window, cx),
             operation: TextBox::new(
                 "body-operation",
