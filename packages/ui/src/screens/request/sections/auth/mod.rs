@@ -265,7 +265,7 @@ impl Auth {
             .gap(px(6.))
             .aria_expanded(is_open)
             .on_click(cx.listener(|screen, _, _, cx| screen.turn_advanced_auth(cx)))
-            .child(icon.sized(14.))
+            .child(icon.sized(14.).text_color(tokens(cx).muted))
             .child(words(label));
         div()
             .flex()
