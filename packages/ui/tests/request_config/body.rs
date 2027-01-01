@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::TestAppContext;
+use pirap_domain::HeaderEntry;
 use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, RawLanguage, Request};
 
 use crate::common::Opened;
@@ -616,4 +617,29 @@ fn urlencoded_rows_can_be_typed_as_text_by_mouse(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn urlencoded_rows_can_be_typed_as_text_by_keyboard(cx: &mut TestAppContext) {
     urlencoded_rows_can_be_typed_as_text(With::Keyboard, cx);
+}
+
+#[gpui_kit::test]
+fn a_content_type_typed_again_keeps_its_note_and_its_place(cx: &mut TestAppContext) {
+    let first = HeaderEntry {
+        description: "needed by the gateway".to_owned(),
+        ..HeaderEntry::new("Content-Type", "a/b")
+    };
+    let mut request = request("List", "POST");
+    request.headers = vec![first.clone(), HeaderEntry::new("X-One", "1")];
+    let shop = shop(request);
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", URLENCODED, With::Mouse);
+    app.click_label("Content-Type");
+    for _ in 0..3 {
+        app.press("backspace");
+    }
+    assert_eq!(app.content_type_headers(), Vec::<String>::new());
+    app.write("c/d");
+    let again = HeaderEntry {
+        value: "c/d".to_owned(),
+        ..first
+    };
+    let headers = app.request().headers;
+    assert_eq!(headers, [again, HeaderEntry::new("X-One", "1")]);
 }
