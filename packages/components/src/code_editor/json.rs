@@ -3,6 +3,7 @@ use std::ops::Range;
 use pirap_domain::template::{Placeholder, placeholders};
 
 const INDENT: &str = "  ";
+const DEEPEST: usize = 128;
 const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,7 +271,7 @@ fn first_misplaced(pieces: &[Piece], end: usize) -> Option<usize> {
     while let Some(piece) = rest.next() {
         is_empty = false;
         expects = match piece.token {
-            Token::Open(close) if expects.a_value() => {
+            Token::Open(close) if expects.a_value() && closes.len() < DEEPEST => {
                 closes.push(close);
                 if close == '}' {
                     Expects::KeyOrClose

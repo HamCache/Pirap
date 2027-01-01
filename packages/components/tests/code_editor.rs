@@ -452,3 +452,13 @@ fn a_name_never_crosses_the_end_of_a_string() {
         assert_eq!(formatted.as_deref(), Ok(wanted), "{text}");
     }
 }
+
+#[test]
+fn format_stops_at_a_depth_that_would_grow_the_text_without_end() {
+    let nested = |depth: usize| "[".repeat(depth) + &"]".repeat(depth);
+    assert!(pirap_components::formatted_json(&nested(128)).is_ok());
+    for depth in [129, 100_000] {
+        let refused = pirap_components::formatted_json(&nested(depth));
+        assert_eq!(refused, Err(JsonBreak { line: 1 }), "{depth}");
+    }
+}
