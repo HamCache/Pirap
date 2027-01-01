@@ -120,6 +120,7 @@ pub(super) fn find(text: &str) -> Vec<SecretPart> {
     named_pairs(text, &mut parts);
     named_members(text, &mut parts);
     named_elements(text, &mut parts);
+    named_arguments(text, &mut parts);
     let mut ignored = public_blocks;
     ignored.extend(templates(text));
     ignored.sort_unstable_by_key(|range| range.start);
@@ -609,6 +610,51 @@ fn named_elements(text: &str, parts: &mut Vec<SecretPart>) {
     }
 }
 
+fn named_arguments(text: &str, parts: &mut Vec<SecretPart>) {
+    let mut from = 0;
+    while let Some(opened) = text[from..].find('(').map(|at| from + at) {
+        from = opened + 1;
+        let Some(name) = quoted_argument(text, from) else {
+            continue;
+        };
+        let after = &text[name.end + 1..];
+        let comma = name.end + 1 + after.len() - after.trim_start().len();
+        if !sets_a_value(name_before(&text[..opened]))
+            || name::hint(&text[name]) != NameHint::Secret
+            || !text[comma..].starts_with(',')
+        {
+            continue;
+        }
+        let Some(value) = quoted_argument(text, comma + 1) else {
+            continue;
+        };
+        if !is_harmless(&text[value.clone()])
+            && let Some(range) = literal_part(text, value)
+        {
+            parts.push(SecretPart {
+                range,
+                reason: SecretReason::Name,
+            });
+        }
+    }
+}
+
+fn sets_a_value(function: &str) -> bool {
+    let own_name = function.rsplit('.').next().unwrap_or_default();
+    own_name.starts_with("set") || matches!(own_name, "add" | "append" | "header")
+}
+
+fn quoted_argument(text: &str, from: usize) -> Option<Range<usize>> {
+    let rest = &text[from..];
+    let start = from + rest.len() - rest.trim_start().len();
+    let quote = ["\"", "'", "`"]
+        .into_iter()
+        .find(|quote| text[start..].starts_with(quote))?;
+    let start = start + quote.len();
+    let end = start + length_to_the_closing_quote(&text[start..], quote);
+    text[end..].starts_with(quote).then_some(start..end)
+}
+
 fn value_of_an_element(before_the_end: &str, name: &str) -> Option<Range<usize>> {
     const RAW: &str = "<![CDATA[";
 
@@ -673,10 +719,19 @@ fn length_to_the_closing_quote(text: &str, quote: &str) -> usize {
 fn named_pairs(text: &str, parts: &mut Vec<SecretPart>) {
     let mut from = 0;
     while let Some(equals) = text[from..].find('=').map(|at| from + at) {
-        let start = equals + 1;
+        let rest = &text[equals + 1..];
+        let spaces = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let is_quoted = rest[spaces..].starts_with(['"', '\'']);
+        let start = equals + 1 + if is_quoted { spaces } else { 0 };
         from = start;
-        let name = name_before(&text[..equals]);
-        let name_start = equals - name.len();
+        let before = &text[..equals];
+        let before = if is_quoted {
+            before.trim_end_matches([' ', '\t'])
+        } else {
+            before
+        };
+        let name = name_before(before);
+        let name_start = before.len() - name.len();
         let is_a_pair = !name.is_empty()
             && text[..name_start]
                 .chars()

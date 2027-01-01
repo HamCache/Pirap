@@ -857,3 +857,32 @@ fn a_secret_in_an_xml_element_is_found_by_the_name_of_the_element() {
         assert!(found(text).is_empty(), "{text}");
     }
 }
+
+#[test]
+fn a_secret_that_a_script_sets_is_found_by_its_name() {
+    let found = |text: &str| -> Vec<String> {
+        let parts = guess_in_text(text).into_iter();
+        parts.map(|part| text[part.range].to_owned()).collect()
+    };
+    for text in [
+        "pm.variables.set(\"ops_key\", \"made-up-1\");",
+        "pm.environment.set( 'api_key' , 'made-up-1' )",
+        "request.setRequestHeader('X-Api-Key', 'made-up-1')",
+        "const api_key = 'made-up-1';",
+        "password\t=\t\"made-up-1\"",
+    ] {
+        assert_eq!(found(text), ["made-up-1"], "{text}");
+    }
+    for text in [
+        "pm.variables.set('ops_key', pm.response.json().key)",
+        "pm.variables.set('ops_key', '{{key}}')",
+        "pm.variables.set('user', 'ann')",
+        "pick('password', 'username')",
+        "[\"password\", \"username\"]",
+        "if (token === 'made-up-1') {}",
+        "if (token != 'made-up-1') {}",
+        "const api_key = read();",
+    ] {
+        assert!(found(text).is_empty(), "{text}");
+    }
+}
