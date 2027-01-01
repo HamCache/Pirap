@@ -105,6 +105,16 @@ impl EntryTable {
         self.table.clone()
     }
 
+    pub fn append(
+        table: &Entity<KeyValues>,
+        entries: &[HeaderEntry],
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let rows = entries.iter().map(row_of).collect();
+        table.update(cx, |table, cx| table.append(rows, window, cx));
+    }
+
     pub fn switch(&self, cx: &App) -> Option<AnyElement> {
         Some(text_switch(&self.table, cx)?.into_any_element())
     }

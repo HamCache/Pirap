@@ -304,7 +304,7 @@ impl EnvironmentScreen {
             .map(|entry| {
                 let (title, about) = entry.action.words();
                 MenuItem {
-                    id: entry.action.id(),
+                    id: entry.action.id().into(),
                     title: title.text(cx),
                     about: about.map(|about| about.text(cx)),
                     tone: match entry.action {

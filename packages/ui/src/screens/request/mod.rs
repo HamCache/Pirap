@@ -4,6 +4,7 @@ mod editor;
 mod files;
 mod guard;
 mod header;
+mod header_sets;
 mod inputs;
 mod line;
 mod method;

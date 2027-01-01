@@ -80,6 +80,14 @@ pub enum Question {
         name: SharedString,
         rows: Vec<ChangedField>,
     },
+    HeaderSetName {
+        path: DocPath,
+        of: Option<SharedString>,
+    },
+    DeleteHeaderSet {
+        path: DocPath,
+        name: SharedString,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +174,31 @@ pub enum RequestCommand {
         file: PathBuf,
     },
     LeaveQuestion,
+    AskHeaderSetName {
+        path: DocPath,
+        of: Option<String>,
+    },
+    AskToDeleteHeaderSet {
+        path: DocPath,
+        name: String,
+    },
+    ChangeHeaderSets {
+        path: DocPath,
+        change: HeaderSetChange,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeaderSetChange {
+    Add(String),
+    Rename { from: String, to: String },
+    Delete(String),
+}
+
+pub fn chosen_for_a_set(headers: &[HeaderEntry]) -> Vec<HeaderEntry> {
+    let chosen = headers.iter();
+    let chosen = chosen.filter(|header| header.enabled && !header.name.trim().is_empty());
+    chosen.cloned().collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

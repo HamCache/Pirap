@@ -1,12 +1,16 @@
 use gpui_kit::{Context, Window};
 use pirap_application::save_guard::{Answer, Answers, Finding, Remedy};
 use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_components::Toast;
 use pirap_domain::{Actor, DocPath, TabMenu};
+use pirap_text::Msg;
 
 use super::Asked;
 use crate::desk::Desk;
 use crate::screens::environment::desk::place_name;
-use crate::screens::request::model::{GuardAnswer, GuardedField, RequestGuard, SaveInto, SavedAs};
+use crate::screens::request::model::{
+    GuardAnswer, GuardedField, HeaderSetChange, RequestGuard, SaveInto, SavedAs, chosen_for_a_set,
+};
 
 #[derive(Clone)]
 pub(super) struct Saving {
@@ -15,6 +19,7 @@ pub(super) struct Saving {
     closes: bool,
     answers: Answers,
     is_as_typed: bool,
+    header_sets: Option<HeaderSetChange>,
 }
 
 pub(super) struct Guarding {
@@ -30,10 +35,41 @@ impl Saving {
             closes,
             answers: Answers::default(),
             is_as_typed: false,
+            header_sets: None,
+        }
+    }
+
+    pub fn of_header_sets(path: DocPath, change: HeaderSetChange) -> Self {
+        Self {
+            header_sets: Some(change),
+            ..Self::of(path, false)
+        }
+    }
+
+    fn change_header_sets(
+        &self,
+        session: &WorkspaceSession,
+        change: &HeaderSetChange,
+    ) -> Result<SaveOutcome, SessionError> {
+        let (answers, actor) = (&self.answers, &Actor::User);
+        match change {
+            HeaderSetChange::Add(name) => {
+                let request = session.request(&self.path).unwrap_or_default();
+                let rows = chosen_for_a_set(&request.headers);
+                session.save_header_set(name, rows, answers, actor)
+            }
+            HeaderSetChange::Rename { from, to } => {
+                session.rename_header_set(from, to, answers, actor)
+            }
+            HeaderSetChange::Delete(name) => session.delete_header_set(name, answers, actor),
         }
     }
 
     fn work(&self, session: &WorkspaceSession) -> Result<(SaveOutcome, DocPath), SessionError> {
+        if let Some(change) = &self.header_sets {
+            let outcome = self.change_header_sets(session, change)?;
+            return Ok((outcome, self.path.clone()));
+        }
         match &self.into {
             Some((group, name)) => {
                 let (path, answers) = (&self.path, &self.answers);
@@ -61,21 +97,30 @@ impl Guarding {
     }
 
     pub fn model(&self, session: &WorkspaceSession) -> RequestGuard {
-        let stem = match &self.saving.into {
-            Some((_, name)) => name.as_str().to_owned(),
-            None => self.saving.path.file_stem().to_owned(),
-        };
-        let group = self.group().map(|group| collection_of(session, &group));
         let field = |finding: &Finding| GuardedField {
             place: place_name(&finding.place),
             value: finding.text(),
             can_be_moved: finding.remedy != Remedy::EditByHand,
         };
+        let values = self.findings.iter().map(field).collect();
+        if self.saving.header_sets.is_some() {
+            return RequestGuard {
+                path: self.saving.path.clone(),
+                file: DocPath::workspace().as_str().to_owned().into(),
+                group: session.title_of(&DocPath::globals()).into(),
+                values,
+            };
+        }
+        let stem = match &self.saving.into {
+            Some((_, name)) => name.as_str().to_owned(),
+            None => self.saving.path.file_stem().to_owned(),
+        };
+        let group = self.group().map(|group| collection_of(session, &group));
         RequestGuard {
             path: self.saving.path.clone(),
             file: format!("{stem}.yaml").into(),
             group: group.unwrap_or_default().into(),
-            values: self.findings.iter().map(field).collect(),
+            values,
         }
     }
 }
@@ -141,6 +186,12 @@ impl Desk {
                 };
                 let has_moved = Some(&open.branch) != branch.as_ref();
                 match saved {
+                    Ok((SaveOutcome::Saved { .. }, _)) if saving.header_sets.is_some() => {
+                        if let Some(HeaderSetChange::Add(name)) = &saving.header_sets {
+                            let name = name.trim().to_owned();
+                            desk.toast(Toast::Done(Msg::HeadersSetSaved { name }), cx);
+                        }
+                    }
                     Ok((SaveOutcome::Saved { labelled, moved_to }, path)) => {
                         let count = labelled.len() + moved_to.len();
                         let group = path.enclosing_group();
@@ -177,7 +228,11 @@ impl Desk {
                             open.request.asked = Some(Asked::Guard(guarding));
                         }
                     }
+                    Ok((SaveOutcome::Conflict, _)) if saving.header_sets.is_some() => {
+                        desk.toast(Toast::Problem(Msg::HeadersSetConflict), cx);
+                    }
                     Ok((SaveOutcome::NothingToSave | SaveOutcome::Conflict, _)) => {}
+                    Err(error) if saving.header_sets.is_some() => desk.complain(&error, cx),
                     Err(error) => desk.tell_not_saved(&error, &saving.path, cx),
                 }
                 desk.show_requests(window, cx);

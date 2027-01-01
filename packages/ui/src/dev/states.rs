@@ -71,6 +71,10 @@ pub const STATES: &[&str] = &[
     "req-auth-token-refused",
     "req-auth-token-stopped",
     "req-headers",
+    "req-headers-added",
+    "req-header-sets",
+    "req-set-name",
+    "req-set-delete",
     "req-body",
     "req-body-none",
     "req-body-form",
@@ -251,6 +255,9 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "req" => {
             if name == "answer-markdown" {
                 request::RequestScreen::preview_the_next_answer(cx);
+            }
+            if name == "headers-added" {
+                request::RequestScreen::preview_the_added_headers(cx);
             }
             return request::states::show(shell, name, window, cx);
         }

@@ -24,7 +24,7 @@ pub enum MenuTone {
 
 #[derive(Debug, Clone)]
 pub struct MenuItem {
-    pub id: &'static str,
+    pub id: SharedString,
     pub title: SharedString,
     pub about: Option<SharedString>,
     pub tone: MenuTone,
@@ -118,7 +118,7 @@ impl ContextMenu {
         let keys = self.keys.get(&index).map(|keys| keys.shown);
         let title = words(item.title.clone()).text_color(ink);
         div()
-            .id(item.id)
+            .id(item.id.clone())
             .test_support()
             .role(Role::MenuItem)
             .named(label)

@@ -193,3 +193,14 @@ fn a_file_changed_on_disk_is_not_written_over() {
     assert_eq!(outcome, Ok(SaveOutcome::Conflict));
     assert_eq!(saved_sets(&lab), [set_of("Theirs", Vec::new())]);
 }
+
+#[test]
+fn a_folder_without_workspace_yaml_gets_one_with_its_first_set() {
+    let lab = Lab::new([(DocPath::globals(), Document::Globals(Globals::default()))]);
+    let session = lab.open();
+
+    let outcome = save(&session, "JSON API", json_set().headers);
+
+    assert!(is_saved(&outcome), "{outcome:?}");
+    assert_eq!(saved_sets(&lab), [json_set()]);
+}

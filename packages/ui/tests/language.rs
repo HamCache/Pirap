@@ -124,7 +124,14 @@ const SAME_IN_BOTH: [&str; 109] = [
     "none",
 ];
 
-const IN_A_SENT_REQUEST: [&str; 2] = ["Orders", "TypeError: token is not defined"];
+const IN_A_SENT_REQUEST: [&str; 6] = [
+    "Accept",
+    "Connection",
+    "Cookie",
+    "gzip, br, zstd",
+    "Orders",
+    "TypeError: token is not defined",
+];
 
 const IN_GIT: [&str; 18] = [
     "",

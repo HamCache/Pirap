@@ -140,6 +140,7 @@ pub struct Check {
     label: SharedString,
     text: Option<SharedString>,
     is_on: bool,
+    is_disabled: bool,
     on_toggle: OnToggle,
 }
 
@@ -155,6 +156,7 @@ impl Check {
             label: label.into(),
             text: None,
             is_on,
+            is_disabled: false,
             on_toggle: Box::new(on_toggle),
         }
     }
@@ -163,16 +165,22 @@ impl Check {
         self.text = Some(text.into());
         self
     }
+
+    pub fn disabled(mut self, is_disabled: bool) -> Self {
+        self.is_disabled = is_disabled;
+        self
+    }
 }
 
 impl RenderOnce for Check {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = tokens(cx);
         let is_on = self.is_on;
-        let (background, edge) = if is_on {
-            (tokens.accent, tokens.accent)
-        } else {
-            (tokens.panel, tokens.muted)
+        let (background, edge) = match (is_on, self.is_disabled) {
+            (true, false) => (tokens.accent, tokens.accent),
+            (true, true) => (tokens.muted, tokens.muted),
+            (false, false) => (tokens.panel, tokens.muted),
+            (false, true) => (tokens.sunk, tokens.line),
         };
         Press::new(self.id, self.label)
             .role(gpui_kit::Role::CheckBox)
@@ -180,6 +188,7 @@ impl RenderOnce for Check {
             .radius(4.)
             .min_h(px(28.))
             .gap(px(7.))
+            .disabled(self.is_disabled)
             .on_click(move |_, window, cx| (self.on_toggle)(!is_on, window, cx))
             .child(
                 div()
