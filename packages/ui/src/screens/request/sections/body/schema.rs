@@ -41,7 +41,7 @@ fn failure(page: &Page, cx: &App) -> Option<SharedString> {
                     format!("{title}. {}", about.text(cx)).into()
                 }
                 About::Technical(reason) => format!("{title}. {reason}").into(),
-                About::Listed(..) => title,
+                About::Listed(..) | About::Package(_) => title,
             })
         }
         Reply::NotSent | Reply::Sending { .. } | Reply::Answered(_) | Reply::Stopped => None,

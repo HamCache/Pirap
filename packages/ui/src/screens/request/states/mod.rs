@@ -7,6 +7,7 @@ mod group;
 mod group_docs;
 mod headers;
 mod leak;
+mod packages;
 mod params;
 mod script;
 mod settings;
@@ -153,6 +154,8 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
         },
         secrets: Vec::new(),
         reply: Reply::NotSent,
+        downloading: None,
+        is_in_the_lock: false,
         token: None,
         schema_load: Reply::NotSent,
         groups: groups.iter().map(|&group| group.into()).collect(),

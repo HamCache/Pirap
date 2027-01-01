@@ -14,6 +14,7 @@ pub(crate) mod method;
 pub mod model;
 mod new_host;
 pub mod outcome;
+mod package_question;
 mod questions;
 mod sections;
 mod sidebar;

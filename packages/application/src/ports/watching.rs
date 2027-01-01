@@ -65,4 +65,6 @@ pub enum ScriptEvent {
 
 pub trait ScriptWatcher: Send + Sync {
     fn saw(&self, request: &DocPath, event: &ScriptEvent);
+
+    fn has_downloaded(&self, _request: &DocPath) {}
 }

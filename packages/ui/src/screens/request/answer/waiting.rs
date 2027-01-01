@@ -1,24 +1,82 @@
 use std::time::Duration;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, ElementId, Window, div, px};
-use pirap_components::{Button, code, rich, words};
+use gpui_kit::{AnyElement, App, Context, Div, ElementId, Role, Window, div, px};
+use pirap_application::ports::ScriptMoment;
+use pirap_components::{Button, Named as _, code, rich, words};
 use pirap_icons::Icon;
-use pirap_text::{Msg, digits, duration};
+use pirap_text::{Msg, digits, duration, megabytes};
 use pirap_themes::tokens;
 
 use super::failure::{About, Failure, Way};
+use super::package_refusal::Refused;
 use super::{centred, title};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{Page, RequestCommand};
+use crate::screens::request::package_question::space_meter;
 
 const BAR_WIDTH: f32 = 180.;
 const BAR_ROUND: u128 = 1600;
 const WIDEST: f32 = 360.;
+const PACKAGE_BAR_WIDTH: f32 = 300.;
+const PACKAGE_WIDEST: f32 = 500.;
+const FACT_LABEL: f32 = 80.;
+const METER_WIDTH: f32 = 320.;
 
 impl RequestScreen {
-    fn send_again(&self, cx: &mut Context<Self>) -> Button {
-        Button::new("send-again", Msg::RequestSendAgain.text(cx))
+    fn open_the_lock(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("open-package-lock", Msg::RequestPackageOpenLock.text(cx)).on_click(
+            cx.listener(|screen, _, _, cx| screen.send(RequestCommand::OpenPackageLock, cx)),
+        )
+    }
+
+    fn package_refused(state: Div, refused: Refused, cx: &App) -> Div {
+        let tokens = tokens(cx);
+        let paragraph = |said: &Msg| rich(said, cx).max_w(px(PACKAGE_WIDEST));
+        let facts = refused.facts.into_iter().map(|fact| {
+            div()
+                .flex()
+                .gap(px(12.))
+                .child(
+                    words(fact.label.text(cx))
+                        .flex_none()
+                        .w(px(FACT_LABEL))
+                        .text_left(),
+                )
+                .child(
+                    code(fact.value)
+                        .min_w_0()
+                        .text_left()
+                        .text_color(if fact.is_wrong {
+                            tokens.red
+                        } else {
+                            tokens.ink
+                        }),
+                )
+        });
+        let facts: Vec<Div> = facts.collect();
+        let has_facts = !facts.is_empty();
+        state
+            .children(refused.paragraphs.iter().map(paragraph))
+            .when(has_facts, |state| {
+                state.child(div().flex().flex_col().gap(px(2.)).children(facts))
+            })
+            .children(refused.space.map(|space| {
+                let meter = space_meter("package-space", space.bytes, space.most, cx);
+                div().flex().w(px(METER_WIDTH)).child(meter)
+            }))
+            .children(refused.reason.map(|reason| {
+                code(reason)
+                    .max_w(px(PACKAGE_WIDEST))
+                    .max_h(px(80.))
+                    .overflow_hidden()
+            }))
+            .children(refused.then.iter().map(paragraph))
+    }
+
+    fn send_again(&self, label: Msg, cx: &mut Context<Self>) -> Button {
+        Button::new("send-again", label.text(cx))
             .on_click(cx.listener(|screen, _, _, cx| screen.send_now(cx)))
     }
 
@@ -110,6 +168,60 @@ impl RequestScreen {
             .into_any_element()
     }
 
+    pub(super) fn downloading(page: &Page, cx: &App) -> AnyElement {
+        let tokens = tokens(cx);
+        let Some(shown) = page.downloading else {
+            return centred(cx).into_any_element();
+        };
+        let (number, of) = (digits(shown.number as u64), digits(shown.of as u64));
+        let done = megabytes(shown.done);
+        let (share, how_far) = match shown.total.filter(|total| *total > 0) {
+            Some(total) => (
+                shown.done as f64 / total as f64,
+                Msg::RequestPackageLoadingOf {
+                    done,
+                    total: megabytes(total),
+                    number,
+                    of,
+                },
+            ),
+            None => (
+                shown.number.saturating_sub(1) as f64 / shown.of.max(1) as f64,
+                Msg::RequestPackageLoading { done, number, of },
+            ),
+        };
+        let share = share.clamp(0., 1.);
+        let bar = div()
+            .id("package-download")
+            .test_support()
+            .role(Role::ProgressIndicator)
+            .named(Msg::RequestPackageBar.text(cx))
+            .aria_numeric_value((share * 100.).round())
+            .aria_min_numeric_value(0.)
+            .aria_max_numeric_value(100.)
+            .w(px(PACKAGE_BAR_WIDTH))
+            .h(px(6.))
+            .rounded_full()
+            .overflow_hidden()
+            .bg(tokens.line)
+            .child(
+                div()
+                    .w(px(PACKAGE_BAR_WIDTH * share as f32))
+                    .h_full()
+                    .bg(tokens.accent),
+            );
+        let then = match shown.moment {
+            ScriptMoment::BeforeRequest => Msg::RequestPackageThenSend,
+            ScriptMoment::AfterAnswer => Msg::RequestPackageThenShow,
+        };
+        centred(cx)
+            .child(title(Msg::RequestPackageLoadingTitle.text(cx), cx))
+            .child(bar)
+            .child(words(how_far.text(cx)))
+            .child(words(then.text(cx)).max_w(px(WIDEST)))
+            .into_any_element()
+    }
+
     pub(super) fn waiting(cx: &App) -> AnyElement {
         centred(cx)
             .child(Icon::History.sized(28.).text_color(tokens(cx).amber))
@@ -125,7 +237,7 @@ impl RequestScreen {
             .child(title(Msg::RequestStopped.text(cx), cx))
             .children(from.map(|from| rich(&from, cx)))
             .child(words(Msg::RequestStoppedAbout.text(cx)).max_w(px(WIDEST)))
-            .child(self.send_again(cx))
+            .child(self.send_again(Msg::RequestSendAgain, cx))
             .into_any_element()
     }
 
@@ -137,13 +249,25 @@ impl RequestScreen {
     ) -> AnyElement {
         let tokens = tokens(cx);
         let ink = match failure.about {
-            About::NotAllowed(_) => tokens.amber,
+            About::NotAllowed(_) | About::Package(_) => tokens.amber,
             About::Said(_) | About::Technical(_) | About::Listed(..) => tokens.red,
         };
+        let is_of_a_package = matches!(failure.about, About::Package(_));
         let mut state = centred(cx)
-            .child(Icon::Warning.sized(28.).text_color(ink))
+            .when(is_of_a_package, |state| state.gap(px(6.)).p(px(12.)))
+            .child(
+                Icon::Warning
+                    .sized(if is_of_a_package { 22. } else { 28. })
+                    .text_color(ink),
+            )
             .child(title(failure.title.text(cx), cx));
+        let (mut again, mut opens_the_lock) = (Some(Msg::RequestSendAgain), false);
         state = match failure.about {
+            About::Package(refused) => {
+                again = refused.again.clone();
+                opens_the_lock = refused.opens_the_lock;
+                Self::package_refused(state, *refused, cx)
+            }
             About::Said(about) => state.child(rich(&about, cx).max_w(px(WIDEST))),
             About::NotAllowed(about) => state
                 .child(words(about.text(cx)).max_w(px(WIDEST)))
@@ -196,8 +320,9 @@ impl RequestScreen {
                     .flex_wrap()
                     .justify_center()
                     .gap(px(8.))
-                    .child(self.send_again(cx))
-                    .children(way),
+                    .children(again.map(|label| self.send_again(label, cx)))
+                    .children(way)
+                    .children(opens_the_lock.then(|| self.open_the_lock(cx))),
             )
             .into_any_element()
     }

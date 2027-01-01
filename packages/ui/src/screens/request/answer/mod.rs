@@ -2,6 +2,7 @@ mod body;
 mod cookies;
 pub(in crate::screens::request) mod failure;
 mod headers;
+mod package_refusal;
 mod reason;
 mod tests;
 mod waiting;
@@ -242,11 +243,14 @@ impl RequestScreen {
     }
 
     fn waits_for_an_answer(&self, page: &Page) -> bool {
-        matches!(
-            &self.model.question,
-            Some(Question::Vault { path, asked, .. })
-                if *path == page.item.path && asked.script.moment == ScriptMoment::BeforeRequest
-        )
+        let waiting = match &self.model.question {
+            Some(Question::Vault { path, asked, .. }) => Some((path, asked.script.moment)),
+            Some(Question::Packages { path, asked, .. }) => Some((path, asked.script.moment)),
+            _ => None,
+        };
+        waiting.is_some_and(|(path, moment)| {
+            *path == page.item.path && moment == ScriptMoment::BeforeRequest
+        })
     }
 
     pub(super) fn answer(
@@ -259,10 +263,11 @@ impl RequestScreen {
             Reply::Answered(got) => return self.answered(page, got, window, cx),
             Reply::NotSent | Reply::NoSchema(_) => Self::not_sent(page, cx),
             Reply::Sending { .. } if self.waits_for_an_answer(page) => Self::waiting(cx),
-            Reply::Sending { since } => {
+            Reply::Sending { since } if page.downloading.is_none() => {
                 let now = cx.background_executor().now();
                 Self::sending(page, now.duration_since(*since), cx)
             }
+            Reply::Sending { .. } => Self::downloading(page, cx),
             Reply::Stopped => self.stopped(page, cx),
             Reply::Failed(problem) => self.failed(page, Failure::of(problem, page), cx),
         };

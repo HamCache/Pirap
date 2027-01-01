@@ -6,10 +6,10 @@ use pirap_domain::{
     PackageLock, PackageName, PackageOffers, PlannedPackage, Registry, plan_packages,
 };
 
-use super::SessionError;
 use super::group_settings::OnlyRows;
 use super::scripts::Scripting;
 use super::tokens::for_a_login;
+use super::{SessionError, WorkspaceSession};
 use crate::ports::{
     AppStoreError, Download, LoadedPackage, LoadedPackages, PackageCall, PackageFiles,
     PackageProgress, PackageQuestion, PackageRefusal, PackageStore, PackageToDownload, ScriptEvent,
@@ -96,6 +96,14 @@ struct Getting<'a> {
     wanted: PackageId,
     to_a_registry: SendOrder,
     stop: &'a StopSwitch,
+}
+
+impl WorkspaceSession {
+    pub fn is_in_the_package_lock(&self, package: &PackageId, checksum: &PackageChecksum) -> bool {
+        let lock = self.documents.load_package_lock().ok();
+        let locked = lock.as_ref().and_then(|lock| lock.get(package));
+        locked.is_some_and(|locked| locked.checksum == *checksum)
+    }
 }
 
 impl Getting<'_> {
@@ -394,7 +402,9 @@ impl Scripting<'_> {
         };
         let plan = getting.plan(&lock)?;
         getting.ask(&plan)?;
-        getting.fetch(plan)
+        let fetched = getting.fetch(plan);
+        self.ports.watcher.has_downloaded(&self.path);
+        fetched
     }
 
     fn packages_here(

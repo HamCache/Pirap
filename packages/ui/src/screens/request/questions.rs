@@ -192,6 +192,7 @@ impl RequestScreen {
             | Question::Guard(_)
             | Question::NewHost { .. }
             | Question::Vault { .. }
+            | Question::Packages { .. }
             | Question::Changes { .. }
             | Question::HeaderSetName { .. }
             | Question::DeleteHeaderSet { .. }
@@ -494,6 +495,9 @@ impl RequestScreen {
             Question::Vault {
                 question, asked, ..
             } => self.vault_question(question, &asked, asking, cx),
+            Question::Packages {
+                question, asked, ..
+            } => self.package_question(question, &asked, asking, cx),
             Question::NewHost {
                 question,
                 name,

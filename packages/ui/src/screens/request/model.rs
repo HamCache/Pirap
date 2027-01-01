@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
-use pirap_application::ports::{ScriptMoment, VaultQuestion};
+use pirap_application::ports::{PackageQuestion, ScriptMoment, VaultQuestion};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundGroup, AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
@@ -35,6 +35,8 @@ pub struct Page {
     pub around: AroundRequest,
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
+    pub downloading: Option<Downloading>,
+    pub is_in_the_lock: bool,
     pub token: Option<TokenModel>,
     pub schema_load: Reply,
     pub groups: Vec<SharedString>,
@@ -47,6 +49,15 @@ pub struct GroupPage {
     pub group: Group,
     pub around: AroundGroup,
     pub secrets: Vec<SecretOfACollection>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Downloading {
+    pub moment: ScriptMoment,
+    pub done: u64,
+    pub total: Option<u64>,
+    pub number: usize,
+    pub of: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,6 +111,11 @@ pub enum Question {
         question: u64,
         path: DocPath,
         asked: Box<VaultQuestion>,
+    },
+    Packages {
+        question: u64,
+        path: DocPath,
+        asked: Box<PackageQuestion>,
     },
     Changes {
         name: SharedString,
@@ -244,6 +260,11 @@ pub enum RequestCommand {
     Stop(DocPath),
     StopAsking(DocPath),
     AnswerVault {
+        question: u64,
+        is_agreed: bool,
+    },
+    OpenPackageLock,
+    AnswerPackages {
         question: u64,
         is_agreed: bool,
     },
