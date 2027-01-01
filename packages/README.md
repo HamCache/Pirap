@@ -10,6 +10,7 @@
 | `codec` | Import and export formats | `application`, `domain` |
 | `net` | Requests over HTTP/1.1 and HTTP/2 | `application`, `domain` |
 | `script` | The engine for `pm` scripts, on QuickJS | `application`, `domain` |
+| `webview` | The page that a script made, in a locked WebKit view | `application`, `domain` |
 | `icons` | Icons and pictures | `domain` |
 | `themes` | Colours, gradients and fonts, light and dark | `domain` |
 | `text` | Words in every language, dates and numbers | `domain` |
