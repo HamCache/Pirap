@@ -1,5 +1,6 @@
 mod fields;
 mod kinds;
+mod oauth;
 
 use std::collections::HashMap;
 
@@ -14,7 +15,7 @@ use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use self::fields::{Entry, Field, block_of, text_of, with_entry, write};
+use self::fields::{Choosing, Entry, Field, block_of, text_of, with_entry, write};
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::{CodeBox, TextBox};
@@ -38,7 +39,9 @@ fn kind_of(page: &Page) -> Option<AuthKind> {
 
 fn fresh(kind: AuthKind) -> AuthData {
     let named = (AuthKind::FIELD.to_owned(), kind.key().into());
-    AuthData([named].into_iter().collect())
+    let starting = oauth::starting_fields(kind);
+    let starting = starting.map(|(key, value)| (key.to_owned(), value.into()));
+    AuthData([named].into_iter().chain(starting).collect())
 }
 
 impl Tab for Auth {
@@ -72,7 +75,12 @@ impl Tab for Auth {
     ) -> AnyElement {
         self.keep_to_the_kind_of(shown.page);
         let body = match &shown.page.request.auth {
-            None => inherited(shown.page, cx),
+            None => {
+                let token = oauth::token_row(shown.page, cx);
+                inherited(shown.page, cx).when_some(token, |body, token| {
+                    body.child(div().mt(px(12.)).child(token))
+                })
+            }
             Some(data) => match AuthKind::of(data) {
                 Ok(AuthKind::None) => sentence(Msg::AuthNoneSent, cx),
                 Ok(kind) => self.form(kind, &mut shown, window, cx),
@@ -196,6 +204,17 @@ fn row(label: SharedString, control: AnyElement, cx: &App) -> Div {
         .child(div().flex_1().min_w_0().flex().child(control))
 }
 
+fn boxed(editor: impl IntoElement, cx: &App) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .border_1()
+        .border_color(tokens(cx).line)
+        .rounded(px(8.))
+        .overflow_hidden()
+        .child(editor)
+}
+
 fn under_the_controls(content: impl IntoElement) -> Div {
     div().flex().pl(px(LABEL_WIDTH + 12.)).child(content)
 }
@@ -217,7 +236,8 @@ impl Auth {
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> Div {
-        let form = kinds::of(kind, &shown.page.request, cx);
+        let form = oauth::of(kind, &shown.page.request, cx)
+            .unwrap_or_else(|| kinds::of(kind, &shown.page.request, cx));
         let last_secret = form
             .main
             .iter()
@@ -231,6 +251,9 @@ impl Auth {
                     .text_color(tokens(cx).muted);
                 rows.push(under_the_controls(hint).into_any_element());
             }
+        }
+        if let Some(token) = oauth::token_row(shown.page, cx) {
+            rows.push(under_the_controls(token).into_any_element());
         }
         if !form.advanced.is_empty() {
             rows.push(self.advanced_head(cx));
@@ -310,7 +333,8 @@ impl Auth {
                 });
                 let control = one
                     .field(label.clone(), shown.names)
-                    .wrong(one.is_wrong(shown.page, cx));
+                    .wrong(one.is_wrong(shown.page, cx))
+                    .when_some(oauth::placeholder(key, cx), |field, hint| field.hint(hint));
                 let control = div().flex_1().min_w_0().child(control).into_any_element();
                 row(label, control, cx).into_any_element()
             }
@@ -329,15 +353,35 @@ impl Auth {
                     )
                 });
                 let editor = one.editor(label.clone(), shown.names);
+                let control = boxed(editor, cx).h(px(110.)).into_any_element();
+                row(label, control, cx).into_any_element()
+            }
+            Field::Lines { key, label, about } => {
+                let one = self.blocks.entry(key).or_insert_with(|| {
+                    CodeBox::of_variables(
+                        format!("auth-{key}"),
+                        CodeLanguage::Plain,
+                        move |request: &Request| block_of(request, key, ""),
+                        move |text, request| {
+                            with_entry(request, key, Entry::unless_usual(&text, ""))
+                        },
+                        shown.page,
+                        window,
+                        cx,
+                    )
+                });
+                let editor = one.editor(label.clone(), shown.names);
+                let about = words(about.text(cx))
+                    .text_size(px(12.))
+                    .text_color(tokens(cx).muted);
                 let control = div()
                     .flex_1()
                     .min_w_0()
-                    .h(px(110.))
-                    .border_1()
-                    .border_color(tokens(cx).line)
-                    .rounded(px(8.))
-                    .overflow_hidden()
-                    .child(editor)
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(boxed(editor, cx).h(px(72.)))
+                    .child(about)
                     .into_any_element();
                 row(label, control, cx).into_any_element()
             }
@@ -376,30 +420,67 @@ impl Auth {
                 usual,
                 choices,
             } => {
-                let selected = text_of(&shown.page.request, key, usual);
+                let written = text_of(&shown.page.request, key, usual);
                 let selected = choices
                     .iter()
                     .map(|choice| choice.value)
-                    .find(|value| *value == selected);
-                let choices = choices
-                    .into_iter()
-                    .map(|choice| Choice::new(choice.value, choice.title, choice.about.text(cx)));
-                let screen = cx.entity();
-                let dropdown = Dropdown::new(
-                    SharedString::from(format!("auth-{key}")),
-                    label.clone(),
-                    choices.collect(),
-                    selected.as_ref(),
-                    move |picked: &&'static str, _, cx| {
-                        let entry = Entry::unless_usual(picked, usual);
-                        screen.update(cx, |screen, cx| write(screen, key, entry, cx));
+                    .find(|value| *value == written);
+                dropdown(key, label, choices, selected, cx, move |picked| {
+                    Entry::unless_usual(picked, usual)
+                })
+            }
+            Field::Either {
+                key,
+                label,
+                off,
+                on,
+            } => {
+                let is_on = text_of(&shown.page.request, key, "false") == "true";
+                let (off_value, on_value) = (off.value, on.value);
+                let selected = if is_on { on_value } else { off_value };
+                dropdown(
+                    key,
+                    label,
+                    vec![off, on],
+                    Some(selected),
+                    cx,
+                    move |picked| {
+                        if picked == on_value {
+                            Entry::On(true)
+                        } else {
+                            Entry::Left
+                        }
                     },
-                );
-                let control = div().w(px(260.)).child(dropdown).into_any_element();
-                row(label, control, cx).into_any_element()
+                )
             }
         }
     }
+}
+
+fn dropdown(
+    key: &'static str,
+    label: SharedString,
+    choices: Vec<Choosing>,
+    selected: Option<&'static str>,
+    cx: &mut Context<RequestScreen>,
+    entry_of: impl Fn(&'static str) -> Entry + 'static,
+) -> AnyElement {
+    let choices = choices
+        .into_iter()
+        .map(|choice| Choice::new(choice.value, choice.title, choice.about.text(cx)));
+    let screen = cx.entity();
+    let dropdown = Dropdown::new(
+        SharedString::from(format!("auth-{key}")),
+        label.clone(),
+        choices.collect(),
+        selected.as_ref(),
+        move |picked: &&'static str, _, cx| {
+            let entry = entry_of(picked);
+            screen.update(cx, |screen, cx| write(screen, key, entry, cx));
+        },
+    );
+    let control = div().w(px(260.)).child(dropdown).into_any_element();
+    row(label, control, cx).into_any_element()
 }
 
 impl RequestScreen {
