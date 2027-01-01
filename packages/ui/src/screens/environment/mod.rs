@@ -147,6 +147,7 @@ impl EnvironmentScreen {
         }
         if self.model.shown != model.shown {
             self.variables.show_another_document();
+            self.close_menu(window, cx);
             let mut items = model.items.iter();
             let shown = items.position(|item| model.shown.as_ref() == Some(&item.path));
             if let Some(shown) = shown {

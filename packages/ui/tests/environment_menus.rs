@@ -445,3 +445,22 @@ fn the_name_field_says_what_it_names(cx: &mut TestAppContext) {
         app.press("escape");
     }
 }
+
+#[gpui_kit::test]
+fn a_menu_closes_when_its_environment_is_deleted_elsewhere(cx: &mut TestAppContext) {
+    for (of, index) in [("variable", BASE_URL), ("environment", DEV)] {
+        for by in EACH_WAY {
+            let shop = Shop::usual();
+            let mut app = shop.open(Menu::Environment, cx);
+            open_menu(&mut app, of, index, by);
+            shop.delete_outside(&dev());
+            app.wait_until("staging is shown", |app| {
+                app.settle();
+                app.says("https://staging.test")
+            });
+            assert!(!app.has("menu"), "{of} {by:?}");
+            assert_eq!(shop.on_disk(&staging()).len(), 1, "{of} {by:?}");
+            app.close();
+        }
+    }
+}
