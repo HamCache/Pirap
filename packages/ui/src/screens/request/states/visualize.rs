@@ -9,7 +9,7 @@ use pirap_domain::ContentHash;
 
 use super::answer::{answered, create_order_script, with};
 use crate::desk::pages::PageToOpen;
-use crate::screens::request::model::{DrawnPage, Question, RequestModel};
+use crate::screens::request::model::{DrawnPage, Home, Question, RequestModel};
 use crate::screens::request::outcome::{Got, Reply};
 
 const BYTES: u64 = 388;
@@ -128,8 +128,29 @@ fn with_a_chart(answer: Option<bool>) -> Option<RequestModel> {
         model.question = Some(Question::PageHost {
             question: 1,
             name: model.page.as_ref()?.item.name.clone().into(),
+            counts_in: None,
             asked,
         });
+    }
+    Some(model)
+}
+
+fn with_hosts_left_to_ask_about() -> Option<RequestModel> {
+    let mut model = with_a_chart(Some(true))?;
+    let access = &mut model.page.as_mut()?.drawn.as_mut()?.access;
+    let other = |name: &str| PageHost::of(&format!("https://{name}.example.com")).ok();
+    access
+        .allowed
+        .extend(["fonts", "img"].into_iter().filter_map(other));
+    let left = ["a", "b", "c", "d", "e"];
+    access.denied.extend(left.into_iter().filter_map(other));
+    Some(model)
+}
+
+fn with_a_chart_of_the_collection() -> Option<RequestModel> {
+    let mut model = with_a_chart(None)?;
+    if let Some(Question::PageHost { counts_in, .. }) = &mut model.question {
+        *counts_in = Some(Home::Collection("Orders".to_owned()));
     }
     Some(model)
 }
@@ -157,6 +178,8 @@ pub(super) fn state(name: &str) -> Option<RequestModel> {
         "viz" => model(SCRIPT, Some(page()), BYTES),
         "vizempty" => model(WITHOUT_A_PAGE, None, BYTES_OF_A_SCRIPT_WITHOUT_A_PAGE),
         "vizhost" => with_a_chart(None)?,
+        "vizgroup" => with_a_chart_of_the_collection()?,
+        "vizmore" => with_hosts_left_to_ask_about()?,
         "vizblock" => with_a_chart(Some(false))?,
         "vizon" => with_a_chart(Some(true))?,
         "vizerr" => model(WRONG, Some(wrong()), BYTES),

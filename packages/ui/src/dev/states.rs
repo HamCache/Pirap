@@ -83,6 +83,8 @@ pub const STATES: &[&str] = &[
     "req-vizempty",
     "req-vizerr",
     "req-vizhost",
+    "req-vizgroup",
+    "req-vizmore",
     "req-vizblock",
     "req-vizon",
     "req-params",

@@ -19,7 +19,9 @@ use pirap_application::ports::{
 };
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_components::Toast;
-use pirap_domain::{ContentHash, Document, HeaderEntry, LanguageCode, Settings};
+use pirap_domain::{
+    ContentHash, DocKind, DocPath, Document, Group, HeaderEntry, LanguageCode, Settings,
+};
 use pirap_text::Msg;
 use pirap_ui::desk::pages::{PageEvent, WhyNoPage};
 use pirap_ui::shared::{Command, Menu};
@@ -998,4 +1000,143 @@ fn what_lies_over_the_page_takes_the_mouse(cx: &mut TestAppContext) {
     app.settle();
     app.press_where_it_covers_the_page("branch-panel");
     assert_eq!(pages.pressed(), 1, "a modal");
+}
+
+fn with_the_script_in(shop: &Shop, group: DocPath) {
+    let documents = &shop.workspace.documents;
+    let mut written = match documents.load(&group) {
+        Ok(loaded) => loaded.document.group().unwrap().clone(),
+        Err(_) => Group {
+            name: "Drafts".to_owned(),
+            ..Group::default()
+        },
+    };
+    SCRIPT.clone_into(&mut written.scripts.after_response);
+    let written = match group.kind() {
+        DocKind::Folder => Document::Folder(written),
+        _ => Document::Collection(written),
+    };
+    documents.edit_outside(group, written);
+    let mut list = request("List", "GET");
+    list.scripts.after_response.clear();
+    documents.edit_outside(in_orders("list"), document(list));
+}
+
+#[gpui_kit::test]
+fn a_page_of_a_group_script_says_that_the_answer_counts_for_every_request(cx: &mut TestAppContext) {
+    for (language, answer, script, counts) in [
+        (
+            "en",
+            "Your answer",
+            "Collection Orders",
+            "Counts for every request in this collection",
+        ),
+        (
+            "th",
+            "คำตอบของคุณ",
+            "Collection Orders",
+            "ใช้กับทุก request ใน collection นี้",
+        ),
+    ] {
+        let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+        let mut app = with_the_question(&shop, language, cx);
+        assert!(!app.says(answer) && !app.says(counts) && !app.says(script));
+        app.close();
+
+        with_the_script_in(&shop, path("collections/orders/collection.yaml"));
+        let mut app = with_the_question(&shop, language, cx);
+        for said in [answer, script, counts] {
+            assert!(app.says(said), "{said}: {:?}", app.texts());
+        }
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_of_a_folder_script_names_the_folder(cx: &mut TestAppContext) {
+    for (language, script, counts) in [
+        (
+            "en",
+            "Folder Orders / Drafts",
+            "Counts for every request in this folder",
+        ),
+        ("th", "โฟลเดอร์ Orders / Drafts", "ใช้กับทุก request ในโฟลเดอร์นี้"),
+    ] {
+        let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+        with_the_script_in(&shop, path("collections/orders/drafts/folder.yaml"));
+        let inside = path("collections/orders/drafts/inside.yaml");
+        let documents = &shop.workspace.documents;
+        documents.edit_outside(inside, document(request("Inside", "GET")));
+        let mut app = open_list(&shop, language, cx);
+        app.click_row("Drafts");
+        app.click_row("Inside");
+        app.click("send");
+        app.comes("the answer", |app| app.has(VISUALIZE));
+        app.click(VISUALIZE);
+        app.comes("the question", |app| app.has(ALLOW));
+        for said in [script, counts] {
+            assert!(app.says(said), "{said}: {:?}", app.texts());
+        }
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_long_name_of_a_request_leaves_room_for_the_facts_of_the_page(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let name = format!("List\u{202e}{} end", " very".repeat(80));
+    let mut list = request(&name, "GET");
+    SCRIPT.clone_into(&mut list.scripts.after_response);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(in_orders("list"), document(list));
+    shop.fakes.save(&Settings::default());
+    let app = open_as_saved(&shop.fakes, cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(&shop, app);
+    app.click_row("Orders");
+    app.click_row(&name);
+    app.click("send");
+    app.comes("the answer", |app| app.has(VISUALIZE));
+    app.click(VISUALIZE);
+    app.comes("the question", |app| app.has(ALLOW));
+    let texts = app.texts();
+    let about = texts.iter().find(|text| text.contains("Visualize tab of"));
+    let about = about.unwrap();
+    assert!(about.starts_with("The page in the Visualize tab of List\\u{202e} very"));
+    assert!(about.contains("…") && about.contains("very end asks for a file"));
+    assert!(about.chars().count() < 130, "{about}");
+    assert!(app.says("Let this page connect to cdn.example.test?"));
+}
+
+#[gpui_kit::test]
+fn a_page_asks_about_three_hosts_and_then_waits_for_the_user(cx: &mut TestAppContext) {
+    let hosts: String = (1..=5)
+        .map(|number| format!("<img src=\"https://h{number}.example.test/a.png\">"))
+        .collect();
+    let (shop, _) = shop_that_draws(Some(page(&hosts)));
+    let mut app = with_the_question(&shop, "en", cx);
+    let asks = |app: &mut Opened<'_>, number: usize| {
+        let title = format!("Let this page connect to h{number}.example.test?");
+        app.comes("the next host", |app| app.says(&title));
+        app.answer(&shop, ALLOW, false);
+    };
+    for number in 1..=3 {
+        asks(&mut app, number);
+    }
+    app.comes("the three answers", |_| kept(&shop).len() == 3);
+    let rest = "This page is not connected to h4.example.test, h5.example.test and parts of it \
+                may be missing";
+    app.comes("the hosts that are left", |app| app.says(rest));
+    assert!(!app.has(ALLOW), "three questions are enough");
+    let opened = shop.fakes.pages.opened().pop().unwrap();
+    assert_eq!(opened.allowed.len(), 3);
+
+    let next = ("page-hosts", 1_usize);
+    assert_eq!(app.label(next), "Choose again");
+    app.answer(&shop, next, false);
+    asks(&mut app, 4);
+    asks(&mut app, 5);
+    app.comes("every answer", |_| kept(&shop).len() == 5);
+    assert!(!app.has(ALLOW) && !app.says(rest));
+    assert!(kept(&shop).iter().all(|(_, is_allowed)| *is_allowed));
 }

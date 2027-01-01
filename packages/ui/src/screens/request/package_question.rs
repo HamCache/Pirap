@@ -15,6 +15,7 @@ use super::RequestScreen;
 use super::model::RequestCommand;
 use super::questions::Asking;
 use super::vault_question::stage_of;
+use crate::shared::{as_written, short_name};
 
 const LABEL: f32 = 104.;
 const LIST_HEIGHT: f32 = 116.;
@@ -40,7 +41,7 @@ impl PackageNeeds {
 }
 
 fn script_of(asked: &PackageQuestion, cx: &App) -> Msg {
-    let name = asked.script.title.clone();
+    let name = short_name(&asked.script.title);
     let stage = stage_of(asked.script.moment).text(cx).to_string();
     match asked.line {
         Some(line) => Msg::RequestVaultScriptLine {
@@ -73,7 +74,7 @@ fn said(label: Msg, value: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 fn from(asked: &PackageQuestion, cx: &App) -> Div {
-    let hosts = asked.hosts.iter().map(|host| code(host.clone()));
+    let hosts = asked.hosts.iter().map(|host| code(as_written(host)));
     row(Msg::RequestPackageFrom, cx).child(
         div()
             .flex()

@@ -1,3 +1,4 @@
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     ClipboardItem, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px,
     size,
@@ -152,6 +153,31 @@ fn a_secret_can_be_copied_without_showing_it(cx: &mut TestAppContext) {
     let copied = shop.fakes.clipboard.copied();
     assert_eq!(copied, [SecretValue::new("made-up-password")]);
     assert!(app.shown_in("Password").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_secret_is_not_copied_after_the_request_or_the_branch_was_left(cx: &mut TestAppContext) {
+    for is_branch in [true, false] {
+        let shop = shop(basic());
+        shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+        let mut app = open_list(&shop, cx);
+        app.section(AUTH);
+        let row = app.row("Orders");
+        app.cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.click("copy-auth/password", cx);
+            if !is_branch {
+                window.click(("request", row), cx);
+            }
+        });
+        if is_branch {
+            shop.switch_git_to("feature");
+        }
+        app.settle();
+        assert!(shop.fakes.clipboard.copied().is_empty(), "{is_branch}");
+        assert!(!app.says("Copied"));
+        app.close();
+    }
 }
 
 #[gpui_kit::test]

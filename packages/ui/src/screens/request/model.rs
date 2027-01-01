@@ -182,6 +182,7 @@ pub enum Question {
     PageHost {
         question: u64,
         name: SharedString,
+        counts_in: Option<Home>,
         asked: HostQuestion,
     },
     Changes {

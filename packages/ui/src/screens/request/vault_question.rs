@@ -7,8 +7,10 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::RequestScreen;
+use super::group::folder_in_the_workspace;
 use super::model::RequestCommand;
 use super::questions::Asking;
+use crate::shared::{as_written, name_in_a_button, short_name};
 
 const LABEL: f32 = 92.;
 
@@ -20,7 +22,7 @@ pub(super) fn stage_of(moment: ScriptMoment) -> Msg {
 }
 
 fn script_of(asked: &VaultQuestion, cx: &App) -> Msg {
-    let name = asked.script.title.clone();
+    let name = short_name(&asked.script.title);
     let stage = stage_of(asked.script.moment).text(cx).to_string();
     match asked.line {
         Some(line) => Msg::RequestVaultScriptLine {
@@ -77,7 +79,8 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
-        let title = asked.collection_title.clone();
+        let title = short_name(&asked.collection_title);
+        let folder = as_written(&folder_in_the_workspace(&asked.collection));
         let wanted = row(Msg::RequestVaultWants, cx).child(
             div()
                 .flex()
@@ -86,7 +89,7 @@ impl RequestScreen {
                 .min_w_0()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(words(verb_of(asked).text(cx)))
-                .child(code(asked.name.as_str().to_owned()).min_w_0()),
+                .child(code(short_name(asked.name.as_str())).min_w_0()),
         );
         let facts = div()
             .flex()
@@ -99,6 +102,7 @@ impl RequestScreen {
             .border_color(tokens.line)
             .bg(tokens.sunk)
             .child(said(Msg::RequestVaultCollection, title.clone(), cx))
+            .child(said(Msg::RequestHostSource, folder, cx).text_color(tokens.muted))
             .child(said(
                 Msg::RequestVaultScript,
                 script_of(asked, cx).text(cx),
@@ -120,10 +124,7 @@ impl RequestScreen {
         };
         Modal::new(
             "vault-question",
-            Msg::RequestVaultTitle {
-                name: title.clone(),
-            }
-            .text(cx),
+            Msg::RequestVaultTitle { name: title }.text(cx),
             ModalKind::Question,
             &asking.focus,
         )
@@ -143,7 +144,9 @@ impl RequestScreen {
         .action(
             self.button(
                 "allow-vault",
-                Msg::RequestVaultYes { name: title },
+                Msg::RequestVaultYes {
+                    name: name_in_a_button(&asked.collection_title),
+                },
                 answer(true),
                 cx,
             )
