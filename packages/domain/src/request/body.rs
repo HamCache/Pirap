@@ -296,13 +296,8 @@ struct RowFields {
 
 impl RowFields {
     fn keep_a_value_or_a_file(&mut self) {
-        let file = self.extra.get("file").and_then(Value::as_str);
-        if self.file.is_none() && file.is_some() {
-            if self.value.as_deref().is_some_and(|value| !value.is_empty()) {
-                self.extra.shift_remove("file");
-            } else {
-                self.value = None;
-            }
+        if self.value.is_some() {
+            self.file = None;
         }
     }
 }
