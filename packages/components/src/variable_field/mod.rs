@@ -1,7 +1,7 @@
 mod attention;
 mod text;
 
-use gpui_kit::component::input::{Input, MoveDown};
+use gpui_kit::component::input::{Copy, Cut, Input, MoveDown};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, ClipboardItem, Entity, Focusable as _, KeyDownEvent, MouseMoveEvent, Pixels, Point,
@@ -160,6 +160,8 @@ impl RenderOnce for VariableField {
             self.text.clone(),
             self.text.clone(),
         );
+        let (pasted, takes, is_disabled) = (self.text.clone(), self.on_paste, self.is_disabled);
+        let (copied, cut) = (self.text.clone(), self.text.clone());
         let line = Input::new(&input)
             .id(self.id.clone())
             .aria_label(without_word_ends(&label))
@@ -169,7 +171,11 @@ impl RenderOnce for VariableField {
             .w_full()
             .text_size(px(self.text_size))
             .when(is_code, |input| input.font_family(CODE_FAMILY))
-            .when_some(self.on_paste, |input, takes| input.on_paste(takes));
+            .on_paste(move |clip, window, cx| {
+                takes.as_ref().is_some_and(|takes| takes(clip, window, cx))
+                    || !is_disabled
+                        && pasted.update(cx, |text, cx| text.paste_marked(clip, window, cx))
+            });
         let after_paint = canvas(
             |_, _, _| {},
             move |_, (), window, cx| {
@@ -192,6 +198,16 @@ impl RenderOnce for VariableField {
             })
             .capture_key_down(move |event, _, cx| {
                 if edits_the_variable(event) && edited.update(cx, |text, cx| text.enter(cx)) {
+                    cx.stop_propagation();
+                }
+            })
+            .capture_action(move |_: &Copy, window, cx| {
+                if copied.update(cx, |text, cx| text.copy_marked(false, window, cx)) {
+                    cx.stop_propagation();
+                }
+            })
+            .capture_action(move |_: &Cut, window, cx| {
+                if cut.update(cx, |text, cx| text.copy_marked(!is_disabled, window, cx)) {
                     cx.stop_propagation();
                 }
             })

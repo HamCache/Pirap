@@ -267,7 +267,7 @@ fn several_pasted_lines_make_several_rows(cx: &mut TestAppContext) {
     page.click("value-0");
     page.press("cmd-a");
     page.paste("a: 1\nb: 2");
-    assert_eq!(page.shown()[0].2, "a: 1 b: 2", "a value stays one value");
+    assert_eq!(page.shown()[0].2, "a: 1\nb: 2", "a value stays one value");
 }
 
 #[gpui_kit::test]
@@ -409,4 +409,190 @@ fn five_hundred_rows_draw_only_what_is_seen(cx: &mut TestAppContext) {
     }
     page.settle();
     assert!(page.is_shown("key-499"), "the end is reached");
+}
+
+#[gpui_kit::test]
+fn an_edit_of_a_cell_keeps_the_line_breaks_of_its_row(cx: &mut TestAppContext) {
+    let mut page = page(cx, vec![row("key", "one\ntwo\tthree", "line 1\nline 2")]);
+    page.click("value-0");
+    page.press("end");
+    page.write("!");
+    page.click("description-0");
+    page.press("end");
+    page.write("!");
+    assert_eq!(
+        page.shown(),
+        [is(true, "key", "one\ntwo\tthree!", "line 1\nline 2!")]
+    );
+}
+
+fn echoing(cx: &mut TestAppContext, rows: Vec<KeyValue>) -> Page<'_, Form> {
+    open(cx, (600., 400.), move |window, cx| {
+        let mut form = Form::new(KeyValueColumns::WithDescription, rows, cx);
+        let table = form.table.clone();
+        form._hears = cx.subscribe_in(
+            &table,
+            window,
+            |_, table, event: &KeyValuesEvent, window, cx| {
+                if matches!(event, KeyValuesEvent::Changed) {
+                    let rows = table.read(cx).rows();
+                    table.update(cx, |table, cx| table.set_rows(rows, window, cx));
+                }
+            },
+        );
+        form
+    })
+}
+
+fn three_rows() -> Vec<KeyValue> {
+    vec![
+        row("a", "1", "first"),
+        row("b", "2", "second"),
+        row("c", "3", "third"),
+    ]
+}
+
+#[gpui_kit::test]
+fn a_cut_line_pasted_back_keeps_its_description_while_rows_are_given_back(cx: &mut TestAppContext) {
+    let mut page = echoing(cx, three_rows());
+    page.click("params-switch");
+    page.click("params-text");
+    page.press("cmd-up");
+    page.press("shift-down");
+    page.press("cmd-x");
+    assert_eq!(page.keys(), ["b", "c"]);
+    page.press("cmd-down");
+    page.press("enter");
+    page.press("cmd-v");
+    page.click("params-switch");
+    assert_eq!(
+        page.shown(),
+        [
+            is(true, "b", "2", "second"),
+            is(true, "c", "3", "third"),
+            is(true, "a", "1", "first")
+        ]
+    );
+    let origins: Vec<_> = page.rows().into_iter().map(|row| row.origin).collect();
+    assert_eq!(origins, [Some(0), Some(1), Some(2)]);
+}
+
+#[gpui_kit::test]
+fn an_undo_in_the_text_form_brings_descriptions_back_while_rows_are_given_back(
+    cx: &mut TestAppContext,
+) {
+    let mut page = echoing(cx, three_rows());
+    let before = page.shown();
+    page.click("params-switch");
+    page.click("params-text");
+    page.press("cmd-a");
+    page.press("backspace");
+    assert_eq!(page.shown(), []);
+    page.press("cmd-z");
+    page.click("params-switch");
+    assert_eq!(page.shown(), before);
+}
+
+#[gpui_kit::test]
+fn the_text_form_of_a_table_comes_back_when_it_is_pasted_into_a_table(cx: &mut TestAppContext) {
+    let rows = vec![
+        row("a", "x\ty", ""),
+        row("b\tc", "2", ""),
+        off(row("d", "3", "")),
+    ];
+    let mut page = page(cx, rows);
+    let before = page.shown();
+    page.click("params-switch");
+    page.click("params-text");
+    page.press("cmd-a");
+    page.press("cmd-c");
+    page.click("params-switch");
+    page.click("key-3");
+    page.press("cmd-v");
+    assert_eq!(page.shown()[3..], before);
+}
+
+#[gpui_kit::test]
+fn command_enter_is_told_from_a_cell_and_from_the_text_form(cx: &mut TestAppContext) {
+    let mut page = page(cx, two_rows());
+    let enters = |page: &mut Page<'_, Form>| -> Vec<bool> {
+        let heard = page.heard().into_iter();
+        heard
+            .filter_map(|event| match event {
+                KeyValuesEvent::EnterPressed { with_command } => Some(with_command),
+                _ => None,
+            })
+            .collect()
+    };
+    page.click("key-0");
+    page.press("cmd-enter");
+    assert_eq!(enters(&mut page), [true]);
+    page.click("params-switch");
+    page.click("params-text");
+    page.heard();
+    page.press("enter");
+    assert_eq!(enters(&mut page), Vec::<bool>::new());
+    page.press("cmd-enter");
+    assert_eq!(enters(&mut page), [true]);
+}
+
+#[gpui_kit::test]
+fn a_row_that_is_emptied_is_no_row_and_a_given_empty_one_stays(cx: &mut TestAppContext) {
+    let mut page = page(
+        cx,
+        vec![row("a", "", ""), row("", "", ""), row("c", "", "")],
+    );
+    assert_eq!(page.keys(), ["a", "", "c"]);
+    page.click("key-0");
+    page.press("end");
+    page.press("backspace");
+    assert_eq!(page.keys(), ["", "c"]);
+    let rows = page.rows();
+    page.table(|table, window, cx| table.set_rows(rows, window, cx));
+    assert_eq!(page.keys(), ["", "c"]);
+    page.write("z");
+    let origins: Vec<_> = page.rows().into_iter().map(|row| row.origin).collect();
+    assert_eq!(page.keys(), ["z", "", "c"]);
+    assert_eq!(origins, [None, Some(0), Some(1)]);
+}
+
+#[gpui_kit::test]
+fn typing_in_a_row_that_was_scrolled_away_is_kept_and_shows_the_row(cx: &mut TestAppContext) {
+    let rows = (0..500)
+        .map(|at| row(&format!("key{at}"), "v", ""))
+        .collect();
+    let mut page = page(cx, rows);
+    page.click("key-0");
+    page.press("end");
+    page.write("a");
+    page.cx.update(|window, cx| {
+        window.scroll("params", ScrollDelta::Pixels(point(px(0.), px(-900.))), cx);
+    });
+    page.settle();
+    assert!(page.is_shown("key-30"), "the table is scrolled");
+    page.cx.simulate_input("b");
+    page.settle();
+    assert_eq!(page.keys()[0], "key0ab");
+    assert!(page.is_shown("key-0") && !page.is_shown("key-30"));
+    page.write("c");
+    assert_eq!(page.keys()[0], "key0abc");
+    assert_eq!(page.focused().as_deref(), Some("Key, row 1"));
+}
+
+#[gpui_kit::test]
+fn command_z_brings_back_a_deleted_row_and_takes_away_pasted_ones(cx: &mut TestAppContext) {
+    let mut page = page(cx, two_rows());
+    let before = page.rows();
+    page.click("delete-0");
+    page.press("cmd-z");
+    assert_eq!(page.rows(), before);
+    assert_eq!(page.focused().as_deref(), Some("Key, row 1"));
+    page.click("key-2");
+    page.paste("a: 1\nb: 2");
+    page.press("cmd-z");
+    assert_eq!(page.rows(), before);
+    page.click("delete-0");
+    page.write("x");
+    page.press("cmd-z");
+    assert_eq!(page.keys(), ["dry_run"], "typing is undone first");
 }

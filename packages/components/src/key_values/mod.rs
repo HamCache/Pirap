@@ -98,11 +98,32 @@ pub enum KeyValuesEvent {
     AttachmentAsked(RowId),
 }
 
+enum Removal {
+    Deleted { at: usize, row: Box<Row> },
+    Pasted { first: RowId, count: usize },
+}
+
 struct TextMode {
     state: Entity<TextareaState>,
     rows: Vec<KeyValue>,
+    opened: Vec<KeyValue>,
+    matched: Vec<Option<usize>>,
     lines: usize,
     _typing: Subscription,
+}
+
+impl TextMode {
+    fn adopt_origins(&mut self, rows: &[KeyValue]) {
+        for row in &mut self.opened {
+            row.origin = None;
+        }
+        for (old, new) in self.matched.iter().zip(rows) {
+            if let Some(row) = old.and_then(|old| self.opened.get_mut(old)) {
+                row.origin = new.origin;
+            }
+        }
+        self.rows = rows.to_vec();
+    }
 }
 
 pub struct KeyValues {
@@ -113,6 +134,7 @@ pub struct KeyValues {
     rows: Vec<Row>,
     next_id: usize,
     text: Option<TextMode>,
+    removal: Option<Removal>,
     is_disabled: bool,
     scroll: UniformListScrollHandle,
     reach: Reach,
@@ -156,6 +178,7 @@ impl KeyValues {
             rows: Vec::new(),
             next_id: 0,
             text: None,
+            removal: None,
             is_disabled: false,
             scroll: UniformListScrollHandle::new(),
             reach: Reach::default(),
@@ -256,6 +279,7 @@ impl KeyValues {
     }
 
     fn start_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.removal = None;
         let rows = self.table_rows();
         let written = text_form::as_text(&rows);
         let lines = count_lines(&written);
@@ -264,19 +288,26 @@ impl KeyValues {
                 .indent_with_tab(false)
                 .default_value(written)
         });
-        let typing = cx.subscribe(&state, |table, state, event, cx| {
-            if matches!(event, InputEvent::Change) {
+        let typing = cx.subscribe(&state, |table, state, event, cx| match event {
+            InputEvent::Change => {
                 let typed = state.read(cx).value();
-                let rows = text_form::with_text(&table.table_rows(), &typed);
                 if let Some(text) = &mut table.text {
-                    text.rows = rows;
+                    let read = text_form::with_text(&text.opened, &typed);
+                    text.rows = read.rows;
+                    text.matched = read.matched;
                     text.lines = count_lines(&typed);
                 }
                 cx.emit(KeyValuesEvent::Changed);
             }
+            InputEvent::PressEnter {
+                secondary: true, ..
+            } => cx.emit(KeyValuesEvent::EnterPressed { with_command: true }),
+            InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
         });
         self.text = Some(TextMode {
             state,
+            opened: rows.clone(),
+            matched: (0..rows.len()).map(Some).collect(),
             rows,
             lines,
             _typing: typing,
@@ -287,23 +318,25 @@ impl KeyValues {
         let filled = self.rows.len().saturating_sub(1);
         self.rows[..filled]
             .iter()
+            .filter(|row| row.is_given_out())
             .map(|row| row.data.clone())
-            .filter(|row| row.origin.is_some() || !row.is_blank())
             .collect()
     }
 
     fn adopt_origins(&mut self, rows: &[KeyValue]) {
         if let Some(text) = &mut self.text {
-            text.rows = rows.to_vec();
-            self.fill(rows.to_vec());
+            text.adopt_origins(rows);
             return;
         }
         let filled = self.rows.len() - 1;
-        let shown = self.rows[..filled]
-            .iter_mut()
-            .filter(|row| row.data.origin.is_some() || !row.data.is_blank());
-        for (row, new) in shown.zip(rows) {
-            row.data.origin = new.origin;
+        if let Some(Removal::Deleted { row, .. }) = &mut self.removal {
+            row.data.origin = None;
+        }
+        let mut new = rows.iter();
+        for row in &mut self.rows[..filled] {
+            row.data.origin = (row.is_given_out())
+                .then(|| new.next().and_then(|row| row.origin))
+                .flatten();
         }
     }
 
@@ -312,6 +345,7 @@ impl KeyValues {
         self.insert(0, rows);
         self.rows.push(Row::new(self.next_id, KeyValue::default()));
         self.next_id += 1;
+        self.removal = None;
         self.reach = Reach::default();
     }
 
@@ -342,6 +376,7 @@ impl KeyValues {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        self.removal = None;
         cx.emit(KeyValuesEvent::Changed);
         cx.notify();
     }

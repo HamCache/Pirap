@@ -331,3 +331,71 @@ fn a_disabled_field_takes_no_text(cx: &mut TestAppContext) {
     page.settle();
     assert_eq!(page.text(), "{{id}}");
 }
+
+#[gpui_kit::test]
+fn an_edit_keeps_the_line_breaks_and_tabs_and_shows_them(cx: &mut TestAppContext) {
+    let mut page = page(cx, "one\r\ntwo\t{{base_url}}");
+    let shown = |page: &mut Page<'_, Form>| {
+        page.view.read_with(page.cx, |form, cx| {
+            form.url.read(cx).input().read(cx).value().to_string()
+        })
+    };
+    assert_eq!(shown(&mut page), "one␍␊two␉{{base_url}}");
+    page.focus();
+    page.press("cmd-right");
+    page.write("!");
+    assert_eq!(page.text(), "one\r\ntwo\t{{base_url}}!");
+    page.press("cmd-a");
+    page.press("cmd-c");
+    let copied = page.cx.read_from_clipboard().and_then(|clip| clip.text());
+    assert_eq!(copied.as_deref(), Some("one\r\ntwo\t{{base_url}}!"));
+    page.press("cmd-x");
+    assert_eq!(page.text(), "");
+    let cut = page.cx.read_from_clipboard().and_then(|clip| clip.text());
+    assert_eq!(cut.as_deref(), Some("one\r\ntwo\t{{base_url}}!"));
+}
+
+#[gpui_kit::test]
+fn the_same_text_with_a_break_keeps_the_caret_and_the_undo(cx: &mut TestAppContext) {
+    let mut page = page(cx, "");
+    let set = |page: &mut Page<'_, Form>| {
+        page.change(|form, window, cx| {
+            form.url
+                .update(cx, |url, cx| url.set_text("a\nbcd", window, cx));
+        });
+    };
+    set(&mut page);
+    page.focus();
+    page.press("cmd-left");
+    page.press("right");
+    page.write("x");
+    page.press("cmd-z");
+    page.write("y");
+    let edited = page.text();
+    page.change(|form, window, cx| {
+        form.url
+            .update(cx, |url, cx| url.set_text(edited.clone(), window, cx));
+    });
+    page.write("z");
+    assert_eq!(page.text(), "ayz\nbcd");
+    page.press("cmd-z");
+    page.press("cmd-z");
+    assert_eq!(page.text(), "a\nbcd");
+}
+
+#[gpui_kit::test]
+fn a_paste_keeps_the_breaks_inside_and_drops_one_line_end(cx: &mut TestAppContext) {
+    let mut page = page(cx, "");
+    page.focus();
+    for (pasted, kept) in [
+        ("Bearer\tabc\ndef\n", "Bearer\tabc\ndef"),
+        ("secret\r\n", "secret"),
+        ("two\n\n", "two\n"),
+    ] {
+        page.press("cmd-a");
+        page.cx
+            .write_to_clipboard(gpui_kit::ClipboardItem::new_string(pasted.to_owned()));
+        page.press("cmd-v");
+        assert_eq!(page.text(), kept);
+    }
+}

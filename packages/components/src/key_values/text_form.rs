@@ -31,7 +31,7 @@ fn is_plain_value(text: &str) -> bool {
 
 fn is_plain_key(text: &str) -> bool {
     is_one_trimmed_line(text)
-        && !text.contains(':')
+        && !text.contains([':', '\t'])
         && !text.starts_with(OFF)
         && !text.starts_with('"')
 }
@@ -72,6 +72,17 @@ fn read_value(text: &str) -> String {
         .unwrap_or_else(|| text.to_owned())
 }
 
+fn split_at_the_colon(line: &str) -> (&str, &str) {
+    let after_the_first = line
+        .strip_prefix(':')
+        .filter(|rest| rest.starts_with(|letter: char| letter.is_ascii_lowercase()))
+        .and_then(|rest| rest.find(':'));
+    match after_the_first {
+        Some(colon) => (&line[..=colon], &line[colon + 2..]),
+        None => line.split_once(':').unwrap_or((line, "")),
+    }
+}
+
 fn read_line(line: &str) -> Line {
     let line = line.trim();
     let (is_on, line) = match line.strip_prefix(OFF) {
@@ -79,7 +90,7 @@ fn read_line(line: &str) -> Line {
         None => (true, line),
     };
     let (key, value) = quoted_key(line).unwrap_or_else(|| {
-        let (key, value) = line.split_once(':').unwrap_or((line, ""));
+        let (key, value) = split_at_the_colon(line);
         (key.trim().to_owned(), value)
     });
     Line {
@@ -171,38 +182,67 @@ pub(super) fn as_text(rows: &[KeyValue]) -> String {
     lines.join("\n")
 }
 
-pub(super) fn with_text(rows: &[KeyValue], text: &str) -> Vec<KeyValue> {
+pub(super) struct Read {
+    pub(super) rows: Vec<KeyValue>,
+    pub(super) matched: Vec<Option<usize>>,
+}
+
+pub(super) fn with_text(rows: &[KeyValue], text: &str) -> Read {
     let lines = read_lines(text);
-    let old_rows = matching(&lines, rows);
-    lines
+    let matched = matching(&lines, rows);
+    let read = lines
         .into_iter()
-        .zip(old_rows)
+        .zip(&matched)
         .map(|(line, old)| KeyValue {
             is_on: line.is_on,
             key: line.key,
             value: RowValue::Text(line.value),
             ..old.map_or_else(KeyValue::default, |old| rows[old].clone())
         })
-        .collect()
+        .collect();
+    Read {
+        rows: read,
+        matched,
+    }
+}
+
+fn is_written_as_text(first_cell: &str, line: &str) -> bool {
+    let first_cell = first_cell.trim();
+    first_cell.contains(": ")
+        || first_cell.ends_with(':')
+        || quoted_key(line.trim().trim_start_matches(OFF).trim_start()).is_some()
+}
+
+fn row_of_a_line(line: &str) -> KeyValue {
+    let line = read_line(line);
+    KeyValue {
+        is_on: line.is_on,
+        ..KeyValue::new(line.key, line.value)
+    }
+}
+
+fn row_of_a_sheet(key: &str, cells: &str) -> KeyValue {
+    let (value, about) = cells.split_once('\t').unwrap_or((cells, ""));
+    let key = key.trim();
+    let (is_on, key) = match key.strip_prefix(OFF) {
+        Some(rest) => (false, rest.trim_start()),
+        None => (true, key),
+    };
+    KeyValue {
+        is_on,
+        description: about.trim().to_owned(),
+        ..KeyValue::new(key, value.trim())
+    }
 }
 
 pub(super) fn pasted(text: &str) -> Vec<KeyValue> {
     let lines = text.lines().filter(|line| !line.trim().is_empty());
     lines
-        .map(|line| {
-            let mut cells = line.split('\t');
-            let (key, value) = (cells.next().unwrap_or_default(), cells.next());
-            let Some(value) = value else {
-                let line = read_line(line);
-                return KeyValue {
-                    is_on: line.is_on,
-                    ..KeyValue::new(line.key, line.value)
-                };
-            };
-            KeyValue {
-                description: cells.next().unwrap_or_default().trim().to_owned(),
-                ..KeyValue::new(key.trim(), value.trim())
+        .map(|line| match line.split_once('\t') {
+            Some((first, cells)) if !is_written_as_text(first, line) => {
+                row_of_a_sheet(first, cells)
             }
+            Some(_) | None => row_of_a_line(line),
         })
         .collect()
 }
@@ -223,6 +263,24 @@ mod tests {
         KeyValue {
             is_on: false,
             ..row
+        }
+    }
+
+    #[test]
+    fn a_name_that_starts_with_a_colon_keeps_it() {
+        let read = |line| {
+            let Line { key, value, .. } = read_line(line);
+            (key, value)
+        };
+        for (line, key, value) in [
+            (":authority: a.test", ":authority", "a.test"),
+            (":path:/a:b", ":path", "/a:b"),
+            (": authority: a", "", "authority: a"),
+            (":authority", "", "authority"),
+            (":", "", ""),
+            ("url: http://a.test", "url", "http://a.test"),
+        ] {
+            assert_eq!(read(line), (key.to_owned(), value.to_owned()), "{line}");
         }
     }
 
@@ -272,11 +330,11 @@ mod tests {
             let text = as_text(std::slice::from_ref(one));
             assert_eq!(text.lines().count(), 1, "{text}");
             let (key, value) = (&one.key, one.value.shown());
-            let read = &with_text(&[], &text)[0];
+            let read = &with_text(&[], &text).rows[0];
             assert_eq!((&read.key, read.value.shown()), (key, value), "{text}");
             assert_eq!(read.is_on, one.is_on, "{text}");
         }
-        assert_eq!(with_text(&rows, &as_text(&rows)), rows);
+        assert_eq!(with_text(&rows, &as_text(&rows)).rows, rows);
     }
 
     #[test]
@@ -287,7 +345,7 @@ mod tests {
             row("c", "3", "third", 2),
         ];
         let about = |text: &str| -> Vec<(String, String, Option<usize>)> {
-            let read = with_text(&rows, text).into_iter();
+            let read = with_text(&rows, text).rows.into_iter();
             read.map(|row| (row.key, row.description, row.origin))
                 .collect()
         };
@@ -321,7 +379,7 @@ mod tests {
     #[test]
     fn rows_with_the_same_text_keep_their_order() {
         let rows = [row("tag", "x", "one", 0), row("tag", "x", "two", 1)];
-        assert_eq!(with_text(&rows, "tag: x\ntag: x"), rows);
+        assert_eq!(with_text(&rows, "tag: x\ntag: x").rows, rows);
     }
 
     #[test]
@@ -335,6 +393,29 @@ mod tests {
                 KeyValue {
                     description: "What to find".to_owned(),
                     ..KeyValue::new("q", "{{term}}")
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tab_makes_a_sheet_of_cells_only_when_the_line_is_not_written_as_text() {
+        assert_eq!(
+            pasted("Accept:\tapplication/json\nk: a\tb\n:authority\ta.test\n\"a: b\": c\td"),
+            [
+                KeyValue::new("Accept", "application/json"),
+                KeyValue::new("k", "a\tb"),
+                KeyValue::new(":authority", "a.test"),
+                KeyValue::new("a: b", "c\td"),
+            ]
+        );
+        assert_eq!(
+            pasted("//X\t1\na\t1\tabout\tfourth"),
+            [
+                off(KeyValue::new("X", "1")),
+                KeyValue {
+                    description: "about\tfourth".to_owned(),
+                    ..KeyValue::new("a", "1")
                 }
             ]
         );
