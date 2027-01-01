@@ -2,7 +2,6 @@ mod common;
 
 use std::time::Instant;
 
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Keystroke, TestAppContext};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::{DocPath, Document, Group};
