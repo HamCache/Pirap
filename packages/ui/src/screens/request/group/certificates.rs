@@ -21,9 +21,9 @@ use crate::screens::request::sections::{Followed, Shown, Tab};
 const COLUMNS: Columns<5> = Columns {
     tracks: [
         Track::Fixed(30.),
-        Track::Share(1.25),
-        Track::Share(1.),
-        Track::Share(1.7),
+        Track::Share(1.86),
+        Track::Share(1.1),
+        Track::Share(1.16),
         Track::Fixed(72.),
     ],
     padding: 16.,

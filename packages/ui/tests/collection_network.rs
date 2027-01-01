@@ -395,7 +395,7 @@ fn the_settings_of_a_folder_are_saved(cx: &mut TestAppContext) {
         let mut app = open_in(language, &shop, cx);
         app.open_group("Refunds");
         app.show_tab("Settings", by);
-        assert!(app.says("collections/orders/refunds"));
+        assert!(app.says("pirap/collections/orders/refunds/"));
         app.type_in("folder-name", "Returns", by);
         app.choose("folder-presets", 1, by);
         assert_eq!(app.value("preset-url").as_deref(), Some("/orders"));

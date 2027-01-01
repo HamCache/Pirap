@@ -107,7 +107,7 @@ impl RequestScreen {
             panes: cx.new(|cx| {
                 let usual = SplitShares {
                     side_by_side: 0.52,
-                    stacked: 0.38,
+                    stacked: 0.3,
                 };
                 Split::new(usual, cx)
             }),
