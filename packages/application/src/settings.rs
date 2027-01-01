@@ -2,8 +2,8 @@ use std::mem::discriminant;
 use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
-    FilesLayout, HistoryLimits, LanguageCode, MenuOrder, Settings, SidebarWidth, Theme, Timestamp,
-    WindowPlace, WorkspaceRoot,
+    DevToolsHeight, DevToolsTab, FilesLayout, HistoryLimits, LanguageCode, MenuOrder, Settings,
+    SidebarWidth, Theme, Timestamp, WindowPlace, WorkspaceRoot,
 };
 
 use crate::lock;
@@ -17,6 +17,8 @@ pub enum SettingChange {
     SidebarHidden(bool),
     ChangedFiles(FilesLayout),
     MenuOrder(MenuOrder),
+    DevToolsHeight(DevToolsHeight),
+    DevToolsTab(DevToolsTab),
     HistoryLimits(HistoryLimits),
     WindowPlace(WindowPlace),
     WorkspaceOpened { root: WorkspaceRoot, at: Timestamp },
@@ -45,6 +47,8 @@ impl SettingChange {
             Self::SidebarHidden(is_hidden) => settings.sidebar_is_hidden = *is_hidden,
             Self::ChangedFiles(layout) => settings.changed_files = *layout,
             Self::MenuOrder(order) => settings.menu_order.arrange(*order),
+            Self::DevToolsHeight(height) => settings.dev_tools_height = *height,
+            Self::DevToolsTab(tab) => settings.dev_tools_tab = *tab,
             Self::HistoryLimits(limits) => {
                 settings.history = *limits;
                 settings.history_limits_need_an_answer = false;

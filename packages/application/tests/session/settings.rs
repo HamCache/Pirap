@@ -8,8 +8,8 @@ use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, DocPath, Event, FormatVersion, HistoryLimits, LanguageCode, Settings,
-    SidebarWidth, TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
+    Actor, ContentHash, DevToolsHeight, DevToolsTab, DocPath, Event, FormatVersion, HistoryLimits,
+    LanguageCode, Settings, SidebarWidth, TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};
@@ -95,6 +95,22 @@ impl AppStore for BrokenThenGood {
     fn forbid_the_vault(&self, _: &WorkspaceRoot, _: &DocPath) -> Result<(), AppStoreError> {
         Ok(())
     }
+}
+
+#[test]
+fn the_last_height_and_tab_of_the_developer_panel_are_written() {
+    let store = Arc::new(BrokenThenGood::default());
+    let book = SettingsBook::read(store.clone());
+    for height in [300, 900] {
+        let height = DevToolsHeight::clamped(height);
+        book.change(SettingChange::DevToolsHeight(height));
+    }
+    book.change(SettingChange::DevToolsTab(DevToolsTab::Network));
+    book.write().unwrap();
+    let saved = store.saved.lock().unwrap();
+    let last = saved.last().unwrap();
+    assert_eq!(last.dev_tools_height, DevToolsHeight::MAX);
+    assert_eq!(last.dev_tools_tab, DevToolsTab::Network);
 }
 
 #[test]
