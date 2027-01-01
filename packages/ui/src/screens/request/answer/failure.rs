@@ -1,7 +1,7 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
-use pirap_application::ports::SendError;
+use pirap_application::ports::{ScriptMoment, SendError};
 use pirap_application::{Missing, SendProblem, StoppedByScript, WhyMissing, WhyStopped};
 use pirap_domain::{DocPath, SecretSlot};
 use pirap_text::{Msg, digits, duration};
@@ -22,6 +22,7 @@ pub(super) struct Lack {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Way {
     Section(Section),
+    ScriptLine { moment: ScriptMoment, line: u32 },
     Environment,
     ChooseFile(std::path::PathBuf),
 }
@@ -93,7 +94,15 @@ fn lack(missing: &Missing) -> Lack {
 
 fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
     let name = stopped.place.title.clone();
-    let way = (stopped.place.document == *own).then_some(Way::Section(Section::Script));
+    let moment = stopped.place.moment;
+    let line = match &stopped.why {
+        WhyStopped::Failed(error) => error.line,
+        WhyStopped::SkippedTheRequest => None,
+    };
+    let way = (stopped.place.document == *own).then(|| match line {
+        Some(line) => Way::ScriptLine { moment, line },
+        None => Way::Section(Section::Script),
+    });
     match &stopped.why {
         WhyStopped::SkippedTheRequest => said(
             Msg::RequestFailScriptSkip { name },

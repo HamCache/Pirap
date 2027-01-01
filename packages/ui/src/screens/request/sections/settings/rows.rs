@@ -164,7 +164,7 @@ pub(super) fn reset_slot(
         .children(link)
 }
 
-pub(super) fn toggle(
+pub(in crate::screens::request::sections) fn toggle(
     id: &'static str,
     name: Msg,
     is_on: bool,

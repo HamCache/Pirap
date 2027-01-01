@@ -86,6 +86,10 @@ impl CodeBox {
         }
     }
 
+    pub fn code(&self) -> &Entity<CodeText> {
+        &self.code
+    }
+
     pub fn editor(&self, label: impl Into<SharedString>, names: &KnownNames) -> CodeEditor {
         CodeEditor::new(self.id.clone(), label, &self.code).names(names)
     }

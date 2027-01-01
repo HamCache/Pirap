@@ -1253,6 +1253,7 @@
       "open_settings": "Open Settings",
       "open_body": "Open Body",
       "open_script": "Open Script",
+      "go_to_line": "Go to line {line}",
       "fail_url": "This URL can't be used",
       "fail_url_about": "Check the URL. It looks like `http://localhost:3000/orders`.",
       "fail_method": "The method {name} can't be used",
@@ -1530,7 +1531,24 @@
     "script": {
       "tab": "Script",
       "before": "Pre-request",
-      "after": "Post-response"
+      "after": "Post-response",
+      "stage": "Script stage",
+      "snippet": "Snippet",
+      "insert": "Insert snippet",
+      "insert_about": "Adds to the end of the script",
+      "snippet_status": "Check the status",
+      "snippet_time": "Check the response time",
+      "snippet_time_about": "Faster than 200 ms",
+      "snippet_json": "Check a JSON value",
+      "snippet_json_about": "Compare one field with what you expect",
+      "snippet_save": "Save a value to the environment",
+      "snippet_header": "Check a header",
+      "snippet_header_about": "Has Content-Type",
+      "snippet_send": "Send another request",
+      "run": "Run scripts",
+      "order": "Runs in order: {names}, then this request",
+      "order_own": "Runs in order: this request",
+      "off": "Scripts are off for this request, so none of these run"
     },
     "config": {
       "tab": "Settings",

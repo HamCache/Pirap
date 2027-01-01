@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, ElementId, Window, div, px};
 use pirap_components::{Button, code, rich, words};
 use pirap_icons::Icon;
-use pirap_text::{Msg, duration};
+use pirap_text::{Msg, digits, duration};
 use pirap_themes::tokens;
 
 use super::failure::{About, Failure, Way};
@@ -25,6 +25,9 @@ impl RequestScreen {
     fn follow_way(&mut self, way: &Way, window: &mut Window, cx: &mut Context<Self>) {
         match way {
             Way::Section(section) => self.show_section(*section, window, cx),
+            Way::ScriptLine { moment, line } => {
+                self.show_script_line(*moment, *line, window, cx);
+            }
             Way::Environment => self.send(RequestCommand::OpenEnvironment, cx),
             Way::ChooseFile(path) => self.choose_again(path.clone(), window, cx),
         }
@@ -39,6 +42,9 @@ impl RequestScreen {
     ) -> Button {
         let label = match &way {
             Way::Section(section) => section.opens(),
+            Way::ScriptLine { line, .. } => Msg::RequestGoToLine {
+                line: digits(*line),
+            },
             Way::Environment => match &page.around.environment {
                 Some(name) => Msg::RequestOpenEnvironment { name: name.clone() },
                 None => Msg::RequestOpenEnvironments,

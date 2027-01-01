@@ -8,6 +8,7 @@ mod settings;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Window, div};
+use pirap_application::ports::ScriptMoment;
 use pirap_components::{KnownNames, Mark, RowId, TabChoice, TabRow};
 use pirap_domain::{DocPath, HeaderEntry};
 use pirap_text::{Msg, digits};
@@ -94,6 +95,10 @@ impl Sections {
         follow_one(&mut self.script, page, window, cx);
         follow_one(&mut self.settings, page, window, cx);
         follow_one(&mut self.docs, page, window, cx);
+    }
+
+    fn script(&mut self) -> Option<&mut script::Script> {
+        self.script.as_mut()
     }
 
     fn draw(
@@ -222,6 +227,35 @@ impl RequestScreen {
             editor.secrets.close_all(page, window, cx);
         }
         cx.notify();
+    }
+
+    fn in_script_tab(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut script::Script, &mut Window, &mut Context<Self>),
+    ) {
+        let editor = self.editor.as_mut();
+        if let Some(tab) = editor.and_then(|editor| editor.sections.script()) {
+            act(tab, window, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn show_script_line(
+        &mut self,
+        moment: ScriptMoment,
+        line: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_section(Section::Script, window, cx);
+        let shown = self.model.page.as_ref().zip(self.editor.as_mut());
+        if let Some((page, editor)) = shown {
+            let tab = &mut editor.sections.script;
+            tab.get_or_insert_with(|| script::Script::new(page, window, cx))
+                .jump(moment, line, window, cx);
+        }
     }
 
     pub(super) fn sections(

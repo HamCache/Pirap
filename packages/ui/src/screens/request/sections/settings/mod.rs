@@ -14,6 +14,7 @@ use pirap_text::Msg;
 use self::groups::parsing;
 use self::keys::Followed;
 use self::proxy::ProxyFields;
+pub(super) use self::rows::toggle;
 use self::tls::ciphers_box;
 use self::typed::TypedBox;
 use super::{Shown, Tab, dot_when};
