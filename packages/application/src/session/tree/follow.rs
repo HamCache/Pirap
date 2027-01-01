@@ -83,6 +83,14 @@ impl Moves {
         self.kept.push_back(departure);
     }
 
+    pub(in crate::session) fn follow_the_branch(&mut self, from: &BranchKey, to: &BranchKey) {
+        for departure in &mut self.kept {
+            if departure.branch == *from {
+                departure.branch.clone_from(to);
+            }
+        }
+    }
+
     fn untold(&self) -> impl Iterator<Item = MovedItem> {
         let heard = self.told.saturating_sub(self.dropped);
         let untold = self.kept.iter().skip(heard);

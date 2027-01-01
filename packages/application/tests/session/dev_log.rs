@@ -14,7 +14,7 @@ use pirap_application::session::{
     RequestOrigin, RequestState, WorkspaceSession,
 };
 use pirap_application::testing::{FakeConsent, FakeScripts, FakeSender, answer_to, outcome_of};
-use pirap_domain::{Actor, DocPath, Document, Group, Timestamp, Variable};
+use pirap_domain::{Actor, BranchKey, DocPath, Document, Group, Head, Timestamp, Variable};
 use serde_json::json;
 
 use crate::lab::{Lab, dev, environment, name};
@@ -818,6 +818,30 @@ fn a_row_of_a_new_request_follows_it_to_where_it_is_saved_and_not_to_the_next_ne
         places_now(&session)
             .iter()
             .all(|place| *place == Some(next.clone()))
+    );
+}
+
+#[test]
+fn a_row_still_follows_its_request_after_the_folder_becomes_a_repository() {
+    let lab = Lab::new(with_the_collection("{{host}}"));
+    lab.workspace.git.switch_to(Head {
+        branch: BranchKey::NoGit,
+        commit: None,
+    });
+    let session = opened(&lab);
+    let new = new_request(&session);
+    send_it(&session, &prints_a_line(), &new);
+    let name = NewName::parse("Saved").unwrap();
+    let (group, answers) = (collection(), Answers::default());
+    let saved = session.save_new_request(&new, &group, &name, &answers, &Actor::User);
+    let target = saved.unwrap().1.unwrap();
+    session.init_git(&StopSwitch::default()).unwrap();
+    assert_eq!(new_request(&session), new);
+    let places = places_now(&session);
+    assert!(!places.is_empty());
+    assert!(
+        places.iter().all(|place| *place == Some(target.clone())),
+        "{places:?}"
     );
 }
 

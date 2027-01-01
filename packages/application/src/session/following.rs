@@ -169,6 +169,7 @@ impl State {
         });
         self.labels_follow(&from, &to);
         self.left_secrets_stay_at_home(&from, &to);
+        self.moves.follow_the_branch(&from, &to);
         self.arrive(head, loaded);
         self.followed.branches.insert(from, to);
         beside.into_values().collect()
