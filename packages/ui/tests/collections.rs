@@ -10,6 +10,7 @@ use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{DocKind, DocPath, Document, Group, LanguageCode, Settings};
+use pirap_text::{Language, Msg};
 
 #[derive(Debug, Clone, Copy)]
 enum By {
@@ -440,6 +441,27 @@ fn a_move_to_a_place_with_the_same_name_offers_the_next_free_name(cx: &mut TestA
             app.close();
         }
     }
+}
+
+#[gpui_kit::test]
+fn an_offer_to_move_as_another_name_does_nothing_on_another_branch(cx: &mut TestAppContext) {
+    let shop = shop_where_users_have_a_list();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    pick(&mut app, "List", By::Mouse, ("tree-move-to", 3));
+    app.click("destination-1");
+    app.wait_until("the refusal is shown", |app| app.has("toast-offer"));
+
+    shop.switch_git_to("work");
+    app.settle();
+    app.click("toast-offer");
+
+    let refusal = Msg::ToastBranchMoved.in_language(Language::english());
+    app.wait_until("the refusal is said", |app| app.says(&refusal));
+    assert!(is_on_disk(&shop, LIST));
+    assert_eq!(title_on_disk(&shop, LIST), "List");
+    assert!(!is_on_disk(&shop, "collections/users/list-2.yaml"));
+    app.close();
 }
 
 #[gpui_kit::test]
