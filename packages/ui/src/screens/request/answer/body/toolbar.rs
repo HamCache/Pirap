@@ -64,7 +64,7 @@ impl Body {
         );
         div()
             .flex_none()
-            .w(px(180.))
+            .w(px(216.))
             .child(switch)
             .into_any_element()
     }
