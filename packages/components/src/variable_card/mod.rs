@@ -28,7 +28,7 @@ enum Note {
     ChangedElsewhere(CardSide),
     Saved(Vec<CardSide>),
     Undone,
-    CouldNotUndo,
+    CouldNotUndo(CardSide),
     Copied,
     CopyFailed,
 }
@@ -201,7 +201,7 @@ impl VariableCard {
             (CardOutcome::ChangedElsewhere, Some(side)) => Note::ChangedElsewhere(side),
             (CardOutcome::Failed(reason), _) => Note::Failed(reason),
             (CardOutcome::Undone, _) => Note::Undone,
-            (CardOutcome::CouldNotUndo, _) => Note::CouldNotUndo,
+            (CardOutcome::CouldNotUndo(side), _) => Note::CouldNotUndo(side),
             (CardOutcome::Copied, _) => Note::Copied,
             (CardOutcome::CopyFailed, _) => Note::CopyFailed,
             (

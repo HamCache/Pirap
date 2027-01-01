@@ -118,7 +118,7 @@ impl Note {
             Self::Undone => Msg::CardUndone,
             Self::Copied => Msg::CommonCopied,
             Self::CopyFailed => Msg::CommonCopyFailed,
-            Self::None | Self::Failed(_) | Self::ChangedElsewhere(_) | Self::CouldNotUndo => {
+            Self::None | Self::Failed(_) | Self::ChangedElsewhere(_) | Self::CouldNotUndo(_) => {
                 return None;
             }
         };
@@ -433,9 +433,7 @@ impl VariableCard {
             Step::Typing(Note::Failed(reason)) => Msg::CardFailed {
                 reason: reason.to_string(),
             },
-            Step::Typing(Note::CouldNotUndo) => Msg::CardCannotUndo {
-                file: file(CardSide::Environment),
-            },
+            Step::Typing(Note::CouldNotUndo(side)) => Msg::CardCannotUndo { file: file(*side) },
             Step::Typing(Note::ChangedElsewhere(side)) => {
                 let now = content.slot(*side).and_then(|slot| slot.value.as_ref());
                 match now {

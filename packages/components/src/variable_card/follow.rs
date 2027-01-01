@@ -248,7 +248,7 @@ impl VariableCard {
             opened.step,
             Step::Saving(_)
                 | Step::Asking { .. }
-                | Step::Typing(Note::Failed(_) | Note::ChangedElsewhere(_) | Note::CouldNotUndo)
+                | Step::Typing(Note::Failed(_) | Note::ChangedElsewhere(_) | Note::CouldNotUndo(_))
         );
         let is_used = !opened.is_leaving && self.frame.contains_focused(window, cx);
         !has_a_problem && !opened.is_changed(cx) && !is_used

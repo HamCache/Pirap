@@ -1042,6 +1042,21 @@ fn a_reader_hears_how_to_open_the_card(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_failed_undo_names_the_file_that_was_not_undone(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.press("shift-tab");
+    page.type_over("one");
+    page.press("enter");
+    let mut saved = usual();
+    saved.collection = Ok(slot(orders(), Some(plain("one")), Overridden));
+    page.tell(CardOutcome::Saved, saved.clone());
+    page.click("variable-card-undo");
+    page.tell(CardOutcome::CouldNotUndo(Collection), saved);
+    assert!(page.says("because collection.yaml changed elsewhere"));
+}
+
+#[gpui_kit::test]
 fn a_hint_stays_when_another_text_has_nothing_to_say(cx: &mut TestAppContext) {
     let mut page = page(cx, usual());
     page.change(|screen, window, cx| {

@@ -184,7 +184,7 @@ pub enum CardOutcome {
     IsInADraft,
     Failed(SharedString),
     Undone,
-    CouldNotUndo,
+    CouldNotUndo(CardSide),
     Copied,
     CopyFailed,
 }
