@@ -60,6 +60,7 @@ pub struct RequestScreen {
     answer_part: HashMap<DocPath, AnswerPart>,
     answer_parts: HashMap<DocPath, AnswerParts>,
     panes: Entity<Split>,
+    docs_panes: Entity<Split>,
     ticking: Option<Task<()>>,
 }
 
@@ -85,6 +86,13 @@ impl RequestScreen {
                     stacked: 0.38,
                 };
                 Split::new(usual, cx)
+            }),
+            docs_panes: cx.new(|cx| {
+                let for_writing = SplitShares {
+                    side_by_side: 0.52,
+                    stacked: 0.6,
+                };
+                Split::new(for_writing, cx)
             }),
             ticking: None,
         }
@@ -173,6 +181,10 @@ impl RequestScreen {
         let sections = self.sections(page, window, cx);
         let answer = self.answer(page, window, cx);
         let answer = div().size_full().flex().flex_col().min_h_0().child(answer);
+        let panes = match self.section_of(&page.item.path) {
+            Section::Docs => &self.docs_panes,
+            _ => &self.panes,
+        };
         div()
             .flex_1()
             .min_h_0()
@@ -190,7 +202,7 @@ impl RequestScreen {
                         SplitPanes::new(
                             "request-panes",
                             Msg::RequestPanes.text(cx),
-                            &self.panes,
+                            panes,
                             sections,
                             answer,
                         )

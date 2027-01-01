@@ -1659,7 +1659,10 @@
     "docs": {
       "tab": "Docs",
       "title": "Documentation",
-      "none": "No documentation yet"
+      "none": "No documentation yet",
+      "none_about": "Tell your team what this request does, what to prepare first, and what each answer means",
+      "start": "Start writing",
+      "edit": "Edit"
     },
     "answer": {
       "raw": "Raw",
