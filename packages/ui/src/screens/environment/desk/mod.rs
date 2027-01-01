@@ -1217,6 +1217,7 @@ impl Desk {
 mod tests {
     use std::sync::Arc;
 
+    use pirap_application::session::WorkspaceSession;
     use pirap_application::testing::{
         CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
         MemoryWorkspace, MemoryWorkspaces, RecordingEditor,
