@@ -22,9 +22,15 @@ pub struct Found {
     pub was_opened: bool,
 }
 
-struct Texts {
-    name: String,
-    url: String,
+impl Found {
+    pub fn has_no_name(&self) -> bool {
+        self.name.is_empty()
+    }
+}
+
+struct Texts<'a> {
+    name: &'a str,
+    url: &'a str,
 }
 
 struct Searchable {
@@ -33,7 +39,8 @@ struct Searchable {
     name: String,
     url: String,
     inside: Vec<Arc<str>>,
-    texts: Texts,
+    name_in_lower_case: String,
+    url_in_lower_case: String,
 }
 
 #[derive(Default)]
@@ -47,14 +54,7 @@ enum Match {
     InTheUrl,
 }
 
-impl Texts {
-    fn new(name: &str, url: &str) -> Self {
-        Self {
-            name: name.to_lowercase(),
-            url: url.to_lowercase(),
-        }
-    }
-
+impl Texts<'_> {
     fn matches(&self, word: &str) -> Option<Match> {
         if self.name.starts_with(word) {
             return Some(Match::StartOfTheName);
@@ -83,11 +83,27 @@ impl Texts {
     }
 }
 
+fn name_or<'a>(name: &'a str, no_name: &'a str) -> &'a str {
+    if name.is_empty() { no_name } else { name }
+}
+
 impl Searchable {
-    fn without_secrets(&self, privacy: &Privacy, words: &[&str]) -> Option<Found> {
+    fn texts<'a>(&'a self, no_name: &'a str) -> Texts<'a> {
+        Texts {
+            name: name_or(&self.name_in_lower_case, no_name),
+            url: &self.url_in_lower_case,
+        }
+    }
+
+    fn without_secrets(&self, privacy: &Privacy, no_name: &str, words: &[&str]) -> Option<Found> {
         let hide = |text: &str| privacy.hide(None, text).to_string();
         let (name, url) = (hide(&self.name), hide(&self.url));
-        Texts::new(&name, &url).matches_all(words)?;
+        let (name_in_lower_case, url_in_lower_case) = (name.to_lowercase(), url.to_lowercase());
+        let texts = Texts {
+            name: name_or(&name_in_lower_case, no_name),
+            url: &url_in_lower_case,
+        };
+        texts.matches_all(words)?;
         Some(Found {
             path: self.path.clone(),
             kind: match &self.method {
@@ -106,22 +122,28 @@ impl Searchable {
 
 impl WorkspaceSession {
     pub fn search(&self, text: &str, limit: usize) -> Vec<Found> {
+        self.search_with_words_for_no_name(text, "", limit)
+    }
+
+    pub fn search_with_words_for_no_name(
+        &self,
+        text: &str,
+        no_name: &str,
+        limit: usize,
+    ) -> Vec<Found> {
         let index = self.search_index();
         let privacy = self.privacy();
         let opened = self.state().workspace.opened_last_first.clone();
+        let no_name = no_name.to_lowercase();
         let text = text.to_lowercase();
         let words: Vec<&str> = text.split_whitespace().collect();
         let mut found: Vec<_> = index
             .iter()
             .filter_map(|one| {
-                let rank = one.texts.matches_all(&words)?;
+                let texts = one.texts(&no_name);
+                let rank = texts.matches_all(&words)?;
                 let opened = opened.iter().position(|path| *path == one.path);
-                let place = (
-                    rank,
-                    opened.unwrap_or(usize::MAX),
-                    &one.texts.name,
-                    &one.path,
-                );
+                let place = (rank, opened.unwrap_or(usize::MAX), texts.name, &one.path);
                 Some((place, one))
             })
             .collect();
@@ -129,7 +151,7 @@ impl WorkspaceSession {
         found
             .into_iter()
             .filter_map(|((_, opened, ..), one)| {
-                let found = one.without_secrets(&privacy, &words)?;
+                let found = one.without_secrets(&privacy, &no_name, &words)?;
                 Some(Found {
                     was_opened: opened != usize::MAX,
                     ..found
@@ -173,12 +195,18 @@ impl State {
             Document::Environment(_) => (None, String::new()),
             _ => return None,
         };
-        let name = document.title(path).to_owned();
+        let is_named = !matches!(document, Document::Request(request) if request.name.is_empty());
+        let name = if path.is_unsaved() && !is_named {
+            String::new()
+        } else {
+            document.title(path).to_owned()
+        };
         Some(Searchable {
             path: path.clone(),
             method,
             inside: self.titles_around(path, titles),
-            texts: Texts::new(&name, &url),
+            name_in_lower_case: name.to_lowercase(),
+            url_in_lower_case: url.to_lowercase(),
             name,
             url,
         })

@@ -59,7 +59,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | Show the Git menu | `changes` gives both lists, `diff` one file. See below. |
 | Stage, unstage, commit | `stage` and `unstage` take many files, `commit` takes the message. See below. |
 | Change the tree of Collections | `create_collection`, `create_folder`, `create_request`, `rename_in_tree`, `duplicate_in_tree`, `move_in_tree`, `step_in_tree`, `delete_in_tree`. See below. |
-| Find a request or an Environment | `search`. With no text, what was opened last comes first. |
+| Find a request or an Environment | `search`. With no text, what was opened last comes first. A new request without a name answers `Found::has_no_name`, and its `name` is empty: show your own words for it, and give them to `search_with_words_for_no_name` so they find it. |
 | Search history | Pass the text to `history` and `history_counts`. |
 | Delete old history | `preview_removal`, ask, then `remove_history`. |
 | Close a workspace or quit | `close` writes the drafts and the history that waits. |

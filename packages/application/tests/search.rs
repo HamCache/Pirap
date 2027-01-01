@@ -160,3 +160,39 @@ fn a_secret_value_is_never_searched_or_shown() {
     assert_eq!(found.len(), 1);
     assert!(!format!("{found:?}").contains(SECRET), "{found:?}");
 }
+
+#[test]
+fn a_new_request_without_a_name_says_so_and_is_found_by_the_words_shown_for_it() {
+    let session = shop().open();
+    let new = session.start_request();
+    let edit = |document: &mut Document| *document = request(r#"{"url":"http://a.test/fresh"}"#);
+    session.edit_document(&new, edit).unwrap();
+    let unnamed = |text: &str| {
+        let found = session.search_with_words_for_no_name(text, "New request", 20);
+        let found = found.into_iter().filter(Found::has_no_name);
+        found.map(|found| found.path).collect::<Vec<_>>()
+    };
+    for text in ["", "new", "NEW req", "quest", "new fresh", "fresh"] {
+        assert_eq!(unnamed(text), std::slice::from_ref(&new), "{text}");
+    }
+    assert_eq!(unnamed("request-2"), []);
+    assert_eq!(unnamed("create"), []);
+    assert_eq!(names(&session, "fresh"), [""]);
+    assert_eq!(names(&session, "request"), [] as [&str; 0]);
+
+    let edit = |document: &mut Document| *document = request(r#"{"name":"Fresh"}"#);
+    session.edit_document(&new, edit).unwrap();
+    assert_eq!(unnamed(""), []);
+    assert_eq!(names(&session, "new"), [] as [&str; 0]);
+}
+
+#[test]
+fn a_saved_request_without_a_name_is_found_by_its_file() {
+    let lab = shop();
+    lab.edit_outside(&create(), request("{}"));
+    let found = lab.open().search("create", 1).remove(0);
+    assert_eq!(
+        (found.name.as_str(), found.has_no_name()),
+        ("create", false)
+    );
+}
