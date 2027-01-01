@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 142] = [
+const SAME_IN_BOTH: [&str; 146] = [
     "npm,",
     "jsr,",
     "API Key",
@@ -155,6 +155,10 @@ const SAME_IN_BOTH: [&str; 142] = [
     "x-www-form-urlencoded",
     "⌥↑",
     "⌥↓",
+    "Visualize",
+    "SKU Qty",
+    "{{#each items}}",
+    "  {{#each items}}",
 ];
 
 const IN_THE_COOKIES: [&str; 5] = ["csrf", "localhost", "refresh", "session", "theme"];
