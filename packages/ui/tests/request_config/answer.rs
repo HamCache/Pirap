@@ -644,3 +644,17 @@ fn each_line_of_ndjson_is_formatted_and_not_called_wrong(cx: &mut TestAppContext
     assert_eq!(app.code(), "{\n  \"id\": 1\n}\n{\n  \"id\": 2\n}");
     assert_eq!(app.note(), None);
 }
+
+#[gpui_kit::test]
+fn waiting_names_the_host_of_the_send_while_the_url_is_typed(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = open_list(&served.shop, cx);
+    app.click("send");
+    wait(&mut app, "the send", |app| app.says("Waiting for shop.test:80"));
+    app.click("url");
+    app.replace("http://other.test/List");
+    assert_eq!(app.page().request.url, "http://other.test/List");
+    let texts = app.texts();
+    assert!(app.says("Waiting for shop.test:80"), "{texts:?}");
+    served.next("application/json", JSON);
+}

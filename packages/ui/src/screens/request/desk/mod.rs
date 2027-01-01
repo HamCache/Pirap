@@ -95,8 +95,11 @@ impl RequestDesk {
             let view = session.document(&item.path)?;
             let request = session.request(&item.path).unwrap_or_default();
             let around = session.around_request(sender, &item.path);
-            let around = around.unwrap_or_default();
+            let mut around = around.unwrap_or_default();
             let key = (branch.clone(), item.path.clone());
+            if let Some(host) = self.sends.host(&key) {
+                around.host.clone_from(host);
+            }
             Some(Page {
                 place: Some(view.place),
                 token: self.token(session, &key, &request, &around),
