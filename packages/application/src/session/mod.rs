@@ -55,8 +55,8 @@ pub use sources::{
 };
 pub use tokens::TokenView;
 pub use tree::{
-    CarriedVariable, InheritedAuth, MovePreview, MoveUndo, Moved, Place, Step, TreeDeletion,
-    TreeError, TreeItem, TreeKind,
+    CarriedVariable, ExampleWords, InheritedAuth, MovePreview, MoveUndo, Moved, Place, Step,
+    TreeDeletion, TreeError, TreeItem, TreeKind,
 };
 pub use variable_card::{
     CardSlot, DraftBeside, ShownValue, Standing, ValueHolder, ValueInUse, VariableCard,

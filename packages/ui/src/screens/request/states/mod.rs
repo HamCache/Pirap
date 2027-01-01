@@ -2,6 +2,7 @@ mod answer;
 mod auth;
 mod body;
 mod docs;
+mod example;
 mod headers;
 mod params;
 mod script;
@@ -13,8 +14,10 @@ use gpui_kit::{Context, Window};
 use pirap_application::session::{
     AroundRequest, Conflict, DraftView, RequestItem, RequestMenu, TreeItem, TreeKind,
 };
+use pirap_components::Toast;
 use pirap_domain::request::Request;
 use pirap_domain::{DocPath, HeaderEntry, SecretValue, Timestamp, VarName};
+use pirap_text::Msg;
 
 use crate::dev::states::NOW;
 use crate::screens::request::answer::AnswerPart;
@@ -24,6 +27,7 @@ use crate::screens::request::model::{
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sections::Section;
+use crate::screens::request::sidebar::example_words;
 use crate::shared::Menu;
 use crate::shell::Shell;
 
@@ -318,6 +322,8 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         }),
         "conflict" => conflict(),
         "save-to" => save_to(),
+        "no-collections" => RequestModel::default(),
+        "example" => example::state(&example_words(cx)),
         "guard" => asking(guard()),
         "moved" => saved(SavedAs::Moved {
             count: 2,
@@ -344,5 +350,13 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
             screen.start_naming(window, cx);
         }
     });
+    if name == "example" {
+        let made = Msg::ExampleCreated {
+            name: "JSONPlaceholder".to_owned(),
+        };
+        shell
+            .toasts
+            .update(cx, |toasts, cx| toasts.show(Toast::Done(made), cx));
+    }
     true
 }

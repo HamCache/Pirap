@@ -188,7 +188,7 @@ fn is_data(text: &str) -> bool {
     let of_a_request = {
         let (method, name) = text.split_once(' ').unwrap_or((text, ""));
         let is_a_method = METHODS.contains(&method);
-        let is_a_request = |name: &str| REQUESTS.contains(&name);
+        let is_a_request = |name: &str| REQUESTS.contains(&name) || OF_THE_EXAMPLE.contains(&name);
         is_a_request(text) || is_a_method && (name.is_empty() || is_a_request(name))
     };
     let is_in_the_path = text.starts_with(':');
@@ -218,6 +218,23 @@ const IN_A_REQUEST: [&str; 13] = [
     "TypeError: token is not defined",
     "order created",
     "total is the sum of the items",
+];
+
+const OF_THE_EXAMPLE: [&str; 14] = [
+    "JSONPlaceholder",
+    "Posts",
+    "Users",
+    "Todos",
+    "List posts",
+    "Get a post",
+    "List comments",
+    "Create a post",
+    "Replace a post",
+    "Change the title",
+    "Delete a post",
+    "List users",
+    "Get a user",
+    "List completed todos",
 ];
 
 const REQUESTS: [&str; 11] = [

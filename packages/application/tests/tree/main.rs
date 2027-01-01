@@ -7,6 +7,8 @@ mod deleting;
 #[cfg(test)]
 mod editing;
 #[cfg(test)]
+mod example;
+#[cfg(test)]
 mod following;
 #[cfg(test)]
 #[path = "../session/lab.rs"]

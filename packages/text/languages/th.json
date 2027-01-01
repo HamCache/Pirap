@@ -976,6 +976,8 @@
       "new_request_about": "เปิดเป็น tab แล้วค่อยเลือกที่เก็บ",
       "new_collection": "Collection ใหม่",
       "new_collection_about": "กลุ่มของ request ที่ใช้ตัวแปรและ Auth ร่วมกัน",
+      "new_example": "Collection ตัวอย่าง",
+      "new_example_about": "request พร้อมส่งจาก JSONPlaceholder",
       "collection_name": "ชื่อ Collection ใหม่",
       "drafts": "ร่าง",
       "collections": "Collections",
@@ -1475,6 +1477,23 @@
       "no_preview": "ไม่มีตัวอย่างสำหรับ body นี้",
       "no_preview_about": "ดูตัวอย่างได้เฉพาะรูปภาพและ Markdown",
       "more_tests": "อีก {count} รายการ"
+    },
+    "example": {
+      "about": "request ในชุดนี้ส่งไปที่ JSONPlaceholder บริการฟรีที่มีข้อมูลสมมติ: https://jsonplaceholder.typicode.com\n\nบริการนี้แค่ทำเหมือนบันทึก POST, PUT, PATCH และ DELETE ได้คำตอบเหมือนบริการจริง แต่ข้อมูลที่นั่นไม่เปลี่ยน\n\nลองส่งตามลำดับนี้:\n\n1. ส่ง List posts แล้ว script จะเก็บ id ของโพสต์แรกไว้ในตัวแปร post_id\n2. ส่ง Get a post และ List comments\n3. สร้าง แทนที่ แก้ และลบโพสต์\n4. ดูรายชื่อผู้ใช้และ todo ที่ทำเสร็จแล้ว",
+      "created": "สร้าง \"{name}\" แล้ว",
+      "base_url": "ที่อยู่ของ JSONPlaceholder",
+      "user_id": "ผู้ใช้ที่จะขอโพสต์และ todo",
+      "post_id": "โพสต์ที่จะทำงานด้วย List posts เป็นคนตั้งค่า",
+      "list_posts": "โพสต์ของผู้ใช้หนึ่งคน script หลังได้คำตอบจะเก็บ id ของโพสต์แรกไว้ใน `post_id`",
+      "get_post": "โพสต์เดียว ระบุใน path ด้วย `post_id`",
+      "list_comments": "ความเห็นของโพสต์หนึ่ง",
+      "create_post": "ส่งโพสต์ใหม่ บริการตอบพร้อม id 101 และไม่ได้เก็บไว้",
+      "replace_post": "ส่งทุกช่องของโพสต์ไปแทนของเดิม",
+      "change_title": "ส่งเฉพาะช่องที่เปลี่ยน",
+      "delete_post": "ขอให้ลบโพสต์ บริการตอบ แต่โพสต์ยังอยู่",
+      "list_users": "ผู้ใช้ทั้งหมดของบริการ",
+      "get_user": "ผู้ใช้หนึ่งคน ระบุใน path ด้วย `user_id`",
+      "list_completed_todos": "todo ที่ทำเสร็จแล้วของผู้ใช้หนึ่งคน"
     }
   }
 }

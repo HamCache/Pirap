@@ -55,6 +55,16 @@ The branch name at the bottom left changes, and your edit is gone from the scree
 
 Open **History** to see what you did, with the branch of each entry.
 
+## 6. Send your first request
+
+<Planned :phase="2" />
+
+You do not need an API of your own. Open **Request** in the menu on the left. While the workspace has no collection, select **Example collection** under **No collections yet**. Later you can select the same item in the **New** menu.
+
+Pirap writes a collection named **JSONPlaceholder** into your workspace and opens **List posts** in a tab. Nothing is sent yet. Select **Send**, or press <kbd>⌘</kbd><kbd>↩</kbd>, and the posts of one user come back. Then try **Get a post**, and the other requests for posts, users and todos.
+
+The requests go to [JSONPlaceholder](https://jsonplaceholder.typicode.com), a free service with made-up data. It only pretends to save, so a request that creates, changes or deletes a post changes nothing there.
+
 ## Next
 
 - [Environments](./environments) covers the other import formats and export.

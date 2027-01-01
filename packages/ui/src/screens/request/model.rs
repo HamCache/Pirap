@@ -123,6 +123,7 @@ pub struct ChangedField {
 pub enum RequestCommand {
     Create,
     CreateCollection(NewName),
+    CreateExample,
     Show(DocPath),
     Keep(DocPath),
     OpenGroup {

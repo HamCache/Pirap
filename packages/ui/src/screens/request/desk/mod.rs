@@ -18,6 +18,7 @@ use crate::desk::{Desk, trouble};
 use crate::screens::request::model::{
     ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
 };
+use crate::screens::request::sidebar::example_words;
 use hosts::HostQuestions;
 use saving::{Guarding, Saving};
 use sending::{Sends, Work};
@@ -255,7 +256,8 @@ impl Desk {
             | TreeError::OutsideACollection
             | TreeError::CollectionInsideAnother
             | TreeError::TooManyVariables
-            | TreeError::UsedSince(_) => SessionError::NotOpen(DocPath::workspace()),
+            | TreeError::UsedSince(_)
+            | TreeError::MayNotCreate => SessionError::NotOpen(DocPath::workspace()),
         };
         self.complain(&error, cx);
     }
@@ -284,6 +286,26 @@ impl Desk {
                     desk.show_requests(window, cx);
                 },
             ),
+            RequestCommand::CreateExample => {
+                let words = example_words(cx);
+                self.in_background(
+                    window,
+                    cx,
+                    move |session| {
+                        let made = session.create_example_collection(&words, &Actor::User)?;
+                        let mut tree = session.tree().into_iter();
+                        let item = tree.find(|item| item.path == made);
+                        Ok(item.map(|item| item.name).unwrap_or_default())
+                    },
+                    |desk, made, window, cx| {
+                        match made {
+                            Ok(name) => desk.toast(Toast::Done(Msg::ExampleCreated { name }), cx),
+                            Err(error) => desk.complain_about_the_tree(error, cx),
+                        }
+                        desk.show_requests(window, cx);
+                    },
+                );
+            }
             RequestCommand::Show(path) => {
                 let show = |session: &WorkspaceSession| {
                     session.preview_tab(TabMenu::Request, &path);

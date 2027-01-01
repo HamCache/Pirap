@@ -1,6 +1,7 @@
 mod carry;
 mod comparing;
 mod edits;
+mod example;
 mod follow;
 mod hosts;
 mod moves;
@@ -11,6 +12,7 @@ mod view;
 
 use pirap_domain::{DocKind, DocPath, NameError, VarName};
 
+pub use example::ExampleWords;
 pub use moves::{MoveUndo, Moved};
 pub use view::{TreeItem, TreeKind};
 
@@ -37,6 +39,8 @@ pub enum TreeError {
     AddedSince(DocPath),
     #[error("the variable {0} came with the move and another item uses it now")]
     UsedSince(VarName),
+    #[error("this actor may not create items")]
+    MayNotCreate,
 }
 
 impl From<StoreError> for TreeError {
