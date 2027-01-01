@@ -34,7 +34,7 @@ Before Pirap saves a value to a YAML file, it checks whether the value looks lik
 
 A value you save as it is still counts as a secret elsewhere: History shows `***`, and an export leaves it out unless you choose otherwise. A value you marked as not a credential is shown.
 
-Pirap also asks when a plain value holds a copy of one of your secrets.
+Pirap also asks when a plain value holds a copy of one of your secrets, or when its name is a secret in another environment, whatever the value looks like. A variable that you add under such a name is labelled as secret from the start.
 
 A secret stays on your computer. Teammates who use the same workspace enter their own.
 
