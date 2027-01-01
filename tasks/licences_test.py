@@ -99,6 +99,31 @@ class ShippedFiles(unittest.TestCase):
         )
 
 
+class LicenceFiles(unittest.TestCase):
+    def licence_of(self, text):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "LICENSE").write_text(text, encoding="utf-8")
+            metadata = {
+                "name": "sample",
+                "version": "1.0.0",
+                "license": None,
+                "license_file": "LICENSE",
+                "authors": [],
+                "source": licences.CRATES_IO,
+                "manifest_path": str(Path(folder, "Cargo.toml")),
+            }
+            return licences.crate_package(metadata).licence
+
+    def test_a_crate_that_names_only_a_file_has_the_licence_of_that_file(self):
+        text = licences.STANDARD["MIT"].replace("<year> <copyright holders>", "2025 Someone")
+        self.assertEqual(self.licence_of(text), "MIT")
+
+    def test_a_text_with_terms_of_its_own_is_not_read_as_a_licence(self):
+        terms = " ".join(f"Term {number} forbids use number {number} of it." for number in range(40))
+        self.assertEqual(self.licence_of(licences.STANDARD["MIT"] + terms), "")
+        self.assertEqual(self.licence_of("All rights reserved."), "")
+
+
 class LibrariesOfScripts(unittest.TestCase):
     def test_every_library_brings_its_text(self):
         packages = licences.script_packages()
