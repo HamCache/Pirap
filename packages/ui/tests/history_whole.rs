@@ -390,6 +390,17 @@ fn a_body_that_is_not_text_is_named_and_sized(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_picture_made_of_text_is_drawn(cx: &mut TestAppContext) {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>"#;
+    let shop = shop_serving(asking(raw(ASKED)), "image/svg+xml", svg);
+    let mut app = opened(&shop, cx);
+    app.wait_until("the picture", |app| {
+        app.settle();
+        app.has("answer-picture")
+    });
+}
+
+#[gpui_kit::test]
 fn a_cut_body_says_how_big_it_was(cx: &mut TestAppContext) {
     let mut app = open(&common::Fakes::default(), Settings::default(), cx);
     app.show("hist-cut");

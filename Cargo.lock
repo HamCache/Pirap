@@ -6656,6 +6656,8 @@ dependencies = [
  "pirap-icons",
  "pirap-text",
  "pirap-themes",
+ "resvg",
+ "tempfile",
  "thiserror 2.0.27",
 ]
 

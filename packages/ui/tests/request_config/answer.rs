@@ -1,6 +1,11 @@
 use std::io::ErrorKind;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command as Program;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
 
 use gpui_kit::base::test_support::texts;
 use gpui_kit::test::TestWindowExt as _;
@@ -359,6 +364,131 @@ fn a_picture_made_of_text_can_be_read_too(cx: &mut TestAppContext) {
     assert_eq!(app.language(), "Language: XML");
     app.click("answer-copy");
     assert_eq!(app.clipboard().as_deref(), Some(svg));
+}
+
+struct Pipe {
+    folder: tempfile::TempDir,
+    is_opened: Arc<AtomicBool>,
+}
+
+impl Pipe {
+    fn watched() -> Self {
+        const WITHOUT_WAITING: i32 = 4;
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let path = folder.path().join("made-up.png");
+        let made = Program::new("mkfifo").arg(&path).status();
+        assert!(made.expect("mkfifo runs").success());
+        let is_opened = Arc::new(AtomicBool::new(false));
+        let opened = is_opened.clone();
+        thread::spawn(move || {
+            while path.exists() {
+                let mut writer = std::fs::OpenOptions::new();
+                let writer = writer.write(true).custom_flags(WITHOUT_WAITING);
+                if writer.open(&path).is_ok() {
+                    opened.store(true, Ordering::SeqCst);
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        });
+        Self { folder, is_opened }
+    }
+
+    fn path(&self) -> String {
+        let path = self.folder.path().join("made-up.png");
+        path.display().to_string()
+    }
+
+    fn is_opened(&self) -> bool {
+        thread::sleep(Duration::from_millis(50));
+        self.is_opened.load(Ordering::SeqCst)
+    }
+}
+
+const IS_SVG: &str = r#"xmlns="http://www.w3.org/2000/svg" width="40" height="30""#;
+
+fn after_the_preview(app: &mut Opened<'_>) {
+    wait(app, "the preview", |app| !app.has("answer-drawing"));
+}
+
+#[gpui_kit::test]
+fn a_file_that_a_picture_names_is_never_opened(cx: &mut TestAppContext) {
+    let pipe = Pipe::watched();
+    let served = served();
+    let path = pipe.path();
+    let svg = format!(r#"<svg {IS_SVG}><image href="{path}" width="40" height="30"/></svg>"#);
+    let mut app = served.send("image/svg+xml", svg, cx);
+    after_the_preview(&mut app);
+    assert!(!pipe.is_opened(), "the file was opened");
+    assert!(app.has("answer-picture"), "the rest is still drawn");
+}
+
+#[gpui_kit::test]
+fn a_file_that_a_picture_inside_a_picture_names_is_never_opened(cx: &mut TestAppContext) {
+    let pipe = Pipe::watched();
+    let served = served();
+    let path = pipe.path();
+    let inner = format!(
+        "%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='30'%3E%3Cimage href='{path}' width='40' height='30'/%3E%3C/svg%3E"
+    );
+    let svg = format!(
+        r#"<svg {IS_SVG}><image href="data:image/svg+xml,{inner}" width="40" height="30"/></svg>"#
+    );
+    let mut app = served.send("image/svg+xml", svg, cx);
+    after_the_preview(&mut app);
+    assert!(!pipe.is_opened(), "the file was opened");
+    assert!(app.has("answer-picture"), "the rest is still drawn");
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_says_so_and_is_still_read(cx: &mut TestAppContext) {
+    let served = served();
+    let svg = format!("<svg {IS_SVG}>{}</svg>", "<g>".repeat(3));
+    let mut app = served.send("image/svg+xml", svg.clone(), cx);
+    after_the_preview(&mut app);
+    assert!(
+        app.says("This picture cannot be drawn"),
+        "{:?}",
+        app.texts()
+    );
+    assert!(!app.has("answer-picture"));
+    app.view(RAW);
+    assert_eq!(app.code(), svg);
+}
+
+#[gpui_kit::test]
+fn a_picture_that_claims_to_be_enormous_is_not_decoded(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("image/png", png_header_of(60_000), cx);
+    assert!(
+        app.says("This picture cannot be drawn"),
+        "{:?}",
+        app.texts()
+    );
+    assert!(!app.has("answer-picture"));
+    assert!(app.has("answer-save"));
+}
+
+fn png_header_of(side: u32) -> Vec<u8> {
+    let checked = |kind: &[u8; 4], data: &[u8]| {
+        let covered = [kind.as_slice(), data].concat();
+        let mut sum = u32::MAX;
+        for byte in &covered {
+            sum ^= u32::from(*byte);
+            for _ in 0..8 {
+                sum = (sum >> 1) ^ (0xedb8_8320 * (sum & 1));
+            }
+        }
+        let length = (data.len() as u32).to_be_bytes();
+        [length.as_slice(), &covered, &(!sum).to_be_bytes()].concat()
+    };
+    let side = side.to_be_bytes();
+    let header = [side.as_slice(), &side, &[8, 6, 0, 0, 0]].concat();
+    [
+        b"\x89PNG\r\n\x1a\n".as_slice(),
+        &checked(b"IHDR", &header),
+        &checked(b"IDAT", b""),
+    ]
+    .concat()
 }
 
 #[gpui_kit::test]

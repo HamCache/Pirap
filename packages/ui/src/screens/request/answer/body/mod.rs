@@ -1,16 +1,20 @@
 mod shape;
 mod strip;
+mod svg;
 mod toolbar;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Entity, Image, ObjectFit, SharedString, Window, div,
-    img, px,
+    AnyElement, App, ClipboardItem, Context, Entity, Image, ImageFormat, ObjectFit, Role,
+    SharedString, Window, div, img, px,
 };
-use pirap_components::{Button, CodeEditor, CodeLanguage, CodeText, Mark, MarkdownView, words};
+use pirap_components::{
+    Button, CodeEditor, CodeLanguage, CodeText, Mark, MarkdownView, Named as _, words,
+};
 use pirap_domain::DocPath;
 use pirap_text::{Msg, size};
 use pirap_themes::tokens;
@@ -34,6 +38,38 @@ enum Pretty {
     Making,
     Made(SharedString),
     NotPossible,
+}
+
+enum Picture {
+    AsItCame(Arc<Image>),
+    NotDrawn,
+    Drawing,
+    Drawn {
+        image: Arc<Image>,
+        width: f32,
+        height: f32,
+    },
+    NotPossible,
+}
+
+impl Picture {
+    fn open(format: ImageFormat, body: &[u8]) -> Self {
+        if format == ImageFormat::Svg {
+            return Self::NotDrawn;
+        }
+        if !svg::is_small_enough_to_decode(body) {
+            return Self::NotPossible;
+        }
+        Self::AsItCame(Arc::new(Image::from_bytes(format, body.to_vec())))
+    }
+
+    fn of_an_svg(drawn: Option<svg::Drawn>) -> Self {
+        drawn.map_or(Self::NotPossible, |drawn| Self::Drawn {
+            image: Arc::new(Image::from_bytes(ImageFormat::Png, drawn.png)),
+            width: drawn.width,
+            height: drawn.height,
+        })
+    }
 }
 
 pub(super) enum Note {
@@ -90,7 +126,7 @@ pub(in crate::screens) struct Body {
     pretty: Pretty,
     code: Entity<CodeText>,
     shown: Option<(View, CodeLanguage)>,
-    picture: Option<Arc<Image>>,
+    picture: Option<Picture>,
     note: Option<Note>,
 }
 
@@ -131,9 +167,7 @@ impl Body {
             None => (String::new(), None),
         };
         let picture = match shape {
-            Shape::Picture(format) => {
-                Some(Arc::new(Image::from_bytes(format, answer.body.clone())))
-            }
+            Shape::Picture(format) => Some(Picture::open(format, &answer.body)),
             _ => None,
         };
         let code = cx.new(|cx| CodeText::without_variables(language, "", window, cx));
@@ -165,6 +199,7 @@ impl Body {
         cx: &mut Context<H>,
     ) -> AnyElement {
         self.fill(got, window, cx);
+        self.draw_the_svg(got, window, cx);
         let toolbar = (self.shape != Shape::Empty).then(|| self.toolbar(got, cx));
         let content = self.content(got, cx);
         div()
@@ -201,6 +236,27 @@ impl Body {
                     if body.language == language {
                         body.pretty = made(pretty);
                     }
+                });
+            });
+        })
+        .detach();
+    }
+
+    fn draw_the_svg<H: HoldsBody>(&mut self, got: &Got, window: &mut Window, cx: &mut Context<H>) {
+        if self.view != View::Preview || !matches!(self.picture, Some(Picture::NotDrawn)) {
+            return;
+        }
+        self.picture = Some(Picture::Drawing);
+        let svg = got.answer.body.to_vec();
+        let drawing = cx
+            .background_executor()
+            .spawn(async move { svg::drawn(svg) });
+        let got = got.clone();
+        cx.spawn_in(window, async move |screen, cx| {
+            let drawn = drawing.await;
+            let _ = screen.update(cx, |screen, cx| {
+                screen.with_body(&got, cx, |body, _| {
+                    body.picture = Some(Picture::of_an_svg(drawn));
                 });
             });
         })
@@ -268,22 +324,49 @@ impl Body {
             .into_any_element()
     }
 
+    fn picture(picture: &Picture, cx: &App) -> AnyElement {
+        let image = match picture {
+            Picture::AsItCame(image) => img(image.clone()).object_fit(ObjectFit::ScaleDown),
+            Picture::Drawn {
+                image,
+                width,
+                height,
+            } => img(image.clone())
+                .w(px(*width))
+                .h(px(*height))
+                .object_fit(ObjectFit::Contain),
+            Picture::NotDrawn | Picture::Drawing => {
+                return centred(cx)
+                    .id("answer-drawing")
+                    .test_support()
+                    .child(words(Msg::AnswerDrawing.text(cx)))
+                    .into_any_element();
+            }
+            Picture::NotPossible => {
+                return centred(cx)
+                    .child(title(Msg::AnswerNotDrawn.text(cx), cx))
+                    .child(words(Msg::AnswerNotDrawnAbout.text(cx)))
+                    .into_any_element();
+            }
+        };
+        div()
+            .id("answer-picture")
+            .test_support()
+            .role(Role::Image)
+            .named(Msg::AnswerPreview.text(cx))
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(16.))
+            .child(image.max_w_full().max_h_full())
+            .into_any_element()
+    }
+
     fn preview(&self, cx: &App) -> AnyElement {
         if let Some(picture) = &self.picture {
-            return div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p(px(16.))
-                .child(
-                    img(picture.clone())
-                        .max_w_full()
-                        .max_h_full()
-                        .object_fit(ObjectFit::ScaleDown),
-                )
-                .into_any_element();
+            return Self::picture(picture, cx);
         }
         if self.language == CodeLanguage::Markdown && self.raw.len() <= LARGE {
             return div()
