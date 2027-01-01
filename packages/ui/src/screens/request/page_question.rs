@@ -8,7 +8,8 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use super::RequestScreen;
-use super::model::RequestCommand;
+use super::model::{Home, RequestCommand};
+use super::new_host::words_of_a_home;
 use super::questions::Asking;
 
 const LABEL: f32 = 92.;
@@ -44,6 +45,18 @@ fn fact(label: Msg, value: impl Styled + IntoElement, cx: &App) -> Div {
     row(label).child(value.flex_1().min_w_0())
 }
 
+fn where_it_counts(home: &Home, cx: &App) -> [Div; 2] {
+    let counts = match home {
+        Home::Folder(_) => Msg::RequestPageHostCountsFolder,
+        _ => Msg::RequestPageHostCountsCollection,
+    };
+    let script = words(words_of_a_home(home, cx));
+    [
+        fact(Msg::RequestVaultScript, script, cx),
+        fact(Msg::RequestPageHostAnswer, words(counts.text(cx)), cx),
+    ]
+}
+
 fn outcome(label: Msg, about: Msg, cx: &App) -> Div {
     let label = words(label.text(cx)).font_weight(FontWeight::BOLD);
     row(label).child(words(about.text(cx)).flex_1().min_w_0())
@@ -53,7 +66,8 @@ impl RequestScreen {
     pub(super) fn page_question(
         &self,
         question: u64,
-        name: SharedString,
+        name: &SharedString,
+        counts_in: Option<&Home>,
         asked: &HostQuestion,
         asking: &Asking,
         cx: &mut Context<Self>,
@@ -77,6 +91,11 @@ impl RequestScreen {
             .border_1()
             .border_color(tokens.line)
             .bg(tokens.sunk)
+            .children(
+                counts_in
+                    .into_iter()
+                    .flat_map(|home| where_it_counts(home, cx)),
+            )
             .child(fact(Msg::RequestPageHostFile, path, cx))
             .child(fact(Msg::RequestPageHostType, resource, cx));
         let locked = div()

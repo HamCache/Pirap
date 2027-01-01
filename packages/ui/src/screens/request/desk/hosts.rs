@@ -81,7 +81,7 @@ fn part_of(slot: &SecretSlot) -> Option<Part> {
     }
 }
 
-fn home_of(session: &WorkspaceSession, request: &DocPath, document: &DocPath) -> Home {
+pub(super) fn home_of(session: &WorkspaceSession, request: &DocPath, document: &DocPath) -> Home {
     let title = || session.title_of(document);
     match document.kind() {
         DocKind::Request if document == request => Home::ThisRequest,

@@ -515,8 +515,9 @@ impl RequestScreen {
             Question::PageHost {
                 question,
                 name,
+                counts_in,
                 asked,
-            } => self.page_question(question, name, &asked, asking, cx),
+            } => self.page_question(question, &name, counts_in.as_ref(), &asked, asking, cx),
             Question::Guard(guard) => self.guard(&guard, asking, cx),
             Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
             Question::HeaderSetName { of, .. } => self.header_set_name(of, asking, cx)?,

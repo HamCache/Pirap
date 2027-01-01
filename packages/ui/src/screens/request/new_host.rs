@@ -39,7 +39,7 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
     }
 }
 
-fn words_of_a_home(home: &Home, cx: &App) -> String {
+pub(super) fn words_of_a_home(home: &Home, cx: &App) -> String {
     let named = |kind: Msg, name: &str| format!("{} {name}", kind.text(cx));
     match home {
         Home::ThisRequest => Msg::RequestHostThisRequest.text(cx).to_string(),

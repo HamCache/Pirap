@@ -233,7 +233,7 @@ impl RequestDesk {
             question: self
                 .question(session)
                 .or_else(|| self.question_of_a_send(session, branch))
-                .or_else(|| self.visuals.question(page.as_ref()?)),
+                .or_else(|| self.visuals.question(session, page.as_ref()?)),
             page: page.map(|mut page| {
                 let can_be_read = page.broken.is_none() || page.item.draft.is_some();
                 page.broken = page.broken.filter(|_| !can_be_read);

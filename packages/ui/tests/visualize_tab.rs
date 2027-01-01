@@ -19,7 +19,9 @@ use pirap_application::ports::{
 };
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_components::Toast;
-use pirap_domain::{ContentHash, Document, HeaderEntry, LanguageCode, Settings};
+use pirap_domain::{
+    ContentHash, DocKind, DocPath, Document, Group, HeaderEntry, LanguageCode, Settings,
+};
 use pirap_text::Msg;
 use pirap_ui::desk::pages::{PageEvent, WhyNoPage};
 use pirap_ui::shared::{Command, Menu};
@@ -998,4 +1000,83 @@ fn what_lies_over_the_page_takes_the_mouse(cx: &mut TestAppContext) {
     app.settle();
     app.press_where_it_covers_the_page("branch-panel");
     assert_eq!(pages.pressed(), 1, "a modal");
+}
+
+fn with_the_script_in(shop: &Shop, group: DocPath) {
+    let documents = &shop.workspace.documents;
+    let mut written = match documents.load(&group) {
+        Ok(loaded) => loaded.document.group().unwrap().clone(),
+        Err(_) => Group {
+            name: "Drafts".to_owned(),
+            ..Group::default()
+        },
+    };
+    SCRIPT.clone_into(&mut written.scripts.after_response);
+    let written = match group.kind() {
+        DocKind::Folder => Document::Folder(written),
+        _ => Document::Collection(written),
+    };
+    documents.edit_outside(group, written);
+    let mut list = request("List", "GET");
+    list.scripts.after_response.clear();
+    documents.edit_outside(in_orders("list"), document(list));
+}
+
+#[gpui_kit::test]
+fn a_page_of_a_group_script_says_that_the_answer_counts_for_every_request(cx: &mut TestAppContext) {
+    for (language, answer, script, counts) in [
+        (
+            "en",
+            "Your answer",
+            "Collection Orders",
+            "Counts for every request in this collection",
+        ),
+        (
+            "th",
+            "คำตอบของคุณ",
+            "Collection Orders",
+            "ใช้กับทุก request ใน collection นี้",
+        ),
+    ] {
+        let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+        let mut app = with_the_question(&shop, language, cx);
+        assert!(!app.says(answer) && !app.says(counts) && !app.says(script));
+        app.close();
+
+        with_the_script_in(&shop, path("collections/orders/collection.yaml"));
+        let mut app = with_the_question(&shop, language, cx);
+        for said in [answer, script, counts] {
+            assert!(app.says(said), "{said}: {:?}", app.texts());
+        }
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_page_of_a_folder_script_names_the_folder(cx: &mut TestAppContext) {
+    for (language, script, counts) in [
+        (
+            "en",
+            "Folder Orders / Drafts",
+            "Counts for every request in this folder",
+        ),
+        ("th", "โฟลเดอร์ Orders / Drafts", "ใช้กับทุก request ในโฟลเดอร์นี้"),
+    ] {
+        let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+        with_the_script_in(&shop, path("collections/orders/drafts/folder.yaml"));
+        let inside = path("collections/orders/drafts/inside.yaml");
+        let documents = &shop.workspace.documents;
+        documents.edit_outside(inside, document(request("Inside", "GET")));
+        let mut app = open_list(&shop, language, cx);
+        app.click_row("Drafts");
+        app.click_row("Inside");
+        app.click("send");
+        app.comes("the answer", |app| app.has(VISUALIZE));
+        app.click(VISUALIZE);
+        app.comes("the question", |app| app.has(ALLOW));
+        for said in [script, counts] {
+            assert!(app.says(said), "{said}: {:?}", app.texts());
+        }
+        app.close();
+    }
 }

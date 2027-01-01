@@ -10,9 +10,11 @@ use pirap_domain::{Actor, DocPath};
 
 use crate::desk::Desk;
 use crate::desk::pages::PageToOpen;
-use crate::screens::request::model::{DrawnPage, Page, Question};
+use crate::screens::request::model::{DrawnPage, Home, Page, Question};
 use crate::screens::request::outcome::{Got, Reply};
 use crate::shared::Menu;
+
+use super::hosts::home_of;
 
 #[derive(Default)]
 pub(super) struct Visuals {
@@ -128,12 +130,17 @@ impl Visuals {
         self.page(path, reply)?.drawn.clone()
     }
 
-    pub fn question(&self, shown: &Page) -> Option<Question> {
-        let page = self.page(&shown.item.path, &shown.reply)?;
+    pub fn question(&self, session: &WorkspaceSession, shown: &Page) -> Option<Question> {
+        let path = &shown.item.path;
+        let page = self.page(path, &shown.reply)?;
         let drawn = page.drawn.as_ref().filter(|_| page.is_looked_at)?;
+        let (script, _) = page_in(&page.got)?;
+        let home = home_of(session, path, &script.document);
+        let is_of_a_group = matches!(home, Home::Collection(_) | Home::Folder(_));
         Some(Question::PageHost {
             question: page.question,
             name: shown.item.name.clone().into(),
+            counts_in: is_of_a_group.then_some(home),
             asked: drawn.access.waiting.first()?.clone(),
         })
     }
