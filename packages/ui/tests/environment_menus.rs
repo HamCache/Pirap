@@ -565,3 +565,28 @@ fn a_variable_just_added_is_whole_in_the_smallest_window(cx: &mut TestAppContext
         app.close();
     }
 }
+
+#[gpui_kit::test]
+fn a_value_opened_after_a_new_variable_stays_on_the_screen(cx: &mut TestAppContext) {
+    let names: Vec<String> = (0..40).map(|index| format!("name_{index}")).collect();
+    let rows: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "1")).collect();
+    let shop = Shop::with([(dev(), values(&rows))]);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.click("add-variable");
+    app.write("zone");
+    app.press("tab");
+    app.write("here");
+    app.click(("variable-value", 0_usize));
+
+    let shell = app.shell.clone();
+    let rows = shell.read_with(app.cx, |shell, cx| {
+        shell.environment.read(cx).model.rows.len()
+    });
+    assert_eq!(rows, 41);
+    assert!(app.has("edit-value-0"), "{:?}", app.texts());
+    app.replace("typed-after");
+    app.press("enter");
+    assert!(app.says("typed-after"), "{:?}", app.texts());
+    app.close();
+}

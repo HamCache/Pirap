@@ -181,14 +181,17 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let sent = command.clone();
         match command {
             TreeCommand::CreateCollection(name) => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.create_collection(&name, &Actor::User),
                 |_, _, _, _| {},
             ),
             TreeCommand::CreateRequest { into, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.create_request(&into, &name, &Actor::User),
@@ -197,18 +200,21 @@ impl Desk {
                 },
             ),
             TreeCommand::CreateFolder { into, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.create_folder(&into, &name, &Actor::User),
                 |_, _, _, _| {},
             ),
             TreeCommand::Rename { path, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.rename_in_tree(&path, &name, &Actor::User),
                 |_, (), _, _| {},
             ),
             TreeCommand::Duplicate { path, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.duplicate_in_tree(&path, &name, None, &Actor::User),
@@ -275,16 +281,17 @@ impl Desk {
 
     fn use_the_name<T: Send + 'static>(
         &mut self,
+        sent: TreeCommand,
         window: &mut Window,
         cx: &mut Context<Self>,
         change: impl FnOnce(&WorkspaceSession) -> Result<T, TreeError> + Send + 'static,
         then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        self.in_background(window, cx, change, |desk, changed, window, cx| {
+        self.in_background(window, cx, change, move |desk, changed, window, cx| {
             let screen = desk.shell.read(cx).request.clone();
             screen.update(cx, |screen, cx| match &changed {
-                Ok(_) => screen.name_is_used(),
-                Err(_) => screen.name_is_refused(window, cx),
+                Ok(_) => screen.name_is_used(&sent),
+                Err(_) => screen.name_is_refused(&sent, window, cx),
             });
             desk.end_the_change(changed, then, window, cx);
         });
@@ -392,12 +399,18 @@ impl Desk {
                     });
                     desk.ask_late(Asked::Across(across), typed, window, cx);
                 }
-                Err(error) => desk.refuse_the_change(&change, error, cx),
+                Err(error) => desk.refuse_the_change(&change, branch, error, cx),
             },
         );
     }
 
-    fn refuse_the_change(&self, change: &Change, error: TreeError, cx: &mut Context<Self>) {
+    fn refuse_the_change(
+        &self,
+        change: &Change,
+        branch: BranchKey,
+        error: TreeError,
+        cx: &mut Context<Self>,
+    ) {
         if let (TreeError::NameTaken, Change::Move { item, place, .. }) = (&error, change)
             && let Some(session) = self.open.as_ref().map(|open| open.session.clone())
             && let Some(name) = session.free_name_for_a_move(item, place)
@@ -414,8 +427,13 @@ impl Desk {
             let offer = Offer::new(label, move |window, cx| {
                 let _ = desk.update(cx, |desk, cx| {
                     let open = desk.open.as_ref();
-                    if open.is_some_and(|open| Arc::ptr_eq(&open.session, &session)) {
+                    if !open.is_some_and(|open| Arc::ptr_eq(&open.session, &session)) {
+                        return;
+                    }
+                    if desk.is_still_on(Some(&branch)) {
                         desk.move_or_ask(change.clone(), window, cx);
+                    } else {
+                        desk.complain_about_the_tree(SessionError::BranchMoved.into(), cx);
                     }
                 });
             });
@@ -431,9 +449,10 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
+        let Some(open) = &self.open else {
             return;
         };
+        let (session, branch) = (&open.session, open.branch.clone());
         let tree = session.tree();
         let item = change.item().clone();
         let moved_as = change.name_of_the_moved();
@@ -469,7 +488,7 @@ impl Desk {
                             Ok(moved) => {
                                 desk.say_the_move(words, moved);
                             }
-                            Err(error) => desk.refuse_the_change(&asked, error, cx),
+                            Err(error) => desk.refuse_the_change(&asked, branch, error, cx),
                         }
                         desk.show_requests(window, cx);
                         desk.flush(window, cx);
