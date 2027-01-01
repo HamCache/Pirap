@@ -302,6 +302,23 @@ fn the_changes_of_a_draft_can_be_seen_and_undone(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_restored_request_is_not_said_to_be_saved(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("Create");
+    app.change_url("http://shop.test/mine");
+    app.click("save-request");
+    assert!(says_start(&mut app, "Saved."));
+    app.change_url("http://shop.test/later");
+    assert!(!says_start(&mut app, "Saved."));
+    app.click("restore-request");
+    app.click("confirm-discard");
+    assert_eq!(app.shown_url(), "http://shop.test/mine");
+    assert!(!says_start(&mut app, "Saved."));
+}
+
+#[gpui_kit::test]
 fn a_credential_moves_to_the_secrets_of_the_collection(cx: &mut TestAppContext) {
     let secret = "made-up-9f8e7d6c5b4a39281706";
     let shop = shop();

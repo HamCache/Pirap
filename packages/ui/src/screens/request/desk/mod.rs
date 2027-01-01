@@ -535,6 +535,7 @@ impl Desk {
             RequestCommand::Discard(path) | RequestCommand::UseFile(path) => {
                 if let Some(open) = &mut self.open {
                     open.request.to_fix = None;
+                    open.request.saved = None;
                 }
                 self.ask_about_request(None, window, cx);
                 self.discard_request(path, window, cx);
