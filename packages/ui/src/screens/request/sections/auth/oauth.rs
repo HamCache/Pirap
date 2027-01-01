@@ -3,7 +3,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Rgba, Role, SharedString, div, px};
 use pirap_application::ports::CallbackError;
 use pirap_application::{LoginProblem, SendProblem};
-use pirap_components::{Button, words};
+use pirap_components::{Button, Named as _, words};
 use pirap_domain::request::{AuthKind, OAuth2Grant, Place, Request, TokenChoice};
 use pirap_text::{Moment, Msg};
 use pirap_themes::tokens;
@@ -350,7 +350,7 @@ fn said(id: &'static str, text: SharedString, color: Rgba) -> impl IntoElement {
         .id(id)
         .test_support()
         .role(Role::Status)
-        .aria_label(text.clone())
+        .named(text.clone())
         .min_w_0()
         .text_color(color)
         .child(words(text))
