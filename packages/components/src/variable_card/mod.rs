@@ -6,7 +6,9 @@ mod view;
 
 use std::collections::VecDeque;
 
-use gpui_kit::{App, Context, EventEmitter, FocusHandle, SharedString, Subscription, Task, Window};
+use gpui_kit::{
+    App, Context, EntityId, EventEmitter, FocusHandle, SharedString, Subscription, Task, Window,
+};
 use pirap_domain::SecretValue;
 
 pub use data::{
@@ -26,7 +28,7 @@ enum Note {
     ChangedElsewhere(CardSide),
     Saved(Vec<CardSide>),
     Undone,
-    CouldNotUndo,
+    CouldNotUndo(CardSide),
     Copied,
     CopyFailed,
 }
@@ -74,7 +76,26 @@ impl Opened {
         self.changed_sides(cx).next().is_some()
     }
 
+    fn is_stranded(&self, side: CardSide, cx: &App) -> bool {
+        let slot = self.content.as_ref().and_then(|content| content.slot(side));
+        let field = self.field(side).filter(|field| field.is_changed(cx));
+        slot.zip(field)
+            .is_some_and(|(slot, field)| slot.holder.document != field.holder.document)
+    }
+
+    fn stranded_side(&self, cx: &App) -> Option<CardSide> {
+        SIDES.into_iter().find(|side| self.is_stranded(*side, cx))
+    }
+
+    fn saveable_sides(&self, cx: &App) -> impl Iterator<Item = CardSide> {
+        self.changed_sides(cx)
+            .filter(|side| !self.is_stranded(*side, cx))
+    }
+
     fn can_be_typed_in(&self, side: CardSide, cx: &App) -> bool {
+        if self.is_stranded(side, cx) {
+            return false;
+        }
         let slot = self.content.as_ref().and_then(|content| content.slot(side));
         let is_changed = self.field(side).is_some_and(|field| field.is_changed(cx));
         slot.is_some_and(|slot| is_changed || !slot.is_in_a_draft && slot.problem.is_none())
@@ -95,7 +116,7 @@ impl Opened {
 pub struct VariableCard {
     opened: Option<Opened>,
     pointed: Option<Spot>,
-    reached: Option<SharedString>,
+    reached: Option<(EntityId, SharedString)>,
     is_mouse_on_the_card: bool,
     timer: Option<Task<()>>,
     frame: FocusHandle,
@@ -145,6 +166,13 @@ impl VariableCard {
             opened.fields[side as usize] = Some(field);
         }
         opened.content = Some(content);
+        if let Step::Asking { side, .. } = opened.step
+            && opened.is_stranded(side, cx)
+        {
+            opened.step = Step::Typing(Note::None);
+            opened.waiting.clear();
+            opened.is_leaving = false;
+        }
         if let (Some(side), Step::Typing(_)) = (changed_elsewhere, &opened.step) {
             opened.step = Step::Typing(Note::ChangedElsewhere(side));
         }
@@ -199,7 +227,7 @@ impl VariableCard {
             (CardOutcome::ChangedElsewhere, Some(side)) => Note::ChangedElsewhere(side),
             (CardOutcome::Failed(reason), _) => Note::Failed(reason),
             (CardOutcome::Undone, _) => Note::Undone,
-            (CardOutcome::CouldNotUndo, _) => Note::CouldNotUndo,
+            (CardOutcome::CouldNotUndo(side), _) => Note::CouldNotUndo(side),
             (CardOutcome::Copied, _) => Note::Copied,
             (CardOutcome::CopyFailed, _) => Note::CopyFailed,
             (
@@ -256,8 +284,10 @@ impl VariableCard {
 
     pub fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(opened) = &self.opened else { return };
-        match opened.step {
+        match &opened.step {
             Step::Saving(_) | Step::Asking { .. } => {}
+            Step::Typing(Note::ChangedElsewhere(_)) if opened.is_changed(cx) => {}
+            Step::Typing(_) if opened.stranded_side(cx).is_some() => {}
             Step::Typing(_) if opened.is_changed(cx) => {
                 self.save(cx);
                 if let Some(opened) = &mut self.opened {
@@ -286,7 +316,9 @@ impl VariableCard {
         if let Some(opened) = &mut self.opened
             && !matches!(opened.step, Step::Saving(_))
         {
-            opened.step = Step::Typing(Note::None);
+            if !matches!(opened.step, Step::Typing(Note::ChangedElsewhere(_))) {
+                opened.step = Step::Typing(Note::None);
+            }
             opened.waiting.clear();
             opened.is_leaving = false;
         }
@@ -306,7 +338,7 @@ impl VariableCard {
         let Some(opened) = &mut self.opened else {
             return;
         };
-        opened.waiting = opened.changed_sides(cx).collect();
+        opened.waiting = opened.saveable_sides(cx).collect();
         opened.saved.clear();
         opened.is_leaving = false;
         self.save_next(cx);
@@ -319,8 +351,11 @@ impl VariableCard {
         let Some(opened) = &mut self.opened else {
             return;
         };
-        if let Some(side) = opened.waiting.pop_front() {
-            self.ask_to_save(side, None, cx);
+        while let Some(side) = opened.waiting.pop_front() {
+            if !opened.is_stranded(side, cx) {
+                self.ask_to_save(side, None, cx);
+                return;
+            }
         }
     }
 

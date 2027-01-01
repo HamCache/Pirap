@@ -137,7 +137,13 @@ impl VariableCard {
                 self.enter(Spot::of(text, place, cx), window, cx);
             }
             VariableEvent::Reached(place) => {
-                self.reached = place.as_ref().map(|place| place.name.to_string().into());
+                let teller = text.entity_id();
+                match place {
+                    Some(place) => self.reached = Some((teller, place.name.to_string().into())),
+                    None => {
+                        self.reached.take_if(|(reached, _)| *reached == teller);
+                    }
+                }
                 cx.notify();
             }
             VariableEvent::Changed => self.heard_a_change(window, cx),
@@ -242,7 +248,7 @@ impl VariableCard {
             opened.step,
             Step::Saving(_)
                 | Step::Asking { .. }
-                | Step::Typing(Note::Failed(_) | Note::ChangedElsewhere(_) | Note::CouldNotUndo)
+                | Step::Typing(Note::Failed(_) | Note::ChangedElsewhere(_) | Note::CouldNotUndo(_))
         );
         let is_used = !opened.is_leaving && self.frame.contains_focused(window, cx);
         !has_a_problem && !opened.is_changed(cx) && !is_used

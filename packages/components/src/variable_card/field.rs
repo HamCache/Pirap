@@ -5,7 +5,7 @@ use pirap_domain::SecretValue;
 use pirap_text::{Msg, without_word_ends};
 
 use super::VariableCard;
-use super::data::{CardSlot, CardValue};
+use super::data::{CardHolder, CardSlot, CardValue};
 use crate::EnterKey;
 
 const DOTS: SharedString = SharedString::new_static("••••••••••••");
@@ -14,26 +14,34 @@ const DOTS: SharedString = SharedString::new_static("•••••••••
 pub(super) enum Typed {
     Line(Entity<InputState>),
     Lines(Entity<TextareaState>),
+    Covered {
+        lines: Entity<TextareaState>,
+        cover: Entity<InputState>,
+    },
 }
 
 impl Typed {
     fn text(&self, cx: &App) -> SharedString {
         match self {
             Self::Line(line) => line.read(cx).value(),
-            Self::Lines(lines) => lines.read(cx).value(),
+            Self::Lines(lines) | Self::Covered { lines, .. } => lines.read(cx).value(),
         }
     }
 
     pub(super) fn focus(&self, window: &mut Window, cx: &mut App) {
         match self {
-            Self::Line(line) => line.update(cx, |line, cx| line.focus(window, cx)),
+            Self::Line(line) | Self::Covered { cover: line, .. } => {
+                line.update(cx, |line, cx| line.focus(window, cx));
+            }
             Self::Lines(lines) => lines.update(cx, |lines, cx| lines.focus(window, cx)),
         }
     }
 
-    fn is_focused(&self, window: &Window, cx: &App) -> bool {
+    pub(super) fn is_focused(&self, window: &Window, cx: &App) -> bool {
         match self {
-            Self::Line(line) => line.focus_handle(cx).is_focused(window),
+            Self::Line(line) | Self::Covered { cover: line, .. } => {
+                line.focus_handle(cx).is_focused(window)
+            }
             Self::Lines(lines) => lines.focus_handle(cx).is_focused(window),
         }
     }
@@ -41,6 +49,13 @@ impl Typed {
 
 fn needs_an_area(text: &str) -> bool {
     text.contains(['\r', '\n', '\t'])
+}
+
+fn without_one_line_end(text: &str) -> &str {
+    ["\r\n", "\n", "\r"]
+        .iter()
+        .find_map(|end| text.strip_suffix(end))
+        .unwrap_or(text)
 }
 
 fn written(slot: &CardSlot) -> SharedString {
@@ -102,8 +117,18 @@ fn area(
     (Typed::Lines(lines), typing)
 }
 
+fn cover(
+    lines: Entity<TextareaState>,
+    window: &mut Window,
+    cx: &mut Context<VariableCard>,
+) -> Typed {
+    let cover = cx.new(|cx| InputState::new(window, cx).placeholder(DOTS));
+    Typed::Covered { lines, cover }
+}
+
 pub(super) struct SlotField {
     pub(super) typed: Typed,
+    pub(super) holder: CardHolder,
     before: SharedString,
     hint: SharedString,
     is_secret: bool,
@@ -126,7 +151,12 @@ impl SlotField {
         } else {
             line(text.clone(), hint.clone(), is_secret, window, cx)
         };
+        let typed = match typed {
+            Typed::Lines(lines) if is_secret => cover(lines, window, cx),
+            shown => shown,
+        };
         Self {
+            holder: slot.holder.clone(),
             before: typed.text(cx),
             typed,
             hint,
@@ -162,7 +192,7 @@ impl SlotField {
         let is_changed = self.is_changed(cx);
         match self.typed {
             Typed::Line(_) => self.is_secret && (self.is_stored_secret || is_changed),
-            Typed::Lines(_) => self.is_secret && !is_changed,
+            Typed::Lines(_) | Typed::Covered { .. } => self.is_secret,
         }
     }
 
@@ -183,6 +213,9 @@ impl SlotField {
     ) -> bool {
         let now = written(slot);
         if self.is_changed(cx) {
+            if self.holder.document != slot.holder.document {
+                return false;
+            }
             let is_other = !is_secret && !self.is_secret && now != self.before;
             if is_other {
                 self.before = now;
@@ -190,6 +223,7 @@ impl SlotField {
             return is_other;
         }
         let is_the_same = !self.is_revealed
+            && self.holder == slot.holder
             && self.is_secret == is_secret
             && self.before == now
             && self.hint == hint(slot, cx);
@@ -233,9 +267,14 @@ impl SlotField {
         window: &mut Window,
         cx: &mut Context<VariableCard>,
     ) {
-        if let Typed::Line(line) = &self.typed {
-            self.is_masked = is_masked;
-            line.update(cx, |line, cx| line.set_masked(is_masked, window, cx));
+        self.is_masked = is_masked;
+        match (&self.typed, is_masked) {
+            (Typed::Line(line), _) => {
+                line.update(cx, |line, cx| line.set_masked(is_masked, window, cx));
+            }
+            (Typed::Lines(lines), true) => self.typed = cover(lines.clone(), window, cx),
+            (Typed::Covered { lines, .. }, false) => self.typed = Typed::Lines(lines.clone()),
+            (Typed::Lines(_), false) | (Typed::Covered { .. }, true) => {}
         }
     }
 
@@ -248,8 +287,14 @@ impl SlotField {
         let Typed::Line(line) = &self.typed else {
             return false;
         };
-        if !needs_an_area(clip.trim_end_matches(['\r', '\n'])) {
-            return false;
+        let kept = without_one_line_end(clip);
+        if !needs_an_area(kept) {
+            let has_a_line_end = kept != clip;
+            if has_a_line_end {
+                let kept = kept.to_owned();
+                line.update(cx, |line, cx| line.replace(kept, window, cx));
+            }
+            return has_a_line_end;
         }
         let (mut text, selected) = {
             let line = line.read(cx);
@@ -262,7 +307,9 @@ impl SlotField {
             lines.update(cx, |lines, cx| lines.set_selected_range(caret..caret, cx));
         }
         (self.typed, self._typing) = (typed, typing);
-        self.is_masked = false;
+        if self.is_masked {
+            self.mask(true, window, cx);
+        }
         self.typed.focus(window, cx);
         true
     }

@@ -12,8 +12,8 @@ use gpui_kit::{
 use pirap_components::{
     CardAnswer, CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide,
     CardSlot, CardStanding, CardValue, CodeEditor, CodeLanguage, CodeText, CopiedSecret, KeyValue,
-    KeyValueColumns, KeyValues, KnownNames, NoCollection, VariableCard, VariableField,
-    VariableText,
+    KeyValueColumns, KeyValues, KnownNames, NoCollection, VariableCard, VariableEvent,
+    VariableField, VariableText,
 };
 use pirap_domain::{DocPath, Level, SecretValue, ValueSource, VarName};
 
@@ -1037,6 +1037,187 @@ fn a_reader_hears_how_to_open_the_card(cx: &mut TestAppContext) {
         .update(|window, _| window.find("variable-card-hint").value().map(str::to_owned));
     assert_eq!(
         hint.as_deref(),
+        Some("base_url. Press Option and Return to edit its value.")
+    );
+}
+
+fn prod() -> CardContent {
+    let mut content = usual();
+    let holder = holder("environments/prod.yaml", "prod");
+    content.environment = slot(holder, Some(plain("http://prod")), InUse);
+    content
+}
+
+impl Page<'_, Screen> {
+    fn show(&mut self, content: CardContent) {
+        self.change(|screen, window, cx| {
+            let card = screen.card.clone();
+            card.update(cx, |card, cx| card.show(content, window, cx));
+        });
+    }
+
+    fn click_outside(&mut self) {
+        self.cx
+            .simulate_click(point(px(890.), px(610.)), Modifiers::default());
+        self.settle();
+    }
+
+    fn paste(&mut self, text: &str) {
+        self.cx
+            .write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+        self.press("cmd-v");
+    }
+}
+
+#[gpui_kit::test]
+fn a_pasted_line_end_is_not_part_of_the_value(cx: &mut TestAppContext) {
+    for end in ["\n", "\r\n", "\r"] {
+        let mut page = page(cx, usual());
+        page.enter();
+        page.press("cmd-a");
+        page.paste(&format!("token{end}"));
+        page.heard();
+        page.press("enter");
+        assert_eq!(
+            page.asked_to_save(),
+            [(Environment, "token".to_owned(), None)],
+            "{end:?}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn pasted_lines_of_a_secret_stay_hidden_until_the_eye_asks(cx: &mut TestAppContext) {
+    let mut page = page(cx, secret());
+    page.enter();
+    page.paste("alpha-line\nbeta-line");
+    assert!(!page.shows_anywhere("alpha-line"));
+    page.click(("variable-card-eye", 1usize));
+    assert!(page.shows_anywhere("alpha-line"));
+    page.click(("variable-card-eye", 1usize));
+    assert!(!page.shows_anywhere("alpha-line"));
+    page.click("variable-card-save");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "alpha-line\nbeta-line".to_owned(), None)]
+    );
+}
+
+#[gpui_kit::test]
+fn a_click_outside_does_not_write_over_a_change_from_elsewhere(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("mine");
+    let mut content = usual();
+    content.environment.value = Some(plain("theirs"));
+    page.show(content.clone());
+    page.write("!");
+    page.heard();
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.says("dev.yaml changed elsewhere"));
+    page.click("variable-card-save");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "mine!".to_owned(), None)]
+    );
+    page.tell(CardOutcome::ChangedElsewhere, content);
+    page.write("?");
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.is_open());
+}
+
+#[gpui_kit::test]
+fn a_value_typed_for_one_environment_is_not_offered_to_another(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("http://typed");
+    page.show(prod());
+    page.heard();
+    assert!(page.says("typed for environment dev"));
+    assert_eq!(
+        page.text_of("variable-card-environment").as_deref(),
+        Some("http://typed")
+    );
+    page.press("enter");
+    page.click("variable-card-save");
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.is_open());
+    page.show(usual());
+    assert!(!page.says("typed for environment dev"));
+    page.click("variable-card-save");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "http://typed".to_owned(), None)]
+    );
+}
+
+#[gpui_kit::test]
+fn the_other_value_is_saved_while_one_waits_for_its_environment(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("two");
+    page.press("shift-tab");
+    page.type_over("one");
+    page.show(prod());
+    page.heard();
+    page.click("variable-card-save");
+    assert_eq!(page.asked_to_save(), [(Collection, "one".to_owned(), None)]);
+    let mut saved = prod();
+    saved.collection = Ok(slot(orders(), Some(plain("one")), Overridden));
+    page.tell(CardOutcome::Saved, saved);
+    assert!(page.asked_to_save().is_empty());
+    assert_eq!(
+        page.text_of("variable-card-environment").as_deref(),
+        Some("two")
+    );
+}
+
+#[gpui_kit::test]
+fn a_question_about_one_environment_is_dropped_after_a_switch(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("made-up-token");
+    page.press("enter");
+    let question = CardQuestion::LooksSecret { copy_of: None };
+    page.tell(CardOutcome::NeedsAnswer(question), usual());
+    page.heard();
+    page.show(prod());
+    assert!(!page.is_shown("variable-card-as-is"));
+    assert!(page.asked_to_save().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_failed_undo_names_the_file_that_was_not_undone(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.press("shift-tab");
+    page.type_over("one");
+    page.press("enter");
+    let mut saved = usual();
+    saved.collection = Ok(slot(orders(), Some(plain("one")), Overridden));
+    page.tell(CardOutcome::Saved, saved.clone());
+    page.click("variable-card-undo");
+    page.tell(CardOutcome::CouldNotUndo(Collection), saved);
+    assert!(page.says("because collection.yaml changed elsewhere"));
+}
+
+#[gpui_kit::test]
+fn a_hint_stays_when_another_text_has_nothing_to_say(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.change(|screen, window, cx| {
+        screen.url.update(cx, |url, cx| url.focus(window, cx));
+    });
+    page.press("cmd-left");
+    page.change(|screen, _, cx| {
+        screen
+            .body
+            .update(cx, |_, cx| cx.emit(VariableEvent::Reached(None)));
+    });
+    assert_eq!(
+        page.text_of("variable-card-hint").as_deref(),
         Some("base_url. Press Option and Return to edit its value.")
     );
 }

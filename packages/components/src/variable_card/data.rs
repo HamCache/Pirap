@@ -41,6 +41,22 @@ pub struct CardInUse {
     pub holder: Option<CardHolder>,
 }
 
+impl CardHolder {
+    pub(super) fn is_global(&self) -> bool {
+        self.document.kind() == DocKind::Globals
+    }
+
+    pub(super) fn place(&self, side: CardSide, cx: &App) -> SharedString {
+        let title = self.title.to_string();
+        match side {
+            CardSide::Collection => Msg::CardPlaceVars { title },
+            CardSide::Environment if self.is_global() => Msg::CardGlobal,
+            CardSide::Environment => Msg::CardPlaceEnvironment { title },
+        }
+        .text(cx)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardSlot {
     pub holder: CardHolder,
@@ -51,10 +67,6 @@ pub struct CardSlot {
 }
 
 impl CardSlot {
-    pub(super) fn is_global(&self) -> bool {
-        self.holder.document.kind() == DocKind::Globals
-    }
-
     pub(super) fn file(&self) -> String {
         file_name(&self.holder.document)
     }
@@ -143,16 +155,9 @@ impl CardContent {
     }
 
     pub(super) fn place(&self, side: CardSide, cx: &App) -> SharedString {
-        let Some(slot) = self.slot(side) else {
-            return SharedString::default();
-        };
-        let title = slot.holder.title.to_string();
-        match side {
-            CardSide::Collection => Msg::CardPlaceVars { title },
-            CardSide::Environment if slot.is_global() => Msg::CardGlobal,
-            CardSide::Environment => Msg::CardPlaceEnvironment { title },
-        }
-        .text(cx)
+        self.slot(side)
+            .map(|slot| slot.holder.place(side, cx))
+            .unwrap_or_default()
     }
 }
 
@@ -184,7 +189,7 @@ pub enum CardOutcome {
     IsInADraft,
     Failed(SharedString),
     Undone,
-    CouldNotUndo,
+    CouldNotUndo(CardSide),
     Copied,
     CopyFailed,
 }

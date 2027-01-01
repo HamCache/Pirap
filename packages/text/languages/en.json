@@ -207,6 +207,7 @@
       "undo": "Undo",
       "undone": "Undone. The old value is back",
       "cannot_undo": "Could not undo, because {file} changed elsewhere",
+      "typed_elsewhere": "This was typed for {typed_for}, not {now}. Nothing is saved. Switch back to save it, or press Escape",
       "failed": "Could not save. {reason} Your text is still here",
       "changed_elsewhere": "{file} changed elsewhere. Your text is still here. Save again to write over it",
       "changed_elsewhere_to": "{file} changed elsewhere. The file now has {value}. Your text is still here. Save again to write over it",
