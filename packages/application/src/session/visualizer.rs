@@ -237,7 +237,7 @@ fn question_at(html: &str, slashes: usize) -> Option<HostQuestion> {
 }
 
 fn address_around(html: &str, slashes: usize) -> Range<usize> {
-    let before = html[..slashes].as_bytes();
+    let before = &html.as_bytes()[..slashes];
     let scheme = ["https:", "http:"].into_iter().find(|scheme| {
         let start = before.len().checked_sub(scheme.len());
         start.is_some_and(|start| before[start..].eq_ignore_ascii_case(scheme.as_bytes()))
