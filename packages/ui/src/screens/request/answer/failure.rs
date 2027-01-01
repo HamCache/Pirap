@@ -270,6 +270,11 @@ impl Failure {
                 Msg::RequestFailUnchosenAbout,
                 Some(Way::ChooseFile(path.clone())),
             ),
+            SendProblem::NoCertificateFiles { host, .. } => said(
+                Msg::RequestFailNoCertificate { host: host.clone() },
+                Msg::RequestFailNoCertificateAbout,
+                None,
+            ),
             SendProblem::ExternalFile(error) => {
                 technical(Msg::RequestFailNotSent, &error.to_string(), None)
             }

@@ -1,4 +1,5 @@
 mod as_sent;
+mod certificate_rows;
 mod credentials;
 mod fill;
 mod order;
@@ -17,6 +18,7 @@ use pirap_domain::{
 };
 
 pub(crate) use as_sent::as_sent;
+pub(crate) use certificate_rows::{FilesHere, RowCertificate};
 pub(crate) use credentials::{Login, with_token};
 pub(crate) use fill::{Around, names_with_a_value};
 pub(crate) use order::{
@@ -87,6 +89,8 @@ pub enum SendProblem {
     FileNotChosen(PathBuf),
     #[error(transparent)]
     ExternalFile(#[from] ExternalFileError),
+    #[error("the files of the client certificate for {host} are not on this computer")]
+    NoCertificateFiles { collection: DocPath, host: String },
     #[error(transparent)]
     Login(#[from] LoginProblem),
     #[error("nobody agreed to send private values to {:?}", hosts_of(.0))]

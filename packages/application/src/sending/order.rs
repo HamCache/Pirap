@@ -15,6 +15,7 @@ use pirap_domain::{
 };
 use serde_json::Value;
 
+use super::certificate_rows::{FilesHere, certificate_by_host};
 use super::credentials::{self, Login};
 use super::fill::{Around, Filled, Filling};
 use super::{FileUse, LoginProblem, Missing, OnScreen, SendProblem};
@@ -42,19 +43,18 @@ pub(crate) struct PreparedLogin {
     pub to_the_proxy: BTreeSet<Delivery>,
 }
 
-type FindFile<'a> = &'a dyn Fn(FileUse, &str) -> Result<PathBuf, SendProblem>;
-
 struct Files<'a> {
-    find: FindFile<'a>,
+    here: Option<&'a dyn FilesHere>,
     document: &'a DocPath,
     problem: Option<SendProblem>,
 }
 
 impl Files<'_> {
     fn real(&mut self, purpose: FileUse, file: &str) -> PathBuf {
-        match (self.find)(purpose, file) {
-            Ok(real) => real,
-            Err(problem) => {
+        match self.here.map(|here| here.chosen(purpose, file)) {
+            None => PathBuf::new(),
+            Some(Ok(real)) => real,
+            Some(Err(problem)) => {
                 self.problem.get_or_insert(problem);
                 PathBuf::new()
             }
@@ -76,7 +76,7 @@ impl Files<'_> {
 pub(crate) fn prepare(
     on_screen: &OnScreen,
     finder: &SecretFinder,
-    find_file: FindFile<'_>,
+    here: &dyn FilesHere,
     around: Around<'_>,
 ) -> Result<Prepared, SendProblem> {
     let Document::Request(request) = &on_screen.document else {
@@ -87,7 +87,7 @@ pub(crate) fn prepare(
     let mut of_the_payload = Filled::default();
     let mut of_the_proxy = Filled::default();
     let mut files = Files {
-        find: find_file,
+        here: Some(here),
         document: &on_screen.own.path,
         problem: None,
     };
@@ -101,13 +101,17 @@ pub(crate) fn prepare(
         }
         None => Ok((Credentials::None, None)),
     };
-    let settings = settings(
+    let mut settings = settings(
         on_screen,
         &request.settings,
         &mut filling,
         &mut of_the_proxy,
         &mut files,
     );
+    let by_host = match settings.client_certificate {
+        Some(_) => None,
+        None => certificate_by_host(on_screen, &url, here, &mut filling, &mut of_the_proxy),
+    };
     let homes_of_script_values = std::mem::take(&mut filling.homes_of_script_values);
     filling.finish()?;
     let (credentials, login) = auth?;
@@ -115,6 +119,10 @@ pub(crate) fn prepare(
     let address = Address::of(&url)?;
     if let Some(problem) = files.problem {
         return Err(problem);
+    }
+    if let Some(found) = by_host.transpose()? {
+        settings.client_certificate = Some(found.certificate);
+        filled.carried.insert(found.carried);
     }
     let is_payload_private =
         !(of_the_payload.secrets.is_empty() && of_the_payload.carried.is_empty());
@@ -172,7 +180,7 @@ pub(crate) fn prepare_login(
         _ => &usual,
     };
     let mut files = Files {
-        find: &|_, _| Ok(PathBuf::new()),
+        here: None,
         document: &on_screen.own.path,
         problem: None,
     };

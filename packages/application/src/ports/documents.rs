@@ -8,7 +8,7 @@ use pirap_domain::{
     WorkspaceState,
 };
 
-use super::{ManyChanges, SharedFilesBefore, VaultValues};
+use super::{CertificatePaths, ManyChanges, SharedFilesBefore, VaultValues};
 use crate::save_guard::Cleared;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -245,4 +245,12 @@ pub trait DocumentStore: Send + Sync {
     fn load_vault(&self) -> Result<VaultValues, StoreError>;
 
     fn change_vault(&self, change: &dyn Fn(&mut VaultValues)) -> Result<VaultValues, StoreError>;
+
+    fn load_certificates(&self, collection: &DocPath) -> Result<CertificatePaths, StoreError>;
+
+    fn change_certificates(
+        &self,
+        collection: &DocPath,
+        change: &dyn Fn(&mut CertificatePaths),
+    ) -> Result<CertificatePaths, StoreError>;
 }

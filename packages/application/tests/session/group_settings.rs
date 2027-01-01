@@ -1,10 +1,12 @@
+use std::path::Path;
 use std::sync::Arc;
 
-use pirap_application::ports::{Proxy, SendOrder};
-use pirap_application::session::{NewName, WorkspaceSession};
+use pirap_application::ports::{Certificate, Proxy, SendOrder};
+use pirap_application::session::{CertificatePart, NewName, WorkspaceSession};
 use pirap_application::testing::FakeSender;
+use pirap_application::{FileUse, SendProblem};
 use pirap_domain::request::Request;
-use pirap_domain::{Actor, DocPath, Document, Group, SecretSlot, SecretValue};
+use pirap_domain::{Actor, CertificateId, DocPath, Document, Group, SecretSlot, SecretValue};
 
 use crate::lab::Lab;
 use crate::sending::{collection, create, path, request, send_with};
@@ -144,4 +146,101 @@ fn the_presets_of_the_nearest_group_fill_a_new_request_only() {
         panic!("the old request is a request");
     };
     assert_eq!(*kept, serde_json::from_str::<Request>(old).unwrap());
+}
+
+const ROWS: &str = r#"{"client_certificates":[
+    {"id":"off","host":"pay.test","kind":"pfx","enabled":false},
+    {"id":"pay","host":"pay.test","kind":"pem"},
+    {"id":"again","host":"*.test","kind":"pfx"},
+    {"id":"gone","host":"gone.example","kind":"pfx"}],
+    "variables":[{"name":"host","value":"pay.test"}]}"#;
+
+fn choose(lab: &Lab, session: &WorkspaceSession, row: &str, part: CertificatePart, file: &str) {
+    lab.files.put(file, "x");
+    let row = CertificateId::parse(row).unwrap();
+    session
+        .choose_certificate_file(&collection(), &row, part, Path::new(file))
+        .unwrap();
+}
+
+fn certificate_for(url: &str, settings: &str) -> Result<String, SendProblem> {
+    let of_the_request = format!(r#"{{"url":"{url}","settings":{{{settings}}}}}"#);
+    let lab = lab(&of_the_request, "{}", ROWS);
+    let session = lab.open();
+    let pem = [
+        (CertificatePart::Certificate, "/keys/pay.pem"),
+        (CertificatePart::Key, "/keys/pay.key"),
+    ];
+    for (part, file) in pem {
+        choose(&lab, &session, "pay", part, file);
+    }
+    choose(
+        &lab,
+        &session,
+        "again",
+        CertificatePart::Pfx,
+        "/keys/any.p12",
+    );
+    lab.files.put("/keys/own.p12", "x");
+    session
+        .choose_file(FileUse::Certificate, Path::new("/keys/own.p12"))
+        .unwrap();
+    let slot = SecretSlot::certificate_of_a_row(&CertificateId::parse("pay").unwrap());
+    let words = SecretValue::new("made-up-words");
+    session
+        .set_secret_field(&collection(), &slot, words)
+        .unwrap();
+    let sender = Arc::new(FakeSender::default());
+    if let Err(problem) = send_with(&session, &sender) {
+        assert!(sender.orders().is_empty());
+        return Err(problem);
+    }
+    assert!(!lab.history_text().contains("made-up-words"));
+    Ok(
+        match sender.orders().remove(0).settings.client_certificate {
+            None => "none".to_owned(),
+            Some(Certificate::Pem {
+                certificate,
+                key,
+                passphrase,
+            }) => format!(
+                "{} {} {}",
+                certificate.display(),
+                key.display(),
+                passphrase.expose()
+            ),
+            Some(Certificate::Pfx { file, .. }) => file.display().to_string(),
+        },
+    )
+}
+
+#[test]
+fn the_topmost_certificate_row_of_the_host_is_used_over_https() {
+    let pay = "/keys/pay.pem /keys/pay.key made-up-words";
+    for (url, used) in [
+        ("https://pay.test/x", pay),
+        ("https://{{host}}/x", pay),
+        ("http://pay.test/x", "none"),
+        ("https://a.pay.test/x", "/keys/any.p12"),
+        ("https://other.example/x", "none"),
+    ] {
+        assert_eq!(certificate_for(url, "").unwrap(), used, "{url}");
+    }
+}
+
+#[test]
+fn the_certificate_of_the_request_goes_before_a_row() {
+    let own = r#""client_certificate":{"pfx":{"file":"/keys/own.p12"}}"#;
+    let used = certificate_for("https://pay.test/x", own).unwrap();
+    assert_eq!(used, "/keys/own.p12");
+}
+
+#[test]
+fn a_row_without_its_files_stops_only_requests_to_its_host() {
+    let missing = SendProblem::NoCertificateFiles {
+        collection: collection(),
+        host: "gone.example".to_owned(),
+    };
+    let refused = certificate_for("https://gone.example/x", "").unwrap_err();
+    assert_eq!(refused, missing);
 }

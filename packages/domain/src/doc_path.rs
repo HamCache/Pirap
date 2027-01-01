@@ -208,6 +208,11 @@ impl DocPath {
         (self.kind == DocKind::Collection).then(|| format!("{group}/{CERTIFICATES}{LOCAL}"))
     }
 
+    pub fn private_files(&self) -> Vec<String> {
+        let beside = [self.secret_file(), self.local_file()].into_iter();
+        beside.chain(self.certificates_file()).collect()
+    }
+
     pub fn from_any_file(path: &str) -> Result<Self, PathError> {
         [SECRET, LOCAL]
             .iter()

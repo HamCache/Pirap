@@ -15,7 +15,7 @@ use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
 use crate::many_files::{self, FileChange, conflict};
 use crate::order_text::with_only_the_order_changed;
-use crate::{sidecar, yaml};
+use crate::{certificates, sidecar, yaml};
 
 struct ChangedFiles {
     folder: WorkspaceFolder,
@@ -140,6 +140,9 @@ impl<'a> Plan<'a> {
         } else if is_new {
             self.put(path, local_file, local_before.clone(), local_before);
         }
+        if let Some(source) = new.as_open_as.as_ref().filter(|_| is_new) {
+            self.take_the_certificates_along(source, path)?;
+        }
         let text = self.text_of(new, before.as_deref())?;
         let permissions = new
             .as_open_as
@@ -152,6 +155,27 @@ impl<'a> Plan<'a> {
             after: Some(text),
             permissions: permissions.transpose()?,
         });
+        Ok(())
+    }
+
+    fn take_the_certificates_along(
+        &mut self,
+        source: &DocPath,
+        path: &DocPath,
+    ) -> Result<(), StoreError> {
+        let (Some(from), Some(to)) = (source.certificates_file(), path.certificates_file()) else {
+            return Ok(());
+        };
+        let taken = certificates::load(self.folder, &from)?;
+        let before = self.folder.read_private(&to)?;
+        if taken.is_empty() {
+            self.put(path, to, before.clone(), before);
+            return Ok(());
+        }
+        let mut paths = certificates::paths_in(&to, before.as_deref())?;
+        paths.extend(taken);
+        let after = certificates::bytes_of(&to, &paths)?;
+        self.put(path, to, before, Some(after));
         Ok(())
     }
 
@@ -194,7 +218,7 @@ impl<'a> Plan<'a> {
             permissions: Some(self.permissions_of(path)?),
         });
         if private == PrivateFiles::Remove {
-            for file in [path.secret_file(), path.local_file()] {
+            for file in path.private_files() {
                 let before = self.folder.read_private(&file)?;
                 self.put(path, file, before, None);
             }

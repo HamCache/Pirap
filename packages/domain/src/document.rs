@@ -3,6 +3,7 @@ use serde::de::Error as _;
 use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::address::{Address, names_a_port};
 use crate::doc_path::{DocKind, DocPath};
 use crate::format::FormatVersion;
 use crate::request::{ProxyChoice, Request};
@@ -323,6 +324,25 @@ impl CertificateRow {
             extra: Extra::new(),
         }
     }
+
+    pub fn is_for(&self, address: &Address) -> bool {
+        let host = self.host.trim();
+        let (host, takes_any_below) = match host.strip_prefix("*.") {
+            Some(below) => (below, true),
+            None => (host, false),
+        };
+        let Ok(wanted) = Address::of(&format!("https://{host}")) else {
+            return false;
+        };
+        let is_the_host = if takes_any_below {
+            let below = address.host.strip_suffix(&wanted.host);
+            below.is_some_and(|rest| rest.len() > 1 && rest.ends_with('.'))
+        } else {
+            address.host == wanted.host
+        };
+        let is_the_port = !names_a_port(host) || address.port == wanted.port;
+        self.enabled && address.is_tls && is_the_host && is_the_port
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -628,5 +648,42 @@ mod tests {
             Document::Environment(environment).title(&path),
             "Dev / local"
         );
+    }
+
+    #[test]
+    fn a_certificate_row_is_for_its_host_over_https_only() {
+        let is_for = |host: &str, url: &str| {
+            let id = CertificateId::parse("c1").unwrap();
+            let row = CertificateRow {
+                host: host.to_owned(),
+                ..CertificateRow::new(id, CertificateKind::Pem)
+            };
+            row.is_for(&Address::of(url).unwrap())
+        };
+        for (host, url) in [
+            (" Pay.Test ", "https://pay.test/x"),
+            ("pay.test", "https://PAY.test.:8443"),
+            ("pay.test:8443", "https://pay.test:8443"),
+            ("pay.test:443", "https://pay.test"),
+            ("*.pay.test", "https://a.b.pay.test"),
+            ("*.pay.test:1", "https://a.pay.test:1"),
+            ("[::1]", "https://[::1]:9"),
+        ] {
+            assert!(is_for(host, url), "{host} {url}");
+        }
+        for (host, url) in [
+            ("pay.test", "http://pay.test"),
+            ("pay.test", "https://a.pay.test"),
+            ("pay.test", "https://pay.test.evil.test"),
+            ("pay.test:8443", "https://pay.test"),
+            ("pay.test:443", "https://pay.test:8443"),
+            ("*.pay.test", "https://pay.test"),
+            ("*.pay.test", "https://notpay.test"),
+            ("*", "https://pay.test"),
+            ("", "https://pay.test"),
+            ("{{host}}", "https://pay.test"),
+        ] {
+            assert!(!is_for(host, url), "{host} {url}");
+        }
     }
 }

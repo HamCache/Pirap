@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::address::{Address, AddressError, name_in_its_script};
+use crate::address::{Address, AddressError, name_in_its_script, names_a_port};
 use crate::doc_path::DocPath;
 use crate::hash::ContentHash;
 use crate::secret::SecretSlot;
@@ -132,12 +132,6 @@ impl fmt::Display for ProxyPlace {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}://{}", self.scheme, self.address)
     }
-}
-
-fn names_a_port(rest: &str) -> bool {
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let place = authority.rsplit(['@', ']']).next().unwrap_or_default();
-    place.contains(':')
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]

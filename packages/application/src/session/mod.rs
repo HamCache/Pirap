@@ -6,6 +6,7 @@ mod cookies;
 mod environments;
 mod following;
 mod graphql_schema;
+mod group_settings;
 mod header_sets;
 mod labels;
 mod one_variable;
@@ -46,6 +47,7 @@ pub use changes::{
 };
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
+pub use group_settings::CertificatePart;
 pub use header_sets::HeaderSetAt;
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
