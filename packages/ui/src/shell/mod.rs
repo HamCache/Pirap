@@ -2,6 +2,7 @@ mod footer;
 pub(crate) mod rail;
 mod search;
 mod top_bar;
+mod typing;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
@@ -35,6 +36,8 @@ pub use rail::{RAIL_WIDTH, Rail};
 pub use search::{Picked, SearchBox};
 pub use top_bar::{TOP_BAR_HEIGHT, TopBar, brand_controls, language_dropdown, theme_button};
 
+use typing::Typing;
+
 const TEXT_FIELD: &str = "Input";
 const WINDOW_RADIUS: f32 = 16.;
 
@@ -59,6 +62,7 @@ pub struct Shell {
     menu: Menu,
     root: FocusHandle,
     leaving: Option<(Leaving, ModalFocus)>,
+    typing: Typing,
     _sidebar_moves: Subscription,
     _search_picks: Subscription,
     _dev_tools_opens: Subscription,
@@ -73,6 +77,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let typing = Typing::watch(cx);
         let sidebar =
             cx.new(|cx| Sidebar::new(settings.sidebar_width, settings.sidebar_is_hidden, cx));
         let moves = cx.subscribe(&sidebar, |shell, _, event, cx| match event {
@@ -118,6 +123,7 @@ impl Shell {
             menu: Menu::Request,
             root,
             leaving: None,
+            typing,
             _sidebar_moves: moves,
             _search_picks: picks,
             _dev_tools_opens: opens,
@@ -150,6 +156,10 @@ impl Shell {
 
     pub fn is_at(&self, menu: Menu) -> bool {
         self.menu == menu && !self.is_choosing()
+    }
+
+    pub(crate) fn typed_so_far(&self) -> u64 {
+        self.typing.so_far()
     }
 
     pub fn is_busy(&self, window: &Window, cx: &gpui_kit::App) -> bool {

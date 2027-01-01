@@ -57,7 +57,6 @@ fn number_of_this_time() -> u64 {
 pub(crate) struct RequestDesk {
     asked: Option<Asked>,
     waiting: Option<Waiting>,
-    edits: u64,
     saved: Option<(DocPath, SavedAs)>,
     to_fix: Option<(DocPath, ToFix)>,
     sends: Sends,
@@ -372,7 +371,11 @@ impl Desk {
                 screen.set_aside_the_texts_of_the_gone(&open.branch, is_there);
             });
         }
-        if requests.question(&open.session).is_none() {
+        let is_over = matches!(
+            &requests.asked,
+            Some(Asked::Guard(guarding)) if guarding.is_over(&open.session)
+        );
+        if is_over || requests.question(&open.session).is_none() {
             requests.asked = None;
         }
         let mut model = open.request.model(&open.session, &open.branch, sender);
@@ -528,13 +531,11 @@ impl Desk {
                 self.change_requests(open, window, cx);
             }
             RequestCommand::Edit { place, change } => {
-                if let Some(open) = &mut self.open {
-                    open.request.edits += 1;
-                }
                 self.edit_request(&place, change, window, cx);
             }
             RequestCommand::Close(path) => self.close_request(path, window, cx),
             RequestCommand::CloseAnyway { path, keeps_draft } => {
+                self.forget_what_waits(&path, cx);
                 self.ask_about_request(None, window, cx);
                 self.close_the_tab(&path, !keeps_draft, window, cx);
             }
@@ -550,6 +551,7 @@ impl Desk {
                 self.ask_about_request(Some(Asked::Discard(path)), window, cx);
             }
             RequestCommand::Discard(path) | RequestCommand::UseFile(path) => {
+                self.forget_what_waits(&path, cx);
                 if let Some(open) = &mut self.open {
                     open.request.to_fix = None;
                     open.request.saved = None;
@@ -726,7 +728,7 @@ impl Desk {
 
     fn show_request_changes(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
         let asked = path.clone();
-        let edits = self.edits_of_requests();
+        let typed = self.typed_so_far(cx);
         self.in_background(
             window,
             cx,
@@ -742,7 +744,7 @@ impl Desk {
                     to: text(change.to),
                 });
                 let rows = rows.collect();
-                desk.ask_late(Asked::Changes { path, rows }, edits, window, cx);
+                desk.ask_late(Asked::Changes { path, rows }, typed, window, cx);
             },
         );
     }
@@ -766,7 +768,7 @@ impl Desk {
         if path.is_unsaved() {
             self.ask_about_request(Some(Asked::SaveTo { path, closes }), window, cx);
         } else {
-            self.forget_what_waits(&path);
+            self.forget_what_waits(&path, cx);
             self.ask_about_request(None, window, cx);
             self.save_with_answers(Saving::of(path, closes), window, cx);
         }

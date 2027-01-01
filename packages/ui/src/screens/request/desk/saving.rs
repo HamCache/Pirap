@@ -96,6 +96,12 @@ impl Guarding {
         &self.saving.path
     }
 
+    pub fn is_over(&self, session: &WorkspaceSession) -> bool {
+        let item = session.request_item(&self.saving.path);
+        let has_a_draft = item.is_some_and(|item| item.draft.is_some());
+        self.saving.header_sets.is_none() && !has_a_draft
+    }
+
     fn group(&self, session: &WorkspaceSession) -> Option<String> {
         match &self.saving.into {
             Some((group, _)) => Some(collection_of(session, group)),
@@ -170,21 +176,12 @@ fn collection_of(session: &WorkspaceSession, group: &DocPath) -> String {
 
 pub(super) struct Waiting {
     guarding: Guarding,
-    edits: u64,
-}
-
-impl Waiting {
-    fn is_over(&self, session: &WorkspaceSession) -> bool {
-        let saving = &self.guarding.saving;
-        let item = session.request_item(&saving.path);
-        let has_a_draft = item.is_some_and(|item| item.draft.is_some());
-        saving.header_sets.is_none() && !has_a_draft
-    }
+    typed: u64,
 }
 
 impl Desk {
-    pub(super) fn edits_of_requests(&self) -> u64 {
-        self.open.as_ref().map_or(0, |open| open.request.edits)
+    pub(super) fn typed_so_far(&self, cx: &Context<Self>) -> u64 {
+        self.shell.read(cx).typed_so_far()
     }
 
     fn is_still_on(&self, asked_on: Option<&BranchKey>) -> bool {
@@ -192,9 +189,9 @@ impl Desk {
         open.is_some_and(|(open, asked_on)| open.session.is_still_on(asked_on))
     }
 
-    fn is_busy_since(&self, edits: u64, window: &Window, cx: &Context<Self>) -> bool {
+    fn is_busy_since(&self, typed: u64, window: &Window, cx: &Context<Self>) -> bool {
         let shell = self.shell.read(cx);
-        if self.edits_of_requests() == edits {
+        if shell.typed_so_far() == typed {
             shell.is_choosing() || shell.has_modal(cx)
         } else {
             shell.is_busy(window, cx)
@@ -204,11 +201,11 @@ impl Desk {
     pub(super) fn ask_late(
         &mut self,
         asked: Asked,
-        edits: u64,
+        typed: u64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_busy_since(edits, window, cx) {
+        if !self.is_busy_since(typed, window, cx) {
             return self.ask_about_request(Some(asked), window, cx);
         }
         let Some(open) = &mut self.open else {
@@ -217,7 +214,7 @@ impl Desk {
         let name = open.session.title_of(asked.path());
         match asked {
             Asked::Guard(guarding) => {
-                open.request.waiting = Some(Waiting { guarding, edits });
+                open.request.waiting = Some(Waiting { guarding, typed });
                 self.toast(Toast::Problem(Msg::ToastSaveWaits { name }), cx);
             }
             Asked::Across(_) => self.toast(Toast::Problem(Msg::TreeWaits { name }), cx),
@@ -231,26 +228,27 @@ impl Desk {
         }
     }
 
-    pub(super) fn forget_what_waits(&mut self, path: &DocPath) {
-        if let Some(open) = &mut self.open {
-            let is_this = |waiting: &mut Waiting| waiting.guarding.saving.path == *path;
-            let _ = open.request.waiting.take_if(is_this);
+    pub(super) fn forget_what_waits(&mut self, path: &DocPath, cx: &mut Context<Self>) {
+        let is_this = |waiting: &mut Waiting| waiting.guarding.saving.path == *path;
+        let open = self.open.as_mut();
+        if open.is_some_and(|open| open.request.waiting.take_if(is_this).is_some()) {
+            self.withdraw(|message| matches!(message, Msg::ToastSaveWaits { .. }), cx);
         }
     }
 
     pub(super) fn ask_what_waited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let waiting = (self.open.as_ref()).and_then(|open| open.request.waiting.as_ref());
-        let Some(edits) = waiting.map(|waiting| waiting.edits) else {
+        let Some(typed) = waiting.map(|waiting| waiting.typed) else {
             return;
         };
-        if self.is_busy_since(edits, window, cx) {
+        if self.is_busy_since(typed, window, cx) {
             return;
         }
         let Some(open) = &mut self.open else {
             return;
         };
         let waited = open.request.waiting.take();
-        if let Some(waited) = waited.filter(|waiting| !waiting.is_over(&open.session)) {
+        if let Some(waited) = waited.filter(|waiting| !waiting.guarding.is_over(&open.session)) {
             self.ask_about_request(Some(Asked::Guard(waited.guarding)), window, cx);
         }
     }
@@ -263,6 +261,7 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.forget_what_waits(&path, cx);
         let open = self.open.as_ref();
         let asked_on = open.map(|open| open.branch.clone());
         let closes = open.is_some_and(|open| {
@@ -303,11 +302,11 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let typed = self.typed_so_far(cx);
         let Some(open) = &mut self.open else {
             return;
         };
         open.request.to_fix = None;
-        let edits = open.request.edits;
         let branch = open.branch.clone();
         let work = saving.clone();
         self.in_background(
@@ -361,7 +360,7 @@ impl Desk {
                             desk.complain(&SessionError::BranchMoved, cx);
                         } else {
                             let guarding = Guarding { saving, findings };
-                            desk.ask_late(Asked::Guard(guarding), edits, window, cx);
+                            desk.ask_late(Asked::Guard(guarding), typed, window, cx);
                         }
                     }
                     Ok((SaveOutcome::Conflict, _)) if saving.header_sets.is_some() => {
@@ -391,7 +390,7 @@ impl Desk {
         let Some(open) = &mut self.open else {
             return;
         };
-        let is_yes = matches!(answer, GuardAnswer::SaveAsItIs);
+        let is_yes = matches!(answer, GuardAnswer::SaveAsItIs | GuardAnswer::Move { .. });
         if is_yes && !open.request.held.can_be_approved(now) {
             return;
         }
@@ -487,7 +486,7 @@ impl Desk {
                 Answer::KeepSecret
             }
         });
-        let edits = self.edits_of_requests();
+        let typed = self.typed_so_far(cx);
         let moving = path.clone();
         self.show_requests(window, cx);
         self.in_background(
@@ -508,7 +507,7 @@ impl Desk {
                     }
                     Ok(MoveOutcome::NeedsAnswer(findings)) => {
                         let guarding = Guarding { saving, findings };
-                        desk.ask_late(Asked::Guard(guarding), edits, window, cx);
+                        desk.ask_late(Asked::Guard(guarding), typed, window, cx);
                     }
                     Ok(MoveOutcome::Conflict) => {}
                     Err(error) => desk.tell_not_saved(&error, &path, cx),
