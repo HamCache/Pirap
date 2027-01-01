@@ -20,6 +20,7 @@ const BAR_WIDTH: f32 = 180.;
 const BAR_ROUND: u128 = 1600;
 const WIDEST: f32 = 360.;
 const PACKAGE_BAR_WIDTH: f32 = 300.;
+const PACKAGE_WIDEST: f32 = 500.;
 const FACT_LABEL: f32 = 80.;
 const METER_WIDTH: f32 = 320.;
 
@@ -32,7 +33,7 @@ impl RequestScreen {
 
     fn package_refused(state: Div, refused: Refused, cx: &App) -> Div {
         let tokens = tokens(cx);
-        let paragraph = |said: &Msg| rich(said, cx).max_w(px(WIDEST));
+        let paragraph = |said: &Msg| rich(said, cx).max_w(px(PACKAGE_WIDEST));
         let facts = refused.facts.into_iter().map(|fact| {
             div()
                 .flex()
@@ -59,7 +60,7 @@ impl RequestScreen {
         state
             .children(refused.paragraphs.iter().map(paragraph))
             .when(has_facts, |state| {
-                state.child(div().flex().flex_col().gap(px(4.)).children(facts))
+                state.child(div().flex().flex_col().gap(px(2.)).children(facts))
             })
             .children(refused.space.map(|space| {
                 let meter = space_meter("package-space", space.bytes, space.most, cx);
@@ -67,7 +68,7 @@ impl RequestScreen {
             }))
             .children(refused.reason.map(|reason| {
                 code(reason)
-                    .max_w(px(WIDEST))
+                    .max_w(px(PACKAGE_WIDEST))
                     .max_h(px(80.))
                     .overflow_hidden()
             }))
@@ -251,8 +252,14 @@ impl RequestScreen {
             About::NotAllowed(_) | About::Package(_) => tokens.amber,
             About::Said(_) | About::Technical(_) | About::Listed(..) => tokens.red,
         };
+        let is_of_a_package = matches!(failure.about, About::Package(_));
         let mut state = centred(cx)
-            .child(Icon::Warning.sized(28.).text_color(ink))
+            .when(is_of_a_package, |state| state.gap(px(6.)).p(px(12.)))
+            .child(
+                Icon::Warning
+                    .sized(if is_of_a_package { 22. } else { 28. })
+                    .text_color(ink),
+            )
             .child(title(failure.title.text(cx), cx));
         let (mut again, mut opens_the_lock) = (Some(Msg::RequestSendAgain), false);
         state = match failure.about {

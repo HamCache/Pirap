@@ -185,7 +185,7 @@ fn the_question_names_every_package_and_download_sends_the_request(cx: &mut Test
             "Create order, Pre-request line 1",
             "Version",
             "1.0.0",
-            "From",
+            "Source",
             "npm,",
             "registry.npmjs.org",
             "Also needs",
@@ -427,11 +427,11 @@ fn a_file_that_differs_from_the_lock_shows_both_checksums(cx: &mut TestAppContex
         words: [
             &[
                 "ajv-formats 1.0.0 is not the same file",
-                "The checksum of the file that arrived does not match packages.lock.yaml, so \
+                "The checksum of the downloaded file does not match packages.lock.yaml, so \
                  Pirap deleted the file and did not send the request",
-                "Saved",
+                "Recorded",
                 "Received",
-                "Try again. If it still does not match, ask whoever added this package before \
+                "Try again. If it still differs, ask the person who added this package before \
                  you use it.",
             ],
             &[
@@ -456,7 +456,7 @@ fn a_file_that_differs_from_the_registry_does_not_name_the_lock(cx: &mut TestApp
         words: [
             &[
                 "Expected",
-                "Try again. If it still does not match, do not use this package.",
+                "Try again. If it still differs, do not use this package.",
             ],
             &["ที่ควรได้", "ลองอีกครั้ง ถ้ายังไม่ตรง อย่าใช้ package นี้"],
         ],
@@ -477,7 +477,7 @@ fn a_name_without_a_version_shows_what_to_write(cx: &mut TestAppContext) {
                 "Add a version to ajv-formats",
                 "Now",
                 "npm:ajv-formats",
-                "Like",
+                "For example",
                 "Nothing was downloaded, and the request was not sent",
             ],
             &[
@@ -501,7 +501,7 @@ fn a_team_package_of_postman_is_named(cx: &mut TestAppContext) {
         buttons: [None, LINE, None],
         words: [
             &[
-                "@team/price-rules is only in Postman",
+                "@team/price-rules exists only in Postman",
                 "Copy that code into the script, or use a package from npm or jsr instead",
             ],
             &[
@@ -527,7 +527,7 @@ fn a_package_too_large_for_the_workspace_shows_the_space(cx: &mut TestAppContext
         words: [
             &[
                 "ajv-formats 1.0.0 is too large",
-                "All packages of a workspace together can take at most 50 MB",
+                "All packages of a workspace together can be up to 50 MB",
                 "0 MB is in use, and this package with what it needs is 54 MB",
                 "54 of 50 MB",
                 "Use a smaller package, or stop using one you do not need. Nothing was \

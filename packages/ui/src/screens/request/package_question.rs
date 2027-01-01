@@ -14,7 +14,7 @@ use super::questions::Asking;
 use super::vault_question::stage_of;
 
 const LABEL: f32 = 104.;
-const LIST_HEIGHT: f32 = 96.;
+const LIST_HEIGHT: f32 = 116.;
 
 fn script_of(asked: &PackageQuestion, cx: &App) -> Msg {
     let name = asked.script.title.clone();
