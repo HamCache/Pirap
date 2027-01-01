@@ -41,6 +41,7 @@ If a pre-request script fails or calls `pm.execution.skipRequest()`, the request
 | `pm.visualizer` | Show the response as [a page of your own](#visualizer) |
 | `pm.require` | Load an [npm or JSR package](#packages) |
 | `lodash`, `moment`, `crypto-js`, `ajv`, `chai` | Bundled libraries |
+| `tests`, `postman.setEnvironmentVariable` | The older Postman style |
 
 `pm.sendRequest` uses your variables, the saved cookies and the proxy of the request. It does not use the request's Auth tab or client certificate.
 
@@ -60,7 +61,7 @@ The vault holds secrets for scripts on this computer. It is stored in `vault.sec
 const key = await pm.vault.get("payment-key");
 ```
 
-`get`, `set` and `unset` return promises, as in Postman, so write `await`. The first time a collection's script opens the vault, Pirap asks whether to allow it. If you allow it, every script in that collection can read, write and delete every value in the vault, and Pirap does not ask again.
+`get`, `set` and `unset` return promises, as in Postman, so write `await`. The first time a collection's script opens the vault, Pirap asks whether to allow it. The question names the script, what it wants to do, and the collection with its folder in the workspace. If you allow it, every script in that collection can read, write and delete every value in the vault, and Pirap does not ask again.
 
 If you refuse, the script stops at that line, and Pirap asks again next time. An AI program cannot answer the question.
 
@@ -68,7 +69,12 @@ If you refuse, the script stops at that line, and Pirap asks again next time. An
 
 `pm.visualizer.set(template, data)` fills a Handlebars template, and the response shows it in a **Visualize** tab. A script in the template reads the data with `pm.getData`.
 
-The page runs in a view of its own, with no access to your files, variables or secrets. It starts with no network. If the template loads a file from a host, Pirap names the host and asks before it allows it. A page can send the data of the response to a host you allow. Pirap asks again when the template changes.
+The page runs in a view of its own, with no access to your files, variables or secrets. It starts with no network. If the template loads a file from a host, Pirap names the host and asks before it allows it. A page can send the data of the response to a host you allow.
+
+- When the template is in the script of a collection or folder, your answer counts for every request in it, and the question says so.
+- Pirap asks about at most three hosts in a row. The page then shows without the others, and **Choose again** asks about the next ones.
+- **Stop allowing** takes a yes back.
+- Pirap asks again when the template changes.
 
 ## Packages
 

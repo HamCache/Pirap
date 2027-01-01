@@ -23,7 +23,7 @@ const licenses = ["https://spdx.org/licenses/MIT.html", "https://spdx.org/licens
 const shareImage = `${siteUrl}/social-preview.png`;
 const inDevelopment = releasedVersion === undefined;
 const description =
-  "Pirap is an API client for macOS, written in Rust. It keeps environments, secrets and history as files in a folder you choose, and follows your git branch. Sending requests is planned for version 0.2.0.";
+  "Pirap is an API client for macOS, written in Rust. It sends HTTP and GraphQL requests, runs Postman-style scripts, keeps requests, environments, secrets and history as files in a folder you choose, and follows your git branch.";
 const availability = inDevelopment
   ? "Pirap 0.1.0 is built and not released yet, so it has no download."
   : `The latest release of Pirap is ${releasedVersion}, from ${downloadUrl}. A page or section about a feature that is not released yet says so at its start.`;

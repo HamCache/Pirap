@@ -30,7 +30,7 @@ Right-click an item, or select its **…** button, for its menu:
 - **Folder:** **Open**, **New request**, **New folder**, **Rename**, **Move to…** and **Delete**.
 - **Request:** **Open**, **Rename**, **Duplicate**, **Move to…**, **Duplicate to…** and **Delete**.
 
-**Rename** changes the name that Pirap shows. The file keeps its name. **Delete** asks first. It deletes the drafts of the item too, and git can bring back only what you committed.
+**Rename** changes the name that Pirap shows. The file keeps its name. Two items of the same kind in one place cannot have the same name. **Delete** asks first. It deletes the drafts of the item too, and git can bring back only what you committed.
 
 Drag an item to change its order, or to move a request or folder to another place. A line shows where it will land, and **Undo** appears after each move. You can also press <kbd>⌥</kbd><kbd>↑</kbd> or <kbd>⌥</kbd><kbd>↓</kbd>, or choose **Move to…** in the menu of a request or folder.
 
@@ -73,13 +73,18 @@ If a variable or a field has no value, Pirap sends nothing. It lists what is mis
 
 ### The question before a secret goes to a new host
 
-The first time a request sends a secret, a client certificate or a file you chose to a host, Pirap shows what goes where. **Approve and send** sends the request, and Pirap remembers the answer for that host. **Don't send** sends nothing.
+The first time a request sends a secret, a client certificate or a file you chose to a host, Pirap shows what goes where. It also asks before these go out:
+
+- What a script can send after it read a secret, a cookie or the response of another server.
+- Saved cookies, when the request has its own proxy or does not check the server's certificate.
+
+**Approve and send** sends the request, and Pirap remembers the answer for that host. **Don't send** sends nothing.
 
 ## Read the response
 
 The response shows its status, time and size, and has these tabs:
 
-- **Body** shows the content as **Raw**, **Pretty** or **Preview**. Preview shows pictures and Markdown. You can search the body, copy it or save it to a file.
+- **Body** shows the content as **Raw**, **Pretty** or **Preview**. Preview shows pictures and Markdown. An SVG picture is drawn without opening any file it names. You can search the body, copy it or save it to a file.
 - **Headers** lists the headers of the response.
 - **Cookies** lists the cookies the server set.
 - **Tests** lists the results of the tests in your [scripts](./scripts).
@@ -95,7 +100,7 @@ Point at a <code v-pre>{{variable}}</code> in any field to see its value and whe
 
 The card has a box for **Collection Vars** and one for the active [environment](./environments). When no environment is active, the second box is **Global**, for values that every collection can use. The card marks which value is **In use** and which is **Overridden**.
 
-Type in a box to change the value. Press <kbd>↩</kbd> to save it to the file or <kbd>esc</kbd> to leave it. **Undo** puts the old value back. If a script set the value, **Clear it** removes the script's value.
+Type in a box to change the value. Press <kbd>↩</kbd> to save it to the file or <kbd>esc</kbd> to leave it. **Undo** puts the old value back. If a script set the value, the card says so, and **Clear it** removes the script's value.
 
 Some values are made by Pirap each time you send. For example, <code v-pre>{{$guid}}</code> is a new ID, <code v-pre>{{$timestamp}}</code> is the current time in seconds, and <code v-pre>{{$randomInt}}</code> is a random number.
 
@@ -144,7 +149,7 @@ Choose none, `form-data`, `x-www-form-urlencoded`, `raw`, `binary` or GraphQL.
 - `form-data` rows can hold text or a file.
 - `binary` sends one whole file.
 
-Pirap sets `Content-Type` from the body, and you can type another one. A file outside the workspace folder has to be chosen again on another computer.
+Pirap sets `Content-Type` from the body, and you can type another one. Pirap sends a file only after you choose it on this computer, so a teammate chooses it again on theirs.
 
 ### GraphQL
 
@@ -168,7 +173,7 @@ These apply to one request and start at a default you can restore with **Reset t
 
 ## Docs
 
-A description in Markdown, saved with the request. The editor has a toolbar, and shows the text, the preview or both. A preview does not load pictures, and a link opens in your browser.
+A description in Markdown, saved with the request. The editor has a toolbar, and shows the text, the preview or both. A preview does not load pictures. A web link opens in your browser, and a `mailto:` link opens in your mail app.
 
 ## Settings of a collection or a folder
 
@@ -186,17 +191,20 @@ Select a collection or a folder in the sidebar to open its page. What you set th
 | **Client Certificates** | Certificates to use, by host | Yes | No |
 | **Secrets** | Every secret of the collection, and which ones have no value here | Yes | No |
 | **Docs** | A description in Markdown | In **Overview** | Yes |
+| **Settings** | The name, the location, the presets and the proxy | No | Yes |
 
 - A header of the request wins over the same header of a folder, and a folder wins over the collection.
 - A variable of the active environment wins over one of a folder, and a folder wins over the collection.
+- A value in **Vars** that a [script](./scripts#where-values-go) set is marked **This Mac only**, or **Secret** when it is kept as one. **Save to environment** beside it puts the value in the file of the collection or folder. A secret stays out of that file.
 - **Bulk edit** in **Vars** shows one variable on each line, as `name: value`. A line that starts with `#` is turned off. A secret shows as `***`, and it keeps its value unless you type over it.
+- The name of a folder in **Settings** follows the rules of the sidebar: it cannot be empty or the same as a folder beside it.
 - The paths and passphrases of client certificates stay on this computer.
 
 ## Cookies
 
 Pirap saves the cookies that servers send and sends them back to the same hosts. Every collection in the workspace shares them, and they stay out of git.
 
-Select **Cookies** at the bottom of the window to see them by domain. You can add, edit and delete cookies there, and **Undo** brings deleted ones back. To send a request without them, turn off **Use saved cookies** in its Settings tab.
+Select **Cookies** at the bottom of the window to see them by domain. You can add, edit and delete cookies there. **Undo** brings back each deletion, one at a time, until you close the window. To send a request without them, turn off **Use saved cookies** in its Settings tab.
 
 ## Dev Tools
 
