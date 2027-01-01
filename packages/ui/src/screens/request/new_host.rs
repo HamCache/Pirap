@@ -168,6 +168,7 @@ impl RequestScreen {
             let (kind, name) = what(delivery, cx);
             let warnings = warnings(delivery).into_iter().map(|said| {
                 words(said.text(cx))
+                    .max_w_full()
                     .text_color(tokens.amber)
                     .into_any_element()
             });

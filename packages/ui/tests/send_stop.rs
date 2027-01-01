@@ -8,6 +8,7 @@ use common::Opened;
 use common::requests::{document, enter, in_orders, open_requests, path, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev, dev_document, staging};
+use gpui_kit::base::test_support::texts;
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Modifiers, TestAppContext};
 use pirap_application::ports::{DocumentStore, ScriptMoment, SendError};
@@ -918,7 +919,7 @@ fn a_link_with_the_name_of_the_file_it_leads_to_is_said_to_lead_there(cx: &mut T
     assert!(!leads, "{texts:?}");
 }
 
-fn question_through_the_proxy(url: &str, cx: &mut TestAppContext) -> Vec<String> {
+fn ask_through_the_proxy(url: &str, cx: &mut TestAppContext, look: impl FnOnce(&mut Opened<'_>)) {
     let server = SlowServer::default();
     let mut secretly = Request {
         url: "http://shop.test/{{api_token}}".to_owned(),
@@ -934,7 +935,32 @@ fn question_through_the_proxy(url: &str, cx: &mut TestAppContext) -> Vec<String>
     let mut app = open_secretly(&shop, cx);
     app.click("send");
     wait(&mut app, "the question", |app| app.has("refuse-host"));
-    app.texts().iter().map(ToString::to_string).collect()
+    look(&mut app);
+}
+
+fn question_through_the_proxy(url: &str, cx: &mut TestAppContext) -> Vec<String> {
+    let mut said = Vec::new();
+    ask_through_the_proxy(url, cx, |app| said = app.texts());
+    said
+}
+
+#[gpui_kit::test]
+fn a_long_name_of_a_proxy_stays_inside_the_question(cx: &mut TestAppContext) {
+    let long = "w".repeat(60);
+    for name in ["b\u{fc}cher-and-more-words", &long] {
+        ask_through_the_proxy(&format!("http://{name}.test"), cx, |app| {
+            let edge = app.find("refuse-host").bounds().right();
+            let places = app.cx.update(|window, _| {
+                let texts = texts(window);
+                let proxies = texts.iter().filter(|text| text.text().contains("through "));
+                proxies.map(|text| text.bounds()).collect::<Vec<_>>()
+            });
+            assert!(!places.is_empty());
+            for place in places {
+                assert!(place.right() <= edge, "{place:?} {edge:?}");
+            }
+        });
+    }
 }
 
 #[gpui_kit::test]
