@@ -174,6 +174,7 @@ impl RequestDesk {
                 around,
                 secrets: session.secret_fields(&item.path),
                 reply: self.sends.reply(&key),
+                downloading: self.sends.downloading(&key),
                 schema_load: self.schemas.reply(&key),
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
@@ -210,6 +211,11 @@ impl RequestDesk {
                 path,
                 name,
                 deliveries: deliveries.clone(),
+            },
+            About::Packages(asked) => Question::Packages {
+                question,
+                path,
+                asked: asked.clone(),
             },
             About::Vault(asked) => Question::Vault {
                 question,
@@ -300,9 +306,11 @@ impl Desk {
         requests.forget_deleted_requests(&open.session, &open.branch);
         let model = open.request.model(&open.session, &open.branch, sender);
         let shown = match &model.question {
-            Some(Question::NewHost { question, .. } | Question::Vault { question, .. }) => {
-                Shown::TheSend(*question)
-            }
+            Some(
+                Question::NewHost { question, .. }
+                | Question::Vault { question, .. }
+                | Question::Packages { question, .. },
+            ) => Shown::TheSend(*question),
             Some(_) => Shown::AnotherQuestion,
             None => Shown::Nothing,
         };
@@ -478,6 +486,10 @@ impl Desk {
                 self.stop_run(Work::LoadSchema, &path, window, cx);
             }
             RequestCommand::AnswerVault {
+                question,
+                is_agreed,
+            }
+            | RequestCommand::AnswerPackages {
                 question,
                 is_agreed,
             }

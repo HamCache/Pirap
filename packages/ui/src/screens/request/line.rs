@@ -43,7 +43,11 @@ impl RequestScreen {
 
     fn asking_send(&self) -> Option<&DocPath> {
         match &self.model.question {
-            Some(Question::NewHost { path, .. } | Question::Vault { path, .. }) => Some(path),
+            Some(
+                Question::NewHost { path, .. }
+                | Question::Vault { path, .. }
+                | Question::Packages { path, .. },
+            ) => Some(path),
             _ => None,
         }
     }

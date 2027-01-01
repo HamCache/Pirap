@@ -1,10 +1,12 @@
 use std::time::Duration;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, ElementId, Window, div, px};
-use pirap_components::{Button, code, rich, words};
+use gpui_kit::{AnyElement, App, Context, ElementId, Role, Window, div, px};
+use pirap_application::ports::ScriptMoment;
+use pirap_components::{Button, Named as _, code, rich, words};
 use pirap_icons::Icon;
-use pirap_text::{Msg, digits, duration};
+use pirap_text::{Msg, digits, duration, megabytes};
 use pirap_themes::tokens;
 
 use super::failure::{About, Failure, Way};
@@ -15,6 +17,7 @@ use crate::screens::request::model::{Page, RequestCommand};
 const BAR_WIDTH: f32 = 180.;
 const BAR_ROUND: u128 = 1600;
 const WIDEST: f32 = 360.;
+const PACKAGE_BAR_WIDTH: f32 = 300.;
 
 impl RequestScreen {
     fn send_again(&self, cx: &mut Context<Self>) -> Button {
@@ -107,6 +110,60 @@ impl RequestScreen {
                     .map(|host| rich(&Msg::RequestSendingHost { host: host.clone() }, cx)),
             )
             .child(words(Msg::RequestSendingAbout.text(cx)))
+            .into_any_element()
+    }
+
+    pub(super) fn downloading(page: &Page, cx: &App) -> AnyElement {
+        let tokens = tokens(cx);
+        let Some(shown) = page.downloading else {
+            return centred(cx).into_any_element();
+        };
+        let (number, of) = (digits(shown.number as u64), digits(shown.of as u64));
+        let done = megabytes(shown.done);
+        let (share, how_far) = match shown.total.filter(|total| *total > 0) {
+            Some(total) => (
+                shown.done as f64 / total as f64,
+                Msg::RequestPackageLoadingOf {
+                    done,
+                    total: megabytes(total),
+                    number,
+                    of,
+                },
+            ),
+            None => (
+                shown.number.saturating_sub(1) as f64 / shown.of.max(1) as f64,
+                Msg::RequestPackageLoading { done, number, of },
+            ),
+        };
+        let share = share.clamp(0., 1.);
+        let bar = div()
+            .id("package-download")
+            .test_support()
+            .role(Role::ProgressIndicator)
+            .named(Msg::RequestPackageBar.text(cx))
+            .aria_numeric_value((share * 100.).round())
+            .aria_min_numeric_value(0.)
+            .aria_max_numeric_value(100.)
+            .w(px(PACKAGE_BAR_WIDTH))
+            .h(px(6.))
+            .rounded_full()
+            .overflow_hidden()
+            .bg(tokens.line)
+            .child(
+                div()
+                    .w(px(PACKAGE_BAR_WIDTH * share as f32))
+                    .h_full()
+                    .bg(tokens.accent),
+            );
+        let then = match shown.moment {
+            ScriptMoment::BeforeRequest => Msg::RequestPackageThenSend,
+            ScriptMoment::AfterAnswer => Msg::RequestPackageThenShow,
+        };
+        centred(cx)
+            .child(title(Msg::RequestPackageLoadingTitle.text(cx), cx))
+            .child(bar)
+            .child(words(how_far.text(cx)))
+            .child(words(then.text(cx)).max_w(px(WIDEST)))
             .into_any_element()
     }
 

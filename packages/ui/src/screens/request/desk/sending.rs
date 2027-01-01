@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
@@ -7,7 +8,10 @@ use std::time::{Duration, Instant};
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_channel::oneshot;
 use gpui_kit::{Context, Window};
-use pirap_application::ports::{Consent, SendError, StopSwitch, VaultQuestion};
+use pirap_application::ports::{
+    Consent, PackageProgress, PackageQuestion, ScriptEvent, ScriptWatcher, SendError, StopSwitch,
+    VaultQuestion,
+};
 use pirap_application::session::WorkspaceSession;
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_components::Toast;
@@ -17,6 +21,7 @@ use pirap_text::Msg;
 
 use super::RequestDesk;
 use crate::desk::Desk;
+use crate::screens::request::model::Downloading;
 use crate::screens::request::outcome::{Got, Reply};
 use crate::shared::Menu;
 
@@ -24,12 +29,14 @@ const TOO_SOON: i64 = 400;
 static SENDS: AtomicU64 = AtomicU64::new(0);
 
 const LOOKS_AT_THE_STOP: Duration = Duration::from_millis(50);
+const SHOWN_BYTES: u64 = 10_000;
 
 pub(super) type TabKey = (BranchKey, DocPath);
 
 pub(super) enum About {
     Hosts(Vec<Delivery>),
     Vault(Box<VaultQuestion>),
+    Packages(Box<PackageQuestion>),
 }
 
 struct Asked {
@@ -38,7 +45,72 @@ struct Asked {
     answer: Sender<bool>,
 }
 
-struct AskTheUser(UnboundedSender<Asked>);
+enum Heard {
+    Asked(Asked),
+    Arriving(Box<PackageProgress>),
+    Arrived,
+}
+
+struct TellTheScreen {
+    screen: UnboundedSender<Heard>,
+    watcher: Arc<dyn ScriptWatcher>,
+}
+
+impl ScriptWatcher for TellTheScreen {
+    fn saw(&self, request: &DocPath, event: &ScriptEvent) {
+        if let ScriptEvent::Downloading(progress) = event {
+            let arriving = Heard::Arriving(Box::new(progress.clone()));
+            let _ = self.screen.unbounded_send(arriving);
+        }
+        self.watcher.saw(request, event);
+    }
+
+    fn has_downloaded(&self, request: &DocPath) {
+        let _ = self.screen.unbounded_send(Heard::Arrived);
+        self.watcher.has_downloaded(request);
+    }
+}
+
+#[derive(Default)]
+struct Arriving {
+    sizes: Vec<Option<u64>>,
+    finished: u64,
+    now: Option<PackageProgress>,
+}
+
+impl Arriving {
+    fn of(question: &PackageQuestion) -> Self {
+        Self {
+            sizes: question.packages.iter().map(|one| one.size).collect(),
+            ..Self::default()
+        }
+    }
+
+    fn hear(&mut self, progress: PackageProgress) {
+        let before = self.now.replace(progress);
+        let now = self.now.as_ref().map(|one| one.number);
+        if let Some(before) = before.filter(|before| Some(before.number) != now) {
+            let size = before.size.unwrap_or(before.bytes);
+            self.finished = self.finished.saturating_add(size);
+        }
+    }
+
+    fn shown(&self) -> Option<Downloading> {
+        let now = self.now.as_ref()?;
+        let here = now.size.map_or(now.bytes, |size| now.bytes.min(size));
+        let done = self.finished.saturating_add(here);
+        let total: Option<u64> = self.sizes.iter().copied().sum();
+        Some(Downloading {
+            moment: now.script.moment,
+            done: done / SHOWN_BYTES * SHOWN_BYTES,
+            total: total.filter(|_| self.sizes.len() == now.of),
+            number: now.number,
+            of: now.of,
+        })
+    }
+}
+
+struct AskTheUser(UnboundedSender<Heard>);
 
 impl AskTheUser {
     fn ask(&self, about: About, stop: &StopSwitch) -> bool {
@@ -48,7 +120,7 @@ impl AskTheUser {
             about,
             answer,
         };
-        if self.0.unbounded_send(asked).is_err() {
+        if self.0.unbounded_send(Heard::Asked(asked)).is_err() {
             return false;
         }
         loop {
@@ -69,6 +141,10 @@ impl Consent for AskTheUser {
     fn may_use_the_vault(&self, question: &VaultQuestion, stop: &StopSwitch) -> bool {
         self.ask(About::Vault(Box::new(question.clone())), stop)
     }
+
+    fn may_download_packages(&self, question: &PackageQuestion, stop: &StopSwitch) -> bool {
+        self.ask(About::Packages(Box::new(question.clone())), stop)
+    }
 }
 
 struct Running {
@@ -77,6 +153,7 @@ struct Running {
     since: Instant,
     host: Option<String>,
     asked: Option<Asked>,
+    arriving: Arriving,
 }
 
 #[derive(Default)]
@@ -100,6 +177,10 @@ impl Sends {
             },
             None => self.replies.get(key).cloned().unwrap_or_default(),
         }
+    }
+
+    pub fn downloading(&self, key: &TabKey) -> Option<Downloading> {
+        self.running.get(key)?.arriving.shown()
     }
 
     pub fn host(&self, key: &TabKey) -> Option<&Option<String>> {
@@ -337,7 +418,7 @@ impl Desk {
         };
         let now = self.backend.clock.now();
         let since = cx.background_executor().now();
-        let ports = self.backend.sending.clone();
+        let mut ports = self.backend.sending.clone();
         let Some(open) = &mut self.open else {
             return;
         };
@@ -356,10 +437,15 @@ impl Desk {
             since,
             host,
             asked: None,
+            arriving: Arriving::default(),
         };
         runs.running.insert(key.clone(), running);
         runs.changed.insert(key.clone(), now);
-        let (tell, mut questions) = unbounded();
+        let (tell, mut news) = unbounded();
+        ports.watcher = Arc::new(TellTheScreen {
+            screen: tell.clone(),
+            watcher: ports.watcher,
+        });
         let (finish, finished) = oneshot::channel();
         let started = thread::Builder::new()
             .name("pirap-send".to_owned())
@@ -376,9 +462,9 @@ impl Desk {
             return;
         }
         cx.spawn_in(window, async move |desk, cx| {
-            while let Ok(asked) = questions.recv().await {
+            while let Ok(one) = news.recv().await {
                 let heard = desk.update_in(cx, |desk, window, cx| {
-                    desk.hear_the_question(which, id, asked, window, cx);
+                    desk.hear_the_news(which, id, one, window, cx);
                 });
                 if heard.is_err() {
                     return;
@@ -398,11 +484,11 @@ impl Desk {
         self.show_requests(window, cx);
     }
 
-    fn hear_the_question(
+    fn hear_the_news(
         &mut self,
         which: Work,
         id: u64,
-        asked: Asked,
+        news: Heard,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -411,10 +497,26 @@ impl Desk {
         };
         let runs = open.request.runs(which);
         let key = runs.key_of(id);
-        if let Some(running) = key.and_then(|key| runs.running.get_mut(&key)) {
-            running.asked = Some(asked);
-            self.show_requests(window, cx);
+        let Some(running) = key.and_then(|key| runs.running.get_mut(&key)) else {
+            return;
+        };
+        let shown = running.arriving.shown();
+        match news {
+            Heard::Asked(asked) => {
+                if let About::Packages(question) = &asked.about {
+                    running.arriving = Arriving::of(question);
+                }
+                running.asked = Some(asked);
+            }
+            Heard::Arriving(progress) => {
+                running.arriving.hear(*progress);
+                if running.arriving.shown() == shown {
+                    return;
+                }
+            }
+            Heard::Arrived => running.arriving = Arriving::default(),
         }
+        self.show_requests(window, cx);
     }
 
     fn hear_the_end(

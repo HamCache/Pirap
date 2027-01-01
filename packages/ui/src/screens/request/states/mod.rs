@@ -153,6 +153,7 @@ fn page(item: RequestItem, groups: &[&'static str]) -> Page {
         },
         secrets: Vec::new(),
         reply: Reply::NotSent,
+        downloading: None,
         token: None,
         schema_load: Reply::NotSent,
         groups: groups.iter().map(|&group| group.into()).collect(),

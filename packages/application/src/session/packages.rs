@@ -394,7 +394,9 @@ impl Scripting<'_> {
         };
         let plan = getting.plan(&lock)?;
         getting.ask(&plan)?;
-        getting.fetch(plan)
+        let fetched = getting.fetch(plan);
+        self.ports.watcher.has_downloaded(&self.path);
+        fetched
     }
 
     fn packages_here(
