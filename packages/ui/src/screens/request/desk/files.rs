@@ -135,6 +135,7 @@ impl Desk {
         let request = self.shell.read(cx).request.read(cx);
         let request = request.model.page.as_ref().map(|page| &page.request);
         let purpose = purpose_of(&wanted, request, root);
+        let asked = place.clone();
         self.in_background(
             window,
             cx,
@@ -149,11 +150,15 @@ impl Desk {
                 }
                 Ok((wanted, written))
             },
-            |desk, chosen: Result<_, pirap_application::session::SessionError>, window, cx| {
+            move |desk, chosen: Result<_, pirap_application::session::SessionError>, window, cx| {
                 match chosen {
                     Ok((FilePlace::Row(row), written)) => {
                         let screen = desk.shell.read(cx).request.clone();
-                        screen.update(cx, |screen, cx| screen.attach(row, written, cx));
+                        let change =
+                            screen.update(cx, |screen, cx| screen.attach(row, written, cx));
+                        if let Some(change) = change {
+                            desk.edit_request(&asked, change, window, cx);
+                        }
                     }
                     Ok(_) => {}
                     Err(error) => desk.complain(&error, cx),

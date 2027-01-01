@@ -352,7 +352,11 @@ fn a_form_row_holds_text_or_a_chosen_file(with: With, cx: &mut TestAppContext) {
     assert_eq!(app.form_rows()[0].value, chosen);
 
     app.turn_row_into("File", 0, with);
-    assert_eq!(app.form_rows()[0].value, FormValue::Value(String::new()));
+    assert_eq!(
+        app.form_rows()[0].value,
+        FormValue::Value("typed".to_owned())
+    );
+    assert_eq!(app.shown_in_editor("Value, row 1"), "typed");
 }
 
 #[gpui_kit::test]
@@ -398,6 +402,37 @@ fn a_file_of_another_mac_is_named_without_its_folders(cx: &mut TestAppContext) {
     wait(&mut app, "the notice is gone", |app| !app.says(said));
     let chosen = FormValue::Attached("files/slip.pdf".to_owned());
     assert_eq!(app.form_rows()[0].value, chosen);
+}
+
+#[gpui_kit::test]
+fn typed_text_outlives_choosing_a_lost_file_again(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let first = file_in(&shop, "files/slip.pdf");
+    let second = file_in(&shop, "files/other.pdf");
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", FORM, With::Mouse);
+    app.fill("Key, row 1", "slip", With::Mouse);
+    app.fill("Value, row 1", "typed", With::Mouse);
+    app.turn_row_into("Text", 1, With::Mouse);
+    app.act_on("Choose file", With::Mouse);
+    app.pick_the_file(Some(first.clone()));
+    wait(&mut app, "the file is in the row", |app| {
+        app.form_rows()[0].value == FormValue::Attached("files/slip.pdf".to_owned())
+    });
+
+    shop.fakes.files.remove(&first);
+    app.fill("Content-Type", "image/png", With::Mouse);
+    let said = "files/slip.pdf cannot be found";
+    wait(&mut app, "the loss is said", |app| app.says(said));
+    app.click_label(&format!("Choose file: {said}"));
+    app.pick_the_file(Some(second));
+    wait(&mut app, "the other file is in the row", |app| {
+        app.form_rows()[0].value == FormValue::Attached("files/other.pdf".to_owned())
+    });
+
+    app.turn_row_into("File", 0, With::Mouse);
+    let typed = FormValue::Value("typed".to_owned());
+    assert_eq!(app.form_rows()[0].value, typed);
 }
 
 #[gpui_kit::test]

@@ -205,7 +205,7 @@ impl KeyValues {
             self.adopt_origins(&rows);
             return;
         }
-        self.fill(rows);
+        self.refill(rows);
         if self.text.take().is_some() {
             self.start_text(window, cx);
         }
@@ -356,6 +356,19 @@ impl KeyValues {
         self.next_id += 1;
         self.removal = None;
         self.reach = Reach::default();
+    }
+
+    fn refill(&mut self, rows: Vec<KeyValue>) {
+        let filled = self.rows.len() - 1;
+        let is_as_long = filled == rows.len();
+        let mut before = std::mem::take(&mut self.rows);
+        self.fill(rows);
+        if !is_as_long {
+            return;
+        }
+        for (new, old) in self.rows.iter_mut().zip(&mut before) {
+            new.take_put_aside(old);
+        }
     }
 
     fn insert(&mut self, at: usize, rows: Vec<KeyValue>) {

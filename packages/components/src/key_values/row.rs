@@ -51,6 +51,14 @@ impl Row {
         }
     }
 
+    pub(super) fn take_put_aside(&mut self, old: &mut Self) {
+        let is_of_the_same_kind = std::mem::discriminant(&self.data.value)
+            == std::mem::discriminant(&old.data.value);
+        if self.data.key == old.data.key && is_of_the_same_kind {
+            self.put_aside = old.put_aside.take();
+        }
+    }
+
     pub(super) fn is_given_out(&self) -> bool {
         self.was_given_blank || !self.data.is_blank()
     }
