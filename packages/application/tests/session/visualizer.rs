@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use pirap_application::ports::{
     AppStoreError, DocumentStore, MOST_BYTES_OF_A_PAGE, PageHost, PageScript, ScriptHost,
@@ -426,4 +428,38 @@ fn hosts_are_found_where_a_page_loads_and_not_in_a_link_or_a_text() {
             ("data.test", PageResource::Data),
         ]
     );
+}
+
+#[test]
+fn a_page_full_of_slashes_does_not_hold_up_the_question_about_its_hosts() {
+    const LONG_ENOUGH: Duration = Duration::from_secs(20);
+    let late = r#"<script src="https://late.test/a.js"></script>"#;
+    let picture = "iVBOR//8A".repeat(5_000_000 / 9);
+    let picture = format!(r#"<img src="data:image/png;base64,{picture}">{late}"#);
+    let short = r#"<a x="//"#.repeat(MOST_BYTES_OF_A_PAGE / 8);
+    for (html, expected) in [
+        ("/".repeat(MOST_BYTES_OF_A_PAGE), &[][..]),
+        (picture, &["late.test"]),
+        (short, &[]),
+    ] {
+        let session = shop().open();
+        let (tell, told) = mpsc::channel();
+        thread::spawn(move || tell.send(access(&session, &page(&html, "{}")).waiting));
+        let asked = told.recv_timeout(LONG_ENOUGH);
+        let asked = asked.expect("the page is read in time");
+        let hosts: Vec<&str> = asked.iter().map(|one| one.host.name()).collect();
+        assert_eq!(hosts, expected);
+    }
+}
+
+#[test]
+fn an_address_in_another_one_or_of_more_than_two_kilobytes_is_not_asked_about() {
+    let session = shop().open();
+    let long = "a".repeat(2 * 1024);
+    let html = format!(
+        r#"<img src="https://one.test/?next=https://inside.test/"><img src="https://long.test/{long}">"#
+    );
+    let asked = access(&session, &page(&html, "{}")).waiting;
+    let hosts: Vec<&str> = asked.iter().map(|one| one.host.name()).collect();
+    assert_eq!(hosts, ["one.test"]);
 }

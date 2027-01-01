@@ -11,6 +11,8 @@ use crate::sending::DrawnByScript;
 
 const MOST_QUESTIONS: usize = 50;
 const MOST_BYTES_BEFORE_AN_ADDRESS: usize = 4 * 1024;
+const MOST_BYTES_OF_AN_ADDRESS: usize = 2 * 1024;
+const MOST_BYTES_OF_TAGS: usize = 256 * 1024 * 1024;
 const OPEN_ONLY_TO_WHAT_IS_INSIDE: &str = "default-src 'none'; form-action 'none'; base-uri 'none'";
 const WHAT_A_HOST_MAY_GIVE: [(&str, &str); 6] = [
     ("script-src", "'unsafe-inline'"),
@@ -211,24 +213,40 @@ impl WorkspaceSession {
 
 fn hosts_named_in(html: &str) -> Vec<HostQuestion> {
     let mut questions: Vec<HostQuestion> = Vec::new();
+    let (mut looked_to, mut read_to) = (0, 0);
+    let mut last_tag = None;
+    let mut bytes_of_tags_left = MOST_BYTES_OF_TAGS;
     for (slashes, _) in html.match_indices("//") {
-        if questions.len() == MOST_QUESTIONS {
-            break;
+        if slashes < read_to {
+            continue;
         }
-        if let Some(question) = question_at(html, slashes)
+        let written = address_around(html, slashes);
+        let opened = html[looked_to..written.start].rfind('<');
+        last_tag = opened.map(|at| looked_to + at + 1).or(last_tag);
+        (looked_to, read_to) = (written.start, written.end);
+        if written.len() > MOST_BYTES_OF_AN_ADDRESS {
+            continue;
+        }
+        let near = last_tag.filter(|tag| written.start - tag < MOST_BYTES_BEFORE_AN_ADDRESS);
+        let tag = near.map(|tag| &html[tag..written.start]);
+        let Some(left) = bytes_of_tags_left.checked_sub(tag.map_or(0, str::len)) else {
+            break;
+        };
+        bytes_of_tags_left = left;
+        if let Some(resource) = resource_after(&html[..written.start], tag)
+            && let Some(question) = question_about(&html[written], resource)
             && questions.iter().all(|known| known.host != question.host)
         {
             questions.push(question);
+            if questions.len() == MOST_QUESTIONS {
+                break;
+            }
         }
     }
     questions
 }
 
-fn question_at(html: &str, slashes: usize) -> Option<HostQuestion> {
-    let written = address_around(html, slashes);
-    let from = html.floor_char_boundary(written.start.saturating_sub(MOST_BYTES_BEFORE_AN_ADDRESS));
-    let resource = resource_after(&html[from..written.start])?;
-    let typed = &html[written];
+fn question_about(typed: &str, resource: PageResource) -> Option<HostQuestion> {
     let url = if typed.starts_with("//") {
         format!("https:{typed}")
     } else {
@@ -253,7 +271,7 @@ fn address_around(html: &str, slashes: usize) -> Range<usize> {
     slashes - scheme.map_or(0, str::len)..end
 }
 
-fn resource_after(before: &str) -> Option<PageResource> {
+fn resource_after(before: &str, tag: Option<&str>) -> Option<PageResource> {
     let code = before.trim_end_matches(|letter: char| {
         letter.is_whitespace() || matches!(letter, '"' | '\'' | '`')
     });
@@ -267,7 +285,7 @@ fn resource_after(before: &str) -> Option<PageResource> {
             return Some(resource);
         }
     }
-    let tag = &before[before.rfind('<')? + 1..];
+    let tag = tag?;
     let value = ["=\"", "='"]
         .iter()
         .filter_map(|sign| tag.rfind(sign))
