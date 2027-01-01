@@ -71,6 +71,8 @@ impl Place {
     }
 }
 
+type Told<'a, T> = (&'a [T], fn(String) -> Msg);
+
 fn what_changes(told: &MovePreview, group: &str) -> Vec<Msg> {
     let listed = |names: &[VarName]| {
         let names: Vec<&str> = names.iter().map(VarName::as_str).collect();
@@ -122,7 +124,7 @@ fn what_changes(told: &MovePreview, group: &str) -> Vec<Msg> {
     if told.auth.is_some() {
         lines.push(Msg::TreeAuthChanges);
     }
-    let scripts: [(&[DocPath], fn(String) -> Msg); 3] = [
+    let scripts: [Told<'_, DocPath>; 3] = [
         (&told.scripts_that_stop, |count| Msg::TreeScriptsStop {
             count,
         }),
