@@ -656,3 +656,27 @@ fn a_secret_stays_open_while_typing_passes_over_the_stored_value(cx: &mut TestAp
     app.press("N");
     assert_eq!(app.shown_in("Password"), "made-up-passwordN");
 }
+
+#[gpui_kit::test]
+fn a_cleared_size_stays_empty_and_shows_the_usual_one_as_a_hint(cx: &mut TestAppContext) {
+    let fields = [("type".to_owned(), "akamai_edgegrid".into())];
+    let shop = shop(Request {
+        auth: Some(AuthData(fields.into_iter().collect())),
+        ..request("List", "GET")
+    });
+    let mut app = open_list(&shop, cx);
+    app.cx.simulate_resize(size(px(1280.), px(1600.)));
+    app.section(AUTH);
+    app.click("auth-advanced");
+    assert!(app.shown_in("Max body size").is_empty());
+    app.write_in("Max body size", "12");
+    app.press("backspace");
+    app.press("backspace");
+    assert!(app.shown_in("Max body size").is_empty());
+    assert_eq!(app.auth_text("most_body_bytes"), None);
+    app.press("9");
+    assert_eq!(app.shown_in("Max body size"), "9");
+    assert_eq!(app.auth_text("most_body_bytes").as_deref(), Some("9"));
+    app.write_in("Max body size", "131072");
+    assert_eq!(app.shown_in("Max body size"), "131072");
+}

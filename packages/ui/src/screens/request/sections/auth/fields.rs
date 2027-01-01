@@ -14,6 +14,13 @@ pub(super) enum Typed {
 }
 
 impl Typed {
+    pub fn filled_and_hinted(self, usual: &'static str) -> (&'static str, Option<&'static str>) {
+        match self {
+            Self::Text => (usual, None),
+            Self::Seconds | Self::Bytes => ("", (!usual.is_empty()).then_some(usual)),
+        }
+    }
+
     pub fn allows(self, text: &str) -> bool {
         if text.contains("{{") {
             return true;

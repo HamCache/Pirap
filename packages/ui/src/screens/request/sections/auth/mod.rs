@@ -313,13 +313,14 @@ impl Auth {
                 usual,
                 typed,
             } => {
+                let (filled, hinted) = typed.filled_and_hinted(usual);
                 let one = self.lines.entry(key).or_insert_with(|| {
                     TextBox::new(
                         format!("auth-{key}"),
-                        move |request| text_of(request, key, usual),
+                        move |request| text_of(request, key, filled),
                         move |text, request| {
                             if typed.allows(text) {
-                                let entry = Entry::unless_usual(text, usual);
+                                let entry = Entry::unless_usual(text, filled);
                                 Some(with_entry(request, key, entry))
                             } else {
                                 text.is_empty()
@@ -334,7 +335,10 @@ impl Auth {
                 let control = one
                     .field(label.clone(), shown.names)
                     .wrong(one.is_wrong(shown.page, cx))
-                    .when_some(oauth::placeholder(key, cx), |field, hint| field.hint(hint));
+                    .when_some(
+                        oauth::placeholder(key, cx).or_else(|| hinted.map(Into::into)),
+                        |field, hint| field.hint(hint),
+                    );
                 let control = div().flex_1().min_w_0().child(control).into_any_element();
                 row(label, control, cx).into_any_element()
             }
