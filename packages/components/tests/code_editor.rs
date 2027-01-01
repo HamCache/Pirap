@@ -263,6 +263,73 @@ fn a_line_with_very_many_results_asks_for_more_letters(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn find_takes_a_selection_of_at_most_200_characters(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Plain, "one two");
+    let query =
+        |page: &mut Page<'_, Form>| page.editor(|state| state.search_session().query.to_string());
+    page.press("cmd-f");
+    page.write("two");
+    for (length, is_taken) in [(200, true), (201, false)] {
+        page.code(|text, window, cx| {
+            text.set_text("ก".repeat(length), window, cx);
+            text.focus(window, cx);
+        });
+        page.press("cmd-a");
+        page.code(|text, window, cx| {
+            text.look_for_text("two", window, cx);
+            text.open_find(window, cx);
+        });
+        let wanted = if is_taken {
+            "ก".repeat(length)
+        } else {
+            "two".to_owned()
+        };
+        assert_eq!(query(&mut page), wanted, "{length}");
+    }
+    page.press("escape");
+    page.press("cmd-a");
+    page.press("cmd-f");
+    assert!(
+        query(&mut page).chars().count() <= 200,
+        "also when it opens"
+    );
+}
+
+#[gpui_kit::test]
+fn find_asked_again_keeps_what_was_typed_and_selects_it(cx: &mut TestAppContext) {
+    let crowded = "{\"id\":7},".repeat(25_000) + "paid";
+    let mut page = page(cx, CodeLanguage::Plain, &crowded);
+    page.press("cmd-f");
+    page.write("id");
+    assert!(page.is_said_as_text("Too many. Type more."));
+    page.press("cmd-f");
+    assert!(
+        page.is_said_as_text("Too many. Type more."),
+        "the words are kept"
+    );
+    page.write("paid");
+    assert!(page.is_said_as_text("1 of 1"), "and they were selected");
+}
+
+#[gpui_kit::test]
+fn another_language_drops_the_problem_and_the_marked_line(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "oops");
+    page.code(|text, _, cx| {
+        text.set_problems(vec![CodeProblem::at_line(1, "not JSON")], cx);
+        text.mark_line(Some(1), cx);
+    });
+    page.code(|text, _, cx| text.set_language(CodeLanguage::Plain, cx));
+    page.settle();
+    assert!(!page.is_shown("body-problem"));
+    assert_eq!(page.code(|text, _, _| text.marked_line()), None);
+    let underlined = page.editor(|state| {
+        let shown = state.diagnostics().expect("an editor has problems");
+        shown.iter().count()
+    });
+    assert_eq!(underlined, 0);
+}
+
+#[gpui_kit::test]
 fn a_long_line_wraps_only_when_asked(cx: &mut TestAppContext) {
     let mut page = page(cx, CodeLanguage::Plain, &"word ".repeat(200));
     let height = |page: &mut Page<'_, Form>| {
@@ -346,6 +413,16 @@ fn any_other_key_after_escape_gives_tab_its_meaning_back(cx: &mut TestAppContext
     page.press("tab");
     assert!(page.is_in_the_editor());
     assert_eq!(page.text(), "  1");
+}
+
+#[gpui_kit::test]
+fn an_arrow_after_escape_keeps_tab_in_the_text(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "1\n2");
+    page.press("escape");
+    page.press("down");
+    page.press("tab");
+    assert!(page.is_in_the_editor());
+    assert_eq!(page.text(), "1\n  2");
 }
 
 #[gpui_kit::test]

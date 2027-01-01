@@ -1,8 +1,8 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FontWeight, KeyDownEvent, Role, SharedString, Window, canvas,
-    div, px, relative,
+    AnyElement, App, Context, Entity, Focusable as _, FontWeight, KeyDownEvent, Role, SharedString,
+    Window, canvas, div, px, relative,
 };
 use pirap_icons::Icon;
 use pirap_text::Msg;
@@ -48,6 +48,16 @@ impl MarkdownEditor {
         self.tools[next].focus(window, cx);
         cx.stop_propagation();
         cx.notify();
+    }
+
+    fn shortcut(&mut self, tool: MarkdownTool, window: &mut Window, cx: &mut Context<Self>) {
+        let is_in_the_text = self.text.focus_handle(cx).is_focused(window);
+        let is_in_the_toolbar = self.tools.iter().any(|one| one.is_focused(window));
+        if is_in_the_text || is_in_the_toolbar {
+            self.press(tool, window, cx);
+        } else {
+            cx.propagate();
+        }
     }
 
     fn tool(&self, index: usize, tool: MarkdownTool, cx: &mut Context<Self>) -> AnyElement {
@@ -270,16 +280,16 @@ impl MarkdownEditor {
                 frame
                     .key_context(CONTEXT)
                     .on_action(cx.listener(|editor, _: &MakeBold, window, cx| {
-                        editor.press(MarkdownTool::Bold, window, cx);
+                        editor.shortcut(MarkdownTool::Bold, window, cx);
                     }))
                     .on_action(cx.listener(|editor, _: &MakeItalic, window, cx| {
-                        editor.press(MarkdownTool::Italic, window, cx);
+                        editor.shortcut(MarkdownTool::Italic, window, cx);
                     }))
                     .on_action(cx.listener(|editor, _: &MakeCode, window, cx| {
-                        editor.press(MarkdownTool::Code, window, cx);
+                        editor.shortcut(MarkdownTool::Code, window, cx);
                     }))
                     .on_action(cx.listener(|editor, _: &MakeALink, window, cx| {
-                        editor.press(MarkdownTool::Link, window, cx);
+                        editor.shortcut(MarkdownTool::Link, window, cx);
                     }))
             })
             .child(self.head(is_narrow, cx))

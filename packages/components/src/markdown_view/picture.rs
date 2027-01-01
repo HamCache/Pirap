@@ -31,6 +31,20 @@ fn host(address: &str) -> Option<&str> {
     (is_web && !place.is_empty()).then_some(place)
 }
 
+fn is_data(address: &str) -> bool {
+    address
+        .get(..5)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
+}
+
+fn source_of(address: &str) -> Option<&str> {
+    if is_data(address) {
+        Some("data")
+    } else {
+        host(address)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Picture {
     about: String,
@@ -189,13 +203,14 @@ impl MarkdownPlugin for PictureBlock {
             .when(!about.is_empty(), |lines| {
                 lines.child(words(about.clone()).font_weight(FontWeight::BOLD))
             });
-        let lines = match host(&address) {
-            Some(host) => lines
+        let open = host(&address).map(|_| self.open(&id, &about, &address, cx));
+        let lines = match source_of(&address) {
+            Some(source) => lines
                 .child(note(Msg::PictureFrom {
-                    host: host.to_owned(),
+                    host: source.to_owned(),
                 }))
                 .child(note(Msg::PictureNotLoaded))
-                .child(self.open(&id, &about, &address, cx)),
+                .children(open),
             None => lines.child(note(Msg::PictureHere { address })),
         };
         frame.child(lines)
@@ -244,8 +259,8 @@ impl MarkdownPlugin for PictureInALine {
         let tokens = tokens(cx);
         let icon = Icon::Picture.sized(13.).text_color(tokens.muted);
         let name = (!about.is_empty()).then(|| words(about.clone()).truncate());
-        let host = host(&address).map(str::to_owned);
-        let place = words(host.clone().unwrap_or_else(|| address.clone()))
+        let is_on_the_web = host(&address).is_some();
+        let place = words(source_of(&address).unwrap_or(&address).to_owned())
             .truncate()
             .text_size(px(12.))
             .text_color(tokens.muted);
@@ -266,7 +281,7 @@ impl MarkdownPlugin for PictureInALine {
         };
         let Some(page) = page else {
             let frame = frame.child(icon).children(name).child(place);
-            if host.is_none() {
+            if !is_on_the_web {
                 return frame.into_any_element();
             }
             return self
@@ -286,7 +301,7 @@ impl MarkdownPlugin for PictureInALine {
             .child(icon)
             .children(name);
         let frame = frame.child(to_the_page);
-        if host.is_none() {
+        if !is_on_the_web {
             return frame.child(place).into_any_element();
         }
         frame

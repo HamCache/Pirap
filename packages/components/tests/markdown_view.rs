@@ -396,3 +396,16 @@ fn pictures_by_name_do_not_read_the_document_once_each(cx: &mut TestAppContext) 
     let by_name = timed(by_name);
     assert!(by_name < in_place * 4, "{by_name:?} and {in_place:?}");
 }
+
+#[gpui_kit::test]
+fn a_picture_that_is_data_draws_a_short_frame_without_its_address(cx: &mut TestAppContext) {
+    let data = format!("data:image/png;base64,{}", "iVBORw0KGgo".repeat(400));
+    let text = format!("![Logo]({data})\n\nSee ![Dot]({data}) here");
+    let mut page = page(cx, text, false);
+    let shown = page.shown();
+    for words in ["Logo", "Picture from data", "Dot", "data"] {
+        assert!(shown.iter().any(|text| text == words), "{words}: {shown:?}");
+    }
+    assert!(!page.says("base64"), "no address is drawn");
+    assert!(!page.says("Open in browser"), "and there is no link");
+}

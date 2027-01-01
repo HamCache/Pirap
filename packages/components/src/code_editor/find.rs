@@ -11,6 +11,7 @@ use super::text::CodeText;
 use crate::{Field, IconButton, Named as _, words};
 
 const MOST_ON_A_LINE: usize = 20_000;
+const MOST_TAKEN: usize = 200;
 
 pub(super) struct Find {
     pub(super) query: Entity<InputState>,
@@ -22,10 +23,10 @@ impl CodeText {
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         let selected = state.selected_text().to_string();
-        let wanted = if selected.is_empty() || selected.contains('\n') {
-            state.search_session().query.clone()
-        } else {
-            selected
+        let taken = is_worth_finding(&selected).then_some(selected);
+        let wanted = match &self.find {
+            Some(_) => taken,
+            None => Some(taken.unwrap_or_else(|| state.search_session().query.clone())),
         };
         let query = match &self.find {
             Some(find) => find.query.clone(),
@@ -45,7 +46,9 @@ impl CodeText {
             }
         };
         query.update(cx, |query, cx| {
-            query.set_value(wanted, window, cx);
+            if let Some(wanted) = wanted {
+                query.set_value(wanted, window, cx);
+            }
             query.select_all(window, cx);
             query.focus(window, cx);
         });
@@ -140,6 +143,10 @@ impl CodeText {
             None => Msg::CodeNotFound.text(cx),
         }
     }
+}
+
+fn is_worth_finding(selected: &str) -> bool {
+    !selected.is_empty() && !selected.contains('\n') && selected.chars().nth(MOST_TAKEN).is_none()
 }
 
 fn is_crowded<'a>(chunks: impl Iterator<Item = &'a str>, query: &str) -> bool {
