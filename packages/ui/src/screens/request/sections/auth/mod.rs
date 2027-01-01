@@ -1,0 +1,450 @@
+mod fields;
+mod kinds;
+
+use std::collections::HashMap;
+
+use gpui_kit::prelude::*;
+use gpui_kit::{AnyElement, App, Context, Div, SharedString, Window, div, px};
+use pirap_application::session::AuthAbove;
+use pirap_components::{Check, Choice, CodeLanguage, Dropdown, Mark, Press, code, rich, words};
+use pirap_domain::request::{AuthKind, Request};
+use pirap_domain::template::is_only_a_placeholder;
+use pirap_domain::{AuthData, DocKind, SecretSlot};
+use pirap_icons::Icon;
+use pirap_text::Msg;
+use pirap_themes::tokens;
+
+use self::fields::{Entry, Field, block_of, text_of, with_entry, write};
+use super::{Shown, Tab, dot_when};
+use crate::screens::request::RequestScreen;
+use crate::screens::request::inputs::{CodeBox, TextBox};
+use crate::screens::request::model::{Page, RequestChange};
+
+const LABEL_WIDTH: f32 = 132.;
+
+#[derive(Default)]
+pub(super) struct Auth {
+    shown: Option<AuthKind>,
+    lines: HashMap<&'static str, TextBox>,
+    blocks: HashMap<&'static str, CodeBox>,
+    left_behind: HashMap<AuthKind, AuthData>,
+    is_advanced_open: bool,
+}
+
+fn kind_of(page: &Page) -> Option<AuthKind> {
+    let data = page.request.auth.as_ref()?;
+    AuthKind::of(data).ok()
+}
+
+fn fresh(kind: AuthKind) -> AuthData {
+    let named = (AuthKind::FIELD.to_owned(), kind.key().into());
+    AuthData([named].into_iter().collect())
+}
+
+impl Tab for Auth {
+    fn mark(page: &Page) -> Mark {
+        let kind = page.request.auth.as_ref().map(AuthKind::of);
+        dot_when(kind.is_some_and(|kind| kind != Ok(AuthKind::None)))
+    }
+
+    fn new(page: &Page, _: &mut Window, _: &mut Context<RequestScreen>) -> Self {
+        Self {
+            shown: kind_of(page),
+            ..Self::default()
+        }
+    }
+
+    fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
+        self.keep_to_the_kind_of(page);
+        for one in self.lines.values_mut() {
+            one.follow(page, window, cx);
+        }
+        for one in self.blocks.values_mut() {
+            one.follow(page, window, cx);
+        }
+    }
+
+    fn draw(
+        &mut self,
+        mut shown: Shown<'_>,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> AnyElement {
+        self.keep_to_the_kind_of(shown.page);
+        let body = match &shown.page.request.auth {
+            None => inherited(shown.page, cx),
+            Some(data) => match AuthKind::of(data) {
+                Ok(AuthKind::None) => sentence(Msg::AuthNoneSent, cx),
+                Ok(kind) => self.form(kind, &mut shown, window, cx),
+                Err(_) => {
+                    let kind = data.text(AuthKind::FIELD).unwrap_or_default();
+                    sentence(Msg::AuthUnknown { kind }, cx)
+                }
+            },
+        };
+        div()
+            .id("auth")
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .child(kind_choice(shown.page, cx))
+            .child(body)
+            .into_any_element()
+    }
+}
+
+fn sentence(message: Msg, cx: &App) -> Div {
+    let words = rich(&message, cx).text_color(tokens(cx).muted);
+    div().px(px(16.)).py(px(12.)).child(words)
+}
+
+fn above_kind(above: &AuthAbove, cx: &App) -> String {
+    match AuthKind::of(&above.auth) {
+        Ok(kind) => kinds::title(kind).to_owned(),
+        Err(_) => Msg::AuthUnknownKind.text(cx).to_string(),
+    }
+}
+
+fn inherit_choice(page: &Page, cx: &App) -> Choice<Option<AuthKind>> {
+    let Some(above) = &page.around.auth_above else {
+        return Choice::new(
+            None,
+            Msg::AuthInherit.text(cx),
+            Msg::AuthInheritAbout.text(cx),
+        );
+    };
+    let name = above.title.clone();
+    let kind = above_kind(above, cx);
+    let about = if above.path.kind() == DocKind::Folder {
+        Msg::AuthInheritFolder { kind }
+    } else {
+        Msg::AuthInheritCollection { kind }
+    };
+    Choice::new(None, Msg::AuthInheritFrom { name }.text(cx), about.text(cx))
+}
+
+fn given_variable(above: &AuthAbove) -> Option<String> {
+    let kind = AuthKind::of(&above.auth).ok()?;
+    let mut values = kind.secret_fields().iter();
+    values.find_map(|field| {
+        let text = above.auth.text(field)?;
+        is_only_a_placeholder(&text).then_some(text)
+    })
+}
+
+fn inherited(page: &Page, cx: &App) -> Div {
+    let Some(above) = &page.around.auth_above else {
+        return sentence(Msg::AuthInheritNothing, cx);
+    };
+    let name = above.title.clone();
+    let kind = above_kind(above, cx);
+    let Some(value) = given_variable(above) else {
+        return sentence(Msg::AuthGives { name, kind }, cx);
+    };
+    sentence(Msg::AuthGivesValue { name, kind }, cx)
+        .flex()
+        .flex_wrap()
+        .gap(px(6.))
+        .child(code(value))
+}
+
+fn kind_choice(page: &Page, cx: &mut Context<RequestScreen>) -> Div {
+    let choices = AuthKind::ALL.iter().map(|kind| {
+        Choice::new(
+            Some(*kind),
+            kinds::title(*kind),
+            kinds::about(*kind).text(cx),
+        )
+    });
+    let choices = [inherit_choice(page, cx)].into_iter().chain(choices);
+    let selected = match &page.request.auth {
+        None => Some(None),
+        Some(data) => AuthKind::of(data).ok().map(Some),
+    };
+    let screen = cx.entity();
+    let dropdown = Dropdown::new(
+        "auth-kind",
+        Msg::AuthKind.text(cx),
+        choices.collect(),
+        selected.as_ref(),
+        move |picked: &Option<AuthKind>, window, cx| {
+            screen.update(cx, |screen, cx| screen.choose_auth(*picked, window, cx));
+        },
+    );
+    div()
+        .flex_none()
+        .px(px(16.))
+        .py(px(8.))
+        .border_b_1()
+        .border_color(tokens(cx).line)
+        .child(div().w(px(320.)).child(dropdown))
+}
+
+fn row(label: SharedString, control: AnyElement, cx: &App) -> Div {
+    div()
+        .flex()
+        .items_start()
+        .gap(px(12.))
+        .child(
+            words(label)
+                .w(px(LABEL_WIDTH))
+                .flex_none()
+                .pt(px(7.))
+                .text_color(tokens(cx).muted),
+        )
+        .child(div().flex_1().min_w_0().flex().child(control))
+}
+
+fn under_the_controls(content: impl IntoElement) -> Div {
+    div().pl(px(LABEL_WIDTH + 12.)).child(content)
+}
+
+impl Auth {
+    fn keep_to_the_kind_of(&mut self, page: &Page) {
+        let kind = kind_of(page);
+        if kind != self.shown {
+            self.shown = kind;
+            self.lines.clear();
+            self.blocks.clear();
+        }
+    }
+
+    fn form(
+        &mut self,
+        kind: AuthKind,
+        shown: &mut Shown<'_>,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> Div {
+        let form = kinds::of(kind, &shown.page.request, cx);
+        let last_secret = form
+            .main
+            .iter()
+            .rposition(|field| matches!(field, Field::Secret { .. }));
+        let mut rows = Vec::new();
+        for (place, field) in form.main.into_iter().enumerate() {
+            rows.push(self.field(field, shown, window, cx));
+            if last_secret == Some(place) {
+                let hint = rich(&Msg::AuthSecretsAt, cx)
+                    .text_size(px(12.))
+                    .text_color(tokens(cx).muted);
+                rows.push(under_the_controls(hint).into_any_element());
+            }
+        }
+        if !form.advanced.is_empty() {
+            rows.push(self.advanced_head(cx));
+            if self.is_advanced_open {
+                let about = words(Msg::AuthAdvancedAbout.text(cx)).text_color(tokens(cx).muted);
+                rows.push(about.into_any_element());
+                for field in form.advanced {
+                    rows.push(self.field(field, shown, window, cx));
+                }
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(12.))
+            .p(px(16.))
+            .children(rows)
+    }
+
+    fn advanced_head(&self, cx: &mut Context<RequestScreen>) -> AnyElement {
+        let is_open = self.is_advanced_open;
+        let label = Msg::AuthAdvanced.text(cx);
+        let icon = if is_open {
+            Icon::Chevron
+        } else {
+            Icon::ChevronRight
+        };
+        let head = Press::new("auth-advanced", label.clone())
+            .radius(6.)
+            .min_h(px(28.))
+            .gap(px(6.))
+            .aria_expanded(is_open)
+            .on_click(cx.listener(|screen, _, _, cx| screen.turn_advanced_auth(cx)))
+            .child(icon.sized(14.))
+            .child(words(label));
+        div()
+            .flex()
+            .border_t_1()
+            .border_color(tokens(cx).line)
+            .pt(px(8.))
+            .child(head)
+            .into_any_element()
+    }
+
+    fn field(
+        &mut self,
+        field: Field,
+        shown: &mut Shown<'_>,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> AnyElement {
+        match field {
+            Field::Line {
+                key,
+                label,
+                usual,
+                typed,
+            } => {
+                let one = self.lines.entry(key).or_insert_with(|| {
+                    TextBox::new(
+                        format!("auth-{key}"),
+                        move |request| text_of(request, key, usual),
+                        move |text, request| {
+                            if typed.allows(text) {
+                                let entry = Entry::unless_usual(text, usual);
+                                Some(with_entry(request, key, entry))
+                            } else {
+                                text.is_empty()
+                                    .then(|| with_entry(request, key, Entry::Left))
+                            }
+                        },
+                        shown.page,
+                        window,
+                        cx,
+                    )
+                });
+                let control = one
+                    .field(label.clone(), shown.names)
+                    .wrong(one.is_wrong(shown.page, cx));
+                let control = div().flex_1().min_w_0().child(control).into_any_element();
+                row(label, control, cx).into_any_element()
+            }
+            Field::Block { key, label, usual } => {
+                let one = self.blocks.entry(key).or_insert_with(|| {
+                    CodeBox::of_variables(
+                        format!("auth-{key}"),
+                        CodeLanguage::Json,
+                        move |request: &Request| block_of(request, key, usual),
+                        move |text, request| {
+                            with_entry(request, key, Entry::unless_usual(&text, usual))
+                        },
+                        shown.page,
+                        window,
+                        cx,
+                    )
+                });
+                let editor = one.editor(label.clone(), shown.names);
+                let control = div()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(110.))
+                    .border_1()
+                    .border_color(tokens(cx).line)
+                    .rounded(px(8.))
+                    .overflow_hidden()
+                    .child(editor)
+                    .into_any_element();
+                row(label, control, cx).into_any_element()
+            }
+            Field::Secret { key, label } => {
+                let slot = SecretSlot::auth_field(key);
+                let control =
+                    shown
+                        .secrets
+                        .field(&label, &slot, shown.page, shown.names, window, cx);
+                row(label, control, cx).into_any_element()
+            }
+            Field::Switch { key, label, usual } => {
+                let usual_text = if usual { "true" } else { "false" };
+                let is_on = text_of(&shown.page.request, key, usual_text) == "true";
+                let label = label.text(cx);
+                let screen = cx.entity();
+                let check = Check::new(
+                    SharedString::from(format!("auth-{key}")),
+                    label.clone(),
+                    is_on,
+                    move |is_on, _, cx| {
+                        let entry = if is_on == usual {
+                            Entry::Left
+                        } else {
+                            Entry::On(is_on)
+                        };
+                        screen.update(cx, |screen, cx| write(screen, key, entry, cx));
+                    },
+                )
+                .text(label);
+                under_the_controls(check).into_any_element()
+            }
+            Field::Pick {
+                key,
+                label,
+                usual,
+                choices,
+            } => {
+                let selected = text_of(&shown.page.request, key, usual);
+                let selected = choices
+                    .iter()
+                    .map(|choice| choice.value)
+                    .find(|value| *value == selected);
+                let choices = choices
+                    .into_iter()
+                    .map(|choice| Choice::new(choice.value, choice.title, choice.about.text(cx)));
+                let screen = cx.entity();
+                let dropdown = Dropdown::new(
+                    SharedString::from(format!("auth-{key}")),
+                    label.clone(),
+                    choices.collect(),
+                    selected.as_ref(),
+                    move |picked: &&'static str, _, cx| {
+                        let entry = Entry::unless_usual(picked, usual);
+                        screen.update(cx, |screen, cx| write(screen, key, entry, cx));
+                    },
+                );
+                let control = div().w(px(260.)).child(dropdown).into_any_element();
+                row(label, control, cx).into_any_element()
+            }
+        }
+    }
+}
+
+impl RequestScreen {
+    fn auth_tab(&mut self) -> Option<&mut Auth> {
+        self.editor.as_mut()?.sections.auth.as_mut()
+    }
+
+    fn turn_advanced_auth(&mut self, cx: &mut Context<Self>) {
+        if let Some(tab) = self.auth_tab() {
+            tab.is_advanced_open = !tab.is_advanced_open;
+            cx.notify();
+        }
+    }
+
+    fn choose_auth(
+        &mut self,
+        picked: Option<AuthKind>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(page) = self.model.page.clone() else {
+            return;
+        };
+        let current = page.request.auth.as_ref();
+        let current_kind = current.and_then(|data| AuthKind::of(data).ok());
+        let is_the_same = match current {
+            None => picked.is_none(),
+            Some(_) => picked.is_some() && picked == current_kind,
+        };
+        if is_the_same {
+            return;
+        }
+        let Some(tab) = self.auth_tab() else {
+            return;
+        };
+        if let (Some(kind), Some(data)) = (current_kind, current) {
+            tab.left_behind.insert(kind, data.clone());
+        }
+        let next = picked.map(|kind| {
+            let kept = tab.left_behind.get(&kind).cloned();
+            kept.unwrap_or_else(|| fresh(kind))
+        });
+        if let Some(editor) = &mut self.editor {
+            editor.secrets.close_all(&page, window, cx);
+        }
+        self.change(RequestChange::Auth(next), cx);
+    }
+}
