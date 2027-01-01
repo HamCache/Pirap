@@ -156,6 +156,7 @@ pub enum RequestCommand {
     UseFile(DocPath),
     Send(DocPath),
     Stop(DocPath),
+    StopAsking(DocPath),
     AnswerNewHost {
         path: DocPath,
         is_agreed: bool,

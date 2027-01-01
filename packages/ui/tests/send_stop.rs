@@ -512,3 +512,39 @@ fn choose_file_of_a_failure_fills_the_certificate_field_that_is_empty(cx: &mut T
     );
     assert!(filled, "{certificate:?}");
 }
+
+fn with_a_token_to_get(server: &SlowServer) -> Shop {
+    let fields = [
+        ("type", "oauth2"),
+        ("grant", "client_credentials"),
+        ("token_url", "http://login.test/token"),
+        ("client_id", "shop"),
+    ];
+    let fields = fields.map(|(key, value)| (key.to_owned(), value.into()));
+    let one = Request {
+        auth: Some(pirap_domain::AuthData(fields.into_iter().collect())),
+        ..request("List", "GET")
+    };
+    let mut shop = shop_with([(in_orders("list"), one)]);
+    shop.fakes.sender = server.sender();
+    let secret = pirap_domain::SecretSlot::auth_field("client_secret");
+    shop.put_secret_in(&in_orders("list"), secret, "made-up");
+    shop
+}
+
+#[gpui_kit::test]
+fn cmd_period_ends_the_question_of_a_token(cx: &mut TestAppContext) {
+    use pirap_ui::screens::request::model::{RequestCommand, TokenCommand};
+    let server = SlowServer::default();
+    let shop = with_a_token_to_get(&server);
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    let get = TokenCommand::Get(in_orders("list"));
+    app.send(pirap_ui::shared::Command::Request(RequestCommand::Token(get)));
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    later(&shop);
+    app.press("cmd-.");
+    assert!(!app.has("refuse-host"));
+    assert!(server.got().is_empty());
+}

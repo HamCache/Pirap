@@ -319,6 +319,7 @@ impl Desk {
             }
             RequestCommand::Send(path) => self.send_request(path, window, cx),
             RequestCommand::Stop(path) => self.stop_run(Work::Send, &path, window, cx),
+            RequestCommand::StopAsking(path) => self.stop_the_asking(&path, window, cx),
             RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
             RequestCommand::AnswerNewHost { path, is_agreed } => {

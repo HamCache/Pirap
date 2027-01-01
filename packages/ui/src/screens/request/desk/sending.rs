@@ -190,6 +190,18 @@ impl RequestDesk {
         }
     }
 
+    fn first_asking(&mut self, key: &TabKey) -> Option<(Work, &mut Running)> {
+        let runs = [
+            (Work::Send, &mut self.sends),
+            (Work::GetToken, &mut self.tokens),
+        ];
+        let asking = runs.into_iter().filter_map(|(work, runs)| {
+            let running = runs.running.get_mut(key)?;
+            running.asked.is_some().then_some((work, running))
+        });
+        asking.min_by_key(|(_, running)| running.id)
+    }
+
     pub(super) fn asked_about_a_host(&self, branch: &BranchKey) -> Option<(&DocPath, &[Delivery])> {
         let asked = [&self.sends, &self.tokens].into_iter();
         let first = asked.filter_map(|runs| runs.question(branch));
@@ -402,6 +414,23 @@ impl Desk {
         self.show_requests(window, cx);
     }
 
+    pub(super) fn stop_the_asking(
+        &mut self,
+        path: &DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.key_of_request(path) else {
+            return;
+        };
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        if let Some((work, _)) = open.request.first_asking(&key) {
+            self.stop_run(work, path, window, cx);
+        }
+    }
+
     pub(super) fn answer_new_host(
         &mut self,
         path: &DocPath,
@@ -413,13 +442,8 @@ impl Desk {
             return;
         };
         if let Some(open) = &mut self.open {
-            let desk = &mut open.request;
-            let runs = [&mut desk.sends, &mut desk.tokens].into_iter();
-            let asking = runs.filter_map(|runs| runs.running.get_mut(&key));
-            let first = asking
-                .filter(|running| running.asked.is_some())
-                .min_by_key(|running| running.id);
-            if let Some(asked) = first.and_then(|running| running.asked.take()) {
+            let first = open.request.first_asking(&key);
+            if let Some(asked) = first.and_then(|(_, running)| running.asked.take()) {
                 let _ = asked.answer.send(is_agreed);
             }
         }
