@@ -54,7 +54,7 @@ pirap/
   collections/
     orders/
       collection.yaml
-      create order.yaml
+      Create order.yaml
   environments/
     dev.yaml
     dev.secret

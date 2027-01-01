@@ -34,10 +34,10 @@ pirap/
   collections/
     shop/
       collection.yaml
-      create-order.yaml
+      Create order.yaml
       orders/
         folder.yaml
-        list-orders.yaml
+        List orders.yaml
   environments/
     dev.yaml
     dev.secret
