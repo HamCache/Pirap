@@ -100,7 +100,7 @@ fn of_a_script(stopped: &StoppedByScript, own: &DocPath) -> Failure {
         WhyStopped::Failed(error) => error.line,
         WhyStopped::SkippedTheRequest => None,
     };
-    let way = (stopped.place.document == *own).then(|| match line {
+    let way = (stopped.place.document == *own).then_some(match line {
         Some(line) => Way::ScriptLine { moment, line },
         None => Way::Section(Section::Script),
     });
