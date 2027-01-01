@@ -22,6 +22,8 @@ pub enum AddressError {
     Port,
 }
 
+pub(crate) const LONGEST_HOST: usize = 1024;
+
 pub(crate) fn names_a_port(rest: &str) -> bool {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let place = authority.rsplit(['@', ']']).next().unwrap_or_default();
@@ -98,8 +100,12 @@ impl Address {
 }
 
 pub(crate) fn ascii_name(host: &str) -> Option<String> {
-    if host.starts_with('[') {
-        return Some(host.to_lowercase());
+    if host.len() > LONGEST_HOST {
+        return None;
+    }
+    if let Some(inside) = host.strip_prefix('[') {
+        let groups = groups_of_an_ip_v6(inside.strip_suffix(']')?)?;
+        return Some(format!("[{}]", shortest_ip_v6(groups)));
     }
     let name = idna::domain_to_ascii_cow(host.as_bytes(), AsciiDenyList::URL).ok()?;
     Some(name.into_owned())
@@ -116,6 +122,61 @@ pub(crate) fn ip_v4(host: &str) -> Option<[u8; 4]> {
         .map(|part| part.parse().ok())
         .collect::<Option<_>>()?;
     parts.try_into().ok()
+}
+
+fn groups_in(part: &str) -> Option<Vec<u16>> {
+    if part.is_empty() {
+        return Some(Vec::new());
+    }
+    let count = part.split(':').count();
+    let mut groups = Vec::new();
+    for (index, written) in part.split(':').enumerate() {
+        let is_last = index + 1 == count;
+        if let Some([a, b, c, d]) = ip_v4(written).filter(|_| is_last) {
+            groups.extend([u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d])]);
+            continue;
+        }
+        let is_a_group = written.len() <= 4 && written.bytes().all(|byte| byte.is_ascii_hexdigit());
+        groups.push(
+            u16::from_str_radix(written, 16)
+                .ok()
+                .filter(|_| is_a_group)?,
+        );
+    }
+    Some(groups)
+}
+
+fn groups_of_an_ip_v6(written: &str) -> Option<[u16; 8]> {
+    let Some((start, end)) = written.split_once("::") else {
+        return groups_in(written)?.try_into().ok();
+    };
+    let (mut groups, end) = (groups_in(start)?, groups_in(end)?);
+    let zeros = 8_usize.checked_sub(groups.len() + end.len())?;
+    groups.extend(std::iter::repeat_n(0, zeros));
+    groups.extend(end);
+    groups.try_into().ok()
+}
+
+fn shortest_ip_v6(groups: [u16; 8]) -> String {
+    let written = |groups: &[u16]| {
+        let groups: Vec<String> = groups.iter().map(|group| format!("{group:x}")).collect();
+        groups.join(":")
+    };
+    let zeros_from = |start: usize| {
+        groups[start..]
+            .iter()
+            .take_while(|&&group| group == 0)
+            .count()
+    };
+    let (length, start) = (0..8)
+        .map(|start| (zeros_from(start), start))
+        .max_by_key(|&(length, start)| (length, 8 - start))
+        .unwrap_or_default();
+    if length < 2 {
+        return written(&groups);
+    }
+    let (before, after) = (&groups[..start], &groups[start + length..]);
+    format!("{}::{}", written(before), written(after))
 }
 
 impl fmt::Display for Address {
@@ -141,6 +202,13 @@ mod tests {
             ("http://a.test?x=1", false, "a.test:80", "/"),
             ("https://ann:p%40ss@a.test:8443/", true, "a.test:8443", "/"),
             ("http://[::1]:81/x", false, "[::1]:81", "/x"),
+            ("http://[2001:DB8::0:1]/", false, "[2001:db8::1]:80", "/"),
+            (
+                "http://[::FFFF:127.0.0.1]/",
+                false,
+                "[::ffff:7f00:1]:80",
+                "/",
+            ),
             ("http://a.test./", false, "a.test:80", "/"),
             ("http://a.test:/x", false, "a.test:80", "/x"),
             ("https://ร้าน.ไทย/", true, "xn--q3ct9b5e.xn--o3cw4h:443", "/"),

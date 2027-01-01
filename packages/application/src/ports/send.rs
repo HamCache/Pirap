@@ -250,12 +250,12 @@ impl SendError {
             Self::Tls(why) => Self::Tls(hide(&why)),
             Self::PrivatePayloadKept { host } => Self::PrivatePayloadKept { host: hide(&host) },
             Self::BadAnswer(why) => Self::BadAnswer(hide(&why)),
+            Self::BadMethod(name) => Self::BadMethod(hide(&name)),
+            Self::BadHeader(name) => Self::BadHeader(hide(&name)),
+            Self::BadCertificate(why) => Self::BadCertificate(hide(&why)),
+            Self::BadCredentials(why) => Self::BadCredentials(hide(&why)),
             error @ (Self::Stopped
             | Self::TimedOut(_)
-            | Self::BadMethod(_)
-            | Self::BadHeader(_)
-            | Self::BadCertificate(_)
-            | Self::BadCredentials(_)
             | Self::TooManyRedirects(_)
             | Self::ConnectionLost
             | Self::Unreadable { .. }) => error,
