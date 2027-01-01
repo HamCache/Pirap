@@ -41,6 +41,7 @@ pub(super) struct Scripting<'a> {
     pub jar: Arc<WorkspaceCookies>,
     pub on_screen: OnScreen,
     set_for_this_run: BTreeMap<VarName, ScriptValue>,
+    removed_labels: BTreeSet<(DocPath, VarName)>,
     secrets: Vec<SecretValue>,
     hider: Arc<SecretsOfTheSend>,
     reached: Arc<Reached>,
@@ -206,6 +207,7 @@ impl<'a> Scripting<'a> {
             jar: session.cookie_jar(),
             on_screen,
             set_for_this_run: BTreeMap::new(),
+            removed_labels: BTreeSet::new(),
             secrets: Vec::new(),
             hider: Arc::new(SecretsOfTheSend(Mutex::new(session.secrets_known_now(&[])))),
             reached: Arc::new(Reached::new(document)),
@@ -666,9 +668,14 @@ impl<'a> Scripting<'a> {
         let Some(level) = level else {
             return KeptIn::Nowhere;
         };
-        let is_labelled = (level.variables.iter()).any(|one| one.name == name && one.is_secret());
         let document = level.path.clone();
+        let place = (document.clone(), name.clone());
+        let is_labelled = self.removed_labels.contains(&place)
+            || (level.variables.iter()).any(|one| one.name == name && one.is_secret());
         let Some(value) = value else {
+            if is_labelled {
+                self.removed_labels.insert(place);
+            }
             level.forget(&name);
             for_the_disk.remove(&document, &name);
             return KeptIn::Removed;
