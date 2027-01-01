@@ -483,10 +483,7 @@ impl<'a> SaveGuard<'a> {
             })
     }
 
-    pub fn names_of_the_moves(
-        findings: &[Finding],
-        home: &VariableHome<'_>,
-    ) -> Vec<Vec<VarName>> {
+    pub fn names_of_the_moves(findings: &[Finding], home: &VariableHome<'_>) -> Vec<Vec<VarName>> {
         let mut moves = Moves::new(home);
         findings
             .iter()

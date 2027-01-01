@@ -32,6 +32,14 @@ pub enum SaveOutcome {
     Conflict,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub enum MoveOutcome {
+    Moved(Vec<VarName>),
+    NeedsAnswer(Vec<Finding>),
+    Conflict,
+}
+
 pub(super) struct Job {
     pub path: DocPath,
     pub document: Document,
@@ -59,6 +67,17 @@ impl<E: Into<SessionError>> From<E> for Stopped {
 }
 
 const MOST_SINGLE_CHANGES: usize = 10;
+
+fn keep_the_secrets_apart(
+    document: &mut Document,
+    edited: &mut SecretMap,
+    ready: Option<&ReadyDocument>,
+) {
+    let nothing = SecretMap::new();
+    let stored = ready.map(|ready| &ready.loaded.secrets);
+    let before = document.clone();
+    keep_apart(document, &before, edited, stored.unwrap_or(&nothing));
+}
 
 impl WorkspaceSession {
     pub fn save(
@@ -122,33 +141,92 @@ impl WorkspaceSession {
         })
     }
 
-    pub(super) fn put(&self, mut job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
+    pub fn move_out_of_the_draft(
+        &self,
+        path: &DocPath,
+        answers: &Answers,
+    ) -> Result<MoveOutcome, SessionError> {
+        self.work_on_this_branch(|notices| {
+            if self.follow_git(notices) {
+                return Err(SessionError::BranchMoved);
+            }
+            let open = {
+                let state = self.state();
+                let Some(open) = state.drafts.get(path).cloned() else {
+                    return Ok(MoveOutcome::Moved(Vec::new()));
+                };
+                if state.is_in_conflict(path) {
+                    return Ok(MoveOutcome::Conflict);
+                }
+                open
+            };
+            match self.take_out(path, open, answers, notices) {
+                Ok(moved_to) => {
+                    notices.push(Notice::DraftChanged(path.clone()));
+                    let _ = self.write_what_waits(notices);
+                    self.check_sources(notices);
+                    Ok(MoveOutcome::Moved(moved_to))
+                }
+                Err(Stopped::Outcome(outcome)) => {
+                    let _ = self.write_what_waits(notices);
+                    Ok(match outcome {
+                        SaveOutcome::NeedsAnswer(findings) | SaveOutcome::EditByHand(findings) => {
+                            MoveOutcome::NeedsAnswer(findings)
+                        }
+                        SaveOutcome::Saved { .. }
+                        | SaveOutcome::NothingToSave
+                        | SaveOutcome::Conflict => MoveOutcome::Conflict,
+                    })
+                }
+                Err(Stopped::Failed(error)) => Err(error),
+            }
+        })
+    }
+
+    fn take_out(
+        &self,
+        path: &DocPath,
+        mut open: OpenDraft,
+        answers: &Answers,
+        notices: &mut Vec<Notice>,
+    ) -> Result<Vec<VarName>, Stopped> {
         self.check_that_secrets_are_read(notices)?;
-        let (ready, finder) = {
-            let state = self.state();
-            (state.ready(&job.path).cloned(), state.finder.clone())
-        };
-        let nothing = SecretMap::new();
-        let stored = ready.as_ref().map(|ready| &ready.loaded.secrets);
-        let before = job.document.clone();
-        keep_apart(
-            &mut job.document,
-            &before,
-            &mut job.edited,
-            stored.unwrap_or(&nothing),
-        );
-        let sheet_document = job.document.clone();
+        let ready = self.state().ready(path).cloned();
+        let mut document = open.draft.document.clone();
+        keep_the_secrets_apart(&mut document, &mut open.edited, ready.as_deref());
+        let sheet_document = document.clone();
         let sheet = Sheet {
             document: &sheet_document,
-            edited: &job.edited,
+            edited: &open.edited,
             stored: ready.as_ref().map(|ready| &ready.loaded),
-            typed_over_scripts: &job.typed_over_scripts,
-            scripts_wrote_last: &job.scripts_wrote_last,
+            typed_over_scripts: &open.draft.typed_over_scripts,
+            scripts_wrote_last: &open.draft.scripts_wrote_last,
         };
-        let labelled = self.secrets_beside(&job.path, sheet);
+        let passed = self.pass_the_guard(path, document, sheet, answers)?;
+        self.remember_not_secret(&passed.not_secret)?;
+        if !passed.for_the_home.is_empty() {
+            self.add_secrets_to(&variable_home(path), &passed.for_the_home, notices)?;
+        }
+        let document = passed.document.into_inner();
+        self.state().change_draft(path, |draft| {
+            draft.draft.document = document;
+            draft.edited = open.edited;
+        });
+        Ok(passed.moved_to)
+    }
+
+    fn pass_the_guard(
+        &self,
+        path: &DocPath,
+        document: Document,
+        sheet: Sheet<'_>,
+        answers: &Answers,
+    ) -> Result<Passed, Stopped> {
+        let finder = self.state().finder.clone();
+        let labelled = self.secrets_beside(path, sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
-        let home_path = variable_home(&job.path);
-        let is_this_document = home_path == job.path;
+        let home_path = variable_home(path);
+        let is_this_document = home_path == *path;
         let (names_in_use, secrets) = self
             .state()
             .names_and_secrets_of(&home_path, is_this_document.then_some(sheet));
@@ -157,20 +235,46 @@ impl WorkspaceSession {
             names_in_use,
             secrets: &secrets,
         };
-        let passed =
-            guard
-                .pass(job.document, &job.answers, &home)
-                .map_err(|refusal| match refusal {
-                    Refusal::Unanswered(findings) => {
-                        Stopped::Outcome(SaveOutcome::NeedsAnswer(findings))
-                    }
-                    Refusal::CannotMove(findings) => {
-                        Stopped::Outcome(SaveOutcome::EditByHand(findings))
-                    }
-                    Refusal::TwoVariablesShareAName(name) => {
-                        Stopped::Failed(SessionError::TwoVariablesShareAName(name))
-                    }
-                })?;
+        guard
+            .pass(document, answers, &home)
+            .map_err(|refusal| match refusal {
+                Refusal::Unanswered(findings) => {
+                    Stopped::Outcome(SaveOutcome::NeedsAnswer(findings))
+                }
+                Refusal::CannotMove(findings) => {
+                    Stopped::Outcome(SaveOutcome::EditByHand(findings))
+                }
+                Refusal::TwoVariablesShareAName(name) => {
+                    Stopped::Failed(SessionError::TwoVariablesShareAName(name))
+                }
+            })
+    }
+
+    pub fn names_of_the_moves(&self, path: &DocPath, findings: &[Finding]) -> Vec<Vec<VarName>> {
+        let home_path = variable_home(path);
+        let (names_in_use, secrets) = self.state().names_and_secrets_of(&home_path, None);
+        let home = VariableHome {
+            is_this_document: home_path == *path,
+            names_in_use,
+            secrets: &secrets,
+        };
+        SaveGuard::names_of_the_moves(findings, &home)
+    }
+
+    pub(super) fn put(&self, mut job: Job, notices: &mut Vec<Notice>) -> Result<Written, Stopped> {
+        self.check_that_secrets_are_read(notices)?;
+        let ready = self.state().ready(&job.path).cloned();
+        keep_the_secrets_apart(&mut job.document, &mut job.edited, ready.as_deref());
+        let sheet_document = job.document.clone();
+        let sheet = Sheet {
+            document: &sheet_document,
+            edited: &job.edited,
+            stored: ready.as_ref().map(|ready| &ready.loaded),
+            typed_over_scripts: &job.typed_over_scripts,
+            scripts_wrote_last: &job.scripts_wrote_last,
+        };
+        let passed = self.pass_the_guard(&job.path, job.document, sheet, &job.answers)?;
+        let home_path = variable_home(&job.path);
         self.documents
             .check_writable(&job.path, &passed.document, job.base.as_ref())?;
         self.remember_not_secret(&passed.not_secret)?;
