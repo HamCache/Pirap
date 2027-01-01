@@ -5,18 +5,18 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::Opened;
-use common::requests::{document, in_orders, open_requests, request, shop_with};
+use common::requests::{document, enter, in_orders, open_requests, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Modifiers, TestAppContext};
-use pirap_application::ports::{DocumentStore, SendError};
+use pirap_application::ports::{DocumentStore, ScriptMoment, SendError};
 use pirap_application::session::EditPlace;
-use pirap_application::testing::{FakeSender, answer_to};
+use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_domain::request::{
     Body, BodyKind, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request,
 };
-use pirap_domain::{Address, Cookies, Timestamp};
+use pirap_domain::{Address, Cookies, LanguageCode, Settings, Timestamp};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::{Command, Menu};
 
@@ -912,6 +912,58 @@ fn a_host_question_is_asked_over_the_menu_the_user_is_on(cx: &mut TestAppContext
     assert!(server.got().is_empty());
 }
 
+fn shop_with_a_script_that_waits(server: &SlowServer, moment: ScriptMoment) -> Shop {
+    let mut list = request("List", "GET");
+    match moment {
+        ScriptMoment::BeforeRequest => list.scripts.before_request = "wait()".to_owned(),
+        ScriptMoment::AfterAnswer => list.scripts.after_response = "wait()".to_owned(),
+    }
+    let mut shop = shop_with([(in_orders("list"), list)]);
+    shop.fakes.sender = server.sender();
+    shop.fakes.scripts = Arc::new(FakeScripts::new(|order, _, stop| {
+        while !stop.is_stopped() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        outcome_of(order)
+    }));
+    shop
+}
+
+#[gpui_kit::test]
+fn stop_says_that_nothing_was_sent_only_before_the_send_begins(cx: &mut TestAppContext) {
+    let in_english = ("The request was not sent", "The server may have received");
+    let in_thai = ("ยังไม่ได้ส่ง request", "ปลายทางอาจได้รับ request ไปแล้ว");
+    for (language, (not_sent, may_be_there)) in [("en", in_english), ("th", in_thai)] {
+        for moment in [ScriptMoment::BeforeRequest, ScriptMoment::AfterAnswer] {
+            let server = SlowServer::default();
+            let shop = shop_with_a_script_that_waits(&server, moment);
+            let settings = Settings {
+                language: LanguageCode::parse(language).expect("a language"),
+                ..Settings::default()
+            };
+            let app = common::open(&shop.fakes, settings, cx);
+            app.cx.executor().allow_parking();
+            let mut app = enter(&shop, app);
+            app.click_row("Orders");
+            app.click_row("List");
+            app.click("send");
+            let scripts = shop.fakes.scripts.clone();
+            let is_sent = moment == ScriptMoment::AfterAnswer;
+            if is_sent {
+                wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+                server.answer(LIST, 200, "{}");
+            }
+            wait(&mut app, "the script runs", |_| scripts.ran().len() == 1);
+            later(&shop);
+            app.click("send");
+            assert!(app.has("send-again"), "{:?}", app.texts());
+            assert_eq!(starts(&mut app, not_sent), !is_sent);
+            assert_eq!(starts(&mut app, may_be_there), is_sent);
+            assert_eq!(server.got().len(), usize::from(is_sent));
+        }
+    }
+}
+
 #[gpui_kit::test]
 fn cmd_period_stops_the_send_of_a_question_from_another_menu(cx: &mut TestAppContext) {
     let server = SlowServer::default();
@@ -924,6 +976,7 @@ fn cmd_period_stops_the_send_of_a_question_from_another_menu(cx: &mut TestAppCon
     assert_eq!(app.menu(), Menu::Environment);
     app.click(("menu", Menu::Request as usize));
     assert!(app.says("Stopped"));
+    assert!(app.says("The request was not sent"));
     assert!(server.got().is_empty());
 }
 

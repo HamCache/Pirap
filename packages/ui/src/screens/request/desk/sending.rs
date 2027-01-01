@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -54,6 +54,21 @@ enum Heard {
 struct TellTheScreen {
     screen: UnboundedSender<Heard>,
     watcher: Arc<dyn ScriptWatcher>,
+    begun: Begun,
+}
+
+#[derive(Clone, Default)]
+struct Begun(Arc<AtomicBool>);
+
+impl Begun {
+    fn begin(&self) {
+        self.0.swap(true, Ordering::AcqRel);
+    }
+
+    fn has_begun_by_the_stop(&self, stop: &StopSwitch) -> bool {
+        stop.stop();
+        self.0.swap(true, Ordering::AcqRel)
+    }
 }
 
 impl ScriptWatcher for TellTheScreen {
@@ -68,6 +83,11 @@ impl ScriptWatcher for TellTheScreen {
     fn has_downloaded(&self, request: &DocPath) {
         let _ = self.screen.unbounded_send(Heard::Arrived);
         self.watcher.has_downloaded(request);
+    }
+
+    fn is_sending(&self, request: &DocPath) {
+        self.begun.begin();
+        self.watcher.is_sending(request);
     }
 }
 
@@ -150,6 +170,7 @@ impl Consent for AskTheUser {
 struct Running {
     id: u64,
     stop: StopSwitch,
+    begun: Begun,
     since: Instant,
     host: Option<String>,
     asked: Option<Asked>,
@@ -432,9 +453,11 @@ impl Desk {
         }
         let id = SENDS.fetch_add(1, Ordering::Relaxed);
         let stop = StopSwitch::default();
+        let begun = Begun::default();
         let running = Running {
             id,
             stop: stop.clone(),
+            begun: begun.clone(),
             since,
             host,
             asked: None,
@@ -446,6 +469,7 @@ impl Desk {
         ports.watcher = Arc::new(TellTheScreen {
             screen: tell.clone(),
             watcher: ports.watcher,
+            begun,
         });
         let (finish, finished) = oneshot::channel();
         let started = thread::Builder::new()
@@ -563,8 +587,12 @@ impl Desk {
         let Some(running) = runs.running.remove(&key) else {
             return;
         };
-        running.stop.stop();
-        runs.replies.insert(key.clone(), Reply::Stopped);
+        let has_begun = running.begun.has_begun_by_the_stop(&running.stop);
+        let reply = match which {
+            Work::Send if !has_begun => Reply::StoppedBeforeSending,
+            Work::Send | Work::GetToken | Work::LoadSchema => Reply::Stopped,
+        };
+        runs.replies.insert(key.clone(), reply);
         runs.changed.insert(key, now);
         self.show_requests(window, cx);
     }

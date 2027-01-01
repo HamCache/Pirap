@@ -241,6 +241,14 @@ impl RequestScreen {
             .into_any_element()
     }
 
+    pub(super) fn stopped_before_sending(&self, cx: &mut Context<Self>) -> AnyElement {
+        centred(cx)
+            .child(title(Msg::RequestStopped.text(cx), cx))
+            .child(words(Msg::RequestFailNotSent.text(cx)).max_w(px(WIDEST)))
+            .child(self.send_again(Msg::RequestSendAgain, cx))
+            .into_any_element()
+    }
+
     pub(super) fn failed(
         &self,
         page: &Page,

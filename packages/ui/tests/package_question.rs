@@ -287,24 +287,38 @@ fn the_download_shows_how_far_it_is_and_which_package_arrives(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn stop_ends_a_download_and_nothing_is_sent(cx: &mut TestAppContext) {
-    for is_by_keyboard in [false, true] {
-        let bench = bench("npm:ajv-formats@1.0.0", SIZED);
-        bench.let_go.store(0, Ordering::SeqCst);
-        let mut app = open_the_request(&bench, "en", cx);
-        ask(&mut app, &bench);
-        app.click("download-packages");
-        wait(&mut app, "the download", |app| app.has("package-download"));
-        bench.shop.fakes.clock.advance_millis(1000);
-        if is_by_keyboard {
-            app.press("cmd-.");
-        } else {
-            app.click("send");
+fn stop_ends_a_download_and_says_that_nothing_is_sent(cx: &mut TestAppContext) {
+    for (language, title, not_sent, may_be_there) in [
+        (
+            "en",
+            "Stopped",
+            "The request was not sent",
+            "may have received",
+        ),
+        ("th", "หยุดแล้ว", "ยังไม่ได้ส่ง request", "อาจได้รับ"),
+    ] {
+        for is_by_keyboard in [false, true] {
+            let bench = bench("npm:ajv-formats@1.0.0", SIZED);
+            bench.let_go.store(0, Ordering::SeqCst);
+            let mut app = open_the_request(&bench, language, cx);
+            ask(&mut app, &bench);
+            app.click("download-packages");
+            wait(&mut app, "the download", |app| app.has("package-download"));
+            bench.shop.fakes.clock.advance_millis(1000);
+            if is_by_keyboard {
+                app.press("cmd-.");
+            } else {
+                app.click("send");
+            }
+            wait(&mut app, "the send is stopped", |app| app.says(title));
+            assert!(!app.has("package-download"));
+            assert_says(&mut app, &[not_sent]);
+            let said = app.texts().join(" ");
+            assert!(!said.contains(may_be_there), "{said}");
+            assert!(app.has("send-again"));
+            assert_eq!(posted(&bench), 0);
+            assert_eq!(bench.arrived.load(Ordering::SeqCst), 1);
         }
-        wait(&mut app, "the send is stopped", |app| app.says("Stopped"));
-        assert!(!app.has("package-download"));
-        assert_eq!(posted(&bench), 0);
-        assert_eq!(bench.arrived.load(Ordering::SeqCst), 1);
     }
 }
 
