@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
-    ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider, Sent, StopSwitch, Timings,
+    ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider, Sent, StopSwitch, Timings, ValueChange,
 };
 use pirap_domain::request::Request;
 use pirap_domain::{Level, SecretValue};
@@ -33,6 +33,7 @@ pub struct Host {
     pub respond: Respond,
     pub jar: Option<Arc<Jar>>,
     pub printed: Mutex<Vec<ScriptLine>>,
+    pub set_before_each_send: Mutex<Vec<Vec<ValueChange>>>,
 }
 
 impl Host {
@@ -44,6 +45,7 @@ impl Host {
             respond: Box::new(respond),
             jar: None,
             printed: Mutex::default(),
+            set_before_each_send: Mutex::default(),
         }
     }
 
@@ -58,7 +60,16 @@ impl Host {
 }
 
 impl ScriptHost for Host {
-    fn send(&self, request: &Request, stop: &StopSwitch) -> Result<Answer, String> {
+    fn send(
+        &self,
+        request: &Request,
+        set_so_far: &[ValueChange],
+        stop: &StopSwitch,
+    ) -> Result<Answer, String> {
+        self.set_before_each_send
+            .lock()
+            .unwrap()
+            .push(set_so_far.to_vec());
         (self.respond)(request, stop)
     }
 

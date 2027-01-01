@@ -11,10 +11,9 @@ use pirap_application::ports::{
     Answer, ScriptFault, ScriptHost, ScriptLimits, ScriptOrder, ScriptOutcome, ScriptRunner,
     StopSwitch,
 };
-use pirap_domain::request::Request;
 
 use crate::answers::size_of_answer;
-use crate::engine::{self, Call, Clock, Ending, Link, News, Record, error_at, locked};
+use crate::engine::{self, Asked, Call, Clock, Ending, Link, News, Record, error_at, locked};
 
 const ENGINE_STACK: usize = 16 * 1024 * 1024;
 const CALLS_IN_LINE: usize = 256;
@@ -141,7 +140,7 @@ impl Desk<'_> {
     fn serve(&self, incoming: Receiver<Call>, engine: &JoinHandle<()>) -> Ending {
         let stop_sends = StopSwitch::default();
         thread::scope(|scope| {
-            let mut line: VecDeque<(u32, Box<Request>)> = VecDeque::new();
+            let mut line: VecDeque<(u32, Box<Asked>)> = VecDeque::new();
             let mut sending = 0;
             let mut stopped_at = None;
             let ending = loop {
@@ -161,7 +160,7 @@ impl Desk<'_> {
                 let is_gone = engine.is_finished();
                 match incoming.recv_timeout(BEAT) {
                     Ok(Call::Print(line)) => self.host.print(line),
-                    Ok(Call::Send(id, request)) => line.push_back((id, request)),
+                    Ok(Call::Send(id, asked)) => line.push_back((id, asked)),
                     Ok(Call::Answered(id, result)) => {
                         sending -= 1;
                         let result = (*result).map(|answer| self.arrive(answer));
@@ -172,13 +171,14 @@ impl Desk<'_> {
                     Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
                 }
                 while self.has_room_to_send(sending)
-                    && let Some((id, request)) = line.pop_front()
+                    && let Some((id, asked)) = line.pop_front()
                 {
                     let (host, stop, calls) = (self.host, &stop_sends, self.calls.clone());
                     let sender = thread::Builder::new().spawn_scoped(scope, move || {
-                        let result =
-                            panic::catch_unwind(AssertUnwindSafe(|| host.send(&request, stop)))
-                                .unwrap_or_else(|_| Err("the request broke down".to_owned()));
+                        let result = panic::catch_unwind(AssertUnwindSafe(|| {
+                            host.send(&asked.request, &asked.set_so_far, stop)
+                        }))
+                        .unwrap_or_else(|_| Err("the request broke down".to_owned()));
                         let _ = calls.send(Call::Answered(id, Box::new(result)));
                     });
                     match sender {
@@ -232,7 +232,10 @@ fn broken(how: &str) -> Ending {
 
 #[cfg(test)]
 mod tests {
-    use pirap_application::ports::{CookieJar, ScriptInfo, ScriptLine, ScriptMoment, SecretHider};
+    use pirap_application::ports::{
+        CookieJar, ScriptInfo, ScriptLine, ScriptMoment, SecretHider, ValueChange,
+    };
+    use pirap_domain::request::Request;
 
     use super::*;
 
@@ -249,7 +252,7 @@ mod tests {
     }
 
     impl ScriptHost for Quiet {
-        fn send(&self, _: &Request, _: &StopSwitch) -> Result<Answer, String> {
+        fn send(&self, _: &Request, _: &[ValueChange], _: &StopSwitch) -> Result<Answer, String> {
             Err("nothing answers here".to_owned())
         }
 

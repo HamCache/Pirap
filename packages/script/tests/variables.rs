@@ -5,7 +5,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{Host, order, run};
-use pirap_application::ports::{ScriptLevel, ScriptValue};
+use pirap_application::ports::{ScriptLevel, ScriptValue, ValueChange};
 use pirap_domain::Level;
 
 const LEVELS: [(Level, &str); 4] = [
@@ -96,4 +96,42 @@ fn a_changed_value_says_its_type_and_has_the_text_for_a_reference() {
         ]
     );
     assert_eq!(values[2].as_ref().unwrap().text(), "{\"d\":[1]}");
+}
+
+#[test]
+fn a_request_knows_what_the_script_set_before_it_and_nothing_it_set_later() {
+    let host = Host::silent();
+    let outcome = run(
+        &order(
+            "pm.variables.set('user', 'ann'); pm.environment.set('token', 'one');\n\
+             pm.sendRequest('http://api.test/a', () => {});\n\
+             pm.environment.set('token', 2); pm.globals.set('team', 'red'); pm.variables.unset('user');\n\
+             pm.sendRequest('http://api.test/b', () => {});\n\
+             pm.environment.set('token', 'three');",
+        ),
+        &host,
+    );
+    assert_eq!(outcome.error, None);
+    let change = |level, name: &str, value| ValueChange {
+        level,
+        name: name.to_owned(),
+        value,
+    };
+    let text = |text: &str| Some(ScriptValue::from(text));
+    let first = vec![
+        change(Level::Run, "user", text("ann")),
+        change(Level::Environment, "token", text("one")),
+    ];
+    let second = vec![
+        change(Level::Run, "user", None),
+        change(
+            Level::Environment,
+            "token",
+            Some(ScriptValue::Json("2".to_owned())),
+        ),
+        change(Level::Global, "team", text("red")),
+    ];
+    let told = host.set_before_each_send.lock().unwrap();
+    assert_eq!(told.len(), 2);
+    assert!(told.contains(&first) && told.contains(&second), "{told:?}");
 }

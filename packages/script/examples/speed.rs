@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
-    ScriptOrder, ScriptRunner, SecretHider, Sent, StopSwitch, Timings,
+    ScriptOrder, ScriptRunner, SecretHider, Sent, StopSwitch, Timings, ValueChange,
 };
 use pirap_domain::Level;
 use pirap_domain::request::Request;
@@ -49,7 +49,7 @@ impl SecretHider for NoSecrets {
 }
 
 impl ScriptHost for Silent {
-    fn send(&self, _: &Request, _: &StopSwitch) -> Result<Answer, String> {
+    fn send(&self, _: &Request, _: &[ValueChange], _: &StopSwitch) -> Result<Answer, String> {
         Err("nothing answers here".to_owned())
     }
 

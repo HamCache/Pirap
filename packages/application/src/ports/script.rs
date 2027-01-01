@@ -203,7 +203,12 @@ pub trait SecretHider: Send + Sync {
 }
 
 pub trait ScriptHost: Send + Sync {
-    fn send(&self, request: &Request, stop: &StopSwitch) -> Result<Answer, String>;
+    fn send(
+        &self,
+        request: &Request,
+        set_so_far: &[ValueChange],
+        stop: &StopSwitch,
+    ) -> Result<Answer, String>;
 
     fn cookies(&self) -> Option<Arc<dyn CookieJar>>;
 

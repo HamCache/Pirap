@@ -42,7 +42,7 @@ pub(super) struct Scripting<'a> {
     pub on_screen: OnScreen,
     set_for_this_run: BTreeMap<VarName, ScriptValue>,
     removed_labels: BTreeSet<(DocPath, VarName)>,
-    secrets: Vec<SecretValue>,
+    secrets: Mutex<Vec<SecretValue>>,
     hider: Arc<SecretsOfTheSend>,
     reached: Arc<Reached>,
     bytes_of_answers: AtomicUsize,
@@ -154,9 +154,14 @@ struct Host<'a> {
 }
 
 impl ScriptHost for Host<'_> {
-    fn send(&self, request: &Request, stop: &StopSwitch) -> Result<Answer, String> {
+    fn send(
+        &self,
+        request: &Request,
+        set_so_far: &[ValueChange],
+        stop: &StopSwitch,
+    ) -> Result<Answer, String> {
         let scripting = self.scripting;
-        let answer = scripting.send_for_a_script(request, stop);
+        let answer = scripting.send_for_a_script(request, set_so_far, stop);
         answer.map_err(|problem| scripting.hidden(&problem.to_string()).to_string())
     }
 
@@ -208,7 +213,7 @@ impl<'a> Scripting<'a> {
             on_screen,
             set_for_this_run: BTreeMap::new(),
             removed_labels: BTreeSet::new(),
-            secrets: Vec::new(),
+            secrets: Mutex::default(),
             hider: Arc::new(SecretsOfTheSend(Mutex::new(session.secrets_known_now(&[])))),
             reached: Arc::new(Reached::new(document)),
             bytes_of_answers: AtomicUsize::new(0),
@@ -220,12 +225,12 @@ impl<'a> Scripting<'a> {
         self.session.around(Some(self.ports), self.stop)
     }
 
-    pub fn secrets(&self) -> &[SecretValue] {
-        &self.secrets
+    pub fn secrets(&self) -> Vec<SecretValue> {
+        lock(&self.secrets).clone()
     }
 
-    pub fn also_hide(&mut self, secrets: &[SecretValue]) {
-        self.secrets.extend_from_slice(secrets);
+    pub fn also_hide(&self, secrets: &[SecretValue]) {
+        lock(&self.secrets).extend_from_slice(secrets);
     }
 
     pub fn reached(&self) -> &Reached {
@@ -479,6 +484,7 @@ impl<'a> Scripting<'a> {
     fn send_for_a_script(
         &self,
         request: &Request,
+        set_so_far: &[ValueChange],
         stop: &StopSwitch,
     ) -> Result<Answer, SendProblem> {
         let mut request = request.clone();
@@ -488,15 +494,10 @@ impl<'a> Scripting<'a> {
             request.settings.timeout_ms = own.settings.timeout_ms;
         }
         let auth = request.auth.clone();
-        let on_screen = OnScreen {
-            document: Document::Request(Box::new(request)),
-            own: Level {
-                auth,
-                token: SecretMap::new(),
-                ..self.on_screen.own.clone()
-            },
-            ..self.on_screen.clone()
-        };
+        let mut on_screen = self.with_what_the_script_set(set_so_far);
+        on_screen.document = Document::Request(Box::new(request));
+        on_screen.own.auth = auth;
+        on_screen.own.token = SecretMap::new();
         let finder = self.session.state().finder.clone();
         let no_file = |_, file: &str| Err(SendProblem::FileNotChosen(PathBuf::from(file)));
         let around = self.session.around(Some(self.ports), stop);
@@ -530,7 +531,7 @@ impl<'a> Scripting<'a> {
     }
 
     fn tell_the_engine_what_to_hide(&self) {
-        let known = self.session.secrets_known_now(&self.secrets);
+        let known = self.session.secrets_known_now(&lock(&self.secrets));
         *lock(&self.hider.0) = known;
     }
 
@@ -562,7 +563,7 @@ impl<'a> Scripting<'a> {
     }
 
     fn hidden(&self, text: &str) -> RedactedText {
-        let hidden = self.session.hide_used(text, &self.secrets);
+        let hidden = self.session.hide_used(text, &lock(&self.secrets));
         hidden.cut_to_bytes(MOST_BYTES_OF_A_TEXT)
     }
 
@@ -597,10 +598,11 @@ impl<'a> Scripting<'a> {
 
     fn keep(&mut self, place: &ScriptPlace, changes: Vec<ValueChange>) {
         let mut for_the_disk = ForTheDisk::default();
+        let privacy = self.session.privacy();
         let mut written = Vec::new();
         for change in changes {
             let (name, level) = (change.name.clone(), change.level);
-            let kept_in = self.keep_one(change, &mut for_the_disk);
+            let kept_in = self.keep_one(change, &privacy, &mut for_the_disk);
             written.push((name, level, kept_in));
         }
         let not_kept = self.session.keep_script_values(for_the_disk);
@@ -622,83 +624,148 @@ impl<'a> Scripting<'a> {
         }
     }
 
-    fn keep_one(&mut self, change: ValueChange, for_the_disk: &mut ForTheDisk) -> KeptIn {
-        let Ok(name) = VarName::parse(&change.name) else {
-            return KeptIn::Nowhere;
-        };
-        let value = change.value;
-        let looks_secret = value.as_ref().is_some_and(|value| {
-            let privacy = self.session.privacy();
-            privacy.finds_a_secret_in(Some(name.as_str()), value.text())
-        });
+    fn keep_one(
+        &mut self,
+        change: ValueChange,
+        privacy: &Privacy,
+        for_the_disk: &mut ForTheDisk,
+    ) -> KeptIn {
         let on_screen = &mut self.on_screen;
-        let level = match change.level {
-            LevelName::Run => {
-                let Some(value) = value else {
-                    self.set_for_this_run.remove(&name);
-                    on_screen.run.remove(&name);
-                    return KeptIn::Removed;
-                };
-                let text = value.text().to_owned();
-                self.set_for_this_run.insert(name.clone(), value.clone());
-                let in_this_run = if looks_secret {
-                    RunValue::Secret(SecretValue::new(text))
-                } else {
-                    RunValue::Plain(text)
-                };
-                on_screen.run.insert(name.clone(), in_this_run);
-                if looks_secret {
-                    self.remember_the_secret(&name, &value);
-                }
-                return KeptIn::ThisSend;
-            }
-            LevelName::Environment => on_screen.environment.as_mut(),
-            LevelName::Collection => {
-                let mut groups = on_screen.groups.iter_mut();
-                groups.find(|level| level.path.kind() == DocKind::Collection)
-            }
-            LevelName::Global => {
-                let globals = on_screen
-                    .globals
-                    .get_or_insert_with(|| Level::empty(DocPath::globals()));
-                Some(globals)
-            }
-            LevelName::Flow | LevelName::Folder { .. } => None,
-        };
-        let Some(level) = level else {
+        let placed = put_on_screen(privacy, &self.removed_labels, on_screen, &change);
+        let Some(Placed {
+            name,
+            document,
+            is_secret,
+        }) = placed
+        else {
             return KeptIn::Nowhere;
         };
-        let document = level.path.clone();
-        let place = (document.clone(), name.clone());
-        let is_labelled = self.removed_labels.contains(&place)
-            || (level.variables.iter()).any(|one| one.name == name && one.is_secret());
-        let Some(value) = value else {
-            if is_labelled {
-                self.removed_labels.insert(place);
+        let Some(value) = change.value else {
+            match document {
+                None => {
+                    self.set_for_this_run.remove(&name);
+                }
+                Some(document) => {
+                    for_the_disk.remove(&document, &name);
+                    if is_secret {
+                        self.removed_labels.insert((document, name));
+                    }
+                }
             }
-            level.forget(&name);
-            for_the_disk.remove(&document, &name);
             return KeptIn::Removed;
         };
-        if is_labelled || looks_secret {
-            level.set_secret(&name, &value);
-            for_the_disk.set_secret(&document, &name, &value);
+        if is_secret {
             self.remember_the_secret(&name, &value);
-            KeptIn::SecretFile(document)
-        } else {
-            level.set_plain(&name, value.clone());
-            for_the_disk.set_plain(&document, &name, value);
-            KeptIn::LocalFile(document)
+        }
+        match document {
+            None => {
+                self.set_for_this_run.insert(name, value);
+                KeptIn::ThisSend
+            }
+            Some(document) if is_secret => {
+                for_the_disk.set_secret(&document, &name, &value);
+                KeptIn::SecretFile(document)
+            }
+            Some(document) => {
+                for_the_disk.set_plain(&document, &name, value);
+                KeptIn::LocalFile(document)
+            }
         }
     }
 
-    fn remember_the_secret(&mut self, name: &VarName, value: &ScriptValue) {
-        let finder = self.session.state().finder.clone();
-        self.secrets.push(SecretValue::new(value.text()));
-        self.secrets
-            .append(&mut secret_parts_of(name, value.text(), &finder));
-        self.reached.a_secret();
+    fn with_what_the_script_set(&self, set_so_far: &[ValueChange]) -> OnScreen {
+        let mut on_screen = self.on_screen.clone();
+        let privacy = self.session.privacy();
+        let mut has_new_secrets = false;
+        for change in set_so_far {
+            let placed = put_on_screen(&privacy, &self.removed_labels, &mut on_screen, change);
+            if let (Some(placed), Some(value)) = (placed, &change.value)
+                && placed.is_secret
+            {
+                self.remember_the_secret(&placed.name, value);
+                has_new_secrets = true;
+            }
+        }
+        if has_new_secrets {
+            self.tell_the_engine_what_to_hide();
+        }
+        on_screen
     }
+
+    fn remember_the_secret(&self, name: &VarName, value: &ScriptValue) {
+        self.reached.a_secret();
+        let secret = SecretValue::new(value.text());
+        if lock(&self.secrets).contains(&secret) {
+            return;
+        }
+        let finder = self.session.state().finder.clone();
+        let mut parts = secret_parts_of(name, value.text(), &finder);
+        let mut secrets = lock(&self.secrets);
+        secrets.push(secret);
+        secrets.append(&mut parts);
+    }
+}
+
+struct Placed {
+    name: VarName,
+    document: Option<DocPath>,
+    is_secret: bool,
+}
+
+fn put_on_screen(
+    privacy: &Privacy,
+    removed_labels: &BTreeSet<(DocPath, VarName)>,
+    on_screen: &mut OnScreen,
+    change: &ValueChange,
+) -> Option<Placed> {
+    let name = VarName::parse(&change.name).ok()?;
+    let looks_secret = change
+        .value
+        .as_ref()
+        .is_some_and(|value| privacy.finds_a_secret_in(Some(name.as_str()), value.text()));
+    let level = match change.level {
+        LevelName::Run => {
+            match &change.value {
+                None => on_screen.run.remove(&name),
+                Some(value) if looks_secret => {
+                    let secret = RunValue::Secret(SecretValue::new(value.text()));
+                    on_screen.run.insert(name.clone(), secret)
+                }
+                Some(value) => {
+                    let plain = RunValue::Plain(value.text().to_owned());
+                    on_screen.run.insert(name.clone(), plain)
+                }
+            };
+            return Some(Placed {
+                name,
+                document: None,
+                is_secret: looks_secret,
+            });
+        }
+        LevelName::Environment => on_screen.environment.as_mut()?,
+        LevelName::Collection => {
+            let mut groups = on_screen.groups.iter_mut();
+            groups.find(|level| level.path.kind() == DocKind::Collection)?
+        }
+        LevelName::Global => on_screen
+            .globals
+            .get_or_insert_with(|| Level::empty(DocPath::globals())),
+        LevelName::Flow | LevelName::Folder { .. } => return None,
+    };
+    let document = level.path.clone();
+    let is_secret = looks_secret
+        || removed_labels.contains(&(document.clone(), name.clone()))
+        || (level.variables.iter()).any(|one| one.name == name && one.is_secret());
+    match &change.value {
+        None => level.forget(&name),
+        Some(value) if is_secret => level.set_secret(&name, value),
+        Some(value) => level.set_plain(&name, value.clone()),
+    }
+    Some(Placed {
+        name,
+        document: Some(document),
+        is_secret,
+    })
 }
 
 #[derive(Default)]
