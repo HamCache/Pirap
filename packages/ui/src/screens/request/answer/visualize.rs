@@ -4,7 +4,9 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FocusHandle, Role, Task, Window, div, px};
 use pirap_application::DrawnByScript;
-use pirap_application::ports::{ScriptMoment, ScriptPlace, TemplateFault, Visual, VisualProblem};
+use pirap_application::ports::{
+    PageHost, PageScript, ScriptMoment, ScriptPlace, TemplateFault, Visual, VisualProblem,
+};
 use pirap_components::{Button, Named as _, Notice, code, focus_ring, rich, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
@@ -14,10 +16,13 @@ use pirap_themes::tokens;
 use super::{AnswerPart, AnswerParts, centred, title};
 use crate::desk::pages::{OpenedPage, PageEvent, PageToOpen, PageViews, WhyNoPage};
 use crate::screens::request::RequestScreen;
-use crate::screens::request::model::{Page, RequestCommand};
+use crate::screens::request::model::{DrawnPage, Page, RequestCommand};
 use crate::screens::request::outcome::{Got, Reply};
+use crate::screens::request::page_question::name_of;
 
 const WIDEST: f32 = 420.;
+const MOST_NAMED: usize = 3;
+const MOST_KEPT: usize = 1000;
 const LINES_BEFORE: u32 = 1;
 const LINES_AFTER: u32 = 2;
 
@@ -41,10 +46,20 @@ pub(super) enum PageOnScreen {
     Open {
         draw: Box<dyn Fn() -> AnyElement>,
         stop: FocusHandle,
-        is_offline: bool,
+        opened: Rc<PageToOpen>,
+        blocked: Vec<PageHost>,
         _hearing: Task<()>,
     },
-    Closed(WhyNoPage),
+    Closed {
+        why: WhyNoPage,
+        opened: Rc<PageToOpen>,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum BarTone {
+    Quiet,
+    Warning,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -281,55 +296,157 @@ fn closed(why: WhyNoPage, cx: &mut Context<RequestScreen>) -> AnyElement {
     scrolled(content)
 }
 
-fn lock_bar(cx: &App) -> AnyElement {
+fn bar(said: Option<Msg>, button: Option<Button>, tone: BarTone, cx: &App) -> AnyElement {
     let tokens = tokens(cx);
+    let (icon, icon_ink, ink, ground) = match tone {
+        BarTone::Quiet => (Icon::Lock, tokens.muted, tokens.muted, None),
+        BarTone::Warning => (
+            Icon::Warning,
+            tokens.amber,
+            tokens.ink,
+            Some(tokens.amber_bg),
+        ),
+    };
     div()
         .flex()
         .flex_none()
         .items_center()
         .gap(px(8.))
+        .min_h(px(40.))
         .px(px(16.))
-        .py(px(8.))
+        .py(px(5.))
         .border_b_1()
         .border_color(tokens.line)
-        .text_color(tokens.muted)
-        .child(Icon::Lock.sized(16.).text_color(tokens.muted))
-        .child(words(Msg::RequestPageIsOffline.text(cx)).flex_1().min_w_0())
+        .text_color(ink)
+        .when_some(ground, |bar, ground| bar.bg(ground))
+        .child(icon.sized(16.).flex_none().text_color(icon_ink))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .children(said.map(|said| rich(&said, cx))),
+        )
+        .children(button.map(|button| div().flex_none().child(button)))
         .into_any_element()
 }
 
+fn named<'a>(
+    hosts: impl IntoIterator<Item = &'a PageHost>,
+    all: fn(String) -> Msg,
+    some: fn(String, String) -> Msg,
+) -> Option<Msg> {
+    let names: Vec<&str> = hosts.into_iter().map(name_of).collect();
+    let shown = names.len().min(MOST_NAMED);
+    let hosts = names[..shown].join(", ");
+    match names.len() - shown {
+        _ if names.is_empty() => None,
+        0 => Some(all(hosts)),
+        more => Some(some(hosts, digits(more as u64))),
+    }
+}
+
+fn not_connected<'a>(hosts: impl IntoIterator<Item = &'a PageHost>) -> Option<Msg> {
+    named(
+        hosts,
+        |hosts| Msg::RequestPageBlocked { hosts },
+        |hosts, count| Msg::RequestPageBlockedMore { hosts, count },
+    )
+}
+
+fn only_connected<'a>(hosts: impl IntoIterator<Item = &'a PageHost>) -> Option<Msg> {
+    named(
+        hosts,
+        |hosts| Msg::RequestPageAllowed { hosts },
+        |hosts, count| Msg::RequestPageAllowedMore { hosts, count },
+    )
+}
+
+fn bars(page: &Page, blocked: &[PageHost], cx: &mut Context<RequestScreen>) -> Vec<AnyElement> {
+    let Some(DrawnPage { access, .. }) = &page.drawn else {
+        return vec![bar(None, None, BarTone::Quiet, cx)];
+    };
+    if !access.waiting.is_empty() {
+        return vec![bar(Some(Msg::RequestPageWaits), None, BarTone::Quiet, cx)];
+    }
+    let path = &page.item.path;
+    let (mut bars, mut buttons) = (Vec::new(), 0_usize);
+    let mut change = |label: Msg, command: RequestCommand, cx: &mut Context<RequestScreen>| {
+        let button = Button::new(("page-hosts", buttons), label.text(cx));
+        buttons += 1;
+        button.on_click(cx.listener(move |screen, _, _, cx| screen.send(command.clone(), cx)))
+    };
+    if let Some(said) = only_connected(&access.allowed) {
+        let command = RequestCommand::StopPageHosts(path.clone());
+        let stop = change(Msg::RequestPageStopAllowing, command, cx);
+        bars.push(bar(Some(said), Some(stop), BarTone::Quiet, cx));
+    }
+    if let Some(said) = not_connected(&access.denied) {
+        let command = RequestCommand::ChoosePageHostsAgain(path.clone());
+        let again = change(Msg::RequestPageChooseAgain, command, cx);
+        bars.push(bar(Some(said), Some(again), BarTone::Warning, cx));
+    }
+    let is_answered =
+        |host: &&PageHost| access.allowed.contains(host) || access.denied.contains(host);
+    let others = blocked.iter().filter(|host| !is_answered(host));
+    if let Some(said) = not_connected(others) {
+        bars.push(bar(Some(said), None, BarTone::Warning, cx));
+    }
+    if bars.is_empty() {
+        let offline = Msg::RequestPageIsOffline;
+        bars.push(bar(Some(offline), None, BarTone::Quiet, cx));
+    }
+    bars
+}
+
+fn last_stop(page: &FocusHandle) -> AnyElement {
+    let stop = page.clone().tab_stop(true);
+    div().absolute().track_focus(&stop).into_any_element()
+}
+
 impl PageOnScreen {
-    fn is_offline(&self) -> bool {
+    fn is_of(&self, drawn: &Rc<PageToOpen>) -> bool {
         match self {
-            Self::Open { is_offline, .. } => *is_offline,
-            Self::NotOpened | Self::Closed(_) => true,
+            Self::NotOpened => false,
+            Self::Open { opened, .. } | Self::Closed { opened, .. } => Rc::ptr_eq(opened, drawn),
         }
     }
 
-    fn draw(&self, window: &mut Window, cx: &mut Context<RequestScreen>) -> AnyElement {
-        let page = match self {
-            Self::Closed(why) => return closed(*why, cx),
-            Self::NotOpened => None,
-            Self::Open { draw, stop, .. } => Some(
-                div()
+    fn draw(
+        &self,
+        page: &Page,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> AnyElement {
+        let (shown, blocked) = match self {
+            Self::Closed { why, .. } => return closed(*why, cx),
+            Self::NotOpened => (None, &[][..]),
+            Self::Open {
+                draw,
+                stop,
+                blocked,
+                ..
+            } => {
+                let shown = div()
                     .id("script-page")
                     .test_support()
                     .role(Role::Document)
                     .named(Msg::RequestPageOfAScript.text(cx))
-                    .track_focus(stop)
+                    .track_focus(&stop.clone().tab_stop(false))
                     .relative()
                     .size_full()
                     .child(draw())
-                    .children(focus_ring(stop, 0., -2., window, cx)),
-            ),
+                    .child(last_stop(stop))
+                    .children(focus_ring(stop, 0., -2., window, cx));
+                (Some(shown), &blocked[..])
+            }
         };
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            .children(self.is_offline().then(|| lock_bar(cx)))
-            .child(div().flex_1().min_h_0().overflow_hidden().children(page))
+            .children(bars(page, blocked, cx))
+            .child(div().flex_1().min_h_0().overflow_hidden().children(shown))
             .into_any_element()
     }
 }
@@ -345,7 +462,7 @@ pub(super) fn draw(
         Some(DrawnByScript {
             visual: Visual::Page(_),
             ..
-        }) => shown.draw(window, cx),
+        }) => shown.draw(page, window, cx),
         Some(DrawnByScript {
             place,
             visual: Visual::Problem(problem),
@@ -373,19 +490,33 @@ impl RequestScreen {
         Some(&mut self.answer_parts.get_mut(path)?.visualize)
     }
 
-    pub(in crate::screens::request) fn ask_for_the_page(&self, cx: &mut Context<Self>) {
+    pub(super) fn turn_to_the_page(&self, before: AnswerPart, cx: &mut Context<Self>) {
         let Some(page) = &self.model.page else {
             return;
         };
-        let is_wanted = match &page.reply {
-            Reply::Answered(got) => has_a_page(got) && self.part(page) == AnswerPart::Visualize,
-            _ => false,
-        };
-        let parts = self.answer_parts.get(&page.item.path);
-        let is_settled =
-            parts.is_some_and(|parts| !matches!(parts.visualize, PageOnScreen::NotOpened));
-        if is_wanted && !is_settled {
-            self.send(RequestCommand::LookAtThePage(page.item.path.clone()), cx);
+        let has_a_page = matches!(&page.reply, Reply::Answered(got) if has_a_page(got));
+        let now = self.part(page);
+        if !has_a_page || now == before {
+            return;
+        }
+        let path = page.item.path.clone();
+        if now == AnswerPart::Visualize {
+            self.send(RequestCommand::LookAtThePage(path), cx);
+        } else if before == AnswerPart::Visualize {
+            self.send(RequestCommand::LookAwayFromThePage(path), cx);
+        }
+    }
+
+    pub(in crate::screens::request) fn leave_the_pages_of(
+        &mut self,
+        script: &PageScript,
+        but: &DocPath,
+    ) {
+        for (path, parts) in &mut self.answer_parts {
+            let drawn = parts.got.scripts.visual.as_ref();
+            if path != but && drawn.is_some_and(|drawn| drawn.script() == *script) {
+                parts.visualize = PageOnScreen::NotOpened;
+            }
         }
     }
 
@@ -406,15 +537,17 @@ impl RequestScreen {
         if self.part(page) != AnswerPart::Visualize || !has_a_page(&got) {
             return;
         }
+        let shown = &mut self.parts_of(&path, &got).visualize;
         let Some(drawn) = drawn else {
-            self.parts_of(&path, &got);
-            self.ask_for_the_page(cx);
+            *shown = PageOnScreen::NotOpened;
+            self.send(RequestCommand::LookAtThePage(path), cx);
             return;
         };
-        if !matches!(
-            self.parts_of(&path, &got).visualize,
-            PageOnScreen::NotOpened
-        ) {
+        let Some(drawn) = drawn.to_open else {
+            *shown = PageOnScreen::NotOpened;
+            return;
+        };
+        if shown.is_of(&drawn) {
             return;
         }
         let Some(pages) = self.pages.clone() else {
@@ -427,7 +560,7 @@ impl RequestScreen {
 
     fn opened(
         pages: &dyn PageViews,
-        drawn: &PageToOpen,
+        drawn: &Rc<PageToOpen>,
         got: &Got,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -436,9 +569,12 @@ impl RequestScreen {
             draw,
             focus,
             mut events,
-        } = match pages.open(drawn.clone(), window, cx) {
+        } = match pages.open(PageToOpen::clone(drawn), window, cx) {
             Ok(page) => page,
-            Err(why) => return PageOnScreen::Closed(why),
+            Err(why) => {
+                let opened = drawn.clone();
+                return PageOnScreen::Closed { why, opened };
+            }
         };
         let got = got.clone();
         let hearing = cx.spawn(async move |screen, cx| {
@@ -451,8 +587,9 @@ impl RequestScreen {
         });
         PageOnScreen::Open {
             draw,
-            stop: focus.tab_stop(true),
-            is_offline: drawn.allowed.is_empty(),
+            stop: focus,
+            opened: drawn.clone(),
+            blocked: Vec::new(),
             _hearing: hearing,
         }
     }
@@ -462,13 +599,25 @@ impl RequestScreen {
         let Some(parts) = parts.into_iter().find(|parts| parts.got == *got) else {
             return;
         };
+        let PageOnScreen::Open {
+            opened, blocked, ..
+        } = &mut parts.visualize
+        else {
+            return;
+        };
         match event {
-            PageEvent::Blocked(_) => {}
+            PageEvent::Blocked(host) => {
+                if blocked.len() == MOST_KEPT || blocked.contains(&host) {
+                    return;
+                }
+                blocked.push(host);
+            }
             PageEvent::Closed(why) => {
-                parts.visualize = PageOnScreen::Closed(why);
-                cx.notify();
+                let opened = opened.clone();
+                parts.visualize = PageOnScreen::Closed { why, opened };
             }
         }
+        cx.notify();
     }
 
     fn parts_of(&mut self, path: &DocPath, got: &Got) -> &mut AnswerParts {

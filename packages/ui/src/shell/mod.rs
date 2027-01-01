@@ -159,8 +159,11 @@ impl Shell {
     }
 
     pub fn has_modal(&self, cx: &gpui_kit::App) -> bool {
+        self.request.read(cx).has_modal() || self.has_modal_besides_the_requests(cx)
+    }
+
+    pub(crate) fn has_modal_besides_the_requests(&self, cx: &gpui_kit::App) -> bool {
         self.leaving.is_some()
-            || self.request.read(cx).has_modal()
             || self.environment.read(cx).has_modal()
             || self.settings.read(cx).has_modal()
             || self.branches.read(cx).is_open()

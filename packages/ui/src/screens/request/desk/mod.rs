@@ -165,7 +165,7 @@ impl RequestDesk {
         self.asked = None;
         self.saved = None;
         self.to_fix = None;
-        self.visuals = visual::Visuals::default();
+        self.visuals.leave();
         self.tree = tree::TreeDesk::default();
         self.files.look_again();
     }
@@ -208,7 +208,7 @@ impl RequestDesk {
                 request,
                 around,
                 secrets: session.secret_fields(&item.path),
-                drawn: self.visuals.page_of(&reply),
+                drawn: self.visuals.drawn(&item.path, &reply),
                 reply,
                 downloading: self.sends.downloading(&key),
                 is_in_the_lock: holds_the_checksum(session, &self.sends.reply(&key)),
@@ -223,7 +223,8 @@ impl RequestDesk {
             notice: page.as_ref().and_then(|page| self.notice(page, branch)),
             question: self
                 .question(session)
-                .or_else(|| self.question_of_a_send(session, branch)),
+                .or_else(|| self.question_of_a_send(session, branch))
+                .or_else(|| self.visuals.question(page.as_ref()?)),
             page: page.map(|mut page| {
                 let can_be_read = page.broken.is_none() || page.item.draft.is_some();
                 page.broken = page.broken.filter(|_| !can_be_read);
@@ -341,6 +342,7 @@ impl Desk {
 
     pub(crate) fn show_requests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.backend.clock.now();
+        let may_ask = self.may_ask_about_a_page(cx);
         let Some(open) = &mut self.open else {
             return;
         };
@@ -355,13 +357,17 @@ impl Desk {
         }
         requests.forget_deleted_requests(&open.session, &open.branch);
         (requests.reopened).forget_the_gone(&open.session, &open.branch);
-        let model = open.request.model(&open.session, &open.branch, sender);
+        let mut model = open.request.model(&open.session, &open.branch, sender);
+        open.request.visuals.keep_those_of(&model.menu);
+        let waiting = (model.question)
+            .take_if(|question| matches!(question, Question::PageHost { .. }) && !may_ask);
         let shown = match &model.question {
             Some(
                 Question::NewHost { question, .. }
                 | Question::Vault { question, .. }
                 | Question::Packages { question, .. },
             ) => Shown::TheSend(*question),
+            Some(Question::PageHost { question, .. }) => Shown::ThePage(*question),
             Some(_) => Shown::AnotherQuestion,
             None => Shown::Nothing,
         };
@@ -371,6 +377,7 @@ impl Desk {
         if model.question.is_some() {
             branches.update(cx, |branches, cx| branches.close(window, cx));
         }
+        self.wait_for_room(waiting.is_some(), window, cx);
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
         self.show_the_card(window, cx);
         self.look_for_certificate_files(rows, window, cx);
@@ -579,6 +586,17 @@ impl Desk {
             } => self.choose_request_file(place, wanted, file, window, cx),
             RequestCommand::OpenLink(link) => self.open_page(link, cx),
             RequestCommand::LookAtThePage(path) => self.look_at_the_page(&path, window, cx),
+            RequestCommand::LookAwayFromThePage(path) => {
+                self.look_away_from_the_page(&path, window, cx);
+            }
+            RequestCommand::AnswerPageHost {
+                question,
+                is_agreed,
+            } => self.answer_about_a_host(question, is_agreed, window, cx),
+            RequestCommand::ChoosePageHostsAgain(path) => {
+                self.choose_the_hosts_again(&path, window, cx);
+            }
+            RequestCommand::StopPageHosts(path) => self.stop_the_hosts(&path, window, cx),
             RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
             RequestCommand::ShowInFinder(path) => {
                 if let Some(session) = self.session() {

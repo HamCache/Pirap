@@ -9,6 +9,7 @@ pub(super) enum Shown {
     Nothing,
     AnotherQuestion,
     TheSend(u64),
+    ThePage(u64),
 }
 
 #[derive(Default)]
@@ -31,6 +32,10 @@ impl HostQuestions {
         self.shown = now_shown;
         let is_held = takes_a_place || is_within(A_DOUBLE_CLICK, self.answered, now);
         self.held_since = is_held.then_some(now);
+    }
+
+    pub fn is_about_a_page(&self) -> bool {
+        matches!(self.shown, Shown::ThePage(_))
     }
 
     pub fn can_be_approved(&self, now: Timestamp) -> bool {

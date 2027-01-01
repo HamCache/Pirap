@@ -8,7 +8,7 @@ use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::screens::environment::model::Kept;
 use pirap_ui::shared::{Command, Menu};
 
-const MODALS: [(&str, &str); 17] = [
+const MODALS: [(&str, &str); 18] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
@@ -23,6 +23,7 @@ const MODALS: [(&str, &str); 17] = [
     ("req-newhost", "refuse-host"),
     ("req-vault", "refuse-vault"),
     ("req-package", "refuse-packages"),
+    ("req-vizhost", "refuse-page-host"),
     ("req-set-name", "header-set-name"),
     ("req-set-delete", "keep-header-set"),
     ("hist-whole", "history-whole-close"),

@@ -6,9 +6,9 @@ use gpui_kit::SharedString;
 use pirap_application::ports::{PackageQuestion, ScriptMoment, VaultQuestion};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundGroup, AroundRequest, CertificatePart, EditPlace, KeptOfTheBody, MovePreview, NewName,
-    Place, RequestItem, RequestMenu, RowFiles, SecretFieldView, SecretOfACollection, Step,
-    TokenView, TreeKind, VariablesText,
+    AroundGroup, AroundRequest, CertificatePart, EditPlace, HostQuestion, KeptOfTheBody,
+    MovePreview, NewName, PageAccess, Place, RequestItem, RequestMenu, RowFiles, SecretFieldView,
+    SecretOfACollection, Step, TokenView, TreeKind, VariablesText,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
@@ -55,7 +55,7 @@ pub struct Page {
     pub around: AroundRequest,
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
-    pub drawn: Option<Rc<PageToOpen>>,
+    pub drawn: Option<DrawnPage>,
     pub downloading: Option<Downloading>,
     pub is_in_the_lock: bool,
     pub token: Option<TokenModel>,
@@ -63,6 +63,12 @@ pub struct Page {
     pub groups: Vec<SharedString>,
     pub broken: Option<BrokenFile>,
     pub group: Option<Box<GroupPage>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrawnPage {
+    pub to_open: Option<Rc<PageToOpen>>,
+    pub access: PageAccess,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,6 +147,11 @@ pub enum Question {
         question: u64,
         path: DocPath,
         asked: Box<PackageQuestion>,
+    },
+    PageHost {
+        question: u64,
+        name: SharedString,
+        asked: HostQuestion,
     },
     Changes {
         name: SharedString,
@@ -305,6 +316,13 @@ pub enum RequestCommand {
     LoadSchema(DocPath),
     StopSchema(DocPath),
     LookAtThePage(DocPath),
+    LookAwayFromThePage(DocPath),
+    AnswerPageHost {
+        question: u64,
+        is_agreed: bool,
+    },
+    ChoosePageHostsAgain(DocPath),
+    StopPageHosts(DocPath),
     OpenEnvironment,
     ShowInFinder(DocPath),
     OpenLink(String),
