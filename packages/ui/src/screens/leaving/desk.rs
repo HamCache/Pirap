@@ -284,7 +284,10 @@ impl Desk {
 
     fn text_of_the_page(&self, cx: &Context<Self>) -> Option<Loss> {
         let request = self.shell.read(cx).request.read(cx);
-        request.name_of_an_unsaved_value(cx).map(Loss::UnsavedValue)
+        request
+            .name_of_an_unsaved_value(cx)
+            .map(Loss::UnsavedValue)
+            .or_else(|| request.unused_name(cx).map(Loss::UnusedName))
     }
 
     fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {

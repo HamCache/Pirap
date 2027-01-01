@@ -1,7 +1,7 @@
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, FocusHandle, KeyDownEvent, ScrollStrategy, SharedString,
+    AnyElement, App, Context, Entity, FocusHandle, KeyDownEvent, ScrollStrategy, SharedString,
     Subscription, Window, div, px,
 };
 use pirap_application::session::{NewName, TreeItem, TreeKind};
@@ -24,6 +24,7 @@ pub(super) enum NameFor {
 pub(super) struct TreeNaming {
     pub of: NameFor,
     input: Entity<InputState>,
+    usual: String,
     pub problem: Option<Msg>,
     before: Option<FocusHandle>,
     _typing: Subscription,
@@ -36,6 +37,19 @@ pub(super) fn free_name(name: &str, taken: &[String]) -> String {
 }
 
 impl RequestScreen {
+    pub(crate) fn unused_name(&self, cx: &App) -> Option<SharedString> {
+        let in_the_tree = self.tree.naming.as_ref();
+        let in_the_tree = in_the_tree.map(|naming| (&naming.input, naming.usual.as_str()));
+        let of_a_collection = self.naming.as_ref().map(|naming| (&naming.input, ""));
+        let mut fields = in_the_tree.into_iter().chain(of_a_collection);
+        fields.find_map(|(input, usual)| {
+            let typed = input.read(cx).value();
+            let typed = typed.trim();
+            let is_new = !typed.is_empty() && typed != usual;
+            is_new.then(|| typed.to_owned().into())
+        })
+    }
+
     fn item_of_the_tree(&self, path: &DocPath) -> Option<&TreeItem> {
         self.model.menu.tree.iter().find(|item| item.path == *path)
     }
@@ -102,7 +116,7 @@ impl RequestScreen {
             NameFor::Rename(path) => current(path),
             NameFor::Duplicate(path) => free_name(&current(path), &taken),
         };
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(typed));
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(typed.clone()));
         input.update(cx, |input, cx| {
             input.focus(window, cx);
             input.select_all(window, cx);
@@ -124,6 +138,7 @@ impl RequestScreen {
         self.tree.naming = Some(TreeNaming {
             of,
             input,
+            usual: typed,
             problem: None,
             before,
             _typing: typing,

@@ -499,3 +499,39 @@ fn a_value_that_waits_for_an_answer_is_asked_about_before_another_workspace_open
     assert!(!app.has(CARD));
     assert_eq!(base_url(&shop), before);
 }
+
+const HOOKS: &str =
+    "The name you typed, Hooks, is not used yet. Press Enter in its field to use it.";
+
+#[gpui_kit::test]
+fn a_name_half_typed_in_the_request_tree_is_asked_about(cx: &mut TestAppContext) {
+    let to_another_workspace: fn(&mut Opened<'_>) =
+        |app| app.send(Command::OpenWorkspace(root("/work/other")));
+    for of in [1, 3] {
+        for leave in LEAVES.into_iter().chain([to_another_workspace]) {
+            let shop = shop_with_a_card();
+            let mut app = open_requests(&shop, cx);
+            app.pick("new-item", of);
+            app.write("Hooks");
+            leave(&mut app);
+            app.settle();
+            assert!(app.has("stay-here"), "{of}");
+            assert!(app.says(HOOKS), "{of}: {:?}", app.texts());
+            app.click("stay-here");
+            assert!(app.has("rail"), "{of}");
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_name_field_with_nothing_typed_asks_nothing(cx: &mut TestAppContext) {
+    for of in [1, 3] {
+        let shop = shop_with_a_card();
+        let mut app = open_requests(&shop, cx);
+        app.pick("new-item", of);
+        app.cx.simulate_keystrokes("cmd-q");
+        app.cx.run_until_parked();
+        assert!(app.cx.windows().is_empty(), "{of}");
+    }
+}
