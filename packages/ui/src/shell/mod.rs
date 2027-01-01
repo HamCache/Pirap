@@ -196,7 +196,7 @@ impl Shell {
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
         self.cookies.update(cx, CookiePanel::leave);
-        self.dev_tools.update(cx, DevTools::detach);
+        self.dev_tools.update(cx, DevTools::step_back);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));
         cx.notify();

@@ -166,12 +166,9 @@ impl DevTools {
         self.forget(cx);
     }
 
-    pub fn detach(&mut self, cx: &mut Context<Self>) {
-        self.session = None;
-        self._following = None;
+    pub fn step_back(&mut self, cx: &mut Context<Self>) {
         self.is_in_workspace = false;
         self.follow_the_tab(cx);
-        self.forget(cx);
     }
 
     fn forget(&mut self, cx: &mut Context<Self>) {
