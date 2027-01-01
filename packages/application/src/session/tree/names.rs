@@ -4,7 +4,7 @@ use pirap_domain::{
     DocKind, DocPath, Document, FileStem, PathError, SecretSlot, VarName, clash_key,
 };
 
-use super::super::{Entry, State};
+use super::super::{Entry, NewName, State};
 use super::TreeError;
 use crate::variables::names_set_secretly_by_scripts;
 
@@ -24,6 +24,26 @@ impl State {
         } else {
             Ok(())
         }
+    }
+
+    pub(super) fn free_name_in_both(
+        &self,
+        item: &DocPath,
+        into: Option<&DocPath>,
+    ) -> Option<NewName> {
+        if !self.documents.contains_key(item) {
+            return None;
+        }
+        let here = item.enclosing_group();
+        let is_free = |name: &String| {
+            [here.as_ref(), into].into_iter().all(|group| {
+                self.check_name_is_free(item.kind(), group, name, None)
+                    .is_ok()
+            })
+        };
+        let title = self.title_in_the_file(item);
+        let mut numbered = (2_u32..).map(|number| format!("{title} {number}"));
+        NewName::parse(&numbered.find(is_free)?).ok()
     }
 
     pub(in crate::session) fn free_path(

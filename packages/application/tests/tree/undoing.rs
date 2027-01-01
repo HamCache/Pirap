@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use pirap_application::session::{Place, TreeError};
 use pirap_application::testing::FakeSender;
-use pirap_domain::{Actor, Document, SecretSlot, SecretValue, TabMenu};
+use pirap_domain::{Actor, DocPath, Document, SecretSlot, SecretValue, TabMenu};
 
 use crate::lab::{name, slot};
 use crate::shop::{
@@ -16,6 +16,45 @@ fn with_url(url: &str) -> impl FnOnce(&mut Document) {
             request.url = url.to_owned();
         }
     }
+}
+
+#[test]
+fn a_move_under_the_next_free_name_keeps_what_was_typed_and_its_undo_brings_the_name_back() {
+    let lab = shop();
+    let theirs = path("collections/users/list.yaml");
+    lab.edit_outside(&theirs, request(r#"{"name":"List"}"#));
+    lab.edit_outside(
+        &path("collections/users/b.yaml"),
+        request(r#"{"name":"list 2"}"#),
+    );
+    let session = lab.open();
+    session.open_tab(TabMenu::Request, &list());
+    let typed = with_url("http://typed.test");
+    session.edit_document(&list(), typed).unwrap();
+    let place = Place::at_the_end_of(&users());
+    let refused = session.move_in_tree(&list(), &place, &Actor::User);
+    assert_eq!(refused.unwrap_err(), TreeError::NameTaken);
+
+    let free = session.free_name_for_a_move(&list(), &place).unwrap();
+    assert_eq!(free.as_str(), "List 3");
+    let taken = session.move_in_tree_as(&list(), &new_name("List 2"), &place, &Actor::User);
+    assert_eq!(taken.unwrap_err(), TreeError::NameTaken);
+    let title = |path: &DocPath| session.request(path).unwrap().name;
+    assert_eq!(title(&list()), "List");
+
+    let moved = session.move_in_tree_as(&list(), &free, &place, &Actor::User);
+    let moved = moved.unwrap();
+    assert_eq!(title(&moved.path), "List 3");
+    assert_eq!(
+        session.request(&moved.path).unwrap().url,
+        "http://typed.test"
+    );
+    assert_eq!(title(&theirs), "List");
+
+    let undo = moved.undo.unwrap();
+    assert_eq!(session.undo_move(&undo, &Actor::User), Ok(list()));
+    assert_eq!(title(&list()), "List");
+    assert_eq!(session.request(&list()).unwrap().url, "http://typed.test");
 }
 
 #[test]

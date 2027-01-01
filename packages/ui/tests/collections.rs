@@ -3,13 +3,13 @@ mod common;
 use std::time::Duration;
 
 use common::Opened;
-use common::requests::{document, open_requests, path, request};
+use common::requests::{document, enter, open_requests, path, request};
 use common::server::SlowServer;
 use common::shop::{Shop, dev, dev_document};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
 use pirap_application::ports::DocumentStore as _;
-use pirap_domain::{DocPath, Document, Group};
+use pirap_domain::{DocKind, DocPath, Document, Group, LanguageCode, Settings};
 
 #[derive(Debug, Clone, Copy)]
 enum By {
@@ -347,6 +347,97 @@ fn move_to_lists_the_places_of_the_collection_and_can_be_undone(cx: &mut TestApp
         assert!(!is_on_disk(shop, moved), "{by:?}");
         assert!(!app.has("tree-undo"), "{by:?}");
     });
+}
+
+const USERS: &str = "collections/users/collection.yaml";
+const THEIR_LIST: &str = "collections/users/list.yaml";
+
+fn open_in<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let settings = Settings {
+        language: LanguageCode::parse(language).expect("a language"),
+        ..Settings::default()
+    };
+    let app = common::open(&shop.fakes, settings, cx);
+    app.cx.executor().allow_parking();
+    enter(shop, app)
+}
+
+fn titles_of_users(shop: &Shop, app: &mut Opened<'_>) -> Vec<String> {
+    let shell = app.shell.clone();
+    let files = shell.read_with(app.cx, |shell, cx| {
+        let tree = &shell.request.read(cx).model.menu.tree;
+        let files = tree.iter().map(|item| item.path.clone());
+        files.collect::<Vec<DocPath>>()
+    });
+    let inside = files.iter().filter(|file| {
+        file.kind() == DocKind::Request && file.as_str().starts_with("collections/users/")
+    });
+    let mut titles: Vec<String> = inside
+        .map(|file| title_on_disk(shop, file.as_str()))
+        .collect();
+    titles.sort();
+    titles
+}
+
+fn shop_where_users_have_a_list() -> Shop {
+    Shop::with([
+        (dev(), dev_document()),
+        (
+            path(ORDERS),
+            Document::Collection(group("Orders", &["list.yaml"])),
+        ),
+        (path(LIST), document(request("List", "GET"))),
+        (
+            path(USERS),
+            Document::Collection(group("Users", &["list.yaml"])),
+        ),
+        (path(THEIR_LIST), document(request("List", "PUT"))),
+    ])
+}
+
+#[gpui_kit::test]
+fn a_move_to_a_place_with_the_same_name_offers_the_next_free_name(cx: &mut TestAppContext) {
+    let in_english = (
+        "This name is in use",
+        "Move as \"List 2\"",
+        "Moved \"List 2\" to \"Users\"",
+    );
+    let in_thai = (
+        "ชื่อนี้มีแล้ว",
+        "ย้ายเป็น \"List 2\"",
+        "ย้าย \"List 2\" ไป \"Users\" แล้ว",
+    );
+    for (language, (taken, offer, said)) in [("en", in_english), ("th", in_thai)] {
+        for by in EACH_WAY {
+            let shop = shop_where_users_have_a_list();
+            let mut app = open_in(&shop, language, cx);
+            app.click_row("Orders");
+            pick(&mut app, "List", by, ("tree-move-to", 3));
+            app.click("destination-1");
+            app.wait_until("the refusal is shown", |app| app.says(taken));
+            assert!(is_on_disk(&shop, LIST), "{by:?}");
+            assert!(app.has("toast-offer"), "{by:?}: {:?}", app.labels());
+            assert_eq!(app.label("toast-offer"), offer);
+            match by {
+                By::Mouse | By::RightClick => app.click("toast-offer"),
+                By::Keys => {
+                    tab_to(&mut app, || "toast-offer".into());
+                    app.press("enter");
+                }
+            }
+            app.wait_until("the move is said", |app| app.says(said));
+            assert!(!app.has("toast"), "{by:?}");
+            assert!(!is_on_disk(&shop, LIST), "{by:?}");
+            app.click_row("Users");
+            assert_eq!(titles_of_users(&shop, &mut app), ["List", "List 2"]);
+
+            app.click("tree-undo");
+            app.wait_until("it is back", |_| is_on_disk(&shop, LIST));
+            app.wait_until("its name is back", |_| title_on_disk(&shop, LIST) == "List");
+            assert_eq!(titles_of_users(&shop, &mut app), ["List"]);
+            app.close();
+        }
+    }
 }
 
 #[gpui_kit::test]

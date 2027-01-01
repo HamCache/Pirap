@@ -50,7 +50,7 @@ pub use table::{Columns, Track};
 pub use tabs::{Mark, Segment, Segments, TabChoice, TabRow};
 pub use text_area::{EnterKey, TextArea};
 pub use tip::tip;
-pub use toast::{Toast, Toasts};
+pub use toast::{Offer, Toast, Toasts};
 pub use utilities::{
     KeyScroll, LeavePopup, Named, POPUP_CONTEXT, PopupSide, Reach, Scrolled, code, focus_ring,
     popup, rich, rich_on_muted, spoken, styled, words,

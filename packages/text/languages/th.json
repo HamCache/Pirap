@@ -1784,6 +1784,7 @@
       "name_copy": "ชื่อสำเนาของ \"{name}\"",
       "moved": "ย้าย \"{name}\" ไป \"{group}\" แล้ว",
       "stepped": "ย้าย \"{name}\" แล้ว",
+      "move_as": "ย้ายเป็น \"{name}\"",
       "moved_with": "ย้าย \"{name}\" ไป \"{group}\" พร้อมตัวแปรที่ใช้แล้ว",
       "copied": "ทำซ้ำ \"{name}\" ไป \"{group}\" แล้ว",
       "duplicate_to": "ทำซ้ำไปที่…",

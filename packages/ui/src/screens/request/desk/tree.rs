@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::session::{
     MovePreview, MoveUndo, Moved, NewName, Place, Step, TreeError, TreeItem, TreeKind,
     WorkspaceSession,
 };
+use pirap_components::{Offer, Toast};
 use pirap_domain::{Actor, DocPath};
 use pirap_text::Msg;
 
@@ -16,6 +19,7 @@ use crate::screens::request::model::{
 pub(super) enum Change {
     Move {
         item: DocPath,
+        name: Option<NewName>,
         place: Place,
     },
     Copy {
@@ -35,6 +39,13 @@ impl Change {
     fn place(&self) -> &Place {
         match self {
             Self::Move { place, .. } | Self::Copy { place, .. } => place,
+        }
+    }
+
+    fn name_of_the_moved(&self) -> Option<&NewName> {
+        match self {
+            Self::Move { name, .. } => name.as_ref(),
+            Self::Copy { .. } => None,
         }
     }
 }
@@ -134,8 +145,10 @@ pub(super) fn question_of_a_change(
     let tree = session.tree();
     let item = item_in(&tree, across.change.item())?;
     let into = item_in(&tree, across.change.place().into.as_ref()?)?;
+    let name = across.change.name_of_the_moved();
+    let name = name.map_or(item.name, |name| name.as_str().to_owned());
     Some(Question::TreeAcross {
-        name: item.name.into(),
+        name: name.into(),
         group: into.name.into(),
         is_copy: matches!(across.change, Change::Copy { .. }),
         told: Box::new(across.told.clone()),
@@ -213,7 +226,8 @@ impl Desk {
             TreeCommand::LeaveTheMove => self.choose_where_to_move(None, window, cx),
             TreeCommand::Move { item, place } => {
                 self.choose_where_to_move(None, window, cx);
-                self.move_or_ask(Change::Move { item, place }, window, cx);
+                let name = None;
+                self.move_or_ask(Change::Move { item, name, place }, window, cx);
             }
             TreeCommand::Step { item, step } => self.step_in_the_tree(item, step, window, cx),
             TreeCommand::UndoMove => self.undo_the_move(window, cx),
@@ -288,7 +302,9 @@ impl Desk {
             window,
             cx,
             move |session| match &asked {
-                Change::Move { item, place } => session.preview_move(item, place),
+                Change::Move { item, name, place } => {
+                    session.preview_move_as(item, name.as_ref(), place)
+                }
                 Change::Copy { item, name, place } => {
                     session.preview_duplicate(item, name, Some(place))
                 }
@@ -301,9 +317,36 @@ impl Desk {
                     let across = Box::new(Across { change, told });
                     desk.ask_about_request(Some(Asked::Across(across)), window, cx);
                 }
-                Err(error) => desk.complain_about_the_tree(error, cx),
+                Err(error) => desk.refuse_the_change(&change, error, cx),
             },
         );
+    }
+
+    fn refuse_the_change(&self, change: &Change, error: TreeError, cx: &mut Context<Self>) {
+        if let (TreeError::NameTaken, Change::Move { item, place, .. }) = (&error, change)
+            && let Some(session) = self.open.as_ref().map(|open| open.session.clone())
+            && let Some(name) = session.free_name_for_a_move(item, place)
+        {
+            let label = Msg::TreeMoveAs {
+                name: name.as_str().to_owned(),
+            };
+            let change = Change::Move {
+                item: item.clone(),
+                name: Some(name),
+                place: place.clone(),
+            };
+            let desk = cx.weak_entity();
+            let offer = Offer::new(label, move |window, cx| {
+                let _ = desk.update(cx, |desk, cx| {
+                    let open = desk.open.as_ref();
+                    if open.is_some_and(|open| Arc::ptr_eq(&open.session, &session)) {
+                        desk.move_or_ask(change.clone(), window, cx);
+                    }
+                });
+            });
+            return self.toast(Toast::Offer(Msg::ToastNameTaken, offer), cx);
+        }
+        self.complain_about_the_tree(error, cx);
     }
 
     fn carry_out(
@@ -318,25 +361,42 @@ impl Desk {
         };
         let tree = session.tree();
         let item = change.item().clone();
-        let name = name_of(session, &item);
+        let moved_as = change.name_of_the_moved();
+        let name =
+            moved_as.map_or_else(|| name_of(session, &item), |name| name.as_str().to_owned());
         let into = change.place().into.clone();
         let group = into
             .as_ref()
             .filter(|into| item.enclosing_group().as_ref() != Some(into))
             .and_then(|into| item_in(&tree, into))
             .map(|into| into.name);
+        let asked = change.clone();
         match change {
-            Change::Move { item, place } => {
+            Change::Move {
+                item,
+                name: new,
+                place,
+            } => {
                 let words = match group {
                     Some(group) if told.carried.is_empty() => Msg::TreeMoved { name, group },
                     Some(group) => Msg::TreeMovedWith { name, group },
                     None => Msg::TreeStepped { name },
                 };
-                self.change_the_tree(
+                self.in_background(
                     window,
                     cx,
-                    move |session| session.move_in_tree(&item, &place, &Actor::User),
-                    |desk, moved, _, _| desk.say_the_move(words, moved),
+                    move |session| match &new {
+                        Some(new) => session.move_in_tree_as(&item, new, &place, &Actor::User),
+                        None => session.move_in_tree(&item, &place, &Actor::User),
+                    },
+                    move |desk, moved, window, cx| {
+                        match moved {
+                            Ok(moved) => desk.say_the_move(words, moved),
+                            Err(error) => desk.refuse_the_change(&asked, error, cx),
+                        }
+                        desk.show_requests(window, cx);
+                        desk.flush(window, cx);
+                    },
                 );
             }
             Change::Copy {

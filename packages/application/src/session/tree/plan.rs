@@ -320,6 +320,22 @@ impl State {
             .map(Some)
     }
 
+    pub(super) fn plan_a_move(
+        &self,
+        item: &DocPath,
+        place: &Place,
+        name: Option<&NewName>,
+    ) -> Result<Option<Plan>, TreeError> {
+        let plan = self.plan(Task::Move, item, Some(place))?;
+        let into = place.into.as_ref();
+        if into != item.enclosing_group().as_ref() {
+            let as_it_is = || self.title_in_the_file(item);
+            let title = name.map_or_else(as_it_is, |name| name.as_str().to_owned());
+            self.check_name_is_free(item.kind(), into, &title, None)?;
+        }
+        Ok(plan)
+    }
+
     fn check_is_known(&self, path: &DocPath) -> Result<(), TreeError> {
         if self.knows_in_the_tree(path) {
             Ok(())
@@ -344,7 +360,6 @@ impl State {
                 self.free_path(kind, into, FileStem::numbered(name.as_str())?)
             }
             Task::Move => {
-                self.check_name_is_free(kind, into, &self.title_in_the_file(item), None)?;
                 let stem = FileStem::parse(item.file_stem())?;
                 let numbered = FileStem::numbered(stem.as_str())?;
                 self.free_path(kind, into, std::iter::once(stem).chain(numbered))
