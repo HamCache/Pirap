@@ -91,6 +91,9 @@ fn parsed(svg: &[u8]) -> Option<Tree> {
         ..ParsingOptions::default()
     };
     let text = std::str::from_utf8(svg).ok()?;
+    if parts::grows_by_its_entities(text) {
+        return None;
+    }
     let document = Document::parse_with_options(text, reading).ok()?;
     if !parts::are_few(&document) {
         return None;

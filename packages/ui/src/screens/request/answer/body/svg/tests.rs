@@ -162,6 +162,109 @@ fn what_grows_with_every_level_is_refused() {
     }
 }
 
+fn nested_masks(rule_and_class: impl Fn(usize) -> (String, String)) -> String {
+    let first = r#"<mask id="n0"><rect width="9" height="9"/></mask>"#;
+    let nested = (1..=9).map(|level| {
+        let (rule, mask) = rule_and_class(level - 1);
+        let last = format!(r#"<rect width="9" height="9" {mask}/>"#).repeat(10);
+        format!(r#"{rule}<mask id="n{level}">{last}</mask>"#)
+    });
+    format!("{first}{}", nested.collect::<String>())
+}
+
+fn masks_by_a_class() -> String {
+    nested_masks(|inner| {
+        let rule = format!("<style>.c{inner}{{mask:url(#n{inner})}}</style>");
+        (rule, format!(r#"class="c{inner}""#))
+    })
+}
+
+#[test]
+fn a_second_part_with_the_same_id_does_not_hide_the_first() {
+    let masks = nested_masks(|inner| (String::new(), format!(r#"mask="url(#n{inner})""#)));
+    let light: String = (0..=9)
+        .map(|level| format!(r#"<x id="n{level}"/>"#))
+        .collect();
+    for both in [format!("{masks}{light}"), format!("{light}{masks}")] {
+        assert!(is_refused_soon(small(&both)));
+    }
+}
+
+#[test]
+fn an_unfinished_style_does_not_hide_the_next_one() {
+    for unfinished in ["/*", ".a{", ".a{fill:red", "@media .a{", ".a{x:'/*'}"] {
+        let both = format!("<style>{unfinished}</style>{}", masks_by_a_class());
+        assert!(is_refused_soon(small(&both)), "{unfinished}");
+    }
+    let inside = masks_by_a_class().replace("<style>", "<style>.a{fill:red} @media .b{} ");
+    assert!(is_refused_soon(small(&inside)));
+}
+
+fn with_entities(entities: &str, inside: &str) -> Vec<u8> {
+    let inside = small(inside);
+    [format!("<!DOCTYPE svg [{entities}]>").into_bytes(), inside].concat()
+}
+
+#[test]
+fn a_picture_that_grows_by_its_entities_is_refused() {
+    let long = "a".repeat(50_000);
+    let many = format!(
+        r#"<rect width="9" height="9" class="{}"/>"#,
+        "&a;".repeat(1_000)
+    );
+    let nested = r#"<!ENTITY b "aa"><!ENTITY a "&b;&b;">"#;
+    for entities in [
+        &format!(r#"<!ENTITY a "{long}">"#),
+        &format!("<!ENTITY a '{long}'>"),
+        &format!(r#"<!ENTITY b "a"><!ENTITY a "{long}"><!ENTITY c "a">"#),
+        nested,
+    ] {
+        assert!(drawn(with_entities(entities, &many)).is_none());
+    }
+}
+
+#[test]
+fn a_picture_of_an_old_drawing_program_is_drawn() {
+    let red = r#"<rect width="9" height="9" fill="red"/>"#;
+    let named = r#"<!ENTITY red "red"><!ENTITY made_up "http://made-up.test/a">"#;
+    let uses = r#"<g id="&made_up;"><rect width="9" height="9" fill="&red;"/></g>"#;
+    assert!(has_red(&drawn(with_entities(named, uses)).expect("drawn")));
+    let usual =
+        r#"<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://made-up.test/svg11.dtd">"#;
+    let whole = [usual.as_bytes().to_vec(), small(red)].concat();
+    assert!(has_red(&drawn(whole).expect("drawn")));
+}
+
+#[test]
+fn a_style_for_one_part_does_not_count_for_the_others() {
+    let usual = r##"<style>#hero{mask:url(#m)} rect.a{fill:url(#g)} path{clip-path:url(#c)}</style>
+        <linearGradient id="g"><stop stop-color="red"/></linearGradient>
+        <mask id="m"><rect width="40" height="30" fill="#fff"/></mask>
+        <clipPath id="c"><rect width="40" height="30"/></clipPath>
+        <g id="top"><a href="#top"><rect id="hero" class="a" width="40" height="30"/></a>
+        <animate href="#top"/></g><path d="M0 0h9v9"/>
+        <clipPath id="both"><rect width="9" height="9"/></clipPath>
+        <g id="both" clip-path="url(#both)"><rect width="9" height="9"/></g>"##;
+    assert!(has_red(&drawn(small(usual)).expect("drawn")));
+}
+
+#[test]
+fn a_picture_that_uses_itself_is_refused() {
+    let decoy = nested_masks(|inner| {
+        let back = if inner == 4 {
+            r##"<use href="#n9"/>"##
+        } else {
+            ""
+        };
+        (back.to_owned(), format!(r#"mask="url(#n{inner})""#))
+    });
+    let inside = format!(r##"<mask id="m"><g id="g">{decoy}</g></mask><use href="#g"/>"##);
+    let loops = r##"<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g>"##;
+    for svg in [inside.as_str(), loops] {
+        assert!(is_refused_soon(small(svg)));
+    }
+}
+
 #[test]
 fn many_markers_on_a_long_line_are_refused() {
     let marker = format!(

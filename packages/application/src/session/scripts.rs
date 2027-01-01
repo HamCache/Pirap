@@ -655,6 +655,8 @@ impl<'a> Scripting<'a> {
         let mut prepared = prepare(&on_screen, &finder, &OnlyRows(self.session), around)?;
         self.carry_what_scripts_reached(&mut prepared)?;
         add_cookies(&self.jar, &mut prepared)?;
+        self.also_hide(&prepared.secrets);
+        self.also_hide_the_host_of(&prepared.order.url);
         self.gate.pass(&prepared.deliveries, stop)?;
         let not_answered = |error| SendProblem::NotAnswered {
             branch: self.on_screen.head.branch.clone(),
@@ -663,8 +665,6 @@ impl<'a> Scripting<'a> {
         if stop.is_stopped() {
             return Err(not_answered(SendError::Stopped));
         }
-        self.also_hide(&prepared.secrets);
-        self.also_hide_the_host_of(&prepared.order.url);
         let used = self.secrets();
         let traced = Traced::new(self.session, RequestOrigin::Script, self.asked_by(), used);
         let answer = traced.send(self.ports.sender.as_ref(), &prepared.order, stop);

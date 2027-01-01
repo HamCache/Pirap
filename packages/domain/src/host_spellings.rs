@@ -1,13 +1,12 @@
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use crate::address::{ascii_name, ip_v4, name_in_its_script};
+use crate::address::{ascii_name, name_in_its_script};
 use crate::secret::SecretValue;
 
 const BETWEEN_LABELS: [char; 4] = ['.', '\u{3002}', '\u{ff0e}', '\u{ff61}'];
 const FEWEST_LETTERS_HIDDEN_EVERYWHERE: usize = 3;
 const FEWEST_LETTERS_OF_A_PATH_HIDDEN_ALONE: usize = 8;
-const LONGEST_HOST: usize = 1024;
 
 #[derive(Clone)]
 struct PartOfAHost {
@@ -42,61 +41,7 @@ pub(crate) fn is_long_enough_to_hide(text: &str) -> bool {
     has_at_least(FEWEST_LETTERS_HIDDEN_EVERYWHERE, text)
 }
 
-fn groups_in(part: &str) -> Option<Vec<u16>> {
-    if part.is_empty() {
-        return Some(Vec::new());
-    }
-    let (last, before) = part
-        .rsplit_once(':')
-        .map_or((part, None), |(a, b)| (b, Some(a)));
-    let mut groups = before.map_or(Some(Vec::new()), groups_in)?;
-    if let Some([a, b, c, d]) = ip_v4(last) {
-        groups.extend([u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d])]);
-    } else {
-        let is_a_group = last.len() <= 4 && last.bytes().all(|byte| byte.is_ascii_hexdigit());
-        groups.push(u16::from_str_radix(last, 16).ok().filter(|_| is_a_group)?);
-    }
-    Some(groups)
-}
-
-fn groups_of_an_ip_v6(written: &str) -> Option<[u16; 8]> {
-    let Some((start, end)) = written.split_once("::") else {
-        return groups_in(written)?.try_into().ok();
-    };
-    let (mut groups, end) = (groups_in(start)?, groups_in(end)?);
-    let zeros = 8_usize.checked_sub(groups.len() + end.len())?;
-    groups.extend(std::iter::repeat_n(0, zeros));
-    groups.extend(end);
-    groups.try_into().ok()
-}
-
-fn shortest_ip_v6(groups: [u16; 8]) -> String {
-    let written = |groups: &[u16]| {
-        let groups: Vec<String> = groups.iter().map(|group| format!("{group:x}")).collect();
-        groups.join(":")
-    };
-    let zeros_from = |start: usize| {
-        groups[start..]
-            .iter()
-            .take_while(|&&group| group == 0)
-            .count()
-    };
-    let (length, start) = (0..8)
-        .map(|start| (zeros_from(start), start))
-        .max_by_key(|&(length, start)| (length, 8 - start))
-        .unwrap_or_default();
-    if length < 2 {
-        return written(&groups);
-    }
-    let (before, after) = (&groups[..start], &groups[start + length..]);
-    format!("{}::{}", written(before), written(after))
-}
-
 fn as_a_client_writes_it(host: &str) -> Option<String> {
-    if let Some(inside) = host.strip_prefix('[') {
-        let groups = groups_of_an_ip_v6(inside.strip_suffix(']')?)?;
-        return Some(format!("[{}]", shortest_ip_v6(groups)));
-    }
     let name = ascii_name(host)?;
     let name = name.trim_end_matches('.');
     (!name.is_empty()).then(|| name.to_owned())
@@ -149,8 +94,9 @@ impl<'a> WrittenHost<'a> {
             return Some(self.whole());
         }
         let is_touched = |label: &Range<usize>| label.start < part.end && part.start < label.end;
-        let first = written_labels.iter().position(is_touched)?;
-        let last = written_labels.iter().rposition(is_touched)?;
+        let with_a_name = &written_labels[..in_ascii.len()];
+        let first = with_a_name.iter().position(is_touched)?;
+        let last = with_a_name.iter().rposition(is_touched)?;
         let letters_before = |index: usize, end: usize| {
             let before = written.get(written_labels[index].start..end)?;
             let before = if before.is_ascii() {
@@ -240,8 +186,7 @@ impl<'a> WrittenHost<'a> {
         let host = if secret.contains("://") {
             WrittenHost::of(secret)?.in_its_script
         } else {
-            let name = Some(secret).filter(|secret| secret.len() <= LONGEST_HOST);
-            let name = ascii_name(name?)?;
+            let name = ascii_name(secret)?;
             name_in_its_script(&name).unwrap_or(name)
         };
         let host = host.trim_matches('.');
@@ -297,6 +242,7 @@ pub fn spellings_in_another_host(url: &str, secrets: &[SecretValue]) -> Vec<Secr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::address::Address;
 
     fn texts(spellings: &[SecretValue]) -> Vec<&str> {
         spellings.iter().map(SecretValue::expose).collect()
@@ -338,6 +284,23 @@ mod tests {
             ("https:///", "AbCd", &[]),
         ] {
             assert_eq!(found(url, secret), spellings, "{url} {secret}");
+        }
+    }
+
+    #[test]
+    fn a_host_that_is_too_long_to_be_one_is_left_alone() {
+        let secret = [SecretValue::new("AbCd")];
+        let many = 300_000;
+        for host in [
+            format!("[{}0]", "0:".repeat(many)),
+            format!("[AbCd:{}0]", "0:".repeat(many)),
+            "AbCd".repeat(many),
+            "AbCd.".repeat(many),
+        ] {
+            let url = format!("http://{host}/");
+            assert!(spellings_in_the_host(&url, &secret).is_empty());
+            assert!(spellings_in_another_host(&url, &secret).is_empty());
+            assert!(Address::of(&url).is_err());
         }
     }
 

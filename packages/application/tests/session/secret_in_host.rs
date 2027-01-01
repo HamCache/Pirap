@@ -281,9 +281,57 @@ fn a_script_that_sends_to_a_secret_host_tells_no_spelling_of_it() {
             });
             outcome_of(order)
         }));
-        let told = send(&asked, secret, &ports, &FakeConsent::yes());
-        assert!(!told.session.console().is_empty());
-        told.hides(secret);
+        for consent in [FakeConsent::yes(), FakeConsent::no()] {
+            let told = send(&asked, secret, &ports, &consent);
+            assert!(!told.session.console().is_empty());
+            told.hides(secret);
+        }
+    }
+}
+
+#[test]
+fn a_header_named_by_a_secret_that_cannot_be_sent_tells_no_secret() {
+    let asked = json!({
+        "url": "https://api.example.com/a",
+        "headers": [{"name": "{{token}}", "value": "1"}],
+    });
+    let refused = |order: &SendOrder, _: &dyn TripWatch| {
+        Err(SendError::BadHeader(order.headers[0].0.clone()))
+    };
+    let told = send(&asked, "Ab Cd Ef", &watched(refused), &FakeConsent::yes());
+    let everything = told.everything();
+    assert!(!everything.contains("Ab Cd Ef"), "{everything}");
+}
+
+#[test]
+fn an_ip_v6_address_that_is_a_secret_is_told_in_no_spelling() {
+    let asked = json!({"url": "http://[{{token}}]/example.com"});
+    for consent in [FakeConsent::yes(), FakeConsent::no()] {
+        let fails =
+            |order: &SendOrder, _: &dyn TripWatch| Err(SendError::HostNotFound(on_the_wire(order)));
+        let told = send(&asked, "2001:DB8::0:1", &watched(fails), &consent);
+        let everything = told.everything().to_lowercase();
+        for part in ["2001:db8", "db8::"] {
+            assert!(!everything.contains(part), "{everything}");
+        }
+    }
+}
+
+#[test]
+fn a_secret_that_ends_in_dots_breaks_nothing() {
+    for secret in ["example...", "Made.test.."] {
+        let asked = json!({
+            "url": "https://{{token}}/example.com",
+            "auth": {
+                "type": "oauth2", "grant": "client_credentials",
+                "token_url": "https://{{token}}/token", "client_id": "shop",
+            },
+        });
+        let fails =
+            |order: &SendOrder, _: &dyn TripWatch| Err(SendError::HostNotFound(on_the_wire(order)));
+        let told = send(&asked, secret, &watched(fails), &FakeConsent::yes());
+        assert!(told.session.token(&create()).is_ok());
+        assert!(told.result.is_err());
     }
 }
 
