@@ -14,6 +14,7 @@ mod tree;
 mod visual;
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::ports::{PackageRefusal, ScriptFault, Sender};
@@ -43,6 +44,12 @@ use saving::{Guarding, Saving};
 use sending::{About, Sends, Work};
 
 const PACKAGE_LOCK: &str = "pirap/packages.lock.yaml";
+
+static TIMES: AtomicU64 = AtomicU64::new(1);
+
+fn number_of_this_time() -> u64 {
+    TIMES.fetch_add(1, Ordering::Relaxed)
+}
 
 #[derive(Default)]
 pub(crate) struct RequestDesk {
