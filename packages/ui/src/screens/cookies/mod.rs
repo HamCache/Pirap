@@ -1,6 +1,7 @@
 pub(crate) mod desk;
 mod editor;
 mod form;
+mod lines;
 mod list;
 pub mod model;
 #[cfg(any(feature = "dev", debug_assertions))]
@@ -11,8 +12,7 @@ use std::collections::HashSet;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    ClickEvent, Context, Entity, FocusHandle, FontWeight, ScrollHandle, Subscription, Window, div,
-    px,
+    ClickEvent, Context, Entity, FocusHandle, FontWeight, Subscription, Window, div, px,
 };
 use pirap_application::session::{CookieFormError, CookiePlace, CookieScope};
 use pirap_components::{IconButton, ModalFocus, ModalFrame, ModalKind, tip, words};
@@ -22,7 +22,8 @@ use pirap_text::{Language, Msg, language};
 use pirap_themes::tokens;
 
 use crate::screens::cookies::editor::{Editor, Part, Start, Trouble};
-use crate::screens::cookies::model::{CookieModel, FormId};
+use crate::screens::cookies::lines::Lines;
+use crate::screens::cookies::model::{CookieModel, CookieView, FormId};
 use crate::shared::{Command, Outbox};
 use crate::shell::footer_button;
 
@@ -37,7 +38,7 @@ pub struct CookiePanel {
     revealed: HashSet<CookiePlace>,
     editor: Option<Editor>,
     last_form: FormId,
-    scroll: ScrollHandle,
+    lines: Lines,
     placeholder_in: Option<&'static Language>,
     _typing: Subscription,
 }
@@ -45,9 +46,10 @@ pub struct CookiePanel {
 impl CookiePanel {
     pub fn new(outbox: Outbox, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
-        let typing = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+        let typing = cx.subscribe(&search, |panel: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                cx.notify();
+                panel.show_the_lines(cx);
+                panel.lines.go_to_the_top();
             }
         });
         Self {
@@ -59,7 +61,7 @@ impl CookiePanel {
             revealed: HashSet::new(),
             editor: None,
             last_form: FormId::default(),
-            scroll: ScrollHandle::new(),
+            lines: Lines::new(),
             placeholder_in: None,
             _typing: typing,
         }
@@ -67,6 +69,15 @@ impl CookiePanel {
 
     pub fn set(&mut self, model: CookieModel, cx: &mut Context<Self>) {
         self.model = model;
+        self.show_the_lines(cx);
+    }
+
+    fn show_the_lines(&mut self, cx: &mut Context<Self>) {
+        let groups = match &self.model.view {
+            CookieView::Ready(list) => list.matching(&self.search.read(cx).value()),
+            CookieView::Loading | CookieView::Unreadable(_) => Vec::new(),
+        };
+        self.lines.show(groups, cx);
         cx.notify();
     }
 
@@ -225,9 +236,8 @@ impl CookiePanel {
     fn forget(&mut self, cx: &mut Context<Self>) {
         self.editor = None;
         self.revealed.clear();
-        self.model = CookieModel::default();
+        self.set(CookieModel::default(), cx);
         self.outbox.send(Command::ForgetDeletedCookies, cx);
-        cx.notify();
     }
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -283,6 +293,8 @@ impl Render for CookiePanel {
                 search.set_placeholder(placeholder, window, cx);
             });
         }
+        self.lines.follow(window, cx);
+        self.lines.guess_the_heights();
         let name = Msg::CookiesTitle.text(cx);
         let trigger = footer_button("cookies", name.clone(), cx)
             .flex_none()
@@ -299,7 +311,7 @@ impl Render for CookiePanel {
         let modal = frame.map(|frame| {
             let body = match &self.editor {
                 Some(editor) => self.form(editor, cx).into_any_element(),
-                None => self.list(window, cx),
+                None => self.list(cx),
             };
             frame
                 .flex_col()
