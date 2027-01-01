@@ -239,7 +239,7 @@ impl SecretHider for SecretsOfTheSend {
     fn hide(&self, text: String) -> String {
         let known = lock(&self.0);
         let text = known.used.redact(&text);
-        known.privacy.hide(None, text.as_str()).to_string()
+        known.privacy.hide_in_a_page(text.as_str()).to_string()
     }
 }
 
