@@ -13,6 +13,7 @@ mod view;
 use pirap_domain::{DocKind, DocPath, NameError, VarName};
 
 pub use example::ExampleWords;
+pub(super) use follow::Departure;
 pub use follow::MovedItem;
 pub use moves::{MoveUndo, Moved};
 pub use view::{TreeItem, TreeKind};

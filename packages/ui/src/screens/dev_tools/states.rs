@@ -93,6 +93,7 @@ fn messages() -> Vec<ConsoleEntry> {
         id,
         at: at(start + millis),
         request: document.clone(),
+        moves_seen: 0,
         document: document.clone(),
         title: title.to_owned(),
         moment,
@@ -170,6 +171,7 @@ fn requests() -> Vec<NetworkEntry> {
                size: Option<u64>| NetworkEntry {
         id,
         request: environment("create-order"),
+        moves_seen: 0,
         origin,
         method: method.to_owned().into(),
         url: url.to_owned().into(),

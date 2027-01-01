@@ -1169,6 +1169,7 @@
       "header_set_name_empty": "Give the header set a name",
       "header_set_name_taken": "Another header set has this name",
       "header_set_gone": "This header set is not in the workspace any more",
+      "request_gone": "This request is not in the workspace any more",
       "name_taken": "This name is in use",
       "name_secret": "The name looks like a credential, and names are saved in git. Choose another name.",
       "no_value": "There is no value for `{name}` on this Mac",

@@ -23,7 +23,34 @@ impl MovedItem {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(in crate::session) struct Departure {
+    branch: BranchKey,
+    from: DocPath,
+    to: Option<DocPath>,
+}
+
 impl State {
+    pub(in crate::session) fn follow_to(&mut self, from: &DocPath, to: Option<&DocPath>) {
+        self.moves_followed.push(Departure {
+            branch: self.head.branch.clone(),
+            from: from.clone(),
+            to: to.cloned(),
+        });
+    }
+
+    fn place_now(&self, logged: &DocPath, moves_seen: usize) -> Option<DocPath> {
+        let later = self.moves_followed.iter().skip(moves_seen);
+        let mut here = later.filter(|one| one.branch == self.head.branch);
+        let now = here.try_fold(logged.clone(), |path, one| {
+            if path != one.from && !one.from.holds(&path) {
+                return Some(path);
+            }
+            path.moved_with(&one.from, one.to.as_ref()?)
+        })?;
+        self.knows(&now).then_some(now)
+    }
+
     fn hashes_of(&self, paths: &BTreeSet<DocPath>) -> Hashes {
         let ready = paths
             .iter()
@@ -78,6 +105,7 @@ impl State {
 
     fn remember_the_move(&mut self, relocation: &Relocation) {
         if !relocation.is_only_the_order() {
+            self.follow_to(&relocation.item, Some(&relocation.to));
             self.moves_to_tell.push(MovedItem {
                 branch: self.head.branch.clone(),
                 from: relocation.item.clone(),
@@ -190,6 +218,10 @@ impl WorkspaceSession {
         loaded
             .map(|(path, loaded)| (path.clone(), loaded))
             .collect()
+    }
+
+    pub fn place_now(&self, logged: &DocPath, moves_seen: usize) -> Option<DocPath> {
+        self.state().place_now(logged, moves_seen)
     }
 
     pub fn take_the_moves(&self) -> Vec<MovedItem> {

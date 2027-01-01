@@ -22,10 +22,17 @@ const MOST_BYTES_OF_A_CHARACTER: usize = 4;
 const BYTES_KEPT_PAST_THE_CUT: usize = 16 * 1024;
 const MOST_BYTES_KEPT: usize = MOST_BYTES_OF_A_TEXT + BYTES_KEPT_PAST_THE_CUT;
 
+#[derive(Debug, Clone, Copy)]
+pub struct AskedBy<'a> {
+    pub path: &'a DocPath,
+    pub moves_seen: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsoleRow {
     pub id: u64,
     pub request: DocPath,
+    pub moves_seen: usize,
     pub printed: ConsoleLine,
     pub is_cut: bool,
     kept: Option<Kept>,
@@ -83,6 +90,7 @@ pub struct NetworkRow {
     pub id: u64,
     pub at: Timestamp,
     pub request: DocPath,
+    pub moves_seen: usize,
     pub origin: RequestOrigin,
     pub method: String,
     pub url: RedactedText,
@@ -206,7 +214,7 @@ impl Rows {
 }
 
 impl DevLog {
-    pub fn printed(&self, request: &DocPath, mut printed: ConsoleLine) {
+    pub fn printed(&self, asked_by: AskedBy<'_>, mut printed: ConsoleLine) {
         let kept = Kept::of(&printed.text);
         if let Some(kept) = &kept {
             printed.text = kept.shown();
@@ -215,7 +223,8 @@ impl DevLog {
             let mut rows = lock(&self.rows);
             let row = ConsoleRow {
                 id: rows.next_id(),
-                request: request.clone(),
+                request: asked_by.path.clone(),
+                moves_seen: asked_by.moves_seen,
                 is_cut: kept.is_some(),
                 printed,
                 kept,
@@ -425,7 +434,7 @@ struct Legs {
 pub(super) struct Traced<'a> {
     session: &'a WorkspaceSession,
     origin: RequestOrigin,
-    request: &'a DocPath,
+    asked_by: AskedBy<'a>,
     used: Vec<SecretValue>,
     legs: Mutex<Legs>,
 }
@@ -434,14 +443,14 @@ impl<'a> Traced<'a> {
     pub fn new(
         session: &'a WorkspaceSession,
         origin: RequestOrigin,
-        request: &'a DocPath,
+        asked_by: AskedBy<'a>,
         used: Vec<SecretValue>,
     ) -> Self {
         session.dev_log.learned(&used);
         Self {
             session,
             origin,
-            request,
+            asked_by,
             used,
             legs: Mutex::new(Legs {
                 row: 0,
@@ -498,7 +507,8 @@ impl<'a> Traced<'a> {
         legs.row = dev_log.add_request(NetworkRow {
             id: 0,
             at: self.session.app.clock.now(),
-            request: self.request.clone(),
+            request: self.asked_by.path.clone(),
+            moves_seen: self.asked_by.moves_seen,
             origin: self.origin,
             method,
             url,

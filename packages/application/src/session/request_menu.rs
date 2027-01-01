@@ -257,6 +257,7 @@ impl WorkspaceSession {
             }
             state.put_draft(now);
         }
+        state.follow_to(from, Some(target));
         state.change_workspace(|workspace| {
             tabs::rename(workspace, from, target);
             open_groups_around(workspace, target);

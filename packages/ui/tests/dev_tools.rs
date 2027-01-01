@@ -2,14 +2,16 @@ mod common;
 
 use std::sync::Arc;
 
-use common::requests::{in_orders, open_requests, request, shop_with};
+use common::requests::{in_orders, open_requests, path, request, shop_with};
 use common::shop::Shop;
 use common::{Fakes, Opened, open, open_as_saved};
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext, point, px};
 use pirap_application::ports::{AppStore as _, LineKind, ScriptLine, ScriptMoment};
+use pirap_application::session::{NewName, Place};
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_domain::{LanguageCode, Settings};
+use pirap_ui::screens::request::model::{RequestCommand, SaveInto, TreeCommand};
 use pirap_ui::shared::Command;
 
 const LANGUAGES: [&str; 2] = ["en", "th"];
@@ -411,4 +413,107 @@ fn the_lists_are_back_after_another_folder_was_looked_at(cx: &mut TestAppContext
     assert!(!app.has("dev-tools"));
     app.send(Command::LeaveInspection);
     assert_eq!(lines_shown(&mut app), before);
+}
+
+fn tree(app: &mut Opened<'_>, command: TreeCommand) {
+    app.send(Command::Request(RequestCommand::Tree(command)));
+    app.settle();
+}
+
+fn named(name: &str) -> NewName {
+    NewName::parse(name).expect("test names are valid")
+}
+
+fn first_request(app: &mut Opened<'_>) -> u64 {
+    (0..30_u64)
+        .find(|id| app.has(("dev-request", *id)))
+        .unwrap_or_else(|| panic!("no request is shown: {:?}", app.texts()))
+}
+
+#[gpui_kit::test]
+fn a_row_opens_its_request_where_it_was_moved_to(cx: &mut TestAppContext) {
+    let shop = printing(usual_lines());
+    let mut app = sent(&shop, cx);
+    app.press("alt-cmd-i");
+    let into = path("collections/orders/collection.yaml");
+    tree(
+        &mut app,
+        TreeCommand::CreateFolder {
+            into,
+            name: named("Later"),
+        },
+    );
+    tree(
+        &mut app,
+        TreeCommand::Move {
+            item: in_orders("list"),
+            place: Place::at_the_end_of(&path("collections/orders/Later/folder.yaml")),
+        },
+    );
+    app.click_row("Create");
+    let first = first_line(&mut app);
+    app.click(("dev-place", first));
+    assert_eq!(app.page().request.name, "List");
+    let moved = path("collections/orders/Later/list.yaml");
+    assert_eq!(app.page().item.path, moved);
+
+    app.click_row("Create");
+    app.click("dev-tabs-1");
+    let id = first_request(&mut app);
+    app.click(("dev-request", id));
+    app.click("dev-open-request");
+    assert_eq!(app.page().item.path, moved);
+}
+
+#[gpui_kit::test]
+fn a_row_of_a_new_request_opens_where_it_was_saved_and_not_the_next_new_one(
+    cx: &mut TestAppContext,
+) {
+    let shop = printing(Vec::new());
+    let mut app = open_requests(&shop, cx);
+    app.press("alt-cmd-i");
+    app.click("dev-tabs-1");
+    app.send(Command::Request(RequestCommand::Create));
+    app.settle();
+    let new = app.page().item.path;
+    app.change_url("http://shop.test/new");
+    app.click("send");
+    app.settle();
+    app.send(Command::Request(RequestCommand::SaveTo {
+        path: new.clone(),
+        into: SaveInto::Group(path("collections/orders/collection.yaml")),
+        name: named("Saved"),
+    }));
+    app.settle();
+    app.send(Command::Request(RequestCommand::Create));
+    app.settle();
+    assert_eq!(app.page().item.path, new);
+    let id = first_request(&mut app);
+    app.click(("dev-request", id));
+    app.click("dev-open-request");
+    assert_eq!(app.page().item.path, in_orders("Saved"));
+}
+
+#[gpui_kit::test]
+fn a_row_of_a_deleted_request_says_so_and_opens_no_tab(cx: &mut TestAppContext) {
+    let gone = [
+        "This request is not in the workspace any more",
+        "ไม่มี request นี้ใน workspace แล้ว",
+    ];
+    for (language, gone) in LANGUAGES.into_iter().zip(gone) {
+        let shop = printing(usual_lines());
+        let mut app = sent(&shop, cx);
+        app.send(Command::SwitchLanguage(
+            LanguageCode::parse(language).unwrap_or_default(),
+        ));
+        app.press("alt-cmd-i");
+        app.click_row("Create");
+        tree(&mut app, TreeCommand::Delete(in_orders("list")));
+        let tabs = app.tabs();
+        let first = first_line(&mut app);
+        app.click(("dev-place", first));
+        assert!(app.says(gone), "{:?}", app.texts());
+        assert_eq!(app.tabs(), tabs);
+        app.close();
+    }
 }

@@ -8,16 +8,17 @@ use pirap_application::ports::{
     ScriptMoment, ScriptOrder, ScriptOutcome, SendError, SendOrder, Sender, Sent, StopSwitch,
     Timings, TripWatch,
 };
+use pirap_application::save_guard::Answers;
 use pirap_application::session::{
-    ConsoleFilter, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkFilter, NetworkRow, RequestOrigin,
-    RequestState, WorkspaceSession,
+    ConsoleFilter, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkFilter, NetworkRow, NewName, Place,
+    RequestOrigin, RequestState, WorkspaceSession,
 };
 use pirap_application::testing::{FakeConsent, FakeScripts, FakeSender, answer_to, outcome_of};
-use pirap_domain::{Actor, DocPath, Document, Timestamp, Variable};
+use pirap_domain::{Actor, DocPath, Document, Group, Timestamp, Variable};
 use serde_json::json;
 
 use crate::lab::{Lab, dev, environment, name};
-use crate::sending::{create, ports, request};
+use crate::sending::{collection, create, ports, request};
 
 type Work = dyn Fn(&ScriptOrder, &dyn ScriptHost, &mut ScriptOutcome) + Send + Sync;
 
@@ -606,4 +607,139 @@ fn each_list_is_cleared_on_its_own_and_another_opening_starts_empty() {
     let again = opened(&lab);
     assert!(again.console().is_empty() && again.network().is_empty());
     assert!(!lab.history_text().contains("stock left"));
+}
+
+fn with_the_collection(url: &str) -> Vec<(DocPath, Document)> {
+    let group = Document::Collection(Group {
+        name: "Orders".to_owned(),
+        ..Group::default()
+    });
+    let mut documents = scripted(url);
+    documents.push((collection(), group));
+    documents
+}
+
+fn prints_a_line() -> SendPorts {
+    running(Box::new(|_, host, _| {
+        host.print(line(LineKind::Log, "here", 1));
+    }))
+}
+
+fn send_it(session: &WorkspaceSession, ports: &SendPorts, path: &DocPath) {
+    let consent = FakeConsent::yes();
+    session
+        .send(ports, path, &Actor::User, &consent, &StopSwitch::default())
+        .unwrap();
+}
+
+fn places_now(session: &WorkspaceSession) -> Vec<Option<DocPath>> {
+    let console = session.console();
+    let console = console.iter().map(|row| (&row.request, row.moves_seen));
+    let network = session.network();
+    let network = network.iter().map(|row| (&row.request, row.moves_seen));
+    console
+        .chain(network)
+        .map(|(logged, moves_seen)| session.place_now(logged, moves_seen))
+        .collect()
+}
+
+fn to_the_collection() -> Place {
+    Place::at_the_end_of(&collection())
+}
+
+fn new_request(session: &WorkspaceSession) -> DocPath {
+    let path = session.start_request();
+    let place = session.document(&path).unwrap().place;
+    let typed = session.edit_document_at(&place, |document| {
+        if let Document::Request(request) = document {
+            "{{host}}".clone_into(&mut request.url);
+            request.scripts.before_request = "before".to_owned();
+        }
+    });
+    assert!(typed.is_ok());
+    path
+}
+
+#[test]
+fn a_row_follows_its_request_to_each_place_it_is_moved_to_and_back() {
+    let lab = Lab::new(with_the_collection("{{host}}"));
+    let session = opened(&lab);
+    send_it(&session, &prints_a_line(), &create());
+    let moved = session
+        .move_in_tree(&create(), &to_the_collection(), &Actor::User)
+        .unwrap();
+    assert_ne!(moved.path, create());
+    assert_eq!(places_now(&session), vec![Some(moved.path.clone()); 3]);
+    session
+        .undo_move(&moved.undo.unwrap(), &Actor::User)
+        .unwrap();
+    assert_eq!(places_now(&session), vec![Some(create()); 3]);
+}
+
+#[test]
+fn a_row_of_a_send_that_was_under_way_when_its_request_moved_follows_it_too() {
+    let lab = Lab::new(with_the_collection("{{host}}"));
+    let session = opened(&lab);
+    let moving = session.clone();
+    let ports = running(Box::new(move |order, host, _| {
+        if order.source == "before" {
+            let moved = moving.move_in_tree(&create(), &to_the_collection(), &Actor::User);
+            assert!(moved.is_ok());
+        }
+        host.print(line(LineKind::Log, "after the move", 1));
+    }));
+    send_it(&session, &ports, &create());
+    let target: DocPath = "collections/orders/create.yaml".parse().unwrap();
+    assert_eq!(places_now(&session), vec![Some(target); 3]);
+}
+
+#[test]
+fn a_row_of_a_new_request_follows_it_to_where_it_is_saved_and_not_to_the_next_new_one() {
+    let lab = Lab::new(with_the_collection("{{host}}"));
+    let session = opened(&lab);
+    let new = new_request(&session);
+    send_it(&session, &prints_a_line(), &new);
+    let name = NewName::parse("Saved").unwrap();
+    let saved = session.save_new_request(
+        &new,
+        &collection(),
+        &name,
+        &Answers::default(),
+        &Actor::User,
+    );
+    let target = saved.unwrap().1.unwrap();
+    let next = new_request(&session);
+    assert_eq!(next, new);
+    assert!(
+        places_now(&session)
+            .iter()
+            .all(|place| *place == Some(target.clone()))
+    );
+    session.clear_console();
+    session.clear_network();
+    send_it(&session, &prints_a_line(), &next);
+    assert!(
+        places_now(&session)
+            .iter()
+            .all(|place| *place == Some(next.clone()))
+    );
+}
+
+#[test]
+fn a_row_of_a_request_that_is_gone_has_no_place_even_when_its_path_is_used_again() {
+    let lab = Lab::new(with_the_collection("{{host}}"));
+    let session = opened(&lab);
+    send_it(&session, &prints_a_line(), &create());
+    session.delete_in_tree(&create(), &Actor::User).unwrap();
+    assert_eq!(places_now(&session), vec![None; 3]);
+
+    session.clear_console();
+    session.clear_network();
+    let new = new_request(&session);
+    send_it(&session, &prints_a_line(), &new);
+    session.discard_draft(&new, &Actor::User).unwrap();
+    assert_eq!(new_request(&session), new);
+    let places = places_now(&session);
+    assert!(!places.is_empty());
+    assert!(places.iter().all(Option::is_none), "{places:?}");
 }

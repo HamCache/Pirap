@@ -12,7 +12,7 @@ use pirap_domain::{
 use serde_json::{Map, Value};
 
 use super::consent::Gate;
-use super::dev_log::{RequestOrigin, Traced};
+use super::dev_log::{AskedBy, RequestOrigin, Traced};
 use super::scripts::Reached;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
@@ -130,7 +130,7 @@ pub(super) struct Asking<'a> {
     pub gate: &'a Gate<'a>,
     pub reached: Option<&'a Reached>,
     pub stop: &'a StopSwitch,
-    pub path: &'a DocPath,
+    pub asked_by: AskedBy<'a>,
 }
 
 fn kept(tokens: &SecretMap, slot: TokenSlot) -> Option<&str> {
@@ -225,7 +225,10 @@ impl WorkspaceSession {
             gate: &gate,
             reached: None,
             stop,
-            path,
+            asked_by: AskedBy {
+                path,
+                moves_seen: on_screen.moves_seen,
+            },
         };
         let tokens = asking.ask()?;
         let kept = self.keep_token(&login, tokens)?;
@@ -680,7 +683,7 @@ impl Asking<'_> {
     fn send(&self, order: &SendOrder) -> Result<Answer, LoginProblem> {
         self.check_stop()?;
         let secrets = self.login.known.secrets.clone();
-        let traced = Traced::new(self.session, RequestOrigin::Token, self.path, secrets);
+        let traced = Traced::new(self.session, RequestOrigin::Token, self.asked_by, secrets);
         let answer = traced.send(self.ports.sender.as_ref(), order, self.stop);
         answer.map_err(|error| match error {
             SendError::Stopped => LoginProblem::Stopped,
