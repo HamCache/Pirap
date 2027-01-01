@@ -18,6 +18,7 @@ use super::RequestScreen;
 use super::group::GroupKind;
 use super::header_sets::Naming;
 use super::model::{ChangedField, GroupChoice, Question, RequestCommand, SaveInto, TreeCommand};
+use super::package_question::PackageNeeds;
 
 const CHANGES: Columns<3> = Columns {
     tracks: [Track::Share(140.), Track::Share(190.), Track::Share(190.)],
@@ -32,6 +33,7 @@ pub(super) struct Asking {
     pub revealed: HashSet<usize>,
     saving: Option<SavingTo>,
     pub naming: Option<Naming>,
+    pub needs: PackageNeeds,
 }
 
 struct SavingTo {
@@ -205,6 +207,7 @@ impl RequestScreen {
             revealed: HashSet::new(),
             saving,
             naming,
+            needs: PackageNeeds::new(cx),
         });
     }
 
@@ -335,7 +338,11 @@ impl RequestScreen {
         }))
     }
 
-    pub(crate) fn question(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn question(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let question = self.model.question.clone()?;
         let asking = self.asking.as_ref()?;
         let focus = &asking.focus;
@@ -497,7 +504,7 @@ impl RequestScreen {
             } => self.vault_question(question, &asked, asking, cx),
             Question::Packages {
                 question, asked, ..
-            } => self.package_question(question, &asked, asking, cx),
+            } => self.package_question(question, &asked, asking, window, cx),
             Question::NewHost {
                 question,
                 name,
