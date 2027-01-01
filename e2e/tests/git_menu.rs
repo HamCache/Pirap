@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command as Program;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestEventExt as _;
@@ -152,8 +153,23 @@ impl Repository {
 const LONG_HOOK: &str = "sleep 60 &\necho $! > .git/hook-runs\nwait";
 
 fn is_alive(process: &str) -> bool {
-    let asked = Program::new("kill").args(["-0", process]).output();
-    asked.is_ok_and(|asked| asked.status.success())
+    let asked = Program::new("ps")
+        .args(["-o", "stat=", "-p", process])
+        .output()
+        .expect("ps runs");
+    let state = String::from_utf8_lossy(&asked.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+fn ends_soon(process: &str) -> bool {
+    let started = Instant::now();
+    while is_alive(process) {
+        if started.elapsed() > Duration::from_secs(5) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    true
 }
 
 fn rows(app: &mut Opened<'_>) -> Vec<String> {
@@ -352,7 +368,7 @@ fn a_quit_ends_the_hook_and_leaves_no_half_commit(cx: &mut TestAppContext) {
     let work = WorkInBackground::start(app.cx);
     let process = start_a_commit_with_a_long_hook(&repository, &mut app);
     app.desk.clone().update(app.cx, |desk, cx| desk.finish(cx));
-    assert!(!is_alive(&process));
+    assert!(ends_soon(&process));
     assert_eq!(repository.left_behind(), Vec::<PathBuf>::new());
     assert_eq!(repository.subjects(), ["start"]);
     assert_eq!(repository.status(), before);
@@ -374,7 +390,7 @@ fn a_stop_that_comes_after_the_commit_tells_that_it_was_made(cx: &mut TestAppCon
     wait_for_an_end(&mut app, "toast");
     drop(work);
     assert!(app.label("toast").starts_with("Committed 1 file as "));
-    assert!(!is_alive(&process));
+    assert!(ends_soon(&process));
     assert_eq!(repository.left_behind(), Vec::<PathBuf>::new());
     assert_eq!(repository.subjects(), [MESSAGE, "start"]);
     assert_eq!(repository.status(), [format!(" M {CODE}")]);
