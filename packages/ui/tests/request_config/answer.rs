@@ -85,7 +85,7 @@ impl Opened<'_> {
         self.find("answer-wrap").checked() == Some(true)
     }
 
-    fn tab_to(&mut self, id: impl Into<gpui_kit::ElementId>) {
+    fn tab_to_the(&mut self, id: impl Into<gpui_kit::ElementId>) {
         let id = id.into();
         for _ in 0..80 {
             if self.has(id.clone()) && self.is_focused(id.clone()) {
@@ -133,7 +133,7 @@ fn json_is_shown_pretty_raw_and_has_no_preview_by_mouse(cx: &mut TestAppContext)
 fn the_views_are_reached_and_changed_by_keyboard(cx: &mut TestAppContext) {
     let served = served();
     let mut app = served.send("application/json", JSON, cx);
-    app.tab_to(("switch", PRETTY));
+    app.tab_to_the(("switch", PRETTY));
     app.press("right");
     assert!(app.is_view(RAW));
     assert_eq!(app.code(), JSON);
@@ -156,7 +156,7 @@ fn the_language_is_chosen_by_mouse_and_by_keyboard(cx: &mut TestAppContext) {
     assert_eq!(app.language(), "Language: JSON");
     assert_eq!(app.code(), PRETTY_JSON);
 
-    app.tab_to("answer-language");
+    app.tab_to_the("answer-language");
     app.press("down");
     app.press("down");
     app.press("enter");
@@ -192,7 +192,7 @@ fn wrap_is_switched_by_mouse_and_by_keyboard(cx: &mut TestAppContext) {
     assert_eq!(app.wraps(), !before);
     app.view(RAW);
     assert_eq!(app.wraps(), !before, "raw keeps what was chosen");
-    app.tab_to("answer-wrap");
+    app.tab_to_the("answer-wrap");
     app.press("enter");
     assert_eq!(app.wraps(), before);
 }
@@ -210,7 +210,7 @@ fn find_opens_by_mouse_and_by_keyboard_and_counts(cx: &mut TestAppContext) {
     app.press("escape");
     assert!(!app.has("answer-body-find"));
 
-    app.tab_to("answer-find");
+    app.tab_to_the("answer-find");
     app.press("enter");
     assert!(app.is_focused("answer-body-query"));
     app.replace("nothing here");
@@ -230,7 +230,7 @@ fn copy_takes_the_text_that_is_shown(cx: &mut TestAppContext) {
         None,
         "the note belongs to the view it was said in"
     );
-    app.tab_to("answer-copy");
+    app.tab_to_the("answer-copy");
     app.press("enter");
     assert_eq!(app.clipboard().as_deref(), Some(JSON));
     assert_eq!(app.note().as_deref(), Some("Copied"));
@@ -255,7 +255,7 @@ fn save_writes_the_bytes_that_came_while_pretty_is_shown(cx: &mut TestAppContext
 fn a_cancelled_choice_of_place_writes_nothing(cx: &mut TestAppContext) {
     let served = served();
     let mut app = served.send("application/json", JSON, cx);
-    app.tab_to("answer-save");
+    app.tab_to_the("answer-save");
     app.press("enter");
     app.save_to(None);
     assert_eq!(served.shop.fakes.files.last_readers(), None);
@@ -316,7 +316,7 @@ fn a_binary_body_offers_only_to_save_it(cx: &mut TestAppContext) {
     assert_eq!(served.saved(&target()), Some(came.clone()));
 
     let second = PathBuf::from("/made-up/out/second.pdf");
-    app.tab_to("answer-save-body");
+    app.tab_to_the("answer-save-body");
     app.press("enter");
     app.save_to(Some(second.clone()));
     wait(&mut app, "the second file", |_| {
