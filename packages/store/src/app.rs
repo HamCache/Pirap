@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pirap_application::ports::{
-    AppStore, AppStoreError, FileReaders, SettingsProblem, SettingsUpdate,
+    AppStore, AppStoreError, FileReaders, PageAnswer, PageHost, PageScript, SettingsProblem,
+    SettingsUpdate,
 };
 use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
 use serde::de::DeserializeOwned;
@@ -28,6 +29,7 @@ const CONFIRMED_SOURCES: &str = "confirmed-sources.yaml";
 const DELIVERIES: &str = "known-hosts.yaml";
 const CHOSEN_FILES: &str = "chosen-files.yaml";
 const COLLECTIONS_WITH_THE_VAULT: &str = "collections-with-the-vault.yaml";
+const HOSTS_OF_PAGES: &str = "hosts-of-pages.yaml";
 
 #[derive(Debug)]
 pub struct AppFolder {
@@ -360,6 +362,38 @@ impl AppStore for AppFolder {
             workspace,
             COLLECTIONS_WITH_THE_VAULT,
             |allowed: &mut BTreeSet<DocPath>| allowed.remove(collection),
+        )
+    }
+
+    fn page_answers(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<PageAnswer>, AppStoreError> {
+        self.answers(workspace, HOSTS_OF_PAGES)
+    }
+
+    fn answer_for_a_page(
+        &self,
+        workspace: &WorkspaceRoot,
+        answer: PageAnswer,
+    ) -> Result<(), AppStoreError> {
+        self.change_answers(workspace, HOSTS_OF_PAGES, |answers| answer.join(answers))
+    }
+
+    fn take_back_a_page_answer(
+        &self,
+        workspace: &WorkspaceRoot,
+        script: &PageScript,
+        host: &PageHost,
+    ) -> Result<(), AppStoreError> {
+        self.change_answers(
+            workspace,
+            HOSTS_OF_PAGES,
+            |answers: &mut BTreeSet<PageAnswer>| {
+                let before = answers.len();
+                answers.retain(|kept| !kept.is_for(script, host));
+                answers.len() != before
+            },
         )
     }
 }

@@ -29,6 +29,7 @@ mod variable_card;
 mod variables_as_text;
 mod vault;
 mod views;
+mod visualizer;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -83,6 +84,7 @@ pub use variables_as_text::VariablesText;
 pub use views::{
     BranchPanel, Conflict, DocumentSummary, DocumentView, DraftView, Overview, SourceView,
 };
+pub use visualizer::{HostQuestion, PageAccess, PageAnswerError, PageResource};
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;

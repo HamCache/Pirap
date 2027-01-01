@@ -51,7 +51,7 @@ pub(super) struct Scripting<'a> {
     pub(super) hider: Arc<SecretsOfTheSend>,
     reached: Arc<Reached>,
     bytes_of_answers: AtomicUsize,
-    report: Mutex<ScriptReport>,
+    pub(super) report: Mutex<ScriptReport>,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -338,6 +338,7 @@ impl<'a> Scripting<'a> {
         for problem in &mut report.problems {
             problem.error = self.hidden_error(problem.error.clone());
         }
+        report.visual = report.visual.map(|drawn| self.hidden_visual(drawn));
         report
     }
 
@@ -458,6 +459,7 @@ impl<'a> Scripting<'a> {
             self.on_screen.document = Document::Request(Box::new(outcome.request));
         }
         self.keep(&script.place, outcome.changes);
+        self.keep_visual(&script.place, outcome.visual);
         for result in outcome.tests {
             self.tell(ScriptEvent::Tested(FinishedTest {
                 place: script.place.clone(),

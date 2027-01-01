@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
 
 use super::lock;
-use crate::ports::{AppStore, AppStoreError, SettingsProblem};
+use crate::ports::{AppStore, AppStoreError, PageAnswer, PageHost, PageScript, SettingsProblem};
 
 #[derive(Default)]
 pub struct MemoryApp {
@@ -18,6 +18,7 @@ pub struct MemoryApp {
     deliveries: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     files: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     with_the_vault: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<DocPath>>>,
+    pages: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<PageAnswer>>>,
 }
 
 impl MemoryApp {
@@ -210,6 +211,37 @@ impl AppStore for MemoryApp {
         self.check_answers()?;
         if let Some(allowed) = lock(&self.with_the_vault).get_mut(workspace) {
             allowed.remove(collection);
+        }
+        Ok(())
+    }
+
+    fn page_answers(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<PageAnswer>, AppStoreError> {
+        let answers = lock(&self.pages).get(workspace).cloned();
+        Ok(answers.unwrap_or_default())
+    }
+
+    fn answer_for_a_page(
+        &self,
+        workspace: &WorkspaceRoot,
+        answer: PageAnswer,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        answer.join(lock(&self.pages).entry(workspace.clone()).or_default());
+        Ok(())
+    }
+
+    fn take_back_a_page_answer(
+        &self,
+        workspace: &WorkspaceRoot,
+        script: &PageScript,
+        host: &PageHost,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        if let Some(answers) = lock(&self.pages).get_mut(workspace) {
+            answers.retain(|kept| !kept.is_for(script, host));
         }
         Ok(())
     }

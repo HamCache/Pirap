@@ -3,7 +3,8 @@ use std::fmt;
 use pirap_domain::history::TestCount;
 
 use crate::ports::{
-    ConsoleLine, FinishedTest, ScriptError, ScriptMoment, ScriptPlace, TestVerdict, WrittenValue,
+    ConsoleLine, FinishedTest, ScriptError, ScriptMoment, ScriptPlace, TestVerdict, Visual,
+    WrittenValue,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -13,6 +14,13 @@ pub struct ScriptReport {
     pub lines_left_out: usize,
     pub written: Vec<WrittenValue>,
     pub problems: Vec<ScriptProblem>,
+    pub visual: Option<DrawnByScript>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DrawnByScript {
+    pub place: ScriptPlace,
+    pub visual: Visual,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -229,6 +229,10 @@ pub struct PageAnswer {
 }
 
 impl PageAnswer {
+    pub fn is_for(&self, script: &PageScript, host: &PageHost) -> bool {
+        self.script == *script && self.host == *host
+    }
+
     pub fn join(self, answers: &mut BTreeSet<Self>) -> bool {
         answers.retain(|kept| {
             kept.script != self.script || (kept.template == self.template && kept.host != self.host)

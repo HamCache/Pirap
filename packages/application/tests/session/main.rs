@@ -55,3 +55,5 @@ mod sources;
 mod tokens;
 #[cfg(test)]
 mod vault;
+#[cfg(test)]
+mod visualizer;

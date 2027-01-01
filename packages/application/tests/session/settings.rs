@@ -3,7 +3,9 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use pirap_application::ports::{AppStore, AppStoreError, SettingsProblem, StoreError};
+use pirap_application::ports::{
+    AppStore, AppStoreError, PageAnswer, PageHost, PageScript, SettingsProblem, StoreError,
+};
 use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
@@ -93,6 +95,23 @@ impl AppStore for BrokenThenGood {
     }
 
     fn forbid_the_vault(&self, _: &WorkspaceRoot, _: &DocPath) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn page_answers(&self, _: &WorkspaceRoot) -> Result<BTreeSet<PageAnswer>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn answer_for_a_page(&self, _: &WorkspaceRoot, _: PageAnswer) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn take_back_a_page_answer(
+        &self,
+        _: &WorkspaceRoot,
+        _: &PageScript,
+        _: &PageHost,
+    ) -> Result<(), AppStoreError> {
         Ok(())
     }
 }
