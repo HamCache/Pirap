@@ -184,7 +184,10 @@ impl Desk {
                 let Some(open) = &mut desk.open else {
                     return;
                 };
-                let has_moved = Some(&open.branch) != branch.as_ref();
+                let now_on = open.session.overview().head.branch;
+                let has_moved = [&open.branch, &now_on]
+                    .into_iter()
+                    .any(|on| Some(on) != branch.as_ref());
                 match saved {
                     Ok((SaveOutcome::Saved { .. }, _)) if saving.header_sets.is_some() => {
                         if let Some(HeaderSetChange::Add(name)) = &saving.header_sets {
@@ -203,19 +206,21 @@ impl Desk {
                             },
                             Some(_) | None => SavedAs::Plainly,
                         };
-                        if saving.closes {
+                        if saving.closes && !has_moved {
                             open.session.close_tab(TabMenu::Request, &path);
                         }
                         if let Some(branch) = &branch {
                             let from = (branch.clone(), saving.path.clone());
                             let to = (branch.clone(), path.clone());
-                            if saving.closes {
-                                open.request.forget_the_runs(&from);
-                            } else {
+                            if !saving.closes {
                                 open.request.rename_the_runs(&from, &to);
+                            } else if !has_moved {
+                                open.request.forget_the_runs(&from);
                             }
                         }
-                        open.request.saved = Some((path, saved));
+                        if !has_moved {
+                            open.request.saved = Some((path, saved));
+                        }
                     }
                     Ok((
                         SaveOutcome::NeedsAnswer(findings) | SaveOutcome::EditByHand(findings),
