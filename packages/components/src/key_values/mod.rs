@@ -98,6 +98,11 @@ pub enum KeyValuesEvent {
     AttachmentAsked(RowId),
 }
 
+enum Removal {
+    Deleted { at: usize, row: Box<Row> },
+    Pasted { first: RowId, count: usize },
+}
+
 struct TextMode {
     state: Entity<TextareaState>,
     rows: Vec<KeyValue>,
@@ -129,6 +134,7 @@ pub struct KeyValues {
     rows: Vec<Row>,
     next_id: usize,
     text: Option<TextMode>,
+    removal: Option<Removal>,
     is_disabled: bool,
     scroll: UniformListScrollHandle,
     reach: Reach,
@@ -172,6 +178,7 @@ impl KeyValues {
             rows: Vec::new(),
             next_id: 0,
             text: None,
+            removal: None,
             is_disabled: false,
             scroll: UniformListScrollHandle::new(),
             reach: Reach::default(),
@@ -272,6 +279,7 @@ impl KeyValues {
     }
 
     fn start_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.removal = None;
         let rows = self.table_rows();
         let written = text_form::as_text(&rows);
         let lines = count_lines(&written);
@@ -321,6 +329,9 @@ impl KeyValues {
             return;
         }
         let filled = self.rows.len() - 1;
+        if let Some(Removal::Deleted { row, .. }) = &mut self.removal {
+            row.data.origin = None;
+        }
         let mut new = rows.iter();
         for row in &mut self.rows[..filled] {
             row.data.origin = (row.is_given_out())
@@ -334,6 +345,7 @@ impl KeyValues {
         self.insert(0, rows);
         self.rows.push(Row::new(self.next_id, KeyValue::default()));
         self.next_id += 1;
+        self.removal = None;
         self.reach = Reach::default();
     }
 
@@ -364,6 +376,7 @@ impl KeyValues {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
+        self.removal = None;
         cx.emit(KeyValuesEvent::Changed);
         cx.notify();
     }

@@ -578,3 +578,21 @@ fn typing_in_a_row_that_was_scrolled_away_is_kept_and_shows_the_row(cx: &mut Tes
     assert_eq!(page.keys()[0], "key0abc");
     assert_eq!(page.focused().as_deref(), Some("Key, row 1"));
 }
+
+#[gpui_kit::test]
+fn command_z_brings_back_a_deleted_row_and_takes_away_pasted_ones(cx: &mut TestAppContext) {
+    let mut page = page(cx, two_rows());
+    let before = page.rows();
+    page.click("delete-0");
+    page.press("cmd-z");
+    assert_eq!(page.rows(), before);
+    assert_eq!(page.focused().as_deref(), Some("Key, row 1"));
+    page.click("key-2");
+    page.paste("a: 1\nb: 2");
+    page.press("cmd-z");
+    assert_eq!(page.rows(), before);
+    page.click("delete-0");
+    page.write("x");
+    page.press("cmd-z");
+    assert_eq!(page.keys(), ["dry_run"], "typing is undone first");
+}

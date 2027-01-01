@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{SignatureHelpNext, SignatureHelpPrevious, Textarea};
+use gpui_kit::component::input::{SignatureHelpNext, SignatureHelpPrevious, Textarea, Undo};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, AvailableSpace, ContentMask, Context, Div, ElementId, Entity, Focusable as _,
@@ -291,6 +291,11 @@ impl KeyValues {
             .role(Role::Row)
             .border_b_1()
             .border_color(tokens(cx).line)
+            .capture_action(cx.listener(|table, _: &Undo, window, cx| {
+                if table.undo_removal(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(move |table, _: &SignatureHelpPrevious, _, cx| {
                 table.move_row(id, false, cx);
                 cx.stop_propagation();

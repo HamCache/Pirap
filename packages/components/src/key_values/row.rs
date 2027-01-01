@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Focusable as _, Subscription, Window};
 
-use super::{KeyValue, KeyValues, KeyValuesEvent, RowId, RowValue, text_form};
+use super::{KeyValue, KeyValues, KeyValuesEvent, Removal, RowId, RowValue, text_form};
 use crate::{VariableEvent, VariableText};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,12 +173,43 @@ impl KeyValues {
         let Some(index) = self.index_of(id) else {
             return;
         };
-        self.rows.remove(index);
+        let row = Box::new(self.rows.remove(index));
         self.grow();
-        let next = self.cells(index.min(self.rows.len() - 1), window, cx);
-        let key = next.text(Column::Key).read(cx).focus_handle(cx);
-        key.focus(window, cx);
+        self.focus_key(index.min(self.rows.len() - 1), window, cx);
         self.changed(cx);
+        self.removal = Some(Removal::Deleted { at: index, row });
+    }
+
+    fn focus_key(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let cells = self.cells(index, window, cx);
+        let key = cells.text(Column::Key).read(cx).focus_handle(cx);
+        key.focus(window, cx);
+        self.scroll
+            .scroll_to_item(index, gpui_kit::ScrollStrategy::Nearest);
+    }
+
+    pub(super) fn undo_removal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.is_disabled {
+            return false;
+        }
+        let index = match self.removal.take() {
+            None => return false,
+            Some(Removal::Deleted { at, row }) => {
+                let at = at.min(self.rows.len() - 1);
+                self.rows.insert(at, *row);
+                at
+            }
+            Some(Removal::Pasted { first, count }) => {
+                let Some(at) = self.index_of(first) else {
+                    return false;
+                };
+                self.rows.drain(at..at + count);
+                at.saturating_sub(1)
+            }
+        };
+        self.focus_key(index, window, cx);
+        self.changed(cx);
+        true
     }
 
     pub(super) fn move_row(&mut self, id: RowId, down: bool, cx: &mut Context<Self>) -> bool {
@@ -214,14 +245,12 @@ impl KeyValues {
         };
         let is_new = index + 1 == self.rows.len();
         let at = if is_new { index } else { index + 1 };
-        let last = at + pasted.len() - 1;
+        let count = pasted.len();
         self.insert(at, pasted);
-        let cells = self.cells(last, window, cx);
-        let key = cells.text(Column::Key).read(cx).focus_handle(cx);
-        key.focus(window, cx);
-        self.scroll
-            .scroll_to_item(last, gpui_kit::ScrollStrategy::Nearest);
+        let first = self.rows[at].id;
+        self.focus_key(at + count - 1, window, cx);
         self.changed(cx);
+        self.removal = Some(Removal::Pasted { first, count });
         true
     }
 }
