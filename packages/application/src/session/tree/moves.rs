@@ -15,7 +15,7 @@ use super::{MovePreview, Place, Step, TreeError};
 use crate::document_fields::names_used;
 use crate::ports::{GitError, ManyChanges, SharedFilesBefore, StoreError};
 use crate::privacy::Privacy;
-use crate::variables::{NOTHING_TYPED_OVER, Sheet};
+use crate::variables::{NO_NAMES, Sheet};
 
 #[derive(Clone)]
 pub struct MoveUndo {
@@ -356,7 +356,8 @@ fn changed_variables(
         document,
         edited: &nothing,
         stored: None,
-        typed_over_scripts: &NOTHING_TYPED_OVER,
+        typed_over_scripts: &NO_NAMES,
+        scripts_wrote_last: &NO_NAMES,
     };
     variable_changes(sheet(before), sheet(after), privacy)
 }

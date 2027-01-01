@@ -13,6 +13,7 @@ const NUMBER: &str = "number/";
 const VALUE: &str = "value/";
 const NAME: &str = "name/";
 const OVER_A_SCRIPT: &str = "over_a_script/";
+const SCRIPT_WROTE_LAST: &str = "script_wrote_last/";
 const LABEL: &str = "label/";
 const NO_KEY: &str = "%";
 const HINT: &str = "%=";
@@ -59,7 +60,23 @@ pub fn take_secrets_out(
     (clean, secrets)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameList {
+    TypedOverScripts,
+    ScriptsWroteLast,
+}
+
+impl NameList {
+    fn area(self) -> &'static str {
+        match self {
+            Self::TypedOverScripts => OVER_A_SCRIPT,
+            Self::ScriptsWroteLast => SCRIPT_WROTE_LAST,
+        }
+    }
+}
+
 pub fn take_names_out(
+    list: NameList,
     names: &BTreeSet<VarName>,
     secrets: &mut SecretMap,
     privacy: &Privacy,
@@ -69,17 +86,16 @@ pub fn take_names_out(
         .cloned()
         .partition(|name| privacy.finds_a_secret_in(None, name.as_str()));
     for (index, name) in hidden.iter().enumerate() {
-        let slot = typed_slot(OVER_A_SCRIPT, &index.to_string());
+        let slot = typed_slot(list.area(), &index.to_string());
         secrets.insert(slot, SecretValue::new(name.as_str()));
     }
     clean
 }
 
-pub fn take_names_back(secrets: &mut SecretMap) -> BTreeSet<VarName> {
+pub fn take_names_back(list: NameList, secrets: &mut SecretMap) -> BTreeSet<VarName> {
     let hidden = secrets.extract_if(.., |slot, name| {
         let key = slot.as_str().strip_prefix(TYPED);
-        key.is_some_and(|key| key.starts_with(OVER_A_SCRIPT))
-            && VarName::parse(name.expose()).is_ok()
+        key.is_some_and(|key| key.starts_with(list.area())) && VarName::parse(name.expose()).is_ok()
     });
     hidden
         .filter_map(|(_, name)| VarName::parse(name.expose()).ok())
@@ -318,7 +334,7 @@ pub fn hint_of(slot: &SecretSlot) -> Option<String> {
     if let Some(value) = key.strip_prefix(VALUE) {
         return value.split_once('/').map(|(_, name)| name.to_owned());
     }
-    if [NAME, OVER_A_SCRIPT]
+    if [NAME, OVER_A_SCRIPT, SCRIPT_WROTE_LAST]
         .iter()
         .any(|area| key.starts_with(area))
     {
@@ -413,7 +429,7 @@ mod tests {
             ("typed/over_a_script/1", " not a name "),
             ("typed/name/hidden_name_1", "b"),
         ]);
-        let names = take_names_back(&mut secrets);
+        let names = take_names_back(NameList::TypedOverScripts, &mut secrets);
         assert_eq!(names, BTreeSet::from([VarName::parse("a").unwrap()]));
         let left = [
             ("typed/over_a_script/1", " not a name "),

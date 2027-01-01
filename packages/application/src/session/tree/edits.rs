@@ -304,6 +304,7 @@ fn new_file(path: &DocPath, document: Document) -> Job {
         document,
         edited: SecretMap::new(),
         typed_over_scripts: BTreeSet::new(),
+        scripts_wrote_last: BTreeSet::new(),
         base: None,
         answers: Answers::default(),
     }

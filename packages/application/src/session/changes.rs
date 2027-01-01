@@ -15,7 +15,7 @@ use crate::ports::{
 };
 use crate::save_guard::{LabelledSecrets, SaveGuard, SecretHolder};
 use crate::secret_finder::SecretFinder;
-use crate::variables::{NOTHING_TYPED_OVER, Sheet};
+use crate::variables::{NO_NAMES, Sheet};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FindingPlace {
@@ -447,7 +447,8 @@ impl WorkspaceSession {
                 document: &no_globals,
                 edited: &nothing,
                 stored: None,
-                typed_over_scripts: &NOTHING_TYPED_OVER,
+                typed_over_scripts: &NO_NAMES,
+                scripts_wrote_last: &NO_NAMES,
             };
             let sheet = ready.as_ref().map_or(empty, |ready| ready.sheet());
             let labelled = self.labelled_secrets(&globals, sheet);

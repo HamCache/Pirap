@@ -55,9 +55,8 @@ impl WorkspaceSession {
         let change = |open: &mut OpenDraft, ready: Option<&ReadyDocument>| {
             open.with_new_names_labelled(ready, &secret_names, |open| {
                 edit_as_text(
-                    &mut open.draft.document,
+                    &mut open.draft,
                     &mut open.edited,
-                    &mut open.draft.typed_over_scripts,
                     ready.map(|ready| &ready.loaded),
                     &before.variables,
                     text,

@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use pirap_domain::{
-    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, ScriptValue, SecretField,
-    SecretMap, SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
+    ContentHash, Document, Draft, ImportSource, LocalMap, NameError, Origin, ScriptValue,
+    SecretField, SecretMap, SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
     secret_set_by_a_script,
 };
 
@@ -116,11 +116,12 @@ pub struct Sheet<'a> {
     pub edited: &'a SecretMap,
     pub stored: Option<&'a LoadedDocument>,
     pub typed_over_scripts: &'a BTreeSet<VarName>,
+    pub scripts_wrote_last: &'a BTreeSet<VarName>,
 }
 
 static NOTHING_EDITED: SecretMap = SecretMap::new();
 static NO_LOCALS: LocalMap = LocalMap::new();
-pub static NOTHING_TYPED_OVER: BTreeSet<VarName> = BTreeSet::new();
+pub static NO_NAMES: BTreeSet<VarName> = BTreeSet::new();
 
 impl<'a> Sheet<'a> {
     pub fn of_the_file(stored: &'a LoadedDocument) -> Self {
@@ -128,7 +129,8 @@ impl<'a> Sheet<'a> {
             document: &stored.document,
             edited: &NOTHING_EDITED,
             stored: Some(stored),
-            typed_over_scripts: &NOTHING_TYPED_OVER,
+            typed_over_scripts: &NO_NAMES,
+            scripts_wrote_last: &NO_NAMES,
         }
     }
 
@@ -266,6 +268,9 @@ impl<'a> Sheet<'a> {
 
     pub fn script_text(self, name: &VarName) -> Option<&'a str> {
         let local = self.kept_by_a_script(name)?;
+        if self.scripts_wrote_last.contains(name) {
+            return Some(local);
+        }
         if self.typed_over_scripts.contains(name) {
             return None;
         }
@@ -324,9 +329,13 @@ impl<'a> Sheet<'a> {
     }
 
     fn rows_only_from_scripts(self, finder: &SecretFinder) -> Vec<VariableRow> {
+        let is_in = |variables: &[Variable], name: &VarName| {
+            variables.iter().any(|variable| variable.name == *name)
+        };
         let is_declared = |name: &VarName| {
-            let declared = self.variables().iter().chain(self.stored_variables());
-            declared.into_iter().any(|variable| variable.name == *name)
+            let was_removed_last = !self.scripts_wrote_last.contains(name);
+            is_in(self.variables(), name)
+                || (was_removed_last && is_in(self.stored_variables(), name))
         };
         self.names_from_scripts()
             .into_iter()
@@ -404,7 +413,8 @@ impl<'a> Sheet<'a> {
 
     fn keeps_a_script_value(self, variable: &Variable) -> bool {
         let local = self.kept_by_a_script(&variable.name);
-        local.is_some() && self.seen(variable).text() == local
+        let is_kept_anyway = self.scripts_wrote_last.contains(&variable.name);
+        !is_kept_anyway && local.is_some() && self.seen(variable).text() == local
     }
 
     pub fn was_saved_already(self) -> bool {
@@ -607,21 +617,28 @@ fn compare<'a>(
 
 pub fn type_over_a_script(
     typed_over_scripts: &mut BTreeSet<VarName>,
+    scripts_wrote_last: &mut BTreeSet<VarName>,
     stored: Option<&LoadedDocument>,
     name: &VarName,
 ) {
+    scripts_wrote_last.remove(name);
     if stored.is_some_and(|stored| script_text_in(stored, name).is_some()) {
         typed_over_scripts.insert(name.clone());
     }
 }
 
 pub fn edit(
-    document: &mut Document,
+    draft: &mut Draft,
     edited: &mut SecretMap,
-    typed_over_scripts: &mut BTreeSet<VarName>,
     stored: Option<&LoadedDocument>,
     change: VariableEdit,
 ) -> Result<(), EditError> {
+    let Draft {
+        document,
+        typed_over_scripts,
+        scripts_wrote_last,
+        ..
+    } = draft;
     let in_the_file = stored.map_or(&NOTHING_EDITED, |stored| &stored.secrets);
     let secret_of =
         |edited: &SecretMap, name: &VarName| value_of_secret(name, edited, in_the_file).cloned();
@@ -636,7 +653,9 @@ pub fn edit(
             Ok(())
         }
     };
-    let mut is_typed = |name: &VarName| type_over_a_script(typed_over_scripts, stored, name);
+    let mut is_typed = |name: &VarName| {
+        type_over_a_script(typed_over_scripts, scripts_wrote_last, stored, name);
+    };
     match change {
         VariableEdit::Add { name, value } => {
             check_is_free(variables, &name)?;
@@ -657,6 +676,8 @@ pub fn edit(
                     edited.insert(without_a_value(&to), SecretValue::new(""));
                 }
             }
+            scripts_wrote_last.remove(&from);
+            scripts_wrote_last.remove(&to);
             variables[index].name = to;
         }
         VariableEdit::SetValue { name, value } => {
@@ -672,6 +693,9 @@ pub fn edit(
         VariableEdit::SetEnabled { name, enabled } => {
             let index = index_of(variables, &name)?;
             variables[index].enabled = enabled;
+            if !enabled {
+                scripts_wrote_last.remove(&name);
+            }
         }
         VariableEdit::SetDescription { name, description } => {
             let index = index_of(variables, &name)?;
@@ -708,6 +732,7 @@ pub fn edit(
                 (Some(text), _) => VariableValue::Plain(text.to_owned()),
                 (None, _) => return Err(EditError::NoSuchVariable(name)),
             };
+            scripts_wrote_last.remove(&name);
             match declared {
                 Some(index) => variables[index].value = value,
                 None => variables.push(Variable {
@@ -721,6 +746,7 @@ pub fn edit(
             let index = index_of(variables, &name)?;
             variables.remove(index);
             typed_over_scripts.remove(&name);
+            scripts_wrote_last.remove(&name);
         }
     }
     forget_unused(edited, variables);
@@ -735,18 +761,23 @@ pub struct IncomingVariable {
 }
 
 pub fn merge(
-    document: &mut Document,
+    draft: &mut Draft,
     edited: &mut SecretMap,
-    typed_over_scripts: &mut BTreeSet<VarName>,
     stored: Option<&LoadedDocument>,
     incoming: &[IncomingVariable],
     source: &ImportSource,
 ) -> Result<(), EditError> {
+    let Draft {
+        document,
+        typed_over_scripts,
+        scripts_wrote_last,
+        ..
+    } = draft;
     let origin = Origin::Imported(source.kind.clone());
     let key = Some(source.key());
     let variables = document.variables_mut().ok_or(EditError::NoVariables)?;
     for row in incoming {
-        type_over_a_script(typed_over_scripts, stored, &row.name);
+        type_over_a_script(typed_over_scripts, scripts_wrote_last, stored, &row.name);
         let slot = SecretSlot::variable(&row.name);
         let value = if row.is_secret {
             edited.insert(slot, row.value.clone());
