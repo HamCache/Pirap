@@ -8,6 +8,7 @@ use gpui_kit::{
     Context, Entity, EventEmitter, SharedString, Subscription, UniformListScrollHandle, Window,
 };
 
+use crate::utilities::WayOut;
 use crate::{KnownNames, Reach, VariableEvent, VariableText};
 use row::Row;
 
@@ -109,7 +110,7 @@ struct TextMode {
     opened: Vec<KeyValue>,
     matched: Vec<Option<usize>>,
     lines: usize,
-    leaves_with_tab: bool,
+    way_out: WayOut,
     _typing: Subscription,
 }
 
@@ -293,11 +294,11 @@ impl KeyValues {
             InputEvent::Change => {
                 let typed = state.read(cx).value();
                 if let Some(text) = &mut table.text {
+                    text.way_out.close();
                     let read = text_form::with_text(&text.opened, &typed);
                     text.rows = read.rows;
                     text.matched = read.matched;
                     text.lines = count_lines(&typed);
-                    text.leaves_with_tab = false;
                 }
                 cx.emit(KeyValuesEvent::Changed);
             }
@@ -305,8 +306,8 @@ impl KeyValues {
                 secondary: true, ..
             } => cx.emit(KeyValuesEvent::EnterPressed { with_command: true }),
             InputEvent::Blur => {
-                if let Some(text) = &mut table.text {
-                    text.leaves_with_tab = false;
+                if let Some(text) = &table.text {
+                    text.way_out.close();
                 }
             }
             InputEvent::PressEnter { .. } | InputEvent::Focus => {}
@@ -317,7 +318,7 @@ impl KeyValues {
             matched: (0..rows.len()).map(Some).collect(),
             rows,
             lines,
-            leaves_with_tab: false,
+            way_out: WayOut::new(cx),
             _typing: typing,
         });
     }

@@ -73,6 +73,22 @@ fn page(cx: &mut TestAppContext, rows: Vec<KeyValue>) -> Page<'_, Form> {
 type Shown = (bool, String, String, String);
 
 impl Page<'_, Form> {
+    fn is_focused_on(&mut self, name: &str) -> bool {
+        self.cx.update(|window, _| {
+            let elements = window.elements();
+            elements.iter().any(|element| {
+                let is_it = element.label().is_some_and(|label| label.starts_with(name));
+                is_it && element.focused() == Some(true)
+            })
+        })
+    }
+
+    fn is_in_the_text(&mut self) -> bool {
+        self.is_focused_on("Query params as text")
+    }
+}
+
+impl Page<'_, Form> {
     fn rows(&mut self) -> Vec<KeyValue> {
         self.view
             .read_with(self.cx, |form, cx| form.table.read(cx).rows())
@@ -357,6 +373,41 @@ fn a_form_row_can_hold_a_file(cx: &mut TestAppContext) {
     assert_eq!(page.rows()[0].value, RowValue::Text("typed".to_owned()));
     page.table(|table, window, cx| table.show_as_text(true, window, cx));
     assert!(!page.is_shown("params-text"), "a form has no text form");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_to_the_text_form_and_back(cx: &mut TestAppContext) {
+    let mut page = page(cx, two_rows());
+    for _ in 0..20 {
+        if page.is_focused_on("Bulk edit") {
+            break;
+        }
+        page.press("tab");
+    }
+    page.press("space");
+    assert!(page.is_focused_on("Back to the table"));
+    for _ in 0..20 {
+        if page.is_in_the_text() {
+            break;
+        }
+        page.press("tab");
+    }
+    let before = page.rows();
+    page.press("cmd-up");
+    page.press("right");
+    page.press("tab");
+    assert!(page.is_in_the_text(), "tab alone is typed");
+    assert_ne!(page.rows(), before);
+    page.press("escape");
+    page.press("tab");
+    assert!(!page.is_in_the_text(), "on");
+    page.press("shift-tab");
+    assert!(page.is_in_the_text());
+    page.press("escape");
+    page.press("shift-tab");
+    assert!(page.is_focused_on("Back to the table"), "and back");
+    page.press("space");
+    assert!(!page.is_shown("params-text"), "the table again");
 }
 
 #[gpui_kit::test]

@@ -455,7 +455,8 @@ fn urlencoded_rows_can_be_typed_as_text(with: With, cx: &mut TestAppContext) {
     app.choose_in("body-kind", URLENCODED, with);
     app.fill("Key, row 1", "a", with);
     app.act_on("Bulk edit", with);
-    app.fill("x-www-form-urlencoded as text", "b: {{base_url}}", with);
+    let text_form = app.editor("x-www-form-urlencoded as text");
+    app.fill(&text_form, "b: {{base_url}}", with);
     app.leave_an_editor(with);
     let Body::Urlencoded { rows, .. } = app.request().body else {
         panic!("not urlencoded");
@@ -464,10 +465,7 @@ fn urlencoded_rows_can_be_typed_as_text(with: With, cx: &mut TestAppContext) {
         (rows[0].name.as_str(), rows[0].value.as_str()),
         ("b", "{{base_url}}")
     );
-    if with == With::Keyboard {
-        return;
-    }
-    app.click_label("Back to the table");
+    app.act_on("Back to the table", with);
     assert_eq!(app.shown_in("Key, row 1"), "b");
     app.leave_and_return();
     assert_eq!(app.shown_in("Key, row 1"), "b");
