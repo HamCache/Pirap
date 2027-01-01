@@ -12,7 +12,11 @@ publish.workspace = true
 workspace = true
 
 [dev-dependencies]
+bytes.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
+h2.workspace = true
+http.workspace = true
+openssl.workspace = true
 pirap-application = { workspace = true, features = ["testing"] }
 pirap-codec.workspace = true
 pirap-domain.workspace = true
@@ -25,3 +29,5 @@ proc-macro2.workspace = true
 quote.workspace = true
 serde_json.workspace = true
 syn.workspace = true
+tokio.workspace = true
+tokio-openssl.workspace = true
