@@ -347,10 +347,10 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2026-12-31" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2027-01-01" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
   <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
   <h1>ช่วง 3: Import, export และ realtime</h1>
-  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2026-12-31</p>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2027-01-01</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="../plan.html">แผนหลัก</a>
     <p>แบ่งเป็น 7 phase</p>
@@ -360,7 +360,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="03-import-export.html" aria-current="page"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions" class="empty">การตัดสินใจ<span class="sr"> · ยังว่าง</span></a>
+    <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -376,32 +376,151 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">27</span></a>
+    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">35</span></a>
   </nav>
 </header>
 <main>
 
 <section id="frame">
   <h2>ภาพรวม</h2>
-  <p class="lead">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และใช้ SSE, WebSocket กับ webhook จาก axum-autodoc</p>
+  <p class="lead">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และสร้าง Request ได้ 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka พร้อม webhook จาก axum-autodoc</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
   <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/03-import-export.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1418-flow-canvas-mcp-language.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/12</b></p>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/17</b></p>
   <div class="frame">
-    <div><b>Goal</b><span>เอกสาร API ทุกรูปแบบที่ตกลงกันเข้าและออกได้โดยไม่มีข้อมูลหายเงียบ</span></div>
-    <div><b>Smallest change</b><span>ตัวแปลงหนึ่งตัวต่อหนึ่งรูปแบบ, รายงานการแปลง, ตัวเชื่อม SSE และ WebSocket</span></div>
-    <div><b>Done check</b><span>เอกสารจาก axum-autodoc รุ่น 3.0, 3.1 และ 3.2 import แล้วยิงได้จริงทั้ง HTTP, SSE และ WebSocket</span></div>
+    <div><b>Goal</b><span>เอกสาร API ทุกรูปแบบที่ตกลงกันเข้าและออกได้โดยไม่มีข้อมูลหายเงียบ และใช้ Request ได้ครบ 7 ประเภท</span></div>
+    <div><b>Smallest change</b><span>ตัวแปลงหนึ่งตัวต่อหนึ่งรูปแบบ, รายงานการแปลง, ช่องเลือกประเภท Request, ตัวเชื่อม SSE, WebSocket, gRPC และ Kafka</span></div>
+    <div><b>Done check</b><span>เอกสารจาก axum-autodoc รุ่น 3.0, 3.1 และ 3.2 import แล้วยิงได้จริงทั้ง HTTP, SSE และ WebSocket และเรียก gRPC กับส่งและอ่าน Kafka จาก server จริงได้</span></div>
   </div>
 </section>
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 40 · ประเภทของ Request ที่ phase 3 รองรับและวิธีเลือก</h3>
+    <div class="q" id="q160">
+      <p><b>Q160</b> · phase 3 รองรับ Request ประเภทไหน</p>
+      <p class="advice"><b>แนะนำ</b> เพิ่ม gRPC และ Kafka ตามที่ผู้ใช้สั่ง</p>
+      <p class="answer"><b>เลือก</b> 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka ส่วน webhook ยังเปิดดูและยิงตัวอย่างได้เหมือนเดิม <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/net</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/request-types.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="../../pirap-api-client/plan.html#q10">pirap-api-client Q10</a></p>
+    </div>
+    <div class="q" id="q161">
+      <p><b>Q161</b> · เลือกประเภทของ Request ตรงไหน</p>
+      <p class="advice"><b>แนะนำ</b> เมนู "ใหม่" และช่องหน้า URL</p>
+      <p class="answer"><b>เลือก</b> เมนู "ใหม่" มีครบ 7 ประเภทพร้อมคำอธิบายสั้น ส่วน ⌘T กับปุ่ม + เปิดประเภทเริ่มต้นทันที คือค่าใน Presets ของ Collection หรือ HTTP · เปลี่ยนประเภททีหลังได้ที่ช่องหน้า URL โดยที่อยู่ Headers และ Auth ตามไปเมื่อประเภทใหม่ใช้ได้ ส่วนที่ใช้ไม่ได้บอกชื่อไว้บนแถบ พร้อมปุ่มเลิกทำ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q162">
+      <p><b>Q162</b> · ประเภท cURL ทำอะไร</p>
+      <p class="advice"><b>แนะนำ</b> แปลงคำสั่งเป็น Request ไม่รันคำสั่งในเครื่อง</p>
+      <p class="answer"><b>เลือก</b> cURL คือการเริ่มจากคำสั่ง ไม่ใช่ประเภทที่เก็บลงไฟล์ วางคำสั่งแล้วเห็นก่อนว่าจะได้ประเภทไหน มี method, URL, header, auth และ body อะไร รหัสย้ายไปไหน และ option ใดใช้ไม่ได้ กดสร้างแล้วกลายเป็น HTTP, GraphQL, SSE หรือ WebSocket · พิราบไม่รันคำสั่ง curl และไม่เปิดไฟล์ที่คำสั่งอ้างถึงจนกว่าผู้ใช้จะเลือกไฟล์นั้นเอง · วาง cURL ในช่อง URL ได้ผลเดียวกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec/src/curl</code> <code>packages/ui</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q163">
+      <p><b>Q163</b> · GraphQL ซึ่งอยู่ในแท็บ Body ของ phase 2 ย้ายมาเป็นประเภทไหม</p>
+      <p class="advice"><b>แนะนำ</b> ย้าย และไฟล์เดิมเปิดได้เหมือนเดิม</p>
+      <p class="answer"><b>เลือก</b> ย้ายเป็นประเภทของตัวเอง มีช่อง Query กับ Variables และ Schema ส่วนรายการ GraphQL ในแท็บ Body ของ HTTP หายไป เพื่อให้มีทางเดียว · ไฟล์ไม่เปลี่ยนรูป request ที่มี body แบบ graphql เปิดเป็นประเภท GraphQL เอง จึงไม่ต้องย้ายข้อมูล · subscription ยังไม่ทำใน phase นี้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/request/body.rs</code> <code>packages/ui/src/screens/request/sections/body/mod.rs</code> <code>drafts/request-types.html</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q164">
+      <p><b>Q164</b> · Kafka ทำอะไรได้ และอ่านอย่างไรไม่ให้กระทบระบบจริง</p>
+      <p class="advice"><b>แนะนำ</b> ส่งและอ่าน โดยอ่านแบบไม่เข้า consumer group</p>
+      <p class="answer"><b>เลือก</b> request หนึ่งเลือกส่ง (Produce) หรืออ่าน (Consume) · อ่านโดยไม่เข้า consumer group และไม่ commit offset จึงไม่แย่งข้อความหรือเลื่อนตำแหน่งของระบบจริง เริ่มจากข้อความใหม่ ข้อความเก่าสุด offset หรือเวลาที่กำหนด และหยุดเองเมื่อครบจำนวน · ข้อความเป็น JSON, ข้อความธรรมดา หรือ Base64 ส่วน Schema Registry (Avro, Protobuf) ไว้รุ่นถัดไป · ไม่สร้าง ไม่ลบ topic <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q165">
+      <p><b>Q165</b> · ประเภทที่มีหลายข้อความแสดงผลอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> รายการข้อความแบบเดียวกันทุกประเภท</p>
+      <p class="answer"><b>เลือก</b> gRPC แบบ stream, WebSocket, SSE และ Kafka ใช้รายการข้อความชุดเดียวกัน: ล่าสุดอยู่ล่าง เลื่อนตามเองจนกว่าผู้ใช้จะเลื่อนขึ้น กดแถวแล้วเห็นเนื้อหาเต็ม มีช่องค้นหา และล้างได้ · เก็บ 1,000 ข้อความล่าสุด และไม่เกิน 50 MB ต่อรายการ ในหน่วยความจำ ไม่ลงไฟล์และไม่ลง History · กดหยุดหรือหลุดแล้วข้อความเดิมยังอยู่ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q166">
+      <p><b>Q166</b> · ป้ายประเภทใน tree และ tab ใช้สีอะไร</p>
+      <p class="advice"><b>แนะนำ</b> สีเทากลาง</p>
+      <p class="answer"><b>เลือก</b> GQL, gRPC, WS, SSE และ KAFKA ใช้สีเทากลาง ส่วน HTTP ยังแสดง method สีเดิม เพราะ design system กำหนดว่าสีเขียวแปลว่าผ่านเท่านั้น จึงเลิกใช้เขียนกับ SSE และ WS ที่อยู่ใน draft เดิม <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/screens/request/method.rs</code> <code>drafts/request-types.html</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q167">
+      <p><b>Q167</b> · gRPC รู้จัก service และ method จากไหน</p>
+      <p class="advice"><b>แนะนำ</b> ถาม server ก่อน แล้วใช้ไฟล์ .proto เมื่อ server ไม่ตอบ</p>
+      <p class="answer"><b>เลือก</b> ใช้ server reflection เป็นค่าเริ่มต้น ถ้า server ไม่เปิดไว้ให้เลือกไฟล์ .proto หรือ descriptor set · รายการ method บอกว่าเป็น unary หรือ stream แบบไหน เลือกแล้วได้ข้อความตัวอย่างจาก schema · unary แสดงคำตอบเดียว แบบ stream ใช้รายการข้อความตาม Q165 · ผลแสดงเป็นรหัสของ gRPC เช่น 0 OK หรือ 5 NOT_FOUND พร้อม metadata และ trailers <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q171">
+      <p><b>Q171</b> · แท็บ Protobuf ของ Collection ที่รอ gRPC อยู่ มาใน phase นี้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> ยังไม่มา เลือกไฟล์ .proto ที่ request ก่อน</p>
+      <p class="answer"><b>เลือก</b> ยังไม่มา · แทนส่วนของ Q112 ที่ให้ Protobuf มาพร้อม gRPC · เลือกไฟล์ .proto ที่แท็บ Schema ของ request และค่า Protobuf จาก Bruno เข้ารายงาน import ตามงานข้อ 9 เดิม · Collection จึงยังมี 9 แท็บเท่าเดิม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/collection.html</code> <code>drafts/request-types.html</code> <code>packages/codec</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 44 · รายละเอียดของประเภทใหม่หลังผู้ตรวจอิสระ</h3>
+    <div class="q" id="q178">
+      <p><b>Q178</b> · script ของประเภทที่รับหลายข้อความรันเมื่อไร</p>
+      <p class="advice"><b>แนะนำ</b> รันครั้งเดียวตอนจบ และกดหยุดแล้วไม่รัน</p>
+      <p class="answer"><b>เลือก</b> Pre-request รันก่อนเชื่อมต่อทุกประเภท · Post-response รันครั้งเดียวเมื่อ stream จบเองหรือครบจำนวน และเมื่ออยู่ใน Flow คือเมื่อขั้นนั้นจบ · กดหยุดหรือการเชื่อมต่อหลุดแล้วไม่รัน ตาม Q58 · pm.response.json() กับ text() คือข้อความสุดท้าย pm.response.code เป็นรหัสของประเภทนั้น และเพิ่ม pm.response.messages ซึ่งเป็นของพิราบเอง นอกรายการใน Q62 · setNextRequest ใช้ได้เหมือนเดิม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script</code> <code>packages/application</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q179">
+      <p><b>Q179</b> · ค่าลับของ gRPC, WebSocket และ Kafka เก็บที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> ใช้กติกาเดียวกับ Auth ของ HTTP</p>
+      <p class="answer"><b>เลือก</b> รหัส SASL, token และ passphrase ของ certificate อยู่ใน *.secret เท่านั้น · metadata, header ของ Kafka และข้อความที่บันทึกไว้ผ่านตัวตรวจก่อนบันทึกตาม Q70 · Auth ชนิดที่โค้ดไม่รู้จักถือว่าทุกช่องเป็นค่าลับ ไม่ใช่ไม่มีค่าลับเหมือนวันนี้ · รหัสในคำสั่ง cURL ที่วางไว้ถูกปิดหลังอ่านเสร็จ และร่างเก็บรหัสใน *.secret · ก่อนส่งค่าลับไปปลายทางใหม่ ทุกประเภทถามแบบเดียวกับ HTTP รวมทุกที่อยู่ของ broker ที่ Kafka แจ้งกลับมา ถ้าผู้ใช้ไม่ยอม พิราบไม่ส่งรหัสไปที่นั้น <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/secret_field.rs</code> <code>packages/application</code> <code>packages/store</code> <code>drafts/request-types.html</code></p>
+    </div>
+    <div class="q" id="q180">
+      <p><b>Q180</b> · History เก็บอะไรของ stream</p>
+      <p class="advice"><b>แนะนำ</b> เก็บสรุป ไม่เก็บทุกข้อความ</p>
+      <p class="answer"><b>เลือก</b> หนึ่งการเชื่อมต่อคือหนึ่งรายการ: คำขอ, ผลตอนจบ, เวลา และจำนวนข้อความ · ข้อความไม่ลง History ตาม Q165 ยกเว้นข้อความที่เป็นคำตอบของขั้นใน Flow ซึ่งเก็บตามเพดาน 1 MB และปิดค่าลับเหมือนคำตอบของ HTTP · แทนส่วนของ Q33 ที่ให้เก็บคำตอบเต็ม เฉพาะ request ที่เป็น stream <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q181">
+      <p><b>Q181</b> · ประเภทใหม่ import และ export อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> แปลงเมื่อรูปแบบนั้นมีที่เก็บ ที่เหลือเข้ารายงาน</p>
+      <p class="answer"><b>เลือก</b> แต่ละรูปแบบแปลงเฉพาะประเภทที่มันเก็บได้ ประเภทที่เก็บไม่ได้ เช่น Kafka เข้ารายงานทีละ request และไม่แปลงเป็น HTTP แทน · ตารางประเภทกับรูปแบบทำจากไฟล์จริงของแต่ละโปรแกรมตอนเริ่มงานข้อ 2 และ 3 แล้วเก็บเป็นไฟล์ทดสอบ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code></p>
+    </div>
+    <div class="q" id="q182">
+      <p><b>Q182</b> · รายละเอียดของ gRPC, Kafka และ GraphQL ที่ต้องตกลงก่อนสร้าง</p>
+      <p class="advice"><b>แนะนำ</b> กันผลข้างเคียงและไม่ซ่อนค่าที่ส่งจริง</p>
+      <p class="answer"><b>เลือก</b> gRPC: ลอง reflection รุ่น v1 แล้ว v1alpha ไฟล์ .proto เลือกพร้อมโฟลเดอร์สำหรับ import และที่อยู่เก็บในไฟล์ของ request แบบอ้างจาก workspace · Kafka: ส่งไป topic ที่ไม่มีแล้วขึ้นข้อผิดพลาดก่อนส่ง เพราะ broker อาจสร้าง topic ให้เอง · GraphQL: ยังมี method และแท็บ Params เพราะไฟล์จากรุ่น 0.2.0 มีได้ทั้งสองอย่าง และพิราบส่งค่านั้นจริง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>packages/domain</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/request-types.html</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 46 · แถบล่างแบบใหม่และปุ่มคีย์ลัด</h3>
+    <div class="q" id="q187">
+      <p><b>Q187</b> · ปุ่มในแถบล่างเรียงอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ซ้าย: branch, Cookies, Dev Tools · ขวา: คีย์ลัด, GitHub, เลขเวอร์ชัน · ปุ่มคีย์ลัดเป็นไอคอนคีย์บอร์ด กดแล้วเห็นคีย์ลัดทั้งหมดที่พิราบรองรับ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/mod.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="../../pirap-api-client/plan.html#q130">pirap-api-client Q130</a></p>
+    </div>
+    <div class="q" id="q188">
+      <p><b>Q188</b> · กติกาอื่นของแถบล่างกับแผง Dev Tools เปลี่ยนไหม</p>
+      <p class="answer"><b>เลือก</b> ไม่เปลี่ยน ย้ายเฉพาะตำแหน่งปุ่มตาม Q187 · แถบสูง 30 px อยู่ล่างสุดทุกเมนู กดเลขเวอร์ชันแล้วเปิดหน้าตั้งค่าส่วนทั่วไป เลขมาจาก Cargo.toml ที่เดียว · หน้าเลือก workspace มีปุ่มคีย์ลัด, GitHub กับเลขเวอร์ชันที่กดไม่ได้ · ปุ่ม Dev Tools หรือ ⌥⌘I เปิดและปิดแผงเหนือแถบล่าง แผงอยู่ขวาของเมนูซ้าย ปรับความสูงได้ 140 ถึง 520 px ด้วยเมาส์หรือลูกศร จำความสูงกับแท็บล่าสุด เปิดแอปใหม่แล้วแผงปิดเสมอ · หน้าต่างกลางจอคลุมแถบล่างกับแผง และ ⌥⌘I ไม่ทำงานขณะมีหน้าต่างกลางจอหรืออยู่ที่หน้าเลือก workspace <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/store</code> <code>drafts/devtools.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="../../pirap-api-client/plan.html#q120">pirap-api-client Q120</a></p>
+    </div>
+    <div class="q" id="q189">
+      <p><b>Q189</b> · หน้าต่างคีย์ลัดทำงานอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> หน้าต่างเดียวที่ค้นได้ มาจากตารางคีย์จริง</p>
+      <p class="answer"><b>เลือก</b> เปิดด้วยปุ่มหรือ ⌘/ · จัดเป็นกลุ่มตามที่ใช้ กลุ่มของหน้าที่เปิดอยู่ขึ้นก่อน · ค้นด้วยชื่อหรือด้วยปุ่มได้ ทั้งไทยและอังกฤษ · เป็นหน้าต่างกลางจอ จึงปิดผ่านปุ่มเท่านั้นตาม Q42 กับ Q43 และคีย์ลัดของหน้าข้างหลังไม่ทำงาน · รายการมาจากตารางเดียวกับที่ผูกคีย์จริง และแสดงเฉพาะคีย์ที่ใช้ได้ในรุ่นนั้น · หน้าเลือก workspace แสดงเฉพาะคีย์ที่ใช้ได้ที่นั่น · แก้คีย์เองยังไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/actions.rs</code> <code>packages/ui/src/shell/mod.rs</code> <code>drafts/devtools.html</code></p>
+    </div>
+  </div>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
 </section>
 
 <section id="design">
   <h2>การออกแบบ</h2>
-  <p>ทุกรูปแบบแปลงเข้าตัวกลางเดียว แล้วแปลงออกจากตัวกลาง จึงไม่ต้องเขียนตัวแปลงทุกคู่ ส่วนที่ตัวกลางเก็บไม่ได้จะเข้ารายงานเสมอ หน้า import, SSE และ WebSocket ต้องร่างและให้คุณดูก่อนเขียนหน้าจอ</p>
+  <p>ทุกรูปแบบแปลงเข้าตัวกลางเดียว แล้วแปลงออกจากตัวกลาง จึงไม่ต้องเขียนตัวแปลงทุกคู่ ส่วนที่ตัวกลางเก็บไม่ได้จะเข้ารายงานเสมอ หน้า import ต้องร่างและให้คุณดูก่อนเขียนหน้าจอ</p>
+  <p>ทุกประเภทใช้หน้า Request เดียวกัน ต่างกันที่แถบ URL, แท็บ และคำตอบ ประเภทที่รับหลายข้อความใช้รายการข้อความชุดเดียวกัน</p>
+  <figure class="draft">
+    <figcaption><a href="../drafts/request-types.html">หน้า Request 7 ประเภท</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="../drafts/request-types.html" title="หน้า Request 7 ประเภท" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
 </section>
 
 <section id="try">
@@ -435,18 +554,23 @@ document.addEventListener('DOMContentLoaded', () => {
   <table>
     <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>ตัวกลางของการแปลงและรายงานส่วนที่แปลงไม่ได้ พร้อม OpenAPI 3.0, 3.1, 3.2 และ Swagger 2.0</td><td>ไม่มี</td><td><code>packages/codec/src/openapi</code></td><td>อ่านเอกสารทุกไฟล์ตัวอย่างของ axum-autodoc ได้</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>2</td><td>Postman v2.0, v2.1, v3 และ environment, Insomnia v4 และ v5 (ทำขนานกับข้อ 3 ได้) รหัสที่พบย้ายไป <code>*.secret</code> และบอกในรายงาน ชื่อ package แบบ <code>@team/ชื่อ</code> ที่ดึงไม่ได้เข้ารายงานด้วย AWS Signature, NTLM, Hawk และ OAuth 1.0 แปลงเข้าช่อง Auth ของช่วง 2 แล้วใช้ได้เลย</td><td>1</td><td><code>packages/codec/src/postman</code>, <code>packages/codec/src/insomnia</code></td><td><code>round_trip</code> ส่วน Postman และ Insomnia ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>3</td><td>Bruno/OpenCollection รวม environment, HAR และ cURL รหัสที่พบย้ายไป <code>*.secret</code> และบอกในรายงานเหมือนข้อ 2 รวมการวาง cURL ในช่อง URL</td><td>1</td><td><code>packages/codec/src/bruno</code>, <code>packages/codec/src/har</code>, <code>packages/codec/src/curl</code></td><td><code>round_trip</code> ส่วนของสามรูปแบบผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>4</td><td>ร่างหน้า import, SSE และ WebSocket ให้ผู้ใช้ดูก่อน แล้วสร้างจริง พร้อมการยิงตัวอย่าง webhook ซึ่งต้องร่างก่อนเช่นกัน ปุ่มหยุดของ SSE เก็บ event ที่ได้มาแล้วไว้</td><td>1</td><td><code>drafts/</code>, <code>packages/net</code>, <code>packages/ui</code></td><td>รับ event และแชตกับ example ของ axum-autodoc ได้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td>ตัวกลางของการแปลงและรายงานส่วนที่แปลงไม่ได้ พร้อม OpenAPI 3.0, 3.1, 3.2 และ Swagger 2.0</td><td>16</td><td><code>packages/codec/src/openapi</code></td><td>อ่านเอกสารทุกไฟล์ตัวอย่างของ axum-autodoc ได้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>Postman v2.0, v2.1, v3 และ environment, Insomnia v4 และ v5 (ทำขนานกับข้อ 3 ได้) รหัสที่พบย้ายไป <code>*.secret</code> และบอกในรายงาน ชื่อ package แบบ <code>@team/ชื่อ</code> ที่ดึงไม่ได้เข้ารายงานด้วย AWS Signature, NTLM, Hawk และ OAuth 1.0 แปลงเข้าช่อง Auth ของช่วง 2 แล้วใช้ได้เลย รวม request แบบ gRPC และ WebSocket ที่ไฟล์เก็บได้ ตาม Q181</td><td>1, 16</td><td><code>packages/codec/src/postman</code>, <code>packages/codec/src/insomnia</code></td><td><code>round_trip</code> ส่วน Postman และ Insomnia ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>Bruno/OpenCollection รวม environment, HAR และ cURL รหัสที่พบย้ายไป <code>*.secret</code> และบอกในรายงานเหมือนข้อ 2 รวมตัวอ่านคำสั่ง cURL ที่ช่อง URL และประเภท cURL ใช้ร่วมกันตาม Q162 บอกบรรทัดที่ผิดและ option ที่ใช้ไม่ได้ ไม่รันคำสั่งและไม่เปิดไฟล์ที่คำสั่งอ้างถึง รวม request แบบ gRPC และ WebSocket ที่ไฟล์เก็บได้ ตาม Q181</td><td>1, 16</td><td><code>packages/codec/src/bruno</code>, <code>packages/codec/src/har</code>, <code>packages/codec/src/curl</code></td><td><code>round_trip</code> ส่วนของสามรูปแบบผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>SSE และ WebSocket ตามร่าง <code>request-types</code> กับรายการข้อความกลางของ Q165 ที่ gRPC และ Kafka ใช้ต่อ ร่างหน้า import และการยิงตัวอย่าง webhook ให้ผู้ใช้ดูก่อน แล้วสร้างจริง ปุ่มหยุดของ SSE เก็บ event ที่ได้มาแล้วไว้ ข้อความ WebSocket ที่บันทึกไว้และ header ใช้กติกาค่าลับตาม Q179</td><td>1, 13</td><td><code>drafts/</code>, <code>packages/net</code>, <code>packages/ui</code></td><td>รับ event และแชตกับ example ของ axum-autodoc ได้</td><td><span class="badge">todo</span></td></tr>
       <tr><td>5</td><td>script ที่ import มาไม่รันจนกว่าผู้ใช้จะเชื่อถือ จำด้วย hash ของ script นอก workspace และถามใหม่เมื่อ script เปลี่ยน</td><td>2, 3</td><td><code>packages/application</code>, <code>packages/store</code>, <code>packages/ui</code></td><td><code>script_trust</code> ผ่าน และตรงกับร่าง <code>request</code> สถานะ script จาก import</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>6</td><td>หน้า export ของ Collection และ workspace: เลือกรูปแบบ, ดูรายงานก่อนเขียนไฟล์ และถามเรื่องค่าลับ ซึ่งรวมค่าที่คล้ายรหัสที่บันทึกตามเดิมไว้ตาม Q79 พร้อม <code>tasks/verify-exports.sh</code> ที่ด่าน T3 ใช้ ร่างให้ผู้ใช้ดูก่อนสร้าง</td><td>2, 3</td><td><code>packages/ui, packages/application</code></td><td><code>export_dialog</code> ผ่าน และตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>7</td><td>ออกรุ่น 0.3.0: เลขรุ่น, CHANGELOG, DMG และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง</td><td>4, 5, 6, 8, 9, 10, 11, 12</td><td><code>Cargo.toml, CHANGELOG.md, docs/</code></td><td>release-check ผ่าน และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>หน้า export ของ Collection และ workspace: เลือกรูปแบบ, ดูรายงานก่อนเขียนไฟล์ และถามเรื่องค่าลับ ซึ่งรวมค่าที่คล้ายรหัสที่บันทึกตามเดิมไว้ตาม Q79 พร้อม <code>tasks/verify-exports.sh</code> ที่ด่าน T3 ใช้ ร่างให้ผู้ใช้ดูก่อนสร้าง รายงานบอกทีละ request ว่าประเภทใดเก็บในรูปแบบนั้นไม่ได้ ตาม Q181</td><td>2, 3</td><td><code>packages/ui, packages/application</code></td><td><code>export_dialog</code> ผ่าน และตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ออกรุ่น 0.3.0: เลขรุ่น, CHANGELOG, DMG และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง และแก้ข้อความที่บอกว่ารุ่น 1.0 ไม่มี gRPC ใน <code>docs/guide/status.md</code>, <code>why.md</code> และ <code>realtime.md</code> กับตารางรุ่นใน README ทั้งสองภาษา รวมตารางรุ่นใน <code>docs/guide/versions.md</code> และรายการ crate ใน <code>docs/guide/architecture.md</code></td><td>4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18</td><td><code>Cargo.toml, CHANGELOG.md, docs/</code></td><td>release-check ผ่าน และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
       <tr><td>8</td><td>ปุ่มแชร์และสร้างเอกสารในหน้า Collection ตาม Q102 และ Q117: เปิดหน้า export ของ Collection นั้น และสร้าง HTML ไฟล์เดียวพร้อมหน้าต่างเลือกชุด Environment ที่จะใส่ค่า ค่าลับกับค่าที่คล้ายรหัสเป็น *** ทุกที่ตาม Q79 และไม่ใส่ script ร่างหน้าต่างและไฟล์ที่ได้ให้ผู้ใช้ดูก่อนสร้าง</td><td>6</td><td><code>packages/codec, packages/application, packages/ui, drafts/</code></td><td>collection_docs ผ่าน และตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
       <tr><td>9</td><td>ค่าตั้งของ Collection กับโฟลเดอร์ใน import และ export: ของ Bruno เข้าช่องเดียวกันในหน้า Collection (Headers, Vars, Auth, Script, Tests ต่อท้าย Post-response, Presets, Proxy, Client Certificates, เอกสาร และเวอร์ชัน) Environment ของ Collection เป็น Environment ส่วนกลางชุดใหม่ที่จำชื่อเดิมไว้ตาม Q113 และ Q117 และหน้า export จากข้อ 6 ให้เลือก Environment ที่จะใส่ในไฟล์ของ Bruno ซึ่งต้องเพิ่มในแบบร่างให้ผู้ใช้ดูก่อนสร้าง ส่วนของ Postman, collection variables เข้า Vars, environment เข้า Environment และ globals เข้า global ส่วนที่รูปแบบปลายทางเก็บไม่ได้ เช่น Protobuf เข้ารายงาน และช่องของ SSE กับ WebSocket ใช้การ์ดสองช่องจากช่วง 2</td><td>2, 3, 4, 6</td><td><code>packages/codec, packages/application, packages/ui</code></td><td>collection_round_trip และ collection_import ผ่าน</td><td><span class="badge">todo</span></td></tr>
       <tr><td>10</td><td>แท็บ Performance ใน Dev Tools ตาม Q122: CPU, หน่วยความจำ, เวลาที่เปิดมา และกราฟ 60 วินาที วัดผ่าน port ในชั้น application และหยุดวัดเมื่อแท็บไม่ได้เปิด ทำขนานกับข้อ 1 ได้</td><td>ไม่มี</td><td><code>packages/application, packages/store, packages/ui</code></td><td>app_usage และ app_usage_tab ผ่าน และตรงกับร่าง devtools สถานะ Performance</td><td><span class="badge">todo</span></td></tr>
       <tr><td>11</td><td>แท็บ Terminal ใน Dev Tools ตาม Q123, Q132 และ Q133: ลองก่อนว่า alacritty_terminal กับ portable-pty วาดบน gpui ได้ลื่น พิมพ์ไทยได้ และโปรแกรมเต็มจออย่าง vim ใช้ได้ ถ้าไม่ผ่านให้หยุดและถามผู้ใช้ แล้วสร้าง adapter packages/terminal ที่ทำตาม port ของชั้น application, เลือกและคัดลอกข้อความ, วาง, เลื่อนย้อน, หลาย session พร้อมรายการด้านขวา, เปิด เลือก และปิดทีละ session และคำถามก่อนปิดตอนมีคำสั่งรัน ทำขนานกับข้อ 1 ได้</td><td>ไม่มี</td><td><code>packages/terminal, packages/application, packages/pirap, packages/ui, e2e</code></td><td>terminal และ terminal_tab ผ่าน และตรงกับร่าง devtools สถานะ Terminal ทั้ง 7</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>12</td><td>SSE, WebSocket และ webhook ที่พิราบยิง ขึ้นใน Network ของ Dev Tools ตาม Q121 หนึ่งแถวต่อการเชื่อมต่อ บอกจำนวนข้อความกับเวลาที่เปิด แต่ไม่เก็บข้อความ</td><td>4</td><td><code>packages/application, packages/net, packages/ui</code></td><td>dev_tools_log ส่วนของ SSE, WebSocket และ webhook ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>12</td><td>SSE, WebSocket, gRPC, Kafka และ webhook ที่พิราบยิง ขึ้นใน Network ของ Dev Tools ตาม Q121 หนึ่งแถวต่อการเชื่อมต่อ บอกจำนวนข้อความกับเวลาที่เปิด แต่ไม่เก็บข้อความ</td><td>4, 14, 15</td><td><code>packages/application, packages/net, packages/ui</code></td><td>dev_tools_log ส่วนของ SSE, WebSocket, gRPC, Kafka และ webhook ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>13</td><td>ประเภทของ Request ตาม Q160, Q161, Q163 และ Q166: ชนิดใน domain กับไฟล์, เมนู "ใหม่", ช่องประเภทหน้า URL, การเปลี่ยนประเภทพร้อมเลิกทำ, ป้ายสีเทาใน tree กับ tab และหน้าของ cURL กับ GraphQL โดยย้าย GraphQL ออกจากแท็บ Body ไฟล์เดิมเปิดได้และไม่ถูกเขียนใหม่จนกว่าผู้ใช้จะบันทึก GraphQL ยังมี method กับแท็บ Params ตาม Q182 และปรับร่าง <code>request.html</code> (เอา GraphQL ออกจาก Body, ป้ายสีเทา) กับ <code>collection.html</code> (ประเภทใน Presets) ให้ตรง รหัสในคำสั่ง cURL ใช้กติกาตาม Q179</td><td>3, 16</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/ui</code></td><td><code>request_types</code> ผ่าน และตรงกับร่าง <code>request-types</code></td><td><span class="badge">todo</span></td></tr>
+      <tr><td>14</td><td>gRPC ตาม Q167: เลือกและตรวจ licence ของ crate ก่อน แล้วทำ reflection, ไฟล์ .proto กับ descriptor set, unary และ stream ทั้งสามแบบ, metadata, trailers, TLS, Auth และการหยุด ค่าลับตาม Q179 และรายละเอียดตาม Q182</td><td>4, 13</td><td><code>packages/net</code>, <code>packages/application</code>, <code>packages/ui</code></td><td><code>grpc</code> ผ่าน และตรงกับร่าง <code>request-types</code></td><td><span class="badge">todo</span></td></tr>
+      <tr><td>15</td><td>Kafka ตาม Q164: ลอง crate กับ broker จริงและตรวจ licence, ขนาด DMG กับการ build ทั้งสองชิปก่อน ถ้าไม่ผ่านให้หยุดและถามผู้ใช้ แล้วทำส่ง, อ่านโดยไม่เข้า consumer group, จุดเริ่มอ่าน, หยุดเมื่อครบจำนวน, SASL และ TLS ค่าลับตาม Q179 และไม่สร้าง topic ตาม Q182 broker ของ test เป็น Kafka แบบล็อกรุ่นที่รันด้วย Java เพราะ runner ของ macOS ไม่มี Docker</td><td>4, 13</td><td><code>packages/net</code>, <code>packages/application</code>, <code>packages/ui</code></td><td><code>kafka</code> ผ่าน และตรงกับร่าง <code>request-types</code></td><td><span class="badge">todo</span></td></tr>
+      <tr><td>16</td><td>ชนิดของ Request ใน domain และในไฟล์ตาม Q160: ช่องของแต่ละประเภท, การอ่านไฟล์เดิมแบบ graphql เป็นประเภท GraphQL, และ Auth ที่ไม่รู้จักถือเป็นค่าลับทั้งหมดตาม Q179</td><td>ไม่มี</td><td><code>packages/domain</code>, <code>packages/store</code></td><td>ไฟล์จาก 0.2.0 ทุกแบบเปิดและบันทึกกลับได้เท่าเดิมทุก byte</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>17</td><td>script กับ History ของประเภทใหม่ตาม Q178 และ Q180: เวลาที่ script รัน, <code>pm.response</code> ของแต่ละประเภท, <code>pm.response.messages</code> และรายการ History หนึ่งรายการต่อการเชื่อมต่อ</td><td>4, 14, 15</td><td><code>packages/script</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/ui</code></td><td><code>stream_scripts</code> ผ่าน</td><td><span class="badge">todo</span></td></tr><tr><td>18</td><td>แถบล่างเรียงใหม่และหน้าต่างคีย์ลัดตาม Q187, Q188 และ Q189: ย้ายปุ่ม, รวมคีย์ทั้งหมดไว้ในตารางเดียวที่ทั้งการผูกคีย์และรายการใช้, ค้นหา, ⌘/ และรายการในเมนู Help ของ macOS</td><td>ไม่มี</td><td><code>packages/ui</code></td><td>T17</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -454,23 +578,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/12</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/17</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
     <tbody>
       <tr data-gate="T1" data-status="todo"><td>T1</td><td>เอกสารของ axum-autodoc สามรุ่นยิงได้จริง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test axum_autodoc</code></td><td>ทุก operation ได้สถานะสำเร็จและ body ที่คาดไว้, SSE หนึ่ง event แล้วกดหยุดได้โดย event เดิมยังอยู่, route แบบ JSON Lines อ่านได้ทีละบรรทัดและไม่ถูกเปิดเป็น SSE, WebSocket ตอบกลับ และ webhook ตัวอย่างถึงตัวรับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T2" data-status="todo"><td>T2</td><td>ไม่มีข้อมูลหายเงียบ และรหัสในไฟล์ import ไม่เข้า git</td><td>integration</td><td><code>cargo test -p pirap-codec --test round_trip</code> และ <code>cargo test -p pirap-e2e --test secret_leak</code> กับ Bearer, Basic, API key และ cookie ในไฟล์ Postman, Insomnia, Bruno, HAR และ cURL กับรหัสใน script และ Docs รวม AWS Signature, NTLM, Hawk, client secret ของ OAuth2, รหัสผ่าน proxy และ passphrase ของ certificate กับไฟล์ที่นำเข้าได้อย่างเดียว: Swagger 2.0, Postman v2.0 กับ v3 และ Insomnia v4</td><td>รหัสจากไฟล์ import อยู่ใน <code>*.secret</code> เท่านั้นและมีในรายงาน ทุกจุดที่ต่างและทุก <code>@team/ชื่อ</code> อยู่ในรายงาน และ method, URL, header, body, auth, script และตัวแปรที่ปลายทางรองรับอยู่ครบ รหัสใน script กับ Docs ขึ้นถามพร้อมบรรทัดก่อนนำเข้า export ที่มีค่าลับหรือค่าที่บันทึกตามเดิมไว้ถามก่อน และเมื่อตอบไม่ ไฟล์ต้องไม่มีค่าลับ ไฟล์นำเข้าอย่างเดียวได้ request ครบตามไฟล์ตัวอย่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>ไม่มีข้อมูลหายเงียบ และรหัสในไฟล์ import ไม่เข้า git</td><td>integration</td><td><code>cargo test -p pirap-codec --test round_trip</code> และ <code>cargo test -p pirap-e2e --test secret_leak</code> กับ Bearer, Basic, API key และ cookie ในไฟล์ Postman, Insomnia, Bruno, HAR และ cURL กับรหัสใน script และ Docs รวม AWS Signature, NTLM, Hawk, client secret ของ OAuth2, รหัสผ่าน proxy และ passphrase ของ certificate กับไฟล์ที่นำเข้าได้อย่างเดียว: Swagger 2.0, Postman v2.0 กับ v3 และ Insomnia v4 และมี request อย่างน้อยหนึ่งรายการของทุกประเภท</td><td>รหัสจากไฟล์ import อยู่ใน <code>*.secret</code> เท่านั้นและมีในรายงาน ทุกจุดที่ต่างและทุก <code>@team/ชื่อ</code> อยู่ในรายงาน และ method, URL, header, body, auth, script และตัวแปรที่ปลายทางรองรับอยู่ครบ รหัสใน script กับ Docs ขึ้นถามพร้อมบรรทัดก่อนนำเข้า export ที่มีค่าลับหรือค่าที่บันทึกตามเดิมไว้ถามก่อน และเมื่อตอบไม่ ไฟล์ต้องไม่มีค่าลับ ไฟล์นำเข้าอย่างเดียวได้ request ครบตามไฟล์ตัวอย่าง ประเภทที่ปลายทางเก็บไม่ได้มีชื่อ request อยู่ในรายงาน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T3" data-status="todo"><td>T3</td><td>โปรแกรมต้นทางเปิดไฟล์ที่พิราบ export ได้</td><td>end-to-end</td><td><code>./tasks/verify-exports.sh</code> รันไฟล์ Postman ด้วย Newman, Insomnia ด้วย inso, Bruno ด้วย bru และตรวจ OpenAPI ด้วย redocly ทั้งสี่ตัวยังไม่มีในเครื่อง จะเรียกผ่าน <code>npx</code> แบบล็อกรุ่น</td><td>ทุกตัว exit 0</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T4" data-status="todo"><td>T4</td><td>ไฟล์อันตรายทำให้แอปค้างหรือเขียนนอก workspace ไม่ได้</td><td>integration</td><td><code>cargo test -p pirap-codec --test hostile</code> กับ <code>$ref</code> วนกลับ, <code>$ref</code> ไปไฟล์ในเครื่องและ URL ภายนอก, YAML ที่ขยายตัว, ชื่อที่มี <code>../</code>, ช่องไฟล์แนบที่ชี้ไฟล์ในเครื่อง และไฟล์ 100 MB</td><td>ทุกไฟล์จบภายใน 5 วินาที ไม่อ่านไฟล์หรือ URL นอกเหนือที่เลือก และช่องไฟล์แนบว่างรอผู้ใช้เลือกเอง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T5" data-status="todo"><td>T5</td><td>ของเดิมไม่พัง หน้าจอใช้ได้ และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, เปิดหน้า import, SSE, WebSocket, webhook และส่วนที่ช่วง 1 กับ 2 ยกเว้นไว้ เทียบกับร่าง, <code>hamcache:review</code> และ <code>comments.py --check</code></td><td>exit 0 และไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>ของเดิมไม่พัง หน้าจอใช้ได้ และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, เปิดหน้า import, webhook, ทุกสถานะในร่าง <code>request-types</code> และส่วนที่ช่วง 1 กับ 2 ยกเว้นไว้ เทียบกับร่าง, <code>hamcache:review</code> และ <code>comments.py --check</code></td><td>exit 0 และไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T6" data-status="todo"><td>T6</td><td>script จากไฟล์ import รันได้เมื่อผู้ใช้เชื่อถือเท่านั้น</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test script_trust</code> import, ส่ง, เชื่อถือ, ส่ง แล้วแก้ script และส่งอีกครั้ง</td><td>ครั้งแรก script ไม่รัน ครั้งที่สองรัน ครั้งที่สามไม่รันและถามใหม่</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T7" data-status="todo"><td>T7</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./tasks/release-check.sh 0.3.0 และ ./tasks/package-dmg.sh 0.3.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T8" data-status="todo"><td>T8</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./tasks/perf.sh</code> ค่าของช่วงก่อนทั้งหมด และเพิ่ม: import OpenAPI 1,000 operation, export กลับ และรับ SSE กับ WebSocket 1,000 ข้อความต่อวินาที</td><td>exit 0: import และ export ไม่เกิน 3 วินาทีต่ออย่าง, หน้าจอระหว่างรับข้อความ p95 ไม่เกิน 16.7 ms, หน่วยความจำไม่โตเกินเพดานของรายการข้อความ และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./tasks/perf.sh</code> ค่าของช่วงก่อนทั้งหมด และเพิ่ม: import OpenAPI 1,000 operation, export กลับ และรับ SSE, WebSocket, gRPC stream กับ Kafka อย่างละ 1,000 ข้อความต่อวินาที โดยใช้ตัวส่งข้อความจำลองใน process แทน broker จริง เพื่อไม่ให้มีโปรแกรมอื่นกินเครื่องระหว่างวัด และข้อความขนาด 1 MB จำนวน 200 ข้อความ</td><td>exit 0: import และ export ไม่เกิน 3 วินาทีต่ออย่าง, หน้าจอระหว่างรับข้อความ p95 ไม่เกิน 16.7 ms, หน่วยความจำของรายการข้อความหนึ่งรายการไม่เกิน 50 MB และหน้าต่างยังไม่เกินงบ window_memory 300 MB และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T9" data-status="todo"><td>T9</td><td>ค่าตั้งของ Collection, Vars และ Environment ไม่หายเงียบตอน import และ export</td><td>integration</td><td>cargo test -p pirap-codec --test collection_round_trip กับ Collection ของ Bruno ที่ตั้งครบทุกแท็บ และ Postman ที่มี collection variables, environment กับ globals แล้ว export กลับทุกรูปแบบ จากนั้น cargo test -p pirap-e2e --test collection_import นำ Collection ของ Bruno ที่มี dev กับ staging, รหัสผ่าน proxy, passphrase และ request ชื่อ certificates เข้า workspace ที่มี dev กับ Orders dev ที่ผู้ใช้ตั้งเองอยู่แล้ว แล้ว export เป็น Bruno สองรอบ คือเลือกเฉพาะชุดที่ import มา และเลือก dev, Orders dev กับ Orders dev 2 พร้อมกัน และ cargo test -p pirap-ui --test variable_edit กับช่องของ SSE และ WebSocket</td><td>ทุกค่าอยู่ในช่องและระดับที่กำหนดหรืออยู่ในรายงาน dev กับ Orders dev เดิมไม่เปลี่ยน ชุดใหม่ได้ชื่อ Orders dev 2 และมีในรายงาน request ชื่อ certificates นำเข้าได้โดยใช้ชื่อไฟล์อื่น รอบแรกได้ไฟล์ Bruno ที่มีค่าตั้งและชื่อ dev กับ staging เดิม รอบสองได้ครบสามชุดโดยค่าไม่รวมกัน Orders dev ไม่ถูกเปลี่ยนชื่อ และชื่อที่ซ้ำได้เลขพร้อมบอกในรายงาน รหัสผ่าน proxy กับ passphrase อยู่ใน *.secret เท่านั้น ที่อยู่ไฟล์ certificate ไม่ถูกเปิดอ่านตอน import และการ์ดสองช่องใช้ได้ใน SSE กับ WebSocket</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>เอกสารที่สร้างเปิดได้โดยไม่มีอินเทอร์เน็ต ครบทุก request และไม่มีค่าลับ</td><td>end-to-end</td><td>cargo test -p pirap-e2e --test collection_docs สร้างจาก Collection ที่มีค่าลับใน header, body, URL และตัวแปร ค่าที่บันทึกตามเดิม รหัสใน Docs กับ script ค่าใน *.local, certificate และชื่อกับ Markdown ที่มีแท็ก script เลือก Environment ศูนย์ หนึ่ง และสองชุด แล้วเปิดในเบราว์เซอร์ที่ตัด network และค้นไฟล์ด้วยค่าเดิม แบบ base64 และแบบ URL-encoded</td><td>มีทุก request กับโฟลเดอร์ มีเฉพาะค่าของชุดที่เลือก ไม่พบค่าลับ ค่าที่บันทึกตามเดิม รหัสใน Docs ค่าใน *.local และที่อยู่ไฟล์ ทั้งสามแบบที่ค้น ค่าที่ผู้ใช้บอกว่าไม่ใช่รหัสยังอยู่ ไม่มี script ในไฟล์ และไม่มีการเรียก network</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T11" data-status="todo"><td>T11</td><td>Performance บอกค่าจริงของแอป และการเชื่อมต่อแบบ realtime ขึ้นใน Network</td><td>integration</td><td>cargo test -p pirap-e2e --test app_usage วัดผ่านตัววัดจริงขณะ process ทำงานหนัก 5 วินาที เทียบกับเวลา CPU ที่เพิ่มขึ้นจาก ps -o time และหน่วยความจำจาก ps -o rss ของ process เดียวกันในช่วงเดียวกัน แล้ว cargo test -p pirap-ui --test app_usage_tab ใช้ตัววัดจำลอง เปิดและปิดแท็บ, ./tasks/perf.sh ดู window_idle_cpu และ cargo test -p pirap-e2e --test dev_tools_log กับ SSE, WebSocket และ webhook ที่มีค่าลับใน URL กับ header</td><td>CPU เฉลี่ยใน 5 วินาทีต่างจาก ps ไม่เกิน 10 จุด และหน่วยความจำต่างไม่เกิน 10% ปิดแท็บแล้วไม่มีการวัดเพิ่มและ CPU ตอนว่างไม่เกิน 1% ทุกการเชื่อมต่อมีหนึ่งแถว จำนวนข้อความตรงกับ server และไม่พบค่าลับกับเนื้อข้อความ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>Performance บอกค่าจริงของแอป และการเชื่อมต่อแบบ realtime ขึ้นใน Network</td><td>integration</td><td>cargo test -p pirap-e2e --test app_usage วัดผ่านตัววัดจริงขณะ process ทำงานหนัก 5 วินาที เทียบกับเวลา CPU ที่เพิ่มขึ้นจาก ps -o time และหน่วยความจำจาก ps -o rss ของ process เดียวกันในช่วงเดียวกัน แล้ว cargo test -p pirap-ui --test app_usage_tab ใช้ตัววัดจำลอง เปิดและปิดแท็บ, ./tasks/perf.sh ดู window_idle_cpu และ cargo test -p pirap-e2e --test dev_tools_log กับ SSE, WebSocket, gRPC, Kafka และ webhook ที่มีค่าลับใน URL, header, metadata และ SASL</td><td>CPU เฉลี่ยใน 5 วินาทีต่างจาก ps ไม่เกิน 10 จุด และหน่วยความจำต่างไม่เกิน 10% ปิดแท็บแล้วไม่มีการวัดเพิ่มและ CPU ตอนว่างไม่เกิน 1% ทุกการเชื่อมต่อมีหนึ่งแถว จำนวนข้อความตรงกับ server และไม่พบค่าลับกับเนื้อข้อความ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T12" data-status="todo"><td>T12</td><td>Terminal ใช้งานจริงได้ ไม่รั่วค่าของพิราบ และไม่ทิ้ง process ไว้</td><td>end-to-end</td><td>cargo test -p pirap-e2e --test terminal เปิด shell ใน workspace ที่มีค่าลับ รัน env, pwd, git switch, โปรแกรมที่พิมพ์ 100,000 บรรทัด, พิมพ์ภาษาไทย, ส่งลำดับอักขระที่ขอเขียน clipboard กับเปิดลิงก์, เปิด vim แล้วแก้ไฟล์และปรับขนาด, exit, สลับไปมาขณะ 10 session พิมพ์ข้อความ, ปิดแอป ปิดหน้าต่าง เปลี่ยน workspace และ kill แอปขณะคำสั่งรันใน 3 session แล้ว cargo test -p pirap-ui --test terminal_tab ใช้ Terminal จำลอง ปรับขนาดแผง, เลือก คัดลอก วาง, เปิดจนครบ 10 session, สลับไปมา, ปิด session ที่ว่าง ที่จบแล้ว ที่มีคำสั่งรัน และตัวสุดท้าย ด้วยเมาส์และคีย์บอร์ด, ปิดแผง และตอบคำถามก่อนปิดทั้งสองทาง จากนั้น ./tasks/perf.sh เปิด 10 session ที่ข้อความเต็มและกว้าง 150 ตัวอักษร</td><td>shell เริ่มที่โฟลเดอร์ workspace และ env ไม่มีตัวแปรหรือค่าลับของพิราบ หน้าจอตาม branch ใหม่ใน 1 วินาที ข้อความไทยถูกต้อง พิมพ์ 100,000 บรรทัดแล้วแอปยังตอบสนองโดย p95 ไม่เกิน 16.7 ms และเก็บไม่เกิน 2,000 บรรทัดต่อ session ทั้งแอปใช้หน่วยความจำไม่เกิน window_memory 300 MB เมื่อ 10 session เต็ม vim แสดงและบันทึกไฟล์ถูกต้อง ข้อความกับสิ่งที่พิมพ์ไม่ปนข้าม session เปิดเกิน 10 ไม่ได้และบอกเหตุผล ปิดหนึ่ง session แล้วตัวอื่นยังรัน clipboard ไม่เปลี่ยนและไม่มีลิงก์เปิดเอง คำสั่งยังรันเมื่อปิดแผง ทุกทางปิดถามพร้อมชื่อคำสั่งทุกตัวที่รันอยู่ ปิดหรือ kill แล้วไม่มี process เหลือ และข้อความใน Terminal ไม่พบใน workspace, History และโฟลเดอร์แอป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>เลือกและเปลี่ยนประเภทได้โดยงานไม่หาย และไฟล์จาก phase 2 ยังใช้ได้</td><td>ui</td><td><code>cargo test -p pirap-ui --test request_types</code> สร้างทั้ง 7 ประเภทจากเมนูด้วยเมาส์และคีย์บอร์ด เปลี่ยนประเภทแล้วเลิกทำ เปลี่ยนแล้วบันทึก วาง cURL ที่ได้ HTTP, GraphQL, SSE และ WebSocket ที่เครื่องหมายคำพูดไม่ปิด และที่อ้างถึงไฟล์ แล้วเปิด request แบบ graphql ที่บันทึกด้วยรุ่น 0.2.0 รวมไฟล์ graphql ที่ใช้ GET และมี query params และ cURL ที่มี token ใน header กับรหัสใน URL แล้วปล่อยเป็นร่างและบันทึก</td><td>ได้ประเภทที่เลือกทุกครั้ง เลิกทำแล้วทุกช่องเท่าเดิม ส่วนที่จะหายมีชื่อบนแถบก่อนบันทึก ไม่มี process ของ curl และไม่มีการเปิดไฟล์ที่ผู้ใช้ไม่ได้เลือก ไฟล์ของ 0.2.0 เปิดเป็น GraphQL ส่งได้ และไม่เปลี่ยนสัก byte method กับ params ของไฟล์นั้นเห็นและแก้ได้ token กับรหัสอยู่ใน *.secret เท่านั้น ไม่พบในร่าง YAML และช่องคำสั่ง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>เรียก gRPC ได้ทุกแบบและบอกข้อผิดพลาดถูก</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test grpc</code> กับ server ที่เปิดและปิด reflection: unary, server stream, client stream, สองทาง, หยุดกลาง stream, ตอบ NOT_FOUND, TLS ที่ใบรับรองไม่ถูกต้อง, server ที่ไม่ได้เปิด และไฟล์ .proto ที่ import ไฟล์อื่น และ server ที่มีแต่ reflection v1alpha กับ token ใน Auth และใน metadata แล้วบันทึก แก้ค้างเป็นร่าง และ export</td><td>ข้อความตรงกับที่ server ส่งและรับทุกแบบ รหัส, metadata และ trailers ตรง หยุดแล้วข้อความเดิมยังอยู่ ไม่อ่านไฟล์ .proto นอกโฟลเดอร์สำหรับ import ที่เลือกตาม Q182 และไม่พบค่าลับใน History กับ log รวมถึงใน YAML, ร่าง และไฟล์ export ปลายทางใหม่ที่ผู้ใช้ไม่ยอมไม่ได้รับ token</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T15" data-status="todo"><td>T15</td><td>ส่งและอ่าน Kafka ได้โดยไม่กระทบ consumer ตัวอื่น</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test kafka</code> กับ Kafka จริงที่ test เปิดเองแบบล็อกรุ่น: ส่งพร้อม key กับ header, อ่านจากข้อความใหม่ เก่าสุด offset และเวลา, ครบจำนวน, หยุด, SASL ถูกกับผิด และ broker ที่ประกาศที่อยู่ซึ่งเครื่องนี้เข้าไม่ถึง ขณะมี consumer group อื่นอ่านอยู่, TLS ที่ใบรับรองถูกและผิด, ส่งไป topic ที่ไม่มีบน broker ที่เปิดสร้างเอง แล้วบันทึก แก้ค้างเป็นร่าง และ export</td><td>ข้อความ, partition กับ offset ตรง offset ของ group อื่นและรายชื่อ group บน broker ไม่เปลี่ยน ข้อผิดพลาดแต่ละแบบขึ้นข้อความตามร่าง และไม่พบรหัสผ่านใน History กับ log รวมถึงใน YAML, ร่าง และไฟล์ export รายชื่อ topic บน broker ไม่เปลี่ยน broker ที่แจ้งที่อยู่ใหม่ซึ่งผู้ใช้ไม่ยอมไม่ได้รับรหัส SASL</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T16" data-status="todo"><td>T16</td><td>script และ History ของ stream ถูกตามที่ตกลง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test stream_scripts</code> กับ gRPC stream, WebSocket, SSE และ Kafka: จบเอง, ครบจำนวน, กดหยุด และหลุด โดย script นับข้อความและพิมพ์ค่าลับ และข้อความ WebSocket ที่บันทึกไว้กับ header ของ SSE ที่มี token ไปปลายทางใหม่ แล้วบันทึก แก้ค้างเป็นร่าง และ export</td><td>script หลังคำตอบรันหนึ่งครั้งเมื่อจบเองหรือครบจำนวน และไม่รันเมื่อกดหยุดหรือหลุด <code>pm.response.json()</code> คือข้อความสุดท้าย History มีหนึ่งรายการต่อการเชื่อมต่อ จำนวนข้อความตรง และไม่มีเนื้อข้อความกับค่าลับ token ไม่อยู่ใน YAML, ร่าง และไฟล์ export และไม่ถูกส่งก่อนผู้ใช้ยอม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T17" data-status="todo"><td>T17</td><td>แถบล่างเรียงตามที่ตกลง และรายการคีย์ลัดตรงกับคีย์ที่ใช้ได้จริง</td><td>ui</td><td><code>cargo test -p pirap-ui --test shortcuts</code></td><td>ปุ่มเรียงตาม Q187 ทุกเมนูและที่หน้าเลือก workspace ทุกคีย์ที่ผูกไว้มีในรายการ และทุกคีย์ในรายการกดแล้วทำงานตามชื่อ เพิ่มคีย์โดยไม่ใส่ชื่อแล้ว test ไม่ผ่าน ค้นด้วยชื่อและด้วยปุ่มได้ทั้งสองภาษา เปิดด้วยปุ่มและ ⌘/ ปิดได้ผ่านปุ่มเท่านั้น โฟกัสกลับที่เดิม และคีย์ลัดของหน้าข้างหลังไม่ทำงานขณะเปิดอยู่</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>
   </div>
