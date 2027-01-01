@@ -38,6 +38,7 @@ pub(crate) struct RequestDesk {
     hosts: HostQuestions,
     schemas: Sends,
     card: Option<AskedAbout>,
+    cards_opened: u64,
 }
 
 enum Asked {

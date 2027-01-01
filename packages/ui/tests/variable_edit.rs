@@ -3,14 +3,15 @@ mod common;
 use std::time::Duration;
 
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use gpui_kit::{MouseButton, TestAppContext, point, px};
+use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
 use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
 use pirap_domain::{AuthData, HeaderEntry};
+use pirap_ui::screens::request::model::RequestCommand;
+use pirap_ui::shared::Command;
 
 use common::Opened;
 use common::requests::{in_orders, open_requests, request, shop_with};
 use common::shop::{Shop, dev};
-use pirap_ui::shared::Command;
 
 const VARIABLE: &str = "{{base_url}}";
 const OPENS: Duration = Duration::from_millis(260);
@@ -103,4 +104,191 @@ fn the_mouse_opens_the_card_from_every_kind_of_field(cx: &mut TestAppContext) {
         app.press("escape");
         assert!(!app.has("variable-card"), "{field}");
     }
+}
+
+const ENVIRONMENT: &str = "variable-card-environment";
+const OLD: &str = "http://localhost:3000";
+const NEW: &str = "http://new.test";
+const STORED: &str = "demo-token-not-real";
+
+fn one_url(url: &str) -> Shop {
+    let list = Request {
+        url: url.to_owned(),
+        ..request("List", "GET")
+    };
+    shop_with([
+        (in_orders("list"), list),
+        (in_orders("create"), request("Create", "POST")),
+    ])
+}
+
+fn secret_url() -> Shop {
+    one_url("{{api_token}}")
+}
+
+fn point_at_the_url(app: &mut Opened<'_>) {
+    let bounds = app.find("url").bounds();
+    let over = point(
+        bounds.left() + px(30.),
+        bounds.top() + bounds.size.height / 2.,
+    );
+    app.cx
+        .update(|window, cx| window.pointer_move(over, None::<MouseButton>, cx));
+    app.settle();
+    app.cx.executor().advance_clock(OPENS);
+    app.settle();
+}
+
+fn open_with_the_mouse<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = at(shop, None, cx);
+    point_at_the_url(&mut app);
+    assert!(app.has("variable-card"));
+    app
+}
+
+fn open_with_the_keyboard<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = at(shop, None, cx);
+    enter_the_card(&mut app);
+    app
+}
+
+fn enter_the_card(app: &mut Opened<'_>) {
+    app.click("url");
+    app.press("cmd-left");
+    app.press("alt-enter");
+    assert!(app.has("variable-card"));
+}
+
+fn tab_to(app: &mut Opened<'_>, id: impl Into<ElementId>) {
+    let id = id.into();
+    for _ in 0..20 {
+        if app.has(id.clone()) && app.is_focused(id.clone()) {
+            return;
+        }
+        app.press("tab");
+    }
+    panic!("the keyboard does not reach {id:?}: {:?}", app.labels());
+}
+
+fn press_the_button(app: &mut Opened<'_>, id: impl Into<ElementId>) {
+    tab_to(app, id);
+    app.press("enter");
+}
+
+fn value_on_disk(shop: &Shop, name: &str) -> Option<String> {
+    let mut values = shop.on_disk(&dev()).into_iter();
+    values.find(|(one, _)| one == name).map(|(_, value)| value)
+}
+
+fn secret(shop: &Shop, name: &str) -> Option<String> {
+    let value = shop.secret_on_disk(&dev(), name);
+    value.map(|value| value.expose().to_owned())
+}
+
+fn type_over(app: &mut Opened<'_>, value: &str) {
+    app.click(ENVIRONMENT);
+    app.replace(value);
+}
+
+#[gpui_kit::test]
+fn the_save_button_writes_the_typed_value(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_mouse(&shop, cx);
+    type_over(&mut app, NEW);
+    app.click("variable-card-save");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(app.has("variable-card-undo"));
+    assert_eq!(app.find(ENVIRONMENT).value(), Some(NEW));
+}
+
+#[gpui_kit::test]
+fn return_writes_the_typed_value(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(app.has("variable-card-undo"));
+}
+
+#[gpui_kit::test]
+fn a_second_save_in_the_same_card_is_written_too(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    for value in [NEW, "http://newer.test"] {
+        app.replace(value);
+        app.press("enter");
+        assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(value));
+    }
+}
+
+#[gpui_kit::test]
+fn a_secret_changed_elsewhere_is_not_written_over_at_once(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    shop.put_secret(&dev(), "api_token", "made-up-elsewhere");
+    shop.reads_again(&dev());
+    app.settle();
+    app.write("made-up-typed");
+    app.press("enter");
+    assert_eq!(
+        secret(&shop, "api_token").as_deref(),
+        Some("made-up-elsewhere")
+    );
+    assert!(app.has("variable-card-alarm"));
+    app.press("enter");
+    assert_eq!(secret(&shop, "api_token").as_deref(), Some("made-up-typed"));
+}
+
+#[gpui_kit::test]
+fn a_copy_of_a_secret_is_asked_about_and_saved_as_a_secret(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_mouse(&shop, cx);
+    type_over(&mut app, STORED);
+    app.click("variable-card-save");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(OLD));
+    app.click("variable-card-secret");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some("secret"));
+    assert_eq!(secret(&shop, "base_url").as_deref(), Some(STORED));
+}
+
+fn save_new(app: &mut Opened<'_>) {
+    app.replace(NEW);
+    app.press("enter");
+}
+
+#[gpui_kit::test]
+fn the_undo_link_puts_the_value_back(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_mouse(&shop, cx);
+    type_over(&mut app, NEW);
+    app.click("variable-card-save");
+    app.click("variable-card-undo");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(OLD));
+    assert_eq!(app.find(ENVIRONMENT).value(), Some(OLD));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_undo_and_puts_the_value_back(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    save_new(&mut app);
+    press_the_button(&mut app, "variable-card-undo");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(OLD));
+}
+
+#[gpui_kit::test]
+fn the_card_closes_when_another_request_is_shown_while_it_saves(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    let outbox = app.shell.read_with(app.cx, |shell, _| shell.outbox.clone());
+    app.cx.update(|window, cx| window.press("enter", cx));
+    app.cx.update(|_, cx| {
+        let show = RequestCommand::Show(in_orders("create"));
+        outbox.send(Command::Request(show), cx);
+    });
+    app.settle();
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(!app.has("variable-card"));
 }

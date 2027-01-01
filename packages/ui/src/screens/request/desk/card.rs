@@ -1,20 +1,63 @@
 use std::collections::BTreeMap;
 
-use gpui_kit::{App, Context, SharedString, Window};
-use pirap_application::ports::StoreError;
+use gpui_kit::{App, Context, Entity, SharedString, Window};
+use pirap_application::save_guard::Answer;
 use pirap_application::session::{
-    CardSlot as Slot, DraftBeside, SessionError, ShownValue, Standing, VariableCard as Found,
+    CardSlot as Slot, DraftBeside, EditPlace, SessionError, ShownValue, Standing,
+    VariableCard as Found, VariableSaved, VariableUndo, VariableUndone, WhyAsk,
 };
 use pirap_components::{
-    CardContent, CardHolder, CardInUse, CardSlot, CardStanding, CardValue, NoCollection,
+    CardAnswer, CardContent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide, CardSlot,
+    CardStanding, CardValue, CopiedSecret, NoCollection, VariableCard,
 };
-use pirap_domain::{DocPath, VarName};
+use pirap_domain::{Actor, BranchKey, DocPath, SecretValue, VarName};
 
 use crate::desk::{Desk, trouble};
 use crate::screens::request::model::CardCommand;
 
+struct Held {
+    place: EditPlace,
+    value: Option<ShownValue>,
+}
+
 pub(super) struct AskedAbout {
     path: DocPath,
+    name: VarName,
+    opening: u64,
+    held: BTreeMap<DocPath, Held>,
+    sides: [Option<DocPath>; 2],
+    undos: [Option<VariableUndo>; 2],
+}
+
+impl AskedAbout {
+    fn remember(&mut self, found: &Found) {
+        let path_of = |slot: &Slot| slot.place.path().clone();
+        self.sides = [
+            found.collection.as_ref().map(path_of),
+            Some(path_of(&found.environment)),
+        ];
+        for slot in found.collection.iter().chain([&found.environment]) {
+            let held = self.held.get(slot.place.path());
+            if held.is_none_or(|held| held.value != slot.value) {
+                let held = Held {
+                    place: slot.place.clone(),
+                    value: slot.value.clone(),
+                };
+                self.held.insert(path_of(slot), held);
+            }
+        }
+    }
+
+    fn place_of(&self, side: CardSide) -> Option<EditPlace> {
+        let document = self.sides[side as usize].as_ref()?;
+        self.held.get(document).map(|held| held.place.clone())
+    }
+}
+
+#[derive(Clone)]
+struct Ticket {
+    opening: u64,
+    branch: BranchKey,
     name: VarName,
 }
 
@@ -25,30 +68,239 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        match command {
+            CardCommand::Open { path, name } => self.open_the_card(path, name, window, cx),
+            CardCommand::Close => {
+                if let Some(open) = &mut self.open {
+                    open.request.card = None;
+                }
+            }
+            CardCommand::Save {
+                side,
+                value,
+                answer,
+            } => self.save_from_the_card(side, value, answer, window, cx),
+            CardCommand::Undo(sides) => self.undo_from_the_card(sides, window, cx),
+        }
+    }
+
+    fn open_the_card(
+        &mut self,
+        path: DocPath,
+        name: VarName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(open) = &mut self.open else {
             return;
         };
-        open.request.card = match command {
-            CardCommand::Open { path, name } => Some(AskedAbout { path, name }),
-            CardCommand::Close => None,
-        };
+        open.request.cards_opened += 1;
+        open.request.card = Some(AskedAbout {
+            path,
+            name,
+            opening: open.request.cards_opened,
+            held: BTreeMap::new(),
+            sides: [None, None],
+            undos: [None, None],
+        });
         self.show_the_card(window, cx);
     }
 
     pub(super) fn show_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = &self.open else {
+        let screen = self.shell.read(cx).request.clone();
+        let Some(content) = self.take_the_content(cx) else {
+            screen.update(cx, |screen, cx| screen.dismiss_the_card(window, cx));
             return;
         };
-        let Some(asked) = &open.request.card else {
-            return;
-        };
+        screen.update(cx, |screen, cx| screen.show_the_card(content, window, cx));
+    }
+
+    fn take_the_content(&mut self, cx: &App) -> Option<CardContent> {
+        let open = self.open.as_mut()?;
+        let asked = open.request.card.as_mut()?;
         let run = BTreeMap::new();
         let found = open.session.variable_card(&asked.path, &asked.name, &run);
-        let content = content_of(found, cx);
-        let screen = self.shell.read(cx).request.clone();
-        let card = screen.read(cx).card.card.clone();
-        card.update(cx, |card, cx| card.show(content, window, cx));
+        asked.remember(&found);
+        Some(content_of(found, cx))
     }
+
+    fn asked_card(&mut self) -> Option<(Ticket, &mut AskedAbout)> {
+        let open = self.open.as_mut()?;
+        let asked = open.request.card.as_mut()?;
+        let ticket = Ticket {
+            opening: asked.opening,
+            branch: open.branch.clone(),
+            name: asked.name.clone(),
+        };
+        Some((ticket, asked))
+    }
+
+    fn still_asked(&mut self, ticket: &Ticket) -> Option<&mut AskedAbout> {
+        let asked = self.open.as_mut()?.request.card.as_mut()?;
+        Some(asked).filter(|asked| asked.opening == ticket.opening)
+    }
+
+    fn is_on_the_branch(&self, ticket: &Ticket) -> bool {
+        let open = self.open.as_ref();
+        open.is_some_and(|open| open.branch == ticket.branch)
+    }
+
+    fn card(&self, cx: &App) -> Entity<VariableCard> {
+        let screen = self.shell.read(cx).request.read(cx);
+        screen.card.card.clone()
+    }
+
+    fn tell_the_card(&mut self, outcome: CardOutcome, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(content) = self.take_the_content(cx) else {
+            return;
+        };
+        let card = self.card(cx);
+        card.update(cx, |card, cx| card.tell(outcome, content, window, cx));
+        self.show_requests(window, cx);
+        self.flush(window, cx);
+    }
+
+    fn save_from_the_card(
+        &mut self,
+        side: CardSide,
+        value: SecretValue,
+        answer: Option<CardAnswer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((ticket, asked)) = self.asked_card() else {
+            return;
+        };
+        let Some(place) = asked.place_of(side) else {
+            return;
+        };
+        let name = ticket.name.clone();
+        let document = place.path().clone();
+        let answer = answer.map(answer_of);
+        self.in_background(
+            window,
+            cx,
+            move |session| session.save_variable(&place, &name, &value, answer, &Actor::User),
+            move |desk, saved, window, cx| {
+                desk.card_saved(&ticket, side, &document, saved, window, cx);
+            },
+        );
+    }
+
+    fn card_saved(
+        &mut self,
+        ticket: &Ticket,
+        side: CardSide,
+        document: &DocPath,
+        saved: Result<VariableSaved, SessionError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_here = self.is_on_the_branch(ticket);
+        let question = match &saved {
+            Ok(VariableSaved::NeedsAnswer(why)) => Some(self.question_of(why)),
+            _ => None,
+        };
+        let Some(asked) = self.still_asked(ticket) else {
+            return;
+        };
+        let outcome = match saved {
+            Ok(VariableSaved::Saved(undo)) => {
+                asked.held.remove(document);
+                asked.undos[side as usize] = Some(undo);
+                if is_here {
+                    CardOutcome::Saved
+                } else {
+                    CardOutcome::NothingToSave
+                }
+            }
+            Ok(VariableSaved::NothingToSave) => CardOutcome::NothingToSave,
+            Ok(VariableSaved::NeedsAnswer(_)) => match question {
+                Some(question) => CardOutcome::NeedsAnswer(question),
+                None => return,
+            },
+            Ok(VariableSaved::ChangedElsewhere) => {
+                asked.held.remove(document);
+                CardOutcome::ChangedElsewhere
+            }
+            Ok(VariableSaved::IsInADraft) => CardOutcome::IsInADraft,
+            Err(error) => {
+                if error == SessionError::BranchMoved {
+                    asked.held.remove(document);
+                }
+                CardOutcome::Failed(words(&error, document, cx))
+            }
+        };
+        self.tell_the_card(outcome, window, cx);
+    }
+
+    fn question_of(&self, why: &WhyAsk) -> CardQuestion {
+        let title = |document: &DocPath| {
+            let title = self.session().map(|session| session.title_of(document));
+            SharedString::from(title.unwrap_or_default())
+        };
+        match why {
+            WhyAsk::LooksSecret { copy_of } => CardQuestion::LooksSecret {
+                copy_of: copy_of.as_ref().map(|holder| CopiedSecret {
+                    variable: holder.variable.clone(),
+                    title: title(&holder.document),
+                }),
+            },
+            WhyAsk::SecretElsewhere(document) => CardQuestion::SecretElsewhere {
+                title: title(document),
+            },
+        }
+    }
+
+    fn undo_from_the_card(
+        &mut self,
+        sides: Vec<CardSide>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((ticket, asked)) = self.asked_card() else {
+            return;
+        };
+        let undos: Vec<(CardSide, VariableUndo)> = sides
+            .into_iter()
+            .filter_map(|side| Some((side, asked.undos[side as usize].take()?)))
+            .collect();
+        self.in_background(
+            window,
+            cx,
+            move |session| {
+                let failed = undos.iter().find(|(_, undo)| {
+                    let undone = session.undo_variable(undo, &Actor::User);
+                    !matches!(undone, Ok(VariableUndone::Undone))
+                });
+                let failed = failed.map(|(side, _)| *side);
+                let documents = undos.iter().map(|(_, undo)| undo.document().clone());
+                (failed, documents.collect::<Vec<_>>())
+            },
+            move |desk, (failed, documents), window, cx| {
+                let Some(asked) = desk.still_asked(&ticket) else {
+                    return;
+                };
+                for document in &documents {
+                    asked.held.remove(document);
+                }
+                let outcome = failed.map_or(CardOutcome::Undone, CardOutcome::CouldNotUndo);
+                desk.tell_the_card(outcome, window, cx);
+            },
+        );
+    }
+}
+
+fn answer_of(answer: CardAnswer) -> Answer {
+    match answer {
+        CardAnswer::KeepSecret => Answer::KeepSecret,
+        CardAnswer::SaveAsItIs => Answer::SaveAsItIs,
+        CardAnswer::NotASecret => Answer::NotASecret,
+    }
+}
+
+fn words(error: &SessionError, document: &DocPath, cx: &App) -> SharedString {
+    trouble::words(error, Some(document)).text(cx)
 }
 
 fn content_of(found: Found, cx: &App) -> CardContent {
@@ -74,7 +326,9 @@ fn content_of(found: Found, cx: &App) -> CardContent {
 
 fn slot_of(slot: Slot, cx: &App) -> CardSlot {
     let document = slot.place.path().clone();
-    let problem = slot.problem.map(|problem| words_of(problem, &document, cx));
+    let problem = slot
+        .problem
+        .map(|problem| words(&SessionError::Store(problem), &document, cx));
     CardSlot {
         holder: CardHolder {
             document,
@@ -90,10 +344,6 @@ fn slot_of(slot: Slot, cx: &App) -> CardSlot {
         is_in_a_draft: slot.draft == DraftBeside::OfThisVariable,
         problem,
     }
-}
-
-fn words_of(problem: StoreError, path: &DocPath, cx: &App) -> SharedString {
-    trouble::words(&SessionError::Store(problem), Some(path)).text(cx)
 }
 
 fn value_of(value: ShownValue) -> CardValue {

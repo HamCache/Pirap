@@ -1,12 +1,15 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Subscription, Window};
-use pirap_components::{CardEvent, FollowedByACard, VariableCard};
+use pirap_application::session::SessionError;
+use pirap_components::{CardContent, CardEvent, CardOutcome, FollowedByACard, VariableCard};
 
 use super::RequestScreen;
 use super::model::{CardCommand, RequestCommand};
+use crate::desk::trouble;
 
 pub(super) struct PageCard {
     pub card: Entity<VariableCard>,
+    shown: Option<CardContent>,
     _asks: Subscription,
 }
 
@@ -16,7 +19,11 @@ impl PageCard {
         let asks = cx.subscribe(&card, |screen, _, event, cx| {
             screen.obey_the_card(event, cx)
         });
-        Self { card, _asks: asks }
+        Self {
+            card,
+            shown: None,
+            _asks: asks,
+        }
     }
 }
 
@@ -38,10 +45,21 @@ impl RequestScreen {
                 path: page.item.path.clone(),
                 name: name.clone(),
             }),
-            CardEvent::Closed => Some(CardCommand::Close),
-            CardEvent::SaveAsked { .. }
-            | CardEvent::UndoAsked(_)
-            | CardEvent::ClearAsked
+            CardEvent::Closed => {
+                self.card.shown = None;
+                Some(CardCommand::Close)
+            }
+            CardEvent::SaveAsked {
+                side,
+                value,
+                answer,
+            } => Some(CardCommand::Save {
+                side: *side,
+                value: value.clone(),
+                answer: *answer,
+            }),
+            CardEvent::UndoAsked(sides) => Some(CardCommand::Undo(sides.clone())),
+            CardEvent::ClearAsked
             | CardEvent::RevealAsked(_)
             | CardEvent::CopyAsked(_)
             | CardEvent::OpenAsked(_) => None,
@@ -49,5 +67,31 @@ impl RequestScreen {
         if let Some(command) = command {
             self.send(RequestCommand::Card(command), cx);
         }
+    }
+
+    pub(super) fn show_the_card(
+        &mut self,
+        content: CardContent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.card.shown = Some(content.clone());
+        self.card
+            .card
+            .update(cx, |card, cx| card.show(content, window, cx));
+    }
+
+    pub(super) fn dismiss_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(content) = self.card.shown.take() else {
+            return;
+        };
+        let document = content.environment.holder.document.clone();
+        let reason = trouble::words(&SessionError::NotOpen(document), None).text(cx);
+        self.card.card.update(cx, |card, cx| {
+            card.leave(window, cx);
+            if card.is_open() {
+                card.tell(CardOutcome::Failed(reason), content, window, cx);
+            }
+        });
     }
 }
