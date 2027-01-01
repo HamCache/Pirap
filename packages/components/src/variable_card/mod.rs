@@ -283,7 +283,12 @@ impl VariableCard {
     }
 
     pub fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(opened) = &self.opened else { return };
+        let Some(opened) = &mut self.opened else {
+            return;
+        };
+        for field in opened.fields.iter_mut().flatten() {
+            field.mask_a_secret(window, cx);
+        }
         match &opened.step {
             Step::Saving(_) | Step::Asking { .. } => {}
             Step::Typing(Note::ChangedElsewhere(_)) if opened.is_changed(cx) => {}

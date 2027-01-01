@@ -282,6 +282,12 @@ impl SlotField {
         }
     }
 
+    pub(super) fn mask_a_secret(&mut self, window: &mut Window, cx: &mut Context<VariableCard>) {
+        if self.is_secret && !self.is_masked {
+            self.mask(true, window, cx);
+        }
+    }
+
     pub(super) fn paste(
         &mut self,
         clip: &str,

@@ -502,3 +502,25 @@ fn the_second_place_is_undone_when_the_first_cannot_be(cx: &mut TestAppContext) 
     assert_eq!(app.find(COLLECTION).value(), Some("http://collection.test"));
     assert!(app.says("Could not undo, because dev.yaml changed elsewhere"));
 }
+
+#[gpui_kit::test]
+fn an_edited_secret_that_cannot_be_saved_is_masked_on_another_menu(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(EYE);
+    app.click(ENVIRONMENT);
+    app.replace("made-up-edited");
+    shop.put_secret(&dev(), "api_token", "made-up-elsewhere");
+    shop.reads_again(&dev());
+    app.settle();
+    app.click(("menu", Menu::Environment as usize));
+    app.click(("menu", Menu::Request as usize));
+    assert!(app.has("variable-card"));
+    assert!(!shows_anywhere(&mut app, "made-up-edited"));
+    app.click(ENVIRONMENT);
+    app.press("enter");
+    assert_eq!(
+        secret(&shop, "api_token").as_deref(),
+        Some("made-up-edited")
+    );
+}
