@@ -14,6 +14,8 @@ mod drafts;
 mod git_buttons;
 mod git_found;
 #[cfg(test)]
+mod header_sets;
+#[cfg(test)]
 mod history;
 #[cfg(test)]
 mod known_secrets;

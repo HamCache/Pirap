@@ -118,6 +118,9 @@ pub(crate) fn of_opening(error: &SessionError) -> TroubleReason {
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::SecretsUnread(_)
         | SessionError::NoSuchField(_)
+        | SessionError::HeaderSetNameEmpty
+        | SessionError::HeaderSetNameTaken
+        | SessionError::NoSuchHeaderSet
         | SessionError::BranchMoved => TroubleReason::Unreadable,
     }
 }
@@ -199,6 +202,9 @@ pub(crate) fn of_an_import(error: &SessionError) -> ImportProblem {
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::SecretsUnread(_)
         | SessionError::NoSuchField(_)
+        | SessionError::HeaderSetNameEmpty
+        | SessionError::HeaderSetNameTaken
+        | SessionError::NoSuchHeaderSet
         | SessionError::BranchMoved => plain(ImportReason::Unreadable),
     }
 }
@@ -229,6 +235,9 @@ pub(crate) fn of_an_export(error: &SessionError) -> WriteFailure {
         | SessionError::TwoVariablesShareAName(_)
         | SessionError::SecretsUnread(_)
         | SessionError::NoSuchField(_)
+        | SessionError::HeaderSetNameEmpty
+        | SessionError::HeaderSetNameTaken
+        | SessionError::NoSuchHeaderSet
         | SessionError::BranchMoved => WriteFailure::Other,
     }
 }
@@ -289,6 +298,9 @@ pub(crate) fn words(error: &SessionError, saving: Option<&DocPath>) -> Msg {
             ..
         }) => Msg::ToastNewerAnswers,
         SessionError::Watch(_) => Msg::ToastNotWatched,
+        SessionError::HeaderSetNameEmpty => Msg::ToastHeaderSetNameEmpty,
+        SessionError::HeaderSetNameTaken => Msg::ToastHeaderSetNameTaken,
+        SessionError::NoSuchHeaderSet => Msg::ToastHeaderSetGone,
         SessionError::Store(_)
         | SessionError::App(_)
         | SessionError::Git(_)
