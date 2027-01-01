@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use pirap_domain::ContentHash;
-use pirap_domain::secret_guess::{SecretPart, guess, guess_in_file, guess_in_text};
+use pirap_domain::secret_guess::{
+    SecretPart, guess, guess_in_a_body, guess_in_file, guess_in_text,
+};
 
 #[derive(Clone, Default)]
 pub struct SecretFinder {
@@ -37,6 +39,10 @@ impl SecretFinder {
         self.not_marked(guess_in_file(text), text)
     }
 
+    pub fn parts_in_a_body(&self, text: &str) -> Vec<Range<usize>> {
+        self.not_marked(guess_in_a_body(text), text)
+    }
+
     fn not_marked(&self, guessed: Vec<SecretPart>, text: &str) -> Vec<Range<usize>> {
         guessed
             .into_iter()
@@ -46,7 +52,7 @@ impl SecretFinder {
     }
 
     pub fn is_not_secret(&self, part: &str) -> bool {
-        self.not_secret.contains(&ContentHash::of(part.as_bytes()))
+        !self.not_secret.is_empty() && self.not_secret.contains(&ContentHash::of(part.as_bytes()))
     }
 }
 

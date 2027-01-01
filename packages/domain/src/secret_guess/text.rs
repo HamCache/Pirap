@@ -1,8 +1,9 @@
 mod random;
 
 use std::ops::Range;
+use std::sync::LazyLock;
 
-use super::name::{self, NameHint};
+use super::name::{self, Hints, NameHint};
 use super::{Provider, SecretPart, SecretReason};
 
 #[derive(Clone, Copy)]
@@ -329,38 +330,58 @@ fn json_web_tokens(text: &str, parts: &mut Vec<SecretPart>) {
     }
 }
 
+static KNOWN_TOKENS_BY_FIRST_BYTE: LazyLock<Vec<Vec<usize>>> = LazyLock::new(|| {
+    let mut by_first_byte = vec![Vec::new(); 256];
+    for (index, (_, prefix, ..)) in KNOWN_TOKENS.iter().enumerate() {
+        by_first_byte[usize::from(prefix.as_bytes()[0])].push(index);
+    }
+    by_first_byte
+});
+
 fn known_tokens(text: &str, parts: &mut Vec<SecretPart>) {
-    for (provider, prefix, shortest, body) in KNOWN_TOKENS {
-        if text.len() < prefix.len() + shortest {
-            continue;
-        }
-        let mut from = 0;
-        while let Some(start) = text[from..].find(prefix).map(|at| from + at) {
+    let mut look_from = [0; KNOWN_TOKENS.len()];
+    for (start, byte) in text.bytes().enumerate() {
+        for index in &KNOWN_TOKENS_BY_FIRST_BYTE[usize::from(byte)] {
+            let (provider, prefix, shortest, body) = KNOWN_TOKENS[*index];
             let body_start = start + prefix.len();
+            if start < look_from[*index] || !text.as_bytes()[start..].starts_with(prefix.as_bytes())
+            {
+                continue;
+            }
             let rest = &text[body_start..];
-            let length = length_while(rest, |c| match body {
-                Body::Words | Body::WordsWithADigit => is_word_character(c),
-                Body::WordsAndDots => is_word_character(c) || c == '.',
-                Body::AwsKeyId => c.is_ascii_alphanumeric(),
-            });
+            let length = length_while(rest, |c| belongs_to_a_token(body, c));
+            look_from[*index] = body_start + length;
             let found = rest[..length].trim_end_matches('.');
-            let has_the_right_letters = match body {
-                Body::Words | Body::WordsAndDots => true,
-                Body::WordsWithADigit => found.contains(|c: char| c.is_ascii_digit()),
-                Body::AwsKeyId => {
-                    found.len() == shortest
-                        && found
-                            .chars()
-                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-                }
-            };
-            if found.len() >= shortest && has_the_right_letters && starts_a_word(text, start) {
+            if found.len() >= shortest
+                && has_the_right_letters(body, found, shortest)
+                && starts_a_word(text, start)
+            {
                 parts.push(SecretPart {
                     range: start..body_start + found.len(),
                     reason: SecretReason::KnownToken(provider),
                 });
             }
-            from = body_start + length;
+        }
+    }
+}
+
+fn belongs_to_a_token(body: Body, c: char) -> bool {
+    match body {
+        Body::Words | Body::WordsWithADigit => is_word_character(c),
+        Body::WordsAndDots => is_word_character(c) || c == '.',
+        Body::AwsKeyId => c.is_ascii_alphanumeric(),
+    }
+}
+
+fn has_the_right_letters(body: Body, found: &str, length_of_an_id: usize) -> bool {
+    match body {
+        Body::Words | Body::WordsAndDots => true,
+        Body::WordsWithADigit => found.contains(|c: char| c.is_ascii_digit()),
+        Body::AwsKeyId => {
+            found.len() == length_of_an_id
+                && found
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
         }
     }
 }
@@ -551,11 +572,12 @@ fn name_before(text: &str) -> &str {
 }
 
 fn named_members(text: &str, parts: &mut Vec<SecretPart>) {
+    let mut hints = Hints::default();
     let mut from = 0;
     while let Some(colon) = text[from..].find(':').map(|at| from + at) {
         from = colon + 1;
         let (name, name_is_quoted) = member_name(&text[..colon]);
-        if name.is_empty() || name::hint(name) != NameHint::Secret {
+        if name.is_empty() || hints.of(name) != NameHint::Secret {
             continue;
         }
         let after = &text[from..];

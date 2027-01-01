@@ -58,9 +58,8 @@ impl Privacy {
         if !self.knows_every_secret && !text.is_empty() {
             return RedactedText::hidden();
         }
-        let mut parts = self.finder.parts(None, text);
-        parts.append(&mut self.finder.parts_in_a_file(text));
-        self.known.redact_with(text, parts)
+        self.known
+            .redact_with(text, self.finder.parts_in_a_body(text))
     }
 
     pub fn hide_in_a_page(&self, text: &str) -> RedactedText {
