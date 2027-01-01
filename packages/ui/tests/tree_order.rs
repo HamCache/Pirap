@@ -869,3 +869,27 @@ fn option_with_an_arrow_in_the_name_of_a_row_leaves_the_row_where_it_is(cx: &mut
     });
     app.close();
 }
+
+#[gpui_kit::test]
+fn a_folder_that_opened_for_a_drag_closes_when_nothing_is_dropped(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_arrow("Orders");
+    let closed = ["Orders", "List", "Create", "Realtime", "Cancel"];
+    let as_it_was = files_of(&shop);
+    let beside_the_list = app.find(("request", 0_usize)).bounds().right() + px(300.);
+
+    drag(&mut app, "List", "Realtime", 0.5);
+    app.cx.executor().advance_clock(Duration::from_millis(900));
+    wait_for_rows(
+        &mut app,
+        &["Orders", "List", "Create", "Realtime", "Events", "Cancel"],
+    );
+    let outside = point(beside_the_list, px(300.));
+    move_to(&mut app, outside);
+    release(&mut app, outside);
+
+    wait_for_rows(&mut app, &closed);
+    assert_eq!(files_of(&shop), as_it_was);
+    app.close();
+}

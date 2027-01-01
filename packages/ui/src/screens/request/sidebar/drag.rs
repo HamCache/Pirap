@@ -180,7 +180,10 @@ impl RequestScreen {
             .as_ref()
             .is_some_and(|drag| drag._escape.is_some());
         if is_held && !cx.has_active_drag() {
-            self.tree.drag = None;
+            let screen = cx.entity();
+            cx.defer(move |cx| {
+                screen.update(cx, |screen, cx| screen.put_the_drag_back(cx));
+            });
         }
     }
 
@@ -274,12 +277,11 @@ impl RequestScreen {
     }
 
     fn drop_the_drag(&mut self, cx: &mut Context<Self>) {
-        let landing = self.landing_of_the_drag();
-        let Some(drag) = self.tree.drag.take() else {
+        let Some(Landing::Here { place, .. }) = self.landing_of_the_drag() else {
+            self.put_the_drag_back(cx);
             return;
         };
-        if let Some(Landing::Here { place, .. }) = landing {
-            let item = drag.item;
+        if let Some(Drag { item, .. }) = self.tree.drag.take() {
             let command = TreeCommand::Move { item, place };
             self.send(RequestCommand::Tree(command), cx);
         }
