@@ -406,3 +406,32 @@ fn every_language_has_colours(cx: &mut TestAppContext) {
         violet,
     );
 }
+
+#[test]
+fn format_refuses_what_is_not_json_and_leaves_its_strings() {
+    for text in [
+        "{'a  b': 'x,  y'}",
+        "{\"a\":`x  y`}",
+        "{\"a\" \"b\" 1}",
+        "[1,,2]",
+        "[1,]",
+        "{\"a\":1,}",
+        "{a:1}",
+        "{\"a\": hello  world}",
+        "{\"a\":1}{\"b\":2}",
+        "01",
+        "{\"a\":1,\u{a0}\"b\":2}",
+        "{ }}",
+    ] {
+        assert!(pirap_components::formatted_json(text).is_err(), "{text}");
+    }
+    for text in [
+        "-0.5e+3",
+        "{\"a\":{{x}}{{y}}, {{more}}}",
+        "[1{{zeros}}, {{list}}]",
+        "\u{feff}{}",
+    ] {
+        let formatted = pirap_components::formatted_json(text);
+        assert!(formatted.is_ok(), "{text}: {formatted:?}");
+    }
+}
