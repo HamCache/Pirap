@@ -13,6 +13,8 @@ use pirap_components::{KeyValues, KnownNames, Mark, RowId, TabChoice, TabRow};
 use pirap_domain::{DocPath, HeaderEntry};
 use pirap_text::{Msg, digits};
 
+pub(super) use docs::written_text;
+
 use super::RequestScreen;
 use super::inputs::Secrets;
 use super::model::{Page, RequestChange, RowIsGone, Spot};
@@ -106,6 +108,10 @@ impl Sections {
         follow_one(&mut self.script, page, window, cx);
         follow_one(&mut self.settings, page, window, cx);
         follow_one(&mut self.docs, page, window, cx);
+    }
+
+    pub fn is_writing_docs(&self) -> bool {
+        self.docs.as_ref().is_some_and(docs::Docs::is_being_written)
     }
 
     fn script(&mut self) -> Option<&mut script::Script> {

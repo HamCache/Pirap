@@ -114,6 +114,13 @@ pub const STATES: &[&str] = &[
     "req-settings-wrong",
     "req-docs",
     "req-docs-none",
+    "group-overview",
+    "group-overview-edit",
+    "group-overview-new",
+    "group-version",
+    "group-folder-docs",
+    "group-folder-docs-edit",
+    "group-folder-docs-none",
     "dev-console",
     "dev-console-empty",
     "dev-network",
@@ -305,6 +312,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         screen.set(environment::states::dev(), window, cx)
     });
     match group {
+        "group" => return request::states::show(shell, state, window, cx),
         "req" => {
             if name == "answer-markdown" {
                 request::RequestScreen::preview_the_next_answer(cx);

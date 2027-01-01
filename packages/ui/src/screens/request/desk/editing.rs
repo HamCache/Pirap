@@ -20,7 +20,7 @@ fn put(change: RequestChange, request: &mut Request) {
         RequestChange::BeforeRequest(script) => request.scripts.before_request = script,
         RequestChange::AfterResponse(script) => request.scripts.after_response = script,
         RequestChange::Docs(docs) => request.docs = docs,
-        RequestChange::Secret { .. } => {}
+        RequestChange::Version(_) | RequestChange::Secret { .. } => {}
     }
 }
 
@@ -31,6 +31,7 @@ fn put_in_a_group(change: RequestChange, group: &mut Group) {
         RequestChange::BeforeRequest(script) => group.scripts.before_request = script,
         RequestChange::AfterResponse(script) => group.scripts.after_response = script,
         RequestChange::Docs(docs) => group.docs = docs,
+        RequestChange::Version(version) => group.version = version,
         RequestChange::Address(_)
         | RequestChange::Method(_)
         | RequestChange::Params(_)
