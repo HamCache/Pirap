@@ -472,7 +472,7 @@ impl Scripting<'_> {
             problem => PackageRefusal::Failed(problem.to_string()),
         };
         let finder = self.session.state().finder.clone();
-        let around = self.session.around(Some(self.ports), stop);
+        let around = self.around(stop);
         let prepared = prepare(&on_screen, &finder, &OnlyRows(self.session), around);
         let prepared = prepared.map_err(refusal_of)?;
         let agreed = self.gate.pass(&prepared.to_the_proxy, stop);
