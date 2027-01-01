@@ -343,6 +343,21 @@ impl Shell {
         self.request.update(cx, act);
     }
 
+    fn save_what_is_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.has_modal(cx) || self.is_choosing() {
+            return;
+        }
+        match self.menu {
+            Menu::Request => self
+                .request
+                .update(cx, |requests, cx| requests.save_now(cx)),
+            Menu::Environment => self
+                .environment
+                .update(cx, |environment, cx| environment.save_now(window, cx)),
+            _ => {}
+        }
+    }
+
     fn close_tab(&mut self, cx: &mut Context<Self>) {
         if !self.is_at(Menu::Request) || !self.request.read(cx).has_tabs() {
             self.outbox.send(Command::LeaveApp, cx);
@@ -617,8 +632,8 @@ impl Render for Shell {
             .on_action(cx.listener(|shell, _: &SendRequest, _, cx| {
                 shell.in_the_requests(cx, |requests, cx| requests.send_now(cx));
             }))
-            .on_action(cx.listener(|shell, _: &SaveDocument, _, cx| {
-                shell.in_the_requests(cx, |requests, cx| requests.save_now(cx));
+            .on_action(cx.listener(|shell, _: &SaveDocument, window, cx| {
+                shell.save_what_is_shown(window, cx);
             }))
             .on_action(cx.listener(|shell, _: &StopRequest, _, cx| {
                 if shell.request.read(cx).is_asking_for_a_send() {

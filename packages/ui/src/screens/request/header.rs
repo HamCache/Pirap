@@ -25,14 +25,19 @@ impl RequestScreen {
     }
 
     pub fn save_now(&self, cx: &mut Context<Self>) {
+        let typed = self.typed_and_not_left(cx);
         let page = self.model.page.as_ref();
         let to_save = page.filter(|page| {
             page.broken.is_none()
                 && (page.item.path.is_unsaved()
                     || page.item.draft.is_some()
+                    || typed.is_some()
                     || self.has_typed_text(cx))
         });
         if let Some(page) = to_save {
+            if let Some((place, change)) = typed {
+                self.send(RequestCommand::Edit { place, change }, cx);
+            }
             self.send(RequestCommand::Save(page.item.path.clone()), cx);
         }
     }

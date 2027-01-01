@@ -53,7 +53,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-cmd-]", NextTab, Some(REQUEST_CONTEXT)),
         KeyBinding::new("shift-cmd-[", PreviousTab, Some(REQUEST_CONTEXT)),
         KeyBinding::new("cmd-enter", SendRequest, Some(REQUEST_CONTEXT)),
-        KeyBinding::new("cmd-s", SaveDocument, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("cmd-s", SaveDocument, None),
         KeyBinding::new("cmd-.", StopRequest, Some(REQUEST_CONTEXT)),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),

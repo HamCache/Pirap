@@ -344,6 +344,35 @@ fn restore_brings_the_saved_proxy_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_address_is_all_that_was_typed_and_the_key_saves_it(cx: &mut TestAppContext) {
+    for (name, tab, file) in [
+        ("Orders", "Proxy", orders()),
+        ("Refunds", "Settings", refunds()),
+    ] {
+        for by in [By::Mouse, By::Keyboard] {
+            let shop = shop_of(
+                with_proxy("Orders", own_proxy()),
+                with_proxy("Refunds", own_proxy()),
+            );
+            let mut app = open_in("en", &shop, cx);
+            app.open_group(name);
+            app.show_tab(tab, by);
+            app.type_in("config-proxy-url", "http://127.0.0.1:9", by);
+            app.press("cmd-s");
+            let url = || {
+                let proxy = on_disk(&shop, &file).proxy;
+                proxy.server().map(|server| server.url.clone())
+            };
+            app.wait_until("the address is in the file", |_| {
+                url().as_deref() == Some("http://127.0.0.1:9")
+            });
+            assert!(app.page().item.draft.is_none(), "{name} {by:?}");
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
 fn an_address_typed_and_not_left_is_saved_with_the_collection(cx: &mut TestAppContext) {
     let shop = shop_of(with_proxy("Orders", own_proxy()), named("Refunds"));
     let mut app = open_in("en", &shop, cx);
