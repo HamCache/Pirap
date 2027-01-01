@@ -34,6 +34,7 @@ fn callback_words() -> Vec<CallbackWords> {
             language: language.code.to_owned(),
             received: say(Msg::CallbackReceived),
             nothing: say(Msg::CallbackNothing),
+            another: say(Msg::CallbackAnother),
         }
     });
     in_each.collect()
@@ -50,6 +51,8 @@ mod tests {
         assert_eq!(codes, ["en", "th"]);
         assert!(words[0].received.contains("close this tab"));
         assert!(words[1].received.contains("ปิด tab นี้"));
+        assert!(words[0].another.contains("does not belong to the login"));
+        assert!(words[1].another.contains("ไม่ใช่ของ login"));
         assert!(!format!("{words:?}").contains("200b"));
     }
 

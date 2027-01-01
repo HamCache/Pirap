@@ -25,6 +25,7 @@ fn callbacks() -> Callbacks {
         language: language.to_owned(),
         received: received.to_owned(),
         nothing: "Nothing <came>".to_owned(),
+        another: "Another <login>".to_owned(),
     };
     let words = vec![words("en", "Close this tab"), words("th", "ปิด tab นี้ได้")];
     Callbacks::saying(words).that_wait(LONGEST_WAIT)
@@ -150,6 +151,10 @@ fn a_page_hands_over_what_came_behind_the_hash() {
     let page = login.visit("/callback", &login.host());
     assert!(page.contains("<script>") && page.contains("location.hash"));
     assert!(page.contains("Nothing &lt;came>"));
+    assert!(page.contains(
+        "<div id=\"another\" role=\"status\" hidden><p lang=\"en\">Another &lt;login></p>"
+    ));
+    assert!(page.contains("answer.status===403?'another'"));
     let origin = format!("http://{}", login.host());
     let done = login.hand_over("access_token=t%20k&state=x", &origin);
     assert!(done.starts_with("HTTP/1.1 200 OK"), "{done}");
@@ -174,10 +179,13 @@ fn an_answer_with_the_state_of_another_login_is_given_a_page_and_the_wait_goes_o
     for other in others {
         let visited = login.visit(&format!("/callback?{other}"), &login.host());
         let handed_over = login.hand_over(other, &origin);
-        for page in [visited, handed_over] {
-            assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{other}: {page}");
-            assert!(page.contains("location.hash"), "{other}: {page}");
-        }
+        assert!(
+            visited.starts_with("HTTP/1.1 200 OK\r\n"),
+            "{other}: {visited}"
+        );
+        assert!(visited.contains("location.hash"), "{other}: {visited}");
+        let status = "HTTP/1.1 403 Forbidden\r\n";
+        assert!(handed_over.starts_with(status), "{other}: {handed_over}");
     }
     login.visit("/callback?code=2&state=x", &login.host());
     assert_eq!(login.answered(), pairs(&[("code", "2"), ("state", "x")]));

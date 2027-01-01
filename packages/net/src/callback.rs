@@ -15,10 +15,11 @@ const TIME_TO_WRITE: Duration = Duration::from_secs(1);
 const MOST_VISITS_AT_ONCE: usize = 16;
 const MOST_BYTES: usize = 128 * 1024;
 const MOST_HEADERS: usize = 100;
+const OF_ANOTHER_LOGIN: &str = "403 Forbidden";
 const HAND_OVER: &str = "const found=location.hash.slice(1);\
 const show=(id)=>{document.getElementById(id).hidden=false};\
 if(found){history.replaceState(null,'',location.pathname);\
-fetch(location.pathname,{method:'POST',body:found}).then(()=>show('received'),()=>show('nothing'))}\
+fetch(location.pathname,{method:'POST',body:found}).then((answer)=>show(answer.ok?'received':answer.status===403?'another':'nothing'),()=>show('nothing'))}\
 else show('nothing');";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub struct CallbackWords {
     pub language: String,
     pub received: String,
     pub nothing: String,
+    pub another: String,
 }
 
 pub struct Callbacks {
@@ -223,6 +225,8 @@ impl Waiting {
         let pairs = pairs_in(text);
         Heard::All(if self.is_of_this_login(&pairs) {
             Asked::Answer(pairs)
+        } else if request.method == Some("POST") {
+            Asked::Refused(OF_ANOTHER_LOGIN)
         } else {
             Asked::Page
         })
@@ -284,9 +288,11 @@ impl Waiting {
         let start = "<!doctype html><meta charset=\"utf-8\"><meta name=\"color-scheme\" content=\"light dark\"><title>Pirap</title><main>";
         if hands_over {
             let nothing = lines(|words| &words.nothing);
+            let another = lines(|words| &words.another);
             format!(
                 "{start}<div id=\"received\" role=\"status\" hidden>{received}</div>\
-                 <div id=\"nothing\" role=\"status\" hidden>{nothing}</div></main><script>{HAND_OVER}</script>"
+                 <div id=\"nothing\" role=\"status\" hidden>{nothing}</div>\
+                 <div id=\"another\" role=\"status\" hidden>{another}</div></main><script>{HAND_OVER}</script>"
             )
         } else {
             format!("{start}{received}</main>")
