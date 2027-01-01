@@ -240,3 +240,117 @@ scripts:
     };
     assert_eq!((script.as_str(), line), ("Get order", Some(3)));
 }
+
+type Step = (&'static str, u16, &'static [(&'static str, bool)]);
+
+const SAMPLE_SERVER: &str = "PIRAP_SAMPLE_SERVER";
+
+const SAMPLE_COLLECTION: &str = "\
+pirap: 1
+name: Users
+auth:
+  type: bearer
+  token: '{{session}}'
+";
+
+const ISSUE_TOKEN: &str = "\
+pirap: 1
+name: Issue a token
+method: POST
+url: '{{base_url}}/auth/token'
+auth:
+  type: none
+body:
+  kind: raw
+  language: json
+  text: '{\"name\": \"{{user}}\"}'
+scripts:
+  before_request: |
+    pm.environment.set('user', 'ann');
+  after_response: |
+    pm.test('has a token', () => pm.expect(pm.response.json().token.split('.')).to.have.lengthOf(3));
+    pm.environment.set('session', pm.response.json().token);
+";
+
+const CREATE_USER: &str = "\
+pirap: 1
+name: Create a user
+method: POST
+url: '{{base_url}}/users'
+auth:
+  type: none
+body:
+  kind: raw
+  language: json
+  text: '{\"name\": \"{{user}}\", \"email\": \"{{user}}-{{$guid}}@example.test\"}'
+scripts:
+  after_response: |
+    pm.test('is created', () => pm.response.to.have.status(201));
+    pm.test('has the name', () => pm.expect(pm.response.json().name).to.eql(pm.environment.get('user')));
+    pm.collectionVariables.set('user_id', pm.response.json().id);
+";
+
+const FIND_USER: &str = "\
+pirap: 1
+name: Find the user
+method: GET
+url: '{{base_url}}/users/:id'
+path_variables:
+- name: id
+  value: '{{user_id}}'
+scripts:
+  after_response: |
+    pm.test('is the same user', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('user_id')));
+";
+
+const DELETE_USER: &str = "\
+pirap: 1
+name: Delete the user
+method: DELETE
+url: '{{base_url}}/users/{{user_id}}'
+scripts:
+  after_response: |
+    pm.test('is deleted', () => pm.response.to.have.status(204));
+";
+
+#[test]
+#[ignore = "set PIRAP_SAMPLE_SERVER to the address of the example `users` of axum-autodoc"]
+fn the_sample_server_takes_a_token_a_script_has_kept() {
+    let base = std::env::var(SAMPLE_SERVER).expect("the address of the sample server");
+    let (app_folder, folder) = (TestFolder::new("app"), TestFolder::new("sample"));
+    let dev = format!("pirap: 1\nvariables:\n- name: base_url\n  value: {base}\n");
+    let files = [
+        ("environments/dev.yaml", dev.as_str()),
+        ("collections/shop/collection.yaml", SAMPLE_COLLECTION),
+        ("collections/shop/token.yaml", ISSUE_TOKEN),
+        ("collections/shop/create.yaml", CREATE_USER),
+        ("collections/shop/find.yaml", FIND_USER),
+        ("collections/shop/delete.yaml", DELETE_USER),
+    ];
+    for (file, text) in files {
+        write(folder.path(), &format!("pirap/{file}"), text);
+    }
+    let session = open(&start(app_folder.path()), folder.path());
+    session
+        .switch_environment(Some(&environment("dev")), &Actor::User)
+        .expect("a known Environment");
+    let (ports, consent) = (real_ports(), FakeConsent::yes());
+    let steps: [Step; 6] = [
+        ("token", 200, &[("has a token", true)]),
+        (
+            "create",
+            201,
+            &[("is created", true), ("has the name", true)],
+        ),
+        ("find", 200, &[("is the same user", true)]),
+        ("delete", 204, &[("is deleted", true)]),
+        ("find", 404, &[("is the same user", false)]),
+        ("delete", 404, &[("is deleted", false)]),
+    ];
+    for (name, status, tests) in steps {
+        let sent = send(&session, &ports, &request(name), &consent);
+        let sent = sent.unwrap_or_else(|problem| panic!("{name}: {problem}"));
+        assert_eq!((name, sent.answer.status), (name, status));
+        assert_eq!(tests_of(&sent), tests, "{name}");
+    }
+}
