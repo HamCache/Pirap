@@ -1,5 +1,5 @@
 use pirap_application::ports::StoreError;
-use pirap_application::save_guard::Answers;
+use pirap_application::save_guard::{Answer, Answers};
 use pirap_application::session::{Place, SaveOutcome, TreeItem, WorkspaceSession};
 use pirap_domain::{Actor, DocPath, Document, TabMenu};
 
@@ -46,8 +46,13 @@ fn name_group(session: &WorkspaceSession, path: &DocPath, name: &str) {
 }
 
 fn save(session: &WorkspaceSession, path: &DocPath) {
-    let saved = session.save(path, &Answers::default(), &Actor::User);
-    assert!(matches!(saved.unwrap(), SaveOutcome::Saved { .. }));
+    let asked = session.save(path, &Answers::default(), &Actor::User);
+    let SaveOutcome::NeedsAnswer(findings) = asked.unwrap() else {
+        panic!("the key of the shop looks like a secret");
+    };
+    let answers = Answers::the_same_for(&findings, Answer::SaveAsItIs);
+    let saved = session.save(path, &answers, &Actor::User).unwrap();
+    assert!(matches!(saved, SaveOutcome::Saved { .. }), "{saved:?}");
 }
 
 fn break_the_file(lab: &Lab, path: &DocPath, error: Option<StoreError>) {
@@ -113,8 +118,9 @@ const CAUSES: [Cause; 27] = [
         assert!(saved.unwrap().1.is_some());
     }),
     ("a delete", |_, session| {
-        let first = path("collections/orders/first.yaml");
-        session.delete_in_tree(&first, &Actor::User).unwrap();
+        let mut items = built_anew(session).into_iter();
+        let first = items.find(|item| item.name == "First").unwrap();
+        session.delete_in_tree(&first.path, &Actor::User).unwrap();
     }),
     ("a change on the disk", |lab, _| {
         let json = r#"{"name":"From outside","method":"DELETE","url":"http://a.test/list"}"#;
