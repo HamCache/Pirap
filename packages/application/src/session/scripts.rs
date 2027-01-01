@@ -19,13 +19,13 @@ use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
     ScriptEvent, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine,
     ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SecretHider, SendError,
-    StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
+    SendSettings, StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
 };
 use crate::privacy::Privacy;
 use crate::save_guard::Answers;
 use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
-    StoppedByScript, WhyStopped, deliveries_to, prepare,
+    StoppedByScript, WhyStopped, deliveries_to, prepare, stays_with_its_server,
 };
 
 const MOST_BYTES_OF_A_TEXT: usize = 10 * 1024;
@@ -70,7 +70,7 @@ pub(super) struct Reached {
     document: DocPath,
     a_secret: AtomicBool,
     answers_of: Mutex<BTreeSet<Origin>>,
-    cookies_of: Mutex<BTreeSet<String>>,
+    cookies_of: Mutex<BTreeSet<Origin>>,
 }
 
 impl Reached {
@@ -107,10 +107,12 @@ impl Reached {
             || !lock(&self.cookies_of).is_empty()
     }
 
-    pub fn carried_to(&self, to: &Address) -> Option<Carried> {
-        let hosts = lock(&self.cookies_of);
-        let has_foreign_cookies = hosts.iter().any(|host| *host != to.host);
+    pub fn carried_to(&self, to: &Address, settings: &SendSettings) -> Option<Carried> {
         let to = Origin::of(to);
+        let stays = stays_with_its_server(settings);
+        let has_foreign_cookies = lock(&self.cookies_of)
+            .iter()
+            .any(|from| *from != to || !stays);
         let has_foreign_answers = lock(&self.answers_of).iter().any(|from| *from != to);
         let is_asked =
             self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies || has_foreign_answers;
@@ -129,8 +131,8 @@ struct ScriptJar {
 impl CookieJar for ScriptJar {
     fn header_for(&self, url: &str) -> Option<SecretValue> {
         let cookies = self.inner.header_for(url)?;
-        let host = Address::of(url).ok()?.host;
-        lock(&self.reached.cookies_of).insert(host);
+        let from = Origin::of(&Address::of(url).ok()?);
+        lock(&self.reached.cookies_of).insert(from);
         Some(cookies)
     }
 
@@ -291,7 +293,10 @@ impl<'a> Scripting<'a> {
         prepared.deliveries.append(&mut deliveries_to(
             &to,
             &order.settings,
-            self.reached.carried_to(&to).into_iter().collect(),
+            self.reached
+                .carried_to(&to, &order.settings)
+                .into_iter()
+                .collect(),
             prepared.environment.as_ref(),
         ));
         order.is_payload_private = true;

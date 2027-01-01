@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent, ScriptFault,
-    ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue, StopSwitch,
-    TestResult, TestVerdict, ValueChange,
+    Answer, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
+    ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
+    StopSwitch, TestResult, TestVerdict, ValueChange,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
@@ -816,6 +816,26 @@ fn put_a_cookie(bench: &Bench, url: &str) {
     bench.session.change_cookies(change).unwrap();
 }
 
+#[test]
+fn cookies_that_a_script_read_ask_before_they_go_to_another_scheme_host_or_port() {
+    let asks = |from: &'static str, to: &str| {
+        let reads = on("own before", move |script, _| {
+            let jar: Arc<dyn CookieJar> = script.cookies().unwrap();
+            assert_eq!(jar.header_for(from).unwrap().expose(), "cart=7");
+        });
+        let bench = Bench::new(shop(to), reads);
+        put_a_cookie(&bench, from);
+        bench.send().unwrap();
+        let order = &bench.sender.orders()[0];
+        assert!(order.is_payload_private, "{from} {to}");
+        asked(&bench).len()
+    };
+    assert_eq!(asks("http://api.test/", "http://api.test/orders"), 0);
+    assert_eq!(asks("http://bank.test/", "http://api.test/orders"), 1);
+    assert_eq!(asks("https://api.test/", "http://api.test/orders"), 1);
+    assert_eq!(asks("https://api.test/", "https://api.test:8443/"), 1);
+}
+
 const ROUTE_OF_THE_WORKSPACE: &str = r#"{"proxy":{"custom":{"url":"http://proxy.test:3128"}}}"#;
 const UNCHECKED_ROUTE: &str = r#"{"verify_tls":false}"#;
 
@@ -826,6 +846,38 @@ fn shop_by(url: &str, settings: &str) -> Vec<(DocPath, Document)> {
     };
     request.settings = serde_json::from_str(settings).unwrap();
     documents
+}
+
+#[test]
+fn cookies_that_a_script_read_ask_before_they_take_another_route_to_their_own_server() {
+    let carried = |settings: &str| {
+        let reads = on("own before", |script, _| {
+            let jar = script.cookies().unwrap();
+            assert!(jar.header_for("https://api.test/").is_some());
+        });
+        let bench = Bench::new(shop_by("https://api.test/orders", settings), reads);
+        put_a_cookie(&bench, "https://api.test/");
+        bench.send().unwrap();
+        let carried = asked(&bench).into_iter().map(|(_, what)| what);
+        carried.collect::<Vec<Carried>>()
+    };
+    let script = Carried::Script {
+        document: collection(),
+    };
+    for settings in [
+        ROUTE_OF_THE_WORKSPACE,
+        UNCHECKED_ROUTE,
+        r#"{"send_auth_to_other_hosts":true}"#,
+    ] {
+        assert!(carried(settings).contains(&script), "{settings}");
+    }
+    for settings in [
+        "{}",
+        r#"{"proxy":"off"}"#,
+        r#"{"send_auth_to_other_hosts":true,"follow_redirects":false}"#,
+    ] {
+        assert_eq!(carried(settings), [], "{settings}");
+    }
 }
 
 #[test]

@@ -498,6 +498,10 @@ fn sends_auth_on(settings: &SendSettings) -> bool {
     settings.follow_redirects && settings.send_auth_to_other_hosts
 }
 
+pub(crate) fn stays_with_its_server(settings: &SendSettings) -> bool {
+    is_safe_route(settings) && !sends_auth_on(settings)
+}
+
 fn through(proxy: &Proxy) -> Through {
     match proxy {
         Proxy::System => Through::TheProxyOfThisComputer,

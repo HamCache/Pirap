@@ -21,7 +21,7 @@ pub(crate) use credentials::{Login, with_token};
 pub(crate) use fill::{Around, names_with_a_value};
 pub(crate) use order::{
     Prepared, PreparedLogin, deliveries_to, deliveries_to_the_browser, host_of, is_safe_route,
-    prepare, prepare_login, usable,
+    prepare, prepare_login, stays_with_its_server, usable,
 };
 pub(crate) use sketch::Sketch;
 
