@@ -12,6 +12,7 @@ mod packages;
 mod params;
 mod script;
 mod settings;
+mod visualize;
 
 use std::time::Instant;
 
@@ -487,6 +488,9 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         match open {
             Some(Place::Request(section)) => screen.show_section(section, window, cx),
             Some(Place::Answer(part)) => {
+                if part == AnswerPart::Visualize {
+                    screen.show_section(Section::Script, window, cx);
+                }
                 screen.show_part(part, cx);
                 screen.see_to_the_page(window, cx);
             }
