@@ -1803,6 +1803,9 @@
       "too_large_about": "ขนาด {size} บันทึกเป็นไฟล์เพื่ออ่าน",
       "no_preview": "ไม่มีตัวอย่างสำหรับ body นี้",
       "no_preview_about": "ดูตัวอย่างได้เฉพาะรูปภาพและ Markdown",
+      "drawing": "กำลังวาดรูป…",
+      "not_drawn": "วาดรูปนี้ไม่ได้",
+      "not_drawn_about": "ไฟล์อาจเสียหาย หรือใหญ่เกินกว่าจะวาดได้",
       "more_tests": "อีก {count} รายการ"
     },
     "example": {

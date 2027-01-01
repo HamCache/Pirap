@@ -1998,6 +1998,9 @@
       "too_large_about": "{size}. Save it to a file to read it.",
       "no_preview": "No preview for this body",
       "no_preview_about": "Preview shows pictures and Markdown.",
+      "drawing": "Drawing the picture…",
+      "not_drawn": "This picture cannot be drawn",
+      "not_drawn_about": "It may be damaged, or too large to draw.",
       "more_tests": "+{count} more"
     },
     "example": {
