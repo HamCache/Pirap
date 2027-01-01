@@ -1,4 +1,4 @@
-use gpui_kit::{ClipboardItem, ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
+use gpui_kit::{ClipboardItem, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
 use pirap_domain::{AuthData, DocPath, Document, Group, SecretSlot, SecretValue};
@@ -219,10 +219,10 @@ impl Opened<'_> {
 
     fn scroll_to_the_end_of_the_choices(&mut self) {
         let position = self.find("choices").bounds().center();
-        self.cx.simulate_event(ScrollWheelEvent {
+        self.cx.simulate_event(ScrollEvent {
             position,
             delta: ScrollDelta::Pixels(point(px(0.), px(-2000.))),
-            ..ScrollWheelEvent::default()
+            ..ScrollEvent::default()
         });
         self.settle();
     }
