@@ -2,7 +2,7 @@ use std::io;
 use std::sync::Arc;
 
 use pirap_application::ports::{
-    AddedHeader, Answer, Download, SendError, SendOrder, Sender, StopSwitch,
+    AddedHeader, Answer, Download, Leg, SendError, SendOrder, Sender, Sent, StopSwitch, TripWatch,
 };
 
 use tokio::runtime::{Builder, Runtime};
@@ -40,11 +40,16 @@ impl Http {
         })
     }
 
-    fn run_under(&self, order: &SendOrder, watch: &Watch) -> Result<Answer, SendError> {
+    fn run_under(
+        &self,
+        order: &SendOrder,
+        watch: &Watch,
+        seen: &dyn TripWatch,
+    ) -> Result<Answer, SendError> {
         let Some(runtime) = &self.runtime else {
             return Err(SendError::Stopped);
         };
-        runtime.block_on(watch.guard(run(&self.shared, order, watch)))
+        runtime.block_on(watch.guard(run(&self.shared, order, watch, seen)))
     }
 }
 
@@ -54,7 +59,7 @@ impl Sender for Http {
     }
 
     fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError> {
-        self.run_under(order, &Watch::new(stop, order.settings.timeout))
+        self.send_watched(order, stop, &Unwatched)
     }
 
     fn download(
@@ -64,8 +69,25 @@ impl Sender for Http {
         stop: &StopSwitch,
     ) -> Result<Answer, SendError> {
         let watch = Watch::new(stop, order.settings.timeout);
-        self.run_under(order, &watch.of_a_download(download))
+        self.run_under(order, &watch.of_a_download(download), &Unwatched)
     }
+
+    fn send_watched(
+        &self,
+        order: &SendOrder,
+        stop: &StopSwitch,
+        seen: &dyn TripWatch,
+    ) -> Result<Answer, SendError> {
+        self.run_under(order, &Watch::new(stop, order.settings.timeout), seen)
+    }
+}
+
+struct Unwatched;
+
+impl TripWatch for Unwatched {
+    fn leaves(&self, _: &Sent) {}
+
+    fn arrived(&self, _: Leg) {}
 }
 
 impl Drop for Http {

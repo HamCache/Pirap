@@ -12,6 +12,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
+use super::dev_log::{RequestOrigin, Traced};
 use super::group_settings::OnlyRows;
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
@@ -593,7 +594,10 @@ impl<'a> Scripting<'a> {
         if stop.is_stopped() {
             return Err(not_answered(SendError::Stopped));
         }
-        let answer = self.ports.sender.send(&prepared.order, stop);
+        let mut used = self.secrets();
+        used.extend(prepared.secrets.iter().cloned());
+        let traced = Traced::new(self.session, RequestOrigin::Script, self.path, used);
+        let answer = traced.send(self.ports.sender.as_ref(), &prepared.order, stop);
         let answer = answer.map_err(not_answered)?;
         self.learn_the_cookies();
         let size = answer.body.len();
@@ -621,10 +625,12 @@ impl<'a> Scripting<'a> {
             at: self.session.app.clock.now(),
             place: place.clone(),
             kind: line.kind,
-            text: self.hidden(&line.text),
+            text: self.session.hide_used(&line.text, &lock(&self.secrets)),
             line: line.line,
         };
-        self.tell(ScriptEvent::Printed(line));
+        self.session.dev_log.printed(self.path, line.clone());
+        let text = line.text.cut_to_bytes(MOST_BYTES_OF_A_TEXT);
+        self.tell(ScriptEvent::Printed(ConsoleLine { text, ..line }));
     }
 
     fn tell(&self, event: ScriptEvent) {

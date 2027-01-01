@@ -9,6 +9,8 @@ mod changes;
 #[cfg(test)]
 mod cookies;
 #[cfg(test)]
+mod dev_log;
+#[cfg(test)]
 mod drafts;
 #[cfg(test)]
 mod git_buttons;

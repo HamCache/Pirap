@@ -83,8 +83,8 @@ pub use script_value::ScriptValue;
 pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot, secret_set_by_a_script};
 pub use secret_field::SecretField;
 pub use settings::{
-    FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,
-    Theme, WindowPlace,
+    DevToolsHeight, DevToolsTab, FilesLayout, HistoryLimits, LanguageCode, LimitError,
+    RecentWorkspace, Settings, SidebarWidth, Theme, WindowPlace,
 };
 pub use snippet::Snippet;
 pub use state::{RunningCommit, SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};

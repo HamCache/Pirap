@@ -11,6 +11,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::add_cookies;
+use super::dev_log::{RequestOrigin, Traced};
 use super::sending::Signing;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
@@ -159,7 +160,8 @@ impl WorkspaceSession {
         if stop.is_stopped() {
             return Err(not_answered(SendError::Stopped).into());
         }
-        let answer = ports.sender.send(&prepared.order, stop);
+        let traced = Traced::new(self, RequestOrigin::Schema, path, used.clone());
+        let answer = traced.send(ports.sender.as_ref(), &prepared.order, stop);
         self.work_on_private_files(|notices| self.learn_from(&jar, notices));
         let answer = answer.map_err(not_answered)?;
         let loaded = LoadedSchema {

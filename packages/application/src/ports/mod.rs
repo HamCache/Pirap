@@ -59,6 +59,7 @@ pub use system::{
 pub use vault::{VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse, VaultValues};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
 pub use watching::{
-    ConsoleLine, FinishedTest, KeptIn, ScriptEvent, ScriptPlace, ScriptWatcher, WrittenValue,
+    ConsoleLine, FinishedTest, KeptIn, Leg, ScriptEvent, ScriptPlace, ScriptWatcher, TripWatch,
+    WrittenValue,
 };
 pub use workspaces::{FoundFile, Inspection, OpenWorkspace, Workspaces};

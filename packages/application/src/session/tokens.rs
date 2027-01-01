@@ -12,6 +12,7 @@ use pirap_domain::{
 use serde_json::{Map, Value};
 
 use super::consent::Gate;
+use super::dev_log::{RequestOrigin, Traced};
 use super::scripts::Reached;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
@@ -129,6 +130,7 @@ pub(super) struct Asking<'a> {
     pub gate: &'a Gate<'a>,
     pub reached: Option<&'a Reached>,
     pub stop: &'a StopSwitch,
+    pub path: &'a DocPath,
 }
 
 fn kept(tokens: &SecretMap, slot: TokenSlot) -> Option<&str> {
@@ -223,6 +225,7 @@ impl WorkspaceSession {
             gate: &gate,
             reached: None,
             stop,
+            path,
         };
         let tokens = asking.ask()?;
         let kept = self.keep_token(&login, tokens)?;
@@ -676,7 +679,9 @@ impl Asking<'_> {
 
     fn send(&self, order: &SendOrder) -> Result<Answer, LoginProblem> {
         self.check_stop()?;
-        let answer = self.ports.sender.send(order, self.stop);
+        let secrets = self.login.known.secrets.clone();
+        let traced = Traced::new(self.session, RequestOrigin::Token, self.path, secrets);
+        let answer = traced.send(self.ports.sender.as_ref(), order, self.stop);
         answer.map_err(|error| match error {
             SendError::Stopped => LoginProblem::Stopped,
             error => LoginProblem::NotAnswered(error),
