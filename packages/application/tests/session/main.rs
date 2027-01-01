@@ -1,6 +1,8 @@
 #![cfg(feature = "testing")]
 
 #[cfg(test)]
+mod around_request;
+#[cfg(test)]
 mod branches;
 #[cfg(test)]
 mod changes;
@@ -23,6 +25,8 @@ mod labels;
 mod own_commits;
 #[cfg(test)]
 mod private_values;
+#[cfg(test)]
+mod request_menu;
 #[cfg(test)]
 mod requests;
 #[cfg(test)]

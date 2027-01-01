@@ -3,7 +3,7 @@ use pirap_domain::{
     BranchKey, BranchName, CommitId, DocPath, FileStem, Timestamp, VarName, WorkspaceRoot,
 };
 
-use crate::screens::{branches, choose, environment, git, history, settings};
+use crate::screens::{branches, choose, environment, git, history, request, settings};
 use crate::shared::Menu;
 use crate::shell::{Shell, rail};
 
@@ -17,6 +17,37 @@ pub const STATES: &[&str] = &[
     "ws-first",
     "ws-found",
     "ws-error",
+    "req-tabs",
+    "req-new",
+    "req-empty",
+    "req-first",
+    "req-close",
+    "req-conflict",
+    "req-save-to",
+    "req-guard",
+    "req-moved",
+    "req-changes",
+    "req-naming",
+    "req-ok",
+    "req-sending",
+    "req-stopped",
+    "req-error",
+    "req-missing",
+    "req-newhost",
+    "req-tls",
+    "req-answer-headers",
+    "req-answer-cookies",
+    "req-answer-tests",
+    "req-params",
+    "req-params-path",
+    "req-auth",
+    "req-auth-hidden",
+    "req-headers",
+    "req-body",
+    "req-script",
+    "req-settings",
+    "req-docs",
+    "req-docs-none",
     "env-list",
     "env-no-side",
     "env-changed",
@@ -181,6 +212,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         screen.set(environment::states::dev(), window, cx)
     });
     match group {
+        "req" => return request::states::show(shell, name, window, cx),
         "env" => return environment::states::show(shell, name, window, cx),
         "hist" => return history::states::show(shell, name, window, cx),
         "set" => return settings::states::show(shell, name, window, cx),
@@ -188,7 +220,7 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         "branch" => return branches::states::show(shell, name, window, cx),
         "footer" => return branches::states::show_closed(shell, name, cx),
         "rail" => return rail::states::show(shell, name, window, cx),
-        "soon" => shell.show(Menu::Request, cx),
+        "soon" => shell.show(Menu::Flows, cx),
         _ => return false,
     }
     true

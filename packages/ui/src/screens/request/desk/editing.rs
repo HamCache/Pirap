@@ -1,0 +1,54 @@
+use gpui_kit::{Context, Window};
+use pirap_application::session::EditPlace;
+use pirap_domain::Document;
+use pirap_domain::request::Request;
+
+use crate::desk::Desk;
+use crate::screens::request::model::RequestChange;
+
+fn put(change: RequestChange, request: &mut Request) {
+    match change {
+        RequestChange::Address(line) => request.type_address(&line),
+        RequestChange::Method(method) => request.method = method,
+        RequestChange::Params(params) => request.params = params,
+        RequestChange::PathVariables(rows) => request.path_variables = rows,
+        RequestChange::Headers(headers) => request.headers = headers,
+        RequestChange::AddedHeadersOff(names) => request.added_headers_off = names,
+        RequestChange::Body(body) => request.body = body,
+        RequestChange::Auth(auth) => request.auth = auth,
+        RequestChange::Settings(settings) => request.settings = *settings,
+        RequestChange::BeforeRequest(script) => request.scripts.before_request = script,
+        RequestChange::AfterResponse(script) => request.scripts.after_response = script,
+        RequestChange::Docs(docs) => request.docs = docs,
+        RequestChange::Secret { .. } => {}
+    }
+}
+
+impl Desk {
+    pub(super) fn edit_request(
+        &mut self,
+        place: &EditPlace,
+        change: RequestChange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let landed = match change {
+            RequestChange::Secret { slot, value } => {
+                open.session.set_secret_field_at(place, &slot, value)
+            }
+            change => open.session.edit_document_at(place, |document| {
+                if let Document::Request(request) = document {
+                    put(change, request);
+                }
+            }),
+        };
+        if let Err(error) = landed {
+            self.complain(&error, cx);
+        }
+        self.show_requests(window, cx);
+        self.flush(window, cx);
+    }
+}

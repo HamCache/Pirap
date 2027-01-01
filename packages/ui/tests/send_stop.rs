@@ -1,0 +1,392 @@
+mod common;
+
+use std::io::ErrorKind;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use common::Opened;
+use common::requests::{in_orders, open_requests, request, shop_with};
+use common::server::SlowServer;
+use common::shop::{Shop, dev};
+use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
+use pirap_application::ports::SendError;
+use pirap_application::testing::{FakeSender, answer_to};
+use pirap_domain::request::Request;
+
+const LIST: &str = "http://shop.test/List";
+const CREATE: &str = "http://shop.test/Create";
+const A_WHILE: i64 = 1000;
+
+fn shop(server: &SlowServer) -> Shop {
+    let mut shop = shop_with([
+        (in_orders("list"), request("List", "GET")),
+        (in_orders("create"), request("Create", "POST")),
+    ]);
+    shop.fakes.sender = server.sender();
+    shop
+}
+
+fn open_both<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_requests(shop, cx);
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+    }
+    app.click(("tab", 0_usize));
+    app
+}
+
+fn wait(app: &mut Opened<'_>, what: &str, is_so: impl Fn(&mut Opened<'_>) -> bool) {
+    let started = Instant::now();
+    loop {
+        app.settle();
+        if is_so(app) {
+            return;
+        }
+        let is_late = started.elapsed() > Duration::from_secs(20);
+        assert!(!is_late, "{what}: {:?}", app.texts());
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn later(shop: &Shop) {
+    shop.fakes.clock.advance_millis(A_WHILE);
+}
+
+fn starts(app: &mut Opened<'_>, text: &str) -> bool {
+    app.texts().iter().any(|shown| shown.starts_with(text))
+}
+
+#[gpui_kit::test]
+fn send_is_stop_at_the_same_place_until_the_answer(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    let place = app.find("send").bounds();
+    app.click("send");
+    assert_eq!(app.label("send"), "Stop");
+    assert_eq!(app.find("send").bounds(), place);
+    assert!(app.is_focused("send"));
+    assert!(app.says("Sending"));
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+
+    server.answer(LIST, 201, "{\"id\": 1042}");
+    wait(&mut app, "the answer is shown", |app| {
+        app.says("201 Created")
+    });
+    assert_eq!(app.label("send"), "Send");
+    assert_eq!(app.find("send").bounds(), place);
+    assert!(app.is_focused("send"));
+    assert!(app.says("84 ms"));
+    assert!(app.says("12 B"));
+}
+
+#[gpui_kit::test]
+fn stop_ends_at_once_and_a_late_answer_is_not_shown(cx: &mut TestAppContext) {
+    let server = SlowServer::that_hears_no_stop();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    later(&shop);
+    app.click("send");
+    assert_eq!(app.label("send"), "Send");
+    assert!(app.says("Stopped"));
+    assert!(starts(
+        &mut app,
+        "The server may have received the request."
+    ));
+    server.answer(LIST, 200, "late");
+    wait(&mut app, "the late answer", |_| server.answered() == 1);
+    assert!(app.says("Stopped"));
+
+    later(&shop);
+    app.change_url(CREATE);
+    app.click("send-again");
+    assert_eq!(app.label("send"), "Stop");
+    server.answer(CREATE, 201, "new");
+    wait(&mut app, "the new answer", |app| {
+        assert!(!app.says("200 OK"));
+        app.says("201 Created")
+    });
+}
+
+#[gpui_kit::test]
+fn the_server_side_of_a_stopped_request_sees_the_stop(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.press("cmd-enter");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    later(&shop);
+    app.press("cmd-enter");
+    assert_eq!(app.label("send"), "Stop", "sending again waits");
+    app.press("cmd-.");
+    assert!(app.says("Stopped"));
+    wait(&mut app, "the stop arrives", |_| server.saw_a_stop(LIST));
+    assert_eq!(server.got(), [LIST]);
+}
+
+#[gpui_kit::test]
+fn a_double_click_counts_once_even_after_a_quick_answer(cx: &mut TestAppContext) {
+    let mut shop = shop(&SlowServer::default());
+    shop.fakes.sender = Arc::new(FakeSender::default());
+    let sender = shop.fakes.sender.clone();
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the first answer", |app| app.says("200 OK"));
+    app.click("send");
+    assert_eq!(app.label("send"), "Send", "it is too soon");
+    shop.fakes.clock.advance_millis(399);
+    app.click("send");
+    assert_eq!(sender.orders().len(), 1);
+    shop.fakes.clock.advance_millis(1);
+    app.click("send");
+    wait(&mut app, "the second request", |_| {
+        sender.orders().len() == 2
+    });
+}
+
+#[gpui_kit::test]
+fn a_double_click_on_stop_does_not_send_again(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.click_twice("send");
+    assert_eq!(
+        app.label("send"),
+        "Stop",
+        "the second click does not stop it"
+    );
+    later(&shop);
+    app.click_twice("send");
+    assert_eq!(app.label("send"), "Send");
+    assert!(app.says("Stopped"));
+}
+
+#[gpui_kit::test]
+fn each_tab_sends_and_stops_by_itself(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    app.click(("tab", 1_usize));
+    assert_eq!(app.label("send"), "Send");
+    app.click("send");
+    wait(&mut app, "both are sent", |_| server.got().len() == 2);
+    later(&shop);
+    app.click("send");
+    assert!(app.says("Stopped"));
+    server.answer(LIST, 204, "");
+    app.click(("tab", 0_usize));
+    wait(&mut app, "the other answer", |app| {
+        app.says("204 No Content")
+    });
+    app.click(("tab", 1_usize));
+    assert!(app.says("Stopped"));
+    wait(&mut app, "only one stop", |_| server.saw_a_stop(CREATE));
+    assert!(!server.saw_a_stop(LIST));
+}
+
+#[gpui_kit::test]
+fn closing_the_tab_of_a_running_request_stops_it(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    app.press("cmd-w");
+    assert_eq!(app.tabs(), ["POST Create*"]);
+    wait(&mut app, "the stop arrives", |_| server.saw_a_stop(LIST));
+    app.click_row("List");
+    assert!(app.says("No response yet"));
+}
+
+#[gpui_kit::test]
+fn an_answer_stays_with_the_branch_it_was_sent_from(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    shop.switch_git_to("feature");
+    app.settle();
+    app.click_row("List");
+    assert_eq!(app.label("send"), "Send");
+    assert!(app.says("No response yet"));
+    server.answer(LIST, 200, "of main");
+    wait(&mut app, "it ends", |app| {
+        let desk = app.desk.clone();
+        desk.read_with(app.cx, |_, _| shop.fakes.sender.orders().len() == 1)
+    });
+    assert!(!app.says("200 OK"));
+    shop.switch_git_to("main");
+    wait(&mut app, "the answer is at home", |app| app.says("200 OK"));
+    assert!(!server.saw_a_stop(LIST));
+}
+
+#[gpui_kit::test]
+fn a_problem_says_what_happened_and_offers_a_way(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    server.reply(LIST, |_| {
+        Err(SendError::NotConnected {
+            address: "shop.test:80".to_owned(),
+            kind: ErrorKind::ConnectionRefused,
+        })
+    });
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    let title = "Can't connect to shop.test:80";
+    wait(&mut app, "the problem", |app| app.says(title));
+    assert_eq!(app.label("send"), "Send");
+    assert!(app.has("send-again"));
+    app.click("way-out");
+    assert_eq!(app.menu(), pirap_ui::shared::Menu::Environment);
+}
+
+#[gpui_kit::test]
+fn missing_values_are_listed_with_a_way_to_each(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.change_url("http://{{nowhere}}/:id");
+    app.click("send");
+    wait(&mut app, "the problem", |app| {
+        app.says("2 values are missing")
+    });
+    assert!(app.says("nowhere has no value"));
+    assert!(app.says(":id in the URL has no value"));
+    assert!(server.got().is_empty());
+    assert!(app.has(("fill", 0_usize)));
+    assert!(app.has(("fill", 1_usize)));
+}
+
+fn with_a_secret(server: &SlowServer) -> Shop {
+    let secretly = Request {
+        url: "http://shop.test/{{api_token}}".to_owned(),
+        ..request("List", "GET")
+    };
+    let mut shop = shop_with([(in_orders("list"), secretly)]);
+    shop.fakes.sender = server.sender();
+    shop
+}
+
+fn open_secretly<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_requests(shop, cx);
+    app.send(pirap_ui::shared::Command::UseEnvironment(Some(dev())));
+    app.click_row("Orders");
+    let row = app.row("List");
+    app.click_twice(("request", row));
+    app
+}
+
+const SECRETLY: &str = "http://shop.test/demo-token-not-real";
+
+#[gpui_kit::test]
+fn a_secret_for_a_new_host_waits_for_the_answer_of_the_user(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_a_secret(&server);
+    let mut app = open_secretly(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    assert!(app.says("Send api_token to shop.test?"));
+    assert!(app.is_focused("refuse-host"));
+    assert_eq!(app.label("send"), "Stop");
+    assert!(server.got().is_empty());
+    app.click("refuse-host");
+    wait(&mut app, "nothing is sent", |app| {
+        app.says("The request was not sent")
+    });
+    assert!(server.got().is_empty());
+
+    later(&shop);
+    app.click("send");
+    wait(&mut app, "the question again", |app| app.has("refuse-host"));
+    app.click("approve-host");
+    assert!(!app.has("refuse-host"));
+    wait(&mut app, "it is sent", |_| server.got() == [SECRETLY]);
+    server.answer(SECRETLY, 200, "");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+
+    later(&shop);
+    app.click("send");
+    wait(&mut app, "no question any more", |_| {
+        server.got().len() == 2
+    });
+    assert!(!app.has("refuse-host"));
+    server.answer(SECRETLY, 200, "");
+}
+
+#[gpui_kit::test]
+fn a_stop_ends_the_question_about_a_host(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_a_secret(&server);
+    let mut app = open_secretly(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    later(&shop);
+    app.press("cmd-.");
+    assert!(!app.has("refuse-host"));
+    assert!(app.says("Stopped"));
+    assert!(server.got().is_empty());
+}
+
+#[gpui_kit::test]
+fn the_question_of_another_branch_waits_until_the_user_is_back(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_a_secret(&server);
+    let mut app = open_secretly(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    shop.switch_git_to("feature");
+    app.settle();
+    assert!(!app.has("refuse-host"));
+    shop.switch_git_to("main");
+    app.settle();
+    app.click("refuse-host");
+    wait(&mut app, "nothing is sent", |app| {
+        app.says("The request was not sent")
+    });
+    assert!(server.got().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_request_that_skips_the_check_of_tls_says_so(cx: &mut TestAppContext) {
+    let mut careless = request("List", "GET");
+    careless.settings.verify_tls = false;
+    let shop = shop_with([(in_orders("list"), careless)]);
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    assert!(starts(&mut app, "This request skips TLS verification"));
+    app.click("turn-tls-on");
+    assert!(!starts(&mut app, "This request skips TLS verification"));
+    assert!(app.page().request.settings.verify_tls);
+}
+
+#[gpui_kit::test]
+fn an_answer_has_its_headers_cookies_and_tests(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    server.reply(LIST, |order| {
+        let headers = [
+            ("X-Kind", "order"),
+            ("Set-Cookie", "id=7; Path=/; HttpOnly"),
+        ];
+        Ok(answer_to(order, 200, &headers, "hello"))
+    });
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    let elements = app.cx.update(|window, _| window.elements());
+    assert!(elements.iter().any(|one| one.value() == Some("hello")));
+    app.click("answer-parts-1");
+    assert!(app.says("X-Kind"));
+    app.click("answer-parts-2");
+    assert!(app.says("Path=/; HttpOnly"));
+    app.click("answer-parts-3");
+    assert!(app.says("No tests ran."));
+}

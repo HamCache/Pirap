@@ -1,0 +1,232 @@
+use std::path::PathBuf;
+
+use gpui_kit::SharedString;
+use pirap_application::session::{
+    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, TokenView,
+};
+use pirap_components::RowId;
+use pirap_domain::request::{Body, Request, RequestSettings};
+use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue};
+
+use super::outcome::Reply;
+use crate::screens::environment::model::BrokenFile;
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RequestModel {
+    pub menu: RequestMenu,
+    pub page: Option<Page>,
+    pub notice: Option<RequestNotice>,
+    pub question: Option<Question>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    pub item: RequestItem,
+    pub place: Option<EditPlace>,
+    pub request: Request,
+    pub around: AroundRequest,
+    pub secrets: Vec<SecretFieldView>,
+    pub reply: Reply,
+    pub token: Option<TokenModel>,
+    pub groups: Vec<SharedString>,
+    pub broken: Option<BrokenFile>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TokenModel {
+    pub view: Option<TokenView>,
+    pub getting: Reply,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequestNotice {
+    ChangedOutside,
+    DeletedOutside,
+    BrokenOutside,
+    Saved(SavedAs),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SavedAs {
+    Plainly,
+    Moved { count: usize, group: SharedString },
+    AsTyped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Question {
+    Close {
+        path: DocPath,
+        name: SharedString,
+    },
+    Discard {
+        path: DocPath,
+        name: SharedString,
+        is_unsaved: bool,
+    },
+    SaveTo {
+        path: DocPath,
+        name: SharedString,
+        groups: Vec<GroupChoice>,
+        first: Option<DocPath>,
+    },
+    Guard(RequestGuard),
+    NewHost {
+        path: DocPath,
+        name: SharedString,
+        deliveries: Vec<Delivery>,
+    },
+    Changes {
+        name: SharedString,
+        rows: Vec<ChangedField>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupChoice {
+    pub path: DocPath,
+    pub title: SharedString,
+    pub inside: SharedString,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestGuard {
+    pub path: DocPath,
+    pub file: SharedString,
+    pub group: SharedString,
+    pub values: Vec<GuardedField>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuardedField {
+    pub place: SharedString,
+    pub value: SecretValue,
+    pub can_be_moved: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedField {
+    pub field: SharedString,
+    pub from: SharedString,
+    pub to: SharedString,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RequestCommand {
+    Create,
+    CreateCollection(NewName),
+    Show(DocPath),
+    Keep(DocPath),
+    OpenGroup {
+        path: DocPath,
+        is_open: bool,
+    },
+    Edit {
+        place: EditPlace,
+        change: RequestChange,
+    },
+    Close(DocPath),
+    CloseAnyway {
+        path: DocPath,
+        keeps_draft: bool,
+    },
+    SaveAndClose(DocPath),
+    Save(DocPath),
+    SaveTo {
+        path: DocPath,
+        into: SaveInto,
+        name: NewName,
+    },
+    AnswerGuard {
+        path: DocPath,
+        answer: GuardAnswer,
+    },
+    AskToDiscard(DocPath),
+    Discard(DocPath),
+    ShowChanges(DocPath),
+    UseDraft(DocPath),
+    UseFile(DocPath),
+    Send(DocPath),
+    Stop(DocPath),
+    AnswerNewHost {
+        path: DocPath,
+        is_agreed: bool,
+    },
+    Secret(SecretCommand),
+    Token(TokenCommand),
+    OpenEnvironment,
+    OpenLink(String),
+    ChooseFile {
+        place: EditPlace,
+        wanted: FilePlace,
+        file: PathBuf,
+    },
+    LeaveQuestion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretCommand {
+    Reveal {
+        path: DocPath,
+        slot: SecretSlot,
+        is_to_type: bool,
+    },
+    Copy {
+        path: DocPath,
+        slot: SecretSlot,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenCommand {
+    Get(DocPath),
+    Stop(DocPath),
+    Forget(DocPath),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FilePlace {
+    Body,
+    Row(RowId),
+    Certificate(CertificatePart),
+    Again(PathBuf),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CertificatePart {
+    Certificate,
+    Key,
+    Pfx,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RequestChange {
+    Address(String),
+    Method(String),
+    Params(Vec<HeaderEntry>),
+    PathVariables(Vec<HeaderEntry>),
+    Headers(Vec<HeaderEntry>),
+    AddedHeadersOff(Vec<String>),
+    Body(Body),
+    Auth(Option<AuthData>),
+    Secret {
+        slot: SecretSlot,
+        value: SecretValue,
+    },
+    Settings(Box<RequestSettings>),
+    BeforeRequest(String),
+    AfterResponse(String),
+    Docs(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaveInto {
+    Group(DocPath),
+    NewCollection(NewName),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuardAnswer {
+    SaveAsItIs,
+    Move { not_secret: Vec<usize> },
+}

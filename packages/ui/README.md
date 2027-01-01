@@ -13,6 +13,19 @@ The adapter for the screen: the window, the frame around it, and every screen.
 
 A screen draws its `model` and sends a `Command`. `Desk` obeys the command, calls `application`, and gives the screen its next model. The part of `Desk` that serves one screen is in the `desk` of that screen.
 
+## Requests
+
+- `screens/request/` is the first menu of a workspace. `desk/mod.rs` builds its model from the session after every command and every notice, so the screen holds no copy of a request, only what is being typed.
+- A request that is on screen comes with its `EditPlace`. Every change goes back through it, so an edit that ends after a branch switch lands on the branch it was typed on.
+- `sections/<tab>.rs` is one tab of the request and implements `Tab`: `mark` for the number or the dot on the tab, `new` when it is first shown, `follow` after every new model, and `draw`. A tab keeps only what is being typed, and reads the rest from `shown.page`.
+- `answer/<part>.rs` is one tab of the answer and implements `Part`. A new answer makes new parts. `answer/waiting.rs` draws what is there before an answer: nothing sent, sending, stopped, failed.
+- `inputs/` binds a control to a field of the request, so that a tab writes no event code. `TextBox` is a line with variables, `CodeBox` an editor, `EntryTable` a table of `HeaderEntry`, and `shown.secrets.field` a secret. Each takes a `read` and a `write`: `write` answers the `RequestChange`, or `None` for a text that is no value yet, which `is_wrong` tells.
+- `screen.change(RequestChange)` edits the request on screen. `screen.send(RequestCommand)` asks for anything else, and `desk/` obeys it.
+- `Page` tells only whether a secret field is filled, not its value. `shown.secrets` asks `desk/secrets.rs` for it when the user opens it, and drops it when the field, the tab or the menu is left.
+- `desk/sending.rs` runs what waits for a server, a send or a new token, on a thread of its own. It keeps the state for each branch and request, so an answer of another branch stays there. `Reply` is that state: `page.reply` for the send and `page.token` for the token.
+- `states/<tab>.rs` holds the draft states of the tab with the same name. Add their names to `dev/states.rs`.
+- `REQUEST_CONTEXT` holds the keys that work only in this menu, such as ⌃⇥ for the next tab. ⌘W closes the tab first, and the window when no tab is open.
+
 ## Git and leaving
 
 - In the UI, `screens/git/desk/mod.rs` makes these calls. It does one write at a time, in the order of the presses, and checks the branch again before a commit. `GitRuns` in `desk/running.rs` knows every write of this run, also of a workspace that is no longer on screen, so that `Desk::finish` can stop them and wait up to 60 seconds for git and its hooks to end.

@@ -92,7 +92,10 @@ impl Shop {
     }
 
     pub fn put_secret(&self, document: &DocPath, name: &str, value: &str) {
-        let slot = SecretSlot::variable(&variable(name));
+        self.put_secret_in(document, SecretSlot::variable(&variable(name)), value);
+    }
+
+    pub fn put_secret_in(&self, document: &DocPath, slot: SecretSlot, value: &str) {
         let changes = SecretChanges {
             set: SecretMap::from([(slot, SecretValue::new(value))]),
             ..SecretChanges::default()

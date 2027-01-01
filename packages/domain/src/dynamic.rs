@@ -15,6 +15,16 @@ pub enum DynamicVariable {
 }
 
 impl DynamicVariable {
+    pub const NAMES: [&str; 7] = [
+        "$guid",
+        "$randomUUID",
+        "$timestamp",
+        "$isoTimestamp",
+        "$randomInt",
+        "$randomBoolean",
+        "$randomAlphaNumeric",
+    ];
+
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
             "$guid" | "$randomUUID" => Self::Uuid,
@@ -104,6 +114,13 @@ mod tests {
     fn value(name: &str, now: i64, random: [u8; 32]) -> String {
         let variable = DynamicVariable::named(name).unwrap();
         variable.value(Timestamp::from_millis(now), &random)
+    }
+
+    #[test]
+    fn every_listed_name_has_a_value() {
+        for name in DynamicVariable::NAMES {
+            assert!(DynamicVariable::named(name).is_some(), "{name}");
+        }
     }
 
     #[test]

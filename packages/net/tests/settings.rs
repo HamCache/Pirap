@@ -18,11 +18,12 @@ use common::{
 };
 use openssl::ssl::SslOptions;
 use pirap_application::ports::{
-    Answer, Certificate, CookieJar, Credentials, Payload, Proxy, SendError, SendOrder,
+    AddedState, AddedValue, Answer, Certificate, CookieJar, Credentials, Payload, Proxy, SendError,
+    SendOrder,
 };
 use pirap_domain::SecretValue;
 use pirap_domain::request::{HttpChoice, Place, TlsVersion};
-use pirap_net::{AddedState, AddedValue, Http, SystemProxies, added_headers};
+use pirap_net::{Http, SystemProxies, added_headers};
 
 fn text(answer: &Answer) -> String {
     String::from_utf8(answer.body.clone()).unwrap()

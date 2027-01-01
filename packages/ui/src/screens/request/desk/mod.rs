@@ -1,0 +1,406 @@
+mod auth;
+mod editing;
+mod files;
+mod saving;
+mod secrets;
+mod sending;
+
+use gpui_kit::{Context, SharedString, Window};
+use pirap_application::ports::Sender;
+use pirap_application::session::{Conflict, SessionError, TreeError, WorkspaceSession};
+use pirap_components::Toast;
+use pirap_domain::request::Request;
+use pirap_domain::{Actor, BranchKey, DocPath, RedactedText, TabMenu};
+
+use crate::desk::{Desk, trouble};
+use crate::screens::request::model::{
+    ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
+};
+use saving::{Guarding, Saving};
+use sending::{Sends, Work};
+
+#[derive(Default)]
+pub(crate) struct RequestDesk {
+    asked: Option<Asked>,
+    saved: Option<(DocPath, SavedAs)>,
+    sends: Sends,
+    tokens: Sends,
+}
+
+enum Asked {
+    Close(DocPath),
+    Discard(DocPath),
+    SaveTo {
+        path: DocPath,
+        closes: bool,
+    },
+    Guard(Guarding),
+    Changes {
+        path: DocPath,
+        rows: Vec<ChangedField>,
+    },
+}
+
+impl Asked {
+    fn path(&self) -> &DocPath {
+        match self {
+            Self::Close(path)
+            | Self::Discard(path)
+            | Self::SaveTo { path, .. }
+            | Self::Changes { path, .. } => path,
+            Self::Guard(guarding) => guarding.path(),
+        }
+    }
+}
+
+fn group_choices(session: &WorkspaceSession) -> Vec<GroupChoice> {
+    let groups = session.request_groups().into_iter();
+    groups
+        .map(|group| GroupChoice {
+            inside: session.titles_above(&group.path).join(" / ").into(),
+            path: group.path,
+            title: group.name.into(),
+        })
+        .collect()
+}
+
+impl RequestDesk {
+    pub fn leave_the_branch(&mut self) {
+        self.asked = None;
+        self.saved = None;
+    }
+
+    fn model(
+        &self,
+        session: &WorkspaceSession,
+        branch: &BranchKey,
+        sender: &dyn Sender,
+    ) -> RequestModel {
+        let menu = session.request_menu();
+        let active = menu.active.as_ref();
+        let item = active.and_then(|path| menu.tabs.iter().find(|tab| tab.path == *path));
+        let page = item.and_then(|item| {
+            let titles = session.titles_above(&item.path).into_iter();
+            let view = session.document(&item.path)?;
+            let request = session.request(&item.path).unwrap_or_default();
+            let around = session.around_request(sender, &item.path);
+            let around = around.unwrap_or_default();
+            let key = (branch.clone(), item.path.clone());
+            Some(Page {
+                place: Some(view.place),
+                token: self.token(session, &key, &request, &around),
+                request,
+                around,
+                secrets: session.secret_fields(&item.path),
+                reply: self.sends.reply(&key),
+                groups: titles.map(SharedString::from).collect(),
+                broken: item.problem.as_ref().map(trouble::of_a_file),
+                item: item.clone(),
+            })
+        });
+        RequestModel {
+            notice: page.as_ref().and_then(|page| self.notice(page)),
+            question: self
+                .question(session)
+                .or_else(|| self.new_host(session, branch)),
+            page: page.map(|mut page| {
+                let can_be_read = page.broken.is_none() || page.item.draft.is_some();
+                page.broken = page.broken.filter(|_| !can_be_read);
+                page
+            }),
+            menu,
+        }
+    }
+
+    fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
+        let (path, deliveries) = self.asked_about_a_host(branch)?;
+        Some(Question::NewHost {
+            path: path.clone(),
+            name: session.request_item(path)?.name.into(),
+            deliveries: deliveries.to_vec(),
+        })
+    }
+
+    fn notice(&self, page: &Page) -> Option<RequestNotice> {
+        let draft = page.item.draft.as_ref();
+        match draft.and_then(|draft| draft.conflict) {
+            _ if draft.is_some() && page.broken.is_some() => Some(RequestNotice::BrokenOutside),
+            Some(Conflict::ChangedElsewhere) => Some(RequestNotice::ChangedOutside),
+            Some(Conflict::DeletedElsewhere) => Some(RequestNotice::DeletedOutside),
+            None if draft.is_some() => None,
+            None => {
+                let saved = self.saved.as_ref();
+                let saved = saved.filter(|(path, _)| *path == page.item.path);
+                saved.map(|(_, saved)| RequestNotice::Saved(saved.clone()))
+            }
+        }
+    }
+
+    fn question(&self, session: &WorkspaceSession) -> Option<Question> {
+        let asked = self.asked.as_ref()?;
+        let item = session.request_item(asked.path())?;
+        let name = SharedString::from(item.name);
+        Some(match asked {
+            Asked::Close(path) => Question::Close {
+                path: path.clone(),
+                name,
+            },
+            Asked::Discard(path) => Question::Discard {
+                path: path.clone(),
+                name,
+                is_unsaved: path.is_unsaved(),
+            },
+            Asked::SaveTo { path, .. } => {
+                let groups = group_choices(session);
+                Question::SaveTo {
+                    path: path.clone(),
+                    name,
+                    first: groups.first().map(|group| group.path.clone()),
+                    groups,
+                }
+            }
+            Asked::Guard(guarding) => Question::Guard(guarding.model(session)),
+            Asked::Changes { rows, .. } => Question::Changes {
+                name,
+                rows: rows.clone(),
+            },
+        })
+    }
+}
+
+impl Desk {
+    fn session(&self) -> Option<&WorkspaceSession> {
+        self.open.as_ref().map(|open| &*open.session)
+    }
+
+    pub(crate) fn show_requests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let sender = &*self.backend.sending.sender;
+        let model = open.request.model(&open.session, &open.branch, sender);
+        let shell = self.shell.read(cx);
+        let (screen, branches) = (shell.request.clone(), shell.branches.clone());
+        if model.question.is_some() {
+            branches.update(cx, |branches, cx| branches.close(window, cx));
+        }
+        screen.update(cx, |screen, cx| screen.set(model, window, cx));
+    }
+
+    fn ask_about_request(
+        &mut self,
+        asked: Option<Asked>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(open) = &mut self.open {
+            open.request.asked = asked;
+        }
+        self.show_requests(window, cx);
+    }
+
+    fn change_requests(
+        &mut self,
+        change: impl FnOnce(&WorkspaceSession),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(session) = self.session() {
+            change(session);
+        }
+        self.show_requests(window, cx);
+        self.flush(window, cx);
+    }
+
+    fn complain_about_the_tree(&self, error: TreeError, cx: &mut Context<Self>) {
+        let error = match error {
+            TreeError::Session(error) => error,
+            TreeError::NameTaken => SessionError::TitleTaken,
+            TreeError::NotInTheTree(path) => SessionError::NotOpen(path),
+            TreeError::IntoItself
+            | TreeError::OutsideACollection
+            | TreeError::CollectionInsideAnother => SessionError::NotOpen(DocPath::workspace()),
+        };
+        self.complain(&error, cx);
+    }
+
+    pub(crate) fn obey_request(
+        &mut self,
+        command: RequestCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match command {
+            RequestCommand::Create => {
+                let create = |session: &WorkspaceSession| {
+                    session.start_request();
+                };
+                self.change_requests(create, window, cx);
+            }
+            RequestCommand::CreateCollection(name) => self.in_background(
+                window,
+                cx,
+                move |session| session.create_collection(&name, &Actor::User),
+                |desk, created, window, cx| {
+                    if let Err(error) = created {
+                        desk.complain_about_the_tree(error, cx);
+                    }
+                    desk.show_requests(window, cx);
+                },
+            ),
+            RequestCommand::Show(path) => {
+                let show = |session: &WorkspaceSession| {
+                    session.preview_tab(TabMenu::Request, &path);
+                };
+                self.change_requests(show, window, cx);
+            }
+            RequestCommand::Keep(path) => {
+                let keep = |session: &WorkspaceSession| {
+                    session.open_tab(TabMenu::Request, &path);
+                };
+                self.change_requests(keep, window, cx);
+            }
+            RequestCommand::OpenGroup { path, is_open } => {
+                let open = |session: &WorkspaceSession| session.set_folder_open(&path, is_open);
+                self.change_requests(open, window, cx);
+            }
+            RequestCommand::Edit { place, change } => {
+                self.edit_request(&place, change, window, cx);
+            }
+            RequestCommand::Close(path) => self.close_request(path, window, cx),
+            RequestCommand::CloseAnyway { path, keeps_draft } => {
+                self.ask_about_request(None, window, cx);
+                self.close_the_tab(&path, !keeps_draft, window, cx);
+            }
+            RequestCommand::SaveAndClose(path) => self.save_request(path, true, window, cx),
+            RequestCommand::Save(path) => self.save_request(path, false, window, cx),
+            RequestCommand::SaveTo { path, into, name } => {
+                self.save_request_to(path, into, name, window, cx);
+            }
+            RequestCommand::AnswerGuard { path, answer } => {
+                self.answer_request_guard(&path, &answer, window, cx);
+            }
+            RequestCommand::AskToDiscard(path) => {
+                self.ask_about_request(Some(Asked::Discard(path)), window, cx);
+            }
+            RequestCommand::Discard(path) | RequestCommand::UseFile(path) => {
+                self.ask_about_request(None, window, cx);
+                self.discard_request(path, window, cx);
+            }
+            RequestCommand::ShowChanges(path) => self.show_request_changes(path, window, cx),
+            RequestCommand::UseDraft(path) => {
+                self.change_requests(|session| session.keep_mine(&path), window, cx);
+            }
+            RequestCommand::Send(path) => self.send_request(path, window, cx),
+            RequestCommand::Stop(path) => self.stop_run(Work::Send, &path, window, cx),
+            RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
+            RequestCommand::Token(command) => self.obey_token(command, window, cx),
+            RequestCommand::AnswerNewHost { path, is_agreed } => {
+                self.answer_new_host(&path, is_agreed, window, cx);
+            }
+            RequestCommand::ChooseFile {
+                place,
+                wanted,
+                file,
+            } => self.choose_request_file(place, wanted, file, window, cx),
+            RequestCommand::OpenLink(link) => self.open_page(link, cx),
+            RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
+            RequestCommand::LeaveQuestion => self.ask_about_request(None, window, cx),
+        }
+    }
+
+    fn close_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let has_draft = |path| {
+            let item = session.request_item(path);
+            item.is_some_and(|item| item.draft.is_some())
+        };
+        let is_untouched =
+            path.is_unsaved() && session.request(&path).as_ref() == Some(&Request::default());
+        if has_draft(&path) && !is_untouched {
+            self.ask_about_request(Some(Asked::Close(path)), window, cx);
+        } else {
+            self.close_the_tab(&path, is_untouched, window, cx);
+        }
+    }
+
+    fn close_the_tab(
+        &mut self,
+        path: &DocPath,
+        drops_draft: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.forget_the_send(path);
+        self.change_requests(
+            |session| session.close_tab(TabMenu::Request, path),
+            window,
+            cx,
+        );
+        if drops_draft {
+            self.discard_request(path.clone(), window, cx);
+        }
+    }
+
+    fn discard_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        self.in_background(
+            window,
+            cx,
+            move |session| session.discard_draft(&path, &Actor::User),
+            |desk, discarded, window, cx| {
+                if let Err(error) = discarded {
+                    desk.complain(&error, cx);
+                }
+                desk.show_requests(window, cx);
+            },
+        );
+    }
+
+    fn show_request_changes(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = path.clone();
+        self.in_background(
+            window,
+            cx,
+            move |session| session.draft_differences(&asked),
+            move |desk, changes, window, cx| {
+                let text = |text: Option<RedactedText>| {
+                    let text = text.map(|text| text.to_string());
+                    SharedString::from(text.unwrap_or_default())
+                };
+                let rows = changes.into_iter().map(|change| ChangedField {
+                    field: change.field.to_string().into(),
+                    from: text(change.from),
+                    to: text(change.to),
+                });
+                let rows = rows.collect();
+                desk.ask_about_request(Some(Asked::Changes { path, rows }), window, cx);
+            },
+        );
+    }
+
+    pub(crate) fn tell_not_saved(
+        &self,
+        error: &pirap_application::session::SessionError,
+        path: &DocPath,
+        cx: &mut Context<Self>,
+    ) {
+        self.toast(Toast::Problem(trouble::words(error, Some(path))), cx);
+    }
+
+    fn save_request(
+        &mut self,
+        path: DocPath,
+        closes: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if path.is_unsaved() {
+            self.ask_about_request(Some(Asked::SaveTo { path, closes }), window, cx);
+        } else {
+            self.ask_about_request(None, window, cx);
+            self.save_with_answers(Saving::of(path, closes), window, cx);
+        }
+    }
+}

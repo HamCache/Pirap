@@ -12,13 +12,18 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 36] = [
+const SAME_IN_BOTH: [&str; 50] = [
+    "Auth",
     "Authorization",
+    "Body",
     "Branch",
     "Cargo",
     "Changes",
+    "Collections",
     "Commit",
+    "Cookies",
     "Docker Compose",
+    "Docs",
     "English",
     "Environment",
     "Export",
@@ -27,22 +32,31 @@ const SAME_IN_BOTH: [&str; 36] = [
     "Flows",
     "Git",
     "Graph",
+    "Headers",
     "History",
     "Host",
     "Import",
+    "Key",
     "Licence",
     "Load test",
     "MB",
     "MCP",
     "MCP: Claude Code",
+    "Method: GET",
+    "Method: POST",
     "NFTs",
+    "Params",
+    "Post-response",
+    "Query params",
     "Request",
     "Script",
     "Service",
     "Service: api",
+    "Settings",
     "Staged Changes",
     "Tests",
     "URL",
+    "Value",
     "Workspace",
     "git",
     "git graph",
@@ -81,20 +95,72 @@ fn is_data(text: &str) -> bool {
     let is_a_name = [
         "PORT",
         "api",
+        "cart",
+        "closed",
         "dev",
+        "false",
+        "location",
         "main",
+        "notify",
+        "password",
         "production",
         "sandbox",
         "staging",
+        "token",
+        "true",
     ]
     .contains(&text);
     let is_a_commit = match git().view {
         GitView::Ready { commits, .. } => commits.iter().any(|commit| commit.summary == text),
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
-    let is_written = IN_GIT.contains(&text) || IN_A_SENT_REQUEST.contains(&text);
-    looks_like_a_value || is_a_name || is_a_commit || is_written
+    let of_a_request = {
+        let (method, name) = text.split_once(' ').unwrap_or((text, ""));
+        let is_a_method = METHODS.contains(&method);
+        let is_a_request = |name: &str| REQUESTS.contains(&name);
+        is_a_request(text) || is_a_method && (name.is_empty() || is_a_request(name))
+    };
+    let is_in_the_path = text.starts_with(':');
+    is_in_the_path
+        || looks_like_a_value
+        || is_a_name
+        || is_a_commit
+        || of_a_request
+        || IN_A_REQUEST.contains(&text)
+        || IN_GIT.contains(&text)
+        || IN_A_SENT_REQUEST.contains(&text)
 }
+
+const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT"];
+
+const IN_A_REQUEST: [&str; 12] = [
+    "Answers",
+    "Authorization",
+    "Meaning",
+    "Only while testing",
+    "Prevents duplicates",
+    "Send an email after ordering",
+    "Status",
+    "The order is created",
+    "Try without saving",
+    "TypeError: token is not defined",
+    "order created",
+    "total is the sum of the items",
+];
+
+const REQUESTS: [&str; 11] = [
+    "Auth",
+    "Cancel order",
+    "Create order",
+    "List orders",
+    "Order events",
+    "Orders",
+    "Realtime",
+    "Receipt",
+    "Update order",
+    "Webhooks",
+    "X-Api-Key",
+];
 
 fn speaking(code: &str) -> Settings {
     Settings {

@@ -1,3 +1,4 @@
+mod address;
 mod auth;
 mod body;
 mod settings;

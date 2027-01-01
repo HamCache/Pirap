@@ -1,0 +1,348 @@
+mod answer;
+mod auth;
+mod body;
+mod docs;
+mod headers;
+mod params;
+mod script;
+mod settings;
+
+use std::time::Instant;
+
+use gpui_kit::{Context, Window};
+use pirap_application::session::{
+    AroundRequest, Conflict, DraftView, RequestItem, RequestMenu, TreeItem, TreeKind,
+};
+use pirap_domain::request::Request;
+use pirap_domain::{DocPath, HeaderEntry, SecretValue, Timestamp, VarName};
+
+use crate::dev::states::NOW;
+use crate::screens::request::answer::AnswerPart;
+use crate::screens::request::model::{
+    ChangedField, GroupChoice, GuardedField, Page, Question, RequestGuard, RequestModel,
+    RequestNotice, SavedAs,
+};
+use crate::screens::request::outcome::Reply;
+use crate::screens::request::sections::Section;
+use crate::shared::Menu;
+use crate::shell::Shell;
+
+const ORDERS: &str = "collections/orders";
+
+pub(super) fn path(text: &str) -> DocPath {
+    text.parse().expect("the paths of the states are valid")
+}
+
+pub(super) fn in_orders(name: &str) -> DocPath {
+    path(&format!("{ORDERS}/{name}.yaml"))
+}
+
+fn draft(changes: usize) -> Option<DraftView> {
+    Some(DraftView {
+        changes,
+        changed_at: Timestamp::from_millis(NOW),
+        conflict: None,
+    })
+}
+
+fn item(path: DocPath, name: &str, method: &str, draft: Option<DraftView>) -> RequestItem {
+    RequestItem {
+        path,
+        name: name.to_owned(),
+        method: method.to_owned(),
+        draft,
+        problem: None,
+    }
+}
+
+fn create_order(draft: Option<DraftView>) -> RequestItem {
+    item(in_orders("create-order"), "Create order", "POST", draft)
+}
+
+fn new_request() -> RequestItem {
+    item(path("unsaved/request.yaml"), "", "GET", draft(1))
+}
+
+fn tree() -> Vec<TreeItem> {
+    let row = |path: DocPath, title: &str, kind, depth, is_open| TreeItem {
+        path,
+        name: title.to_owned(),
+        kind,
+        depth,
+        is_open,
+        is_shown: true,
+        has_draft: false,
+        problem: None,
+    };
+    let request = |name: &str, title: &str, method: &str, depth| {
+        let kind = TreeKind::Request {
+            method: method.to_owned(),
+        };
+        row(in_orders(name), title, kind, depth, false)
+    };
+    let group = |path_of: &str, title: &str, kind, depth, is_open| {
+        row(path(path_of), title, kind, depth, is_open)
+    };
+    let (collection, folder) = (|| TreeKind::Collection, || TreeKind::Folder);
+    vec![
+        group(
+            "collections/orders/collection.yaml",
+            "Orders",
+            collection(),
+            0,
+            true,
+        ),
+        request("list-orders", "List orders", "GET", 1),
+        request("create-order", "Create order", "POST", 1),
+        request("update-order", "Update order", "PUT", 1),
+        request("cancel-order", "Cancel order", "DELETE", 1),
+        request("receipt", "Receipt", "GET", 1),
+        group(
+            "collections/orders/realtime/folder.yaml",
+            "Realtime",
+            folder(),
+            1,
+            true,
+        ),
+        request("realtime/order-events", "Order events", "GET", 2),
+        group(
+            "collections/orders/webhooks/folder.yaml",
+            "Webhooks",
+            folder(),
+            1,
+            false,
+        ),
+        group(
+            "collections/auth/collection.yaml",
+            "Auth",
+            collection(),
+            0,
+            false,
+        ),
+    ]
+}
+
+fn page(item: RequestItem, groups: &[&'static str]) -> Page {
+    let request = Request {
+        name: item.name.clone(),
+        method: item.method.clone(),
+        url: "{{base_url}}/orders".to_owned(),
+        params: vec![HeaderEntry::new("notify", "true")],
+        ..Request::default()
+    };
+    Page {
+        item,
+        place: None,
+        request,
+        around: AroundRequest {
+            names: ["base_url", "order_id", "api_token"]
+                .iter()
+                .filter_map(|name| VarName::parse(name).ok())
+                .collect(),
+            environment: Some("dev".to_owned()),
+            host: Some("localhost:3000".to_owned()),
+            ..AroundRequest::default()
+        },
+        secrets: Vec::new(),
+        reply: Reply::NotSent,
+        token: None,
+        groups: groups.iter().map(|&group| group.into()).collect(),
+        broken: None,
+    }
+}
+
+pub fn create() -> RequestModel {
+    let shown = create_order(draft(2));
+    let list = item(in_orders("list-orders"), "List orders", "GET", None);
+    let receipt = item(in_orders("receipt"), "Receipt", "GET", None);
+    RequestModel {
+        menu: RequestMenu {
+            drafts: vec![shown.clone(), new_request()],
+            tree: tree(),
+            tabs: vec![shown.clone(), receipt, new_request(), list.clone()],
+            active: Some(shown.path.clone()),
+            preview: Some(list.path),
+        },
+        page: Some(page(shown, &["Orders"])),
+        notice: None,
+        question: None,
+    }
+}
+
+fn saved(as_what: SavedAs) -> RequestModel {
+    let mut model = create();
+    let shown = create_order(None);
+    model.menu.drafts.remove(0);
+    model.menu.tabs[0] = shown.clone();
+    model.page = Some(page(shown, &["Orders"]));
+    model.notice = Some(RequestNotice::Saved(as_what));
+    model
+}
+
+fn asking(question: Question) -> RequestModel {
+    RequestModel {
+        question: Some(question),
+        ..create()
+    }
+}
+
+fn new_one() -> RequestModel {
+    let mut model = create();
+    let shown = new_request();
+    model.menu.active = Some(shown.path.clone());
+    model.page = Some(page(shown, &[]));
+    model
+}
+
+fn conflict() -> RequestModel {
+    let mut model = create();
+    let of_a_conflict = DraftView {
+        conflict: Some(Conflict::ChangedElsewhere),
+        ..draft(2).expect("a draft is there")
+    };
+    let shown = create_order(Some(of_a_conflict));
+    model.page = Some(page(shown, &["Orders"]));
+    model.notice = Some(RequestNotice::ChangedOutside);
+    model
+}
+
+fn guard() -> Question {
+    let field = |place: &'static str| GuardedField {
+        place: place.into(),
+        value: SecretValue::new("made-up-4242424242"),
+        can_be_moved: true,
+    };
+    Question::Guard(RequestGuard {
+        path: in_orders("create-order"),
+        file: "create-order.yaml".into(),
+        group: "Orders".into(),
+        values: vec![field("X-Api-Key"), field("partner_key")],
+    })
+}
+
+fn changes() -> Question {
+    let row = |field: &'static str, from: &'static str, to: &'static str| ChangedField {
+        field: field.into(),
+        from: from.into(),
+        to: to.into(),
+    };
+    Question::Changes {
+        name: "Create order".into(),
+        rows: vec![
+            row("params.0.value", "false", "true"),
+            row("headers.1.enabled", "true", "false"),
+        ],
+    }
+}
+
+fn save_to() -> RequestModel {
+    let choice = |path_of: &str, title: &'static str, inside: &'static str| GroupChoice {
+        path: path(path_of),
+        title: title.into(),
+        inside: inside.into(),
+    };
+    let orders = "collections/orders/collection.yaml";
+    let shown = new_request();
+    RequestModel {
+        question: Some(Question::SaveTo {
+            path: shown.path,
+            name: "".into(),
+            groups: vec![
+                choice(orders, "Orders", ""),
+                choice(
+                    "collections/orders/realtime/folder.yaml",
+                    "Realtime",
+                    "Orders",
+                ),
+                choice("collections/auth/collection.yaml", "Auth", ""),
+            ],
+            first: Some(path(orders)),
+        }),
+        ..new_one()
+    }
+}
+
+type StateOf = fn(&str) -> Option<RequestModel>;
+
+enum Place {
+    Request(Section),
+    Answer(AnswerPart),
+}
+
+fn changed(change: impl FnOnce(&mut Page)) -> RequestModel {
+    let mut model = create();
+    if let Some(page) = &mut model.page {
+        change(page);
+    }
+    model
+}
+
+fn open_at(name: &str, now: Instant) -> Option<(RequestModel, Place)> {
+    let tabs: [(Section, StateOf); 7] = [
+        (Section::Params, params::state),
+        (Section::Auth, auth::state),
+        (Section::Headers, headers::state),
+        (Section::Body, body::state),
+        (Section::Script, script::state),
+        (Section::Settings, settings::state),
+        (Section::Docs, docs::state),
+    ];
+    let mut tabs = tabs.into_iter();
+    let of_a_tab = tabs.find_map(|(section, state)| {
+        let model = state(name)?;
+        Some((model, Place::Request(section)))
+    });
+    of_a_tab.or_else(|| {
+        let (model, part) = answer::state(name, now)?;
+        Some((model, Place::Answer(part)))
+    })
+}
+
+pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
+    let empty = || {
+        let mut model = create();
+        model.menu.tabs.clear();
+        model.menu.active = None;
+        model.page = None;
+        model
+    };
+    let mut open = None;
+    let model = match name {
+        "tabs" | "naming" => create(),
+        "new" => new_one(),
+        "empty" => empty(),
+        "first" => RequestModel::default(),
+        "close" => asking(Question::Close {
+            path: in_orders("create-order"),
+            name: "Create order".into(),
+        }),
+        "conflict" => conflict(),
+        "save-to" => save_to(),
+        "guard" => asking(guard()),
+        "moved" => saved(SavedAs::Moved {
+            count: 2,
+            group: "Orders".into(),
+        }),
+        "changes" => asking(changes()),
+        _ => match open_at(name, cx.background_executor().now()) {
+            Some((model, place)) => {
+                open = Some(place);
+                model
+            }
+            None => return false,
+        },
+    };
+    shell.show(Menu::Request, cx);
+    shell.request.update(cx, |screen, cx| {
+        screen.set(model, window, cx);
+        match open {
+            Some(Place::Request(section)) => screen.show_section(section, window, cx),
+            Some(Place::Answer(part)) => screen.show_part(part, cx),
+            None => {}
+        }
+        if name == "naming" {
+            screen.start_naming(window, cx);
+        }
+    });
+    true
+}

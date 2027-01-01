@@ -1,0 +1,457 @@
+use std::collections::HashSet;
+
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, Context, Entity, FontWeight, SharedString, Subscription, Window, div, px,
+};
+use pirap_application::session::NewName;
+use pirap_components::{
+    Button, ButtonKind, Choice, Columns, Dropdown, Field, Modal, ModalFocus, ModalKind, Track,
+    code, rich, words,
+};
+use pirap_domain::DocPath;
+use pirap_text::Msg;
+use pirap_themes::tokens;
+
+use super::RequestScreen;
+use super::model::{ChangedField, GroupChoice, Question, RequestCommand, SaveInto};
+
+const CHANGES: Columns<3> = Columns {
+    tracks: [Track::Share(140.), Track::Share(190.), Track::Share(190.)],
+    padding: 12.,
+    gap: 12.,
+};
+const TALLEST: f32 = 320.;
+
+pub(super) struct Asking {
+    pub focus: ModalFocus,
+    pub not_secret: HashSet<usize>,
+    pub revealed: HashSet<usize>,
+    saving: Option<SavingTo>,
+}
+
+struct SavingTo {
+    name: Entity<InputState>,
+    new: Entity<InputState>,
+    group: Option<DocPath>,
+    name_problem: Option<Msg>,
+    new_problem: Option<Msg>,
+    _typing: [Subscription; 2],
+}
+
+fn problem_of(typed: &str) -> Msg {
+    if typed.trim().is_empty() {
+        Msg::EnvironmentNameEmpty
+    } else {
+        Msg::EnvironmentNameInvalid
+    }
+}
+
+impl RequestScreen {
+    pub(super) fn ask(
+        &mut self,
+        question: Option<&Question>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.model.question.as_ref() == question {
+            return;
+        }
+        let before = self.asking.take().map(|asking| asking.focus);
+        let Some(question) = question else {
+            if let Some(focus) = before {
+                focus.close(window, cx);
+            }
+            return;
+        };
+        let focus = match before {
+            Some(focus) => {
+                focus.safe().focus(window, cx);
+                focus
+            }
+            None => ModalFocus::open(window, cx),
+        };
+        let saving = match question {
+            Question::SaveTo { name, first, .. } => {
+                Some(self.start_saving(name.clone(), first.clone(), window, cx))
+            }
+            Question::Close { .. }
+            | Question::Discard { .. }
+            | Question::Guard(_)
+            | Question::NewHost { .. }
+            | Question::Changes { .. } => None,
+        };
+        self.asking = Some(Asking {
+            focus,
+            not_secret: HashSet::new(),
+            revealed: HashSet::new(),
+            saving,
+        });
+    }
+
+    fn start_saving(
+        &mut self,
+        name: SharedString,
+        group: Option<DocPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> SavingTo {
+        let name = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let new = cx.new(|cx| InputState::new(window, cx));
+        name.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
+        let mut follow = |input: &Entity<InputState>| {
+            cx.subscribe_in(
+                input,
+                window,
+                |screen, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { .. } => screen.finish_saving(window, cx),
+                    InputEvent::Change => {
+                        if let Some(saving) = screen.saving() {
+                            (saving.name_problem, saving.new_problem) = (None, None);
+                            cx.notify();
+                        }
+                    }
+                    InputEvent::Focus | InputEvent::Blur => {}
+                },
+            )
+        };
+        let typing = [follow(&name), follow(&new)];
+        SavingTo {
+            name,
+            new,
+            group,
+            name_problem: None,
+            new_problem: None,
+            _typing: typing,
+        }
+    }
+
+    fn saving(&mut self) -> Option<&mut SavingTo> {
+        self.asking.as_mut()?.saving.as_mut()
+    }
+
+    fn finish_saving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Question::SaveTo { path, groups, .. }) = self.model.question.clone() else {
+            return;
+        };
+        let Some(saving) = self
+            .asking
+            .as_mut()
+            .and_then(|asking| asking.saving.as_mut())
+        else {
+            return;
+        };
+        let name = saving.name.read(cx).value().to_string();
+        let new = saving.new.read(cx).value().to_string();
+        let is_taken = |group: &GroupChoice| {
+            group.inside.is_empty() && group.title.to_lowercase() == new.trim().to_lowercase()
+        };
+        let into = match &saving.group {
+            Some(group) => Some(SaveInto::Group(group.clone())),
+            None if groups.iter().any(is_taken) => {
+                saving.new_problem = Some(Msg::EnvironmentNameTaken);
+                None
+            }
+            None => match NewName::parse(&new) {
+                Ok(new) => Some(SaveInto::NewCollection(new)),
+                Err(_) => {
+                    saving.new_problem = Some(problem_of(&new));
+                    None
+                }
+            },
+        };
+        let name = NewName::parse(&name).map_err(|_| problem_of(&name));
+        match (name, into) {
+            (Ok(name), Some(into)) => {
+                self.send(RequestCommand::SaveTo { path, into, name }, cx);
+            }
+            (Err(problem), _) => {
+                saving.name_problem = Some(problem);
+                let name = saving.name.clone();
+                name.update(cx, |input, cx| input.focus(window, cx));
+            }
+            (Ok(_), None) => {
+                let new = saving.new.clone();
+                new.update(cx, |input, cx| input.focus(window, cx));
+            }
+        }
+        cx.notify();
+    }
+
+    pub(super) fn button(
+        &self,
+        id: &'static str,
+        label: Msg,
+        command: RequestCommand,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        Button::new(id, label.text(cx)).on_click(cx.listener(move |screen, _, _, cx| {
+            screen.send(command.clone(), cx);
+        }))
+    }
+
+    pub(super) fn question(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let question = self.model.question.clone()?;
+        let asking = self.asking.as_ref()?;
+        let focus = &asking.focus;
+        Some(match question {
+            Question::Close { path, name } => {
+                let title = Msg::RequestCloseTitle {
+                    name: self.name(&name, cx).to_string(),
+                };
+                let anyway = |keeps_draft| RequestCommand::CloseAnyway {
+                    path: path.clone(),
+                    keeps_draft,
+                };
+                Modal::new(
+                    "close-tab-question",
+                    title.text(cx),
+                    ModalKind::Question,
+                    focus,
+                )
+                .about(words(Msg::RequestCloseAbout.text(cx)))
+                .action(
+                    self.button(
+                        "discard-and-close",
+                        Msg::RequestDiscardChanges,
+                        anyway(false),
+                        cx,
+                    )
+                    .kind(ButtonKind::Danger),
+                )
+                .space()
+                .action(self.cancel(focus, cx))
+                .action(self.button("keep-and-close", Msg::RequestKeepDraft, anyway(true), cx))
+                .action(
+                    self.button(
+                        "save-and-close",
+                        Msg::CommonSave,
+                        RequestCommand::SaveAndClose(path.clone()),
+                        cx,
+                    )
+                    .primary(),
+                )
+                .into_any_element()
+            }
+            Question::Discard {
+                path,
+                name,
+                is_unsaved,
+            } => {
+                let name = self.name(&name, cx).to_string();
+                let (title, about, go) = if is_unsaved {
+                    (
+                        Msg::RequestDiscardTitle { name },
+                        Msg::RequestDiscardAbout,
+                        Msg::RequestDiscard,
+                    )
+                } else {
+                    (
+                        Msg::RequestRestoreTitle { name },
+                        Msg::RequestRestoreAbout,
+                        Msg::RequestDiscardChanges,
+                    )
+                };
+                Modal::new(
+                    "discard-question",
+                    title.text(cx),
+                    ModalKind::Question,
+                    focus,
+                )
+                .about(words(about.text(cx)))
+                .space()
+                .action(self.cancel(focus, cx))
+                .action(
+                    self.button("confirm-discard", go, RequestCommand::Discard(path), cx)
+                        .kind(ButtonKind::Danger),
+                )
+                .into_any_element()
+            }
+            Question::SaveTo { name, groups, .. } => self.save_to(&name, &groups, asking, cx)?,
+            Question::NewHost {
+                path,
+                name,
+                deliveries,
+            } => self.new_host(&path, &name, &deliveries, asking, cx),
+            Question::Guard(guard) => self.guard(&guard, asking, cx),
+            Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
+        })
+    }
+
+    pub(super) fn cancel(&self, focus: &ModalFocus, cx: &mut Context<Self>) -> Button {
+        self.button(
+            "leave-question",
+            Msg::CommonCancel,
+            RequestCommand::LeaveQuestion,
+            cx,
+        )
+        .safe(focus)
+    }
+
+    fn save_to(
+        &self,
+        name: &SharedString,
+        groups: &[GroupChoice],
+        asking: &Asking,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let saving = asking.saving.as_ref()?;
+        let red = tokens(cx).red;
+        let title = Msg::RequestSaveTitle {
+            name: self.name(name, cx).to_string(),
+        };
+        let new = Choice::new(
+            None,
+            Msg::RequestNewCollection.text(cx),
+            Msg::RequestNewCollectionAbout.text(cx),
+        );
+        let choices: Vec<Choice<Option<DocPath>>> = (groups.iter())
+            .map(|group| {
+                Choice::new(
+                    Some(group.path.clone()),
+                    group.title.clone(),
+                    group.inside.clone(),
+                )
+            })
+            .chain([new])
+            .collect();
+        let screen = cx.entity();
+        let pick = move |group: &Option<DocPath>, window: &mut Window, cx: &mut gpui_kit::App| {
+            screen.update(cx, |screen, cx| {
+                if let Some(saving) = screen.saving() {
+                    saving.group.clone_from(group);
+                    if group.is_none() {
+                        let new = saving.new.clone();
+                        new.update(cx, |new, cx| new.focus(window, cx));
+                    }
+                    cx.notify();
+                }
+            });
+        };
+        let label = |text: Msg, cx: &Context<Self>| {
+            words(text.text(cx))
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+        };
+        let trouble = |problem: &Option<Msg>, cx: &Context<Self>| {
+            let problem = problem.as_ref().map(|problem| problem.text(cx));
+            problem.map(|problem| words(problem).text_size(px(12.)).text_color(red))
+        };
+        let form = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .mb(px(16.))
+            .child(label(Msg::RequestName, cx))
+            .child(
+                Field::new("request-name", Msg::RequestName.text(cx), &saving.name)
+                    .wrong(saving.name_problem.is_some()),
+            )
+            .children(trouble(&saving.name_problem, cx))
+            .child(label(Msg::RequestSaveWhere, cx).mt(px(6.)))
+            .child(Dropdown::new(
+                "save-where",
+                Msg::RequestSaveWhere.text(cx),
+                choices,
+                Some(&saving.group),
+                pick,
+            ))
+            .children(saving.group.is_none().then(|| {
+                Field::new(
+                    "new-collection",
+                    Msg::RequestCollectionName.text(cx),
+                    &saving.new,
+                )
+                .wrong(saving.new_problem.is_some())
+            }))
+            .children(trouble(&saving.new_problem, cx));
+        let modal = Modal::new("save-to", title.text(cx), ModalKind::Form, &asking.focus)
+            .child(form)
+            .space()
+            .action(self.cancel(&asking.focus, cx))
+            .action(
+                Button::new("save-here", Msg::CommonSave.text(cx))
+                    .primary()
+                    .on_click(
+                        cx.listener(|screen, _, window, cx| screen.finish_saving(window, cx)),
+                    ),
+            );
+        Some(modal.into_any_element())
+    }
+
+    fn changes(
+        &self,
+        name: &SharedString,
+        rows: &[ChangedField],
+        asking: &Asking,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tokens = tokens(cx);
+        let title = Msg::RequestChangesTitle {
+            name: self.name(name, cx).to_string(),
+        };
+        let labels = [
+            Msg::RequestChangesField,
+            Msg::RequestChangesFrom,
+            Msg::RequestChangesTo,
+        ]
+        .map(|label| label.text(cx));
+        let drawn = rows.iter().enumerate().map(|(index, row)| {
+            let texts = [&row.field, &row.from, &row.to];
+            let cells = texts
+                .into_iter()
+                .enumerate()
+                .map(|(column, text)| CHANGES.cell(column).child(code(text.clone()).w_full()));
+            CHANGES
+                .row()
+                .id(("changed-field", index))
+                .items_start()
+                .py(px(7.))
+                .when(index > 0, |row| row.border_t_1().border_color(tokens.line))
+                .children(cells)
+        });
+        let table = div()
+            .flex()
+            .flex_col()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(tokens.line)
+            .overflow_hidden()
+            .child(CHANGES.header(labels, 30., cx))
+            .child(
+                div()
+                    .id("changes")
+                    .max_h(px(TALLEST))
+                    .overflow_y_scroll()
+                    .children(drawn),
+            );
+        Modal::new(
+            "changes-modal",
+            title.text(cx),
+            ModalKind::Form,
+            &asking.focus,
+        )
+        .wide()
+        .about(rich(&Msg::RequestChangesAbout, cx))
+        .child(div().mb(px(14.)).child(if rows.is_empty() {
+            words(Msg::RequestChangesNone.text(cx)).into_any_element()
+        } else {
+            table.into_any_element()
+        }))
+        .space()
+        .action(
+            self.button(
+                "leave-question",
+                Msg::CommonClose,
+                RequestCommand::LeaveQuestion,
+                cx,
+            )
+            .safe(&asking.focus),
+        )
+        .into_any_element()
+    }
+}

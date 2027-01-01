@@ -223,16 +223,7 @@ impl WorkspaceSession {
     }
 
     fn free_environment_path(&self, name: &NewName) -> Result<DocPath, SessionError> {
-        let taken: BTreeSet<String> = {
-            let state = self.state();
-            let skipped = state.skipped.iter().map(|file| clash_key(&file.file));
-            let known = state.documents.keys().chain(state.drafts.keys());
-            known
-                .chain(state.values_without_a_document.keys())
-                .map(|path| clash_key(path.as_str()))
-                .chain(skipped)
-                .collect()
-        };
+        let taken = self.state().taken_files();
         let path = FileStem::numbered(&name.0)?
             .map(|stem| DocPath::environment(&stem))
             .find(|path| !taken.contains(&clash_key(path.as_str())));

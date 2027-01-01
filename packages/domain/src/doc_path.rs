@@ -43,6 +43,7 @@ const ENVIRONMENTS: &str = "environments";
 const FLOWS: &str = "flows";
 const NFTS: &str = "nfts";
 const LOAD_TESTS: &str = "loadtests";
+const UNSAVED: &str = "unsaved";
 const YAML: &str = ".yaml";
 const SECRET: &str = ".secret";
 const LOCAL: &str = ".local";
@@ -74,6 +75,17 @@ impl DocPath {
             text: format!("{COLLECTIONS}/{stem}/collection.yaml"),
             kind: DocKind::Collection,
         }
+    }
+
+    pub fn unsaved_request(stem: &FileStem) -> Self {
+        Self {
+            text: format!("{UNSAVED}/{stem}{YAML}"),
+            kind: DocKind::Request,
+        }
+    }
+
+    pub fn is_unsaved(&self) -> bool {
+        self.directory() == UNSAVED
     }
 
     pub fn folder_in(&self, stem: &FileStem) -> Result<Self, PathError> {
@@ -262,6 +274,7 @@ fn kind_at(root: &str, directories: &[FileStem], stem: &FileStem) -> Result<DocK
         (ENVIRONMENTS, []) => Ok(DocKind::Environment),
         (NFTS, []) => Ok(DocKind::Nft),
         (LOAD_TESTS, []) => Ok(DocKind::LoadTest),
+        (UNSAVED, []) => Ok(DocKind::Request),
         _ => Err(PathError::UnknownPlace),
     }
 }
@@ -289,6 +302,18 @@ impl TryFrom<String> for DocPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_that_is_in_no_collection_has_a_place_of_its_own() {
+        let stem = FileStem::parse("request").unwrap();
+        let path = DocPath::unsaved_request(&stem);
+        assert_eq!(path.as_str().parse::<DocPath>().unwrap(), path);
+        assert!(path.is_unsaved());
+        assert_eq!(path.kind(), DocKind::Request);
+        assert_eq!(path.enclosing_group(), None);
+        let saved: DocPath = "collections/unsaved/request.yaml".parse().unwrap();
+        assert!(!saved.is_unsaved());
+    }
 
     fn stem(raw: &str) -> FileStem {
         FileStem::parse(raw).unwrap()

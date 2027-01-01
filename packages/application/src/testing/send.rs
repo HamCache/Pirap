@@ -7,9 +7,9 @@ use pirap_domain::{Address, DocPath, SecretValue};
 use super::{RecordingBrowser, lock};
 use crate::SendPorts;
 use crate::ports::{
-    Answer, CallbackError, CallbackListener, Payload, Randomness, ScriptEvent, ScriptHost,
-    ScriptOrder, ScriptOutcome, ScriptRunner, ScriptWatcher, SendError, SendOrder, Sender, Sent,
-    StopSwitch, Timings, WaitingCallback,
+    AddedHeader, AddedState, AddedValue, Answer, CallbackError, CallbackListener, Payload,
+    Randomness, ScriptEvent, ScriptHost, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptWatcher,
+    SendError, SendOrder, Sender, Sent, StopSwitch, Timings, WaitingCallback,
 };
 
 type Respond = dyn Fn(&SendOrder, &StopSwitch) -> Result<Answer, SendError> + Send + Sync;
@@ -90,6 +90,32 @@ impl FakeSender {
 }
 
 impl Sender for FakeSender {
+    fn added_headers(&self, order: &SendOrder) -> Vec<AddedHeader> {
+        let names: Vec<String> = order.headers.iter().map(|(name, _)| name.clone()).collect();
+        let is_named = |names: &[String], wanted: &str| {
+            names.iter().any(|name| name.eq_ignore_ascii_case(wanted))
+        };
+        let added = [
+            ("Host", AddedValue::FoundWhenSent),
+            ("User-Agent", AddedValue::Text("Pirap/fake".to_owned())),
+            ("Accept", AddedValue::Text("*/*".to_owned())),
+        ];
+        let added = added.into_iter().map(|(name, value)| {
+            let is_typed = is_named(&names, name);
+            let is_off = is_named(&order.added_headers_off, name);
+            AddedHeader {
+                name,
+                value,
+                state: match (is_typed, is_off) {
+                    (true, _) => AddedState::Replaced,
+                    (false, true) => AddedState::TurnedOff,
+                    (false, false) => AddedState::Sent,
+                },
+            }
+        });
+        added.collect()
+    }
+
     fn send(&self, order: &SendOrder, stop: &StopSwitch) -> Result<Answer, SendError> {
         let jar = order.cookies.as_ref();
         let cookie = jar.and_then(|jar| jar.header_for(&order.url));

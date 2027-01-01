@@ -3,6 +3,7 @@ mod credentials;
 mod fill;
 mod order;
 mod report;
+mod sketch;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -17,11 +18,12 @@ use pirap_domain::{
 
 pub(crate) use as_sent::as_sent;
 pub(crate) use credentials::{Login, with_token};
-pub(crate) use fill::Around;
+pub(crate) use fill::{Around, names_with_a_value};
 pub(crate) use order::{
-    Prepared, PreparedLogin, deliveries_to, deliveries_to_the_browser, prepare, prepare_login,
-    usable,
+    Prepared, PreparedLogin, deliveries_to, deliveries_to_the_browser, host_of, prepare,
+    prepare_login, usable,
 };
+pub(crate) use sketch::Sketch;
 
 pub use report::{ScriptProblem, ScriptReport, StoppedByScript, WhyStopped};
 

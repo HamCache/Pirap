@@ -20,7 +20,7 @@ mod watch;
 mod wire;
 
 pub use crate::callback::{CallbackWords, Callbacks};
-pub use crate::headers::{AddedHeader, AddedState, AddedValue, added_headers};
+pub use crate::headers::added_headers;
 pub use crate::http::Http;
 pub use crate::proxy::SystemProxies;
 pub use crate::system::{Mac, System, check_like_macos};

@@ -1,0 +1,132 @@
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{Context, Window};
+use pirap_application::FileUse;
+use pirap_application::session::EditPlace;
+use pirap_domain::request::{Body, ClientCertificate, FormValue, Request};
+use pirap_domain::{Document, Extra};
+
+use crate::desk::Desk;
+use crate::screens::request::model::{CertificatePart, FilePlace};
+
+fn purpose_of(wanted: &FilePlace, request: Option<&Request>) -> FileUse {
+    match wanted {
+        FilePlace::Certificate(_) => FileUse::Certificate,
+        FilePlace::Again(file) if request.is_some_and(|request| is_of_the_login(request, file)) => {
+            FileUse::Certificate
+        }
+        FilePlace::Body | FilePlace::Row(_) | FilePlace::Again(_) => FileUse::Body,
+    }
+}
+
+fn is_of_the_login(request: &Request, file: &Path) -> bool {
+    let is_this = |written: &String| file.ends_with(written);
+    match &request.settings.client_certificate {
+        Some(ClientCertificate::Pem {
+            certificate, key, ..
+        }) => is_this(certificate) || is_this(key),
+        Some(ClientCertificate::Pfx { file, .. }) => is_this(file),
+        None => false,
+    }
+}
+
+fn put(wanted: &FilePlace, written: &str, request: &mut Request) {
+    let set = |file: &mut String| written.clone_into(file);
+    match wanted {
+        FilePlace::Row(_) => {}
+        FilePlace::Body => {
+            let extra = match std::mem::take(&mut request.body) {
+                Body::Binary { extra, .. } => extra,
+                _ => Extra::new(),
+            };
+            request.body = Body::Binary {
+                file: written.to_owned(),
+                extra,
+            };
+        }
+        FilePlace::Certificate(part) => {
+            let certificate = &mut request.settings.client_certificate;
+            match (part, certificate) {
+                (
+                    CertificatePart::Certificate,
+                    Some(ClientCertificate::Pem { certificate, .. }),
+                ) => {
+                    set(certificate);
+                }
+                (CertificatePart::Key, Some(ClientCertificate::Pem { key, .. })) => set(key),
+                (CertificatePart::Pfx, Some(ClientCertificate::Pfx { file, .. })) => set(file),
+                _ => {}
+            }
+        }
+        FilePlace::Again(old) => {
+            let change = |file: &mut String| {
+                if !file.is_empty() && old.ends_with(&*file) {
+                    set(file);
+                }
+            };
+            match &mut request.body {
+                Body::Binary { file, .. } => change(file),
+                Body::FormData { rows, .. } => {
+                    for row in rows {
+                        if let FormValue::Attached(file) = &mut row.value {
+                            change(file);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            match &mut request.settings.client_certificate {
+                Some(ClientCertificate::Pem {
+                    certificate, key, ..
+                }) => {
+                    change(certificate);
+                    change(key);
+                }
+                Some(ClientCertificate::Pfx { file, .. }) => change(file),
+                None => {}
+            }
+        }
+    }
+}
+
+impl Desk {
+    pub(super) fn choose_request_file(
+        &mut self,
+        place: EditPlace,
+        wanted: FilePlace,
+        file: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let request = self.shell.read(cx).request.read(cx);
+        let request = request.model.page.as_ref().map(|page| &page.request);
+        let purpose = purpose_of(&wanted, request);
+        self.in_background(
+            window,
+            cx,
+            move |session| {
+                let written = session.choose_file(purpose, &file)?;
+                if !matches!(wanted, FilePlace::Row(_)) {
+                    session.edit_document_at(&place, |document| {
+                        if let Document::Request(request) = document {
+                            put(&wanted, &written, request);
+                        }
+                    })?;
+                }
+                Ok((wanted, written))
+            },
+            |desk, chosen: Result<_, pirap_application::session::SessionError>, window, cx| {
+                match chosen {
+                    Ok((FilePlace::Row(row), written)) => {
+                        let screen = desk.shell.read(cx).request.clone();
+                        screen.update(cx, |screen, cx| screen.attach(row, written, cx));
+                    }
+                    Ok(_) => {}
+                    Err(error) => desk.complain(&error, cx),
+                }
+                desk.show_requests(window, cx);
+                desk.flush(window, cx);
+            },
+        );
+    }
+}

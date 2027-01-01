@@ -45,6 +45,7 @@ icons! {
     Close => "close",
     Code => "code",
     CodeBlock => "code-block",
+    Collection => "collection",
     Commit => "commit",
     Copy => "copy",
     Download => "download",
@@ -77,10 +78,12 @@ icons! {
     Sliders => "sliders",
     Spinner => "spinner",
     Stage => "stage",
+    Stop => "stop",
     Sun => "sun",
     Table => "table",
     Tree => "tree",
     Unstage => "unstage",
+    Minus => "minus",
     Warning => "warning",
 }
 

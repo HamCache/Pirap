@@ -4,7 +4,7 @@ use pirap_components::{LeavePopup, POPUP_CONTEXT};
 use pirap_domain::Settings;
 use pirap_text::{Msg, without_word_ends};
 
-use crate::screens::GIT_CONTEXT;
+use crate::screens::{GIT_CONTEXT, REQUEST_CONTEXT};
 use crate::shared::Menu;
 
 actions!(
@@ -14,6 +14,12 @@ actions!(
         OpenSettings,
         OpenFolder,
         CloseWindow,
+        NewRequest,
+        CloseTab,
+        NextTab,
+        PreviousTab,
+        SendRequest,
+        StopRequest,
         ToggleSidebar,
         CommitChanges,
         Hide,
@@ -34,7 +40,15 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-o", OpenFolder, None),
         KeyBinding::new("cmd-b", ToggleSidebar, None),
-        KeyBinding::new("cmd-w", CloseWindow, None),
+        KeyBinding::new("cmd-t", NewRequest, None),
+        KeyBinding::new("cmd-w", CloseTab, None),
+        KeyBinding::new("shift-cmd-w", CloseWindow, None),
+        KeyBinding::new("ctrl-tab", NextTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("shift-cmd-]", NextTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("shift-cmd-[", PreviousTab, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("cmd-enter", SendRequest, Some(REQUEST_CONTEXT)),
+        KeyBinding::new("cmd-.", StopRequest, Some(REQUEST_CONTEXT)),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
@@ -96,8 +110,10 @@ pub fn set_menu_bar(settings: &Settings, cx: &mut App) {
             item(Msg::MenuQuit, Box::new(Quit), cx),
         ]),
         MenuBar::new(Msg::MenuFile.text(cx)).items([
+            item(Msg::MenuNewRequest, Box::new(NewRequest), cx),
             item(Msg::MenuOpenFolder, Box::new(OpenFolder), cx),
             MenuItem::separator(),
+            item(Msg::MenuCloseTab, Box::new(CloseTab), cx),
             item(Msg::MenuCloseWindow, Box::new(CloseWindow), cx),
         ]),
         MenuBar::new(Msg::MenuEdit.text(cx)).items([

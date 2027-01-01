@@ -1,3 +1,4 @@
+mod around_request;
 mod branches;
 mod changes;
 mod consent;
@@ -8,6 +9,7 @@ mod labels;
 mod one_variable;
 mod place;
 mod records;
+mod request_menu;
 mod requests;
 mod saving;
 mod scripts;
@@ -35,6 +37,7 @@ use pirap_domain::{
     SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
+pub use around_request::{AroundRequest, AuthAbove};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
@@ -42,6 +45,7 @@ pub use environments::{Deletion, NewName};
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
+pub use request_menu::{RequestItem, RequestMenu};
 pub use requests::{FieldState, SecretFieldView};
 pub use saving::SaveOutcome;
 pub use search::{Found, FoundKind};
@@ -108,7 +112,7 @@ pub enum SessionError {
     Name(#[from] NameError),
     #[error("{0} is not open")]
     NotOpen(DocPath),
-    #[error("there is already an Environment with this name")]
+    #[error("this name is taken")]
     TitleTaken,
     #[error("the name looks like a secret")]
     NameLooksSecret,
@@ -763,7 +767,7 @@ impl WorkspaceSession {
 
     pub fn open_tab(&self, menu: TabMenu, path: &DocPath) {
         self.change_tabs(|workspace| {
-            tabs::open(workspace, menu, path);
+            tabs::open_for_good(workspace, menu, path);
             workspace.was_opened(path);
         });
     }
@@ -1082,6 +1086,7 @@ impl State {
         } else {
             open.draft.changed_at = now;
             self.put_draft(open);
+            self.change_workspace(|workspace| tabs::keep_everywhere(workspace, path));
         }
         Ok(())
     }

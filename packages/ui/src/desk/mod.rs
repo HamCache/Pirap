@@ -364,9 +364,9 @@ impl Desk {
         .detach();
     }
 
-    fn open_repository(&self, cx: &mut Context<Self>) {
+    pub(crate) fn open_page(&self, address: String, cx: &mut Context<Self>) {
         let browser = self.backend.browser.clone();
-        let opening = cx.background_spawn(async move { browser.open_page(REPOSITORY) });
+        let opening = cx.background_spawn(async move { browser.open_page(&address) });
         cx.spawn(async move |desk, cx| {
             if opening.await.is_err() {
                 let _ = desk.update(cx, |desk, cx| {
@@ -428,7 +428,7 @@ impl Desk {
             Command::StayHere => self.stay_here(window, cx),
             Command::LeaveAnyway => self.leave_anyway(window, cx),
             Command::OpenEditor => self.open_editor(cx),
-            Command::OpenRepository => self.open_repository(cx),
+            Command::OpenRepository => self.open_page(REPOSITORY.to_owned(), cx),
             Command::ChangeFilesLayout(layout) => {
                 self.change_settings(SettingChange::ChangedFiles(layout), window, cx);
             }
@@ -448,6 +448,7 @@ impl Desk {
                 is_confirmed,
             } => self.commit(place, message, is_confirmed, window, cx),
             Command::StopGit => self.stop_git(),
+            Command::Request(command) => self.obey_request(command, window, cx),
             Command::LoadBranches => {
                 self.load_branches(window, cx);
                 self.read_changes(window, cx);

@@ -47,7 +47,7 @@ pub use sidebar::{SideRow, Sidebar, SidebarEvent, heading};
 pub use split::{Split, SplitDirection, SplitEvent, SplitPanes, SplitShares};
 pub use switch::{Switch, SwitchChoice};
 pub use table::{Columns, Track};
-pub use tabs::{Segment, Segments};
+pub use tabs::{Mark, Segment, Segments, TabChoice, TabRow};
 pub use text_area::{EnterKey, TextArea};
 pub use tip::tip;
 pub use toast::{Toast, Toasts};

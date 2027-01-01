@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use pirap_domain::request::Request;
 use pirap_domain::{Actor, DocKind, DocPath, Document, Event, FileStem, Group, SecretMap};
 
+use super::super::request_menu::open_groups_around;
 use super::super::saving::Job;
 use super::super::{NewName, Notice, SessionError, WorkspaceSession};
 use super::plan::{Groups, Regrouped, Relocation, Task, as_read, with_removals};
@@ -67,6 +68,14 @@ impl WorkspaceSession {
             };
             self.put_unasked(new_file(&path, named(kind, name)), None, notices)?;
             self.record_save(&path, None, actor, notices);
+            self.state().change_workspace(|workspace| {
+                open_groups_around(workspace, &path);
+                if kind != DocKind::Request {
+                    workspace.open_folders.push(path.clone());
+                }
+            });
+            notices.push(Notice::TabsChanged);
+            self.write_what_waits(notices)?;
             Ok(path)
         })
     }
