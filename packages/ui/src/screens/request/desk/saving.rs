@@ -70,15 +70,8 @@ impl Saving {
         }
     }
 
-    fn work(
-        &self,
-        session: &WorkspaceSession,
-        asked_on: &BranchKey,
-    ) -> Result<(SaveOutcome, DocPath), SessionError> {
+    fn work(&self, session: &WorkspaceSession) -> Result<(SaveOutcome, DocPath), SessionError> {
         if let Some(change) = &self.header_sets {
-            if !session.is_still_on(asked_on) {
-                return Err(SessionError::BranchMoved);
-            }
             let outcome = self.change_header_sets(session, change)?;
             return Ok((outcome, self.path.clone()));
         }
@@ -316,11 +309,11 @@ impl Desk {
         open.request.to_fix = None;
         let edits = open.request.edits;
         let branch = open.branch.clone();
-        let (work, asked_on) = (saving.clone(), branch.clone());
+        let work = saving.clone();
         self.in_background(
             window,
             cx,
-            move |session| work.work(session, &asked_on),
+            move |session| work.work(session),
             move |desk, saved, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;
