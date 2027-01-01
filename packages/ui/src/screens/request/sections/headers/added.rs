@@ -1,13 +1,14 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Entity, Role, SharedString, Stateful, div, px};
+use gpui_kit::{AnyElement, App, Div, Entity, FontWeight, Role, SharedString, Stateful, div, px};
 use pirap_application::ports::{AddedHeader, AddedState, AddedValue};
-use pirap_components::{Check, Columns, Named as _, Track, code, words};
+use pirap_components::{Check, Columns, Named as _, Press, Track, code, words};
 use pirap_domain::request::{Auth, AuthKind, Place};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{Page, RequestChange};
+use crate::shared::Command;
 
 const ROW: f32 = 34.;
 const DOTS: &str = "••••••••••••";
@@ -144,7 +145,30 @@ fn switch(row: &Row, page: &Page, screen: Entity<RequestScreen>, cx: &App) -> Ch
     .disabled(!row.can_be_switched)
 }
 
-fn line(index: usize, row: &Row, check: Check, cx: &App) -> Stateful<Div> {
+fn cookies_link(text: SharedString, screen: Entity<RequestScreen>, cx: &App) -> AnyElement {
+    Press::new("open-cookies", text.clone())
+        .radius(4.)
+        .flex_none()
+        .text_color(tokens(cx).accent)
+        .font_weight(FontWeight::SEMIBOLD)
+        .on_click(move |_, _, cx| {
+            screen
+                .read(cx)
+                .outbox
+                .clone()
+                .send(Command::OpenCookies, cx)
+        })
+        .child(words(text))
+        .into_any_element()
+}
+
+fn line(
+    index: usize,
+    row: &Row,
+    check: Check,
+    screen: Entity<RequestScreen>,
+    cx: &App,
+) -> Stateful<Div> {
     let tokens = tokens(cx);
     let name = SharedString::from(row.name.clone());
     let source = row.source.text(cx);
@@ -166,7 +190,10 @@ fn line(index: usize, row: &Row, check: Check, cx: &App) -> Stateful<Div> {
         .child(COLUMNS.cell(0).child(check))
         .child(COLUMNS.cell(1).child(code(name).truncate()))
         .child(cell(2, row.value.clone()))
-        .child(cell(3, source))
+        .child(match row.source {
+            Msg::HeadersInCookies => COLUMNS.cell(3).child(cookies_link(source, screen, cx)),
+            _ => cell(3, source),
+        })
 }
 
 pub(super) fn table(rows: &[Row], page: &Page, cx: &mut gpui_kit::Context<RequestScreen>) -> Div {
@@ -174,7 +201,7 @@ pub(super) fn table(rows: &[Row], page: &Page, cx: &mut gpui_kit::Context<Reques
     let lines = rows.iter().enumerate();
     let lines = lines.map(|(index, row)| {
         let check = switch(row, page, screen.clone(), cx);
-        line(index, row, check, cx)
+        line(index, row, check, screen.clone(), cx)
     });
     div().flex().flex_col().flex_none().children(lines)
 }

@@ -46,6 +46,9 @@ pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
+pub use cookies::{
+    CookieForm, CookieFormError, CookieGroup, CookieList, CookiePlace, CookieScope, DeletedCookies,
+};
 pub use dev_log::{
     ConsoleFilter, ConsoleRow, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkFilter, NetworkRow,
     RequestOrigin, RequestState, Wake,
@@ -228,6 +231,7 @@ struct State {
     cookies_seen: CookieValues,
     vault: Result<VaultValues, StoreError>,
     vault_seen: VaultSeen,
+    cookies_deleted: Option<cookies::DeletedSet>,
     finder: Arc<SecretFinder>,
     known_secrets: Option<KnownSecrets>,
     secrets_version: u64,
@@ -689,6 +693,7 @@ impl WorkspaceSession {
                 cookies_seen: CookieValues::default(),
                 vault: Ok(VaultValues::new()),
                 vault_seen: VaultSeen::default(),
+                cookies_deleted: None,
                 finder,
                 known_secrets: None,
                 secrets_version: 0,

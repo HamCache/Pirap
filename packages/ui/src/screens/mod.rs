@@ -1,5 +1,6 @@
 pub mod branches;
 pub mod choose;
+pub mod cookies;
 pub mod environment;
 pub mod git;
 pub mod history;
@@ -10,6 +11,7 @@ mod soon;
 
 pub use branches::BranchPanel;
 pub use choose::ChooseScreen;
+pub use cookies::CookiePanel;
 pub use environment::{EnvironmentScreen, export_failure};
 pub use git::{GIT_CONTEXT, GitScreen, GitTab};
 pub(crate) use git::{line_of_the_message, place_line};

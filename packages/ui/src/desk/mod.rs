@@ -452,6 +452,15 @@ impl Desk {
             } => self.commit(place, message, is_confirmed, window, cx),
             Command::StopGit => self.stop_git(),
             Command::Request(command) => self.obey_request(command, window, cx),
+            Command::OpenCookies => {
+                let panel = self.shell.read(cx).cookies.clone();
+                panel.update(cx, |panel, cx| panel.open(window, cx));
+            }
+            Command::LoadCookies => self.load_cookies(window, cx),
+            Command::SaveCookie { before, form } => self.save_cookie(before, form, window, cx),
+            Command::DeleteCookies(scope) => self.delete_cookies(scope, window, cx),
+            Command::UndoCookieDelete => self.undo_cookie_delete(window, cx),
+            Command::ForgetDeletedCookies => self.forget_deleted_cookies(),
             Command::LoadBranches => {
                 self.load_branches(window, cx);
                 self.read_changes(window, cx);

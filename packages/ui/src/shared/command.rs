@@ -1,3 +1,4 @@
+use pirap_application::session::{CookieForm, CookiePlace, CookieScope};
 use std::path::PathBuf;
 
 use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
@@ -31,6 +32,15 @@ pub enum Command {
     LeaveApp,
     StayHere,
     LeaveAnyway,
+    OpenCookies,
+    LoadCookies,
+    SaveCookie {
+        before: Option<CookiePlace>,
+        form: CookieForm,
+    },
+    DeleteCookies(CookieScope),
+    UndoCookieDelete,
+    ForgetDeletedCookies,
     LoadBranches,
     LoadMoreCommits,
     InitGit(WorkspaceRoot),
