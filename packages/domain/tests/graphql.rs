@@ -1,3 +1,5 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
 use pirap_domain::graphql::{
     MOST_SCHEMA_ENTRIES, Schema, SuggestionKind, TypeKind, TypeRef, UnreadableSchema,
 };
