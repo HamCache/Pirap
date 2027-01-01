@@ -1,10 +1,11 @@
 use std::fmt::Debug;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Pixels, ScrollDelta, TestAppContext, point, px};
-use pirap_application::ports::{DocumentStore as _, Proxy, SendOrder};
-use pirap_domain::request::{HttpChoice, ProxyChoice};
+use pirap_application::ports::{Certificate, DocumentStore as _, Proxy, SendOrder};
+use pirap_domain::request::{HttpChoice, ProxyChoice, TlsVersion};
 use pirap_domain::{SecretSlot, SecretValue};
 
 use crate::common::Opened;
@@ -66,6 +67,12 @@ fn sent(app: &mut Opened<'_>, shop: &Shop) -> SendOrder {
     let before = shop.fakes.sender.orders().len();
     shop.fakes.clock.advance_millis(1_000);
     app.click("send");
+    wait(app, "the request is sent or asked about", |app| {
+        app.has("approve-host") || shop.fakes.sender.orders().len() > before
+    });
+    if app.has("approve-host") {
+        app.click("approve-host");
+    }
     wait(app, "the request is sent", |app| {
         shop.fakes.sender.orders().len() > before && app.label("send") == "Send"
     });
@@ -308,14 +315,6 @@ fn each_part_of_an_own_proxy_is_sent_and_goes_back(cx: &mut TestAppContext) {
         "made-up-password".to_owned(),
         hosts,
     );
-    app.click("send");
-    wait(&mut app, "the proxy password is asked about", |app| {
-        app.says("Send password to 127.0.0.1?")
-    });
-    app.click("approve-host");
-    wait(&mut app, "the request is sent", |_| {
-        !shop.fakes.sender.orders().is_empty()
-    });
     assert_eq!(own(&sent(&mut app, &shop)), Some(typed));
     assert!(!format!("{:?}", app.request()).contains("made-up-password"));
     click(&mut app, "reset-config-proxy-password");
@@ -407,4 +406,149 @@ fn the_proxy_password_is_saved_to_the_secret_file_only(cx: &mut TestAppContext) 
     );
     let written = format!("{:?}", on_disk.document);
     assert!(!written.contains("made-up"), "{written}");
+}
+
+fn pem(order: &SendOrder) -> Option<(PathBuf, PathBuf, String)> {
+    match &order.settings.client_certificate {
+        Some(Certificate::Pem {
+            certificate,
+            key,
+            passphrase,
+        }) => Some((
+            certificate.clone(),
+            key.clone(),
+            passphrase.expose().to_owned(),
+        )),
+        Some(Certificate::Pfx { .. }) | None => None,
+    }
+}
+
+fn choose(app: &mut Opened<'_>, shop: &Shop, id: &'static str, file: &str) {
+    let path = shop.root.as_path().join(file);
+    shop.fakes.files.put(&path, "made-up content");
+    click(app, id);
+    assert!(app.cx.did_prompt_for_paths());
+    app.cx
+        .simulate_path_prompt_response(|_| Some(vec![path.clone()]));
+    app.settle();
+}
+
+#[gpui_kit::test]
+fn a_certificate_that_is_not_checked_is_sent_so_and_says_the_risk(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    let risk = "Not checked: anyone between you and the server can read and change the request";
+    is_sent_and_goes_back(
+        &mut app,
+        &shop,
+        "reset-config-verify-tls",
+        |app| {
+            click(app, "config-verify-tls");
+            assert!(app.says(risk), "{:?}", app.texts());
+        },
+        |order| order.settings.verify_tls,
+        false,
+    );
+    assert!(!app.says(risk));
+}
+
+#[gpui_kit::test]
+fn the_files_and_passphrase_of_a_client_certificate_are_sent(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    reveal(&mut app, "config-certificate");
+    app.pick("config-certificate", 1);
+    choose(
+        &mut app,
+        &shop,
+        "choose-certificate-file",
+        "certs/client.pem",
+    );
+    choose(&mut app, &shop, "choose-key-file", "certs/client.key");
+    write(
+        &mut app,
+        "certificate/passphrase",
+        "Certificate passphrase",
+        "made-up-passphrase",
+    );
+    let (certificate, key, passphrase) = pem(&sent(&mut app, &shop)).expect("a PEM certificate");
+    assert!(certificate.ends_with("certs/client.pem"), "{certificate:?}");
+    assert!(key.ends_with("certs/client.key"), "{key:?}");
+    assert_eq!(passphrase, "made-up-passphrase");
+    assert!(!format!("{:?}", app.request()).contains("made-up"));
+    click(&mut app, "reset-config-passphrase");
+    let left = pem(&sent(&mut app, &shop)).expect("a PEM certificate");
+    assert_eq!(left.2, "");
+    click(&mut app, "reset-config-key-file");
+    reveal(&mut app, "choose-key-file");
+    assert!(app.says("No file chosen"), "{:?}", app.texts());
+    click(&mut app, "reset-config-certificate");
+    assert!(sent(&mut app, &shop).settings.client_certificate.is_none());
+    assert!(app.request().settings.is_default());
+}
+
+#[gpui_kit::test]
+fn a_pfx_file_is_sent(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    is_sent_and_goes_back(
+        &mut app,
+        &shop,
+        "reset-config-certificate",
+        |app| {
+            reveal(app, "config-certificate");
+            app.pick("config-certificate", 2);
+            choose(app, &shop, "choose-pfx-file", "certs/client.pfx");
+        },
+        |order| match &order.settings.client_certificate {
+            Some(Certificate::Pfx { file, .. }) => file.ends_with("certs/client.pfx"),
+            Some(Certificate::Pem { .. }) | None => false,
+        },
+        true,
+    );
+}
+
+#[gpui_kit::test]
+fn the_versions_that_are_turned_off_are_sent_but_never_all(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    is_sent_and_goes_back(
+        &mut app,
+        &shop,
+        "reset-config-versions",
+        |app| {
+            click(app, "config-tls-1-2");
+            click(app, "config-tls-1-3");
+        },
+        |order| order.settings.tls_versions_off.clone(),
+        vec![TlsVersion::V1_0, TlsVersion::V1_1, TlsVersion::V1_2],
+    );
+}
+
+#[gpui_kit::test]
+fn the_named_ciphers_are_sent_and_a_wrong_name_is_not(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    is_sent_and_goes_back(
+        &mut app,
+        &shop,
+        "reset-config-ciphers",
+        |app| {
+            let label = "Cipher suites";
+            write(app, "config-ciphers", label, "TLS_AES_256_GCM_SHA384");
+            write(app, "config-ciphers", label, "no such suite!");
+            assert!(app.says("A suite name has letters, digits, - and _ only"));
+        },
+        |order| order.settings.ciphers.clone(),
+        vec!["TLS_AES_256_GCM_SHA384".to_owned()],
+    );
+    write(
+        &mut app,
+        "config-ciphers",
+        "Cipher suites",
+        "ECDHE-RSA-AES128-GCM-SHA256",
+    );
+    click(&mut app, "config-tls-1-2");
+    reveal(&mut app, "config-ciphers");
+    assert!(app.says("No suite here fits a TLS version that is on"));
 }

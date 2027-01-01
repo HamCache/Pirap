@@ -1,18 +1,22 @@
 mod keys;
 mod proxy;
 mod rows;
+mod tls;
 mod typed;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
 use pirap_components::{Button, Choice, Dropdown, KnownNames, Mark, words};
-use pirap_domain::request::{HttpChoice, ProxyChoice, ProxyServer, RequestSettings};
+use pirap_domain::request::{
+    ClientCertificate, HttpChoice, ProxyChoice, ProxyServer, RequestSettings,
+};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use self::keys::Followed;
 use self::proxy::{ProxyFields, proxy_choice};
 use self::rows::{Line, Note, toggle};
+use self::tls::{certificate_rows, ciphers_box, verify_row, versions_row};
 use self::typed::TypedBox;
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
@@ -26,6 +30,8 @@ pub(super) struct Settings {
     most_redirects: TypedBox,
     proxy: ProxyFields,
     left_behind_proxy: Option<ProxyServer>,
+    ciphers: TypedBox,
+    left_behind_certificates: Vec<ClientCertificate>,
     followed: Followed,
 }
 
@@ -82,6 +88,8 @@ impl Tab for Settings {
             ),
             proxy: ProxyFields::new(page, window, cx),
             left_behind_proxy: None,
+            ciphers: ciphers_box(page, window, cx),
+            left_behind_certificates: Vec::new(),
             followed: Followed::default(),
         }
     }
@@ -105,6 +113,8 @@ impl Tab for Settings {
         rows.extend(self.redirects(page, shown.names, cx));
         rows.push(section(Msg::ConfigParsing, cx));
         rows.extend(parsing(&page.request.settings, cx));
+        rows.push(section(Msg::ConfigTls, cx));
+        rows.extend(self.tls(&mut shown, window, cx));
         self.followed.around(rows, window, cx).into_any_element()
     }
 }
@@ -211,8 +221,40 @@ fn parsing(settings: &RequestSettings, cx: &mut Context<RequestScreen>) -> [AnyE
 
 impl Settings {
     fn boxes(&mut self) -> impl Iterator<Item = &mut TypedBox> {
-        let own = [&mut self.timeout, &mut self.most_redirects];
+        let own = [
+            &mut self.timeout,
+            &mut self.most_redirects,
+            &mut self.ciphers,
+        ];
         own.into_iter().chain(self.proxy.boxes())
+    }
+
+    fn tls(
+        &mut self,
+        shown: &mut Shown<'_>,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> Vec<AnyElement> {
+        let (page, names) = (shown.page, shown.names);
+        let settings = &page.request.settings;
+        let mut rows = vec![verify_row(settings, cx)];
+        rows.extend(certificate_rows(shown, window, cx));
+        rows.push(versions_row(settings, cx));
+        let wrong = self.ciphers.wrong(page, cx);
+        let field = self
+            .ciphers
+            .field(Msg::ConfigCiphers, names, cx)
+            .wrong(wrong.is_some())
+            .hint("TLS_AES_256_GCM_SHA384");
+        let line = Line {
+            id: "config-ciphers",
+            name: Msg::ConfigCiphers,
+            note: Note::unless_wrong(Msg::ConfigCiphersAbout, wrong),
+            restore: |settings| settings.ciphers.clear(),
+        };
+        let control = div().flex_1().min_w_0().child(field);
+        rows.push(line.above(control, settings, cx));
+        rows
     }
 
     fn connection(
