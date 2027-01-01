@@ -231,6 +231,13 @@ impl Body {
         });
     }
 
+    #[cfg(feature = "perf")]
+    pub fn has_drawn_its_lines(&self, cx: &App) -> bool {
+        let is_filled = self.shown.is_some_and(|(view, _)| view == View::Pretty);
+        let rows = self.code.read(cx).editor().read(cx).visible_row_range();
+        is_filled && rows.is_some_and(|rows| rows.len() > 1)
+    }
+
     fn is_formatting(&self) -> bool {
         self.view == View::Pretty && matches!(self.pretty, Pretty::Making)
     }

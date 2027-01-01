@@ -9,6 +9,8 @@ mod settings;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, ScrollHandle, Window, div};
 use pirap_application::ports::ScriptMoment;
+#[cfg(feature = "perf")]
+use pirap_components::CodeText;
 use pirap_components::{KeyValues, KnownNames, Mark, RowId, TabChoice, TabRow};
 use pirap_domain::{DocPath, HeaderEntry};
 use pirap_text::{Msg, digits};
@@ -93,6 +95,11 @@ pub(super) fn draw_one<T: Tab>(
 impl Sections {
     fn body(&self) -> Option<&body::Body> {
         self.body.as_ref()
+    }
+
+    #[cfg(feature = "perf")]
+    pub fn body_code(&self) -> Option<&Entity<CodeText>> {
+        self.body().map(body::Body::code)
     }
 
     pub fn revert(&mut self) {
