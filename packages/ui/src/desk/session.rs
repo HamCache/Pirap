@@ -47,6 +47,13 @@ pub(crate) fn line() -> (NoticeSink, Inbox) {
     (Arc::new(sink), inbox)
 }
 
+fn may_change_which_files_are_there(notice: &Notice) -> bool {
+    matches!(
+        notice,
+        Notice::DocumentsChanged(_) | Notice::WorktreeChanged | Notice::BranchFollowed(_)
+    )
+}
+
 impl Desk {
     pub(crate) fn start(&mut self, arrival: Arrival, window: &mut Window, cx: &mut Context<Self>) {
         let Arrival {
@@ -247,6 +254,7 @@ impl Desk {
 
     fn hear(&mut self, notices: Vec<Notice>, window: &mut Window, cx: &mut Context<Self>) {
         let (mut documents, mut branches, mut history, mut changes) = (false, false, false, false);
+        let files = notices.iter().any(may_change_which_files_are_there);
         for notice in notices {
             match notice {
                 Notice::DocumentsChanged(_)
@@ -344,6 +352,10 @@ impl Desk {
         }
         if documents {
             self.refresh_environment(window, cx);
+        }
+        let request = self.open.as_mut().map(|open| &mut open.request);
+        let looks_again = files && request.is_some_and(RequestDesk::must_look_for_files_again);
+        if documents || looks_again {
             self.show_requests(window, cx);
         }
         if branches {

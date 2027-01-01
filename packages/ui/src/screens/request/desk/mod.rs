@@ -177,6 +177,11 @@ impl RequestDesk {
         self.to_fix = None;
         self.visuals = visual::Visuals::default();
         self.tree = tree::TreeDesk::default();
+        self.files.look_again();
+    }
+
+    pub fn must_look_for_files_again(&mut self) -> bool {
+        self.files.look_again()
     }
 
     fn next_fix(&mut self) -> u64 {
