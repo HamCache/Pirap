@@ -535,3 +535,23 @@ fn command_enter_is_told_from_a_cell_and_from_the_text_form(cx: &mut TestAppCont
     page.press("cmd-enter");
     assert_eq!(enters(&mut page), [true]);
 }
+
+#[gpui_kit::test]
+fn a_row_that_is_emptied_is_no_row_and_a_given_empty_one_stays(cx: &mut TestAppContext) {
+    let mut page = page(
+        cx,
+        vec![row("a", "", ""), row("", "", ""), row("c", "", "")],
+    );
+    assert_eq!(page.keys(), ["a", "", "c"]);
+    page.click("key-0");
+    page.press("end");
+    page.press("backspace");
+    assert_eq!(page.keys(), ["", "c"]);
+    let rows = page.rows();
+    page.table(|table, window, cx| table.set_rows(rows, window, cx));
+    assert_eq!(page.keys(), ["", "c"]);
+    page.write("z");
+    let origins: Vec<_> = page.rows().into_iter().map(|row| row.origin).collect();
+    assert_eq!(page.keys(), ["z", "", "c"]);
+    assert_eq!(origins, [None, Some(0), Some(1)]);
+}

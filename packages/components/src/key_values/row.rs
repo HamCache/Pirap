@@ -37,16 +37,22 @@ pub(super) struct Row {
     pub(super) data: KeyValue,
     pub(super) cells: Option<Rc<Cells>>,
     put_aside: Option<RowValue>,
+    was_given_blank: bool,
 }
 
 impl Row {
     pub(super) fn new(id: usize, data: KeyValue) -> Self {
         Self {
+            was_given_blank: data.origin.is_some() && data.is_blank(),
             id: RowId(id),
             data,
             cells: None,
             put_aside: None,
         }
+    }
+
+    pub(super) fn is_given_out(&self) -> bool {
+        self.was_given_blank || !self.data.is_blank()
     }
 
     fn content(&self, column: Column) -> &str {

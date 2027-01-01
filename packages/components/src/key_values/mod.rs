@@ -310,8 +310,8 @@ impl KeyValues {
         let filled = self.rows.len().saturating_sub(1);
         self.rows[..filled]
             .iter()
+            .filter(|row| row.is_given_out())
             .map(|row| row.data.clone())
-            .filter(|row| row.origin.is_some() || !row.is_blank())
             .collect()
     }
 
@@ -321,11 +321,11 @@ impl KeyValues {
             return;
         }
         let filled = self.rows.len() - 1;
-        let shown = self.rows[..filled]
-            .iter_mut()
-            .filter(|row| row.data.origin.is_some() || !row.data.is_blank());
-        for (row, new) in shown.zip(rows) {
-            row.data.origin = new.origin;
+        let mut new = rows.iter();
+        for row in &mut self.rows[..filled] {
+            row.data.origin = (row.is_given_out())
+                .then(|| new.next().and_then(|row| row.origin))
+                .flatten();
         }
     }
 
