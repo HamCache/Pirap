@@ -35,7 +35,7 @@ pub fn form_decoded(text: &str) -> String {
     String::from_utf8_lossy(&without_escapes(&with_spaces)).into_owned()
 }
 
-pub fn forms_of_an_encoded_text(text: &str) -> Vec<String> {
+pub fn forms_of_an_encoded_text(text: &str) -> Vec<Vec<u8>> {
     if !text.contains('%') {
         return Vec::new();
     }
@@ -45,8 +45,11 @@ pub fn forms_of_an_encoded_text(text: &str) -> Vec<String> {
         ESCAPED_IN_A_STEP,
     ];
     let as_written = escaped.map(|marks| with_escapes(text, |byte| marks.contains(&byte)));
-    let as_read = String::from_utf8(without_escapes(text)).ok();
-    as_written.into_iter().chain(as_read).collect()
+    let as_written = as_written.map(String::into_bytes);
+    as_written
+        .into_iter()
+        .chain([without_escapes(text)])
+        .collect()
 }
 
 fn without_escapes(text: &str) -> Vec<u8> {
