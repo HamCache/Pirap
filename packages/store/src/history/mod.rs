@@ -15,14 +15,17 @@ use pirap_application::ports::{
     Appended, HistoryCursor, HistoryError, HistoryPage, HistoryQuery, HistoryStore, MenuCounts,
     PruneReport, PruneRule, StoreError, TextSearch,
 };
-use pirap_domain::{EventStamp, HistoryEntry, HistoryFilter, HistoryMenu, StoredEntry, Timestamp};
+use pirap_domain::{
+    EventStamp, HistoryEntry, HistoryFilter, HistoryMenu, StoredBodies, StoredEntry, Timestamp,
+};
 
 use crate::disk::{history_error, if_present, is_full};
 use crate::folder::{HISTORY, LockName, WorkspaceFolder};
 use crate::regular_file::{self, Links, is_a_link};
+use line::{Line, line_of};
 use segment::{
     Listing, Origins, Row, RowFilter, Segment, SegmentNumber, day_of, index_line, length_of,
-    read_row,
+    read_bodies, read_row,
 };
 
 #[derive(Debug)]
@@ -46,16 +49,18 @@ struct WaitingLine {
     stamp: EventStamp,
     menu: HistoryMenu,
     text: String,
+    head: usize,
 }
 
 impl WaitingLine {
-    fn of(entry: HistoryEntry, path: &Path) -> Result<Self, HistoryError> {
-        let text =
-            line::line_of(&entry).map_err(|_| history_error(path, ErrorKind::InvalidData))?;
+    fn of(mut entry: HistoryEntry, path: &Path) -> Result<Self, HistoryError> {
+        let Line { text, head } =
+            line_of(&mut entry).map_err(|_| history_error(path, ErrorKind::InvalidData))?;
         Ok(Self {
             menu: entry.event.menu(),
             stamp: entry.stamp,
             text,
+            head,
         })
     }
 
@@ -243,7 +248,8 @@ impl FileHistory {
             return Ok(());
         };
         let is_index_complete = active.is_index_complete(directory)?;
-        active.push(&line.stamp, line.menu, line.length(), origins)?;
+        let lengths = [length_of(&line.text.as_bytes()[..line.head]), line.length()];
+        active.push(&line.stamp, line.menu, lengths, origins)?;
         if !is_index_complete {
             return self.write_whole_index(inner, directory, number);
         }
@@ -340,15 +346,18 @@ impl<'a> OpenData<'a> {
         }
     }
 
-    fn entry(&mut self, number: SegmentNumber, row: &Row) -> io::Result<StoredEntry> {
-        let file = match self.files.entry(number) {
+    fn file(&mut self, number: SegmentNumber) -> io::Result<&File> {
+        Ok(match self.files.entry(number) {
             Entry::Occupied(open) => open.into_mut(),
             Entry::Vacant(free) => free.insert(regular_file::open_to_read(
                 &number.data_file(self.directory),
                 Links::Refuse,
             )?),
-        };
-        read_row(file, row)?.ok_or(ErrorKind::InvalidData.into())
+        })
+    }
+
+    fn entry(&mut self, number: SegmentNumber, row: &Row) -> io::Result<StoredEntry> {
+        read_row(self.file(number)?, row)?.ok_or(ErrorKind::InvalidData.into())
     }
 }
 
@@ -463,6 +472,18 @@ impl HistoryStore for FileHistory {
 
     fn write_waiting(&self) -> Result<Appended, HistoryError> {
         self.flush(&mut self.inner())
+    }
+
+    fn bodies(&self, of: HistoryCursor) -> Result<Option<StoredBodies>, HistoryError> {
+        self.read(|inner, directory| {
+            let mut segments = inner.segments.iter();
+            let found = segments.find_map(|segment| {
+                let row = segment.rows.iter().find(|row| row.cursor == of)?;
+                Some((segment.number, row))
+            });
+            let (number, row) = found.ok_or(ErrorKind::NotFound)?;
+            read_bodies(OpenData::new(directory).file(number)?, row)
+        })
     }
 
     fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, HistoryError> {
