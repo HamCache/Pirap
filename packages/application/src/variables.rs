@@ -253,9 +253,7 @@ impl<'a> Sheet<'a> {
             SeenValue::Secret(text) => text.map(SecretValue::new),
             SeenValue::Plain(_) => None,
         };
-        let is_on = self.effective(name).is_none_or(|v| v.enabled);
-        let from_script = is_on.then(from_script).flatten();
-        from_script.or_else(|| self.secret(name).cloned())
+        from_script().or_else(|| self.secret(name).cloned())
     }
 
     pub fn effective(self, name: &VarName) -> Option<&'a Variable> {
@@ -275,10 +273,15 @@ impl<'a> Sheet<'a> {
             let was_removed_here = self.stored_variables().iter().any(|v| v.name == *name);
             return (!was_removed_here).then_some(local);
         };
-        let in_the_file = self
-            .stored
-            .map(Self::of_the_file)
-            .and_then(|file| Some(file.seen(file.effective(name)?).text().unwrap_or_default()));
+        let file = self.stored.map(Self::of_the_file);
+        let saved = file.and_then(|file| file.effective(name));
+        let was_switched_off_here = !here.enabled && saved.is_some_and(|saved| saved.enabled);
+        if was_switched_off_here {
+            return None;
+        }
+        let in_the_file = file
+            .zip(saved)
+            .map(|(file, saved)| file.seen(saved).text().unwrap_or_default());
         let here = self.seen(here).text().unwrap_or_default();
         (here != local && in_the_file == Some(here)).then_some(local)
     }
@@ -292,7 +295,7 @@ impl<'a> Sheet<'a> {
                 let is_effective = effective_index(variables, &variable.name) == Some(index);
                 let script_value = self
                     .script_value_in_effect(&variable.name)
-                    .filter(|_| is_effective && variable.enabled);
+                    .filter(|_| is_effective);
                 let value = match (script_value, self.seen(variable)) {
                     (Some(SeenValue::Plain(text)), _) => RowValue::FromScript(text.to_owned()),
                     (Some(secret @ SeenValue::Secret(_)), _) => RowValue::Secret {
@@ -364,8 +367,8 @@ impl<'a> Sheet<'a> {
         });
         self.values_in_the_file()
             .into_iter()
-            .chain(script_values)
             .filter(|(name, _)| is_on(name))
+            .chain(script_values)
             .collect()
     }
 

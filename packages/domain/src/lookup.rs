@@ -125,16 +125,13 @@ impl LevelValues<'_> {
     fn resolve(&self, name: &VarName) -> Option<(ResolvedValue, ValueSource)> {
         let declared = self.variables.iter().filter(|v| v.name == *name);
         let enabled = declared.clone().rfind(|variable| variable.enabled);
-        let is_switched_off = enabled.is_none() && declared.count() > 0;
-        if is_switched_off {
-            return None;
-        }
+        let is_labelled = enabled.or(declared.last()).is_some_and(Variable::is_secret);
         if let Some((_, secret)) = secret_set_by_a_script(self.secrets, name) {
             let value = ResolvedValue::Secret(secret.clone());
             return Some((value, ValueSource::SecretFromScript));
         }
         if let Some(local) = self.locals.get(name) {
-            let value = if enabled.is_some_and(Variable::is_secret) {
+            let value = if is_labelled {
                 ResolvedValue::Secret(SecretValue::new(local.text()))
             } else {
                 ResolvedValue::Plain(local.text().to_owned())
@@ -363,7 +360,6 @@ mod tests {
     fn a_variable_that_is_switched_off_lets_the_next_level_answer() {
         let mut environment = Values::plain("off");
         environment.variables[0].enabled = false;
-        environment.locals.insert(token(), "local".into());
         let global = Values::plain("global");
         let scope = LookupScope {
             environment: Some(environment.view()),
@@ -374,6 +370,34 @@ mod tests {
             scope.resolve(&token()),
             plain("global", Level::Global, ValueSource::Document)
         );
+    }
+
+    #[test]
+    fn a_value_a_script_set_is_used_when_the_variable_is_switched_off() {
+        for (variable, expected) in [
+            (
+                Variable::plain(token(), "off"),
+                ResolvedValue::Plain("local".to_owned()),
+            ),
+            (
+                Variable::secret(token()),
+                ResolvedValue::Secret(SecretValue::new("local")),
+            ),
+        ] {
+            let mut environment = Values::default();
+            environment.variables.push(Variable {
+                enabled: false,
+                ..variable
+            });
+            environment.locals.insert(token(), "local".into());
+            let scope = LookupScope {
+                environment: Some(environment.view()),
+                ..LookupScope::default()
+            };
+            let resolved = scope.resolve(&token()).unwrap();
+            assert_eq!(resolved.value, expected);
+            assert_eq!(resolved.source, ValueSource::LocalFile);
+        }
     }
 
     #[test]

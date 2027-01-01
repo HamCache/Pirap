@@ -13,7 +13,7 @@ use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
     RecordingWatcher, answer_to, outcome_of,
 };
-use pirap_application::{SendPorts, SendProblem, SentAnswer, WhyStopped};
+use pirap_application::{SendPorts, SendProblem, SentAnswer, VariableEdit, WhyStopped};
 use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
 use pirap_domain::request::{Body, Request};
 use pirap_domain::{
@@ -1296,4 +1296,37 @@ fn a_script_after_the_answer_sees_the_graphql_body_as_it_was_sent() {
         r#"{ "n": 12345678901234567890.10, "h": "api.test"  }"#
     );
     assert_eq!(body.operation, "api.test");
+}
+
+#[test]
+fn a_value_a_script_sets_for_a_variable_that_is_switched_off_is_used() {
+    let mut off = environment(&[("host", "api.test"), ("token_id", "old")]);
+    off.variables_mut().unwrap()[1].enabled = false;
+    let mut documents = shop("http://{{host}}/{{token_id}}");
+    documents[0].1 = off;
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![change(Level::Environment, "token_id", Some("42"))];
+    });
+    let bench = Bench::new(documents, work);
+    bench.send().unwrap();
+    bench.send().unwrap();
+    assert_eq!(bench.urls(), ["http://api.test/42"; 2]);
+    assert_eq!(bench.private(&dev()).0, owned([("token_id", "42")]));
+}
+
+#[test]
+fn switching_a_variable_off_after_a_script_set_it_forgets_the_script_value() {
+    let bench = Bench::new(shop("http://{{host}}"), nothing());
+    bench.lab.put_local(&dev(), "host", "script.test");
+    let session = bench.lab.open();
+    let off = VariableEdit::SetEnabled {
+        name: name("host"),
+        enabled: false,
+    };
+    session.edit_variable(&dev(), off).unwrap();
+    let row = session.document(&dev()).unwrap().rows.remove(0);
+    assert!(!row.enabled && !row.is_from_script);
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })));
+    assert_eq!(bench.private(&dev()).0, []);
 }
