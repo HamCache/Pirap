@@ -943,3 +943,19 @@ fn a_text_that_cannot_be_read_changes_nothing() {
     assert_eq!(refused, Err(EditError::Text(problem).into()));
     assert_eq!(session.document(&orders()).unwrap().summary.draft, None);
 }
+
+#[test]
+fn an_undo_drops_a_draft_that_says_what_the_file_says() {
+    let lab = shop();
+    let session = opened(&lab);
+    let undoing = saved(save(&session, "base_url", "new"));
+    session.edit_variable(&dev(), set("base_url", "d")).unwrap();
+    session.flush().unwrap();
+    assert_eq!(undo(&session, &undoing), VariableUndone::Undone);
+    assert_eq!(session.document(&dev()).unwrap().summary.draft, None);
+    assert_eq!(lab.draft_on_disk("main", &dev()), None);
+    assert_eq!(
+        shown(&session, &dev()),
+        pairs(&[("base_url", "d"), ("other", "o")])
+    );
+}

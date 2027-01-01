@@ -408,6 +408,10 @@ impl State {
                 put_variable(variables, name, in_the_file.unwrap_or_default());
             }
         });
+        let is_the_file = |open| self.is_the_file(open, after.as_deref());
+        if self.drafts.get(path).is_some_and(is_the_file) {
+            self.drop_draft(path);
+        }
         true
     }
 }
