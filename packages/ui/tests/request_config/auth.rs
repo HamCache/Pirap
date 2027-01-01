@@ -858,3 +858,36 @@ fn a_visit_to_the_folder_chooser_hides_a_shown_secret(cx: &mut TestAppContext) {
     assert!(app.has("show-auth/password"));
     assert!(!app.shows_the_password());
 }
+
+const OAUTH2: usize = 6;
+const UNKNOWN: usize = 14;
+
+fn shown_in_the_password(app: &mut Opened<'_>) -> String {
+    let label = app.editor("Password");
+    app.shown_in(&label)
+}
+
+#[gpui_kit::test]
+fn variables_typed_side_by_side_in_a_secret_keep_the_space_between_them(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.write_in("Password", "{{first}}");
+    app.write(" ");
+    assert_eq!(shown_in_the_password(&mut app), "{{first}} ");
+    app.write("{{second}}");
+    assert_eq!(shown_in_the_password(&mut app), "{{first}} {{second}}");
+    app.replace("{{first}}");
+    app.write(" ");
+    app.click("url");
+    assert_eq!(shown_in_the_password(&mut app), "{{first}}");
+}
+
+impl Opened<'_> {
+    fn secret_behind(&mut self, eye: &'static str, label: &str) -> String {
+        self.click(eye);
+        let hides = format!("Hide {label}");
+        wait(self, "it is shown", |app| app.label(eye) == hides);
+        self.shown_in(label)
+    }
+}

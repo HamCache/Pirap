@@ -155,7 +155,8 @@ impl Secrets {
             let is_open = secret.openness != Openness::Closed;
             if !is_hidden || !is_open || is_replaced {
                 let openly = said_openly(page, slot);
-                if secret.said != openly {
+                let is_being_spaced = is_typed_in && secret.said.trim() == openly.as_ref();
+                if secret.said != openly && !is_being_spaced {
                     secret.say(openly, window, cx);
                 }
                 if !is_hidden && secret.openness == Openness::UntilClosed || is_replaced {
