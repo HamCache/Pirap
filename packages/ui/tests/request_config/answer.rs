@@ -2,8 +2,8 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{TestAppContext, px, size};
 use pirap_application::ports::{SendError, TestResult, TestVerdict};
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_ui::shared::Command;
@@ -729,4 +729,41 @@ fn a_failed_test_jumps_to_its_line_in_the_script(cx: &mut TestAppContext) {
         app.request().scripts.after_response,
         "let a = 1;\nxcheck(a);"
     );
+}
+
+#[gpui_kit::test]
+fn each_tab_keeps_the_view_language_and_wrap_of_its_answer(cx: &mut TestAppContext) {
+    const CREATE: &str = "http://shop.test/Create";
+    let served = served_two();
+    served.next("application/json", JSON);
+    served.server.answer(CREATE, 201, "{\"id\":7}");
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the first answer", |app| app.says("200 OK"));
+    app.view(RAW);
+    app.click("answer-wrap");
+    app.click("answer-language");
+    app.click(("choice", 0_usize));
+    let (language, wraps) = (app.language(), app.wraps());
+    app.click(("tab", 1_usize));
+    served.shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    wait(&mut app, "the second answer", |app| app.says("201 Created"));
+    assert!(app.is_view(PRETTY));
+    app.click(("tab", 0_usize));
+    assert!(app.is_view(RAW));
+    assert_eq!(app.language(), language);
+    assert_eq!(app.wraps(), wraps);
+}
+
+#[gpui_kit::test]
+fn the_smallest_window_shows_several_lines_of_an_answer(cx: &mut TestAppContext) {
+    let served = served();
+    served.next("application/json", JSON);
+    let mut app = open_list(&served.shop, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    let shown = f32::from(app.labelled("Body").bounds().size.height);
+    assert!(shown >= 100., "{shown}");
 }

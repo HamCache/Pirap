@@ -214,10 +214,13 @@ impl RequestScreen {
         let warning =
             warning.map(|warning| banner("answer-warning", Tone::Notice, &warning, Vec::new(), cx));
         let part = self.part(page);
-        let parts = self.answer_parts.take().filter(|parts| parts.got == *got);
+        let path = page.item.path.clone();
+        let kept = self.answer_parts.remove(&path);
+        let kept = kept.filter(|parts| parts.got == *got);
         let parts = self
             .answer_parts
-            .insert(parts.unwrap_or_else(|| AnswerParts::of(got)));
+            .entry(path)
+            .or_insert(kept.unwrap_or_else(|| AnswerParts::of(got)));
         let shown = parts.draw(part, &page.item.path, window, cx);
         div()
             .flex_1()

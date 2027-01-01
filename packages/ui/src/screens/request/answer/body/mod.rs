@@ -320,9 +320,9 @@ impl RequestScreen {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Body, &mut Context<Self>),
     ) {
-        let parts = self.answer_parts.as_mut();
+        let mut parts = self.answer_parts.values_mut();
         let Some(body) = parts
-            .filter(|parts| parts.got == *got)
+            .find(|parts| parts.got == *got)
             .and_then(|parts| parts.body.as_mut())
         else {
             return;

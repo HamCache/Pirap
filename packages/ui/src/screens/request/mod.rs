@@ -58,7 +58,7 @@ pub struct RequestScreen {
     editor: Option<Editor>,
     section: HashMap<DocPath, Section>,
     answer_part: HashMap<DocPath, AnswerPart>,
-    answer_parts: Option<AnswerParts>,
+    answer_parts: HashMap<DocPath, AnswerParts>,
     panes: Entity<Split>,
     ticking: Option<Task<()>>,
 }
@@ -78,11 +78,11 @@ impl RequestScreen {
             editor: None,
             section: HashMap::new(),
             answer_part: HashMap::new(),
-            answer_parts: None,
+            answer_parts: HashMap::new(),
             panes: cx.new(|cx| {
                 let usual = SplitShares {
                     side_by_side: 0.52,
-                    stacked: 0.5,
+                    stacked: 0.38,
                 };
                 Split::new(usual, cx)
             }),
@@ -119,6 +119,8 @@ impl RequestScreen {
         self.let_the_note_fade(window, cx);
         let menu = &self.model.menu;
         self.tab_focus
+            .retain(|path, _| menu.tabs.iter().any(|tab| tab.path == *path));
+        self.answer_parts
             .retain(|path, _| menu.tabs.iter().any(|tab| tab.path == *path));
         if has_moved {
             let is_active = |path: &DocPath| menu.active.as_ref() == Some(path);
