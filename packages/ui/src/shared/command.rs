@@ -32,6 +32,7 @@ pub enum Command {
     LeaveApp,
     StayHere,
     LeaveAnyway,
+    OpenCookies,
     LoadCookies,
     SaveCookie {
         before: Option<CookiePlace>,
