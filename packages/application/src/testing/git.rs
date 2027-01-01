@@ -16,6 +16,7 @@ struct Inner {
     branches: Vec<BranchInfo>,
     commits: Vec<CommitInfo>,
     on_other_branches: BTreeSet<DocPath>,
+    in_the_last_commit: BTreeSet<DocPath>,
     has_broken_branches: bool,
     has_uncommitted_ignore_line: bool,
 }
@@ -35,6 +36,7 @@ impl MemoryGit {
                 branches: Vec::new(),
                 commits: Vec::new(),
                 on_other_branches: BTreeSet::new(),
+                in_the_last_commit: BTreeSet::new(),
                 has_broken_branches: false,
                 has_uncommitted_ignore_line: false,
             }),
@@ -69,6 +71,10 @@ impl MemoryGit {
 
     pub fn put_on_another_branch(&self, document: DocPath) {
         lock(&self.inner).on_other_branches.insert(document);
+    }
+
+    pub fn put_in_the_last_commit(&self, document: DocPath) {
+        lock(&self.inner).in_the_last_commit.insert(document);
     }
 
     pub fn delete_from_other_branches(&self, document: &DocPath) {
@@ -109,6 +115,13 @@ impl GitReader for MemoryGit {
             return Err(GitError::Unreadable("a broken branch".to_owned()));
         }
         Ok(inner.on_other_branches.contains(document))
+    }
+
+    fn in_the_last_commit(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError> {
+        let inner = lock(&self.inner);
+        let committed = documents.iter();
+        let committed = committed.filter(|path| inner.in_the_last_commit.contains(path));
+        Ok(committed.cloned().collect())
     }
 
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError> {

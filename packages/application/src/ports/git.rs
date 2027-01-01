@@ -34,5 +34,7 @@ pub trait GitReader: Send + Sync {
         Ok(found)
     }
 
+    fn in_the_last_commit(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError>;
+
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError>;
 }

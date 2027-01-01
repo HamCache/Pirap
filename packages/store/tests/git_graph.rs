@@ -695,3 +695,39 @@ fn a_repository_with_reftables_is_named_as_such() {
         })
     );
 }
+
+#[test]
+fn a_branch_that_repeats_one_folder_at_every_level_is_looked_at_quickly() {
+    let (sandbox, repo) = Sandbox::with_repository();
+    sandbox.git(
+        &repo,
+        &["commit", "--quiet", "--allow-empty", "-m", "first"],
+    );
+    let object = |args: &[&str], input: &str| {
+        let id = sandbox.git_with_input(&repo, args, input.as_bytes());
+        String::from_utf8(id).unwrap().trim().to_owned()
+    };
+    let text = object(&["hash-object", "-w", "--stdin"], "pirap: 1\n");
+    let mut tree = object(&["mktree"], &format!("100644 blob {text}\tcreate.yaml\n"));
+    let spellings = ["aaa", "aaA", "aAa", "aAA", "Aaa", "AaA", "AAa", "AAA"];
+    for _ in 0..40 {
+        let same = spellings.map(|name| format!("040000 tree {tree}\t{name}\n"));
+        tree = object(&["mktree"], &same.concat());
+    }
+    for name in ["orders", "collections", "pirap"] {
+        tree = object(&["mktree"], &format!("040000 tree {tree}\t{name}\n"));
+    }
+    let commit = object(&["commit-tree", &tree, "-m", "deep"], "");
+    sandbox.git(&repo, &["branch", "hostile", &commit]);
+
+    let document = |file: &str| -> DocPath {
+        let folders = "aaa/".repeat(40);
+        format!("collections/orders/{folders}{file}")
+            .parse()
+            .unwrap()
+    };
+    let asked = [document("create.yaml"), document("gone.yaml")];
+    let found = reader(&repo).on_other_branches(&asked).unwrap();
+    assert_eq!(found, BTreeSet::from([asked[0].clone()]));
+    assert_eq!(reader(&repo).is_on_another_branch(&asked[1]), Ok(false));
+}
