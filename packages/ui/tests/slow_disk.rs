@@ -667,6 +667,7 @@ fn a_save_that_a_branch_switch_overtakes_leaves_the_other_draft_alone(cx: &mut T
     app.change_url("http://shop.test/on-main");
     shop.switch_git_to("work");
     app.settle();
+    app.send(Command::Request(RequestCommand::Keep(list.clone())));
     app.change_url("http://shop.test/on-work");
     shop.switch_git_to("main");
     app.settle();

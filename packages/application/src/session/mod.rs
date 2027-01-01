@@ -776,18 +776,27 @@ impl WorkspaceSession {
         &self,
         task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
     ) -> Result<T, E> {
-        let asked_on = self.state().head.branch.clone();
+        let asked_on = self.current_branch();
+        self.work_on(&asked_on, task)
+    }
+
+    fn work_on<T, E: From<SessionError>>(
+        &self,
+        asked_on: &BranchKey,
+        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
+    ) -> Result<T, E> {
         self.work(|notices| {
-            let is_still_here = {
-                let state = self.state();
-                state.head.branch == state.followed.now(&asked_on)
-            };
-            if is_still_here {
+            if self.is_still_on(asked_on) {
                 task(notices)
             } else {
                 Err(SessionError::BranchMoved.into())
             }
         })
+    }
+
+    pub fn is_still_on(&self, asked_on: &BranchKey) -> bool {
+        let state = self.state();
+        state.head.branch == state.followed.now(asked_on)
     }
 
     fn work_while_git_switches<T>(&self, task: impl FnOnce(&mut Vec<Notice>) -> T) -> T {

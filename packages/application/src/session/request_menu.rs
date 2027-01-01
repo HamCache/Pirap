@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use pirap_domain::request::Request;
 use pirap_domain::{
-    Actor, DocKind, DocPath, Document, Draft, FileStem, SecretMap, TabMenu, TabSet, WorkspaceState,
+    Actor, BranchKey, DocKind, DocPath, Document, Draft, FileStem, SecretMap, TabMenu, TabSet,
+    WorkspaceState,
 };
 
 use super::saving::{Job, Stopped};
@@ -199,7 +200,19 @@ impl WorkspaceSession {
         answers: &Answers,
         actor: &Actor,
     ) -> Result<(SaveOutcome, Option<DocPath>), SessionError> {
-        self.work_on_this_branch(|notices| {
+        self.save_new_request_on(&self.current_branch(), path, group, name, answers, actor)
+    }
+
+    pub fn save_new_request_on(
+        &self,
+        asked_on: &BranchKey,
+        path: &DocPath,
+        group: &DocPath,
+        name: &NewName,
+        answers: &Answers,
+        actor: &Actor,
+    ) -> Result<(SaveOutcome, Option<DocPath>), SessionError> {
+        self.work_on(asked_on, |notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
