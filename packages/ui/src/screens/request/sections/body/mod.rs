@@ -51,9 +51,9 @@ fn typed_content_type(request: &Request) -> String {
     own_content_type(request).map_or_else(String::new, |header| header.value.clone())
 }
 
-type Cleared = RefCell<Option<(usize, HeaderEntry)>>;
+type TakenOut = RefCell<Option<(usize, HeaderEntry)>>;
 
-fn with_content_type(typed: &str, request: &Request, cleared: &Cleared) -> Option<RequestChange> {
+fn with_content_type(typed: &str, request: &Request, cleared: &TakenOut) -> Option<RequestChange> {
     let mut headers = request.headers.clone();
     let place = headers
         .iter()
@@ -277,7 +277,7 @@ impl Tab for Body {
     }
 
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
-        let cleared = Cleared::default();
+        let cleared = TakenOut::default();
         Self {
             content_type: TextBox::new(
                 "body-content-type",

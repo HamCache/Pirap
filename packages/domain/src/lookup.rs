@@ -123,9 +123,11 @@ impl LevelValues<'_> {
     }
 
     fn resolve(&self, name: &VarName) -> Option<(ResolvedValue, ValueSource)> {
-        let declared = self.variables.iter().filter(|v| v.name == *name);
+        let mut declared = self.variables.iter().filter(|v| v.name == *name);
         let enabled = declared.clone().rfind(|variable| variable.enabled);
-        let is_labelled = enabled.or(declared.last()).is_some_and(Variable::is_secret);
+        let is_labelled = enabled
+            .or(declared.next_back())
+            .is_some_and(Variable::is_secret);
         if let Some((_, secret)) = secret_set_by_a_script(self.secrets, name) {
             let value = ResolvedValue::Secret(secret.clone());
             return Some((value, ValueSource::SecretFromScript));
