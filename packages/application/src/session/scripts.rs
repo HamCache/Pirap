@@ -48,10 +48,28 @@ pub(super) struct Scripting<'a> {
     report: Mutex<ScriptReport>,
 }
 
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Origin {
+    is_tls: bool,
+    host: String,
+    port: u16,
+}
+
+impl Origin {
+    fn of(address: &Address) -> Self {
+        Self {
+            is_tls: address.is_tls,
+            host: address.host.clone(),
+            port: address.port,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Reached {
     document: DocPath,
     a_secret: AtomicBool,
+    answers_of: Mutex<BTreeSet<Origin>>,
     cookies_of: Mutex<BTreeSet<String>>,
 }
 
@@ -60,6 +78,7 @@ impl Reached {
         Self {
             document,
             a_secret: AtomicBool::new(false),
+            answers_of: Mutex::default(),
             cookies_of: Mutex::default(),
         }
     }
@@ -68,14 +87,34 @@ impl Reached {
         self.a_secret.store(true, Ordering::Relaxed);
     }
 
+    fn an_answer(&self, asked_at: &str, answer: &Answer) {
+        let hops = answer.hops.iter().map(|hop| &hop.sent);
+        let steps = hops.chain([&answer.sent]).map(|sent| sent.url.as_str());
+        let after_the_first = steps.skip(1);
+        for url in std::iter::once(asked_at).chain(after_the_first) {
+            match Address::of(url) {
+                Ok(from) => {
+                    lock(&self.answers_of).insert(Origin::of(&from));
+                }
+                Err(_) => self.a_secret(),
+            }
+        }
+    }
+
     fn is_anything_private(&self) -> bool {
-        self.a_secret.load(Ordering::Relaxed) || !lock(&self.cookies_of).is_empty()
+        self.a_secret.load(Ordering::Relaxed)
+            || !lock(&self.answers_of).is_empty()
+            || !lock(&self.cookies_of).is_empty()
     }
 
     pub fn carried_to(&self, to: &Address) -> Option<Carried> {
         let hosts = lock(&self.cookies_of);
         let has_foreign_cookies = hosts.iter().any(|host| *host != to.host);
-        (self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies).then(|| Carried::Script {
+        let to = Origin::of(to);
+        let has_foreign_answers = lock(&self.answers_of).iter().any(|from| *from != to);
+        let is_asked =
+            self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies || has_foreign_answers;
+        is_asked.then(|| Carried::Script {
             document: self.document.clone(),
         })
     }
@@ -210,9 +249,10 @@ impl<'a> Scripting<'a> {
         Ok(())
     }
 
-    pub fn run_after_the_answer(&mut self, answer: &Arc<Answer>) {
+    pub fn run_after_the_answer(&mut self, asked_at: &str, answer: &Arc<Answer>) {
         let scripts = self.scripts(ScriptMoment::AfterAnswer);
         if !scripts.is_empty() {
+            self.reached.an_answer(asked_at, answer);
             self.learn_the_cookies();
         }
         for script in scripts {
@@ -472,6 +512,7 @@ impl<'a> Scripting<'a> {
         if before.saturating_add(size) > MOST_BYTES_OF_ANSWERS {
             return Err(SendProblem::AnswersTooLarge(MOST_BYTES_OF_ANSWERS));
         }
+        self.reached.an_answer(&prepared.order.url, &answer);
         Ok(answer)
     }
 

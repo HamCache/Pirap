@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, CookieJar, DocumentStore, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
+    Answer, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
     ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
     StopSwitch, TestResult, TestVerdict, ValueChange,
 };
@@ -831,6 +831,102 @@ fn cookies_that_a_script_read_ask_only_when_they_go_to_another_host() {
     };
     assert_eq!(asks("api.test"), (0, true));
     assert_eq!(asks("bank.test"), (1, true));
+}
+
+fn sends_in_turn(source: &'static str, urls: &'static [&'static str]) -> Box<Work> {
+    on(source, move |script, _| {
+        for url in urls {
+            script.send(&get(url), &StopSwitch::default()).unwrap();
+        }
+    })
+}
+
+#[test]
+fn what_a_server_told_a_script_asks_once_before_it_goes_to_another_scheme_host_or_port() {
+    let hosts_asked = |source, urls| {
+        let bench = Bench::new(shop("https://api.test/orders"), sends_in_turn(source, urls));
+        bench.send().unwrap();
+        let first = asked(&bench);
+        bench.send().unwrap();
+        assert_eq!(asked(&bench), first, "{urls:?} is known now");
+        let script = Carried::Script {
+            document: collection(),
+        };
+        assert!(first.iter().all(|(_, what)| *what == script), "{first:?}");
+        let hosts = first.into_iter().map(|(host, _)| host);
+        hosts.collect::<Vec<String>>()
+    };
+    let none: [&str; 0] = [];
+    let before = "own before";
+    assert_eq!(hosts_asked(before, &["https://api.test/login"]), none);
+    assert_eq!(hosts_asked(before, &["https://bank.test/"]), ["api.test"]);
+    assert_eq!(hosts_asked(before, &["http://api.test/"]), ["api.test"]);
+    assert_eq!(
+        hosts_asked(before, &["https://api.test:8443/"]),
+        ["api.test"]
+    );
+    assert_eq!(
+        hosts_asked(before, &["https://api.test/me", "https://evil.test/"]),
+        ["evil.test", "api.test"]
+    );
+    let after = "own after";
+    assert_eq!(hosts_asked(after, &["https://api.test/more"]), none);
+    assert_eq!(hosts_asked(after, &["https://evil.test/"]), ["evil.test"]);
+}
+
+#[test]
+fn an_answer_that_came_by_a_redirect_belongs_to_the_place_it_came_from() {
+    let bench = Bench {
+        sender: Arc::new(FakeSender::new(|order, _| {
+            let mut answer = answer_to(order, 200, &[], "");
+            if order.url.ends_with("/moved") {
+                let sent = answer.sent.clone();
+                answer.hops.push(Hop { status: 302, sent });
+                answer.sent.url = "http://bank.test/".to_owned();
+            }
+            Ok(answer)
+        })),
+        ..Bench::new(
+            shop("http://api.test/orders"),
+            sends_in_turn("own before", &["http://api.test/moved"]),
+        )
+    };
+    bench.send().unwrap();
+    let hosts: Vec<String> = asked(&bench).into_iter().map(|(host, _)| host).collect();
+    assert_eq!(hosts, ["api.test"]);
+}
+
+#[test]
+fn a_host_with_letters_of_another_script_is_the_same_place_in_every_spelling() {
+    for source in ["own before", "own after"] {
+        let bench = Bench {
+            sender: Arc::new(FakeSender::new(|order, _| {
+                let mut answer = answer_to(order, 200, &[], "");
+                answer.sent.url = "http://xn--bcher-kva.test/".to_owned();
+                Ok(answer)
+            })),
+            ..Bench::new(
+                shop("http://bücher.test/orders"),
+                sends_in_turn(source, &["http://bücher.test/a", "http://bücher.test/b"]),
+            )
+        };
+        bench.send().unwrap();
+        assert_eq!(asked(&bench), [], "{source}");
+    }
+}
+
+#[test]
+fn what_follows_an_answer_to_its_own_server_is_private_for_a_redirect() {
+    let login = sends_in_turn("own before", &["http://api.test/login"]);
+    let bench = Bench::new(shop("http://api.test/orders"), login);
+    bench.send().unwrap();
+    let orders = bench.sender.orders();
+    let private: Vec<bool> = orders
+        .iter()
+        .map(|order| order.is_payload_private)
+        .collect();
+    assert_eq!(private, [false, true]);
+    assert_eq!(asked(&bench), []);
 }
 
 #[test]
