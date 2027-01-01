@@ -45,7 +45,7 @@ const QUESTIONS: [(&str, &[&str]); 4] = [
             "Send the saved cookies to shop.example.com?",
             "https://shop.example.com:443",
             "certificate not checked",
-            "through http://proxy.example.net:3128",
+            "through http://xn--bcher-kva.example:3128 (bücher.example)",
         ],
     ),
     (

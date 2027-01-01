@@ -772,7 +772,7 @@ fn question_about_a_file(written: &str, real: &str, cx: &mut TestAppContext) -> 
     app.click_row("Orders");
     app.click_row("List");
     let place = app.page().place.expect("a request on the screen");
-    let chosen = link.to_str().unwrap();
+    let chosen = link.to_str().expect("a path in UTF-8");
     choose(&mut app, place, written, chosen);
     app.click("send");
     wait(&mut app, "the question", |app| app.has("refuse-host"));
