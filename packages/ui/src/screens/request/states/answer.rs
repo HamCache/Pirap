@@ -3,11 +3,15 @@ use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
     Answer, FinishedTest, ScriptMoment, ScriptPlace, SendError, Sent, TestResult, TestVerdict,
-    Timings,
+    Timings, VaultAction, VaultQuestion,
 };
-use pirap_application::{Missing, ScriptReport, SendProblem, SentAnswer, WhyMissing};
+use pirap_application::ports::{ScriptError, ScriptFault};
+use pirap_application::{
+    Missing, ScriptProblem, ScriptReport, SendProblem, SentAnswer, StoppedByScript, WhyMissing,
+    WhyStopped,
+};
 use pirap_domain::{
-    BranchKey, Carried, Delivery, Destination, SecretSlot, Speaks, Through, VarName,
+    BranchKey, Carried, Delivery, Destination, Redactor, SecretSlot, Speaks, Through, VarName,
 };
 
 use super::{changed, in_orders, path};
@@ -206,6 +210,70 @@ fn new_host(now: Instant, what: Carried, to: Destination) -> RequestModel {
     }
 }
 
+fn create_order_script(moment: ScriptMoment) -> ScriptPlace {
+    ScriptPlace {
+        document: in_orders("create-order"),
+        title: "Create order".to_owned(),
+        moment,
+    }
+}
+
+fn refused(line: u32) -> ScriptError {
+    ScriptError {
+        fault: ScriptFault::VaultNotAllowed,
+        line: Some(line),
+        column: Some(1),
+    }
+}
+
+fn of_the_vault(
+    now: Instant,
+    moment: ScriptMoment,
+    line: u32,
+    action: VaultAction,
+    name: &str,
+) -> RequestModel {
+    let asked = VaultQuestion {
+        collection: path("collections/orders/collection.yaml"),
+        collection_title: "Orders".to_owned(),
+        script: create_order_script(moment),
+        line: Some(line),
+        action,
+        name: Redactor::new([]).redact(name),
+        is_in_the_vault: true,
+    };
+    RequestModel {
+        question: Some(Question::Vault {
+            question: 1,
+            path: in_orders("create-order"),
+            asked: Box::new(asked),
+        }),
+        ..sending(now)
+    }
+}
+
+fn not_sent_without_the_vault() -> RequestModel {
+    let stopped = StoppedByScript {
+        place: create_order_script(ScriptMoment::BeforeRequest),
+        why: WhyStopped::Failed(refused(2)),
+        report: ScriptReport::default(),
+    };
+    with(Reply::Failed(SendProblem::ScriptStopped(Box::new(stopped))))
+}
+
+fn answered_without_the_vault() -> RequestModel {
+    let problem = ScriptProblem {
+        place: create_order_script(ScriptMoment::AfterAnswer),
+        error: refused(3),
+    };
+    let Reply::Answered(got) = passed_only(answered(201, BODY)) else {
+        return with(Reply::NotSent);
+    };
+    let mut sent = (*got).clone();
+    sent.scripts.problems = vec![problem];
+    with(Reply::Answered(Got::new(sent)))
+}
+
 fn sending(now: Instant) -> RequestModel {
     let so_far = Duration::from_millis(2100);
     with(Reply::Sending {
@@ -244,6 +312,22 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         "newhost-script" => of_a_script(now),
         "newhost-cookies" => of_cookies(now),
         "newhost-file" => of_a_file(now),
+        "vault" => of_the_vault(
+            now,
+            ScriptMoment::BeforeRequest,
+            2,
+            VaultAction::Read,
+            "signing_key",
+        ),
+        "vault-write" => of_the_vault(
+            now,
+            ScriptMoment::AfterAnswer,
+            3,
+            VaultAction::Write,
+            "receipt_key",
+        ),
+        "vault-no" => not_sent_without_the_vault(),
+        "vault-write-no" => answered_without_the_vault(),
         "tls" => {
             let mut model = with(answered(200, "{\"orders\":[]}"));
             if let Some(page) = &mut model.page {

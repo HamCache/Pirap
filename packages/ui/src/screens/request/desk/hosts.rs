@@ -8,7 +8,7 @@ pub(super) enum Shown {
     #[default]
     Nothing,
     AnotherQuestion,
-    Host(u64),
+    TheSend(u64),
 }
 
 #[derive(Default)]

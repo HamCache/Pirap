@@ -110,6 +110,14 @@ impl RequestScreen {
             .into_any_element()
     }
 
+    pub(super) fn waiting(cx: &App) -> AnyElement {
+        centred(cx)
+            .child(Icon::History.sized(28.).text_color(tokens(cx).amber))
+            .child(title(Msg::RequestVaultWaiting.text(cx), cx))
+            .child(words(Msg::RequestVaultWaitingAbout.text(cx)))
+            .into_any_element()
+    }
+
     pub(super) fn stopped(&self, page: &Page, cx: &mut Context<Self>) -> AnyElement {
         let from = page.around.host.as_ref();
         let from = from.map(|host| Msg::RequestStoppedHost { host: host.clone() });
@@ -128,11 +136,18 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
+        let ink = match failure.about {
+            About::NotAllowed(_) => tokens.amber,
+            About::Said(_) | About::Technical(_) | About::Listed(..) => tokens.red,
+        };
         let mut state = centred(cx)
-            .child(Icon::Warning.sized(28.).text_color(tokens.red))
+            .child(Icon::Warning.sized(28.).text_color(ink))
             .child(title(failure.title.text(cx), cx));
         state = match failure.about {
             About::Said(about) => state.child(rich(&about, cx).max_w(px(WIDEST))),
+            About::NotAllowed(about) => state
+                .child(words(about.text(cx)).max_w(px(WIDEST)))
+                .child(words(Msg::RequestVaultAskAgain.text(cx)).max_w(px(WIDEST))),
             About::Technical(reason) => state.child(
                 code(reason)
                     .max_w(px(WIDEST))

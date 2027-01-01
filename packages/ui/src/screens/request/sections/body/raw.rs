@@ -127,7 +127,8 @@ impl GraphQlView {
                 window,
                 cx,
             )
-            .completing(Completes::GraphQl, page, cx),
+            .completing(Completes::GraphQl, page, cx)
+            .followed_with_the_card(window, cx),
             variables: CodeBox::of_variables(
                 "body-variables",
                 CodeLanguage::Json,
@@ -137,7 +138,8 @@ impl GraphQlView {
                 window,
                 cx,
             )
-            .completing(Completes::GraphQl, page, cx),
+            .completing(Completes::GraphQl, page, cx)
+            .followed_with_the_card(window, cx),
             operation: TextBox::new(
                 "body-operation",
                 |request| {

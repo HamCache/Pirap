@@ -18,6 +18,7 @@ mod sidebar;
 #[cfg(any(feature = "dev", debug_assertions))]
 pub mod states;
 mod strip;
+mod vault_question;
 
 use std::collections::HashMap;
 use std::time::Duration;

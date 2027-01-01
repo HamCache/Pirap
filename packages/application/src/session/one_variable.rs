@@ -104,8 +104,16 @@ impl WorkspaceSession {
         if has_moved || !is_still_here {
             return Err(SessionError::BranchMoved);
         }
+        self.check_that_the_disk_answers(place.path())?;
         self.reload(std::slice::from_ref(place.path()), notices);
         Ok(())
+    }
+
+    fn check_that_the_disk_answers(&self, path: &DocPath) -> Result<(), StoreError> {
+        match self.documents.load(path) {
+            Err(error @ (StoreError::DiskFull | StoreError::Io { .. })) => Err(error),
+            Ok(_) | Err(_) => Ok(()),
+        }
     }
 
     fn save_what_was_typed(

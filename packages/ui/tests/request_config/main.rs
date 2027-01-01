@@ -16,6 +16,8 @@ mod oauth;
 #[cfg(test)]
 mod params;
 #[cfg(test)]
+mod save_key;
+#[cfg(test)]
 mod script;
 #[cfg(test)]
 mod settings;

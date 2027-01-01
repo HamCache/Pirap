@@ -2,32 +2,34 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, SharedString, div, px};
 use pirap_application::ports::TestVerdict;
 use pirap_components::{Press, words};
+use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use crate::screens::request::RequestScreen;
 use crate::screens::request::answer::AnswerPart;
+use crate::screens::request::answer::failure::Problem;
 use crate::screens::request::outcome::Got;
 
 struct Told {
     is_bad: bool,
+    is_whole: bool,
     said: SharedString,
 }
 
-fn told(got: &Got, cx: &Context<RequestScreen>) -> Option<Told> {
+fn told(got: &Got, own: Option<&DocPath>, cx: &Context<RequestScreen>) -> Option<Told> {
     if let Some(problem) = got.scripts.problems.first() {
-        let name = problem.place.title.clone();
-        let title = match problem.error.line {
-            Some(line) => Msg::RequestFailScriptLine {
-                name,
-                line: digits(line),
-            },
-            None => Msg::RequestFailScript { name },
-        };
-        let said = format!("{} {}", title.text(cx), problem.error.fault);
+        let Problem { title, refusal } = Problem::of(problem, own);
+        let is_whole = refusal.is_some();
+        let why = refusal.map_or_else(
+            || problem.error.fault.to_string(),
+            |refusal| refusal.text(cx).to_string(),
+        );
+        let said = format!("{} {why}", title.text(cx));
         return Some(Told {
             is_bad: true,
+            is_whole,
             said: said.into(),
         });
     }
@@ -58,12 +60,21 @@ fn told(got: &Got, cx: &Context<RequestScreen>) -> Option<Told> {
     };
     Some(Told {
         is_bad,
+        is_whole: false,
         said: said.into(),
     })
 }
 
-pub(super) fn strip(got: &Got, cx: &mut Context<RequestScreen>) -> Option<AnyElement> {
-    let Told { is_bad, said } = told(got, cx)?;
+pub(super) fn strip(
+    got: &Got,
+    own: Option<&DocPath>,
+    cx: &mut Context<RequestScreen>,
+) -> Option<AnyElement> {
+    let Told {
+        is_bad,
+        is_whole,
+        said,
+    } = told(got, own, cx)?;
     let tokens = tokens(cx);
     let (icon, ink) = if is_bad {
         (Icon::Warning, tokens.red)
@@ -84,7 +95,12 @@ pub(super) fn strip(got: &Got, cx: &mut Context<RequestScreen>) -> Option<AnyEle
             screen.update(cx, |screen, cx| screen.show_part(AnswerPart::Tests, cx));
         })
         .child(icon.sized(16.).text_color(ink))
-        .child(words(said).flex_1().min_w_0().truncate());
+        .child(
+            words(said)
+                .flex_1()
+                .min_w_0()
+                .when(!is_whole, |words| words.truncate()),
+        );
     Some(
         div()
             .flex_none()

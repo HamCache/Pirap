@@ -347,7 +347,6 @@ fn fills_every_field(cx: &mut TestAppContext, by: By) {
     let written = format!("{:?}", app.page());
     assert!(!written.contains("made-up"), "{written}");
     app.click("save-request");
-    app.click_label("Save as it is");
     wait(&mut app, "the request is saved", |app| {
         app.page().item.draft.is_none()
     });

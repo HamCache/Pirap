@@ -37,7 +37,9 @@ fn failure(page: &Page, cx: &App) -> Option<SharedString> {
             let failure = Failure::of(problem, page);
             let title = failure.title.text(cx);
             Some(match failure.about {
-                About::Said(about) => format!("{title}. {}", about.text(cx)).into(),
+                About::Said(about) | About::NotAllowed(about) => {
+                    format!("{title}. {}", about.text(cx)).into()
+                }
                 About::Technical(reason) => format!("{title}. {reason}").into(),
                 About::Listed(..) => title,
             })

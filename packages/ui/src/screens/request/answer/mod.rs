@@ -8,13 +8,14 @@ mod waiting;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Rgba, SharedString, Window, div, px};
+use pirap_application::ports::ScriptMoment;
 use pirap_components::{Mark, TabChoice, TabRow, Tone, banner, words};
 use pirap_domain::DocPath;
 use pirap_text::{Msg, duration, size};
 use pirap_themes::{Tokens, tokens};
 
 use super::RequestScreen;
-use super::model::Page;
+use super::model::{Page, Question};
 use super::outcome::{Got, Reply};
 use failure::Failure;
 use reason::reason_of;
@@ -79,7 +80,13 @@ impl AnswerParts {
     ) -> AnyElement {
         let got = &self.got;
         match part {
-            AnswerPart::Body => draw_one(&mut self.body, got, window, cx),
+            AnswerPart::Body => {
+                let body = self
+                    .body
+                    .get_or_insert_with(|| body::Body::new(got, window, cx));
+                body.own = Some(own.clone());
+                body.draw(got, window, cx)
+            }
             AnswerPart::Headers => draw_one(&mut self.headers, got, window, cx),
             AnswerPart::Cookies => draw_one(&mut self.cookies, got, window, cx),
             AnswerPart::Tests => {
@@ -234,6 +241,14 @@ impl RequestScreen {
             .into_any_element()
     }
 
+    fn waits_for_an_answer(&self, page: &Page) -> bool {
+        matches!(
+            &self.model.question,
+            Some(Question::Vault { path, asked, .. })
+                if *path == page.item.path && asked.script.moment == ScriptMoment::BeforeRequest
+        )
+    }
+
     pub(super) fn answer(
         &mut self,
         page: &Page,
@@ -243,6 +258,7 @@ impl RequestScreen {
         let state = match &page.reply {
             Reply::Answered(got) => return self.answered(page, got, window, cx),
             Reply::NotSent | Reply::NoSchema(_) => Self::not_sent(page, cx),
+            Reply::Sending { .. } if self.waits_for_an_answer(page) => Self::waiting(cx),
             Reply::Sending { since } => {
                 let now = cx.background_executor().now();
                 Self::sending(page, now.duration_since(*since), cx)

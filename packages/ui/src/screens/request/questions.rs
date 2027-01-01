@@ -190,6 +190,7 @@ impl RequestScreen {
             | Question::Discard { .. }
             | Question::Guard(_)
             | Question::NewHost { .. }
+            | Question::Vault { .. }
             | Question::Changes { .. }
             | Question::HeaderSetName { .. }
             | Question::DeleteHeaderSet { .. }
@@ -485,6 +486,9 @@ impl RequestScreen {
                 .into_any_element()
             }
             Question::SaveTo { name, groups, .. } => self.save_to(&name, &groups, asking, cx)?,
+            Question::Vault {
+                question, asked, ..
+            } => self.vault_question(question, &asked, asking, cx),
             Question::NewHost {
                 question,
                 name,

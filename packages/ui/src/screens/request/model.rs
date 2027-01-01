@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
+use pirap_application::ports::VaultQuestion;
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
@@ -82,6 +83,11 @@ pub enum Question {
         path: DocPath,
         name: SharedString,
         deliveries: Vec<Delivery>,
+    },
+    Vault {
+        question: u64,
+        path: DocPath,
+        asked: Box<VaultQuestion>,
     },
     Changes {
         name: SharedString,
@@ -197,6 +203,10 @@ pub enum RequestCommand {
     Send(DocPath),
     Stop(DocPath),
     StopAsking(DocPath),
+    AnswerVault {
+        question: u64,
+        is_agreed: bool,
+    },
     AnswerNewHost {
         question: u64,
         is_agreed: bool,

@@ -26,7 +26,7 @@ use crate::screens::request::sidebar::example_words;
 use card::AskedAbout;
 use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
-use sending::{Sends, Work};
+use sending::{About, Sends, Work};
 
 #[derive(Default)]
 pub(crate) struct RequestDesk {
@@ -35,7 +35,7 @@ pub(crate) struct RequestDesk {
     sends: Sends,
     tokens: Sends,
     tree: tree::TreeDesk,
-    hosts: HostQuestions,
+    held: HostQuestions,
     schemas: Sends,
     card: Option<AskedAbout>,
     cards_opened: u64,
@@ -136,7 +136,7 @@ impl RequestDesk {
             notice: page.as_ref().and_then(|page| self.notice(page)),
             question: self
                 .question(session)
-                .or_else(|| self.new_host(session, branch)),
+                .or_else(|| self.question_of_a_send(session, branch)),
             page: page.map(|mut page| {
                 let can_be_read = page.broken.is_none() || page.item.draft.is_some();
                 page.broken = page.broken.filter(|_| !can_be_read);
@@ -147,13 +147,26 @@ impl RequestDesk {
         }
     }
 
-    fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
-        let (question, path, deliveries) = self.asked_about_a_host(session, branch)?;
-        Some(Question::NewHost {
-            question,
-            path: path.clone(),
-            name: session.request_item(path)?.name.into(),
-            deliveries: deliveries.to_vec(),
+    fn question_of_a_send(
+        &self,
+        session: &WorkspaceSession,
+        branch: &BranchKey,
+    ) -> Option<Question> {
+        let (question, path, about) = self.first_question(session, branch)?;
+        let name = SharedString::from(session.request_item(path)?.name);
+        let path = path.clone();
+        Some(match about {
+            About::Hosts(deliveries) => Question::NewHost {
+                question,
+                path,
+                name,
+                deliveries: deliveries.clone(),
+            },
+            About::Vault(asked) => Question::Vault {
+                question,
+                path,
+                asked: asked.clone(),
+            },
         })
     }
 
@@ -234,11 +247,13 @@ impl Desk {
         requests.forget_deleted_requests(&open.session, &open.branch);
         let model = open.request.model(&open.session, &open.branch, sender);
         let shown = match &model.question {
-            Some(Question::NewHost { question, .. }) => Shown::Host(*question),
+            Some(Question::NewHost { question, .. } | Question::Vault { question, .. }) => {
+                Shown::TheSend(*question)
+            }
             Some(_) => Shown::AnotherQuestion,
             None => Shown::Nothing,
         };
-        open.request.hosts.show(shown, now);
+        open.request.held.show(shown, now);
         let shell = self.shell.read(cx);
         let (screen, branches) = (shell.request.clone(), shell.branches.clone());
         if model.question.is_some() {
@@ -406,11 +421,15 @@ impl Desk {
             RequestCommand::StopSchema(path) => {
                 self.stop_run(Work::LoadSchema, &path, window, cx);
             }
-            RequestCommand::AnswerNewHost {
+            RequestCommand::AnswerVault {
+                question,
+                is_agreed,
+            }
+            | RequestCommand::AnswerNewHost {
                 question,
                 is_agreed,
             } => {
-                self.answer_new_host(question, is_agreed, window, cx);
+                self.answer_the_send(question, is_agreed, window, cx);
             }
             RequestCommand::SayAnswerNotSaved(file) => {
                 let path = file.display().to_string();
