@@ -342,3 +342,14 @@ fn the_real_place_of_a_file_is_told_and_a_folder_or_nothing_is_refused() {
         Err(ExternalFileError::Io { .. })
     ));
 }
+
+#[test]
+fn bytes_that_are_not_text_are_saved_as_they_are() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let file = folder.path().join("answer.bin");
+    let bytes = [0, 159, 146, 150, 255, b'\r', b'\n'];
+    UserFiles::default()
+        .write_whole_bytes(&file, &bytes, OnlyTheOwner)
+        .expect("saved");
+    assert_eq!(fs::read(&file).expect("read"), bytes);
+}
