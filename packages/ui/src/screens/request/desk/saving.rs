@@ -231,6 +231,9 @@ impl Desk {
                     Ok((SaveOutcome::Conflict, _)) if saving.header_sets.is_some() => {
                         desk.toast(Toast::Problem(Msg::HeadersSetConflict), cx);
                     }
+                    Ok((SaveOutcome::Conflict, path)) if saving.closes && !has_moved => {
+                        open.session.open_tab(TabMenu::Request, &path);
+                    }
                     Ok((SaveOutcome::NothingToSave | SaveOutcome::Conflict, _)) => {}
                     Err(error) if saving.header_sets.is_some() => desk.complain(&error, cx),
                     Err(error) => desk.tell_not_saved(&error, &saving.path, cx),

@@ -350,3 +350,28 @@ fn a_chosen_collection_that_is_gone_is_said_and_nothing_is_saved_until_another(
     app.click("save-here");
     assert_eq!(app.tabs(), ["GET Typed name*"]);
 }
+
+#[gpui_kit::test]
+fn save_and_close_of_a_tab_behind_in_conflict_brings_it_forward_with_the_notice(
+    cx: &mut TestAppContext,
+) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        double_click(&mut app, name);
+    }
+    app.click(("tab", 0_usize));
+    app.change_url("http://shop.test/mine");
+    app.click(("tab", 1_usize));
+    let mut other = common::requests::request("List", "GET");
+    other.url = "http://shop.test/theirs".to_owned();
+    shop.edit_outside(&in_orders("list"), common::requests::document(other));
+    app.settle();
+    app.send(pirap_ui::shared::Command::Request(
+        pirap_ui::screens::request::model::RequestCommand::Close(in_orders("list")),
+    ));
+    app.click("save-and-close");
+    assert_eq!(app.shown_url(), "http://shop.test/mine");
+    assert!(app.has("use-file"));
+}
