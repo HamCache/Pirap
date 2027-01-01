@@ -367,8 +367,9 @@ pub(super) fn token_row(page: &Page, cx: &mut Context<RequestScreen>) -> Option<
     });
     let row = div()
         .flex()
+        .flex_1()
+        .min_w_0()
         .flex_col()
-        .items_start()
         .gap(px(6.))
         .child(div().flex().items_center().gap(px(8.)).children(buttons))
         .children(status)
