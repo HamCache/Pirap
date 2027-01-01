@@ -29,12 +29,21 @@ const MODALS: [(&str, &str); 18] = [
     ("hist-whole", "history-whole-close"),
 ];
 
-const QUESTIONS: [(&str, &[&str]); 4] = [
+const QUESTIONS: [(&str, &[&str]); 5] = [
     (
         "req-newhost",
         &[
             "Send api_token to collect.example.net?",
+            "Environment dev",
             "https://collect.example.net:443",
+        ],
+    ),
+    (
+        "req-newhost-many",
+        &[
+            "Environment dev",
+            "Auth of Collection Orders",
+            "files/june/report.pdf",
         ],
     ),
     (

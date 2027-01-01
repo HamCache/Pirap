@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use common::Opened;
 use common::requests::{document, enter, in_orders, open_requests, path, request, shop_with};
 use common::server::SlowServer;
-use common::shop::{Shop, dev};
+use common::shop::{Shop, dev, dev_document, staging};
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Modifiers, TestAppContext};
 use pirap_application::ports::{DocumentStore, ScriptMoment, SendError};
@@ -16,7 +16,10 @@ use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of}
 use pirap_domain::request::{
     Body, BodyKind, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request,
 };
-use pirap_domain::{Address, Cookies, Document, Group, LanguageCode, Settings, Timestamp};
+use pirap_domain::{
+    Address, AuthData, Cookies, DocPath, Document, Group, LanguageCode, SecretSlot, Settings,
+    Timestamp, VarName, Variable,
+};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::{Command, Menu};
 
@@ -611,6 +614,76 @@ fn a_host_question_cannot_be_approved_before_it_can_be_read(cx: &mut TestAppCont
     assert!(!app.has("approve-host"));
     wait(&mut app, "it is sent", |_| server.got() == [SECRETLY]);
     server.answer(SECRETLY, 200, "");
+}
+
+fn ask_in(environment: &DocPath, app: &mut Opened<'_>, shop: &Shop) -> Vec<String> {
+    app.send(Command::UseEnvironment(Some(environment.clone())));
+    later(shop);
+    app.click("send");
+    wait(app, "the question", |app| app.has("refuse-host"));
+    let texts = app.texts();
+    app.click("refuse-host");
+    texts
+}
+
+fn has(texts: &[String], wanted: &str) -> bool {
+    texts.iter().any(|text| text == wanted)
+}
+
+#[gpui_kit::test]
+fn a_secret_of_two_environments_is_told_apart_by_the_environment(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_a_secret(&server);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(staging(), dev_document());
+    shop.put_secret(&staging(), "api_token", "demo-of-staging-not-real");
+    let mut app = open_secretly(&shop, cx);
+    let in_dev = ask_in(&dev(), &mut app, &shop);
+    assert!(has(&in_dev, "Source"), "{in_dev:?}");
+    assert!(has(&in_dev, "Environment dev"), "{in_dev:?}");
+    let in_staging = ask_in(&staging(), &mut app, &shop);
+    assert!(has(&in_staging, "Environment staging"), "{in_staging:?}");
+    assert!(!has(&in_staging, "Environment dev"), "{in_staging:?}");
+}
+
+#[gpui_kit::test]
+fn a_secret_of_the_auth_is_told_apart_from_a_variable_with_its_name(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let bearer = [("type".to_owned(), "bearer".into())];
+    let one = Request {
+        url: "http://shop.test/{{token}}".to_owned(),
+        auth: Some(AuthData(bearer.into_iter().collect())),
+        ..request("List", "GET")
+    };
+    let mut shop = shop_with([(in_orders("list"), one)]);
+    shop.fakes.sender = server.sender();
+    let mut with_a_token = Group {
+        name: "Orders".to_owned(),
+        ..Group::default()
+    };
+    let token = VarName::parse("token").expect("a name");
+    with_a_token.variables.push(Variable::secret(token));
+    let orders = path("collections/orders/collection.yaml");
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(orders.clone(), Document::Collection(with_a_token));
+    shop.put_secret(&orders, "token", "made-up-of-orders");
+    let of_the_auth = SecretSlot::auth_field("token");
+    shop.put_secret_in(&in_orders("list"), of_the_auth, "made-up-of-the-auth");
+    let mut app = open_secretly(&shop, cx);
+    let texts = ask_in(&dev(), &mut app, &shop);
+    for wanted in ["Collection Orders", "Auth of this request"] {
+        assert!(has(&texts, wanted), "{wanted}: {texts:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn two_files_with_one_name_are_told_apart_by_their_path(cx: &mut TestAppContext) {
+    for written in ["june/report.pdf", "july/report.pdf"] {
+        let real = format!("/work/shop/{written}");
+        let texts = question_about_a_file(written, &real, cx);
+        assert!(has(&texts, "Send report.pdf to shop.test?"), "{texts:?}");
+        assert!(has(&texts, written), "{texts:?}");
+    }
 }
 
 #[gpui_kit::test]

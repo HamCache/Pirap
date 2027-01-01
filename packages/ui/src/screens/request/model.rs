@@ -115,6 +115,35 @@ pub enum SavedAs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leaving {
+    pub delivery: Delivery,
+    pub source: Option<Source>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    File(String),
+    Document { part: Option<Part>, home: Home },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Auth,
+    Proxy,
+    Certificate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Home {
+    ThisRequest,
+    Globals,
+    Environment(String),
+    Collection(String),
+    Folder(String),
+    Other(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Question {
     Close {
         path: DocPath,
@@ -136,7 +165,7 @@ pub enum Question {
         question: u64,
         path: DocPath,
         name: SharedString,
-        deliveries: Vec<Delivery>,
+        leaving: Vec<Leaving>,
     },
     Vault {
         question: u64,

@@ -50,6 +50,7 @@ pub const STATES: &[&str] = &[
     "req-error",
     "req-missing",
     "req-newhost",
+    "req-newhost-many",
     "req-newhost-script",
     "req-newhost-cookies",
     "req-newhost-file",

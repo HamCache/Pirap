@@ -16,7 +16,7 @@ use pirap_domain::{
 
 use super::{changed, in_orders, path};
 use crate::screens::request::answer::AnswerPart;
-use crate::screens::request::model::{Question, RequestModel};
+use crate::screens::request::model::{Home, Leaving, Part, Question, RequestModel, Source};
 use crate::screens::request::outcome::{Got, Reply};
 
 const BODY: &str = r#"{"id":1042,"status":"pending","total":59000,"items":[{"sku":"SEED-1KG","qty":2}],"created_at":"2026-12-30T09:14:02Z"}"#;
@@ -157,19 +157,30 @@ fn to(host: &str) -> Destination {
     }
 }
 
+fn of_dev() -> Source {
+    Source::Document {
+        part: None,
+        home: Home::Environment("dev".to_owned()),
+    }
+}
+
 fn of_a_secret(now: Instant) -> RequestModel {
     let secret = Carried::Secret {
         document: path("environments/dev.yaml"),
         slot: SecretSlot::variable(&name("api_token")),
     };
-    new_host(now, secret, to("collect.example.net"))
+    new_host(
+        now,
+        vec![(secret, Some(of_dev()))],
+        to("collect.example.net"),
+    )
 }
 
 fn of_a_script(now: Instant) -> RequestModel {
     let script = Carried::Script {
         document: path("collections/orders/collection.yaml"),
     };
-    new_host(now, script, to("xn--bcher-kva.test"))
+    new_host(now, vec![(script, None)], to("xn--bcher-kva.test"))
 }
 
 fn of_cookies(now: Instant) -> RequestModel {
@@ -181,7 +192,7 @@ fn of_cookies(now: Instant) -> RequestModel {
         },
         ..to("shop.example.com")
     };
-    new_host(now, Carried::Cookies, unsafe_route)
+    new_host(now, vec![(Carried::Cookies, None)], unsafe_route)
 }
 
 fn of_a_file(now: Instant) -> RequestModel {
@@ -191,20 +202,60 @@ fn of_a_file(now: Instant) -> RequestModel {
         written: "files/latest.pdf".to_owned(),
         is_elsewhere: true,
     };
-    new_host(now, file, to("collect.example.net"))
+    let source = Source::File("files/latest.pdf".to_owned());
+    new_host(now, vec![(file, Some(source))], to("collect.example.net"))
 }
 
-fn new_host(now: Instant, what: Carried, to: Destination) -> RequestModel {
+fn of_many(now: Instant) -> RequestModel {
+    let token = Carried::Secret {
+        document: path("environments/dev.yaml"),
+        slot: SecretSlot::variable(&name("api_token")),
+    };
+    let of_the_auth = Carried::Secret {
+        document: path("collections/orders/collection.yaml"),
+        slot: SecretSlot::auth_field("token"),
+    };
+    let auth = Source::Document {
+        part: Some(Part::Auth),
+        home: Home::Collection("Orders".to_owned()),
+    };
+    let report = |written: &str| {
+        let file = Carried::Attached {
+            document: in_orders("create-order"),
+            file: format!("/Users/ann/shop/{written}"),
+            written: written.to_owned(),
+            is_elsewhere: false,
+        };
+        (file, Some(Source::File(written.to_owned())))
+    };
+    let leaving = vec![
+        (token, Some(of_dev())),
+        (of_the_auth, Some(auth)),
+        report("files/june/report.pdf"),
+        report("files/july/report.pdf"),
+    ];
+    new_host(now, leaving, to("collect.example.net"))
+}
+
+fn new_host(
+    now: Instant,
+    leaving: Vec<(Carried, Option<Source>)>,
+    to: Destination,
+) -> RequestModel {
+    let leaving = leaving.into_iter().map(|(what, source)| Leaving {
+        delivery: Delivery {
+            environment: Some(path("environments/dev.yaml")),
+            what,
+            to: to.clone(),
+        },
+        source,
+    });
     RequestModel {
         question: Some(Question::NewHost {
             question: 1,
             path: in_orders("create-order"),
             name: "Create order".into(),
-            deliveries: vec![Delivery {
-                environment: Some(path("environments/dev.yaml")),
-                what,
-                to,
-            }],
+            leaving: leaving.collect(),
         }),
         ..sending(now)
     }
@@ -311,6 +362,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         })),
         "missing" => with(Reply::Failed(missing())),
         "newhost" => of_a_secret(now),
+        "newhost-many" => of_many(now),
         "newhost-script" => of_a_script(now),
         "newhost-cookies" => of_cookies(now),
         "newhost-file" => of_a_file(now),

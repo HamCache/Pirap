@@ -246,9 +246,9 @@ impl RequestDesk {
         Some(match about {
             About::Hosts(deliveries) => Question::NewHost {
                 question,
+                leaving: hosts::leaving(session, &path, deliveries),
                 path,
                 name,
-                deliveries: deliveries.clone(),
             },
             About::Packages(asked) => Question::Packages {
                 question,
