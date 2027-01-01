@@ -95,8 +95,18 @@ impl Sends {
         self.replies.insert(key, reply);
     }
 
-    fn question(&self, branch: &BranchKey) -> Option<(u64, &DocPath, &Asked)> {
-        let running = self.running.iter().filter(|((on, _), _)| on == branch);
+    fn running_on(&self, branch: &BranchKey) -> impl Iterator<Item = (&TabKey, &Running)> {
+        let running = self.running.iter();
+        running.filter(move |((on, _), _)| on == branch)
+    }
+
+    fn question(
+        &self,
+        session: &WorkspaceSession,
+        branch: &BranchKey,
+    ) -> Option<(u64, &DocPath, &Asked)> {
+        let running = self.running_on(branch);
+        let running = running.filter(|((_, path), _)| session.request_item(path).is_some());
         let asked = running.filter_map(|((_, path), running)| {
             let asked = running.asked.as_ref()?;
             Some((running.id, path, asked))
@@ -204,12 +214,31 @@ impl RequestDesk {
         asking.min_by_key(|(_, running)| running.id)
     }
 
+    pub(super) fn forget_deleted_requests(
+        &mut self,
+        session: &WorkspaceSession,
+        branch: &BranchKey,
+    ) {
+        let running = [&self.sends, &self.tokens].into_iter();
+        let keys = running.flat_map(|runs| runs.running_on(branch).map(|(key, _)| key));
+        let is_deleted =
+            |(_, path): &&TabKey| !path.is_unsaved() && session.request_item(path).is_none();
+        let deleted: Vec<TabKey> = keys.filter(is_deleted).cloned().collect();
+        if deleted.is_empty() || session.current_branch() != *branch {
+            return;
+        }
+        for key in &deleted {
+            self.forget_the_runs(key);
+        }
+    }
+
     pub(super) fn asked_about_a_host(
         &self,
+        session: &WorkspaceSession,
         branch: &BranchKey,
     ) -> Option<(u64, &DocPath, &[Delivery])> {
         let asked = [&self.sends, &self.tokens].into_iter();
-        let first = asked.filter_map(|runs| runs.question(branch));
+        let first = asked.filter_map(|runs| runs.question(session, branch));
         let (_, path, asked) = first.min_by_key(|(id, _, _)| *id)?;
         Some((asked.question, path, asked.deliveries.as_slice()))
     }
@@ -445,7 +474,7 @@ impl Desk {
     ) {
         let now = self.backend.clock.now();
         if let Some(open) = &mut self.open {
-            let asked = open.request.asked_about_a_host(&open.branch);
+            let asked = open.request.asked_about_a_host(&open.session, &open.branch);
             let asked = asked.filter(|(asked_now, _, _)| *asked_now == question);
             let Some((_, path, _)) = asked else {
                 return;

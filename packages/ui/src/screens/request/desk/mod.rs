@@ -131,7 +131,7 @@ impl RequestDesk {
     }
 
     fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
-        let (question, path, deliveries) = self.asked_about_a_host(branch)?;
+        let (question, path, deliveries) = self.asked_about_a_host(session, branch)?;
         Some(Question::NewHost {
             question,
             path: path.clone(),
@@ -206,6 +206,8 @@ impl Desk {
             return;
         };
         let sender = &*self.backend.sending.sender;
+        let requests = &mut open.request;
+        requests.forget_deleted_requests(&open.session, &open.branch);
         let model = open.request.model(&open.session, &open.branch, sender);
         let shown = match &model.question {
             Some(Question::NewHost { question, .. }) => Shown::Host(*question),

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::Opened;
-use common::requests::{in_orders, open_requests, request, shop_with};
+use common::requests::{document, in_orders, open_requests, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use gpui_kit::TestAppContext;
@@ -671,6 +671,53 @@ fn an_answer_to_a_host_question_that_is_gone_answers_no_other(cx: &mut TestAppCo
     }));
     assert!(!app.has("refuse-host"));
     assert!(server.got().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_request_deleted_outside_takes_its_host_question_with_it(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
+    let list = app.page().request;
+    app.click("send");
+    wait(&mut app, "the first question", |app| asks(app, "list.test"));
+    shop.delete_outside(&in_orders("list"));
+    wait(&mut app, "the question is gone", |app| {
+        !app.has("refuse-host")
+    });
+    send_and_ask(&mut app, "create");
+    wait(&mut app, "the second question", |app| {
+        asks(app, "create.test")
+    });
+    app.click("refuse-host");
+    wait(&mut app, "it is answered", |app| !app.has("refuse-host"));
+
+    shop.edit_outside(&in_orders("list"), document(list));
+    app.settle();
+    app.click_row("List");
+    assert_eq!(app.label("send"), "Send");
+    assert!(!app.has("refuse-host"));
+    assert!(server.got().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_request_that_another_branch_does_not_have_keeps_its_question(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
+    let list = app.page().request;
+    app.click("send");
+    wait(&mut app, "the question", |app| asks(app, "list.test"));
+    shop.switch_git_to("feature");
+    app.settle();
+    shop.delete_outside(&in_orders("list"));
+    app.settle();
+    assert!(!app.has("refuse-host"));
+    shop.edit_outside(&in_orders("list"), document(list));
+    shop.switch_git_to("main");
+    wait(&mut app, "the question is back", |app| {
+        asks(app, "list.test")
+    });
 }
 
 fn choose(app: &mut Opened<'_>, place: EditPlace, old: &str, file: &str) {
