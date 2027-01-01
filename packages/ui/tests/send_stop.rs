@@ -474,3 +474,41 @@ fn a_send_and_its_answer_follow_the_branch_that_git_init_names(cx: &mut TestAppC
     wait(&mut app, "the answer", |app| app.says("200 OK"));
     assert!(!server.saw_a_stop(LIST));
 }
+
+#[gpui_kit::test]
+fn choose_file_of_a_failure_fills_the_certificate_field_that_is_empty(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut one = request("List", "GET");
+    one.url = "https://shop.test/List".to_owned();
+    one.settings.client_certificate = Some(pirap_domain::request::ClientCertificate::Pfx {
+        file: String::new(),
+        passphrase: String::new(),
+        extra: Default::default(),
+    });
+    let mut shop = shop_with([(in_orders("list"), one)]);
+    shop.fakes.sender = server.sender();
+    shop.fakes.files.put("/work/shop/a.pfx", "x");
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("send");
+    wait(&mut app, "the failure", |app| {
+        app.labels().iter().any(|label| label == "Choose file")
+    });
+    let found = app
+        .cx
+        .update(|window, _| gpui_kit::test::TestQueryExt::elements(window));
+    let button = found.iter().find(|one| one.label() == Some("Choose file"));
+    let place = button.expect("the button").bounds().center();
+    app.cx.simulate_click(place, gpui_kit::Modifiers::default());
+    app.settle();
+    app.cx
+        .simulate_path_prompt_response(|_| Some(vec!["/work/shop/a.pfx".into()]));
+    app.settle();
+    let certificate = app.page().request.settings.client_certificate;
+    let filled = matches!(
+        &certificate,
+        Some(pirap_domain::request::ClientCertificate::Pfx { file, .. }) if file == "a.pfx"
+    );
+    assert!(filled, "{certificate:?}");
+}
