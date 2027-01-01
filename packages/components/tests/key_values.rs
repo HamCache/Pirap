@@ -700,3 +700,29 @@ fn command_z_brings_back_a_deleted_row_and_takes_away_pasted_ones(cx: &mut TestA
     page.press("cmd-z");
     assert_eq!(page.keys(), ["dry_run"], "typing is undone first");
 }
+
+#[gpui_kit::test]
+fn a_cell_made_again_while_a_file_was_chosen_shows_the_words_that_return(cx: &mut TestAppContext) {
+    let mut page = a_form(cx);
+    page.click("kind-0");
+    page.press("down");
+    page.press("enter");
+    let mut with_a_file = page.rows();
+    with_a_file[0].value = RowValue::Attached(Some("files/receipt.pdf".to_owned()));
+    page.table(|table, window, cx| table.set_rows(with_a_file, window, cx));
+    page.click("kind-2");
+    page.press("up");
+    page.press("enter");
+    assert_eq!(page.rows()[0].value, RowValue::Text("typed".to_owned()));
+    let shown = page.cx.update(|window, _| {
+        let elements = window.elements();
+        let cell = elements.iter().find(|element| {
+            element
+                .label()
+                .is_some_and(|label| label.starts_with("Value, row 1"))
+                && element.value().is_some()
+        });
+        cell.and_then(|cell| cell.value().map(str::to_owned))
+    });
+    assert_eq!(shown.as_deref(), Some("typed"));
+}

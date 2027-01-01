@@ -506,6 +506,7 @@ fn typed_text_outlives_choosing_a_lost_file_again(cx: &mut TestAppContext) {
     app.turn_row_into("File", 0, With::Mouse);
     let typed = FormValue::Value("typed".to_owned());
     assert_eq!(app.form_rows()[0].value, typed);
+    assert_eq!(app.shown_in_editor("Value, row 1"), "typed");
 }
 
 #[gpui_kit::test]
