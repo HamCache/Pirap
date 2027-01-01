@@ -16,6 +16,7 @@ use pirap_text::{Msg, digits};
 pub(super) use docs::written_text;
 
 use super::RequestScreen;
+use super::group::GroupTab;
 use super::inputs::Secrets;
 use super::model::{Page, RequestChange, RowIsGone, Spot};
 
@@ -272,7 +273,11 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_section(Section::Script, window, cx);
+        if self.is_on_a_group() {
+            self.show_group_tab(GroupTab::Script, window, cx);
+        } else {
+            self.show_section(Section::Script, window, cx);
+        }
         let shown = self.model.page.as_ref().zip(self.editor.as_mut());
         if let Some((page, editor)) = shown {
             let tab = &mut editor.sections.script;
@@ -291,6 +296,9 @@ impl RequestScreen {
                 return;
             }
             Spot::Docs { line } => return self.point_at_docs(line, window, cx),
+            Spot::HeaderNote { row } if self.is_on_a_group() => {
+                return self.point_at_header_of_a_group(row, window, cx);
+            }
             Spot::HeaderNote { row } => (Section::Headers, row),
             Spot::ParamNote { row } => (Section::Params, row),
             Spot::BodyNote { row } => (Section::Body, row),
