@@ -250,7 +250,7 @@ impl VariableCard {
         if let Some((standing, _)) = &standing {
             said = format!("{said}, {}", standing.text(cx));
         }
-        if field.is_hidden(cx) {
+        if field.is_hidden(cx) || matches!(field.typed, Typed::Covered { .. }) {
             said = Msg::CardHiddenLabel { label: said }.text(cx).to_string();
         }
         let names = div()
@@ -328,6 +328,11 @@ impl VariableCard {
                     })
                     .into_any_element()
             }
+            Typed::Covered { cover, .. } => Field::new(id, label, cover)
+                .wrong(is_wrong)
+                .read_only(true)
+                .min_h(px(36.))
+                .into_any_element(),
             Typed::Lines(lines) => TextArea::new(id, label, lines)
                 .code()
                 .wrong(is_wrong)
@@ -584,10 +589,26 @@ impl VariableCard {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
-            cx.stop_propagation();
-            self.cancel(window, cx);
+        if event.keystroke.modifiers.modified() {
+            return;
         }
+        match event.keystroke.key.as_str() {
+            "escape" => self.cancel(window, cx),
+            "enter" if self.is_on_a_cover(window, cx) => self.save_or_close(window, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn is_on_a_cover(&self, window: &Window, cx: &App) -> bool {
+        self.opened.as_ref().is_some_and(|opened| {
+            SIDES.into_iter().any(|side| {
+                opened.field(side).is_some_and(|field| {
+                    matches!(field.typed, Typed::Covered { .. })
+                        && field.typed.is_focused(window, cx)
+                })
+            })
+        })
     }
 
     fn card(&mut self, place: Place, cx: &mut Context<Self>) -> Option<AnyElement> {

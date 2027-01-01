@@ -1087,6 +1087,23 @@ fn a_pasted_line_end_is_not_part_of_the_value(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn pasted_lines_of_a_secret_stay_hidden_until_the_eye_asks(cx: &mut TestAppContext) {
+    let mut page = page(cx, secret());
+    page.enter();
+    page.paste("alpha-line\nbeta-line");
+    assert!(!page.shows_anywhere("alpha-line"));
+    page.click(("variable-card-eye", 1usize));
+    assert!(page.shows_anywhere("alpha-line"));
+    page.click(("variable-card-eye", 1usize));
+    assert!(!page.shows_anywhere("alpha-line"));
+    page.click("variable-card-save");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "alpha-line\nbeta-line".to_owned(), None)]
+    );
+}
+
+#[gpui_kit::test]
 fn a_click_outside_does_not_write_over_a_change_from_elsewhere(cx: &mut TestAppContext) {
     let mut page = page(cx, usual());
     page.enter();
