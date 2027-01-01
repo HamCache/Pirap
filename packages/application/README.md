@@ -43,8 +43,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 | To do | How |
 | --- | --- |
 | Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. A finding with `copy_of` holds a copy of a labelled secret, and names the variable that has the value. A finding with `secret_in` is a plain value whose name is secret in that other document. |
-| Make a request | `create_request` makes a draft at `unsaved/request.yaml` with a tab. No file exists until `save_new_request` puts it in a Collection or a folder. The tab and the secrets move along. |
-| Make a Collection | `create_collection`. |
+| Make a request | `start_request` makes a draft at `unsaved/request.yaml` with a tab. No file exists until `save_new_request` puts it in a Collection or a folder. The tab and the secrets move along. |
 | Draw the Request menu | `request_menu` gives the drafts, the tree and the tabs of the branch on screen. The tree follows the `order` lists. What is not in a list comes after, by name. |
 | Edit one variable from a card | `variable_card`, then `save_variable` with the `place` of the slot. See below. |
 | Edit variables as text | `variables_as_text`, then `edit_variables_as_text` once with the whole text. It changes the draft. A name that is new in the document and secret anywhere in the workspace is labelled at once, here and in `edit_variable`. |
