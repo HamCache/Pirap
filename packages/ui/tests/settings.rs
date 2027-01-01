@@ -224,6 +224,7 @@ fn put_old_entries(shop: &Shop, ages_in_days: &[i64]) {
                 to: Some(common::shop::dev()),
                 differences: Vec::new(),
             },
+            bodies: None,
         };
         let written = shop.workspace.history.append(entry);
         assert!(written.is_ok(), "the memory history has room");

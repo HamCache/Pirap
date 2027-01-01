@@ -22,6 +22,7 @@ mod search;
 mod secret_sources;
 mod secrets_in_drafts;
 mod sending;
+mod sent_bodies;
 mod sources;
 mod tokens;
 mod tree;

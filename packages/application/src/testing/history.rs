@@ -1,7 +1,9 @@
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use pirap_domain::{
-    Event, EventStamp, HistoryEntry, HistoryFilter, LoggedEvent, RawText, StoredEntry, Timestamp,
+    Event, EventStamp, HistoryEntry, HistoryFilter, LoggedEvent, RawText, StoredBodies,
+    StoredEntry, Timestamp,
 };
 
 use super::lock;
@@ -162,6 +164,19 @@ impl HistoryStore for MemoryHistory {
         Ok(inner.write_waiting())
     }
 
+    fn bodies(&self, of: HistoryCursor) -> Result<Option<StoredBodies>, HistoryError> {
+        let inner = lock(&self.inner);
+        inner.check_reads()?;
+        let mut written = inner.written.iter();
+        let found = written.find(|entry| cursor(&entry.stamp) == of);
+        let found = found.ok_or_else(|| HistoryError::Io {
+            path: PathBuf::new(),
+            kind: std::io::ErrorKind::NotFound,
+        })?;
+        let bodies = found.bodies.clone();
+        Ok(bodies.map(|bodies| bodies.map_text(|text| RawText::new(text.as_str()))))
+    }
+
     fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, HistoryError> {
         let inner = lock(&self.inner);
         inner.check_reads()?;
@@ -218,6 +233,7 @@ impl HistoryStore for MemoryHistory {
                     remaining: report.remaining,
                     freed_bytes: report.freed_bytes,
                 },
+                bodies: None,
             });
         }
         Ok(report)

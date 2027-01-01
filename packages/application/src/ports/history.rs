@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use pirap_domain::{
     EntryId, EventStamp, HistoryEntry, HistoryFilter, HistoryLimits, HistoryMenu, LoggedEvent,
-    Redactor, StoredEntry, Timestamp,
+    Redactor, StoredBodies, StoredEntry, Timestamp,
 };
 use serde_json::Value;
 
@@ -177,6 +177,8 @@ pub trait HistoryStore: Send + Sync {
     fn append(&self, entry: HistoryEntry) -> Result<Appended, HistoryError>;
 
     fn write_waiting(&self) -> Result<Appended, HistoryError>;
+
+    fn bodies(&self, of: HistoryCursor) -> Result<Option<StoredBodies>, HistoryError>;
 
     fn query(&self, query: &HistoryQuery) -> Result<HistoryPage, HistoryError>;
 

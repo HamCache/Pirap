@@ -66,6 +66,7 @@ fn entry_at(number: u128, at: i64) -> HistoryEntry {
             commit: None,
         },
         event: Event::DraftDiscarded { document: dev() },
+        bodies: None,
     }
 }
 
