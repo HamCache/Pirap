@@ -72,6 +72,17 @@ fn read_value(text: &str) -> String {
         .unwrap_or_else(|| text.to_owned())
 }
 
+fn split_at_the_colon(line: &str) -> (&str, &str) {
+    let after_the_first = line
+        .strip_prefix(':')
+        .filter(|rest| rest.starts_with(|letter: char| letter.is_ascii_lowercase()))
+        .and_then(|rest| rest.find(':'));
+    match after_the_first {
+        Some(colon) => (&line[..=colon], &line[colon + 2..]),
+        None => line.split_once(':').unwrap_or((line, "")),
+    }
+}
+
 fn read_line(line: &str) -> Line {
     let line = line.trim();
     let (is_on, line) = match line.strip_prefix(OFF) {
@@ -79,7 +90,7 @@ fn read_line(line: &str) -> Line {
         None => (true, line),
     };
     let (key, value) = quoted_key(line).unwrap_or_else(|| {
-        let (key, value) = line.split_once(':').unwrap_or((line, ""));
+        let (key, value) = split_at_the_colon(line);
         (key.trim().to_owned(), value)
     });
     Line {
@@ -252,6 +263,24 @@ mod tests {
         KeyValue {
             is_on: false,
             ..row
+        }
+    }
+
+    #[test]
+    fn a_name_that_starts_with_a_colon_keeps_it() {
+        let read = |line| {
+            let Line { key, value, .. } = read_line(line);
+            (key, value)
+        };
+        for (line, key, value) in [
+            (":authority: a.test", ":authority", "a.test"),
+            (":path:/a:b", ":path", "/a:b"),
+            (": authority: a", "", "authority: a"),
+            (":authority", "", "authority"),
+            (":", "", ""),
+            ("url: http://a.test", "url", "http://a.test"),
+        ] {
+            assert_eq!(read(line), (key.to_owned(), value.to_owned()), "{line}");
         }
     }
 

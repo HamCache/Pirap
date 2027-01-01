@@ -12,6 +12,9 @@ The building blocks of the screens. A component knows nothing about the use case
 
 - `VariableField` draws a `VariableText`. The caller tells which names have a value with `KnownNames`. Without it no variable counts as missing.
 - `VariableEvent::Pointed` and `Reached` tell the variable under the mouse and at the caret, with its bounds in the window, and `None` when it is left. `Entered` is ⌥Return on a variable, or the down arrow in a field of one line. `CodeText` and `KeyValues` tell the same events. The text form of a table tells none.
+- A field of one line shows a line break as `␊` or `␍` and a tab as `␉`. `text()`, `rows()`, Copy and Cut give the real characters. `input().value()` and `VariablePlace.range` count in the text that is shown, where each mark takes 3 bytes. A value that holds one of these three signs itself is read back as the character it stands for.
+- `KeyValues::rows()` keeps a row that was given empty and leaves out a row that the user emptied. ⌘Z brings back a deleted row or takes away pasted ones, one step, until the next change. Give `rows()` back with the descriptions as often as you like while the text form is open.
+- A paste of several lines is read as the text form (`key: value`, `//` turns a row off, `:authority: a` keeps its first colon). When the first cell holds no `key:`, a tab splits the cells of a sheet: the third and later ones go into the description.
 - Backspace takes a Thai letter with its marks, because the editor of gpui-kit moves by what the reader sees as one letter.
 
 ## The card of a variable
