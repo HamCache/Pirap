@@ -1,6 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Stateful, div, px,
+    AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Stateful, px,
 };
 use pirap_application::ports::{AddedHeader, AddedState, AddedValue};
 use pirap_components::{Check, Columns, Named as _, Press, Track, code, words};
