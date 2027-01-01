@@ -25,7 +25,7 @@ pub(crate) fn as_sent(request: &Request, order: &SendOrder) -> Request {
     }
 }
 
-fn graphql_as_sent(written: &GraphQl, bytes: &[u8]) -> Option<GraphQl> {
+pub(crate) fn graphql_as_sent(written: &GraphQl, bytes: &[u8]) -> Option<GraphQl> {
     let sent: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(bytes).ok()?;
     let text = |field: &str| serde_json::from_str::<String>(sent.get(field)?.get()).ok();
     Some(GraphQl {

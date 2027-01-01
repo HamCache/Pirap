@@ -147,6 +147,10 @@ impl WorkspaceSession {
     }
 
     pub fn start_request(&self) -> DocPath {
+        self.start_with(Request::default())
+    }
+
+    pub(super) fn start_with(&self, request: Request) -> DocPath {
         let now = self.app.clock.now();
         let path = {
             let mut state = self.state();
@@ -164,7 +168,7 @@ impl WorkspaceSession {
                 changed_at: now,
                 typed_over_scripts: BTreeSet::new(),
                 scripts_wrote_last: BTreeSet::new(),
-                document: Document::Request(Box::<Request>::default()),
+                document: Document::Request(Box::new(request)),
             };
             state.put_draft(OpenDraft {
                 draft,
