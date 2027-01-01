@@ -1107,3 +1107,36 @@ fn a_long_name_of_a_request_leaves_room_for_the_facts_of_the_page(cx: &mut TestA
     assert!(about.chars().count() < 130, "{about}");
     assert!(app.says("Let this page connect to cdn.example.test?"));
 }
+
+#[gpui_kit::test]
+fn a_page_asks_about_three_hosts_and_then_waits_for_the_user(cx: &mut TestAppContext) {
+    let hosts: String = (1..=5)
+        .map(|number| format!("<img src=\"https://h{number}.example.test/a.png\">"))
+        .collect();
+    let (shop, _) = shop_that_draws(Some(page(&hosts)));
+    let mut app = with_the_question(&shop, "en", cx);
+    let asks = |app: &mut Opened<'_>, number: usize| {
+        let title = format!("Let this page connect to h{number}.example.test?");
+        app.comes("the next host", |app| app.says(&title));
+        app.answer(&shop, ALLOW, false);
+    };
+    for number in 1..=3 {
+        asks(&mut app, number);
+    }
+    app.comes("the three answers", |_| kept(&shop).len() == 3);
+    let rest = "This page is not connected to h4.example.test, h5.example.test and parts of it \
+                may be missing";
+    app.comes("the hosts that are left", |app| app.says(rest));
+    assert!(!app.has(ALLOW), "three questions are enough");
+    let opened = shop.fakes.pages.opened().pop().unwrap();
+    assert_eq!(opened.allowed.len(), 3);
+
+    let next = ("page-hosts", 1_usize);
+    assert_eq!(app.label(next), "Choose again");
+    app.answer(&shop, next, false);
+    asks(&mut app, 4);
+    asks(&mut app, 5);
+    app.comes("every answer", |_| kept(&shop).len() == 5);
+    assert!(!app.has(ALLOW) && !app.says(rest));
+    assert!(kept(&shop).iter().all(|(_, is_allowed)| *is_allowed));
+}

@@ -4,7 +4,7 @@ use std::rc::Rc;
 use gpui_kit::{Context, Entity, Subscription, Window};
 use pirap_application::ports::{PageHost, PageScript, Visual, VisualPage};
 use pirap_application::session::{
-    PageAccess, PageAnswerError, RequestMenu, SessionError, WorkspaceSession,
+    HostQuestion, PageAccess, PageAnswerError, RequestMenu, SessionError, WorkspaceSession,
 };
 use pirap_domain::{Actor, DocPath};
 
@@ -15,6 +15,8 @@ use crate::screens::request::outcome::{Got, Reply};
 use crate::shared::Menu;
 
 use super::hosts::home_of;
+
+const MOST_QUESTIONS_IN_A_ROW: usize = 3;
 
 #[derive(Default)]
 pub(super) struct Visuals {
@@ -29,7 +31,30 @@ struct LookedAt {
     got: Got,
     drawn: Option<DrawnPage>,
     question: u64,
+    questions_left: usize,
     is_looked_at: bool,
+}
+
+impl LookedAt {
+    fn asks(&self) -> Option<&HostQuestion> {
+        let waiting = &self.drawn.as_ref()?.access.waiting;
+        waiting.first().filter(|_| self.questions_left > 0)
+    }
+
+    fn shown(&self) -> Option<DrawnPage> {
+        let mut drawn = self.drawn.clone()?;
+        if self.questions_left == 0 {
+            let not_asked = std::mem::take(&mut drawn.access.waiting);
+            let not_asked = not_asked.into_iter().map(|asked| asked.host);
+            drawn.access.denied.extend(not_asked);
+        }
+        Some(drawn)
+    }
+
+    fn goes_on_asking(&mut self) -> bool {
+        self.questions_left = MOST_QUESTIONS_IN_A_ROW;
+        self.asks().is_some()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -127,13 +152,13 @@ impl Visuals {
     }
 
     pub fn drawn(&self, path: &DocPath, reply: &Reply) -> Option<DrawnPage> {
-        self.page(path, reply)?.drawn.clone()
+        self.page(path, reply)?.shown()
     }
 
     pub fn question(&self, session: &WorkspaceSession, shown: &Page) -> Option<Question> {
         let path = &shown.item.path;
         let page = self.page(path, &shown.reply)?;
-        let drawn = page.drawn.as_ref().filter(|_| page.is_looked_at)?;
+        let asked = page.asks().filter(|_| page.is_looked_at)?;
         let (script, _) = page_in(&page.got)?;
         let home = home_of(session, path, &script.document);
         let is_of_a_group = matches!(home, Home::Collection(_) | Home::Folder(_));
@@ -141,15 +166,14 @@ impl Visuals {
             question: page.question,
             name: shown.item.name.clone().into(),
             counts_in: is_of_a_group.then_some(home),
-            asked: drawn.access.waiting.first()?.clone(),
+            asked: asked.clone(),
         })
     }
 
     fn asked(&self, question: u64) -> Option<(DocPath, PageHost)> {
         let mut pages = self.pages.iter();
         let (path, page) = pages.find(|(_, page)| page.question == question)?;
-        let asked = page.drawn.as_ref()?.access.waiting.first()?;
-        Some((path.clone(), asked.host.clone()))
+        Some((path.clone(), page.asks()?.host.clone()))
     }
 
     fn change(&mut self, path: &DocPath, change: impl FnOnce(&mut DrawnPage)) {
@@ -178,6 +202,7 @@ impl Visuals {
             got: got.clone(),
             drawn: None,
             question: self.questions,
+            questions_left: MOST_QUESTIONS_IN_A_ROW,
             is_looked_at: true,
         };
         self.pages.insert(path.clone(), page);
@@ -323,6 +348,9 @@ impl Desk {
                 drawn.access.denied.insert(host.clone());
             }
         });
+        if let Some(page) = requests.visuals.pages.get_mut(&path) {
+            page.questions_left -= 1;
+        }
         let change = if is_agreed {
             Change::Allow
         } else {
@@ -337,6 +365,13 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let page = self
+            .visuals()
+            .and_then(|visuals| visuals.pages.get_mut(path));
+        if page.is_some_and(LookedAt::goes_on_asking) {
+            self.show_requests(window, cx);
+            return;
+        }
         let drawn = self.drawn_page(path);
         let denied = drawn.map(|drawn| drawn.access.denied.clone());
         let changes = denied.into_iter().flatten();
