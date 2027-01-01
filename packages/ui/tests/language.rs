@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 101] = [
+const SAME_IN_BOTH: [&str; 104] = [
     "API Key",
     "AWS Signature",
     "Access Key",
@@ -114,6 +114,9 @@ const SAME_IN_BOTH: [&str; 101] = [
     "Scope",
     "State",
     "orders:read orders:write",
+    "Query",
+    "Variables",
+    "x-www-form-urlencoded",
 ];
 
 const IN_A_SENT_REQUEST: [&str; 2] = ["Orders", "TypeError: token is not defined"];

@@ -82,6 +82,10 @@ fn draw_one<T: Tab>(
 }
 
 impl Sections {
+    fn body(&self) -> Option<&body::Body> {
+        self.body.as_ref()
+    }
+
     pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
         follow_one(&mut self.params, page, window, cx);
         follow_one(&mut self.auth, page, window, cx);
