@@ -9,10 +9,10 @@ use pirap_domain::{
 
 use super::lock;
 use crate::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesBefore,
-    FilesOfADocument, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges,
-    NewText, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore,
-    StoreError, UndoableSave, VaultValues,
+    CertificatePaths, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
+    FilesBefore, FilesOfADocument, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges,
+    ManyChanges, NewText, PrivateFiles, PrivateValues, SaveRequest, SecretChanges,
+    SharedFilesBefore, StoreError, UndoableSave, VaultValues,
 };
 use crate::save_guard::Cleared;
 
@@ -32,6 +32,7 @@ struct Inner {
     refuses_cookies: Option<StoreError>,
     vault: VaultValues,
     refuses_vault: Option<StoreError>,
+    certificates: BTreeMap<DocPath, CertificatePaths>,
     format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     broken: BTreeMap<DocPath, StoreError>,
@@ -310,6 +311,7 @@ impl Inner {
 struct Kept {
     document: Option<LoadedDocument>,
     private: Option<(SecretMap, LocalMap)>,
+    certificates: Option<CertificatePaths>,
 }
 
 impl Kept {
@@ -339,6 +341,7 @@ impl Kept {
                     ..was.clone()
                 }),
                 private: self.private,
+                certificates: self.certificates,
             }
         })
     }
@@ -372,6 +375,7 @@ impl Inner {
         Kept {
             document: self.documents.get(path).cloned(),
             private: self.kept.get(path).cloned(),
+            certificates: self.certificates.get(path).cloned(),
         }
     }
 
@@ -383,6 +387,10 @@ impl Inner {
         }
         if let Some(private) = kept.private {
             self.kept.insert(path.clone(), private);
+        }
+        self.certificates.remove(path);
+        if let Some(certificates) = kept.certificates {
+            self.certificates.insert(path.clone(), certificates);
         }
     }
 
@@ -426,8 +434,16 @@ impl Inner {
             let written = self.existing(&new.path)?;
             written.secrets.extend(new.secrets);
             written.locals.extend(new.locals);
+            let source = new.as_open_as.filter(|source| *source != new.path);
+            let taken = source.and_then(|source| self.certificates.get(&source).cloned());
+            if let Some(taken) = taken {
+                self.certificates.entry(new.path).or_default().extend(taken);
+            }
         }
         for (path, private) in changes.removals {
+            if private == PrivateFiles::Remove {
+                self.certificates.remove(&path);
+            }
             if let Some(removed) = self.documents.remove(&path)
                 && private == PrivateFiles::Keep
                 && !(removed.secrets.is_empty() && removed.locals.is_empty())
@@ -558,6 +574,9 @@ impl DocumentStore for MemoryDocuments {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
         inner.check_base(path, Some(base))?;
+        if private == PrivateFiles::Remove {
+            inner.certificates.remove(path);
+        }
         if let Some(deleted) = inner.documents.remove(path)
             && private == PrivateFiles::Keep
         {
@@ -762,5 +781,22 @@ impl DocumentStore for MemoryDocuments {
         }
         change(&mut inner.vault);
         Ok(inner.vault.clone())
+    }
+
+    fn load_certificates(&self, collection: &DocPath) -> Result<CertificatePaths, StoreError> {
+        let inner = lock(&self.inner);
+        let paths = inner.certificates.get(collection).cloned();
+        Ok(paths.unwrap_or_default())
+    }
+
+    fn change_certificates(
+        &self,
+        collection: &DocPath,
+        change: &dyn Fn(&mut CertificatePaths),
+    ) -> Result<CertificatePaths, StoreError> {
+        let mut inner = lock(&self.inner);
+        let paths = inner.certificates.entry(collection.clone()).or_default();
+        change(paths);
+        Ok(paths.clone())
     }
 }

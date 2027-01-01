@@ -15,6 +15,7 @@ use pirap_domain::{
 };
 use serde_json::Value;
 
+use super::certificate_rows::{FilesHere, certificate_by_host};
 use super::credentials::{self, Login};
 use super::fill::{Around, Filled, Filling};
 use super::{FileUse, LoginProblem, Missing, OnScreen, SendProblem};
@@ -42,19 +43,18 @@ pub(crate) struct PreparedLogin {
     pub to_the_proxy: BTreeSet<Delivery>,
 }
 
-type FindFile<'a> = &'a dyn Fn(FileUse, &str) -> Result<PathBuf, SendProblem>;
-
 struct Files<'a> {
-    find: FindFile<'a>,
+    here: Option<&'a dyn FilesHere>,
     document: &'a DocPath,
     problem: Option<SendProblem>,
 }
 
 impl Files<'_> {
     fn real(&mut self, purpose: FileUse, file: &str) -> PathBuf {
-        match (self.find)(purpose, file) {
-            Ok(real) => real,
-            Err(problem) => {
+        match self.here.map(|here| here.chosen(purpose, file)) {
+            None => PathBuf::new(),
+            Some(Ok(real)) => real,
+            Some(Err(problem)) => {
                 self.problem.get_or_insert(problem);
                 PathBuf::new()
             }
@@ -76,7 +76,7 @@ impl Files<'_> {
 pub(crate) fn prepare(
     on_screen: &OnScreen,
     finder: &SecretFinder,
-    find_file: FindFile<'_>,
+    here: &dyn FilesHere,
     around: Around<'_>,
 ) -> Result<Prepared, SendProblem> {
     let Document::Request(request) = &on_screen.document else {
@@ -87,12 +87,12 @@ pub(crate) fn prepare(
     let mut of_the_payload = Filled::default();
     let mut of_the_proxy = Filled::default();
     let mut files = Files {
-        find: find_file,
+        here: Some(here),
         document: &on_screen.own.path,
         problem: None,
     };
     let url = url_of(request, &mut filling, &mut filled);
-    let (headers, private_headers) = headers(request, finder, &mut filling, &mut filled);
+    let (headers, private_headers) = headers(on_screen, request, finder, &mut filling, &mut filled);
     let payload = payload(request, &mut filling, &mut of_the_payload, &mut files);
     let environment = on_screen.environment.as_ref().map(|level| &level.path);
     let auth = match on_screen.auth() {
@@ -101,13 +101,17 @@ pub(crate) fn prepare(
         }
         None => Ok((Credentials::None, None)),
     };
-    let settings = settings(
+    let mut settings = settings(
         on_screen,
         &request.settings,
         &mut filling,
         &mut of_the_proxy,
         &mut files,
     );
+    let by_host = match settings.client_certificate {
+        Some(_) => None,
+        None => certificate_by_host(on_screen, &url, here, &mut filling, &mut of_the_proxy),
+    };
     let homes_of_script_values = std::mem::take(&mut filling.homes_of_script_values);
     filling.finish()?;
     let (credentials, login) = auth?;
@@ -115,6 +119,10 @@ pub(crate) fn prepare(
     let address = Address::of(&url)?;
     if let Some(problem) = files.problem {
         return Err(problem);
+    }
+    if let Some(found) = by_host.transpose()? {
+        settings.client_certificate = Some(found.certificate);
+        filled.carried.insert(found.carried);
     }
     let is_payload_private =
         !(of_the_payload.secrets.is_empty() && of_the_payload.carried.is_empty());
@@ -172,7 +180,7 @@ pub(crate) fn prepare_login(
         _ => &usual,
     };
     let mut files = Files {
-        find: &|_, _| Ok(PathBuf::new()),
+        here: None,
         document: &on_screen.own.path,
         problem: None,
     };
@@ -259,28 +267,84 @@ fn rows(
 }
 
 fn headers(
+    on_screen: &OnScreen,
     request: &Request,
     finder: &SecretFinder,
     filling: &mut Filling<'_>,
     into: &mut Filled,
 ) -> (Vec<(String, String)>, Vec<String>) {
-    let mut headers = Vec::new();
-    let mut private = Vec::new();
+    let mut headers = Headers::default();
     for row in &request.headers {
+        headers.add(row, finder, filling, into);
+    }
+    let of_the_request = names_of(&request.headers).chain(names_sent(&headers.sent));
+    let switched_off = request.added_headers_off.iter().map(|name| lower(name));
+    let mut decided: BTreeSet<String> = of_the_request.chain(switched_off).collect();
+    for level in &on_screen.groups {
+        let rows = &level.group.headers;
+        let mut here = Headers::default();
+        for row in last_of_each_name(rows) {
+            if !decided.contains(&lower(&row.name)) {
+                here.add(row, finder, filling, into);
+            }
+        }
+        here.sent
+            .retain(|(name, _)| !decided.contains(&lower(name)));
+        decided.extend(names_of(rows).chain(names_sent(&here.sent)));
+        headers.sent.append(&mut here.sent);
+        headers.private.append(&mut here.private);
+    }
+    (headers.sent, headers.private)
+}
+
+#[derive(Default)]
+struct Headers {
+    sent: Vec<(String, String)>,
+    private: Vec<String>,
+}
+
+impl Headers {
+    fn add(
+        &mut self,
+        row: &HeaderEntry,
+        finder: &SecretFinder,
+        filling: &mut Filling<'_>,
+        into: &mut Filled,
+    ) {
         let mut filled = Filled::default();
         for (name, value) in rows(std::slice::from_ref(row), filling, &mut filled) {
             let is_private = !filled.secrets.is_empty()
                 || !filled.carried.is_empty()
                 || finder.looks_secret(Some(&name), &value);
-            if is_private && !private.contains(&name) {
-                private.push(name.clone());
+            if is_private && !self.private.contains(&name) {
+                self.private.push(name.clone());
             }
-            headers.push((name, value));
+            self.sent.push((name, value));
         }
         into.carried.append(&mut filled.carried);
         into.secrets.append(&mut filled.secrets);
     }
-    (headers, private)
+}
+
+fn lower(name: &str) -> String {
+    name.trim().to_ascii_lowercase()
+}
+
+fn names_of(rows: &[HeaderEntry]) -> impl Iterator<Item = String> {
+    let names = rows.iter().map(|row| lower(&row.name));
+    names.filter(|name| !name.is_empty())
+}
+
+fn names_sent(headers: &[(String, String)]) -> impl Iterator<Item = String> {
+    headers.iter().map(|(name, _)| lower(name))
+}
+
+fn last_of_each_name(rows: &[HeaderEntry]) -> Vec<&HeaderEntry> {
+    let mut seen = BTreeSet::new();
+    let used = rows.iter().rev().filter(|row| row.enabled);
+    let mut last: Vec<&HeaderEntry> = used.filter(|row| seen.insert(lower(&row.name))).collect();
+    last.reverse();
+    last
 }
 
 pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {
@@ -427,14 +491,15 @@ fn settings(
     of_the_proxy: &mut Filled,
     files: &mut Files<'_>,
 ) -> SendSettings {
-    let proxy = match &written.proxy {
-        ProxyChoice::System => Proxy::System,
+    let (holder, proxy) = on_screen.proxy(&written.proxy);
+    let proxy = match proxy {
+        ProxyChoice::Inherit | ProxyChoice::System => Proxy::System,
         ProxyChoice::Off => Proxy::Off,
         ProxyChoice::Custom(server) => Proxy::Custom {
             url: with_scheme(&filling.fill(&server.url, of_the_proxy)),
             username: filling.fill(&server.username, of_the_proxy),
             password: SecretValue::new(filling.secret_field(
-                &on_screen.own,
+                holder,
                 &SecretSlot::proxy_password(),
                 Some(&server.password),
                 of_the_proxy,

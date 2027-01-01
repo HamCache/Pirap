@@ -16,6 +16,8 @@ mod git_found;
 #[cfg(test)]
 mod graphql_schema;
 #[cfg(test)]
+mod group_settings;
+#[cfg(test)]
 mod header_sets;
 #[cfg(test)]
 mod history;

@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pirap_application::ports::{
-    DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FileReaders, KeptDraft,
-    Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges, PrivateFiles, PrivateValues,
-    SaveRequest, SecretChanges, SharedFilesBefore, SkippedFile, StoreError, UndoableSave,
-    VaultValues,
+    CertificatePaths, DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile,
+    FileReaders, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges,
+    PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore, SkippedFile,
+    StoreError, UndoableSave, VaultValues,
 };
 use pirap_application::save_guard::Cleared;
 use pirap_domain::{
@@ -23,7 +23,7 @@ use crate::drafts::{self, OwnDrafts};
 use crate::exposed::exposed_files;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
-use crate::{cookies, labels, many_documents, sidecar, state, vault, yaml};
+use crate::{certificates, cookies, labels, many_documents, sidecar, state, vault, yaml};
 
 const TOP_FILES: [&str; 2] = ["workspace.yaml", "globals.yaml"];
 const TOP_FOLDERS: [&str; 5] = ["collections", "environments", "flows", "nfts", "loadtests"];
@@ -215,6 +215,11 @@ fn is_private(file: &str) -> bool {
     file.ends_with(".secret") || file.ends_with(".local")
 }
 
+fn certificates_of(collection: &DocPath) -> Result<String, StoreError> {
+    let file = collection.certificates_file();
+    file.ok_or_else(|| StoreError::UnsupportedKind(collection.kind()))
+}
+
 fn not_found(path: &DocPath) -> StoreError {
     StoreError::NotFound(PathBuf::from(path.as_str()))
 }
@@ -333,7 +338,7 @@ impl DocumentStore for FileDocuments {
         let _alone = self.folder.lock(LockName::Documents)?;
         self.check_base(path, Some(base))?;
         let beside = match private {
-            PrivateFiles::Remove => vec![path.secret_file(), path.local_file()],
+            PrivateFiles::Remove => path.private_files(),
             PrivateFiles::Keep => Vec::new(),
         };
         for file in &beside {
@@ -461,5 +466,19 @@ impl DocumentStore for FileDocuments {
     fn change_vault(&self, change: &dyn Fn(&mut VaultValues)) -> Result<VaultValues, StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         vault::change(&self.folder, change)
+    }
+
+    fn load_certificates(&self, collection: &DocPath) -> Result<CertificatePaths, StoreError> {
+        let _unchanged_while_read = self.folder.lock_to_read(LockName::Documents)?;
+        certificates::load(&self.folder, &certificates_of(collection)?)
+    }
+
+    fn change_certificates(
+        &self,
+        collection: &DocPath,
+        change: &dyn Fn(&mut CertificatePaths),
+    ) -> Result<CertificatePaths, StoreError> {
+        let _alone = self.folder.lock(LockName::Documents)?;
+        certificates::change(&self.folder, &certificates_of(collection)?, change)
     }
 }

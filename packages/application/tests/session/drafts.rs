@@ -323,11 +323,9 @@ fn secret_everywhere() -> Document {
         },
         variables: vec![variable],
         order: vec!["first".to_owned(), text("an order")],
-        extra: [
-            ("docs".to_owned(), text("docs").into()),
-            ("odd\n~key/".to_owned(), text("odd").into()),
-        ]
-        .into(),
+        docs: text("docs"),
+        extra: [("odd\n~key/".to_owned(), text("odd").into())].into(),
+        ..Group::default()
     })
 }
 

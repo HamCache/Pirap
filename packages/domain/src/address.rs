@@ -22,6 +22,12 @@ pub enum AddressError {
     Port,
 }
 
+pub(crate) fn names_a_port(rest: &str) -> bool {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let place = authority.rsplit(['@', ']']).next().unwrap_or_default();
+    place.contains(':')
+}
+
 impl Address {
     pub fn of(url: &str) -> Result<Self, AddressError> {
         let url = url.trim();

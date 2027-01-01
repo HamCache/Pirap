@@ -1298,6 +1298,8 @@
       "fail_lost": "The server closed the connection",
       "fail_file": "Can't read {name}",
       "fail_file_about": "Check that the file is there, or choose another one.",
+      "fail_no_certificate": "The files for {host} are not on this Mac",
+      "fail_no_certificate_about": "Requests to this host stay unsent until you choose the files again. Other hosts work as usual",
       "fail_unchosen": "Nobody chose {name} on this computer",
       "fail_unchosen_about": "The request was not sent. Pirap sends a file only after you chose it here, because a request can come from someone else.",
       "choose_file": "Choose file",

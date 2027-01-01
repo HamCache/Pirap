@@ -3,6 +3,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::document::CertificateId;
 use crate::name::VarName;
 use crate::script_value::ScriptValue;
 use crate::text::text_value;
@@ -87,6 +88,10 @@ impl SecretSlot {
 
     pub fn pfx_passphrase() -> Self {
         Self(format!("{}/pfx_passphrase", Self::CERTIFICATE))
+    }
+
+    pub fn certificate_of_a_row(id: &CertificateId) -> Self {
+        Self(format!("{}/{id}", Self::CERTIFICATE))
     }
 
     pub fn oauth2(name: TokenSlot) -> Self {

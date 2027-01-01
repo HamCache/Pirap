@@ -116,6 +116,21 @@ pub enum Certificate {
     },
 }
 
+impl Certificate {
+    pub fn with_passphrase(self, passphrase: SecretValue) -> Self {
+        match self {
+            Self::Pem {
+                certificate, key, ..
+            } => Self::Pem {
+                certificate,
+                key,
+                passphrase,
+            },
+            Self::Pfx { file, .. } => Self::Pfx { file, passphrase },
+        }
+    }
+}
+
 pub trait CookieJar: Send + Sync + std::fmt::Debug {
     fn header_for(&self, url: &str) -> Option<SecretValue>;
 

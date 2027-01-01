@@ -1112,6 +1112,8 @@
       "fail_lost": "server ปิดการเชื่อมต่อ",
       "fail_file": "อ่าน {name} ไม่ได้",
       "fail_file_about": "ตรวจว่าไฟล์ยังอยู่ หรือเลือกไฟล์อื่น",
+      "fail_no_certificate": "ไม่พบไฟล์ของ {host} ในเครื่องนี้",
+      "fail_no_certificate_about": "request ไป host นี้จะไม่ถูกส่งจนกว่าจะเลือกไฟล์ใหม่ host อื่นส่งได้ตามปกติ",
       "fail_unchosen": "ยังไม่มีใครเลือก {name} ในเครื่องนี้",
       "fail_unchosen_about": "ยังไม่ได้ส่ง request พิราบส่งไฟล์เมื่อคุณเลือกในเครื่องนี้แล้วเท่านั้น เพราะ request อาจมาจากคนอื่น",
       "choose_file": "เลือกไฟล์",

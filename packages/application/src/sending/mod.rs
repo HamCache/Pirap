@@ -1,4 +1,5 @@
 mod as_sent;
+mod certificate_rows;
 mod credentials;
 mod fill;
 mod order;
@@ -9,14 +10,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pirap_domain::request::AuthError;
+use pirap_domain::request::{AuthError, ProxyChoice};
 use pirap_domain::{
-    AddressError, AuthData, BranchKey, ContentHash, Delivery, DocKind, DocPath, Document, Head,
-    LocalMap, RunValue, ScriptValue, Scripts, SecretMap, SecretSlot, SecretValue, VarName,
+    AddressError, AuthData, BranchKey, ContentHash, Delivery, DocKind, DocPath, Document, Group,
+    Head, LocalMap, RunValue, ScriptValue, Scripts, SecretMap, SecretSlot, SecretValue, VarName,
     Variable, secret_set_by_a_script,
 };
 
 pub(crate) use as_sent::as_sent;
+pub(crate) use certificate_rows::{FilesHere, RowCertificate};
 pub(crate) use credentials::{Login, with_token};
 pub(crate) use fill::{Around, names_with_a_value};
 pub(crate) use order::{
@@ -87,6 +89,8 @@ pub enum SendProblem {
     FileNotChosen(PathBuf),
     #[error(transparent)]
     ExternalFile(#[from] ExternalFileError),
+    #[error("the files of the client certificate for {host} are not on this computer")]
+    NoCertificateFiles { collection: DocPath, host: String },
     #[error(transparent)]
     Login(#[from] LoginProblem),
     #[error("nobody agreed to send private values to {:?}", hosts_of(.0))]
@@ -168,6 +172,7 @@ pub(crate) struct Level {
     pub locals: LocalMap,
     pub secrets: SecretMap,
     pub auth: Option<AuthData>,
+    pub group: Group,
     pub fields: SecretMap,
     pub token: SecretMap,
 }
@@ -184,6 +189,7 @@ impl Level {
             locals: sheet.locals_in_use(),
             secrets,
             auth: sheet.document.auth().cloned(),
+            group: sheet.document.group().cloned().unwrap_or_default(),
             fields: sheet.field_secrets_in_use(),
             token: sheet.token(),
         }
@@ -200,6 +206,7 @@ impl Level {
             locals: LocalMap::new(),
             secrets: SecretMap::new(),
             auth: None,
+            group: Group::default(),
             fields: SecretMap::new(),
             token: SecretMap::new(),
         }
@@ -269,5 +276,12 @@ impl OnScreen {
     pub fn auth(&self) -> Option<(&Level, &AuthData)> {
         let mut levels = std::iter::once(&self.own).chain(&self.groups);
         levels.find_map(|level| Some((level, level.auth.as_ref()?)))
+    }
+
+    pub fn proxy<'a>(&'a self, of_the_request: &'a ProxyChoice) -> (&'a Level, &'a ProxyChoice) {
+        let groups = self.groups.iter().map(|level| (level, &level.group.proxy));
+        let mut levels = std::iter::once((&self.own, of_the_request)).chain(groups);
+        let chosen = levels.find(|(_, proxy)| !proxy.is_inherited());
+        chosen.unwrap_or((&self.own, &ProxyChoice::System))
     }
 }

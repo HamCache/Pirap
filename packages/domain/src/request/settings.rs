@@ -39,7 +39,7 @@ impl Default for RequestSettings {
         Self {
             http: HttpChoice::Automatic,
             timeout_ms: 0,
-            proxy: ProxyChoice::System,
+            proxy: ProxyChoice::Inherit,
             use_cookies: true,
             follow_redirects: true,
             most_redirects: 10,
@@ -80,9 +80,30 @@ pub enum HttpChoice {
 #[serde(rename_all = "snake_case")]
 pub enum ProxyChoice {
     #[default]
+    Inherit,
     System,
     Off,
     Custom(ProxyServer),
+}
+
+impl ProxyChoice {
+    pub fn is_inherited(&self) -> bool {
+        *self == Self::Inherit
+    }
+
+    pub fn server(&self) -> Option<&ProxyServer> {
+        match self {
+            Self::Custom(server) => Some(server),
+            Self::Inherit | Self::System | Self::Off => None,
+        }
+    }
+
+    pub fn server_mut(&mut self) -> Option<&mut ProxyServer> {
+        match self {
+            Self::Custom(server) => Some(server),
+            Self::Inherit | Self::System | Self::Off => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

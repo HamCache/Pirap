@@ -1,6 +1,5 @@
 use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +12,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
+use super::group_settings::OnlyRows;
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
 use super::{Notice, OpenDraft, State, WorkspaceSession};
@@ -576,11 +576,13 @@ impl<'a> Scripting<'a> {
         let mut on_screen = self.with_what_the_script_set(set_so_far);
         on_screen.document = Document::Request(Box::new(request));
         on_screen.own.auth = auth;
+        for level in &mut on_screen.groups {
+            level.group.headers.clear();
+        }
         on_screen.own.token = SecretMap::new();
         let finder = self.session.state().finder.clone();
-        let no_file = |_, file: &str| Err(SendProblem::FileNotChosen(PathBuf::from(file)));
         let around = self.session.around(Some(self.ports), stop);
-        let mut prepared = prepare(&on_screen, &finder, &no_file, around)?;
+        let mut prepared = prepare(&on_screen, &finder, &OnlyRows(self.session), around)?;
         self.carry_what_scripts_reached(&mut prepared)?;
         add_cookies(&self.jar, &mut prepared)?;
         self.gate.pass(&prepared.deliveries, stop)?;

@@ -1,4 +1,5 @@
 mod app;
+mod certificates;
 mod changes;
 mod consent;
 mod documents;
@@ -17,6 +18,7 @@ mod watching;
 mod workspaces;
 
 pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
+pub use certificates::{CertificateFiles, CertificatePaths};
 pub use changes::{
     ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitChanges, NewCommit,
     PrivateFile, StopSwitch, SwitchRefusal,

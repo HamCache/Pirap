@@ -1,5 +1,5 @@
 use crate::document::{AuthData, Document};
-use crate::request::{AuthKind, ProxyChoice, Request};
+use crate::request::{AuthKind, ClientCertificate, ProxyChoice};
 use crate::secret::SecretSlot;
 use crate::template::is_only_a_placeholder;
 use serde_json::Value;
@@ -46,11 +46,14 @@ impl Document {
                 text: auth.0.get(*name).and_then(text_of),
             })
         });
-        let mut fields: Vec<SecretField> = in_auth.collect();
-        if let Self::Request(request) = self {
-            fields.extend(settings_of(request));
-        }
-        fields
+        let server = self.proxy().and_then(ProxyChoice::server);
+        let password = server.map(|server| (SecretSlot::proxy_password(), &*server.password));
+        let in_settings = password.into_iter().chain(self.passphrases());
+        let in_settings = in_settings.map(|(slot, text)| SecretField {
+            slot,
+            text: (!text.is_empty()).then(|| text.to_owned()),
+        });
+        in_auth.chain(in_settings).collect()
     }
 
     pub fn set_secret_field(&mut self, slot: &SecretSlot, text: Option<String>) {
@@ -68,41 +71,53 @@ impl Document {
             };
             return;
         }
-        let Self::Request(request) = self else {
-            return;
-        };
         let place = if *slot == SecretSlot::proxy_password() {
-            match &mut request.settings.proxy {
-                ProxyChoice::Custom(server) => Some(&mut server.password),
-                ProxyChoice::System | ProxyChoice::Off => None,
-            }
-        } else if let Some(certificate) = &mut request.settings.client_certificate
-            && *slot == certificate.passphrase_slot()
-        {
-            Some(certificate.passphrase_mut())
+            let server = self.proxy_mut().and_then(ProxyChoice::server_mut);
+            server.map(|server| &mut server.password)
         } else {
-            None
+            self.passphrase_mut(slot)
         };
         if let Some(place) = place {
             *place = text.unwrap_or_default();
         }
     }
-}
 
-fn settings_of(request: &Request) -> Vec<SecretField> {
-    let field = |slot, text: &str| SecretField {
-        slot,
-        text: (!text.is_empty()).then(|| text.to_owned()),
-    };
-    let password = match &request.settings.proxy {
-        ProxyChoice::Custom(server) => Some(&server.password),
-        ProxyChoice::System | ProxyChoice::Off => None,
-    };
-    let password = password.map(|text| field(SecretSlot::proxy_password(), text));
-    let certificate = request.settings.client_certificate.as_ref();
-    let passphrase = certificate
-        .map(|certificate| field(certificate.passphrase_slot(), certificate.passphrase()));
-    password.into_iter().chain(passphrase).collect()
+    fn passphrase_mut(&mut self, slot: &SecretSlot) -> Option<&mut String> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => {
+                let mut rows = group.client_certificates.iter_mut();
+                rows.find(|row| SecretSlot::certificate_of_a_row(&row.id) == *slot)
+                    .map(|row| &mut row.passphrase)
+            }
+            Self::Request(request) => {
+                let certificate = request.settings.client_certificate.as_mut();
+                certificate
+                    .filter(|certificate| certificate.passphrase_slot() == *slot)
+                    .map(ClientCertificate::passphrase_mut)
+            }
+            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => None,
+        }
+    }
+
+    fn passphrases(&self) -> Vec<(SecretSlot, &str)> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => {
+                let rows = group.client_certificates.iter();
+                rows.map(|row| {
+                    let slot = SecretSlot::certificate_of_a_row(&row.id);
+                    (slot, row.passphrase.as_str())
+                })
+                .collect()
+            }
+            Self::Request(request) => {
+                let certificate = request.settings.client_certificate.iter();
+                certificate
+                    .map(|certificate| (certificate.passphrase_slot(), certificate.passphrase()))
+                    .collect()
+            }
+            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => Vec::new(),
+        }
+    }
 }
 
 fn text_of(value: &Value) -> Option<String> {
@@ -166,6 +181,35 @@ mod tests {
         }
         assert!(fields(&document).iter().all(|(_, text)| text.is_none()));
         assert_eq!(document.auth().unwrap().text("username").unwrap(), "ann");
+    }
+
+    #[test]
+    fn a_group_has_a_secret_for_its_proxy_and_for_each_certificate() {
+        let text = r#"{"auth":{"type":"bearer"},"proxy":{"custom":{"url":"http://p"}},
+            "client_certificates":[{"id":"c1","host":"a.test","kind":"pem"},
+                                   {"id":"c2","host":"b.test","kind":"pfx","passphrase":"{{pass}}"}]}"#;
+        for of in [Document::Collection, Document::Folder] {
+            let mut document = of(serde_json::from_str(text).unwrap());
+            let slots: Vec<String> = fields(&document)
+                .into_iter()
+                .map(|(slot, _)| slot)
+                .collect();
+            let expected = [
+                "auth/token",
+                "proxy/password",
+                "certificate/c1",
+                "certificate/c2",
+            ];
+            assert_eq!(slots, expected);
+            assert_eq!(fields(&document)[3].1.as_deref(), Some("{{pass}}"));
+            for field in document.secret_fields() {
+                assert!(field.slot.is_of_a_field());
+                document.set_secret_field(&field.slot, Some(format!("new {}", field.slot)));
+            }
+            for (slot, text) in fields(&document) {
+                assert_eq!(text, Some(format!("new {slot}")));
+            }
+        }
     }
 
     #[test]

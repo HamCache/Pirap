@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod app;
+mod certificates;
 mod cookies;
 mod disk;
 mod documents;

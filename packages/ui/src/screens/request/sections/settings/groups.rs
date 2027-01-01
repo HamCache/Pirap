@@ -175,7 +175,7 @@ impl Settings {
                 id: "config-proxy",
                 name: Msg::ConfigProxy,
                 note: Note::About(Msg::ConfigProxyAbout),
-                restore: |settings| settings.proxy = ProxyChoice::System,
+                restore: |settings| settings.proxy = ProxyChoice::Inherit,
             }
             .beside(proxy, settings, cx),
         ];
