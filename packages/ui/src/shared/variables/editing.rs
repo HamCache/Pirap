@@ -309,7 +309,13 @@ pub trait EditsVariables: Sized + 'static {
         }
         let edit = editing.result(cx);
         editing.is_wrong = edit.is_err();
-        if edit.is_ok() {
+        if let Ok(edit) = &edit {
+            self.table_mut().added = match &edit.change {
+                Change::Add(variable) | Change::Restore { variable, .. } => {
+                    Some(variable.name.clone())
+                }
+                _ => None,
+            };
             self.table_mut().finished = Some(editing);
         } else {
             self.table_mut().editing = Some(editing);
@@ -349,6 +355,7 @@ pub trait EditsVariables: Sized + 'static {
         let Some(mut editing) = self.table_mut().finished.take() else {
             return;
         };
+        self.table_mut().added = None;
         editing.is_wrong = true;
         if self.table().editing.is_none() && editing.is_at_home(self.variables()) {
             self.table_mut().editing = Some(editing);
@@ -359,12 +366,24 @@ pub trait EditsVariables: Sized + 'static {
         cx.notify();
     }
 
+    fn show_what_was_added(&mut self, rows: &[VariableRow]) {
+        let table = self.table_mut();
+        let added = table.added.as_ref();
+        let Some(index) = added.and_then(|name| rows.iter().position(|row| row.name == *name))
+        else {
+            return;
+        };
+        table.added = None;
+        table.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+    }
+
     fn finish_what_the_new_rows_end(
         &mut self,
         new: Variables<'_>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_what_was_added(new.rows);
         let Some(mut editing) = self.table_mut().editing.take() else {
             return;
         };

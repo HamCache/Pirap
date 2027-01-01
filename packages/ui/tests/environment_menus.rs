@@ -2,9 +2,9 @@ mod common;
 
 use common::Opened;
 use common::requests::{self, in_orders, open_requests};
-use common::shop::{Shop, dev, dev_document, pairs, staging};
+use common::shop::{Shop, dev, dev_document, pairs, staging, values};
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
-use gpui_kit::{MouseButton, TestAppContext};
+use gpui_kit::{MouseButton, TestAppContext, px, size};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{Document, FormatVersion};
 use pirap_ui::screens::environment::model::EnvironmentModel;
@@ -546,6 +546,22 @@ fn the_menu_of_the_tree_closes_when_the_menu_of_the_app_changes(cx: &mut TestApp
         app.press("cmd-1");
         assert_eq!(app.menu(), Menu::Request, "{by:?}");
         assert!(!app.has("menu"), "{by:?}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_variable_just_added_is_whole_in_the_smallest_window(cx: &mut TestAppContext) {
+    for count in (4..12_usize).chain([40]) {
+        let names: Vec<String> = (0..count).map(|index| format!("name_{index}")).collect();
+        let rows: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "1")).collect();
+        let shop = Shop::with([(dev(), values(&rows))]);
+        let mut app = shop.open(Menu::Environment, cx);
+        app.cx.simulate_resize(size(px(900.), px(624.)));
+        app.click("add-variable");
+        app.write("zone");
+        app.press("enter");
+        assert!(app.shows_the_whole_variable(count), "{count}");
         app.close();
     }
 }

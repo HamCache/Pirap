@@ -1109,3 +1109,23 @@ fn the_app_ends_without_asking_about_the_text_of_a_deleted_folder(cx: &mut TestA
         }
     }
 }
+
+#[gpui_kit::test]
+fn a_variable_just_added_to_a_folder_is_whole_in_the_smallest_window(cx: &mut TestAppContext) {
+    for count in (4..12_usize).chain([40]) {
+        let rows = (0..count).map(|index| Variable::plain(variable(&format!("name_{index}")), "1"));
+        let with_many = Group {
+            variables: rows.collect(),
+            ..folder()
+        };
+        let shop = shop_of(collection(), with_many);
+        let mut app = open_requests(&shop, cx);
+        app.cx.simulate_resize(size(px(900.), px(624.)));
+        app.open_vars_of("Refunds");
+        app.click("add-variable");
+        app.write("zone");
+        app.press("enter");
+        assert!(app.shows_the_whole_variable(count), "{count}");
+        app.close();
+    }
+}
