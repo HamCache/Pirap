@@ -15,6 +15,10 @@ _Avoid_: Project
 คำเรียก API หนึ่งรายการที่บันทึกไว้ พร้อมค่าตั้งและ script ของมัน
 _Avoid_: API, Endpoint
 
+**Request type**:
+ชนิดของ **Request**: HTTP, GraphQL, gRPC, WebSocket, SSE หรือ Kafka ส่วน cURL เป็นวิธีเริ่ม **Request** จากคำสั่ง ไม่ใช่ชนิดที่เก็บลงไฟล์
+_Avoid_: Protocol, Method
+
 **Environment**:
 ชุดตัวแปรที่มีชื่อ ซึ่งใช้ทีละชุด เช่น dev หรือ staging เป็นของส่วนกลาง ทุก **Collection** ใช้ร่วมกัน
 _Avoid_: ENV profile
@@ -49,7 +53,7 @@ _Avoid_: Log
 สำเนาของ **Request** ใน **Flow** ที่แก้แยกจาก **Source request** ได้
 
 **Shared value**:
-ค่าที่เก็บจากคำตอบของ **Step** หนึ่งให้ **Step** ถัดไปใช้ อยู่เฉพาะระหว่างการรัน **Flow** ครั้งนั้น ต่างจาก **Local value** ที่อยู่ต่อหลังรัน
+ค่าที่เก็บจากคำตอบของ **Step** หนึ่งให้ **Step** ถัดไปใช้ ใน Loop ใช้ค่าของรอบก่อน (previous round) ได้ อยู่เฉพาะระหว่างการรัน **Flow** ครั้งนั้น ต่างจาก **Local value** ที่อยู่ต่อหลังรัน
 _Avoid_: ตัวแปรของ Flow
 
 **Source request**:
