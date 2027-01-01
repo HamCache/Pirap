@@ -22,6 +22,16 @@ impl RequestScreen {
         }))
     }
 
+    pub fn save_now(&self, cx: &mut Context<Self>) {
+        let page = self.model.page.as_ref();
+        let to_save = page.filter(|page| {
+            page.broken.is_none() && (page.item.path.is_unsaved() || page.item.draft.is_some())
+        });
+        if let Some(page) = to_save {
+            self.send(RequestCommand::Save(page.item.path.clone()), cx);
+        }
+    }
+
     pub(super) fn header(&self, page: &Page, cx: &mut Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let path = &page.item.path;

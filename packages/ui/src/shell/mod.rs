@@ -15,7 +15,8 @@ use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, tex
 
 use crate::actions::{
     About, CloseTab, CloseWindow, Minimize, NewRequest, NextTab, OpenFolder, OpenSearch,
-    OpenSettings, PreviousTab, Quit, SendRequest, ShowMenuAt, StopRequest, ToggleSidebar, Zoom,
+    OpenSettings, PreviousTab, Quit, SaveDocument, SendRequest, ShowMenuAt, StopRequest,
+    ToggleSidebar, Zoom,
 };
 use crate::screens::choose::model::Chooser;
 use crate::screens::leaving::model::Leaving;
@@ -534,6 +535,9 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|shell, _: &SendRequest, _, cx| {
                 shell.in_the_requests(cx, |requests, cx| requests.send_now(cx));
+            }))
+            .on_action(cx.listener(|shell, _: &SaveDocument, _, cx| {
+                shell.in_the_requests(cx, |requests, cx| requests.save_now(cx));
             }))
             .on_action(cx.listener(|shell, _: &StopRequest, _, cx| {
                 if shell.request.read(cx).is_asking_for_a_send() {

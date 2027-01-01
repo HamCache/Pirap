@@ -1,5 +1,5 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Entity, KeyDownEvent, Subscription, Window, div, px};
+use gpui_kit::{AnyElement, App, Context, Entity, Subscription, Window, div, px};
 use pirap_components::{
     Button, Mark, MarkdownEditor, MarkdownEvent, MarkdownStatus, MarkdownView, rich, words,
 };
@@ -68,19 +68,10 @@ impl Tab for Docs {
             None if page.request.docs.trim().is_empty() => nothing_written(cx),
             None => reading(page, cx),
         };
-        let path = page.item.path.clone();
-        let has_draft = page.item.draft.is_some();
         div()
             .id("docs-page")
             .size_full()
             .min_h_0()
-            .on_key_down(cx.listener(move |screen, event: &KeyDownEvent, _, cx| {
-                let pressed = &event.keystroke;
-                if has_draft && pressed.modifiers.platform && pressed.key == "s" {
-                    screen.send(RequestCommand::Save(path.clone()), cx);
-                    cx.stop_propagation();
-                }
-            }))
             .child(content)
             .into_any_element()
     }
