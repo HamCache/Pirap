@@ -1,8 +1,11 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Role, SharedString, div, px, relative};
+use gpui_kit::{
+    AnyElement, App, Context, Div, FontWeight, Role, ScrollHandle, SharedString, Window, div, px,
+    relative,
+};
 use pirap_application::ports::{PackageQuestion, ScriptMoment};
-use pirap_components::{Modal, ModalKind, Named as _, code, rich, words};
+use pirap_components::{KeyScroll, Modal, ModalKind, Named as _, code, rich, words};
 use pirap_domain::Registry;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits, megabytes};
@@ -15,6 +18,26 @@ use super::vault_question::stage_of;
 
 const LABEL: f32 = 104.;
 const LIST_HEIGHT: f32 = 116.;
+const NEED_HEIGHT: f32 = 23.;
+const NEEDS_IN_SIGHT: usize = 5;
+
+pub(super) struct PackageNeeds {
+    keys: KeyScroll,
+    scroll: ScrollHandle,
+}
+
+impl PackageNeeds {
+    pub(super) fn new(cx: &mut App) -> Self {
+        Self {
+            keys: KeyScroll::new(NEED_HEIGHT, cx),
+            scroll: ScrollHandle::new(),
+        }
+    }
+
+    fn scrolls(&self, count: usize) -> bool {
+        count > NEEDS_IN_SIGHT || self.scroll.max_offset().y > px(0.)
+    }
+}
 
 fn script_of(asked: &PackageQuestion, cx: &App) -> Msg {
     let name = asked.script.title.clone();
@@ -65,41 +88,57 @@ fn from(asked: &PackageQuestion, cx: &App) -> Div {
     )
 }
 
-fn also_needs(asked: &PackageQuestion, cx: &App) -> Div {
+fn also_needs(asked: &PackageQuestion, needs: &PackageNeeds, window: &Window, cx: &App) -> Div {
     let tokens = tokens(cx);
     let others = asked.packages.iter().filter(|one| one.id != asked.wanted);
-    let rows: Vec<Div> = others
-        .map(|one| {
+    let rows: Vec<AnyElement> = others
+        .enumerate()
+        .map(|(number, one)| {
             let name = format!("{} {}", one.id.name.as_str(), one.id.version);
             let size = match one.size {
                 Some(size) => megabytes(size),
                 None => Msg::RequestPackageSizeNone.text(cx).to_string(),
             };
             div()
+                .id(("package-need", number))
+                .test_support()
+                .role(Role::ListItem)
+                .named(format!("{name} {size}"))
                 .flex()
+                .flex_none()
                 .items_center()
                 .gap(px(8.))
                 .child(code(name).min_w_0())
                 .child(words(size).flex_none().text_color(tokens.muted))
+                .into_any_element()
         })
         .collect();
     let row = row(Msg::RequestPackageAlso, cx);
     if rows.is_empty() {
         return row.child(words(Msg::RequestPackageNone.text(cx)));
     }
-    row.child(
-        div()
-            .id("package-needs")
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(3.))
-            .flex_1()
-            .min_w_0()
-            .max_h(px(LIST_HEIGHT))
-            .children(rows),
-    )
+    let scrolls = needs.scrolls(rows.len());
+    let list = div()
+        .id("package-needs-rows")
+        .track_scroll(&needs.scroll)
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap(px(3.))
+        .max_h(px(LIST_HEIGHT))
+        .children(rows);
+    let frame = div()
+        .id("package-needs")
+        .role(Role::List)
+        .named(Msg::RequestPackageAlso.text(cx))
+        .flex_1()
+        .min_w_0();
+    if !scrolls {
+        return row.child(frame.test_support().child(list));
+    }
+    let list = list.into_any_element();
+    row.child(needs.keys.around(frame, &needs.scroll, list, window, cx))
 }
 
 fn size_of(asked: &PackageQuestion, cx: &App) -> SharedString {
@@ -172,6 +211,7 @@ impl RequestScreen {
         question: u64,
         asked: &PackageQuestion,
         asking: &Asking,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
@@ -196,7 +236,7 @@ impl RequestScreen {
                     .child(code(asked.wanted.version.to_string()).min_w_0()),
             )
             .child(from(asked, cx))
-            .child(also_needs(asked, cx))
+            .child(also_needs(asked, &asking.needs, window, cx))
             .child(said(Msg::RequestPackageSize, size_of(asked, cx), cx))
             .child(
                 row(Msg::RequestPackageTotal, cx)

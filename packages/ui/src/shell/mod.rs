@@ -558,7 +558,9 @@ impl Render for Shell {
             .leaving
             .as_ref()
             .map(|(leaving, focus)| leave_modal(leaving, focus, &self.outbox, cx));
-        let asked = self.request.update(cx, |screen, cx| screen.question(cx));
+        let asked = self
+            .request
+            .update(cx, |screen, cx| screen.question(window, cx));
         let context = if self.is_at(Menu::Request) || self.request.read(cx).has_modal() {
             "Pirap PirapRequest"
         } else {

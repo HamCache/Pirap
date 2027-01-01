@@ -1,13 +1,29 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, FocusHandle, KeyDownEvent, Pixels, Stateful, UniformListScrollHandle,
-    Window, point, px,
+    AnyElement, App, Div, FocusHandle, KeyDownEvent, Pixels, ScrollHandle, Stateful,
+    UniformListScrollHandle, Window, point, px,
 };
 
 use crate::focus_ring;
 
 const SIDEWAYS: f32 = 40.;
+
+pub trait Scrolled: Clone + 'static {
+    fn handle(&self) -> ScrollHandle;
+}
+
+impl Scrolled for ScrollHandle {
+    fn handle(&self) -> ScrollHandle {
+        self.clone()
+    }
+}
+
+impl Scrolled for UniformListScrollHandle {
+    fn handle(&self) -> ScrollHandle {
+        self.0.borrow().base_handle.clone()
+    }
+}
 
 pub struct KeyScroll {
     focus: FocusHandle,
@@ -22,21 +38,21 @@ impl KeyScroll {
         }
     }
 
-    pub fn around(
+    pub fn around<L: Scrolled>(
         &self,
         frame: Stateful<Div>,
-        list: &UniformListScrollHandle,
+        list: &L,
         content: AnyElement,
         window: &Window,
         cx: &App,
-    ) -> impl IntoElement + use<> {
+    ) -> impl IntoElement + use<L> {
         let (list, row) = (list.clone(), self.row);
         frame
             .test_support()
             .relative()
             .track_focus(&self.focus)
             .on_key_down(move |event, window, cx| {
-                if scroll(&list, row, event) {
+                if scroll(&list.handle(), row, event) {
                     cx.stop_propagation();
                     window.refresh();
                 }
@@ -46,12 +62,11 @@ impl KeyScroll {
     }
 }
 
-fn scroll(list: &UniformListScrollHandle, row: Pixels, event: &KeyDownEvent) -> bool {
+fn scroll(list: &ScrollHandle, row: Pixels, event: &KeyDownEvent) -> bool {
     let held = event.keystroke.modifiers;
     if held.platform || held.control || held.alt {
         return false;
     }
-    let list = list.0.borrow().base_handle.clone();
     let (now, most) = (list.offset(), list.max_offset());
     let page = (list.bounds().size.height - row).max(row);
     let (x, y) = match event.keystroke.key.as_str() {

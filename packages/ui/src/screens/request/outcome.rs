@@ -36,6 +36,7 @@ pub enum Reply {
     },
     Answered(Got),
     Stopped,
+    StoppedBeforeSending,
     Failed(SendProblem),
     NoSchema(SchemaProblem),
 }

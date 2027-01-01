@@ -44,7 +44,11 @@ fn failure(page: &Page, cx: &App) -> Option<SharedString> {
                 About::Listed(..) | About::Package(_) => title,
             })
         }
-        Reply::NotSent | Reply::Sending { .. } | Reply::Answered(_) | Reply::Stopped => None,
+        Reply::NotSent
+        | Reply::Sending { .. }
+        | Reply::Answered(_)
+        | Reply::Stopped
+        | Reply::StoppedBeforeSending => None,
     }
 }
 

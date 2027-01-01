@@ -7,7 +7,7 @@ mod way_out;
 pub(crate) mod words;
 
 pub use focus::focus_ring;
-pub use key_scroll::KeyScroll;
+pub use key_scroll::{KeyScroll, Scrolled};
 pub use popup::{LeavePopup, POPUP_CONTEXT, PopupSide, popup};
 pub use reach::Reach;
 pub use spoken::spoken;

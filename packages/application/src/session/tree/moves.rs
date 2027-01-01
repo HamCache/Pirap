@@ -8,7 +8,7 @@ use pirap_domain::{
 };
 
 use super::super::saving::variable_changes;
-use super::super::{Notice, SessionError, State, WorkspaceSession};
+use super::super::{NewName, Notice, SessionError, State, WorkspaceSession};
 use super::carry::{Reading, names_in_values};
 use super::plan::{Plan, Relocation, Task, readings_for, with_removals};
 use super::{MovePreview, Place, Step, TreeError};
@@ -26,6 +26,7 @@ pub struct MoveUndo {
     order_changed: Option<(usize, usize)>,
     brought: Brought,
     agreed: Vec<ContentHash>,
+    old_name: Option<NewName>,
 }
 
 #[derive(Clone, Default)]
@@ -64,8 +65,21 @@ pub struct Moved {
 
 impl WorkspaceSession {
     pub fn preview_move(&self, item: &DocPath, place: &Place) -> Result<MovePreview, TreeError> {
-        let plan = self.state().plan(Task::Move, item, Some(place))?;
+        self.preview_move_as(item, None, place)
+    }
+
+    pub fn preview_move_as(
+        &self,
+        item: &DocPath,
+        name: Option<&NewName>,
+        place: &Place,
+    ) -> Result<MovePreview, TreeError> {
+        let plan = self.state().plan_a_move(item, place, name)?;
         Ok(plan.map(|plan| plan.told).unwrap_or_default())
+    }
+
+    pub fn free_name_for_a_move(&self, item: &DocPath, place: &Place) -> Option<NewName> {
+        self.state().free_name_in_both(item, place.into.as_ref())
     }
 
     pub fn move_in_tree(
@@ -79,6 +93,40 @@ impl WorkspaceSession {
                 return Err(SessionError::BranchMoved.into());
             }
             self.move_now(item, place, actor, notices)
+        })
+    }
+
+    pub fn move_in_tree_as(
+        &self,
+        item: &DocPath,
+        name: &NewName,
+        place: &Place,
+        actor: &Actor,
+    ) -> Result<Moved, TreeError> {
+        self.work_on_this_branch(|notices| {
+            if self.follow_git(notices) {
+                return Err(SessionError::BranchMoved.into());
+            }
+            let old_name = {
+                let state = self.state();
+                state.plan_a_move(item, place, Some(name))?;
+                let here = item.enclosing_group();
+                state.check_name_is_free(item.kind(), here.as_ref(), name.as_str(), Some(item))?;
+                NewName::parse(&state.title_in_the_file(item)).map_err(SessionError::from)?
+            };
+            self.rename_document(item, name, actor, notices)?;
+            match self.move_now(item, place, actor, notices) {
+                Ok(mut moved) => {
+                    if let Some(undo) = &mut moved.undo {
+                        undo.old_name = Some(old_name);
+                    }
+                    Ok(moved)
+                }
+                Err(error) => {
+                    self.rename_document(item, &old_name, actor, notices)?;
+                    Err(error)
+                }
+            }
         })
     }
 
@@ -120,7 +168,7 @@ impl WorkspaceSession {
         actor: &Actor,
         notices: &mut Vec<Notice>,
     ) -> Result<Moved, TreeError> {
-        let plan = self.state().plan(Task::Move, item, Some(place))?;
+        let plan = self.state().plan_a_move(item, place, None)?;
         let Some(plan) = plan else {
             return Ok(Moved {
                 path: item.clone(),
@@ -154,6 +202,7 @@ impl WorkspaceSession {
             order_changed,
             brought,
             agreed,
+            old_name: None,
         };
         self.record_move(&undo, actor, notices);
         Ok(Moved {
@@ -177,6 +226,12 @@ impl WorkspaceSession {
             let moved = documents.filter_map(|path| undo.relocation.target_of(path));
             let moved: Vec<DocPath> = moved.collect();
             self.state().check_nothing_came_since(undo, &moved)?;
+            let item = &undo.relocation.item;
+            if let Some(name) = &undo.old_name {
+                let home = item.enclosing_group();
+                self.state()
+                    .check_name_is_free(item.kind(), home.as_ref(), name.as_str(), None)?;
+            }
             if let Err(error) = undo.files.put_back() {
                 let groups = undo.relocation.groups.keys();
                 let touched = moved.iter().chain(&undo.documents).chain(groups);
@@ -192,7 +247,10 @@ impl WorkspaceSession {
             self.follow_relocation(&back.relocation, &back.documents, notices);
             self.forget_deliveries(&undo.agreed, notices);
             self.record_move(&back, actor, notices);
-            Ok(undo.relocation.item.clone())
+            if let Some(name) = &undo.old_name {
+                self.rename_document(item, name, actor, notices)?;
+            }
+            Ok(item.clone())
         })
     }
 

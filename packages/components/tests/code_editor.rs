@@ -11,7 +11,8 @@ use pirap_components::{
     CodeEditor, CodeEvent, CodeLanguage, CodeProblem, CodeText, Field, JsonBreak, KnownNames,
     Suggestion, Suggestions,
 };
-use pirap_domain::VarName;
+use pirap_domain::{LanguageCode, VarName};
+use pirap_text::Language;
 use pirap_themes::tokens;
 
 use common::{Page, open};
@@ -403,6 +404,28 @@ fn tab_indents_and_leaves_after_escape(cx: &mut TestAppContext) {
     assert!(page.is_in_the_editor());
     page.press("tab");
     assert!(page.is_in_the_editor(), "it indents again");
+}
+
+#[gpui_kit::test]
+fn the_way_out_is_told_once_to_a_screen_reader(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "1");
+    let in_each = [
+        ("en", "Press Esc, then Tab to leave"),
+        ("th", "กด Esc แล้วกด Tab เพื่อออก"),
+    ];
+    for (language, told) in in_each {
+        let code = LanguageCode::parse(language).expect("a language");
+        page.cx
+            .update(|_, cx| pirap_text::speak(Language::of(&code), cx));
+        page.settle();
+        let labels: Vec<String> = page.cx.update(|window, _| {
+            let elements = window.elements();
+            let labels = elements.iter().filter_map(|one| one.label());
+            labels.map(str::to_owned).collect()
+        });
+        let telling = labels.iter().filter(|label| label.contains(told)).count();
+        assert_eq!(telling, 1, "{labels:?}");
+    }
 }
 
 #[gpui_kit::test]

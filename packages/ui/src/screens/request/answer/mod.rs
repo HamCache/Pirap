@@ -269,6 +269,7 @@ impl RequestScreen {
             }
             Reply::Sending { .. } => Self::downloading(page, cx),
             Reply::Stopped => self.stopped(page, cx),
+            Reply::StoppedBeforeSending => self.stopped_before_sending(cx),
             Reply::Failed(problem) => self.failed(page, Failure::of(problem, page), cx),
         };
         div()

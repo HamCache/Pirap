@@ -320,7 +320,7 @@ pub(in crate::screens::request) fn of_a_package(
         PackageRefusal::HoldsASecret => {
             simple(Msg::RequestFailAgreed, Msg::RequestPackageHoldsASecret)
         }
-        PackageRefusal::Stopped => simple(Msg::RequestStopped, Msg::RequestStoppedAbout),
+        PackageRefusal::Stopped => simple(Msg::RequestStopped, Msg::RequestFailNotSent),
         PackageRefusal::Failed(why) => {
             let (title, refused) = simple(Msg::RequestPackageFailed, Msg::RequestFailNotSent);
             let reason = Some(why.clone());

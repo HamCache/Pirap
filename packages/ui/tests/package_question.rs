@@ -25,6 +25,7 @@ struct Registry {
     size_of_second: Option<u64>,
     promised: &'static str,
     served: &'static str,
+    more: usize,
 }
 
 const SIZED: Registry = Registry {
@@ -32,6 +33,7 @@ const SIZED: Registry = Registry {
     size_of_second: Some(500_000),
     promised: FIRST,
     served: FIRST,
+    more: 0,
 };
 
 struct Bench {
@@ -78,14 +80,18 @@ fn bench_at(typed: &str, registry: Registry, is_before: bool) -> Bench {
     let arrived = Arc::new(AtomicUsize::new(0));
     let let_go = Arc::new(AtomicUsize::new(usize::MAX));
     let (counted, gate) = (arrived.clone(), let_go.clone());
-    let answers = BTreeMap::from([
+    let more = (1..=registry.more).map(|number| format!("part-{number}"));
+    let more: Vec<String> = more.collect();
+    let needs = std::iter::once("ajv").chain(more.iter().map(String::as_str));
+    let needs: Vec<String> = needs.map(|name| format!(r#""{name}":"^1.0.0""#)).collect();
+    let mut answers = BTreeMap::from([
         (
             format!("{NPM}/ajv-formats"),
             description(
                 "ajv-formats",
                 registry.promised,
                 registry.size_of_first,
-                r#""ajv":"^1.0.0""#,
+                &needs.join(","),
             ),
         ),
         (
@@ -98,6 +104,10 @@ fn bench_at(typed: &str, registry: Registry, is_before: bool) -> Bench {
         ),
         (format!("{NPM}/ajv/-/1.0.0.tgz"), SECOND.to_owned()),
     ]);
+    answers.extend(more.iter().map(|name| {
+        let described = description(name, "the code of a part", Some(1000), "");
+        (format!("{NPM}/{name}"), described)
+    }));
     shop.fakes.sender = Arc::new(FakeSender::new(move |order, stop| {
         if order.url.ends_with(".tgz") {
             let number = counted.fetch_add(1, Ordering::SeqCst);
@@ -250,6 +260,49 @@ fn the_question_is_in_thai_and_the_keyboard_can_say_yes(cx: &mut TestAppContext)
     assert_eq!(bench.arrived.load(Ordering::SeqCst), 2);
 }
 
+fn tab_reaches(app: &mut Opened<'_>, id: &'static str) -> bool {
+    (0..10).any(|_| {
+        app.press("tab");
+        app.has(id) && app.is_focused(id)
+    })
+}
+
+fn need_is_in_sight(app: &mut Opened<'_>, number: usize) -> bool {
+    let list = app.find("package-needs").bounds();
+    let need = app.find(("package-need", number)).bounds();
+    need.top() >= list.top() && need.bottom() <= list.bottom()
+}
+
+#[gpui_kit::test]
+fn a_long_list_of_what_a_package_needs_is_scrolled_by_keyboard(cx: &mut TestAppContext) {
+    for (language, label) in [("en", "Also needs"), ("th", "ต้องใช้ด้วย")] {
+        let bench = bench("npm:ajv-formats@1.0.0", Registry { more: 9, ..SIZED });
+        let mut app = open_the_request(&bench, language, cx);
+        ask(&mut app, &bench);
+        assert!(app.is_focused("refuse-packages"));
+        assert!(tab_reaches(&mut app, "package-needs"), "{:?}", app.labels());
+        assert_eq!(app.label("package-needs"), label);
+        let last = 9;
+        assert!(need_is_in_sight(&mut app, 0));
+        assert!(!need_is_in_sight(&mut app, last));
+        app.press("down");
+        assert!(!need_is_in_sight(&mut app, 0), "down goes on by a row");
+        app.press("end");
+        assert!(need_is_in_sight(&mut app, last));
+        app.press("home");
+        assert!(need_is_in_sight(&mut app, 0));
+        assert!(tab_reaches(&mut app, "download-packages"), "and leaves it");
+    }
+}
+
+#[gpui_kit::test]
+fn a_short_list_of_what_a_package_needs_is_no_stop_of_tab(cx: &mut TestAppContext) {
+    let bench = bench("npm:ajv-formats@1.0.0", SIZED);
+    let mut app = open_the_request(&bench, "en", cx);
+    ask(&mut app, &bench);
+    assert!(!tab_reaches(&mut app, "package-needs"));
+}
+
 #[gpui_kit::test]
 fn the_download_shows_how_far_it_is_and_which_package_arrives(cx: &mut TestAppContext) {
     for (language, title, first, second, then) in [
@@ -287,24 +340,38 @@ fn the_download_shows_how_far_it_is_and_which_package_arrives(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn stop_ends_a_download_and_nothing_is_sent(cx: &mut TestAppContext) {
-    for is_by_keyboard in [false, true] {
-        let bench = bench("npm:ajv-formats@1.0.0", SIZED);
-        bench.let_go.store(0, Ordering::SeqCst);
-        let mut app = open_the_request(&bench, "en", cx);
-        ask(&mut app, &bench);
-        app.click("download-packages");
-        wait(&mut app, "the download", |app| app.has("package-download"));
-        bench.shop.fakes.clock.advance_millis(1000);
-        if is_by_keyboard {
-            app.press("cmd-.");
-        } else {
-            app.click("send");
+fn stop_ends_a_download_and_says_that_nothing_is_sent(cx: &mut TestAppContext) {
+    for (language, title, not_sent, may_be_there) in [
+        (
+            "en",
+            "Stopped",
+            "The request was not sent",
+            "may have received",
+        ),
+        ("th", "หยุดแล้ว", "ยังไม่ได้ส่ง request", "อาจได้รับ"),
+    ] {
+        for is_by_keyboard in [false, true] {
+            let bench = bench("npm:ajv-formats@1.0.0", SIZED);
+            bench.let_go.store(0, Ordering::SeqCst);
+            let mut app = open_the_request(&bench, language, cx);
+            ask(&mut app, &bench);
+            app.click("download-packages");
+            wait(&mut app, "the download", |app| app.has("package-download"));
+            bench.shop.fakes.clock.advance_millis(1000);
+            if is_by_keyboard {
+                app.press("cmd-.");
+            } else {
+                app.click("send");
+            }
+            wait(&mut app, "the send is stopped", |app| app.says(title));
+            assert!(!app.has("package-download"));
+            assert_says(&mut app, &[not_sent]);
+            let said = app.texts().join(" ");
+            assert!(!said.contains(may_be_there), "{said}");
+            assert!(app.has("send-again"));
+            assert_eq!(posted(&bench), 0);
+            assert_eq!(bench.arrived.load(Ordering::SeqCst), 1);
         }
-        wait(&mut app, "the send is stopped", |app| app.says("Stopped"));
-        assert!(!app.has("package-download"));
-        assert_eq!(posted(&bench), 0);
-        assert_eq!(bench.arrived.load(Ordering::SeqCst), 1);
     }
 }
 

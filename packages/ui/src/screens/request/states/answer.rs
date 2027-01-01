@@ -300,6 +300,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         "answer-too-large" => of_a_kind("application/json", long_list(21 * 1024 * 1024)),
         "sending" => sending(now),
         "stopped" => with(Reply::Stopped),
+        "stopped-before" => with(Reply::StoppedBeforeSending),
         "error" => with(Reply::Failed(SendProblem::NotAnswered {
             branch: branch(),
             error: SendError::NotConnected {

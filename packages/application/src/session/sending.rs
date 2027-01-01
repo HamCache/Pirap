@@ -316,6 +316,7 @@ impl WorkspaceSession {
             branch: told.head.branch.clone(),
             error,
         };
+        scripting.ports.watcher.is_sending(scripting.path);
         if scripting.stop.is_stopped() {
             return Err(not_answered(SendError::Stopped));
         }

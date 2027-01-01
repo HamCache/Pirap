@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
 use gpui_kit::TestAppContext;
-use pirap_application::ports::SendError;
+use pirap_application::ports::{DocumentStore as _, SendError};
 use pirap_domain::HeaderEntry;
 use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, GraphQl, RawLanguage, Request};
 
 use crate::common::Opened;
 use crate::common::requests::{in_orders, request, shop_with};
 use crate::common::server::SlowServer;
-use crate::common::shop::Shop;
+use crate::common::shop::{Shop, head};
 use crate::script::with_variables;
 use crate::{BODY, PARAMS, open_list, shop, wait};
 
@@ -494,6 +494,15 @@ fn typed_text_outlives_choosing_a_lost_file_again(cx: &mut TestAppContext) {
     app.pick_the_file(Some(first.clone()));
     wait(&mut app, "the file is in the row", |app| {
         app.form_rows()[0].value == FormValue::Attached("files/slip.pdf".to_owned())
+    });
+    wait(&mut app, "the draft is on disk without the text", |_| {
+        let documents = &shop.workspace.documents;
+        let draft = documents.load_draft(&head("main").branch, &in_orders("list"));
+        let draft = draft.expect("the drafts can be read");
+        draft.is_some_and(|loaded| {
+            let written = format!("{:?}", loaded.draft.document);
+            written.contains("files/slip.pdf") && !written.contains("typed")
+        })
     });
 
     shop.fakes.files.remove(&first);
