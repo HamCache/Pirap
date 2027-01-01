@@ -311,6 +311,7 @@ fn a_secret_for_a_new_host_waits_for_the_answer_of_the_user(cx: &mut TestAppCont
     later(&shop);
     app.click("send");
     wait(&mut app, "the question again", |app| app.has("refuse-host"));
+    later(&shop);
     app.click("approve-host");
     assert!(!app.has("refuse-host"));
     wait(&mut app, "it is sent", |_| server.got() == [SECRETLY]);
@@ -596,6 +597,23 @@ fn question_on_screen(app: &mut Opened<'_>) -> u64 {
 }
 
 #[gpui_kit::test]
+fn a_host_question_cannot_be_approved_before_it_can_be_read(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = with_a_secret(&server);
+    let mut app = open_secretly(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("approve-host"));
+    app.click("approve-host");
+    assert!(asks(&mut app, "shop.test"), "{:?}", app.texts());
+    assert!(server.got().is_empty());
+    shop.fakes.clock.advance_millis(300);
+    app.click("approve-host");
+    assert!(!app.has("approve-host"));
+    wait(&mut app, "it is sent", |_| server.got() == [SECRETLY]);
+    server.answer(SECRETLY, 200, "");
+}
+
+#[gpui_kit::test]
 fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestAppContext) {
     let server = SlowServer::default();
     let shop = two_that_ask(&server);
@@ -856,6 +874,7 @@ fn a_schema_asks_before_a_secret_goes_to_a_new_host(cx: &mut TestAppContext) {
     later(&shop);
     app.click("graphql-schema");
     wait(&mut app, "the question again", |app| app.has("refuse-host"));
+    later(&shop);
     app.click("approve-host");
     wait(&mut app, "it is sent", |_| server.got() == [SECRETLY]);
 }

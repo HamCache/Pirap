@@ -71,6 +71,7 @@ fn sent(app: &mut Opened<'_>, shop: &Shop) -> SendOrder {
         app.has("approve-host") || shop.fakes.sender.orders().len() > before
     });
     if app.has("approve-host") {
+        shop.fakes.clock.advance_millis(1_000);
         app.click("approve-host");
     }
     wait(app, "the request is sent", |app| {

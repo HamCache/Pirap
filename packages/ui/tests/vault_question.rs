@@ -180,6 +180,24 @@ fn the_keyboard_allows_and_refuses(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_vault_cannot_be_allowed_before_the_question_can_be_read(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "en", cx);
+    app.click("send");
+    wait(&mut app, "the vault is asked for", |app| {
+        app.has("allow-vault")
+    });
+    app.click("allow-vault");
+    assert!(app.has("allow-vault"));
+    assert_eq!(allowed(&shop), 0);
+    shop.fakes.clock.advance_millis(300);
+    app.click("allow-vault");
+    assert!(!app.has("allow-vault"));
+    approve_the_host_and_send(&mut app, &shop);
+    assert_eq!(allowed(&shop), 1);
+}
+
+#[gpui_kit::test]
 fn escape_answers_nothing_and_stop_is_no(cx: &mut TestAppContext) {
     let shop = shop(true, VaultUse::Read);
     let mut app = open_the_request(&shop, "en", cx);

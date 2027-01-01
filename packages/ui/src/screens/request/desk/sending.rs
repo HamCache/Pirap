@@ -654,7 +654,6 @@ impl Desk {
             if is_agreed && !open.request.held.can_be_approved(now) {
                 return;
             }
-            open.request.held.answered(now);
             let first = open.request.first_asking(&key);
             if let Some(asked) = first.and_then(|(_, running)| running.asked.take()) {
                 let _ = asked.answer.send(is_agreed);

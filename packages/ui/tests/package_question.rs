@@ -182,6 +182,22 @@ fn assert_says(app: &mut Opened<'_>, all: &[&str]) {
 }
 
 #[gpui_kit::test]
+fn nothing_is_downloaded_before_the_question_can_be_read(cx: &mut TestAppContext) {
+    let bench = bench("npm:ajv-formats@1.0.0", SIZED);
+    let mut app = open_the_request(&bench, "en", cx);
+    app.click("send");
+    wait(&mut app, "the download is asked for", |app| {
+        app.has("download-packages")
+    });
+    app.click("download-packages");
+    assert!(app.has("download-packages"));
+    bench.shop.fakes.clock.advance_millis(300);
+    app.click("download-packages");
+    assert!(!app.has("download-packages"));
+    wait_for_the_send(&mut app, &bench);
+}
+
+#[gpui_kit::test]
 fn the_question_names_every_package_and_download_sends_the_request(cx: &mut TestAppContext) {
     let bench = bench("npm:ajv-formats@1.0.0", SIZED);
     let mut app = open_the_request(&bench, "en", cx);
@@ -739,6 +755,7 @@ fn a_refusal_after_the_answer_is_told_beside_the_tests(cx: &mut TestAppContext) 
                 .count()
         };
         assert_eq!(asked_for(&bench), 0, "nothing goes out before the yes");
+        bench.shop.fakes.clock.advance_millis(1000);
         app.click("approve-host");
         wait(&mut app, "the download is asked for", |app| {
             app.has("download-packages")
