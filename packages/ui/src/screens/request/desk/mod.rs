@@ -22,6 +22,7 @@ use pirap_domain::{Actor, BranchKey, DocPath, Group, RedactedText, TabMenu};
 use pirap_text::Msg;
 
 use crate::desk::{Desk, trouble};
+use crate::screens::request::group::folder_in_the_workspace;
 use crate::screens::request::model::{
     ChangedField, GroupChoice, GroupPage, Page, Question, RequestCommand, RequestModel,
     RequestNotice, SavedAs, ToFix,
@@ -500,6 +501,12 @@ impl Desk {
             } => self.choose_request_file(place, wanted, file, window, cx),
             RequestCommand::OpenLink(link) => self.open_page(link, cx),
             RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
+            RequestCommand::ShowInFinder(path) => {
+                if let Some(session) = self.session() {
+                    let root = session.root().as_path();
+                    cx.reveal_path(&root.join(folder_in_the_workspace(&path)));
+                }
+            }
             RequestCommand::LeaveQuestion => self.ask_about_request(None, window, cx),
             RequestCommand::AskHeaderSetName { path, of } => {
                 self.ask_about_request(Some(Asked::HeaderSetName { path, of }), window, cx);

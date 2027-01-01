@@ -14,9 +14,10 @@ use pirap_domain::{
 use pirap_ui::dev::states::variable;
 use pirap_ui::shared::{Command, Menu};
 
-const HEADERS: usize = 0;
-const AUTH: usize = 1;
-const SCRIPT: usize = 2;
+const TABS: usize = 9;
+const HEADERS: &str = "Headers";
+const AUTH: &str = "Auth";
+const SCRIPT: &str = "Script";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum By {
@@ -102,24 +103,44 @@ impl Opened<'_> {
         self.click_row(name);
     }
 
-    fn show_tab(&mut self, tab: usize, by: By) {
+    fn place_of_tab(&mut self, name: &str) -> String {
+        let mut ids = (0..TABS).map(|place| format!("group-section-{place}"));
+        let found = ids.find(|id| self.has(id.clone()) && self.label(id.clone()).starts_with(name));
+        found.unwrap_or_else(|| panic!("there is no tab {name}: {:?}", self.labels()))
+    }
+
+    fn label_of_tab(&mut self, name: &str) -> String {
+        let tab = self.place_of_tab(name);
+        self.label(tab)
+    }
+
+    fn is_shown(&mut self, name: &str) -> bool {
+        let tab = self.place_of_tab(name);
+        self.find(tab).selected() == Some(true)
+    }
+
+    fn shown_tab(&mut self) -> String {
+        let mut ids = (0..TABS).map(|place| format!("group-section-{place}"));
+        let shown =
+            ids.find(|id| self.has(id.clone()) && self.find(id.clone()).selected() == Some(true));
+        shown.expect("one tab is shown")
+    }
+
+    fn show_tab(&mut self, name: &str, by: By) {
         if by == By::Mouse {
-            self.click(format!("group-section-{tab}"));
+            let tab = self.place_of_tab(name);
+            self.click(tab);
             return;
         }
-        for _ in 0..3 {
-            if self.find(format!("group-section-{tab}")).selected() == Some(true) {
+        for _ in 0..TABS {
+            if self.is_shown(name) {
                 return;
             }
-            let shown = (0..3).find(|one| {
-                let one = self.find(format!("group-section-{one}"));
-                one.selected() == Some(true)
-            });
-            let shown = shown.expect("one tab is shown");
-            self.tab_to(&format!("group-section-{shown}"));
+            let shown = self.shown_tab();
+            self.tab_to(&shown);
             self.press("right");
         }
-        panic!("the keyboard does not show tab {tab}");
+        panic!("the keyboard does not show tab {name}");
     }
 
     fn tab_to(&mut self, id: &str) {
@@ -210,7 +231,8 @@ fn a_click_on_a_collection_opens_it_and_shows_its_page(cx: &mut TestAppContext) 
     let mut app = open_requests(&shop, cx);
     app.click_row("Orders");
     assert_eq!(app.tabs(), ["Orders, preview*"]);
-    assert_eq!(app.label("group-section-0"), "Headers 2");
+    assert!(app.is_shown("Overview"));
+    assert_eq!(app.label_of_tab(HEADERS), "Headers 2");
     assert!(app.says("Collection"));
     assert!(app.has(("request", 1_usize)));
     assert!(!app.says("Params"));
@@ -292,6 +314,7 @@ fn restore_brings_the_saved_collection_back(cx: &mut TestAppContext) {
     app.click_row("Orders");
     assert!(!app.has("restore-request"));
     assert_eq!(app.find("save-request").disabled(), Some(true));
+    app.show_tab(HEADERS, By::Mouse);
     app.type_in("value-0", "typed", By::Mouse);
     assert!(app.says("Draft, not saved"));
     assert_eq!(app.label(("tab", 0_usize)), "Orders, draft");
@@ -331,6 +354,7 @@ fn a_restart_brings_the_page_and_its_draft_back(cx: &mut TestAppContext) {
     app.open_group("Refunds");
     let row = app.row("Orders");
     app.click_twice(("request", row));
+    app.show_tab(HEADERS, By::Mouse);
     app.type_in("value-0", "typed", By::Mouse);
     let before = app.tabs();
     app.close();
@@ -338,7 +362,7 @@ fn a_restart_brings_the_page_and_its_draft_back(cx: &mut TestAppContext) {
     let mut again = enter(&shop, open_as_saved(&shop.fakes, cx));
     assert_eq!(again.tabs(), before);
     assert!(before.contains(&"Orders, draft*".to_owned()), "{before:?}");
-    assert_eq!(again.label("group-section-0"), "Headers 2");
+    assert_eq!(again.label_of_tab(HEADERS), "Headers 2");
     assert_eq!(again.page().request.headers[0].value, "typed");
 }
 
@@ -406,6 +430,7 @@ fn a_folder_says_which_headers_come_from_above(cx: &mut TestAppContext) {
     assert!(app.says("Folder in Orders"));
     assert!(app.says("2 more come from the Collection: Accept, X-Tenant"));
     app.click_row("Orders");
+    app.show_tab(HEADERS, By::Mouse);
     assert!(!app.texts().iter().any(|text| text.contains("more come")));
 }
 
@@ -419,7 +444,7 @@ fn a_collection_says_who_uses_its_login_and_has_nothing_to_inherit(cx: &mut Test
     let mut app = open_requests(&shop, cx);
     app.click_row("Orders");
     app.show_tab(AUTH, By::Mouse);
-    assert_eq!(app.label("group-section-1"), "Auth, filled in");
+    assert_eq!(app.label_of_tab(AUTH), "Auth, filled in");
     assert!(app.says("Requests set to \"Inherit from Orders\" use this: 2 of 2"));
     app.pick("auth-kind", 0);
     assert_eq!(app.page().request.auth, None);
@@ -492,10 +517,10 @@ fn each_group_remembers_its_tab(cx: &mut TestAppContext) {
     app.click_row("Orders");
     app.show_tab(SCRIPT, By::Mouse);
     app.click_row("Refunds");
-    assert_eq!(app.find("group-section-0").selected(), Some(true));
+    assert!(app.is_shown(HEADERS));
     app.show_tab(AUTH, By::Mouse);
     app.click_row("Orders");
-    assert_eq!(app.find("group-section-2").selected(), Some(true));
+    assert!(app.is_shown(SCRIPT));
 }
 
 #[gpui_kit::test]
@@ -552,6 +577,7 @@ fn a_card_on_a_header_of_a_collection_shows_its_own_variable(cx: &mut TestAppCon
     let mut app = open_requests(&shop, cx);
     app.send(Command::UseEnvironment(Some(dev())));
     app.click_row("Orders");
+    app.show_tab(HEADERS, By::Mouse);
     app.open_the_card_in("value-0");
     app.show_tab(AUTH, By::Mouse);
     assert!(!app.has("variable-card"), "the card closes with its tab");

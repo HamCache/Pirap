@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 126] = [
+const SAME_IN_BOTH: [&str; 130] = [
     "API Key",
     "AWS Signature",
     "Access Key",
@@ -30,6 +30,7 @@ const SAME_IN_BOTH: [&str; 126] = [
     "Basic Auth header",
     "Basic Auth",
     "Bearer Token",
+    "Before you start",
     "Body",
     "Branch",
     "CPU",
@@ -57,6 +58,7 @@ const SAME_IN_BOTH: [&str; 126] = [
     "Domain",
     "English",
     "Environment",
+    "Example",
     "Export dev",
     "Export staging",
     "Export",
@@ -93,12 +95,13 @@ const SAME_IN_BOTH: [&str; 126] = [
     "Network",
     "No Auth",
     "OpenID Connect",
+    "Orders API",
     "Params",
-    "Performance",
     "Password Credentials",
     "Password",
     "Path",
     "Payload",
+    "Performance",
     "Post-response",
     "Prefix",
     "Proxy",
@@ -107,6 +110,7 @@ const SAME_IN_BOTH: [&str; 126] = [
     "Redirect",
     "Region",
     "Request",
+    "Rules",
     "Scope",
     "Script",
     "Secret Key",

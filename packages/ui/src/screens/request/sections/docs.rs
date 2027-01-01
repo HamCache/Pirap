@@ -9,6 +9,7 @@ use pirap_themes::tokens;
 
 use super::{Section, Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
+use crate::screens::request::group::{GroupKind, GroupTab, docs as group_docs};
 use crate::screens::request::inputs::head;
 use crate::screens::request::model::{Page, RequestChange, RequestCommand};
 
@@ -37,6 +38,10 @@ fn open_link(screen: &mut RequestScreen, link: &str, cx: &mut Context<RequestScr
 }
 
 impl Docs {
+    pub(super) fn is_being_written(&self) -> bool {
+        self.editing.is_some()
+    }
+
     pub(super) fn forget_the_mark(&self, cx: &mut gpui_kit::App) {
         if let Some(editing) = &self.editing {
             let code = editing.editor.read(cx).code().clone();
@@ -81,8 +86,11 @@ impl Tab for Docs {
                     .update(cx, |editor, cx| editor.set_label(title, cx));
                 editing.editor.clone().into_any_element()
             }
-            None if page.request.docs.trim().is_empty() => nothing_written(cx),
-            None => reading(page, cx),
+            None => match GroupKind::of(&page.item.path) {
+                Some(kind) => group_docs::shown(kind, page, cx),
+                None if page.request.docs.trim().is_empty() => nothing_written(cx),
+                None => reading(page, cx),
+            },
         };
         div()
             .id("docs-page")
@@ -91,6 +99,21 @@ impl Tab for Docs {
             .child(content)
             .into_any_element()
     }
+}
+
+pub(in crate::screens::request) fn written_text(
+    page: &Page,
+    cx: &mut Context<RequestScreen>,
+) -> MarkdownView {
+    let screen = cx.entity().downgrade();
+    MarkdownView::new(
+        "docs",
+        Msg::DocsTitle.text(cx),
+        page.request.docs.clone(),
+        move |link, _, cx: &mut App| {
+            let _ = screen.update(cx, |screen, cx| open_link(screen, link, cx));
+        },
+    )
 }
 
 fn edit_button(id: &'static str, label: Msg, cx: &mut Context<RequestScreen>) -> AnyElement {
@@ -125,15 +148,7 @@ fn nothing_written(cx: &mut Context<RequestScreen>) -> AnyElement {
 
 fn reading(page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
     let title = Msg::DocsTitle.text(cx);
-    let screen = cx.entity().downgrade();
-    let text = MarkdownView::new(
-        "docs",
-        title.clone(),
-        page.request.docs.clone(),
-        move |link, _, cx: &mut App| {
-            let _ = screen.update(cx, |screen, cx| open_link(screen, link, cx));
-        },
-    );
+    let text = written_text(page, cx);
     let edit = edit_button("docs-edit", Msg::DocsEdit, cx);
     div()
         .id("docs-read")
@@ -145,13 +160,21 @@ fn reading(page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
 }
 
 impl RequestScreen {
-    pub(super) fn point_at_docs(
+    fn show_the_docs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.model.page.as_ref();
+        match page.and_then(|page| GroupKind::of(&page.item.path)) {
+            Some(GroupKind::Collection) => self.show_group_tab(GroupTab::Overview, window, cx),
+            Some(GroupKind::Folder) => self.show_group_tab(GroupTab::Docs, window, cx),
+            None => self.show_section(Section::Docs, window, cx),
+        }
+    }
+
+    pub(in crate::screens::request) fn open_the_docs_editor(
         &mut self,
-        line: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_section(Section::Docs, window, cx);
+        self.show_the_docs(window, cx);
         let Some(page) = &self.model.page else {
             return;
         };
@@ -162,6 +185,15 @@ impl RequestScreen {
         if self.docs_tab().is_some_and(|docs| docs.editing.is_none()) {
             self.edit_docs(window, cx);
         }
+    }
+
+    pub(super) fn point_at_docs(
+        &mut self,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_the_docs_editor(window, cx);
         let Some(editing) = self.docs_tab().and_then(|docs| docs.editing.as_ref()) else {
             return;
         };
@@ -177,12 +209,31 @@ impl RequestScreen {
         });
     }
 
-    fn edit_docs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::screens::request) fn edit_docs(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(page) = &self.model.page {
+            self.write_docs(page.request.docs.clone(), window, cx);
+        }
+    }
+
+    pub(in crate::screens::request) fn start_docs_with(
+        &mut self,
+        words: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.write_docs(words.clone(), window, cx);
+        self.change(RequestChange::Docs(words), cx);
+    }
+
+    fn write_docs(&mut self, docs: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.model.page.clone() else {
             return;
         };
         let title = Msg::DocsTitle.text(cx);
-        let docs = page.request.docs.clone();
         let editor = cx.new(|cx| MarkdownEditor::new("docs-editor", title, docs, window, cx));
         editor.update(cx, |editor, cx| {
             editor.set_status(status_of(&page), cx);

@@ -1820,6 +1820,11 @@
       "title": "Documentation",
       "none": "No documentation yet",
       "none_about": "Tell your team what this request does, what to prepare first, and what each answer means",
+      "none_about_collection": "Tell your team what this API does, how to start, and what to watch out for",
+      "none_about_folder": "Tell your team what the requests in this folder do and what to watch out for",
+      "from_template": "Start from a template",
+      "own": "Write my own",
+      "template": "# {name}\n\nWhat this API does and who uses it.\n\n## Before you start\n\n- Pick an Environment at the top right\n- Write what must be ready first\n\n## Rules\n\n| Status | Meaning |\n| --- | --- |\n| `400` | What the sender got wrong |\n| `409` | What is already there |\n\n## Example\n\n```json\n[\"paste an example here\"]\n```\n",
       "start": "Start writing",
       "edit": "Edit"
     },
@@ -1916,6 +1921,31 @@
     },
     "group": {
       "overview": "Overview",
+      "location": "Location",
+      "version": "Version",
+      "version_none": "Not set",
+      "version_set": "Set",
+      "version_set_about": "Set the version",
+      "version_change": "Change",
+      "version_change_about": "Change the version",
+      "environments": "Environment",
+      "environments_shared": "{count} shared",
+      "environments_about": "{count} shared, open the Environment menu",
+      "variables_here": {
+        "one": "{count} Var in this Collection",
+        "other": "{count} Vars in this Collection"
+      },
+      "variables_none": "No Vars in this Collection",
+      "requests": "Request",
+      "requests_count": {
+        "one": "{count} request",
+        "other": "{count} requests"
+      },
+      "folders_count": {
+        "one": "{count} folder",
+        "other": "{count} folders"
+      },
+      "requests_none": "No requests yet",
       "vars": "Vars",
       "presets": "Presets",
       "proxy": "Proxy",

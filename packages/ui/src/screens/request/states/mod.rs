@@ -3,6 +3,7 @@ mod auth;
 mod body;
 mod docs;
 mod example;
+mod group_docs;
 mod headers;
 mod leak;
 mod params;
@@ -285,6 +286,7 @@ type StateOf = fn(&str) -> Option<RequestModel>;
 enum Place {
     Request(Section),
     Answer(AnswerPart),
+    Group(group_docs::Shown),
 }
 
 fn changed(change: impl FnOnce(&mut Page)) -> RequestModel {
@@ -310,7 +312,11 @@ fn open_at(name: &str, now: Instant) -> Option<(RequestModel, Place)> {
         let model = state(name)?;
         Some((model, Place::Request(section)))
     });
-    of_a_tab.or_else(|| {
+    let of_a_group = || {
+        let (model, shown) = group_docs::state(name)?;
+        Some((model, Place::Group(shown)))
+    };
+    of_a_tab.or_else(of_a_group).or_else(|| {
         let (model, part) = answer::state(name, now)?;
         Some((model, Place::Answer(part)))
     })
@@ -419,6 +425,7 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         match open {
             Some(Place::Request(section)) => screen.show_section(section, window, cx),
             Some(Place::Answer(part)) => screen.show_part(part, cx),
+            Some(Place::Group(shown)) => shown.show(screen, window, cx),
             None => {}
         }
         if name == "naming" {

@@ -1,4 +1,6 @@
+pub(super) mod docs;
 mod headers;
+mod overview;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, Svg, Window, div, px};
@@ -11,6 +13,8 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::{Page, RequestCommand};
 use super::sections::{Section, Shown, Tab as _, draw_one, follow_one, marked_choice};
+
+pub(super) use overview::folder_in_the_workspace;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GroupKind {
@@ -89,14 +93,12 @@ impl GroupTab {
 
     fn has_a_view(self) -> bool {
         match self {
-            Self::Headers | Self::Auth | Self::Script => true,
-            Self::Overview
-            | Self::Vars
+            Self::Overview | Self::Headers | Self::Auth | Self::Script | Self::Docs => true,
+            Self::Vars
             | Self::Presets
             | Self::Proxy
             | Self::Certificates
             | Self::Secrets
-            | Self::Docs
             | Self::Settings => false,
         }
     }
@@ -122,13 +124,13 @@ impl GroupTab {
             Self::Headers => headers::Headers::mark(page),
             Self::Auth => Section::Auth.mark(page),
             Self::Script => Section::Script.mark(page),
+            Self::Docs => Section::Docs.mark(page),
             Self::Overview
             | Self::Vars
             | Self::Presets
             | Self::Proxy
             | Self::Certificates
             | Self::Secrets
-            | Self::Docs
             | Self::Settings => Mark::Nothing,
         }
     }
@@ -136,11 +138,13 @@ impl GroupTab {
 
 #[derive(Default)]
 pub(super) struct GroupTabs {
+    overview: Option<overview::Overview>,
     headers: Option<headers::Headers>,
 }
 
 impl GroupTabs {
     pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
+        follow_one(&mut self.overview, page, window, cx);
         follow_one(&mut self.headers, page, window, cx);
     }
 }
@@ -241,13 +245,25 @@ impl RequestScreen {
             GroupTab::Headers => Some(draw_one(&mut group.headers, shown, window, cx)),
             GroupTab::Auth => Some(sections.draw(Section::Auth, shown, window, cx)),
             GroupTab::Script => Some(sections.draw(Section::Script, shown, window, cx)),
-            GroupTab::Overview
-            | GroupTab::Vars
+            GroupTab::Docs => Some(sections.draw(Section::Docs, shown, window, cx)),
+            GroupTab::Overview if sections.is_writing_docs() => {
+                Some(sections.draw(Section::Docs, shown, window, cx))
+            }
+            GroupTab::Overview => {
+                let facts = Shown {
+                    page,
+                    names: shown.names,
+                    secrets: &mut *shown.secrets,
+                };
+                let facts = draw_one(&mut group.overview, facts, window, cx);
+                let docs = sections.draw(Section::Docs, shown, window, cx);
+                Some(overview::beside_each_other(facts, docs))
+            }
+            GroupTab::Vars
             | GroupTab::Presets
             | GroupTab::Proxy
             | GroupTab::Certificates
             | GroupTab::Secrets
-            | GroupTab::Docs
             | GroupTab::Settings => None,
         }
     }

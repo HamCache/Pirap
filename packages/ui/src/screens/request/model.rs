@@ -256,6 +256,7 @@ pub enum RequestCommand {
     LoadSchema(DocPath),
     StopSchema(DocPath),
     OpenEnvironment,
+    ShowInFinder(DocPath),
     OpenLink(String),
     SayAnswerNotSaved(PathBuf),
     SaveAnswer {
@@ -426,6 +427,7 @@ pub enum RequestChange {
     BeforeRequest(String),
     AfterResponse(String),
     Docs(String),
+    Version(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
