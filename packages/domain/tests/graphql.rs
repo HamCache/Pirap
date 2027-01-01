@@ -217,3 +217,20 @@ fn a_place_past_the_end_or_inside_a_letter_is_still_answered() {
     assert_eq!(schema.what_can_stand("{ ", 99).len(), 1);
     assert_eq!(schema.what_can_stand("{ ก", 3).len(), 1);
 }
+
+#[test]
+fn a_variable_of_the_app_without_quotes_is_a_value() {
+    for (marked, expected) in [
+        ("{ orders(sort: {{s}}, |) }", &["filter", "open"][..]),
+        ("{ orders(filter: {{f}}) { | } }", &ORDER),
+        ("{ orders(filter: { text: {{t}}, |", &["sorts"]),
+        ("{ orders(filter: { sorts: [{{a}}, |", &SORT),
+        ("{ orders(filter: {text: {{t}}}) { | } }", &ORDER),
+        ("{ orders({{n}}: |", &NOTHING),
+        ("{ orders(sort: NEWEST, {{n}}: |", &NOTHING),
+        ("{ orders { next {{more}} { | } } }", &NOTHING),
+        ("{ orders(sort: {{s|", &NOTHING),
+    ] {
+        assert_eq!(at_the_mark(marked), expected, "{marked}");
+    }
+}
