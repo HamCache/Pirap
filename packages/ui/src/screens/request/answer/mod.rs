@@ -245,7 +245,7 @@ impl RequestScreen {
                 Self::sending(page, now.duration_since(*since), cx)
             }
             Reply::Stopped => self.stopped(page, cx),
-            Reply::Failed(problem) => self.failed(page, Failure::of(problem, &page.item.path), cx),
+            Reply::Failed(problem) => self.failed(page, Failure::of(problem, page), cx),
         };
         div()
             .id("answer-state")

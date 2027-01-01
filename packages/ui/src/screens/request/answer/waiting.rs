@@ -116,11 +116,7 @@ impl RequestScreen {
         centred(cx)
             .child(title(Msg::RequestStopped.text(cx), cx))
             .children(from.map(|from| rich(&from, cx)))
-            .child(
-                words(Msg::RequestStoppedAbout.text(cx))
-                    .max_w(px(WIDEST))
-                    .text_color(tokens(cx).amber),
-            )
+            .child(words(Msg::RequestStoppedAbout.text(cx)).max_w(px(WIDEST)))
             .child(self.send_again(cx))
             .into_any_element()
     }

@@ -1,13 +1,16 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
+use pirap_application::ports::SendError;
 use pirap_application::testing::answer_to;
+use pirap_ui::shared::Command;
 
 use crate::common::Opened;
 use crate::common::requests::{self, open_requests};
 use crate::common::server::SlowServer;
-use crate::common::shop::Shop;
+use crate::common::shop::{Shop, dev};
 use crate::{in_orders, open_list, shop, shop_with, wait};
 
 const LIST: &str = "http://shop.test/List";
@@ -666,4 +669,32 @@ fn waiting_names_the_host_of_the_send_while_the_url_is_typed(cx: &mut TestAppCon
     let texts = app.texts();
     assert!(app.says("Waiting for shop.test:80"), "{texts:?}");
     served.next("application/json", JSON);
+}
+
+#[gpui_kit::test]
+fn a_refused_connection_names_the_variable_the_url_starts_with(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut request = requests::request("List", "GET");
+    request.url = "{{base_url}}/List".to_owned();
+    let mut shop = shop(request);
+    shop.fakes.sender = server.sender();
+    server.reply("http://localhost:3000/List", |_| {
+        Err(SendError::NotConnected {
+            address: "localhost:3000".to_owned(),
+            kind: ErrorKind::ConnectionRefused,
+        })
+    });
+    let mut app = open_list(&shop, cx);
+    app.send(Command::UseEnvironment(Some(dev())));
+    app.click("send");
+    wait(&mut app, "the failure", |app| {
+        app.says("Can't connect to localhost:3000")
+    });
+    let texts = app.texts();
+    assert!(
+        app.says(
+            "Connection refused. Check that the server is running and that base_url in dev is correct."
+        ),
+        "{texts:?}"
+    );
 }

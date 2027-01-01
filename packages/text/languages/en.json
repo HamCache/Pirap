@@ -1275,6 +1275,7 @@
       "fail_host_about": "Check the spelling and your connection.",
       "fail_connect": "Can't connect to {host}",
       "fail_refused_about": "Connection refused. Check that the server is running and that the URL is correct.",
+      "fail_refused_named_about": "Connection refused. Check that the server is running and that `{name}` in {environment} is correct.",
       "fail_connect_about": "The server did not accept the connection. Check your network and the URL.",
       "fail_time": "No response within {time}",
       "fail_time_about": "The server may have received the request. Raise the timeout in the Settings tab, or set it to 0 to wait without a limit.",
