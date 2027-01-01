@@ -1,13 +1,16 @@
 mod support;
 
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use pirap_application::SendPorts;
 use pirap_application::VariableEdit;
-use pirap_application::ports::{HistoryQuery, LocalChanges, Workspaces};
+use pirap_application::ports::{HistoryCursor, HistoryQuery, LocalChanges, Payload, Workspaces};
 use pirap_application::save_guard::Answer;
 use pirap_application::session::WorkspaceSession;
-use pirap_application::testing::FakeConsent;
+use pirap_application::testing::{FakeConsent, FakeSender, answer_to};
 use pirap_domain::{
     Actor, DocPath, HistoryFilter, HistoryMenu, SecretSlot, SecretValue, WorkspaceRoot,
 };
@@ -352,4 +355,118 @@ fn a_secret_from_a_script_a_login_a_cookie_and_an_auth_field_stays_out_of_git_an
     assert!(history.contains("/open/basic?door=***") && !history.contains(DOOR));
     let written_before = files_that_hold(&root.join("pirap/history"), DOOR);
     assert_eq!(written_before.len(), 1, "the old entry keeps its text");
+}
+
+fn a_random_secret() -> String {
+    let random = RandomState::new().build_hasher().finish();
+    format!("q{random:016x}")
+}
+
+fn write_a_request_with_a_body(root: &Path, name: &str, text: &str) {
+    write(
+        root,
+        &format!("pirap/collections/shop/{name}.yaml"),
+        &format!(
+            "pirap: 1\nname: {name}\nmethod: POST\nurl: http://a.test/{name}\n\
+             body:\n  kind: raw\n  language: json\n  text: '{text}'\n"
+        ),
+    );
+}
+
+fn sent_bodies(session: &WorkspaceSession) -> Vec<String> {
+    let query = HistoryQuery {
+        menu: HistoryMenu::Request,
+        filter: HistoryFilter::default(),
+        older_than: None,
+        limit: 100.try_into().expect("100 is not zero"),
+    };
+    let page = session.history(&query, "").expect("history reads");
+    let opened = page.newest_first.iter().map(|entry| {
+        let of = HistoryCursor {
+            at: entry.stamp.at,
+            id: entry.stamp.id,
+        };
+        let bodies = session.history_bodies(of).expect("the entry opens");
+        format!("{:?}", bodies.expect("the bodies are kept"))
+    });
+    opened.collect()
+}
+
+#[test]
+fn a_secret_in_a_body_is_in_no_file_of_history_also_across_the_cut() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("bodies");
+    let root = folder.path();
+    repository_with_a_branch_without_pirap(root);
+    write(
+        root,
+        "pirap/collections/shop/collection.yaml",
+        "pirap: 1\nname: Shop\n",
+    );
+    write_a_request_with_a_body(root, "short", r#"{"note":"{{door}}","page":"kept-2"}"#);
+    write_a_request_with_a_body(root, "login", r#"{"user":"kept-ann"}"#);
+    write_a_request_with_a_body(root, "answered-long", r#"{"page":"kept-3"}"#);
+    let across_the_cut = |secret: &str| {
+        let secrets = format!("{secret} ").repeat(15_000);
+        format!("{}{secrets}", "kept ".repeat(190_000))
+    };
+    write_a_request_with_a_body(root, "sent-long", &across_the_cut("{{door}}"));
+    let session = open(&start(app_folder.path()), root);
+    let dev = environment("dev");
+    session
+        .switch_environment(Some(&dev), &Actor::User)
+        .expect("a known Environment");
+    let (door, token) = (a_random_secret(), a_random_secret());
+    add(&session, &dev, "door", &door);
+    session
+        .edit_variable(&dev, VariableEdit::LabelSecret(name("door")))
+        .expect("a known variable");
+    save_now(&session, &dev);
+
+    let (echoed, given) = (door.clone(), token.clone());
+    let long = across_the_cut(&door);
+    let sender = FakeSender::new(move |order, _| {
+        let answer = if order.url.ends_with("/login") {
+            format!(r#"{{"access_token":"{given}","name":"kept-bob"}}"#)
+        } else if order.url.ends_with("/answered-long") {
+            long.clone()
+        } else {
+            format!(r#"{{"echo":{{"deep":["{echoed}"]}},"name":"kept-bob"}}"#)
+        };
+        let json = [("Content-Type", "application/json")];
+        Ok(answer_to(order, 200, &json, answer))
+    });
+    let sender = Arc::new(sender);
+    let ports = SendPorts {
+        sender: sender.clone(),
+        ..real_ports()
+    };
+    let consent = FakeConsent::yes();
+    let send_now = |name: &str| {
+        let sent = send(&session, &ports, &request(name), &consent);
+        sent.unwrap_or_else(|problem| panic!("{name}: {problem}"));
+    };
+    send_now("short");
+    send_now("login");
+    send_now("answered-long");
+    send_now("sent-long");
+    session.flush().expect("everything is written");
+
+    let sent = sender.orders().into_iter().filter(|order| {
+        matches!(&order.payload, Payload::Bytes { bytes, .. } if support::holds(bytes, &door))
+    });
+    assert_eq!(sent.count(), 2, "the secret was really sent");
+    let opened = sent_bodies(&session);
+    assert_eq!(opened.len(), 4);
+    assert!(opened.iter().all(|bodies| bodies.contains("kept")));
+    let cut = opened.iter().filter(|text| text.contains("is_cut: true"));
+    assert_eq!(cut.count(), 2);
+    let history = root.join("pirap/history");
+    for value in [&door, &token] {
+        for piece in [&value[..], &value[..8]] {
+            let found = files_that_hold(&history, piece);
+            assert!(found.is_empty(), "{piece} is in {found:?}");
+            assert!(opened.iter().all(|bodies| !bodies.contains(piece)));
+        }
+    }
 }
