@@ -2,6 +2,8 @@ mod row;
 mod table;
 mod text_form;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -84,7 +86,12 @@ pub enum KeyValueColumns {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct RowId(usize);
+pub struct RowId {
+    table: usize,
+    row: usize,
+}
+
+static NEXT_TABLE: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone)]
 pub enum KeyValuesEvent {
@@ -134,6 +141,7 @@ pub struct KeyValues {
     columns: KeyValueColumns,
     names: KnownNames,
     rows: Vec<Row>,
+    serial: usize,
     next_id: usize,
     text: Option<TextMode>,
     removal: Option<Removal>,
@@ -178,6 +186,7 @@ impl KeyValues {
             columns,
             names: KnownNames::default(),
             rows: Vec::new(),
+            serial: NEXT_TABLE.fetch_add(1, Ordering::Relaxed),
             next_id: 0,
             text: None,
             removal: None,
@@ -251,11 +260,19 @@ impl KeyValues {
         }
     }
 
-    pub fn set_attached(&mut self, row: RowId, path: impl Into<String>, cx: &mut Context<Self>) {
-        let Some(row) = self.row_mut(row) else { return };
+    pub fn set_attached(
+        &mut self,
+        row: RowId,
+        path: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(row) = self.row_mut(row) else {
+            return false;
+        };
         row.data.value = RowValue::Attached(Some(path.into()));
         self.grow();
         self.changed(cx);
+        true
     }
 
     pub fn can_be_text(&self) -> bool {
@@ -352,8 +369,8 @@ impl KeyValues {
     fn fill(&mut self, rows: Vec<KeyValue>) {
         self.rows.clear();
         self.insert(0, rows);
-        self.rows.push(Row::new(self.next_id, KeyValue::default()));
-        self.next_id += 1;
+        let blank = Row::new(self.new_id(), KeyValue::default());
+        self.rows.push(blank);
         self.removal = None;
         self.reach = Reach::default();
     }
@@ -371,12 +388,19 @@ impl KeyValues {
         }
     }
 
+    fn new_id(&mut self) -> RowId {
+        let row = self.next_id;
+        self.next_id += 1;
+        RowId {
+            table: self.serial,
+            row,
+        }
+    }
+
     fn insert(&mut self, at: usize, rows: Vec<KeyValue>) {
-        let first = self.next_id;
-        self.next_id += rows.len();
-        let rows = rows.into_iter().enumerate();
         let rows: Vec<Row> = rows
-            .map(|(index, data)| Row::new(first + index, data))
+            .into_iter()
+            .map(|data| Row::new(self.new_id(), data))
             .collect();
         self.rows.splice(at..at, rows);
     }
@@ -384,8 +408,8 @@ impl KeyValues {
     fn grow(&mut self) {
         let needs_a_row = self.rows.last().is_none_or(|row| !row.data.is_blank());
         if needs_a_row {
-            self.rows.push(Row::new(self.next_id, KeyValue::default()));
-            self.next_id += 1;
+            let blank = Row::new(self.new_id(), KeyValue::default());
+            self.rows.push(blank);
         }
     }
 

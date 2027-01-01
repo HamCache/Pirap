@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 use gpui_kit::{Context, Window};
 use pirap_application::FileUse;
 use pirap_application::session::EditPlace;
+use pirap_components::Toast;
 use pirap_domain::request::{Body, ClientCertificate, FormValue, Request};
 use pirap_domain::{Document, Extra};
+use pirap_text::Msg;
 
 use crate::desk::Desk;
 use crate::desk::trouble::of_an_export;
-use crate::screens::request::model::{CertificatePart, FilePlace};
+use crate::screens::request::model::{CertificatePart, FilePlace, RowIsGone};
 use crate::screens::request::outcome::Got;
 
 fn is_the_file(root: &Path, written: &str, file: &Path) -> bool {
@@ -154,10 +156,12 @@ impl Desk {
                 match chosen {
                     Ok((FilePlace::Row(row), written)) => {
                         let screen = desk.shell.read(cx).request.clone();
-                        let change =
-                            screen.update(cx, |screen, cx| screen.attach(row, written, cx));
-                        if let Some(change) = change {
-                            desk.edit_request(&asked, change, window, cx);
+                        match screen.update(cx, |screen, cx| screen.attach(row, written, cx)) {
+                            Ok(Some(change)) => desk.edit_request(&asked, change, window, cx),
+                            Ok(None) => {}
+                            Err(RowIsGone) => {
+                                desk.toast(Toast::Problem(Msg::BodyFileNotAdded), cx);
+                            }
                         }
                     }
                     Ok(_) => {}

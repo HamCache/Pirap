@@ -4,7 +4,7 @@ use gpui_kit::TestAppContext;
 use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, RawLanguage, Request};
 
 use crate::common::Opened;
-use crate::common::requests::request;
+use crate::common::requests::{in_orders, request, shop_with};
 use crate::common::shop::Shop;
 use crate::{BODY, PARAMS, open_list, shop, wait};
 
@@ -402,6 +402,32 @@ fn a_file_of_another_mac_is_named_without_its_folders(cx: &mut TestAppContext) {
     wait(&mut app, "the notice is gone", |app| !app.says(said));
     let chosen = FormValue::Attached("files/slip.pdf".to_owned());
     assert_eq!(app.form_rows()[0].value, chosen);
+}
+
+#[gpui_kit::test]
+fn a_file_chosen_after_leaving_the_request_goes_into_no_request(cx: &mut TestAppContext) {
+    let named = |name: &str| Request {
+        name: name.to_owned(),
+        ..a_form_with_a_file("")
+    };
+    let shop = shop_with([
+        (in_orders("list"), named("List")),
+        (in_orders("create"), named("Create")),
+    ]);
+    let file = file_in(&shop, "files/slip.pdf");
+    let mut app = open_body(&shop, cx);
+    app.act_on("Choose file", With::Mouse);
+    app.click_row("Create");
+    app.section(BODY);
+    app.pick_the_file(Some(file));
+
+    let said = "The file was not added, because the row that asked for it is no longer shown. \
+                Choose it again.";
+    let empty = FormValue::Attached(String::new());
+    assert_eq!(app.form_rows()[0].value, empty, "the request now shown");
+    app.click_row("List");
+    assert_eq!(app.form_rows()[0].value, empty, "the request that asked");
+    wait(&mut app, "the refusal is said", |app| app.says(said));
 }
 
 #[gpui_kit::test]

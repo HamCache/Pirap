@@ -14,7 +14,7 @@ use pirap_text::{Msg, digits};
 
 use super::RequestScreen;
 use super::inputs::Secrets;
-use super::model::{Page, RequestChange};
+use super::model::{Page, RequestChange, RowIsGone};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Section {
@@ -196,12 +196,12 @@ impl RequestScreen {
         row: RowId,
         written: String,
         cx: &mut Context<Self>,
-    ) -> Option<RequestChange> {
+    ) -> Result<Option<RequestChange>, RowIsGone> {
         let editor = self.editor.as_mut();
         let body = editor.and_then(|editor| editor.sections.body.as_mut());
         let page = self.model.page.as_ref();
-        body.zip(page)
-            .and_then(|(body, page)| body.attach(row, written, &page.request, cx))
+        let (body, page) = body.zip(page).ok_or(RowIsGone)?;
+        body.attach(row, written, &page.request, cx)
     }
 
     pub(super) fn section_of(&self, path: &DocPath) -> Section {

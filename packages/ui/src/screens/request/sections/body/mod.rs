@@ -12,7 +12,7 @@ use pirap_themes::tokens;
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::{EntryTable, TextBox};
-use crate::screens::request::model::{Page, RequestChange};
+use crate::screens::request::model::{Page, RequestChange, RowIsGone};
 
 const CONTENT_TYPE: &str = "Content-Type";
 
@@ -31,7 +31,7 @@ impl Body {
         written: String,
         request: &request::Request,
         cx: &mut Context<RequestScreen>,
-    ) -> Option<RequestChange> {
+    ) -> Result<Option<RequestChange>, RowIsGone> {
         self.form.attach(row, written, request, cx)
     }
 }

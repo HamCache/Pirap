@@ -41,10 +41,10 @@ pub(super) struct Row {
 }
 
 impl Row {
-    pub(super) fn new(id: usize, data: KeyValue) -> Self {
+    pub(super) fn new(id: RowId, data: KeyValue) -> Self {
         Self {
             was_given_blank: data.origin.is_some() && data.is_blank(),
-            id: RowId(id),
+            id,
             data,
             cells: None,
             put_aside: None,

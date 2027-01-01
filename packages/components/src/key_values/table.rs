@@ -67,7 +67,7 @@ struct Drawn {
 
 impl Drawn {
     fn element(&self, part: &'static str) -> SharedString {
-        SharedString::from(format!("{part}-{}", self.id.0))
+        SharedString::from(format!("{part}-{}", self.id.row))
     }
 }
 

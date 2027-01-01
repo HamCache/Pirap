@@ -12,7 +12,7 @@ use pirap_themes::tokens;
 
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::EntryTable;
-use crate::screens::request::model::{FilePlace, Page, RequestChange};
+use crate::screens::request::model::{FilePlace, Page, RequestChange, RowIsGone};
 
 fn rows_of(request: &Request) -> &[FormRow] {
     match &request.body {
@@ -123,10 +123,16 @@ impl FormTable {
         file: String,
         request: &Request,
         cx: &mut Context<RequestScreen>,
-    ) -> Option<RequestChange> {
-        self.table
-            .update(cx, |table, cx| table.set_attached(row, file, cx));
-        form_change(self.table.read(cx).rows(), request)
+    ) -> Result<Option<RequestChange>, RowIsGone> {
+        let is_form = matches!(request.body, Body::FormData { .. });
+        let is_attached = is_form
+            && self
+                .table
+                .update(cx, |table, cx| table.set_attached(row, file, cx));
+        if !is_attached {
+            return Err(RowIsGone);
+        }
+        Ok(form_change(self.table.read(cx).rows(), request))
     }
 
     pub fn element(
