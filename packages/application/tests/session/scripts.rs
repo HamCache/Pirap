@@ -1234,3 +1234,43 @@ fn a_cookie_of_the_answer_is_hidden_in_the_lines_of_the_next_script() {
     };
     assert_eq!(printed.text.as_str(), "cart=***");
 }
+
+#[test]
+fn a_secret_of_this_send_stays_a_secret_under_a_harmless_name() {
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![
+            change(Level::Run, "api_token", Some("blue-horse-7")),
+            change(Level::Environment, "note", Some("blue-horse-7")),
+            change(Level::Collection, "hint", Some("see blue-horse-7")),
+            change(Level::Environment, "plain", Some("42")),
+        ];
+    });
+    let bench = Bench::new(shop("http://a.test"), work);
+    let sent = bench.send().unwrap();
+    let (locals, secrets) = bench.private(&dev());
+    assert_eq!(locals, owned([("plain", "42")]));
+    assert_eq!(secrets, owned([("script/note", "blue-horse-7")]));
+    let (locals, secrets) = bench.private(&collection());
+    assert_eq!(locals, []);
+    assert_eq!(secrets, owned([("script/hint", "see blue-horse-7")]));
+    let kept: Vec<_> = sent
+        .scripts
+        .written
+        .iter()
+        .map(|one| &one.kept_in)
+        .collect();
+    let expected = [
+        &KeptIn::ThisSend,
+        &KeptIn::SecretFile(dev()),
+        &KeptIn::SecretFile(collection()),
+        &KeptIn::LocalFile(dev()),
+    ];
+    assert_eq!(kept, expected);
+}
+
+fn owned<const N: usize>(values: [(&str, &str); N]) -> Values {
+    let values = values.into_iter();
+    values
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
