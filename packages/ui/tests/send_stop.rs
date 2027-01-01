@@ -12,7 +12,7 @@ use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::{DocumentStore, SendError};
 use pirap_application::testing::{FakeSender, answer_to};
-use pirap_domain::request::Request;
+use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
 use pirap_domain::{Address, Cookies, Timestamp};
 
 const LIST: &str = "http://shop.test/List";
@@ -587,4 +587,30 @@ fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestA
     shop.fakes.clock.advance_millis(300);
     app.click("approve-host");
     assert!(!app.has("approve-host"));
+}
+
+fn question_through_the_proxy(url: &str, cx: &mut TestAppContext) -> Vec<String> {
+    let server = SlowServer::default();
+    let mut secretly = Request {
+        url: "http://shop.test/{{api_token}}".to_owned(),
+        ..request("List", "GET")
+    };
+    secretly.settings.proxy = ProxyChoice::Custom(ProxyServer {
+        url: url.to_owned(),
+        password: "{{api_token}}".to_owned(),
+        ..ProxyServer::default()
+    });
+    let mut shop = shop_with([(in_orders("list"), secretly)]);
+    shop.fakes.sender = server.sender();
+    let mut app = open_secretly(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    app.texts().iter().map(ToString::to_string).collect()
+}
+
+#[gpui_kit::test]
+fn a_socks_proxy_that_gets_a_password_is_named_as_one(cx: &mut TestAppContext) {
+    let texts = question_through_the_proxy("socks5://proxy.test", cx);
+    let named = "socks5://proxy.test:1080";
+    assert!(texts.iter().any(|text| text == named), "{texts:?}");
 }

@@ -6,7 +6,9 @@ use pirap_application::ports::{
     Timings,
 };
 use pirap_application::{Missing, ScriptReport, SendProblem, SentAnswer, WhyMissing};
-use pirap_domain::{BranchKey, Carried, Delivery, Destination, SecretSlot, Through, VarName};
+use pirap_domain::{
+    BranchKey, Carried, Delivery, Destination, SecretSlot, Speaks, Through, VarName,
+};
 
 use super::{changed, in_orders, path};
 use crate::screens::request::answer::AnswerPart;
@@ -144,6 +146,7 @@ fn to(host: &str) -> Destination {
         host: host.to_owned(),
         port: 443,
         is_tls: true,
+        speaks: Speaks::Http,
         is_certificate_checked: true,
         through: Through::TheProxyOfThisComputer,
         sends_auth_to_other_hosts: false,

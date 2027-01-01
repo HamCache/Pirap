@@ -14,8 +14,8 @@ use pirap_application::testing::{
 use pirap_application::{App, AppPorts, FileUse, SendPorts, SendProblem, VariableEdit};
 use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{
-    Actor, BranchKey, Carried, ClientName, DocPath, Document, Environment, Group, Head, SecretSlot,
-    SecretValue, Timestamp, VarName, Variable, WorkspaceRoot,
+    Actor, BranchKey, Carried, ClientName, Delivery, DocPath, Document, Environment, Group, Head,
+    SecretSlot, SecretValue, Through, Timestamp, VarName, Variable, WorkspaceRoot,
 };
 
 const SHOP: &str = "/work/shop";
@@ -420,6 +420,50 @@ fn the_password_in_the_address_of_a_proxy_is_never_part_of_the_question() {
     let printed = format!("{:?}", consent.asked());
     assert!(printed.contains("http://p.test:3128"), "{printed}");
     assert!(!printed.contains("blue-horse"), "{printed}");
+}
+
+fn asked_with_the_proxy(url: &str) -> Vec<Delivery> {
+    let session = Desk::new().open(SHOP);
+    change(&session, |request| {
+        request.settings.proxy = ProxyChoice::Custom(ProxyServer {
+            url: url.to_owned(),
+            password: "{{other}}".to_owned(),
+            ..ProxyServer::default()
+        });
+    });
+    let consent = FakeConsent::no();
+    sent_by(&session, untouched(), &Actor::User, &consent).unwrap_err();
+    consent.asked().concat()
+}
+
+fn to_the_proxy(url: &str) -> Delivery {
+    let asked = asked_with_the_proxy(url);
+    let is_to_it = |one: &Delivery| one.to.through == Through::NoProxy;
+    asked.into_iter().find(is_to_it).unwrap()
+}
+
+#[test]
+fn a_secret_for_a_proxy_is_asked_about_with_the_port_and_the_kind_it_goes_to() {
+    for (typed, port) in [
+        ("socks5://p.test", 1080),
+        ("socks://p.test/x", 1080),
+        ("SOCKS5H://ann@p.test", 1080),
+        ("socks5://[::1]", 1080),
+        ("socks5://p.test:", 80),
+        ("socks5://p.test:9050", 9050),
+        ("http://p.test", 80),
+        ("https://p.test", 443),
+    ] {
+        assert_eq!(to_the_proxy(typed).to.port, port, "{typed}");
+    }
+    let [socks, other_socks, http] = [
+        "socks5://p.test:1080",
+        "socks5h://p.test",
+        "http://p.test:1080",
+    ]
+    .map(|url| to_the_proxy(url).key());
+    assert_eq!(socks, other_socks);
+    assert_ne!(socks, http);
 }
 
 #[test]

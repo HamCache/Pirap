@@ -4,7 +4,7 @@ use std::path::Path;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, div, px};
 use pirap_components::{ButtonKind, Modal, ModalKind, code, rich, words};
-use pirap_domain::{Carried, Delivery, Destination, DocPath, Through};
+use pirap_domain::{Carried, Delivery, Destination, DocPath, Speaks, Through};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
@@ -77,7 +77,11 @@ fn warnings(delivery: &Delivery) -> Vec<Msg> {
 }
 
 fn place_of(to: &Destination) -> String {
-    let scheme = if to.is_tls { "https" } else { "http" };
+    let scheme = match to.speaks {
+        Speaks::Socks => "socks5",
+        Speaks::Http if to.is_tls => "https",
+        Speaks::Http => "http",
+    };
     let place = format!("{scheme}://{}:{}", to.host, to.port);
     match to.host_in_its_script() {
         Some(name) => format!("{place} ({name})"),

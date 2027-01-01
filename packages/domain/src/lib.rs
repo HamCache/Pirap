@@ -46,7 +46,7 @@ pub use changes::{
     Hunk, IndexId, LineDiff, Operation, WorkspacePath, WorkspacePathError,
 };
 pub use cookie::{Cookie, CookieRefusal, Cookies, SameSite};
-pub use delivery::{Carried, Delivery, Destination, Through};
+pub use delivery::{Carried, Delivery, Destination, Speaks, Through};
 pub use doc_path::{DocKind, DocPath, PathError};
 pub use document::{
     AuthData, Document, Environment, Extra, Globals, Group, HeaderEntry, HeaderSet, ImportSource,
