@@ -567,6 +567,7 @@ impl Desk {
                 branch,
             } => self.show_history(menu, period, who, branch, window, cx),
             Command::LoadMoreHistory => self.load_more_history(window, cx),
+            Command::LoadHistoryBodies(of) => self.load_history_bodies(of, window, cx),
             Command::WriteHistoryAgain => self.write_history_again(window, cx),
             Command::ChangeLimits(limits) => self.change_limits(limits, false, window, cx),
             Command::LowerLimits(limits) => self.change_limits(limits, true, window, cx),

@@ -13,7 +13,7 @@ pub(crate) fn short(method: &str) -> String {
     }
 }
 
-pub(super) fn ink(method: &str, cx: &App) -> Rgba {
+pub(in crate::screens) fn ink(method: &str, cx: &App) -> Rgba {
     let tokens = tokens(cx);
     match method {
         "GET" => tokens.accent,

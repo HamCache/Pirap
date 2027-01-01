@@ -9,6 +9,7 @@ use pirap_text::Moment;
 
 use crate::desk::Desk;
 use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, Usage, WhoFilter};
+use crate::screens::history::whole::Kept;
 use crate::shared::{Leak, Menu};
 
 const PAGE: NonZeroUsize = NonZeroUsize::new(200).expect("200 is not zero");
@@ -215,6 +216,28 @@ impl Desk {
                     Err(_) => history.is_unreadable = true,
                 }
                 desk.show_history_model(window, cx);
+            },
+        );
+    }
+
+    pub(crate) fn load_history_bodies(
+        &mut self,
+        of: HistoryCursor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.in_background(
+            window,
+            cx,
+            move |session| session.history_bodies(of),
+            move |desk, bodies, _, cx| {
+                let kept = match bodies {
+                    Ok(Some(bodies)) => Kept::Bodies(bodies),
+                    Ok(None) => Kept::Nothing,
+                    Err(_) => Kept::Unread,
+                };
+                let screen = desk.shell.read(cx).history.clone();
+                screen.update(cx, |screen, cx| screen.bodies_came(of, kept, cx));
             },
         );
     }

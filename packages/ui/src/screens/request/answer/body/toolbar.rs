@@ -9,9 +9,8 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use super::shape::LARGE;
-use super::{Body, Note, Pretty, View};
+use super::{Body, HoldsBody, Note, Pretty, View};
 use crate::screens::environment::model::WriteFailure;
-use crate::screens::request::RequestScreen;
 use crate::screens::request::outcome::Got;
 
 const LANGUAGES: [CodeLanguage; 7] = [
@@ -24,7 +23,7 @@ const LANGUAGES: [CodeLanguage; 7] = [
     CodeLanguage::Plain,
 ];
 
-fn language_name(language: CodeLanguage, cx: &Context<RequestScreen>) -> SharedString {
+fn language_name<H: HoldsBody>(language: CodeLanguage, cx: &Context<H>) -> SharedString {
     match language {
         CodeLanguage::Json => "JSON".into(),
         CodeLanguage::Xml => "XML".into(),
@@ -37,7 +36,7 @@ fn language_name(language: CodeLanguage, cx: &Context<RequestScreen>) -> SharedS
 }
 
 impl Body {
-    fn views(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
+    fn views<H: HoldsBody>(&self, got: &Got, cx: &mut Context<H>) -> AnyElement {
         let choices = [
             (View::Pretty, Msg::AnswerPretty),
             (View::Raw, Msg::AnswerRaw),
@@ -69,7 +68,7 @@ impl Body {
             .into_any_element()
     }
 
-    fn languages(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
+    fn languages<H: HoldsBody>(&self, got: &Got, cx: &mut Context<H>) -> AnyElement {
         let choices = LANGUAGES
             .map(|language| Choice::new(language, language_name(language, cx), ""))
             .to_vec();
@@ -100,7 +99,7 @@ impl Body {
             .into_any_element()
     }
 
-    fn wrap_switch(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
+    fn wrap_switch<H: HoldsBody>(&self, got: &Got, cx: &mut Context<H>) -> AnyElement {
         let tokens = tokens(cx);
         let code = self.code.read(cx);
         let (is_on, can) = (code.is_wrapped(), code.can_wrap(cx));
@@ -129,7 +128,7 @@ impl Body {
             .into_any_element()
     }
 
-    fn said(&self, cx: &Context<RequestScreen>) -> Option<(SharedString, bool)> {
+    fn said<H: HoldsBody>(&self, cx: &Context<H>) -> Option<(SharedString, bool)> {
         let said = match &self.note {
             Some(Note::Copied) => (Msg::AnswerCopied, false),
             Some(Note::Saved(file)) => {
@@ -159,7 +158,7 @@ impl Body {
         Some((said.0.text(cx), said.1))
     }
 
-    pub(super) fn toolbar(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
+    pub(super) fn toolbar<H: HoldsBody>(&self, got: &Got, cx: &mut Context<H>) -> AnyElement {
         let is_text = self.is_text;
         let has_code = is_text && self.view != View::Preview && !self.is_formatting();
         let views = (is_text || self.picture.is_some()).then(|| self.views(got, cx));
@@ -186,12 +185,14 @@ impl Body {
                 });
             buttons.push(copy.into_any_element());
         }
-        let (screen, got_here) = (cx.entity(), got.clone());
-        let save = IconButton::new("answer-save", Icon::Download, Msg::AnswerSave.text(cx))
-            .on_click(move |_, window, cx| {
-                screen.update(cx, |screen, cx| screen.save_answer(&got_here, window, cx));
-            });
-        buttons.push(save.into_any_element());
+        if H::SAVES {
+            let (screen, got_here) = (cx.entity(), got.clone());
+            let save = IconButton::new("answer-save", Icon::Download, Msg::AnswerSave.text(cx))
+                .on_click(move |_, window, cx| {
+                    screen.update(cx, |screen, cx| screen.save_body(&got_here, window, cx));
+                });
+            buttons.push(save.into_any_element());
+        }
         let tools = div()
             .flex()
             .flex_none()
@@ -214,7 +215,7 @@ impl Body {
             .into_any_element()
     }
 
-    pub(super) fn note(&self, cx: &mut Context<RequestScreen>) -> Option<AnyElement> {
+    pub(super) fn note<H: HoldsBody>(&self, cx: &mut Context<H>) -> Option<AnyElement> {
         let (said, is_bad) = self.said(cx)?;
         let tokens = tokens(cx);
         let note = div()
