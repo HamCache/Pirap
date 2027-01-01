@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
 use pirap_domain::script_names::names_in_a_script;
@@ -73,9 +73,10 @@ pub fn text_fields(document: &Document) -> Vec<TextField> {
     let is_a_request = document.kind() == DocKind::Request;
     let mut leaves = Vec::new();
     collect_text(&body, &mut Vec::new(), &mut leaves);
+    let earlier = earlier_variables_of_each_name(&body);
     leaves
         .into_iter()
-        .map(|leaf| describe(&body, is_a_request, leaf))
+        .map(|leaf| describe(&body, &earlier, is_a_request, leaf))
         .collect()
 }
 
@@ -249,7 +250,7 @@ fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<Leaf>) {
     }
 }
 
-fn describe(body: &Value, is_a_request: bool, leaf: Leaf) -> TextField {
+fn describe(body: &Value, earlier: &[usize], is_a_request: bool, leaf: Leaf) -> TextField {
     let Leaf {
         steps,
         text,
@@ -310,9 +311,9 @@ fn describe(body: &Value, is_a_request: bool, leaf: Leaf) -> TextField {
         }
         _ => (FieldPlace::Other { field }, FieldKind::Prose, Some(hint)),
     };
-    let earlier_of_this_name = match (&place, kind) {
-        (FieldPlace::Variable(name), FieldKind::VariableValue) => {
-            earlier_variables_named(body, steps, name)
+    let earlier_of_this_name = match (kind, steps) {
+        (FieldKind::VariableValue, [_, Step::Index(index), ..]) => {
+            earlier.get(*index).copied().unwrap_or_default()
         }
         _ => 0,
     };
@@ -370,18 +371,20 @@ fn describe_in_a_request(
     Some((place, FieldKind::AcceptsVariables, hint.map(str::to_owned)))
 }
 
-fn earlier_variables_named(body: &Value, steps: &[Step], name: &str) -> usize {
-    let [_, Step::Index(index), ..] = steps else {
-        return 0;
-    };
+fn earlier_variables_of_each_name(body: &Value) -> Vec<usize> {
     let variables = body.get("variables").and_then(Value::as_array);
-    variables.map_or(0, |variables| {
-        variables
-            .iter()
-            .take(*index)
-            .filter(|variable| variable.get("name").and_then(Value::as_str) == Some(name))
-            .count()
-    })
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let names = variables
+        .into_iter()
+        .flatten()
+        .map(|variable| variable.get("name").and_then(Value::as_str));
+    names
+        .map(|name| {
+            let seen = seen.entry(name.unwrap_or_default()).or_default();
+            *seen += 1;
+            *seen - 1
+        })
+        .collect()
 }
 
 fn text_beside(body: &Value, steps: &[Step], key: &str) -> Option<String> {
