@@ -21,8 +21,8 @@ The building blocks of the screens. A component knows nothing about the use case
 
 - Keep one `VariableCard` for a page, draw it once as the last child, and call `VariableCard::follow(&card, &text, window, cx)` for each `VariableText`, `CodeText` and `KeyValues` of the page. Hold the subscriptions. `follow` opens, closes and places the card.
 - On `CardEvent::Opened(name)` give what is known about the name with `show`. Call `show` again when the files change: text that the user typed stays.
-- `SaveAsked` names one place. Answer with `tell(outcome, content)`. When both places were typed in, the second `SaveAsked` comes after the first answer. `UndoAsked` lists what was saved, the last one first.
-- `CardContent` has no secret value, only that there is one. `RevealAsked` and `CopyAsked` ask for it. Answer with `reveal`, or copy it and `tell` the card `Copied`. A typed value travels as a `SecretValue`, so `Debug` of an event does not show it.
+- `SaveAsked` names one place. Answer with `tell(outcome, content)`. When both places were typed in, the second `SaveAsked` comes after the first answer. `UndoAsked` lists what was saved, the last one first. Answer it with `Undone`, or with `CouldNotUndo(side)` for the first place that could not be put back: the card stays open and names that place.
+- `CardContent` has no secret value, only that there is one. A box that was typed in before the name turned out to be secret is masked on the next `show`. `RevealAsked` and `CopyAsked` ask for it. Answer with `reveal`, or copy it and `tell` the card `Copied`. A typed value travels as a `SecretValue`, so `Debug` of an event does not show it.
 - The mouse opens the card after 250 ms and has 200 ms to reach it. A card with typed text, an error or a question never closes because the mouse left. A click outside saves what was typed.
 
 ## Tables of keys and values
