@@ -1550,6 +1550,8 @@
       "schema_missing": "The answer holds no schema (status {status})"
     },
     "script": {
+      "only_before": "Only available in Pre-request.",
+      "only_after": "Only available in Post-response.",
       "tab": "Script",
       "before": "Pre-request",
       "after": "Post-response",

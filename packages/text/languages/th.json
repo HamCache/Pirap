@@ -1361,6 +1361,8 @@
       "schema_missing": "คำตอบไม่มี schema (สถานะ {status})"
     },
     "script": {
+      "only_before": "ใช้ได้เฉพาะใน Pre-request",
+      "only_after": "ใช้ได้เฉพาะใน Post-response",
       "tab": "Script",
       "before": "Pre-request",
       "after": "Post-response",

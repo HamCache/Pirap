@@ -5,7 +5,7 @@ use pirap_domain::request::{Body, GraphQl, RawLanguage, Request};
 use pirap_text::Msg;
 
 use crate::screens::request::RequestScreen;
-use crate::screens::request::inputs::{CodeBox, TextBox, head};
+use crate::screens::request::inputs::{CodeBox, Completes, TextBox, head};
 use crate::screens::request::model::{Page, RequestChange};
 
 pub(super) fn colored(language: RawLanguage) -> CodeLanguage {
@@ -61,7 +61,11 @@ impl Raw {
         };
         let text = raw_text(&page.request).to_owned();
         let code = cx.new(|cx| CodeText::new(language, text, window, cx));
-        let typing = CodeBox::new("body-raw", code.clone(), raw_text, raw_change, cx);
+        let typing = CodeBox::new("body-raw", code.clone(), raw_text, raw_change, cx).completing(
+            Completes::Text,
+            page,
+            cx,
+        );
         Self { code, typing }
     }
 
@@ -120,7 +124,8 @@ impl GraphQlView {
                 page,
                 window,
                 cx,
-            ),
+            )
+            .completing(Completes::GraphQl, page, cx),
             variables: CodeBox::of_variables(
                 "body-variables",
                 CodeLanguage::Json,
@@ -129,7 +134,8 @@ impl GraphQlView {
                 page,
                 window,
                 cx,
-            ),
+            )
+            .completing(Completes::GraphQl, page, cx),
             operation: TextBox::new(
                 "body-operation",
                 |request| {
