@@ -593,19 +593,15 @@ fn steps_of_showing(cx: &mut TestAppContext, body: String) -> Steps {
 
 #[gpui_kit::test]
 #[cfg_attr(debug_assertions, ignore = "measured in a release build")]
-fn an_answer_of_ten_megabytes_is_drawn_without_a_long_stall(cx: &mut TestAppContext) {
+fn an_answer_of_ten_megabytes_never_stalls_for_100_milliseconds(cx: &mut TestAppContext) {
     let one = "{\"id\": 12345, \"name\": \"A shop\", \"ok\": true, \"price\": 1.50},";
-    for (what, between, is_one_line) in [("many lines", "\n", false), ("one line", " ", true)] {
+    for (what, between) in [("many lines", "\n"), ("one line", " ")] {
         let line = format!("{one}{between}");
         let body = format!("[{}]", line.repeat(10 * 1024 * 1024 / line.len()));
         let steps = steps_of_showing(cx, body);
         println!("{what}: {steps:?}");
-        let is_bounded = |step: &str| !is_one_line || step.ends_with("frame");
         for (step, took) in steps {
-            assert!(
-                !is_bounded(step) || took.as_millis() < 100,
-                "{what}, {step}: {took:?}"
-            );
+            assert!(took.as_millis() < 100, "{what}, {step}: {took:?}");
         }
     }
 }

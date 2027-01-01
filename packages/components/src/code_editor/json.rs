@@ -298,7 +298,8 @@ fn first_misplaced(pieces: &[Piece], end: usize) -> Option<usize> {
                 while let Some(Piece {
                     token: Token::Value(next),
                     ..
-                }) = rest.next_if(|next| next.is_glued && matches!(next.token, Token::Value(_)))
+                }) =
+                    rest.next_if(|next| next.is_glued && matches!(next.token, Token::Value(_)))
                 {
                     is_alone = false;
                     has_a_variable |= next.starts_with("{{");
@@ -410,11 +411,7 @@ fn formatted(text: &str) -> Result<String, JsonBreak> {
     if let Some(at) = first_misplaced(&pieces, text.trim_end().len()) {
         return Err(broken(at));
     }
-    let newline = if text.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut writer = written(&pieces, newline);
     if text.ends_with('\n') && !writer.text.is_empty() {
         writer.text.push_str(newline);

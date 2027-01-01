@@ -104,7 +104,10 @@ fn linked_picture(
 ) -> Option<Picture> {
     let (children, page) = match node {
         Node::Link(link) => (&link.children, link.url.clone()),
-        Node::LinkReference(link) => (&link.children, definitions.url_of(cx.source(), &link.identifier)?),
+        Node::LinkReference(link) => (
+            &link.children,
+            definitions.url_of(cx.source(), &link.identifier)?,
+        ),
         _ => return None,
     };
     let [only] = children.as_slice() else {
@@ -225,8 +228,7 @@ impl MarkdownPlugin for PictureInALine {
     }
 
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let picture =
-            linked_picture(node, cx, &self.1).or_else(|| picture(node, cx, &self.1))?;
+        let picture = linked_picture(node, cx, &self.1).or_else(|| picture(node, cx, &self.1))?;
         Some(node_of(self.name(), picture))
     }
 
