@@ -7,7 +7,7 @@ mod header;
 mod header_sets;
 mod inputs;
 mod line;
-mod method;
+pub(crate) mod method;
 pub mod model;
 mod new_host;
 pub mod outcome;

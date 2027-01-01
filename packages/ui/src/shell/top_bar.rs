@@ -1,7 +1,6 @@
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    App, Div, Entity, IntoElement, MouseButton, SharedString, Window, WindowControlArea, div, px,
-};
+use gpui_kit::{App, Div, Entity, IntoElement, MouseButton, Window, WindowControlArea, div, px};
 use pirap_components::{Choice, Dropdown, PopupSide, Press, Sidebar, words};
 use pirap_domain::{DocPath, WorkspaceRoot};
 use pirap_icons::Icon;
@@ -11,6 +10,7 @@ use pirap_themes::{look, tokens};
 use crate::screens::choose::model::Recent;
 use crate::screens::environment::model::EnvironmentItem;
 use crate::shared::{Command, Outbox, home_path};
+use crate::shell::SearchBox;
 
 pub const TOP_BAR_HEIGHT: f32 = 52.;
 const ROOM_FOR_TRAFFIC_LIGHTS: f32 = 90.;
@@ -104,6 +104,7 @@ pub struct TopBar {
     environments: Vec<EnvironmentItem>,
     active: Option<DocPath>,
     sidebar: Option<Entity<Sidebar>>,
+    search: Option<Entity<SearchBox>>,
     on_open_another: OnOpenAnother,
 }
 
@@ -120,12 +121,18 @@ impl TopBar {
             environments: Vec::new(),
             active: None,
             sidebar: None,
+            search: None,
             on_open_another: Box::new(on_open_another),
         }
     }
 
     pub fn sidebar(mut self, sidebar: Entity<Sidebar>) -> Self {
         self.sidebar = Some(sidebar);
+        self
+    }
+
+    pub fn search(mut self, search: Entity<SearchBox>) -> Self {
+        self.search = Some(search);
         self
     }
 
@@ -187,29 +194,36 @@ impl TopBar {
             .collect()
     }
 
-    fn search(cx: &App) -> impl IntoElement {
+    fn search_box(search: Entity<SearchBox>, cx: &App) -> impl IntoElement {
         let tokens = tokens(cx);
-        let label = SharedString::from(format!(
-            "{}. {}",
-            Msg::TopSearch.text(cx),
-            Msg::TopSearchLater.text(cx)
-        ));
-        Press::new("search", label)
+        let placed = search.clone();
+        let opened = search.clone();
+        let button = Press::new("search", Msg::TopSearch.text(cx))
             .radius(9.)
-            .disabled(true)
-            .flex_shrink(1.)
-            .w(px(240.))
-            .min_w(px(118.))
+            .w_full()
             .h(px(30.))
             .px(px(11.))
             .gap(px(7.))
             .border_1()
             .border_color(tokens.line)
             .bg(tokens.pill)
+            .hover(|style| style.border_color(tokens.accent))
+            .on_click(move |_, window, cx| {
+                opened.update(cx, |search, cx| search.open(window, cx));
+            })
             .child(Icon::Search.sized(16.).text_color(tokens.ink))
             .child(words(Msg::TopSearch.text(cx)))
             .child(div().flex_1())
-            .child(words("⌘K").text_color(tokens.muted))
+            .child(words("⌘K").text_color(tokens.muted));
+        div()
+            .flex_shrink(1.)
+            .w(px(240.))
+            .min_w(px(118.))
+            .child(button)
+            .child(search)
+            .on_prepaint(move |bounds, _, cx| {
+                placed.update(cx, |search, _| search.place_under(bounds));
+            })
     }
 }
 
@@ -263,7 +277,7 @@ impl RenderOnce for TopBar {
                 .pill(Icon::Folder),
             )
             .child(grip(div()).h_full().flex_1())
-            .child(Self::search(cx))
+            .children(self.search.map(|search| Self::search_box(search, cx)))
             .child(
                 Dropdown::new(
                     "environment",

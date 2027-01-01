@@ -83,11 +83,19 @@
       "dismiss": "Dismiss",
       "loading": "Loading…"
     },
+    "search": {
+      "field": "Search requests and environments",
+      "results": "Search results",
+      "recent": "Recently opened",
+      "none": "No request or environment matches",
+      "keys": "↑↓ Select · ↩ Open · Esc Close",
+      "requests": "Request",
+      "environments": "Environment"
+    },
     "top": {
       "workspace": "Workspace",
       "branch": "Branch",
       "search": "Search",
-      "search_later": "Search is not available yet",
       "environment": "Active environment",
       "no_environment": "No environment",
       "no_environment_about": "Variables come from the collection and globals",

@@ -11,6 +11,7 @@ actions!(
     pirap,
     [
         About,
+        OpenSearch,
         OpenSettings,
         OpenFolder,
         CloseWindow,
@@ -40,6 +41,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-o", OpenFolder, None),
         KeyBinding::new("cmd-b", ToggleSidebar, None),
+        KeyBinding::new("cmd-k", OpenSearch, None),
         KeyBinding::new("cmd-t", NewRequest, None),
         KeyBinding::new("cmd-w", CloseTab, None),
         KeyBinding::new("shift-cmd-w", CloseWindow, None),

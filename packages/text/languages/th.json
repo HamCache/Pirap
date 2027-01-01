@@ -71,11 +71,19 @@
       "dismiss": "ปิดข้อความนี้",
       "loading": "กำลังโหลด…"
     },
+    "search": {
+      "field": "ค้นหา request และ Environment",
+      "results": "ผลการค้นหา",
+      "recent": "เปิดล่าสุด",
+      "none": "ไม่พบ request หรือ Environment ที่ตรงกับคำนี้",
+      "keys": "↑↓ เลือก · ↩ เปิด · Esc ปิด",
+      "requests": "Request",
+      "environments": "Environment"
+    },
     "top": {
       "workspace": "Workspace",
       "branch": "Branch",
       "search": "ค้นหา",
-      "search_later": "ยังใช้การค้นหาไม่ได้",
       "environment": "Environment ที่ใช้",
       "no_environment": "ไม่มี Environment",
       "no_environment_about": "ใช้ตัวแปรของ Collection และ global",
