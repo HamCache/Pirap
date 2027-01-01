@@ -300,11 +300,16 @@ impl Desk {
             .filter(|tab| tab.path == path || path.holds(&tab.path))
             .filter_map(|tab| Some((branch.clone()?, tab.path)))
             .collect();
+        let deleted = path.clone();
         self.change_the_tree(
             window,
             cx,
             move |session| session.delete_in_tree(&path, &Actor::User),
-            move |desk, (), _, _| {
+            move |desk, (), _, cx| {
+                if let Some(branch) = &branch {
+                    let screen = desk.shell.read(cx).request.clone();
+                    screen.update(cx, |screen, _| screen.drop_the_texts_in(branch, &deleted));
+                }
                 if let Some(open) = &mut desk.open {
                     for key in &inside {
                         open.request.forget_the_runs(key);

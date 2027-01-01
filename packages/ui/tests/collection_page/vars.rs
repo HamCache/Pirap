@@ -11,7 +11,7 @@ use pirap_ui::shared::{Command, Menu};
 use super::common::requests::{enter, open_requests, path};
 use super::common::shop::{Shop, dev, head};
 use super::common::{Opened, open_as_saved};
-use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refunds, shop_of};
+use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refund, refunds, shop_of};
 
 const BASE_URL: usize = 0;
 const LOG: usize = 1;
@@ -1059,6 +1059,53 @@ fn the_name_of_a_folder_follows_the_rules_of_the_tree(cx: &mut TestAppContext) {
             let name = on_disk(&shop, &refunds()).name;
             assert_eq!(name, "Money back", "{language} {by:?}");
             app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_app_ends_without_asking_about_the_text_of_a_deleted_folder(cx: &mut TestAppContext) {
+    for is_deleted_here in [true, false] {
+        for returns in [false, true] {
+            let what = format!("here: {is_deleted_here}, returns: {returns}");
+            let shop = shop();
+            let mut app = open_requests(&shop, cx);
+            app.open_vars_of("Refunds");
+            app.write_the_variables(BROKEN, By::Mouse);
+            app.show_tab(HEADERS, By::Mouse);
+            let file = shop.workspace.documents.load(&refunds());
+            let file = file.expect("the folder is there").document;
+            if is_deleted_here {
+                let row = app.row("Refunds");
+                app.click(("row-menu", row));
+                app.click("tree-delete");
+                app.click("confirm-delete");
+            } else {
+                shop.delete_outside(&refund());
+                shop.delete_outside(&refunds());
+            }
+            app.wait_until("the folder is gone", |app| {
+                app.settle();
+                app.tabs().is_empty()
+            });
+            if returns {
+                shop.edit_outside(&refunds(), file);
+                app.settle();
+                app.click_row("Refunds");
+                app.show_tab("Vars", By::Mouse);
+                assert_eq!(app.is_shown_as_text(), !is_deleted_here, "{what}");
+                if !is_deleted_here {
+                    assert_eq!(app.lines(), BROKEN, "{what}");
+                }
+            }
+            let asks = returns && !is_deleted_here;
+            app.cx.simulate_keystrokes("cmd-q");
+            let is_open = !app.cx.windows().is_empty();
+            assert_eq!(is_open, asks, "{what}");
+            if is_open {
+                assert!(app.has("stay-here"), "{what}");
+                app.close();
+            }
         }
     }
 }
