@@ -3,12 +3,6 @@ import { withBase } from "vitepress";
 
 const items = [
   {
-    title: "Requests",
-    text: "Send HTTP and GraphQL requests, with pm scripts and the environment you picked. Version 0.2.0.",
-    link: "/guide/requests",
-    icon: "M21 3L10 14M21 3l-7 18-4-7-7-4z",
-  },
-  {
     title: "Flows",
     text: "Connect requests on a canvas and pass a login token from one step to the next. Version 0.4.0.",
     link: "/guide/flows",
