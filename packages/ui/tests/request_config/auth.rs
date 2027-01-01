@@ -641,3 +641,18 @@ fn a_login_typed_on_one_branch_is_not_offered_on_another(cx: &mut TestAppContext
     assert_eq!(app.auth_text("username"), None);
     assert!(app.shown_in("Username").is_empty());
 }
+
+#[gpui_kit::test]
+fn a_secret_stays_open_while_typing_passes_over_the_stored_value(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    shop.put_secret_in(&in_orders("list"), password(), "made-up-password");
+    let mut app = open_list(&shop, cx);
+    reveal_and_enter_the_password(&mut app);
+    app.press("x");
+    assert!(app.page().item.draft.is_some());
+    app.press("backspace");
+    assert!(app.page().item.draft.is_none(), "it is the stored value");
+    assert_eq!(app.shown_in("Password"), "made-up-password");
+    app.press("N");
+    assert_eq!(app.shown_in("Password"), "made-up-passwordN");
+}
