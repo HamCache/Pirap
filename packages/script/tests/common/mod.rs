@@ -2,8 +2,9 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
     Answer, CookieJar, LoadedPackages, PackageCall, PackageRefusal, ScriptHost, ScriptInfo,
@@ -15,6 +16,9 @@ use pirap_domain::{Level, SecretValue};
 use pirap_script::QuickJs;
 
 pub const TIME_ON_A_SLOW_COMPUTER: Duration = Duration::from_secs(120);
+pub const TIME_FOR_EARLIER_SCRIPTS_TO_END: Duration = Duration::from_secs(120);
+
+static ROOM: RwLock<()> = RwLock::new(());
 
 pub type Respond = Box<dyn Fn(&Request, &StopSwitch) -> Result<Answer, String> + Send + Sync>;
 
@@ -228,7 +232,47 @@ pub fn after(source: &str, answer: Answer) -> ScriptOrder {
 }
 
 pub fn run(order: &ScriptOrder, host: &Host) -> ScriptOutcome {
-    QuickJs.run(order, host, &StopSwitch::default())
+    run_in_turn(order, host, &StopSwitch::default()).0
+}
+
+pub fn run_in_turn(
+    order: &ScriptOrder,
+    host: &Host,
+    stop: &StopSwitch,
+) -> (ScriptOutcome, Duration) {
+    once_there_is_room(|| {
+        let _beside_others = ROOM.read().unwrap_or_else(PoisonError::into_inner);
+        timed(order, host, stop)
+    })
+}
+
+pub fn run_alone<T>(go: impl FnOnce() -> T) -> T {
+    let _alone = ROOM.write().unwrap_or_else(PoisonError::into_inner);
+    go()
+}
+
+pub fn once_there_is_room(
+    mut go: impl FnMut() -> (ScriptOutcome, Duration),
+) -> (ScriptOutcome, Duration) {
+    let deadline = Instant::now() + TIME_FOR_EARLIER_SCRIPTS_TO_END;
+    loop {
+        let (outcome, took) = go();
+        let is_refused = outcome.error.as_ref().is_some_and(|error| {
+            error
+                .to_string()
+                .contains("earlier scripts that do not end")
+        });
+        if !is_refused || Instant::now() > deadline {
+            return (outcome, took);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+pub fn timed(order: &ScriptOrder, host: &Host, stop: &StopSwitch) -> (ScriptOutcome, Duration) {
+    let start = Instant::now();
+    let outcome = QuickJs.run(order, host, stop);
+    (outcome, start.elapsed())
 }
 
 pub fn files(folder: &str) -> std::path::PathBuf {

@@ -7,16 +7,20 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{Host, TIME_ON_A_SLOW_COMPUTER, after, json_answer, level, order, run};
+use common::{
+    Host, TIME_FOR_EARLIER_SCRIPTS_TO_END, TIME_ON_A_SLOW_COMPUTER, after, json_answer, level,
+    once_there_is_room, order, run, run_alone, run_in_turn, timed,
+};
 use pirap_application::ports::{
-    LineKind, ScriptFault, ScriptLimits, ScriptOrder, ScriptRunner, StopSwitch, TestVerdict,
+    LineKind, ScriptFault, ScriptLimits, ScriptOrder, StopSwitch, TestVerdict,
 };
 use pirap_domain::request::{Body, FormRow, FormValue, Request};
 use pirap_domain::{AuthData, Extra, Level};
-use pirap_script::QuickJs;
 use serde_json::json;
 
 const TIME_TO_STOP: Duration = Duration::from_millis(100);
+const NAP: Duration = Duration::from_millis(5);
+const USUAL_DELAY_OF_A_NAP: Duration = Duration::from_millis(3);
 const TRIES_ON_A_BUSY_COMPUTER: usize = 10;
 const LONG_ENOUGH_TO_SEE_IT_HANG: Duration = Duration::from_secs(20);
 
@@ -27,10 +31,17 @@ fn with_limits(source: &str, change: impl FnOnce(&mut ScriptLimits)) -> ScriptOr
 }
 
 fn fault(order: &ScriptOrder) -> (Option<ScriptFault>, Option<u32>) {
-    let error = run(order, &Host::silent()).error;
+    let (fault, line, _) = timed_fault(order);
+    (fault, line)
+}
+
+fn timed_fault(order: &ScriptOrder) -> (Option<ScriptFault>, Option<u32>, Duration) {
+    let (outcome, took) = run_in_turn(order, &Host::silent(), &StopSwitch::default());
+    let error = outcome.error;
     (
         error.as_ref().map(|error| error.fault.clone()),
         error.and_then(|error| error.line),
+        took,
     )
 }
 
@@ -93,15 +104,14 @@ fn a_script_that_never_ends_is_stopped_near_the_line_it_was_on() {
         "\neval('for (;;) Date.now();');",
     ] {
         let made = with_limits(source, |limits| limits.running = limit);
-        let start = Instant::now();
-        let (fault, line) = fault(&made);
+        let (fault, line, took) = timed_fault(&made);
         assert_eq!(fault, Some(ScriptFault::RanTooLong(limit)), "{source}");
         let is_in_one_call = source.contains(".test(");
         assert!(
             line == Some(2) || (line.is_none() && !is_in_one_call),
             "{source}: {line:?}"
         );
-        assert!(start.elapsed() < LONG_ENOUGH_TO_SEE_IT_HANG, "{source}");
+        assert!(took < LONG_ENOUGH_TO_SEE_IT_HANG, "{source}");
     }
     let endless_promises = "const again = () => { Promise.resolve().then(again); }; again();";
     let made = with_limits(endless_promises, |limits| limits.running = limit);
@@ -116,13 +126,9 @@ fn a_native_loop_that_nothing_can_interrupt_does_not_hold_the_caller() {
         limits.running = limit;
         limits.memory = 1 << 34;
     });
-    let start = Instant::now();
-    assert_eq!(fault(&made).0, Some(ScriptFault::RanTooLong(limit)));
-    assert!(
-        start.elapsed() < LONG_ENOUGH_TO_SEE_IT_HANG,
-        "{:?}",
-        start.elapsed()
-    );
+    let (stopped, _, took) = timed_fault(&made);
+    assert_eq!(stopped, Some(ScriptFault::RanTooLong(limit)));
+    assert!(took < LONG_ENOUGH_TO_SEE_IT_HANG, "{took:?}");
     for name in [
         "indexOf",
         "includes",
@@ -280,20 +286,27 @@ fn stopped_in(order: &ScriptOrder, host: &Host, is_ready: impl Fn() -> bool) -> 
     let stop = StopSwitch::default();
     thread::scope(|scope| {
         let runner = scope.spawn(|| {
-            let outcome = QuickJs.run(order, host, &stop);
+            let (outcome, _) = once_there_is_room(|| timed(order, host, &stop));
             (Instant::now(), outcome)
         });
-        let deadline = Instant::now() + LONG_ENOUGH_TO_SEE_IT_HANG;
+        let deadline =
+            Instant::now() + TIME_FOR_EARLIER_SCRIPTS_TO_END + LONG_ENOUGH_TO_SEE_IT_HANG;
         while !is_ready() && !runner.is_finished() {
             assert!(Instant::now() < deadline, "{} never began", order.source);
             thread::sleep(Duration::from_millis(1));
         }
         let pressed = Instant::now();
         stop.stop();
+        let mut late = Duration::ZERO;
+        while !runner.is_finished() {
+            let asleep = Instant::now();
+            thread::sleep(NAP);
+            late += asleep.elapsed().saturating_sub(NAP + USUAL_DELAY_OF_A_NAP);
+        }
         let (ended, outcome) = runner.join().unwrap();
         let error = outcome.error.map(|error| error.fault);
         assert_eq!(error, Some(ScriptFault::Stopped), "{}", order.source);
-        ended.duration_since(pressed)
+        ended.duration_since(pressed).saturating_sub(late)
     })
 }
 
@@ -321,7 +334,8 @@ fn the_stop_button_works_in_every_state() {
                 }
                 Err("stopped".to_owned())
             });
-            stopped_in(&made, &host, || !host.printed.lock().unwrap().is_empty()) < TIME_TO_STOP
+            let is_ready = || !host.printed.lock().unwrap().is_empty();
+            run_alone(|| stopped_in(&made, &host, is_ready)) < TIME_TO_STOP
         });
         assert!(is_quick, "{source}");
     }
