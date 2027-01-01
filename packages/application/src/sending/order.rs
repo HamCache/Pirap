@@ -326,11 +326,11 @@ impl Headers {
     }
 }
 
-fn lower(name: &str) -> String {
+pub(crate) fn lower(name: &str) -> String {
     name.trim().to_ascii_lowercase()
 }
 
-fn names_of(rows: &[HeaderEntry]) -> impl Iterator<Item = String> {
+pub(crate) fn names_of(rows: &[HeaderEntry]) -> impl Iterator<Item = String> {
     let names = rows.iter().map(|row| lower(&row.name));
     names.filter(|name| !name.is_empty())
 }
@@ -339,7 +339,7 @@ fn names_sent(headers: &[(String, String)]) -> impl Iterator<Item = String> {
     headers.iter().map(|(name, _)| lower(name))
 }
 
-fn last_of_each_name(rows: &[HeaderEntry]) -> Vec<&HeaderEntry> {
+pub(crate) fn last_of_each_name(rows: &[HeaderEntry]) -> Vec<&HeaderEntry> {
     let mut seen = BTreeSet::new();
     let used = rows.iter().rev().filter(|row| row.enabled);
     let mut last: Vec<&HeaderEntry> = used.filter(|row| seen.insert(lower(&row.name))).collect();

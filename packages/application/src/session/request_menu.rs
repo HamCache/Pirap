@@ -77,7 +77,7 @@ impl State {
         }
     }
 
-    fn title_of(&self, path: &DocPath) -> String {
+    pub(super) fn title_of(&self, path: &DocPath) -> String {
         let sheet = self.sheet(path);
         let title = sheet.map_or(path.file_stem(), |sheet| sheet.document.title(path));
         title.to_owned()

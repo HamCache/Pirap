@@ -289,23 +289,12 @@ impl State {
         let Document::Request(request) = &mut document else {
             return document;
         };
-        let (mut method, mut url) = (None, None);
-        for path in path.groups_around() {
-            let saved = self
-                .ready(&path)
-                .and_then(|ready| ready.loaded.document.group());
-            if let Some(group) = saved {
-                let named = group.presets.method.as_ref();
-                let named = named.filter(|method| !method.trim().is_empty());
-                method = method.or(named);
-                url = url.or(group.presets.url.as_ref());
-            }
+        let presets = self.presets_from(path.groups_around());
+        if let Some(method) = presets.method {
+            request.method = method.value;
         }
-        if let Some(method) = method {
-            request.method.clone_from(method);
-        }
-        if let Some(url) = url {
-            request.url.clone_from(url);
+        if let Some(url) = presets.url {
+            request.url = url.value;
         }
         document
     }
