@@ -8,12 +8,14 @@ use common::Opened;
 use common::requests::{document, in_orders, open_requests, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::{Modifiers, TestAppContext};
 use pirap_application::ports::{DocumentStore, SendError};
 use pirap_application::session::EditPlace;
 use pirap_application::testing::{FakeSender, answer_to};
-use pirap_domain::request::{Body, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request};
+use pirap_domain::request::{
+    Body, BodyKind, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request,
+};
 use pirap_domain::{Address, Cookies, Timestamp};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::{Command, Menu};
@@ -923,4 +925,49 @@ fn cmd_period_stops_the_send_of_a_question_from_another_menu(cx: &mut TestAppCon
     app.click(("menu", Menu::Request as usize));
     assert!(app.says("Stopped"));
     assert!(server.got().is_empty());
+}
+
+fn click_the_body_editor(app: &mut Opened<'_>) {
+    let elements = app.cx.update(|window, _| window.elements());
+    let editor = elements.iter().find(|one| {
+        one.label().is_some_and(|label| {
+            ["Body. ", "Body, no value", "Body, line"]
+                .iter()
+                .any(|start| label.starts_with(start))
+        })
+    });
+    let place = editor.expect("the editor of the body").bounds().center();
+    app.cx.simulate_click(place, Modifiers::default());
+    app.settle();
+}
+
+#[gpui_kit::test]
+fn a_file_chosen_late_keeps_the_text_typed_in_the_body(cx: &mut TestAppContext) {
+    const TYPED: &str = "typed while the file panel was open";
+    let mut list = request("List", "POST");
+    list.body = Body::Binary {
+        file: String::new(),
+        extra: Default::default(),
+    };
+    let shop = shop_with([(in_orders("list"), list)]);
+    shop.fakes.files.put("/work/shop/a.png", "x");
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("request-section-3");
+    app.click("body-binary-choose");
+    app.pick("body-kind", 3);
+    click_the_body_editor(&mut app);
+    app.write(TYPED);
+    assert!(app.cx.did_prompt_for_paths(), "no File chooser is open");
+    app.cx
+        .simulate_path_prompt_response(|_| Some(vec!["/work/shop/a.png".into()]));
+    app.settle();
+
+    let body = app.page().request.body;
+    assert_eq!(body.kind(), BodyKind::Binary);
+    let Body::Raw { text, .. } = body.turned_into(BodyKind::Raw) else {
+        panic!("not raw");
+    };
+    assert_eq!(text, TYPED);
 }
