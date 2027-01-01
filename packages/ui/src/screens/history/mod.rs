@@ -3,6 +3,7 @@ pub mod model;
 mod sent;
 #[cfg(any(feature = "dev", debug_assertions))]
 pub mod states;
+mod whole;
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -28,6 +29,7 @@ use pirap_themes::tokens;
 
 use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, WhoFilter};
 use crate::screens::history::sent::SentRequest;
+use crate::screens::history::whole::Whole;
 use crate::screens::settings::model::SettingsPage;
 use crate::screens::soon::soon;
 use crate::shared::{Command, LeakOf, Menu, Outbox, document_name, leak_box};
@@ -57,6 +59,7 @@ pub struct HistoryScreen {
     list: FocusHandle,
     has_copied_command: bool,
     scroll: UniformListScrollHandle,
+    whole: Option<Whole>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -324,6 +327,7 @@ impl HistoryScreen {
             list: cx.focus_handle().tab_stop(true),
             has_copied_command: false,
             scroll: UniformListScrollHandle::new(),
+            whole: None,
         }
     }
 
@@ -670,7 +674,7 @@ impl HistoryScreen {
             .into_any_element()
     }
 
-    fn detail(&self, entry: &Entry, cx: &App) -> AnyElement {
+    fn detail(&self, entry: &Entry, cx: &Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let described = describe(&entry.event, cx);
         let at = Moment::new(entry.stamp.at, cx);
@@ -780,6 +784,7 @@ impl HistoryScreen {
                             .child(code(to).flex_1().min_w_0())
                     }))
             });
+        let whole = self.whole_button(entry, cx);
         div()
             .id("history-detail")
             .role(Role::Region)
@@ -807,6 +812,7 @@ impl HistoryScreen {
                 };
                 words(about.text(cx)).mt(px(12.)).text_color(tokens.muted)
             }))
+            .children(whole)
             .into_any_element()
     }
 
@@ -856,6 +862,7 @@ impl HistoryScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let whole = self.whole_window(window, cx);
         let tokens = tokens(cx);
         let model = &self.model;
         let has_none = model.entries.is_empty();
@@ -954,6 +961,7 @@ impl HistoryScreen {
                             .child(words(Msg::HistoryReadOnly.text(cx))),
                     ),
             )
+            .children(whole)
             .into_any_element()
     }
 }

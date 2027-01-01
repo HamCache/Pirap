@@ -130,6 +130,9 @@ impl Shell {
         } else if self.leaving.is_none() && self.cookies.read(cx).is_open() {
             self.cookies
                 .update(cx, |cookies, cx| cookies.focus_the_window(window, cx));
+        } else if self.leaving.is_none() && self.history.read(cx).has_modal() {
+            self.history
+                .update(cx, |history, cx| history.focus_the_window(window, cx));
         } else {
             self.root.focus(window, cx);
         }
@@ -162,6 +165,7 @@ impl Shell {
             || self.settings.read(cx).has_modal()
             || self.branches.read(cx).is_open()
             || self.cookies.read(cx).is_open()
+            || self.history.read(cx).has_modal()
     }
 
     pub fn ask_to_leave(
@@ -184,6 +188,7 @@ impl Shell {
         self.search.update(cx, SearchBox::close);
         self.branches.update(cx, BranchPanel::leave);
         self.cookies.update(cx, CookiePanel::leave);
+        self.history.update(cx, HistoryScreen::leave);
         self.workspace.root = Some(root);
         self.is_choosing = false;
         cx.notify();
@@ -196,6 +201,7 @@ impl Shell {
         self.environment.update(cx, EnvironmentScreen::leave);
         self.branches.update(cx, BranchPanel::leave);
         self.cookies.update(cx, CookiePanel::leave);
+        self.history.update(cx, HistoryScreen::leave);
         self.dev_tools.update(cx, DevTools::step_back);
         self.chooser
             .update(cx, |chooser, cx| chooser.set(model, cx));

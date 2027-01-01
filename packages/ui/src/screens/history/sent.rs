@@ -1,6 +1,6 @@
 use gpui_kit::{App, SharedString};
 use pirap_domain::history::{HeaderLine, NotSentBecause, SendResult, TestCount};
-use pirap_domain::{DocPath, RedactedText};
+use pirap_domain::{DocPath, Event, LoggedEvent, RedactedText};
 use pirap_text::{Msg, digits, duration, size};
 
 use super::{Described, Fact, Mood};
@@ -18,25 +18,55 @@ pub(super) struct SentRequest<'a> {
     pub tests: Option<TestCount>,
 }
 
-struct Outcome {
-    short: SharedString,
-    long: SharedString,
-    mood: Mood,
-    facts: Vec<Fact>,
+pub(super) struct Outcome {
+    pub short: SharedString,
+    pub long: SharedString,
+    pub mood: Mood,
+    pub facts: Vec<Fact>,
 }
 
-impl SentRequest<'_> {
-    pub fn described(&self, cx: &App) -> Described {
-        let (method, name) = (
-            self.method.to_string(),
-            document_name(self.document).to_string(),
-        );
-        let was_sent = !matches!(self.result, SendResult::NotSent { .. });
-        let title = if was_sent {
-            Msg::HistoryRequestSent { method, name }
-        } else {
-            Msg::HistoryRequestNotSent { method, name }
+impl<'a> SentRequest<'a> {
+    pub fn of(event: &'a LoggedEvent<RedactedText>) -> Option<Self> {
+        let LoggedEvent::Known(Event::RequestSent {
+            document,
+            environment,
+            method,
+            url,
+            headers,
+            body_bytes,
+            millis,
+            result,
+            tests,
+        }) = event
+        else {
+            return None;
         };
+        Some(Self {
+            document,
+            environment: environment.as_ref(),
+            method,
+            url,
+            headers,
+            body_bytes: *body_bytes,
+            millis: *millis,
+            result,
+            tests: *tests,
+        })
+    }
+
+    pub fn title(&self) -> Msg {
+        let method = self.method.to_string();
+        let name = document_name(self.document).to_string();
+        if matches!(self.result, SendResult::NotSent { .. }) {
+            Msg::HistoryRequestNotSent { method, name }
+        } else {
+            Msg::HistoryRequestSent { method, name }
+        }
+    }
+
+    pub fn described(&self, cx: &App) -> Described {
+        let was_sent = !matches!(self.result, SendResult::NotSent { .. });
+        let title = self.title();
         let outcome = self.outcome(cx);
         let mut facts = vec![Fact {
             label: Msg::HistoryResult,
@@ -80,7 +110,7 @@ impl SentRequest<'_> {
         }
     }
 
-    fn outcome(&self, cx: &App) -> Outcome {
+    pub fn outcome(&self, cx: &App) -> Outcome {
         let time = duration(self.millis);
         match self.result {
             SendResult::Answered {

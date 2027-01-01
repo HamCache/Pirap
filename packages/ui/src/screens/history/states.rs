@@ -8,11 +8,13 @@ use pirap_domain::history::{
 };
 use pirap_domain::{
     Actor, ClientName, DocPath, EntryId, Event, EventStamp, HistoryLimits, HistoryMenu, ImportKind,
-    LoggedEntry, LoggedEvent, RedactedText, Redactor, SecretSlot, Timestamp,
+    KeptBodies, KeptBody, KeptContent, LoggedEntry, LoggedEvent, RedactedText, Redactor,
+    SecretSlot, Timestamp,
 };
 
 use crate::dev::states::{DAY, HOUR, MINUTE, NOW, commit, environment, named, variable};
 use crate::screens::history::model::{HistoryModel, HistoryTrouble, Period, Usage};
+use crate::screens::history::whole::{Kept, cursor};
 use crate::shared::{Leak, Menu};
 use crate::shell::Shell;
 
@@ -300,6 +302,101 @@ fn requests_from(first: usize) -> HistoryModel {
     model
 }
 
+const CREATED: &str = r#"{
+  "id": "ord_1042",
+  "status": "pending",
+  "total": 1290,
+  "currency": "THB",
+  "items": [{ "sku": "tee-black-m", "qty": 2 }],
+  "customer": { "email": "ann@example.com" }
+}"#;
+const CUT: &str = r#"{
+  "orders": [
+    { "id": "ord_1042", "sku": "tee-black-m" },
+    { "id": "ord_1043", "sku": "mug-wh"#;
+const ASKED: &str = r#"{ "items": [{ "sku": "tee-black-m", "qty": 2 }] }"#;
+
+fn lines(headers: &[(&str, &str)]) -> Vec<HeaderLine<RedactedText>> {
+    let lines = headers.iter().map(|(name, value)| HeaderLine {
+        name: redacted(name),
+        value: redacted(value),
+    });
+    lines.collect()
+}
+
+fn kept(media_type: &str, is_cut: bool, content: KeptContent) -> KeptBody {
+    KeptBody {
+        media_type: Some(redacted(media_type)),
+        is_cut,
+        content,
+    }
+}
+
+fn whole_state(state: &str) -> Option<(HistoryModel, Kept)> {
+    let text = |text: &str| KeptContent::Text {
+        text: redacted(text),
+    };
+    let (media_type, body_bytes, answer) = match state {
+        "whole" | "nobody" => (
+            "application/json",
+            1_240,
+            kept("application/json", false, text(CREATED)),
+        ),
+        "cut" => (
+            "application/json",
+            4_200_000,
+            kept("application/json", true, text(CUT)),
+        ),
+        "binary" => (
+            "image/png",
+            48_000,
+            kept("image/png", false, KeptContent::Binary),
+        ),
+        _ => return None,
+    };
+    let bodies = match state {
+        "nobody" => Kept::Nothing,
+        _ => Kept::Bodies(KeptBodies {
+            written_headers: Vec::new(),
+            request: Some(kept("application/json", false, text(ASKED))),
+            answer: Some(answer),
+        }),
+    };
+    let event = Event::RequestSent {
+        document: request("Create order"),
+        environment: Some(environment("dev")),
+        method: redacted("POST"),
+        url: redacted("http://localhost:3000/orders"),
+        headers: lines(&[
+            ("Authorization", "Bearer ***"),
+            ("Content-Type", "application/json"),
+            ("Accept", "*/*"),
+            ("User-Agent", "Pirap/0.2.0"),
+            ("Host", "localhost:3000"),
+        ]),
+        body_bytes: ASKED.len() as u64,
+        millis: 84,
+        result: SendResult::Answered {
+            status: 201,
+            reason: redacted("Created"),
+            headers: lines(&[
+                ("content-type", media_type),
+                ("content-length", &body_bytes.to_string()),
+                ("date", "Wed, 30 Dec 2026 07:33:20 GMT"),
+                ("location", "/orders/ord_1042"),
+                ("cache-control", "no-store"),
+                ("x-request-id", "req-7f31"),
+            ]),
+            body_bytes,
+        },
+        tests: Some(TestCount { passed: 2, all: 2 }),
+    };
+    let mut model = requests();
+    let first = entry(100, "14:33:20", Actor::User, "feat/checkout", event);
+    *model.entries.first_mut()? = Arc::new(first);
+    Some((model, bodies))
+}
+
 fn history_state(state: &str) -> Option<HistoryModel> {
     let bare = || HistoryModel {
         entries: Vec::new(),
@@ -344,8 +441,24 @@ fn history_state(state: &str) -> Option<HistoryModel> {
     Some(model)
 }
 
-pub(crate) fn show(shell: &mut Shell, name: &str, _: &mut Window, cx: &mut Context<Shell>) -> bool {
+pub(crate) fn show(
+    shell: &mut Shell,
+    name: &str,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> bool {
     shell.show(Menu::History, cx);
+    if let Some((model, kept)) = whole_state(name) {
+        shell.history.update(cx, |screen, cx| {
+            let first = model.entries.first().cloned();
+            screen.set(model, cx);
+            if let Some(entry) = first {
+                screen.open_whole(&entry, window, cx);
+                screen.bodies_came(cursor(&entry), kept, cx);
+            }
+        });
+        return true;
+    }
     let Some(model) = history_state(name) else {
         return false;
     };

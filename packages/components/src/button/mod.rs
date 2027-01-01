@@ -335,6 +335,12 @@ impl IconButton {
         self
     }
 
+    pub fn safe(mut self, modal: &ModalFocus) -> Self {
+        self.press = self.press.focus(modal.safe());
+        self.press.always_shows_focus = true;
+        self
+    }
+
     pub fn small(mut self) -> Self {
         self.size = 24.;
         self

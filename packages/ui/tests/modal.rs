@@ -8,7 +8,7 @@ use pirap_ui::dev::states::{STATES, environment};
 use pirap_ui::screens::environment::model::Kept;
 use pirap_ui::shared::{Command, Menu};
 
-const MODALS: [(&str, &str); 16] = [
+const MODALS: [(&str, &str); 17] = [
     ("env-leak", "label-and-save"),
     ("env-export-secret", "choose-destination"),
     ("env-export-all", "leave-export"),
@@ -25,6 +25,7 @@ const MODALS: [(&str, &str); 16] = [
     ("req-package", "refuse-packages"),
     ("req-set-name", "header-set-name"),
     ("req-set-delete", "keep-header-set"),
+    ("hist-whole", "history-whole-close"),
 ];
 
 const QUESTIONS: [(&str, &[&str]); 4] = [
@@ -120,7 +121,11 @@ fn nothing_outside_a_modal_can_be_reached(cx: &mut gpui_kit::TestAppContext) {
             ("sidebar handle", 322., 500.),
             ("backdrop", 1200., 740.),
         ];
-        for (name, x, y) in targets {
+        let panel = app.find("modal-panel").bounds();
+        let outside = targets
+            .into_iter()
+            .filter(|(_, x, y)| !panel.contains(&point(px(*x), px(*y))));
+        for (name, x, y) in outside {
             press_at(&mut app, x, y);
             assert!(is_open(&mut app), "{state}: {name} closed the modal");
             assert_eq!(app.menu(), menu, "{state}: {name}");

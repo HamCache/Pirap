@@ -2,6 +2,7 @@ use pirap_application::session::{CookieForm, CookiePlace, CookieScope};
 use std::path::PathBuf;
 
 use gpui_kit::{App, AppContext as _, Entity, EventEmitter};
+use pirap_application::ports::HistoryCursor;
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{
@@ -162,6 +163,7 @@ pub enum Command {
         branch: Option<BranchKey>,
     },
     LoadMoreHistory,
+    LoadHistoryBodies(HistoryCursor),
     WriteHistoryAgain,
     ChangeLimits(HistoryLimits),
     LowerLimits(HistoryLimits),

@@ -23,6 +23,8 @@ pub mod states;
 mod strip;
 mod vault_question;
 
+pub(in crate::screens) use answer::body::{Body as AnswerBody, HoldsBody};
+
 use std::collections::HashMap;
 use std::time::Duration;
 
