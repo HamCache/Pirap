@@ -60,7 +60,7 @@ The terminal prints the address to open.
 
 ## Development
 
-The app is a Cargo workspace in [`crates/`](crates/README.md). `./scripts/check.sh` runs every check that CI runs, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny).
+The app is a Cargo workspace in [`packages/`](packages/README.md). `./tasks/check.sh` runs every check that CI runs, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny).
 
 ## Sister project
 

@@ -1,0 +1,180 @@
+use gpui_kit::{Context, Window};
+use pirap_domain::{
+    BranchKey, BranchName, CommitId, DocPath, FileStem, Timestamp, VarName, WorkspaceRoot,
+};
+
+use crate::screens::{branches, choose, environment, git, history, settings};
+use crate::shared::Menu;
+use crate::shell::Shell;
+
+pub const NOW: i64 = 1_798_641_200_000;
+pub(crate) const MINUTE: i64 = 60_000;
+pub(crate) const HOUR: i64 = 60 * MINUTE;
+pub(crate) const DAY: i64 = 24 * HOUR;
+
+pub const STATES: &[&str] = &[
+    "ws-recent",
+    "ws-first",
+    "ws-found",
+    "ws-error",
+    "env-list",
+    "env-no-side",
+    "env-changed",
+    "env-source-unread",
+    "env-import",
+    "env-compose",
+    "env-warn",
+    "env-error",
+    "env-broken",
+    "env-edit",
+    "env-lines",
+    "env-unwritten",
+    "env-unwritten-quit",
+    "env-unwritten-row",
+    "env-row-menu",
+    "env-row-menu-secret",
+    "env-row-menu-local",
+    "env-row-off",
+    "env-env-menu",
+    "env-rename",
+    "env-duplicate",
+    "env-delete",
+    "env-delete-kept",
+    "env-source-ask",
+    "env-newer",
+    "env-newer-edit",
+    "env-stray",
+    "env-stray-edit",
+    "env-script-secret",
+    "env-import-newer",
+    "env-recent",
+    "env-other-window",
+    "env-tracked",
+    "env-unignored",
+    "env-found-tracked",
+    "env-found-open",
+    "env-leak",
+    "env-leak-copy",
+    "env-moved",
+    "env-asis",
+    "env-empty",
+    "env-conflict",
+    "env-export",
+    "env-export-secret",
+    "env-export-all",
+    "env-export-left",
+    "env-export-error",
+    "env-export-done",
+    "hist-list",
+    "hist-mcp",
+    "hist-none",
+    "hist-empty",
+    "hist-error",
+    "hist-tracked",
+    "hist-unignored",
+    "set-general",
+    "set-history",
+    "set-unread",
+    "set-ask",
+    "set-over",
+    "set-confirm",
+    "set-cleared",
+    "set-error",
+    "set-newer",
+    "git-changes",
+    "git-tree",
+    "git-outside",
+    "git-nomsg",
+    "git-secret",
+    "git-hook",
+    "git-done",
+    "git-clean",
+    "git-merge",
+    "git-graph",
+    "git-nogit",
+    "git-nogit-failed",
+    "git-nogit-running",
+    "git-first",
+    "git-binary",
+    "git-large",
+    "git-running",
+    "git-quitting",
+    "git-quit-message",
+    "git-secret-message",
+    "git-no-convert",
+    "git-secrets",
+    "git-unchecked",
+    "git-private",
+    "git-by-hook",
+    "git-head-moved",
+    "git-late",
+    "git-late-first",
+    "branch",
+    "branch-other",
+    "branch-refused",
+    "branch-switching",
+    "branch-none",
+    "soon",
+];
+
+pub fn root(path: &str) -> WorkspaceRoot {
+    WorkspaceRoot::new(path).expect("test paths are absolute")
+}
+
+pub fn environment(name: &str) -> DocPath {
+    DocPath::environment(&FileStem::parse(name).expect("test names are valid"))
+}
+
+pub fn variable(name: &str) -> VarName {
+    VarName::parse(name).expect("test names are valid")
+}
+
+pub(crate) fn named(branch: &str) -> BranchKey {
+    BranchKey::Named(branch_name(branch))
+}
+
+pub fn branch_name(branch: &str) -> BranchName {
+    BranchName::parse(branch).expect("test branches are valid")
+}
+
+pub fn commit(short: &str) -> CommitId {
+    CommitId::parse(&format!("{short:0<40}")).expect("test commits are hex")
+}
+
+pub fn is_chooser(state: &str) -> bool {
+    state.starts_with("ws-")
+}
+
+pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
+    let (group, name) = state.split_once('-').unwrap_or((state, ""));
+    if group == "ws" {
+        return match choose::states::chooser_state(name) {
+            Some(model) => {
+                shell.choose(model, cx);
+                true
+            }
+            None => false,
+        };
+    }
+    let chooser = choose::states::chooser_state("recent").unwrap_or_default();
+    let shop = chooser.recent[0].root.clone();
+    shell.choose(chooser, cx);
+    shell.enter(shop, cx);
+    shell.branches.update(cx, |panel, cx| {
+        panel.now = Timestamp::from_millis(NOW);
+        panel.set(branches::states::git(), cx);
+    });
+    shell.environment.update(cx, |screen, cx| {
+        screen.set(environment::states::dev(), window, cx)
+    });
+    match group {
+        "env" => return environment::states::show(shell, name, window, cx),
+        "hist" => return history::states::show(shell, name, window, cx),
+        "set" => return settings::states::show(shell, name, window, cx),
+        "git" => return git::states::show(shell, name, window, cx),
+        "branch" => return branches::states::show(shell, name, window, cx),
+        "soon" => shell.show(Menu::Request, cx),
+        _ => return false,
+    }
+    true
+}

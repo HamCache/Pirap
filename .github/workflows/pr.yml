@@ -20,4 +20,7 @@ jobs:
       - name: The branch is named <type>/<name> and rebased onto main
         env:
           BRANCH: ${{ github.head_ref }}
-        run: git show origin/main:scripts/branch-check.sh | bash -s -- "$BRANCH" origin/main
+        shell: bash
+        run: |
+          { git show origin/main:tasks/branch-check.sh || git show origin/main:scripts/branch-check.sh; } |
+            bash -s -- "$BRANCH" origin/main

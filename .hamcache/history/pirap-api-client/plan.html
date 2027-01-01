@@ -347,15 +347,15 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2026-12-31" data-handoff="2026-12-31-2104-carbon-folder-plan.md">
+<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2027-01-01" data-handoff="2026-12-31-2104-carbon-folder-plan.md">
   <div class="top"><a class="back" href="../index.html">← หน้าโปรเจ็ค</a></div>
   <h1>พิราบ: แอปเรียกและทดสอบ API บน desktop</h1>
-  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2026-12-31</p>
+  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2027-01-01</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="plan.html" aria-current="page">แผนหลัก</a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions">การตัดสินใจ <span class="count">2</span></a>
+    <a href="#decisions">การตัดสินใจ <span class="count">1</span></a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -371,12 +371,12 @@ document.addEventListener('DOMContentLoaded', () => {
     <p>แบ่งเป็น 7 phase</p>
     <a class="doc" href="phases/00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="phases/01-workspace.html"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
-    <a class="doc" href="phases/02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/02-request.html"><span class="no doing">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · กำลังทำ</span></span></a>
     <a class="doc" href="phases/03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
-    <a href="#handoffs">เอกสารส่งต่อ <span class="count plain">26</span></a>
+    <a href="#handoffs">เอกสารส่งต่อ <span class="count plain">27</span></a>
   </nav>
 </header>
 <main>
@@ -385,8 +385,8 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>ภาพรวม</h2>
   <p class="lead">เปิดโฟลเดอร์งานหนึ่งโฟลเดอร์ แล้วเรียก API ต่อเป็น Flow ยิง load test และดูประวัติย้อนหลังได้ในแอปเดียว โดยทุกอย่างเก็บเป็นไฟล์ในโฟลเดอร์นั้น</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-31-2104-carbon-folder-plan.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 2 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
-  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no done">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">เสร็จ</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no plan">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">วางแผน · การทดสอบ 0/22</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/12</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และใช้ SSE, WebSocket กับ webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/12</span><span class="says">ต่อ request เป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-31-2104-carbon-folder-plan.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 1 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
+  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no done">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">เสร็จ</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no doing">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">กำลังทำ · การทดสอบ 1/22</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/12</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และใช้ SSE, WebSocket กับ webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/12</span><span class="says">ต่อ request เป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
   <div class="frame">
     <div><b>Goal</b><span>ได้แผนที่ตกลงร่วมกันสำหรับพิราบ แอป desktop สาย Postman ที่เขียนด้วย Rust แบบ Hexagonal และเก็บทุกอย่างใน folder workspace</span></div>
@@ -398,16 +398,12 @@ document.addEventListener('DOMContentLoaded', () => {
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
   <div class="waiting">
-    <h3>รอคุณตัดสิน · 2 เรื่อง</h3>
-    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินทั้ง 2 เรื่องใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 2 เรื่องในงาน "พิราบ: แอปเรียกและทดสอบ API บน desktop" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
+    <h3>รอคุณตัดสิน · 1 เรื่อง</h3>
+    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 1 เรื่องในงาน "พิราบ: แอปเรียกและทดสอบ API บน desktop" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
 
 1. Footer, Console และ Network มาในช่วง 2 ส่วน Performance กับ Terminal มาในช่วง 3 ใช้ได้ไหม
    เลือกไว้: แบ่งสองช่วง และไม่แก้ช่วง 1 ที่ใกล้จบ (Q124)
    เพราะ: Console กับ Network ต้องมี script และการส่ง request ก่อน ส่วน Terminal เป็นงานใหญ่และช่วง 2 มีงานเยอะแล้ว ถ้าอยากเห็น Footer เร็ว ย้ายเฉพาะ Footer ไปช่วง 1 ได้ แต่ต้องแก้แบบร่างกับภาพของช่วง 1 ใหม่
-
-2. เปลี่ยนชื่อ crates เป็น packages และ scripts เป็น tasks ตาม Carbon ใช้ได้ไหม (Q137)
-   เลือกไว้: ใช้ชื่อของ Carbon ทุกที่ที่มีคู่เทียบ
-   เพราะ: ผู้ใช้สั่งให้จัดแบบ Carbon แต่โปรเจ็ค Rust ส่วนใหญ่ใช้ชื่อ crates ถ้าอยากคงชื่อ crates ไว้ เปลี่ยนได้ก่อนเริ่มย้ายโดยส่วนอื่นของแผนเหมือนเดิม
 
 หน้างาน: .hamcache/history/pirap-api-client/plan.html
 อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
@@ -419,12 +415,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 ส่วนที่งานนี้แตะ:
 - ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด: prototype/glass-lab/
-- ช่วง 1: Workspace, git และ Environment: crates/domain, crates/application, crates/store, crates/codec, crates/ui, crates/e2e
-- ช่วง 2: Request และ pm script: crates/domain, crates/net, crates/script, crates/application, crates/store, crates/ui
-- ช่วง 3: Import, export และ realtime: crates/codec, crates/net, crates/terminal, crates/application, crates/store, crates/ui
-- ช่วง 4: Flows และ NFTs: crates/domain, crates/application, crates/store, crates/codec, crates/ui
-- ช่วง 5: Load test: crates/domain, crates/application, crates/store, crates/loadgen, crates/codec, crates/ui
-- ช่วง 6: MCP และเก็บงาน: crates/application, crates/store, crates/mcp, crates/ui, packaging/
+- ช่วง 1: Workspace, git และ Environment: packages/domain, packages/application, packages/store, packages/codec, packages/ui, e2e
+- ช่วง 2: Request และ pm script: packages/domain, packages/net, packages/script, packages/application, packages/store, packages/ui
+- ช่วง 3: Import, export และ realtime: packages/codec, packages/net, packages/terminal, packages/application, packages/store, packages/ui
+- ช่วง 4: Flows และ NFTs: packages/domain, packages/application, packages/store, packages/codec, packages/ui
+- ช่วง 5: Load test: packages/domain, packages/application, packages/store, packages/loadgen, packages/codec, packages/ui
+- ช่วง 6: MCP และเก็บงาน: packages/application, packages/store, packages/mcp, packages/ui, packaging/
 
 การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
 - T1 เอกสารจาก axum-autodoc 3.0, 3.1 และ 3.2 import แล้วยิงได้จริง: cargo test -p pirap-e2e --test axum_autodoc สร้าง server ด้วย axum-autodoc ที่มี HTTP, อัปโหลดไฟล์แบบ multipart, SSE, WebSocket และ webhook ตั้ง spec_version ทีละรุ่น แล้ว import จาก /openapi/json (todo)
@@ -433,8 +429,8 @@ document.addEventListener('DOMContentLoaded', () => {
 - T4 load test ใกล้เคียง k6: cargo run --release -p pirap-e2e --bin k6-compare รันแผนเดียวกันสลับกัน 3 รอบต่อ executor กับ server ในเครื่อง ทั้งแบบตอบ 5 ms, 200 ms และแบบที่ VUs ไม่พอ (todo)
 - T5 MCP ใช้ได้ตอนแอปปิด และกันคำขอที่ไม่มีสิทธิ์: cargo test -p pirap-e2e --test mcp_headless ไม่มี process ของแอป แล้วเรียกด้วย client ของ rmcp (todo)
 - T6 ค่า secret อยู่ใน *.secret เท่านั้น และค่าที่ script ตั้งไม่เข้า git เอง: cargo test -p pirap-e2e --test secret_leak ใช้ค่าสุ่มผ่านตัวแปรลับ, script, OAuth2, cookie, ช่อง Auth, ไฟล์ import, ร่าง, history, export และ MCP สลับไป branch ที่ไม่เคยมีพิราบแล้ว git add -A จากนั้นค้นทั้ง workspace, index และคำตอบของ MCP รวมค่าส่งต่อของ Flow โฟลเดอร์แอป และ log และรหัสที่พิมพ์ใน Header, URL, Body กับตัวแปรที่ไม่ได้ติดป้าย แล้วกดย้ายในคำเตือน อีกรอบพิมพ์รหัสใน Header แล้วส่งและเก็บเป็นร่างโดยไม่กดบันทึก จากนั้นอ่านด้วย get_history (todo)
-- T7 domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง: cargo test -p pirap-e2e --test layers อ่าน cargo metadata และอ่านโค้ดของ crates/domain เพื่อห้ามพาธ std::fs, std::net, std::process ทุกแบบ รวม use ที่จับกลุ่ม (todo)
-- T8 ของที่เคยใช้ได้ยังใช้ได้ทั้งแอป: ./scripts/check.sh รัน fmt, clippy แบบ -D warnings และ test ทั้ง workspace (todo)
+- T7 domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง: cargo test -p pirap-e2e --test layers อ่าน cargo metadata และอ่านโค้ดของ packages/domain เพื่อห้ามพาธ std::fs, std::net, std::process ทุกแบบ รวม use ที่จับกลุ่ม (todo)
+- T8 ของที่เคยใช้ได้ยังใช้ได้ทั้งแอป: ./tasks/check.sh รัน fmt, clippy แบบ -D warnings และ test ทั้ง workspace (todo)
 - T9 หน้าจอจริงตรงกับแบบร่างทุกหน้า: เปิด .app ที่ build แล้ว เทียบกับทุกไฟล์ใน drafts/ รวมหน้า import, SSE และ WebSocket ที่ช่วง 3 จะเพิ่ม ทุกสถานะ สองธีม สองภาษา (todo)
 - T10 โค้ดทั้งแอปผ่านผู้ตรวจอิสระ และ test ใหม่จับข้อผิดพลาดได้จริง: hamcache:review รวมด้านความปลอดภัย, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ล้ม (todo)
 - T11 รูปใน docs และ README เป็นหน้าจอจริงของแอป ไม่ใช่แบบร่าง: test -z "$(grep -rilE 'design draft|แบบร่าง' README.md README.th.md docs/index.md docs/guide)" และ ! grep -rlE '^planned:' docs/guide แล้วเปิดทุกภาพใน docs/public/screens กับ docs/public/social-preview.png เทียบกับแอปที่ build แล้ว สองธีม (todo)
@@ -454,11 +450,6 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>เลือกไว้:</b> แบ่งสองช่วง และไม่แก้ช่วง 1 ที่ใกล้จบ (Q124)</p>
       <p><b>เพราะ:</b> Console กับ Network ต้องมี script และการส่ง request ก่อน ส่วน Terminal เป็นงานใหญ่และช่วง 2 มีงานเยอะแล้ว ถ้าอยากเห็น Footer เร็ว ย้ายเฉพาะ Footer ไปช่วง 1 ได้ แต่ต้องแก้แบบร่างกับภาพของช่วง 1 ใหม่</p>
     </article>
-    <article class="ask" data-ask="open">
-      <h3>เปลี่ยนชื่อ crates เป็น packages และ scripts เป็น tasks ตาม Carbon ใช้ได้ไหม (Q137)</h3>
-      <p><b>เลือกไว้:</b> ใช้ชื่อของ Carbon ทุกที่ที่มีคู่เทียบ</p>
-      <p><b>เพราะ:</b> ผู้ใช้สั่งให้จัดแบบ Carbon แต่โปรเจ็ค Rust ส่วนใหญ่ใช้ชื่อ crates ถ้าอยากคงชื่อ crates ไว้ เปลี่ยนได้ก่อนเริ่มย้ายโดยส่วนอื่นของแผนเหมือนเดิม</p>
-    </article>
   </div>
   <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
   <ul>
@@ -470,30 +461,36 @@ document.addEventListener('DOMContentLoaded', () => {
     <li>หน้า Request เปิดได้หลาย tab พร้อมกันแบบ Postman และแต่ละ tab มีสถานะ draft <span class="who">ผู้ใช้</span></li>
     <li>แต่ละเมนูมีชุด tab ของตัวเอง สลับเมนูแล้วไม่เห็น tab ของเมนูอื่น และกลับมาแล้ว tab เดิมยังอยู่ครบ <span class="who">ผู้ใช้</span></li>
     <li>ผู้ใช้ยืนยันสรุปความเข้าใจร่วมกันเมื่อ 2026-12-30 การเขียนโค้ดเริ่มเมื่อผู้ใช้สั่งเท่านั้น <span class="who">ผู้ใช้</span></li>
-    <li>แบ่งโค้ดเป็น crate ตามชั้น: <code>domain</code>, <code>application</code> แล้ว adapter <code>ui</code>, <code>mcp</code>, <code>store</code>, <code>net</code>, <code>script</code>, <code>codec</code>, <code>loadgen</code>, <code>terminal</code> เพื่อให้ตัวตรวจชั้นบังคับได้จากรายการ dependency <span class="who">Claude</span> <span class="touches"><code>Cargo.toml</code> <code>crates</code></span></li>
-    <li>เก็บทุกอย่างของพิราบในโฟลเดอร์ <code>pirap/</code> ใต้ workspace โดย <code>*.secret</code>, <code>*.local</code>, <code>history/</code> และ <code>drafts/</code> ไม่เข้า git <span class="who">Claude</span> <span class="touches"><code>crates/store</code></span></li>
-    <li>กันไฟล์ลับจาก git สองชั้น: บรรทัดใน <code>.gitignore</code> ของ repo และ <code>pirap/.gitignore</code> ที่ไม่เข้า git เอง จึงยังกันได้เมื่อสลับไป branch ที่ไม่มีบรรทัดนั้น ทดลองใน repo ชั่วคราวแล้ว ชั้นเดียวรั่ว สองชั้นไม่รั่ว <span class="who">Claude</span> <span class="touches"><code>crates/store</code></span></li>
+    <li>แบ่งโค้ดเป็น crate ตามชั้น: <code>domain</code>, <code>application</code> แล้ว adapter <code>ui</code>, <code>mcp</code>, <code>store</code>, <code>net</code>, <code>script</code>, <code>codec</code>, <code>loadgen</code>, <code>terminal</code> เพื่อให้ตัวตรวจชั้นบังคับได้จากรายการ dependency <span class="who">Claude</span> <span class="touches"><code>Cargo.toml</code> <code>packages</code></span></li>
+    <li>เก็บทุกอย่างของพิราบในโฟลเดอร์ <code>pirap/</code> ใต้ workspace โดย <code>*.secret</code>, <code>*.local</code>, <code>history/</code> และ <code>drafts/</code> ไม่เข้า git <span class="who">Claude</span> <span class="touches"><code>packages/store</code></span></li>
+    <li>กันไฟล์ลับจาก git สองชั้น: บรรทัดใน <code>.gitignore</code> ของ repo และ <code>pirap/.gitignore</code> ที่ไม่เข้า git เอง จึงยังกันได้เมื่อสลับไป branch ที่ไม่มีบรรทัดนั้น ทดลองใน repo ชั่วคราวแล้ว ชั้นเดียวรั่ว สองชั้นไม่รั่ว <span class="who">Claude</span> <span class="touches"><code>packages/store</code></span></li>
     <li>ค่าลับที่ไม่ได้ติดป้ายไว้ เช่น token จาก script, OAuth2, cookie หรือรหัสที่พิมพ์ในช่อง Auth เก็บที่ไหน: เก็บเฉพาะเครื่อง: ค่าที่ script ตั้งลงไฟล์ <code>*.local</code> ซึ่งไม่เข้า git ค่าที่ชื่อหรือรูปแบบคล้ายรหัส พิราบติดป้ายลับและย้ายไป <code>*.secret</code> ให้เอง ค่าจะลง YAML ที่เข้า git เมื่อผู้ใช้กดบันทึกลง Environment เท่านั้น ส่วน OAuth2, cookie, ช่อง Auth และรหัสที่พบตอน import อยู่ใน <code>*.secret</code> เสมอ ยกเว้นที่ผู้ใช้เอาป้ายลับออกหรือพิราบเดาพลาด (ดูข้อจำกัดที่ยอมรับ) ข้อแลกคือ token ที่พิราบเดาพลาดอาจเห็นได้ใน History และผ่าน MCP แต่ไม่เข้า git <span class="who">ผู้ใช้</span></li>
     <li>AI ที่ได้สิทธิ์แก้ไฟล์อาจเขียน script แปลงค่าลับ หรือเปลี่ยน URL ให้ส่งค่าลับไปที่อื่น จะกันอย่างไร: ถามเฉพาะจุดเสี่ยง: พิราบจำว่าผู้ใช้เคยส่งค่าลับแต่ละตัวไป host ไหน ถ้า AI แก้ให้ส่งไป host อื่น จะหยุดถามก่อนส่ง แม้ผู้ใช้กดส่งเอง script ที่ AI แก้ไม่รันจนกว่าผู้ใช้ดูและอนุมัติ และถามใหม่เมื่อแก้อีก AI ถอดป้ายลับหรือแนบไฟล์ในเครื่องไม่ได้ การแก้อื่นใช้ได้ทันทีตามสิทธิ์ของ workspace ข้อแลกคือไม่กันการส่งไปผิด path ใน host เดิม และไม่กันค่าใน <code>*.local</code> ที่ไม่ได้ติดป้ายลับ <span class="who">ผู้ใช้</span></li>
     <li>ค่าของตัวแอปที่ไม่ใช่ของ workspace ใด เช่น token ของ MCP, port, รายชื่อ workspace, ธีม และภาษา เก็บที่ไหน: คงเดิม: token ของ MCP อยู่ใน Keychain ของ macOS ค่าอื่น รวม host ที่ค่าลับเคยไปและ script ที่อนุมัติแล้ว อยู่ใน <code>~/Library/Application Support/Pirap/</code> ซึ่งไม่มีคำสั่ง MCP ใดเปลี่ยนการอนุมัติ host หรือค่าตั้งได้ งานทั้งหมดยังอยู่ใน workspace ถ้า Keychain ถามรหัสซ้ำเพราะแอปยังไม่เซ็นชื่อ จะเก็บ token ในไฟล์ที่อ่านได้เฉพาะบัญชีผู้ใช้แทน <span class="who">ผู้ใช้</span></li>
-    <li>host ที่จำไว้ผูกกับ workspace, Environment, ตัวแปร และ host พร้อม port เริ่มจำตั้งแต่ช่วง 2 ถ้า AI เปลี่ยน proxy, ปิดการตรวจ TLS หรือเปลี่ยน https เป็น http ให้นับเป็นปลายทางใหม่ เพราะคนกลางอ่านค่าลับได้แม้ host เดิม และเมื่อ AI เป็นคนสั่งส่ง ปลายทางที่ผู้ใช้ไม่เคยส่งต้องถามเสมอ แม้ไม่มีใครแก้ request <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>crates/application</code> <code>crates/store</code></span></li>
-    <li>ชั้น application บันทึกว่า AI แก้อะไรไว้ในโฟลเดอร์แอป แม้แอปปิดอยู่ ไม่มีคำสั่ง MCP ใดล้างบันทึกหรืออนุมัติได้ มีแต่ผู้ใช้ในแอปที่ทำได้ การปฏิเสธคืนค่าเดิม ค่าเดิมที่เป็นความลับเก็บใน <code>*.secret</code> ไม่อยู่ในบันทึกนี้ การอนุมัติ script ผูกกับเนื้อหานั้นถาวร <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>crates/application</code> <code>crates/mcp</code> <code>crates/store</code></span></li>
-    <li>ข้อจำกัดที่ยอมรับ: ค่าจากไฟล์ import ที่ผู้ใช้เอาป้ายลับออก หรือที่พิราบเดาพลาดและผู้ใช้ไม่ทักในหน้า import จะลง YAML ที่เข้า git ค่าที่ติดป้ายลับทีหลังถูกปิดเมื่อเปิด History หรืออ่านผ่าน MCP แต่ไฟล์ history เดิมในเครื่องยังมีค่านั้นจนถูกตัดตามอายุ และโปรแกรมที่แก้หรืออ่านไฟล์ใน workspace ได้เองโดยไม่ผ่าน MCP อยู่นอกการกันนี้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>crates/codec</code> <code>crates/application</code> <code>crates/store</code></span></li>
-    <li>ชี้ที่ <code>{{ตัวแปร}}</code> แล้วเห็นค่าปัจจุบันของตัวแปรนั้นใน Environment ที่กำลังใช้ <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code> <code>crates/application</code></span></li>
-    <li>การ์ดค่าของตัวแปรใช้ได้ทุกช่องที่ใส่ตัวแปรได้ รวมขั้นใน Flow บอกว่าค่ามาจากไหน ค่าลับซ่อนไว้ก่อนและมีปุ่มตากับ copy ตัวแปรที่ไม่มีค่าใน Environment นั้นเป็นสีแดง และเปิดด้วยคีย์บอร์ดได้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>crates/ui</code></span></li>
-    <li>ตัวเลือกแบบเลือกได้หนึ่งอย่างทุกจุดในแอปเป็น dropdown และแต่ละรายการมีหัวข้อกับคำอธิบายสั้น <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code></span></li>
-    <li>คลิกปุ่ม branch แล้วเห็นรายการ branch พร้อม git graph <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code> <code>crates/store</code></span></li>
-    <li>การเลือก branch ในแผงนี้เน้นเส้นของ branch นั้นใน graph และให้คัดลอกคำสั่ง <code>git switch</code> โดยไม่สลับให้ ตาม Q29 ที่ให้พิราบอ่าน git อย่างเดียว โหลด commit ทีละ 200 รายการ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>crates/ui</code> <code>crates/store</code></span></li>
+    <li>host ที่จำไว้ผูกกับ workspace, Environment, ตัวแปร และ host พร้อม port เริ่มจำตั้งแต่ช่วง 2 ถ้า AI เปลี่ยน proxy, ปิดการตรวจ TLS หรือเปลี่ยน https เป็น http ให้นับเป็นปลายทางใหม่ เพราะคนกลางอ่านค่าลับได้แม้ host เดิม และเมื่อ AI เป็นคนสั่งส่ง ปลายทางที่ผู้ใช้ไม่เคยส่งต้องถามเสมอ แม้ไม่มีใครแก้ request <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>packages/application</code> <code>packages/store</code></span></li>
+    <li>ชั้น application บันทึกว่า AI แก้อะไรไว้ในโฟลเดอร์แอป แม้แอปปิดอยู่ ไม่มีคำสั่ง MCP ใดล้างบันทึกหรืออนุมัติได้ มีแต่ผู้ใช้ในแอปที่ทำได้ การปฏิเสธคืนค่าเดิม ค่าเดิมที่เป็นความลับเก็บใน <code>*.secret</code> ไม่อยู่ในบันทึกนี้ การอนุมัติ script ผูกกับเนื้อหานั้นถาวร <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>packages/application</code> <code>packages/mcp</code> <code>packages/store</code></span></li>
+    <li>ข้อจำกัดที่ยอมรับ: ค่าจากไฟล์ import ที่ผู้ใช้เอาป้ายลับออก หรือที่พิราบเดาพลาดและผู้ใช้ไม่ทักในหน้า import จะลง YAML ที่เข้า git ค่าที่ติดป้ายลับทีหลังถูกปิดเมื่อเปิด History หรืออ่านผ่าน MCP แต่ไฟล์ history เดิมในเครื่องยังมีค่านั้นจนถูกตัดตามอายุ และโปรแกรมที่แก้หรืออ่านไฟล์ใน workspace ได้เองโดยไม่ผ่าน MCP อยู่นอกการกันนี้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>packages/codec</code> <code>packages/application</code> <code>packages/store</code></span></li>
+    <li>ชี้ที่ <code>{{ตัวแปร}}</code> แล้วเห็นค่าปัจจุบันของตัวแปรนั้นใน Environment ที่กำลังใช้ <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/ui</code> <code>packages/application</code></span></li>
+    <li>การ์ดค่าของตัวแปรใช้ได้ทุกช่องที่ใส่ตัวแปรได้ รวมขั้นใน Flow บอกว่าค่ามาจากไหน ค่าลับซ่อนไว้ก่อนและมีปุ่มตากับ copy ตัวแปรที่ไม่มีค่าใน Environment นั้นเป็นสีแดง และเปิดด้วยคีย์บอร์ดได้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>packages/ui</code></span></li>
+    <li>ตัวเลือกแบบเลือกได้หนึ่งอย่างทุกจุดในแอปเป็น dropdown และแต่ละรายการมีหัวข้อกับคำอธิบายสั้น <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/ui</code></span></li>
+    <li>คลิกปุ่ม branch แล้วเห็นรายการ branch พร้อม git graph <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/ui</code> <code>packages/store</code></span></li>
+    <li>การเลือก branch ในแผงนี้เน้นเส้นของ branch นั้นใน graph และให้คัดลอกคำสั่ง <code>git switch</code> โดยไม่สลับให้ ตาม Q29 ที่ให้พิราบอ่าน git อย่างเดียว โหลด commit ทีละ 200 รายการ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span> <span class="touches"><code>packages/ui</code> <code>packages/store</code></span></li>
     <li>รหัสที่พิมพ์ตรง ๆ ใน Header, URL, Body หรือตัวแปรที่ไม่ได้ติดป้ายลับ จะลงไฟล์ที่เข้า git ตอนกดบันทึก ให้พิราบทำอย่างไร: เตือนตอนกดบันทึก มีปุ่มเดียวเพื่อย้ายไป <code>*.secret</code> แล้วบันทึก หรือเลือกบันทึกตามเดิม กด "ไม่ใช่รหัส" แล้วพิราบจำไว้และไม่เตือนค่านั้นซ้ำ ถ้า AI บันทึกผ่าน MCP พิราบย้ายให้เองและแจ้ง AI <span class="who">ผู้ใช้</span></li>
-    <li>สีและการไล่สีของแอปจริงต้องเหมือนแบบร่างทั้งสองธีม โดยเฉพาะแถบข้างธีมมืด ซึ่งในตัวทดลองของช่วง 0 เข้มกว่าแบบร่าง <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code></span></li>
+    <li>สีและการไล่สีของแอปจริงต้องเหมือนแบบร่างทั้งสองธีม โดยเฉพาะแถบข้างธีมมืด ซึ่งในตัวทดลองของช่วง 0 เข้มกว่าแบบร่าง <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/ui</code></span></li>
     <li>ให้ Claude ทำช่วง 1 ถึง 6 ต่อเนื่องจนจบตามแผน โดย merge ทีละช่วง และต้องตรวจ performance ให้ผ่านก่อน merge ทุกช่วง ผู้ใช้มาดูจอเป็นพัก ๆ จึงไม่ต้องหยุดรอระหว่างทาง <span class="who">ผู้ใช้</span></li>
     <li>เลือกชื่อ Environment ครั้งเดียวใช้ทั้ง Collection และส่วนกลาง และให้ค่าของ Collection ชนะ ใช้ได้ไหม: ไม่ใช้ Collection และโฟลเดอร์มีแค่ Key และ Value (Q109) <span class="who">ผู้ใช้</span></li>
     <li>หน้า Collection กับโฟลเดอร์ไม่มีแท็บ Test และ Collection ไม่มีแท็บ Protobuf ตามภาพ ใช้ได้ไหม: ใช้ตามแบบร่าง collection ที่ผู้ใช้อนุมัติเมื่อ 2026-12-31 (Q112) <span class="who">ผู้ใช้</span></li>
     <li>แก้ค่าในการ์ดแล้วบันทึกลงไฟล์ทันที ใช้ได้ไหม: ใช้ตามแบบร่าง collection ที่ผู้ใช้อนุมัติเมื่อ 2026-12-31 (Q111) <span class="who">ผู้ใช้</span></li>
     <li>ย้ายปุ่ม branch จากแถบบนมามุมล่างซ้ายของ Footer ไหม: ย้ายมามุมล่างซ้าย และเปิดเป็นหน้าต่างกลางจอแทนแผงที่ติดกับปุ่ม (Q128) <span class="who">ผู้ใช้</span></li>
     <li>Terminal มีหนึ่ง shell ต่อ workspace ใช้ได้ไหม: ไม่ ให้เปิดได้หลาย session แบบ VS Code (Q132) ส่วน AI ยังเข้าไม่ถึงตาม Q123 <span class="who">ผู้ใช้</span></li>
+    <li>เปลี่ยนชื่อ crates เป็น packages และ scripts เป็น tasks ตาม Carbon ใช้ได้ไหม (Q137): ใช้ <code>packages/</code> กับ <code>tasks/</code> ตามแผน <span class="who">ผู้ใช้</span></li>
   </ul>
   <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>เปลี่ยนชื่อ crates เป็น packages และ scripts เป็น tasks ตาม Carbon ใช้ได้ไหม (Q137)</h3>
+      <p><b>เลือกไว้:</b> ใช้ชื่อของ Carbon ทุกที่ที่มีคู่เทียบ</p>
+      <p><b>เพราะ:</b> ผู้ใช้สั่งให้จัดแบบ Carbon แต่โปรเจ็ค Rust ส่วนใหญ่ใช้ชื่อ crates ถ้าอยากคงชื่อ crates ไว้ เปลี่ยนได้ก่อนเริ่มย้ายโดยส่วนอื่นของแผนเหมือนเดิม</p>
+    </article>
   <article class="ask" data-ask="settled">
       <h3>Terminal มีหนึ่ง shell ต่อ workspace ใช้ได้ไหม</h3>
       <p><b>เลือกไว้:</b> หนึ่ง shell และ AI เข้าไม่ถึง (Q123)</p>
@@ -721,7 +718,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q32">
       <p><b>Q32</b> · Flows กับ NFTs อยู่เมนูเดียวกันหรือไม่</p>
       <p class="answer"><b>เลือก</b> คนละเมนู มี tab คนละชุด เมนู Flows สร้างและรัน Flow ได้เองโดยไม่ต้องมี NFT ส่วนเมนู NFTs เลือก Flow ที่มีอยู่มาตรวจอีกที <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code></p>
     </div>
     <div class="q" id="q33">
       <p><b>Q33</b> · History แบ่ง tab อย่างไรเมื่อเมนูแยกกันแล้ว</p>
@@ -731,7 +728,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q34">
       <p><b>Q34</b> · NFT ใช้ Flow ตัวจริงหรือคัดลอกมา</p>
       <p class="answer"><b>เลือก</b> อ้างถึง Flow ตัวจริง จึงใช้ฉบับล่าสุดทุกครั้งที่รัน ถ้า Flow ที่เลือกไว้ถูกลบ NFT จะบอกชื่อที่หายไปและไม่นับว่าผ่าน <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code></p>
     </div>
   </div>
   <div class="round">
@@ -740,59 +737,59 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q35</b> · หน้าสร้าง Flow เป็นผืนงานแบบ React Flow หรือไม่</p>
       <p class="advice"><b>แนะนำ</b> ผืนงานลากต่อกล่อง รันทีละกล่อง</p>
       <p class="answer"><b>เลือก</b> เป็นผืนงานที่ลากกล่อง ต่อเส้น ซูม และเลื่อนได้ หนึ่งกล่องคือหนึ่ง request คลิกแล้วแก้ค่าเฉพาะของขั้นที่แผงด้านขวา เงื่อนไขมีทางออก "ใช่" กับ "ไม่ใช่" วนซ้ำเป็นกรอบครอบขั้นข้างใน รุ่นแรกรันทีละกล่องตามเส้น ไม่รันขนาน ตำแหน่งกล่องเก็บแยกจากลำดับการทำงาน และลอง <code>jellyflow-gpui-kit</code> ในช่วง 0 ก่อนสร้างจริง <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q16">Q16</a></p>
     </div>
     <div class="q" id="q36">
       <p><b>Q36</b> · แอปเริ่มด้วยภาษาอะไร และเปลี่ยนที่ไหน</p>
       <p class="answer"><b>เลือก</b> เริ่มเป็นภาษาอังกฤษเสมอ ไม่ตามภาษาของเครื่อง มีปุ่มเปลี่ยนอังกฤษกับไทยอยู่ขวาสุดของแถบบนข้างปุ่มธีม (ตำแหน่งเปลี่ยนตาม <a href="#q71">Q71</a>) <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q20">Q20</a></p>
     </div>
     <div class="q" id="q37">
       <p><b>Q37</b> · MCP อยู่ที่ไหนในแอป</p>
       <p class="answer"><b>เลือก</b> เป็นเมนูของตัวเองที่แถบซ้าย มีคำอธิบายว่า MCP คืออะไรและเครื่องมือแต่ละตัวทำอะไร กับปุ่มติดตั้งลงโปรแกรม AI อัตโนมัติ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/mcp</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/mcp</code> <code>packages/application</code></p>
     </div>
     <div class="q" id="q38">
       <p><b>Q38</b> · ส่งค่าจากขั้นหนึ่งไปขั้นถัดไปใน Flow อย่างไร</p>
       <p class="answer"><b>เลือก</b> มีแผงจัดการค่าส่งต่อ: เก็บค่าจากคำตอบของขั้นหนึ่ง เช่น token จาก login แล้วเลือกว่าขั้นไหนใช้และใส่ที่ช่องใด <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q39">
       <p><b>Q39</b> · ค่าส่งต่ออยู่นานแค่ไหน และเก็บที่ไหน</p>
       <p class="answer"><b>เลือก</b> ค่าอยู่ในหน่วยความจำเฉพาะการรันครั้งนั้น ไม่ลง <code>*.local</code> หรือ YAML ไฟล์ Flow เก็บแค่ชื่อ ที่มา และช่องที่ใช้ ค่าที่ชื่อหรือตำแหน่งคล้ายรหัสถูกติดป้ายลับ และ History กับ MCP แสดงเป็น <code>***</code> ถ้าขั้นใช้ค่าที่ยังไม่มี ขั้นนั้นไม่ผ่านโดยไม่ส่ง request และแผงเตือนก่อนรัน <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q40">
       <p><b>Q40</b> · ปุ่มติดตั้ง MCP ทำอะไรบ้าง</p>
       <p class="answer"><b>เลือก</b> กดครั้งเดียว พิราบเพิ่มคำสั่ง <code>pirap mcp</code> ด้วยพาธเต็มลงไฟล์ตั้งค่าของ Claude Code, Claude Desktop, Codex หรือ VS Code ที่พบในเครื่อง สำรองไฟล์เดิมก่อน ไม่แตะรายการอื่นในไฟล์ และไม่เขียน token เพราะ <code>pirap mcp</code> อ่านจาก Keychain เอง ไฟล์ที่อ่านไม่ได้จะไม่ถูกแก้ ถอดออกได้ด้วยปุ่มเดียว โปรแกรมอื่นใช้ปุ่มคัดลอกค่าตั้ง ถ้าสวิตช์ MCP ปิดอยู่ <code>pirap mcp</code> ตอบว่าให้เปิดในแอปก่อน <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/mcp</code> <code>crates/application</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q41">
       <p><b>Q41</b> · ผืนงาน Flow มีกติกาการต่อกล่องอย่างไร</p>
       <p class="answer"><b>เลือก</b> ทางออกหนึ่งต่อไปได้กล่องเดียว ต่อย้อนกลับไม่ได้ ให้ใช้กรอบวนซ้ำ ต่อข้ามกรอบไม่ได้ กล่องที่ไม่ได้ต่อจะไม่ถูกรันและมีป้ายบอก ทางออกที่ไม่ต่อถือว่าจบและผ่าน แก้ผังไม่ได้ระหว่างรัน ทุกอย่างที่ลากได้ทำจาก dropdown หรือคีย์บอร์ดได้ด้วย ตำแหน่งกล่องอยู่ใน <code>layout.yaml</code> แยกจาก <code>flow.yaml</code> <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/store</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q42">
       <p><b>Q42</b> · หน้าต่างถาม (modal) ปิดอย่างไร</p>
       <p class="answer"><b>เลือก</b> ฉากหลังคลุมทั้งแอป รวมแถบบนและเมนูซ้าย จึงเปลี่ยนเมนูระหว่างถามไม่ได้ กดฉากหลังไม่ปิด ปิดได้ผ่านปุ่มในหน้าต่างเท่านั้น <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q43">
       <p><b>Q43</b> · ปุ่ม Esc ปิด modal ได้ไหม</p>
       <p class="answer"><b>เลือก</b> ไม่ได้ ตามคำว่าปิดผ่านปุ่มเท่านั้น โฟกัสเริ่มที่ปุ่มที่ปลอดภัยและ Tab วนอยู่ในหน้าต่าง จึงใช้คีย์บอร์ดปิดผ่านปุ่มได้ แผงและ dropdown ที่ไม่ใช่ modal ยังปิดด้วย Esc ได้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q44">
       <p><b>Q44</b> · แถบข้างปรับความกว้างได้และจำไว้ไหม</p>
       <p class="answer"><b>เลือก</b> ลากขอบแถบข้างเพื่อปรับความกว้างได้ จำค่าไว้ในเครื่อง ปิดแล้วเปิดแอปใหม่ได้ความกว้างเดิมเสมอ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q45">
       <p><b>Q45</b> · ความกว้างของแถบข้างเก็บอย่างไร</p>
       <p class="answer"><b>เลือก</b> ใช้ค่าเดียวกันทุกเมนูและทุก workspace อยู่ในโฟลเดอร์แอปร่วมกับธีมและภาษา จึงไม่เข้า git กว้าง 180 ถึง 420 px เริ่มที่ 238 ปรับด้วยลูกศรซ้ายขวาได้ และดับเบิลคลิกเพื่อคืนค่าเริ่มต้น <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/store</code></p>
     </div>
   </div>
   <div class="round">
@@ -800,28 +797,28 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q46">
       <p><b>Q46</b> · แท็บ Params, Auth, Headers, Body และ Script ตั้งค่าได้แค่ไหน</p>
       <p class="answer"><b>เลือก</b> ตั้งค่าได้เท่า Postman <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/domain</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/net</code> <code>packages/domain</code> <code>packages/store</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q28">Q28</a></p>
     </div>
     <div class="q" id="q47">
       <p><b>Q47</b> · เท่า Postman หมายถึงอะไรบ้าง</p>
       <p class="answer"><b>เลือก</b> Auth 12 แบบ (Bearer, Basic, API Key, JWT Bearer, OAuth 2.0, OpenID Connect, Digest, OAuth 1.0, AWS Signature, NTLM, Hawk, Akamai EdgeGrid) กับรับจาก Collection และไม่ใช้ ทุกแบบอยู่ในรุ่น 1.0 mutual TLS ย้ายไปแท็บ Settings เพิ่มแท็บ Settings (รุ่น HTTP, timeout, proxy, cookie, redirect, TLS) กับ Docs ตารางเปิดปิดทีละแถวและแก้แบบข้อความได้ และ header ที่พิราบเติมเองดูและปิดได้ ยังต้องร่างหน้าตั้งค่าของ Collection กับโฟลเดอร์ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/domain</code> <code>crates/codec</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/net</code> <code>packages/domain</code> <code>packages/codec</code></p>
     </div>
     <div class="q" id="q48">
       <p><b>Q48</b> · แผง branch เปิดโปรแกรมอื่นได้ไหม</p>
       <p class="answer"><b>เลือก</b> มีปุ่มเปิดโฟลเดอร์ workspace ใน VS Code <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code></p>
     </div>
     <div class="q" id="q49">
       <p><b>Q49</b> · ตัวเปลี่ยนภาษาเป็นแบบไหน</p>
       <p class="answer"><b>เลือก</b> เป็น dropdown เพื่อเพิ่มภาษาอื่นได้ทีหลัง ยังอยู่ข้างปุ่มธีมและเริ่มเป็นอังกฤษตาม Q36 <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q50">
       <p><b>Q50</b> · จัดการเลขรุ่นอย่างไร</p>
-      <p class="answer"><b>เลือก</b> ใช้ Semantic Versioning จบช่วง 1 ถึง 6 ได้รุ่น 0.1.0 ถึง 0.6.0 แล้วเป็น 1.0.0 เมื่อรูปแบบไฟล์นิ่งและผ่านทุกด่าน เลขอยู่ที่ <code>[workspace.package]</code> ใน <code>Cargo.toml</code> ที่เดียว และ <code>scripts/release-check.sh</code> ไม่ให้ออกรุ่นถ้าไม่ตรงกับ <code>CHANGELOG.md</code> ไฟล์ใน workspace มีเลขรูปแบบของตัวเอง แอปรุ่นใหม่อ่านรูปแบบเก่าได้ แอปรุ่นเก่าเจอรูปแบบใหม่กว่าต้องไม่เปิดและไม่เขียนทับ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>CHANGELOG.md</code> <code>scripts/release-check.sh</code> <code>.github/workflows/release.yml</code> <code>crates/store</code></p>
+      <p class="answer"><b>เลือก</b> ใช้ Semantic Versioning จบช่วง 1 ถึง 6 ได้รุ่น 0.1.0 ถึง 0.6.0 แล้วเป็น 1.0.0 เมื่อรูปแบบไฟล์นิ่งและผ่านทุกด่าน เลขอยู่ที่ <code>[workspace.package]</code> ใน <code>Cargo.toml</code> ที่เดียว และ <code>tasks/release-check.sh</code> ไม่ให้ออกรุ่นถ้าไม่ตรงกับ <code>CHANGELOG.md</code> ไฟล์ใน workspace มีเลขรูปแบบของตัวเอง แอปรุ่นใหม่อ่านรูปแบบเก่าได้ แอปรุ่นเก่าเจอรูปแบบใหม่กว่าต้องไม่เปิดและไม่เขียนทับ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>CHANGELOG.md</code> <code>tasks/release-check.sh</code> <code>.github/workflows/release.yml</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q56">
       <p><b>Q56</b> · รูปหน้าจอในเว็บ docs และ README ใช้รูปไหน</p>
@@ -831,12 +828,12 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q57">
       <p><b>Q57</b> · กดส่งแล้ว ปุ่มส่งเป็นอย่างไรระหว่างรอคำตอบ</p>
       <p class="answer"><b>เลือก</b> สลับเป็นปุ่มหยุดทันที กดแล้วยกเลิก request ที่กำลังวิ่ง ได้คำตอบแล้วกลับเป็นปุ่มส่ง <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/net</code> <code>packages/application</code></p>
     </div>
     <div class="q" id="q58">
       <p><b>Q58</b> · ปุ่มหยุดทำงานละเอียดอย่างไร</p>
       <p class="answer"><b>เลือก</b> เป็นปุ่มเดิมที่เปลี่ยนหน้าที่ ตำแหน่ง ความกว้าง และ focus ไม่ขยับ แต่ละ tab แยกกัน กดซ้ำภายใน 0.4 วินาทีหลังปุ่มเปลี่ยน ไม่ว่าเพิ่งส่ง เพิ่งหยุด หรือเพิ่งได้คำตอบ ไม่นับ เพื่อกันดับเบิลคลิก <code>⌘↩</code> ส่ง และ <code>⌘.</code> หยุด หยุดแล้วยกเลิก request ทันที (HTTP/1.1 ปิดการเชื่อมต่อ HTTP/2 ยกเลิก stream) ไม่รัน script หลังคำตอบ บันทึกใน History ว่าผู้ใช้หยุด และเตือนว่าปลายทางอาจได้รับ request ไปแล้ว ปิด tab ที่กำลังส่งเท่ากับหยุด SSE ใช้ปุ่มเดียวกันและเก็บ event ที่ได้มาแล้วไว้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/application</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/net</code> <code>packages/application</code> <code>packages/store</code></p>
     </div>
   </div>
   <div class="round">
@@ -844,27 +841,27 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q51">
       <p><b>Q51</b> · งานที่ยังไม่บันทึกใน Flows, NFTs และ Load tests เป็นอย่างไร</p>
       <p class="answer"><b>เลือก</b> ใช้กฎร่างเดียวกับ Request ทุกเมนู: แก้แล้วเป็นร่างผูกกับ branch, มีปุ่มบันทึกและป้ายร่าง, ปิด tab แล้วถามก่อน และอยู่ข้ามการปิดแอป การรันใช้ฉบับที่เห็นบนหน้าจอ รวมส่วนที่ยังไม่บันทึก <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q52">
       <p><b>Q52</b> · คำสั่ง pirap mcp กับบริการเบื้องหลังต่างกันอย่างไร</p>
       <p class="answer"><b>เลือก</b> <code>pirap mcp</code> คุยกับโปรแกรม AI ทาง stdio แล้วส่งต่อไปที่บริการบน port 7472 ส่วน <code>pirap mcp --serve</code> คือบริการที่ macOS เปิดให้ ถ้าสวิตช์ปิดอยู่ <code>pirap mcp</code> ตอบทุกคำสั่งว่าให้เปิดในแอปก่อน และไม่เปิด port เอง <code>list_workspaces</code> บอกชื่อ Environment, Flow, NFT และ load test ของแต่ละ workspace ด้วย AI จึงรู้ชื่อที่ใช้กับ <code>run_flow</code> และ <code>run_nft</code> <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/mcp</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code></p>
     </div>
     <div class="q" id="q53">
       <p><b>Q53</b> · ไฟล์ชั่วคราว ตัวล็อก และรายการ tab เก็บที่ไหน</p>
       <p class="answer"><b>เลือก</b> อยู่ใน <code>pirap/.state/</code> ทั้งหมดและไม่เข้า git ไฟล์ชั่วคราวของค่าลับก็อยู่ที่นี่ จึงไม่หลุดเข้า git แม้แอปถูกปิดกลางการเขียน ถ้าบรรทัดที่พิราบเพิ่มใน <code>.gitignore</code> ยังไม่ถูก commit และ git ไม่ยอมสลับ branch แผง branch จะบอกให้ commit บรรทัดนั้นก่อน <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q54">
       <p><b>Q54</b> · setNextRequest ทำงานอย่างไรในผืนงาน Flow</p>
       <p class="answer"><b>เลือก</b> ข้ามไปขั้นที่อยู่ถัดไปในกรอบเดียวกันได้ และ <code>null</code> จบการรัน ถ้าชี้ย้อนกลับหรือข้ามกรอบ ขั้นนั้นไม่ผ่านและข้อความบอกให้ใช้กรอบวนซ้ำ ตามกติกาการต่อใน Q41 เมื่อส่ง request เดี่ยว คำสั่งนี้ไม่มีผล ผังมีกล่อง "จบแบบไม่ผ่าน" ตามแบบร่าง <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/script</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script</code> <code>packages/application</code></p>
     </div>
     <div class="q" id="q55">
       <p><b>Q55</b> · แยก SSE กับ JSON Lines จากเอกสาร axum-autodoc อย่างไร</p>
       <p class="answer"><b>เลือก</b> ดูที่ชนิดเนื้อหาในเอกสาร: <code>text/event-stream</code> เป็น SSE ส่วนชนิดอื่น เช่น <code>application/jsonl</code> อ่านทีละบรรทัด เพราะทั้งสองแบบใช้ <code>itemSchema</code> เหมือนกัน <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/codec</code> <code>crates/net</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/net</code></p>
     </div>
   </div>
   <div class="round">
@@ -878,75 +875,75 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q60">
       <p><b>Q60</b> · ผู้ใช้ดาวน์โหลดแอปจากไหน</p>
       <p class="answer"><b>เลือก</b> CI สร้างไฟล์ <code>.dmg</code> แล้วแนบกับ GitHub Release ให้ดาวน์โหลด <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/release.yml</code> <code>scripts/package-dmg.sh</code> <code>packaging</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/release.yml</code> <code>tasks/package-dmg.sh</code> <code>packaging</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q21">Q21</a></p>
     </div>
     <div class="q" id="q61">
       <p><b>Q61</b> · DMG เป็นแบบไหน และเซ็นชื่ออย่างไร</p>
-      <p class="answer"><b>เลือก</b> ไฟล์เดียวใช้ได้ทั้งชิป Apple และ Intel ตั้งแต่ macOS 13 มีทุกรุ่นตั้งแต่ 0.1.0 พร้อมไฟล์ checksum ตอนนี้เซ็นแบบ ad-hoc เพราะยังไม่มีใบรับรอง Apple Developer ผู้ใช้จึงต้องกด Open Anyway ใน System Settings ครั้งแรกของแต่ละรุ่น เมื่อมีใบรับรองแล้วค่อยเพิ่มการเซ็นและ notarize ใน <code>scripts/package-dmg.sh</code> ส่วนใบอนุญาตของโปรเจ็คยังต้องเลือกก่อนออกรุ่นแรก <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>scripts/package-dmg.sh</code> <code>packaging</code> <code>docs/guide/install.md</code></p>
+      <p class="answer"><b>เลือก</b> ไฟล์เดียวใช้ได้ทั้งชิป Apple และ Intel ตั้งแต่ macOS 13 มีทุกรุ่นตั้งแต่ 0.1.0 พร้อมไฟล์ checksum ตอนนี้เซ็นแบบ ad-hoc เพราะยังไม่มีใบรับรอง Apple Developer ผู้ใช้จึงต้องกด Open Anyway ใน System Settings ครั้งแรกของแต่ละรุ่น เมื่อมีใบรับรองแล้วค่อยเพิ่มการเซ็นและ notarize ใน <code>tasks/package-dmg.sh</code> ส่วนใบอนุญาตของโปรเจ็คยังต้องเลือกก่อนออกรุ่นแรก <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>tasks/package-dmg.sh</code> <code>packaging</code> <code>docs/guide/install.md</code></p>
     </div>
     <div class="q" id="q62">
       <p><b>Q62</b> · pm script ในรุ่น 1.0 รองรับแค่ไหน</p>
       <p class="answer"><b>เลือก</b> ทุกคำสั่งที่เคยเลือกไว้ คือตัวแปรทุกระดับ, <code>pm.request</code>, <code>pm.response</code>, <code>pm.test</code>, <code>pm.expect</code>, <code>pm.sendRequest</code>, <code>pm.cookies</code>, <code>setNextRequest</code>, lodash, moment และ crypto-js และเพิ่ม <code>pm.vault</code>, <code>pm.visualizer</code> กับ package ภายนอก คำสั่งที่ไม่รองรับยังแจ้งชื่อและบรรทัด และ script อ่านไฟล์ในเครื่องไม่ได้ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/script</code> <code>crates/application</code> <code>crates/ui</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script</code> <code>packages/application</code> <code>packages/ui</code> <code>packages/store</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q15">Q15</a></p>
     </div>
     <div class="q" id="q63">
       <p><b>Q63</b> · <code>pm.vault</code>, <code>pm.visualizer</code> และ package ภายนอกทำงานและกันอันตรายอย่างไร</p>
       <p class="answer"><b>เลือก</b> vault: <code>get</code>, <code>set</code>, <code>unset</code> คืน promise แบบ Postman เก็บใน <code>vault.secret</code> ของ workspace ถามผู้ใช้ครั้งแรกที่ script ของแต่ละ Collection เปิดใช้ AI ตอบแทนไม่ได้ และค่าที่อ่านถูกปิดทุกที่เหมือนค่าลับอื่น · visualizer: template แบบ Handlebars กับ <code>pm.getData</code> แสดงในแท็บ Visualize ของคำตอบ ใน webview แยกที่อ่านไฟล์ ตัวแปร และค่าลับไม่ได้ เริ่มโดยไม่มี network และถามก่อนเปิดทีละ host · package: <code>pm.require</code> กับ <code>npm:</code> และ <code>jsr:</code> ต้องระบุรุ่นตรงตัว ถามก่อนดาวน์โหลดครั้งแรก รวมไม่เกิน 50 MB บันทึกรุ่นกับ checksum ใน <code>packages.lock.yaml</code> ที่เข้า git และรันใน sandbox เดิม ส่วน <code>@team/ชื่อ</code> ของ Postman ดึงไม่ได้ รายงานตอน import จะบอกชื่อ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/script</code> <code>crates/application</code> <code>crates/ui</code> <code>crates/store</code> <code>crates/net</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script</code> <code>packages/application</code> <code>packages/ui</code> <code>packages/store</code> <code>packages/net</code></p>
     </div>
     <div class="q" id="q64">
       <p><b>Q64</b> · Load test ในรุ่น 1.0 รองรับ k6 แค่ไหน</p>
       <p class="answer"><b>เลือก</b> executor 6 แบบของ k6 และ <code>externally-controlled</code>, thresholds, checks, think time และกราฟสด import กับ export script ของ k6 ได้ pm script รันทุกรอบแต่ปิดได้ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/loadgen</code> <code>crates/codec</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/loadgen</code> <code>packages/codec</code> <code>packages/ui</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q18">Q18</a></p>
     </div>
     <div class="q" id="q65">
       <p><b>Q65</b> · import script ของ k6 และ <code>externally-controlled</code> ทำงานอย่างไร</p>
       <p class="answer"><b>เลือก</b> import อ่าน <code>options</code> และรันโค้ดหนึ่งรอบใน sandbox โดยไม่ส่ง request จริงและไม่อ่านไฟล์ scenario หนึ่งเป็น load test หนึ่งรายการ คำสั่ง HTTP เป็น request ใน Collection ถ้ามีหลายตัวผู้ใช้เลือกตัวที่จะยิง ส่วนที่แปลงไม่ได้ เช่น custom metrics, ไฟล์, browser และโค้ดที่ขึ้นกับคำตอบ เข้ารายงานทุกข้อ <code>externally-controlled</code> มีตัวเลื่อนจำนวน VUs ไม่เกิน <code>maxVUs</code> กับปุ่มพักและไปต่อระหว่างรัน k6 รุ่น 2 ไม่มี executor นี้แล้ว จึง export เป็น <code>ramping-vus</code> ตามการปรับจริงในการรันล่าสุด และถ้ายังไม่เคยรันให้ใช้ค่าเริ่มต้นคงที่ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/loadgen</code> <code>crates/codec</code> <code>crates/script</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/loadgen</code> <code>packages/codec</code> <code>packages/script</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q66">
       <p><b>Q66</b> · ขั้นใน Flow รันพร้อมกันได้ไหม</p>
       <p class="answer"><b>เลือก</b> รันหลายขั้นพร้อมกันได้ในรุ่น 1.0 <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q67">
       <p><b>Q67</b> · การรันพร้อมกันมีกติกาอย่างไร</p>
       <p class="answer"><b>เลือก</b> ใช้กรอบ "ทำพร้อมกัน" ที่มีได้ 10 เลน กติกาทางออกหนึ่งต่อหนึ่งกล่องใน Q41 จึงคงเดิม ทุกเลนเริ่มพร้อมกันและ Flow ไปต่อเมื่อเลนสุดท้ายจบ ถ้าเลนหนึ่งไม่ผ่าน เลนอื่นรันจนจบแล้วกรอบนับว่าไม่ผ่าน ตั้งให้หยุดทันทีได้ ค่าที่เก็บในเลนใช้ได้หลังกรอบ แต่ใช้ข้ามเลนไม่ได้ สองเลนตั้งชื่อค่าซ้ำกันไม่ได้ และ <code>setNextRequest</code> ข้ามออกนอกเลนไม่ได้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q68">
       <p><b>Q68</b> · ปุ่มภาษาบนแถบบนแสดงอะไร</p>
       <p class="answer"><b>เลือก</b> ตัวย่อของภาษา เช่น EN หรือ TH ส่วนชื่อเต็มอยู่ในรายการตอนกดเปิด <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q69">
       <p><b>Q69</b> · dropdown ตอนปิดแสดงอะไร และแถว Import from จัดอย่างไร</p>
       <p class="answer"><b>เลือก</b> ตอนปิดเป็นกล่องบรรทัดเดียวสูงเท่าช่องกรอก คำอธิบายสั้นอยู่ในรายการตอนเปิด ส่วนแถว Import วางชนิดกับไฟล์ไว้แถวเดียวกัน เพราะผู้ใช้บอกว่าแบบเดิมไม่สวย <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q70">
       <p><b>Q70</b> · คำเตือนก่อนบันทึกรหัสทำงานละเอียดอย่างไร</p>
       <p class="answer"><b>เลือก</b> ตรวจในชั้น application ทุกครั้งที่แอปหรือ MCP จะเขียนค่าลง YAML ที่เข้า git ทุกเมนู ย้ายเฉพาะส่วนที่เป็นรหัส เช่น ส่วนหลัง Bearer หรือรหัสผ่านใน URL ไปเป็นตัวแปรลับของ Collection ที่ request อยู่ เพื่อให้ใช้ได้ทุก Environment และ request ส่งค่าเดิมทุก byte ชื่อมาจากช่องนั้น ถ้าซ้ำกับตัวแปรที่มีค่าอื่นให้เติมเลข ส่วนตัวแปรที่คล้ายรหัสถูกติดป้ายลับที่เดิมโดยไม่เปลี่ยนชื่อ เขียน <code>*.secret</code> ให้เสร็จก่อน YAML เพื่อไม่ให้ค่าหายถ้าแอปถูกปิดกลางทาง คำว่า "ไม่ใช่รหัส" จำเป็น hash ของค่าในโฟลเดอร์แอป แยกตาม workspace จึงเตือนใหม่เมื่อค่าเปลี่ยน ส่วน "บันทึกตามเดิม" ไม่จำ การบันทึกครั้งหน้าจึงเตือนอีก AI ถูกย้ายเฉพาะค่าที่ AI เพิ่มหรือแก้ คำตอบกับ History บอกชื่อตัวแปรแต่ไม่บอกค่า และ AI กด "ไม่ใช่รหัส" แทนผู้ใช้ไม่ได้ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>crates/mcp</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
     </div>
     <div class="q" id="q71">
       <p><b>Q71</b> · ปุ่มภาษากับปุ่มธีมบนแถบบนเรียงอย่างไร</p>
       <p class="answer"><b>เลือก</b> ปุ่มภาษาอยู่ก่อน แล้วตามด้วยปุ่มธีมที่มุมขวาสุด <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q72">
       <p><b>Q72</b> · ช่องค้นหาบนแถบบนกว้างเท่าไร</p>
       <p class="answer"><b>เลือก</b> ยาวกว่าเดิม เป็น 240 px โดย ⌘K อยู่ชิดขวา และหดได้เมื่อหน้าต่างแคบ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q73">
       <p><b>Q73</b> · แท็บของหน้า History หน้าตาอย่างไร</p>
       <p class="answer"><b>เลือก</b> ปรับใหม่เป็นแถบเดียว แต่ละแท็บมีไอคอนเดียวกับเมนูซ้าย ชื่อ และป้ายจำนวน แท็บที่เลือกเป็นปุ่มนูนสีเน้น รายละเอียดที่เลือกให้: ป้ายนับเฉพาะรายการที่ตรงกับตัวกรอง เกิน 999 แสดง 999+ ข้อความ "แก้ย้อนหลังไม่ได้" ย้ายไปแถบล่าง ใช้ลูกศรซ้ายขวา Home และ End ได้ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/history.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/history.html</code></p>
     </div>
   </div>
   <div class="round">
@@ -954,74 +951,74 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q74">
       <p><b>Q74</b> · คำเตือนก่อนบันทึกรหัสครอบคลุมช่องไหนบ้าง และกรณีพิเศษทำอย่างไร</p>
       <p class="answer"><b>เลือก</b> ตรวจทุกช่องข้อความในไฟล์ YAML ทุกชนิด ช่องที่ใส่ <code>{{ตัวแปร}}</code> ได้มีปุ่มย้าย รวม proxy, ช่องเพิ่มเติมของ OAuth 2.0 และชุด header ที่บันทึกไว้ รหัสผ่านของ proxy เก็บใน <code>*.secret</code> เสมอเหมือนช่อง Auth ส่วน script, Docs และคำอธิบายย้ายเองไม่ได้ จึงเตือนพร้อมบอกบรรทัด ผู้ใช้เลือกบันทึกตามเดิมหรือกลับไปแก้ ถ้า AI เป็นคนบันทึก พิราบไม่รับและบอกบรรทัดให้ workspace ที่ไม่มี git ก็เตือน เพราะแชร์หรือเพิ่ม git ทีหลังได้ เปลี่ยนชื่อ ย้าย หรือทำซ้ำสิ่งที่บันทึกตามเดิมไว้แล้วไม่เตือนซ้ำ การเอาป้ายลับออกในหน้า import นับเป็น "ไม่ใช่รหัส" และค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส AI บันทึกได้โดยไม่ถูกย้าย <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>crates/mcp</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
     </div>
     <div class="q" id="q75">
       <p><b>Q75</b> · รหัสที่ย้ายไปอยู่ที่ไหน และชื่อชนกันทำอย่างไร</p>
       <p class="answer"><b>เลือก</b> request ไปที่ตัวแปรลับของ Collection, ขั้นใน Flow ไปที่ตัวแปรลับของ Flow นั้น (<code>flow.secret</code>) และชุด header ที่บันทึกไว้ไปที่ global ลำดับการหาตัวแปรคือ ค่าของการรันครั้งนั้น, Environment, Flow, โฟลเดอร์, Collection แล้ว global โดยแต่ละระดับใช้ <code>*.local</code> ก่อน YAML ขั้นใน Flow ใช้โฟลเดอร์และ Collection ของ request ต้นฉบับ ชื่อใหม่ต้องไม่ซ้ำกับชื่อในทุก Environment ทุกระดับ และใน <code>*.secret</code> ที่มีอยู่ รวมค่าที่ branch อื่นย้ายไว้ ถ้าซ้ำและค่าต่างกันให้เติมเลข เขียนตามลำดับ <code>*.secret</code>, <code>collection.yaml</code> แล้วไฟล์ของ request ร่างของ <code>collection.yaml</code> ที่ค้างอยู่ไม่ถูกบันทึกไปด้วย ย้ายหรือทำซ้ำ request ข้าม Collection ต้องพาตัวแปรของ Collection เดิมที่ใช้ไปด้วยกฎชื่อเดียวกัน <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q76">
       <p><b>Q76</b> · รหัสที่พิมพ์แล้วแต่ยังไม่กดบันทึกอยู่ที่ไหน และ Environment บันทึกอย่างไร</p>
       <p class="answer"><b>เลือก</b> ใช้ตัวเดาค่าลับตัวเดียวกันกับร่าง History และคำตอบของ MCP: ในร่าง ค่านั้นอยู่ใน <code>*.secret</code> ข้างร่าง ส่วนใน History และ MCP เป็น <code>***</code> รวมค่าที่ผู้ใช้บันทึกตามเดิมไว้ ยกเว้นค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส เปิด request จาก History ที่มี <code>***</code> แล้วช่องนั้นว่างและบอกให้ใส่ค่าเอง Environment ใช้กฎร่างเดียวกับ Request คือมีปุ่มบันทึกกับป้ายร่าง คำเตือนขึ้นเมื่อกดบันทึก และยกเลิกแล้วค่าที่พิมพ์ยังอยู่เป็นร่าง <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/mcp</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/mcp</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q77">
       <p><b>Q77</b> · รู้ได้อย่างไรว่ามีงานของ AI รออนุมัติ</p>
       <p class="answer"><b>เลือก</b> ไอคอนเมนู MCP มีป้ายจำนวนที่รออนุมัติ เห็นจากทุกเมนู รายละเอียดที่เลือกให้: เป็นเลขเดียวกับแถว "รอคุณอนุมัติ" นับรวมทุก workspace ที่อนุญาต เกิน 99 แสดง 99+ และหายเมื่อไม่มีอะไรรอ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/mcp.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/mcp.html</code></p>
     </div>
     <div class="q" id="q78">
       <p><b>Q78</b> · export ผลของ load test เป็นไฟล์แบบไหน</p>
       <p class="answer"><b>เลือก</b> export เป็น HTML ได้ รายละเอียดที่เลือกให้: เป็นไฟล์เดียวที่เปิดได้โดยไม่ต้องมีอินเทอร์เน็ต ไม่มี script กราฟเป็น SVG มีตารางตัวเลขแทนกราฟ รองรับธีมสว่างกับมืด และพิมพ์เป็น PDF ได้ ใช้ภาษาของแอปตอนกด ปุ่มมีเมื่อรันจบหรือหยุดแล้ว และใช้กับผลเก่าใน History ได้ ในไฟล์มีผล เกณฑ์ กราฟ เวลาตอบ จำนวนคำตอบ และแผนที่ใช้ แต่ไม่มี header, body, ชื่อเครื่อง หรือชื่อผู้ใช้ ส่วนค่าลับและค่าที่คล้ายรหัสใน URL เป็น <code>***</code> <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/codec</code> <code>crates/ui</code> <code>drafts/loadtest.html</code> <code>drafts/loadtest-report.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/loadtest.html</code> <code>drafts/loadtest-report.html</code></p>
     </div>
     <div class="q" id="q79">
       <p><b>Q79</b> · ค่าที่คล้ายรหัสแต่ไม่ได้ติดป้ายลับ รวมค่าที่บันทึกตามเดิม ได้รับการกันแค่ไหน</p>
       <p class="answer"><b>เลือก</b> นับเป็นค่าลับทุกจุด ยกเว้นที่เก็บซึ่งเป็น YAML ตามที่ผู้ใช้เลือก คือปิดเป็น <code>***</code> ใน History, MCP และรายงาน, ถามก่อนส่งไป host ใหม่เมื่อ AI แก้หรือสั่งส่ง, ถามก่อน export และเมื่อตอบไม่ ไฟล์ต้องไม่มีค่านั้น และค่าเดิมที่ AI แก้ทับเก็บใน <code>*.secret</code> ไม่อยู่ในบันทึกว่า AI แก้อะไร ยกเว้นค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส เมื่อ AI บันทึกข้อความที่มี <code>***</code> กลับมา ให้ถือว่าค่าตรงนั้นไม่เปลี่ยน ถ้าหาตำแหน่งเดิมไม่ได้ให้ไม่รับการบันทึก รหัสใน script หรือ Docs ของไฟล์ import ขึ้นถามในหน้า import พร้อมบรรทัด ถ้า import ผ่าน MCP ให้ข้ามส่วนนั้นและบอกในคำตอบ ป้ายที่ไอคอน MCP นับทั้งการแก้และการส่งของ AI ที่รออนุมัติ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/mcp</code> <code>crates/codec</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code> <code>packages/codec</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q80">
       <p><b>Q80</b> · แถบข้างของหน้า Request แสดง Collection อย่างไร</p>
       <p class="answer"><b>เลือก</b> เป็น tree ของ Collection โฟลเดอร์ และ request สร้าง Flow แล้วมี Collection ของ Flow นั้นเพิ่มใน tree ใช้ไอคอนคนละแบบกับ Collection ของ request เมนูคลิกขวาของ Collection จาก Flow ลบไม่ได้ และมีข้อความจางบอกว่าลบได้ที่เมนู Flows รายละเอียดที่เลือกให้: เมนูเดียวกันเปิดได้จากปุ่มจุดสามจุดและ Shift+F10, request ในชุดของ Flow ก็ลบได้ที่เมนู Flows เท่านั้น, เปิด request ในชุดของ Flow แล้วแก้ได้เหมือน request อื่นและบอกว่าเป็นของ Flow ไหน, เปลี่ยนชื่อ Flow หรือ Collection ของมันที่ไหนก็เปลี่ยนทั้งคู่, ลบ Flow ถามก่อนแล้วลบ Collection ของมันด้วย, ลบแล้วปิดเฉพาะ tab ของรายการที่ถูกลบ และถ้ามีร่างค้างให้บอกในคำถามก่อนลบ, ลบ Collection ของ request ถามก่อนและบอกว่าขั้นใน Flow ที่ใช้ตัวแปรหรือ Auth จาก Collection นั้นจะไม่ผ่าน <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code> <code>crates/store</code> <code>drafts/request.html</code> <code>drafts/flows.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code> <code>packages/store</code> <code>drafts/request.html</code> <code>drafts/flows.html</code></p>
     </div>
     <div class="q" id="q81">
       <p><b>Q81</b> · แผงตั้งค่าของขั้นใน Flow เลือกอะไรได้</p>
       <p class="answer"><b>เลือก</b> ไม่มีช่อง Environment และ URL ทุกขั้นใช้ Environment ที่เลือกไว้มุมขวาบนของแอป และขั้นเลือก request จาก tree ของ Collection ชุดเดียวกับหน้า Request โดยเลือกจาก Collection ของ Flow ตัวเองไม่ได้ รายละเอียดที่เลือกให้: Collection ของ Flow ตัวเองยังเห็นอยู่แต่จาง พร้อมข้อความบอกเหตุผล, เลือกจาก Flow อื่นได้, SSE, WebSocket และ webhook เลือกไม่ได้เพราะขั้นหนึ่งต้องได้คำตอบเดียว, มีช่องค้นหา, เพิ่มกล่อง Request แล้วตัวเลือกเปิดทันที และกล่องที่ยังไม่เลือกรันไม่ได้, เปลี่ยน request ของขั้นแล้วสำเนาเดิมถูกแทนและกดย้อนกลับได้, แก้ URL ของขั้นได้จากปุ่ม เปิดใน Request ซึ่งเปิดขั้นที่เลือกอยู่, กดรันแล้วมีกล่องที่ต่อไว้แต่ยังไม่เลือก request ให้ไม่รันและพาไปที่กล่องนั้น, ขั้นที่คัดลอกจาก Flow อื่นใช้โฟลเดอร์และ Collection ของ request ต้นฉบับแรก ไม่ใช่ของ Flow ที่คัดลอกมา <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/domain</code> <code>crates/application</code> <code>drafts/flows.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/domain</code> <code>packages/application</code> <code>drafts/flows.html</code></p>
     </div>
     <div class="q" id="q82">
       <p><b>Q82</b> · จัดลำดับใน tree ของ Collection และจำตำแหน่งอย่างไร</p>
       <p class="answer"><b>เลือก</b> ลากวางเพื่อจัดลำดับได้ และจำตำแหน่งไว้ รายละเอียดที่เลือกให้: ลำดับเก็บเป็นรายการ <code>order</code> ใน <code>workspace.yaml</code>, <code>collection.yaml</code> และ <code>folder.yaml</code> ทันทีที่วาง จึงเข้า git และทีมเห็นลำดับเดียวกัน ไฟล์ที่ไม่อยู่ในรายการต่อท้ายตามชื่อ และชื่อในรายการที่ไม่มีไฟล์ข้ามไป ส่วนการกางหรือพับเก็บเฉพาะเครื่องใน <code>.state/</code> ลากเข้าโฟลเดอร์หรือ Collection อื่นได้ และพาตัวแปรที่ใช้ไปด้วยตาม Q75 ชี้ค้างที่โฟลเดอร์ที่พับอยู่แล้วกางเอง Escape ยกเลิก และมีปุ่มเลิกทำหลังวาง ทำโดยไม่ลากได้ด้วย ⌥↑ ⌥↓ และเมนู ย้ายไปที่… ที่มีรายการโฟลเดอร์และ Collection ให้เลือก request และโฟลเดอร์ต้องอยู่ใน Collection เสมอ การวางเขียนเฉพาะรายการ <code>order</code> ร่างของ <code>collection.yaml</code> ที่ค้างอยู่ไม่ถูกบันทึกไปด้วย และ request ที่ยังไม่เคยบันทึกอยู่ในรายการร่าง จึงยังไม่มีลำดับ Collection ของ Flow สลับลำดับกับ Collection อื่นได้ แต่ request ข้างในเรียงตามผังของ Flow จึงลากเข้า ออก หรือสลับไม่ได้ และบอกเหตุผลตอนลาก <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/application</code> <code>crates/store</code> <code>drafts/request.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code> <code>packages/store</code> <code>drafts/request.html</code></p>
     </div>
     <div class="q" id="q83">
       <p><b>Q83</b> · หัวข้อกับเมนูในแถบข้างต่างกันอย่างไร</p>
       <p class="answer"><b>เลือก</b> หัวข้อต้องดูต่างจากเมนู รายละเอียดที่เลือกให้: หัวข้อเป็นตัวเล็กสีจาง ไม่มีไอคอน และมีเส้นบางต่อท้าย ส่วนเมนูใช้สีข้อความปกติและมีพื้นเมื่อเลือกหรือชี้ ใช้เหมือนกันทุกหน้าที่มีแถบข้าง <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts</code></p>
     </div>
     <div class="q" id="q84">
       <p><b>Q84</b> · รายงาน load test บอกผลแต่ละแบบ บันทึกที่ไหน และปิดค่าลับแค่ไหน</p>
       <p class="answer"><b>เลือก</b> ผลมีสี่แบบ: ผ่าน, รันเสร็จแต่ไม่ผ่าน, หยุดเองตามเกณฑ์ (ไม่ผ่าน) และผู้ใช้หยุด (ยังไม่นับว่าผ่านหรือไม่ผ่าน) กดแล้วเปิดหน้าต่างบันทึกของ macOS พร้อมชื่อไฟล์ที่ตั้งให้และเริ่มที่โฟลเดอร์ Downloads บันทึกไม่ได้ให้บอกสาเหตุและเลือกที่ใหม่ได้ ค่าลับและค่าที่คล้ายรหัสเป็น <code>***</code> ทุกที่ในรายงาน รวมชื่อ check และชื่อแผน รายงานบอกชื่อ Environment, branch, commit, รุ่นของพิราบ, รุ่น macOS และจำนวน core ด้วย <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/codec</code> <code>crates/ui</code> <code>drafts/loadtest-report.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/loadtest-report.html</code></p>
     </div>
     <div class="q" id="q85">
       <p><b>Q85</b> · ปุ่ม export บนหน้า Load test วางอย่างไร</p>
       <p class="answer"><b>เลือก</b> รวมเป็นปุ่ม Export ปุ่มเดียวที่เปิดเมนูให้เลือก รายละเอียดที่เลือกให้: มีสองรายการคือ ผลเป็น HTML กับ Script ของ k6 แต่ละรายการมีคำอธิบายสั้น, ผลเป็น HTML จางและบอกเหตุผลจนกว่าจะรันจบหรือหยุด, Script ของ k6 ใช้ได้ตลอด, หน้า History ยังเป็นปุ่มเดียวเพราะมีแบบเดียว <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/loadtest.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/loadtest.html</code></p>
     </div>
     <div class="q" id="q86">
       <p><b>Q86</b> · export รายงาน NFT เป็นไฟล์แบบไหน</p>
       <p class="advice"><b>แนะนำ</b> HTML ไฟล์เดียวแบบเดียวกับ load test</p>
       <p class="answer"><b>เลือก</b> เป็น HTML ไฟล์เดียวแบบเดียวกับ load test รายละเอียดที่เลือกให้: ใช้กติกาของไฟล์ การบันทึก และการปิดค่าลับจาก Q78 กับ Q84, ปุ่มเดียวชื่อ Export ผลเป็น HTML มีเมื่อรันจบหรือหยุดแล้ว และใช้กับผลเก่าใน History ได้, ในไฟล์มีผลของทุกเกณฑ์ ผลของแต่ละ Flow และแต่ละขั้น จำนวนรอบ Environment, branch กับ commit, รุ่นของพิราบกับ macOS และจำนวน core, เรื่องที่ไม่ได้ตรวจแสดงว่าไม่ได้ตรวจ ไม่ใช่ผ่าน, ถ้าเชื่อมต่อ server ไม่ได้ NFT ไม่ผ่านและบอกสาเหตุ อัตรา error เป็น 100% ส่วนเกณฑ์อื่นแสดงว่าไม่ได้ตรวจ แต่ถ้าสาเหตุคือใบรับรองหมดอายุ ไม่ผ่านเฉพาะเรื่องใบรับรอง, การรันที่ผู้ใช้หยุดยังไม่นับว่าผ่านหรือไม่ผ่าน, ใช้ตารางแทนกราฟเพราะรันไม่กี่รอบ และไม่มี URL, header, body, ค่าส่งต่อของ Flow, ชื่อเครื่อง หรือชื่อผู้ใช้ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/codec</code> <code>crates/ui</code> <code>drafts/nfts.html</code> <code>drafts/nfts-report.html</code> <code>drafts/history.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/nfts.html</code> <code>drafts/nfts-report.html</code> <code>drafts/history.html</code></p>
     </div>
     <div class="q" id="q87">
       <p><b>Q87</b> · พิราบใช้ licence อะไร</p>
       <p class="advice"><b>แนะนำ</b> MIT หรือ Apache-2.0 ให้ผู้ใช้เลือก แบบเดียวกับ axum-autodoc</p>
       <p class="answer"><b>เลือก</b> MIT หรือ Apache-2.0 ให้ผู้ใช้เลือก ใช้กับโค้ด docs และแอป ทุก crate ระบุ <code>license = "MIT OR Apache-2.0"</code> และไฟล์ DMG มี licence ของพิราบกับของ crate ที่ใช้ <span class="who">ผู้ใช้</span> <span class="badge">ความจำโปรเจ็ค</span> <a href="../../memory/licence.md"><code>.hamcache/memory/licence.md</code></a></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>LICENSE-MIT</code> <code>LICENSE-APACHE</code> <code>Cargo.toml</code> <code>scripts/release-check.sh</code> <code>scripts/package-dmg.sh</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>LICENSE-MIT</code> <code>LICENSE-APACHE</code> <code>Cargo.toml</code> <code>tasks/release-check.sh</code> <code>tasks/package-dmg.sh</code></p>
     </div>
   </div>
   <div class="round">
@@ -1030,41 +1027,41 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q88</b> · พิราบสั่ง git ได้แค่ไหน เมื่อผู้ใช้ลองแอปแล้วหาทาง commit ไม่เจอ</p>
       <p class="advice"><b>แนะนำ</b> แค่บอกว่ามีไฟล์ที่ยังไม่ commit</p>
       <p class="answer"><b>เลือก</b> ให้ commit ได้ และมีช่องพิมพ์ข้อความ commit ผู้ใช้เสนอให้มีเมนู Git <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/git.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q29">Q29</a></p>
     </div>
     <div class="q" id="q89">
       <p><b>Q89</b> · commit จากพิราบมีขอบเขตแค่ไหน</p>
       <p class="answer"><b>เลือก</b> commit เฉพาะไฟล์ที่ผู้ใช้เลือกและเมื่อกดปุ่ม Commit เท่านั้น ไฟล์ของพิราบถูกเลือกไว้ก่อน ไฟล์อื่นเลือกเอง สิ่งที่ stage ไว้ก่อนแล้วและไม่ได้เลือกยังอยู่เหมือนเดิม ใช้โปรแกรม git ในเครื่องและไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history เข้า commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่ง commit ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/git.html</code></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q91">Q91</a></p>
     </div>
     <div class="q" id="q90">
       <p><b>Q90</b> · รายการไฟล์ในเมนู Git หน้าตาอย่างไร</p>
       <p class="answer"><b>เลือก</b> เป็นรายการง่าย ๆ เหมือน VS Code <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/git.html</code></p>
     </div>
     <div class="q" id="q91">
       <p><b>Q91</b> · การเลือกไฟล์ลง commit ทำงานอย่างไร เมื่อรายการเป็นแบบ VS Code</p>
       <p class="answer"><b>เลือก</b> Staged Changes คือ index จริงของ git กด + เพื่อ stage กด − เพื่อเอาออก ไฟล์ที่ stage จากเครื่องมืออื่นขึ้นด้วย และ commit เฉพาะที่ stage ไว้ เปิดหน้า Git เฉย ๆ ไม่รันโปรแกรมใดจาก repository ใช้โปรแกรม git ในเครื่องเมื่อผู้ใช้กดเท่านั้น และไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history stage และ commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/git.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q89">Q89</a></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q94">Q94</a></p>
     </div>
     <div class="q" id="q92">
       <p><b>Q92</b> · รายการไฟล์ในเมนู Git ดูได้กี่แบบ</p>
       <p class="answer"><b>เลือก</b> สลับได้ระหว่าง list กับ tree ด้วยปุ่มเดียวข้างแท็บ เริ่มที่ list แล้วจำแบบที่เลือกไว้ ใน tree โฟลเดอร์ที่มีลูกเป็นโฟลเดอร์เดียวรวมเป็นแถวเดียว และปุ่ม + หรือ − ของโฟลเดอร์ทำกับทุกไฟล์ข้างใน <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code> <code>crates/ui/src/screens</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code> <code>packages/ui/src/screens</code></p>
     </div>
     <div class="q" id="q93">
       <p><b>Q93</b> · เมนู Git เห็นไฟล์ที่แก้แค่ไหน</p>
       <p class="answer"><b>เลือก</b> เห็นเฉพาะ changes ใน workspace <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>drafts/git.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/store</code> <code>drafts/git.html</code></p>
     </div>
     <div class="q" id="q94">
       <p><b>Q94</b> · ไฟล์ใดนับเป็นของ workspace และการ stage กับ commit ทำงานอย่างไร</p>
       <p class="answer"><b>เลือก</b> ของ workspace คือไฟล์ใต้ <code>pirap/</code> กับ <code>.gitignore</code> ของโฟลเดอร์ workspace ไม่รวมโค้ดของโปรเจกต์ Staged Changes คือ index จริงของ git กด + เพื่อ stage กด − เพื่อเอาออก commit เฉพาะไฟล์ของ workspace ที่ stage ไว้ ไฟล์นอก workspace ที่เครื่องมืออื่น stage ไว้ไม่เข้า commit และยัง stage อยู่เหมือนเดิม โดยหน้าจอบอกจำนวน เปิดหน้า Git เฉย ๆ ไม่รันโปรแกรมใดจาก repository ใช้โปรแกรม git ในเครื่องเมื่อผู้ใช้กดเท่านั้น และไม่ข้าม hook ค่าลับ ค่าเฉพาะเครื่อง ร่าง และ history stage และ commit ไม่ได้ ค่าที่คล้ายรหัสต้องยืนยันก่อน ไม่ push ไม่สลับ branch ไม่ amend ไม่ทิ้งไฟล์ และ MCP สั่งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/git.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/store</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/git.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q91">Q91</a></p>
     </div>
   </div>
@@ -1073,78 +1070,78 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q95">
       <p><b>Q95</b> · หน้าของ Collection จัดการอะไรได้บ้าง</p>
       <p class="answer"><b>เลือก</b> จัดการได้แบบภาพอ้างอิงที่ผู้ใช้ส่งมา: ภาพรวมกับเอกสารในหน้าเดียว และแท็บ Headers, Vars, Auth, Script, Tests, Presets, Proxy, Client Certificates, Secrets และ Protobuf <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/net</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code> <code>packages/net</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
     </div>
     <div class="q" id="q96">
       <p><b>Q96</b> · แท็บ Tests และ Protobuf ในภาพอ้างอิงทำอย่างไร</p>
       <p class="advice"><b>แนะนำ</b> เขียน test ในแท็บ Script และรอ Protobuf พร้อม gRPC</p>
       <p class="answer"><b>เลือก</b> Tests อยู่ในแท็บ Script ช่วง Post-response ด้วย <code>pm.test</code> เหมือนหน้า Request จึงไม่มีแท็บแยก ส่วน Protobuf รอรุ่นที่มี gRPC เพราะ Q10 ให้ gRPC อยู่รุ่นถัดไป รุ่น 1.0 จึงมี 9 แท็บ โฟลเดอร์ใช้หน้าแบบเดียวกันแต่มีแค่ Overview, Headers, Vars, Auth และ Script <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/script</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/script</code> <code>drafts/collection.html</code></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q105">Q105</a></p>
     </div>
     <div class="q" id="q97">
       <p><b>Q97</b> · แท็บ Overview ของ Collection แสดงอะไร และเปิดกับบันทึกอย่างไร</p>
       <p class="answer"><b>เลือก</b> ซ้ายมีที่อยู่ใต้ workspace กับปุ่มเปิดใน Finder, เวอร์ชันที่เว้นว่างได้, จำนวนชุด Environment ของ Collection และส่วนกลางที่กดไปเมนู Environment ได้, จำนวน request กับโฟลเดอร์, แชร์ และสร้างเอกสาร ขวาเป็นเอกสาร Markdown ที่แก้และดูตัวอย่างได้ Collection ใหม่ยังไม่มีเอกสารและมีปุ่มเริ่มจากแม่แบบ ซึ่งไม่เขียนไฟล์จนกว่าจะบันทึก เอกสารไม่รัน script, ไม่โหลดรูปจากอินเทอร์เน็ตเอง และลิงก์เปิดในเบราว์เซอร์ เปิดหน้านี้ด้วยดับเบิลคลิกหรือเมนูของ Collection ใน tree เป็น tab ที่มีร่างและปุ่มบันทึกแบบเดียวกับ Request ส่วน Collection ของ Flow ไม่มีหน้านี้ เมนูบอกให้ไปแก้ที่เมนู Flows <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
     </div>
     <div class="q" id="q98">
       <p><b>Q98</b> · ค่าตั้งของ Collection มีผลกับ request อย่างไร และเก็บที่ไหน</p>
       <p class="answer"><b>เลือก</b> Headers ส่งไปกับทุก request ชื่อเดียวกันโดยไม่สนตัวพิมพ์ใช้ค่าของ request ก่อน ตามด้วยโฟลเดอร์แล้ว Collection และ request ปิดทีละตัวได้ · Presets คือชนิด, method และ URL เริ่มต้นของ request ใหม่ ไม่เปลี่ยน request เดิม · Proxy เลือกได้ว่าเหมือนเครื่องนี้, ตั้งเอง หรือไม่ใช้ ส่วน request มีตัวเลือกรับจาก Collection เป็นค่าเริ่มต้น · Client Certificates จับคู่ตาม host เฉพาะ https แถวบนสุดที่ตรงชนะ certificate ที่ request ตั้งเองมาก่อน และไม่ส่งไป host อื่นเมื่อ redirect ที่อยู่ไฟล์เก็บใน <code>*.local</code> และ passphrase ใน <code>*.secret</code> ไฟล์หายแล้ว request ไป host นั้นไม่ถูกส่ง · Secrets รวมค่าลับทุกตัวของ Collection บอกว่าใช้ที่ไหนและเครื่องนี้ยังขาดตัวไหน พร้อมช่องใส่ค่า โดยไม่ต่อกับบริการเก็บค่าลับภายนอกในรุ่น 1.0 <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/net</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code> <code>packages/net</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q99">
       <p><b>Q99</b> · Environment ของ Collection กับของส่วนกลางแยกกันไหม และชี้ที่ตัวแปรแล้วทำอะไรได้</p>
       <p class="answer"><b>เลือก</b> แยกกัน ทุกจุดที่ใช้ <code>{{name}}</code> เมื่อชี้แล้วแสดงช่องกรอกที่แก้ได้ตรงนั้นเลย มีสองช่อง คือของ Collection และของส่วนกลาง <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
     </div>
     <div class="q" id="q100">
       <p><b>Q100</b> · Environment สองระดับเลือกอย่างไร ใครชนะ และเก็บที่ไหน</p>
       <p class="advice"><b>แนะนำ</b> เลือกชื่อเดียวใช้ทั้งสองระดับ และของ Collection ชนะ</p>
       <p class="answer"><b>เลือก</b> เลือกชื่อครั้งเดียวที่มุมขวาบน เช่น dev แล้วใช้ทั้งชุด dev ของ Collection และชุด dev ของส่วนกลาง รายการชื่อรวมจากทั้งสองระดับ ชุดที่ไม่มีให้ข้ามไป ค่าของ Collection ชนะค่าส่วนกลางชื่อเดียวกัน ลำดับใน Q75 จึงเป็น ค่าของการรันครั้งนั้น, Environment ของ Collection, Environment ส่วนกลาง, Flow, โฟลเดอร์, ตัวแปรทุก Environment ของ Collection แล้ว global ขั้นใน Flow ใช้ Environment ของ Collection ต้นฉบับ · เก็บที่ <code>collections/&lt;ชื่อ&gt;/environments/&lt;ชื่อ&gt;.yaml</code> พร้อม <code>.local</code> กับ <code>.secret</code> ข้างกัน ชื่อโฟลเดอร์ environments จึงสงวนไว้ ใช้เป็นโฟลเดอร์ของ request ไม่ได้ · เมนู Environment แยกกลุ่มส่วนกลางกับแต่ละ Collection และ <code>pm.environment.set</code> เขียนลงชุดที่มีชื่อนั้นอยู่แล้ว ถ้าไม่มีให้เขียนลงส่วนกลาง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain/src/lookup.rs</code> <code>crates/domain/src/doc_path.rs</code> <code>crates/store</code> <code>crates/application</code> <code>crates/ui</code> <code>crates/script</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/lookup.rs</code> <code>packages/domain/src/doc_path.rs</code> <code>packages/store</code> <code>packages/application</code> <code>packages/ui</code> <code>packages/script</code></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q110">Q110</a></p>
     </div>
     <div class="q" id="q101">
       <p><b>Q101</b> · การ์ดสองช่องบันทึกเมื่อไร และแก้ค่าที่ระดับไหน</p>
       <p class="advice"><b>แนะนำ</b> บันทึกทันทีเมื่อกด Return และมีปุ่มเลิกทำ</p>
       <p class="answer"><b>เลือก</b> กด Return, ปุ่มบันทึก หรือคลิกข้างนอกแล้วบันทึกลงไฟล์ทันที มีปุ่มเลิกทำ Escape ยกเลิก การ์ดที่แก้ค้างอยู่ไม่ปิดเมื่อเลื่อนเมาส์ออก และบันทึกไม่ได้แล้วค่าที่พิมพ์ยังอยู่พร้อมสาเหตุ · แต่ละช่องแก้ที่ซึ่งค่าอยู่แล้ว ถ้ายังไม่มีให้สร้างในชุดที่เลือก และถ้าไม่ได้เลือก Environment ให้เป็นตัวแปรทุก Environment ของ Collection หรือ global ชื่อระดับแสดงข้างช่องเสมอ · บอกว่าช่องไหนใช้อยู่และช่องไหนถูกทับ ถ้าค่าที่ใช้จริงมาจาก script, Flow หรือโฟลเดอร์ แสดงค่านั้นเหนือสองช่อง · ค่าลับซ่อนไว้ก่อน มีปุ่มตา และบันทึกลง <code>*.secret</code> เท่านั้น ค่าที่คล้ายรหัสขึ้นคำเตือนตาม Q70 · บันทึกเฉพาะตัวแปรนั้น ร่างของไฟล์เดียวกันที่ค้างอยู่ไม่ถูกบันทึกไปด้วย · บันทึกใน History โดยปิดค่าลับ · เปิดด้วยคีย์บอร์ดได้ และใช้ได้ทุกช่องที่ใส่ตัวแปรได้ รวม Flow, SSE และ WebSocket <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q111">Q111</a></p>
     </div>
     <div class="q" id="q102">
       <p><b>Q102</b> · แชร์ Collection และสร้างเอกสารทำงานอย่างไร และมาในช่วงไหน</p>
       <p class="answer"><b>เลือก</b> มาในช่วง 3 พร้อมหน้า export และก่อนหน้านั้นไม่แสดงปุ่ม · แชร์ แนะนำให้ส่งผ่าน git และมีปุ่มเปิดหน้า export ของ Collection นั้น · สร้างเอกสาร ได้ HTML ไฟล์เดียวที่เปิดได้โดยไม่มีอินเทอร์เน็ตและไม่ต้องมีพิราบ มีเอกสารของ Collection, โฟลเดอร์ และทุก request ผู้ใช้เลือกชุด Environment ที่จะใส่ค่า ค่าลับ ค่าใน <code>*.local</code> และที่อยู่ไฟล์ certificate ไม่ลงไฟล์ ใช้กติกาการบันทึกไฟล์จาก Q84 <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/codec</code> <code>crates/application</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q103">
       <p><b>Q103</b> · ใช้คำว่า Var หรือ Environment</p>
       <p class="advice"><b>แนะนำ</b> Environment คือชุด ตัวแปรคือหนึ่งค่าในชุด และไม่ใช้คำว่า Vars</p>
       <p class="answer"><b>เลือก</b> Environment คือชุดที่มีชื่อ เช่น dev และตัวแปร (Variable) คือหนึ่งค่าในชุด แท็บของ Collection กับโฟลเดอร์ที่ภาพอ้างอิงเรียกว่า Vars จึงชื่อ Environment เหมือนเมนู ค่าที่ไม่ขึ้นกับชุดใดเรียกว่า ทุก Environment ทั้งของ Collection และส่วนกลาง (เดิมเรียก global) UI ไม่ใช้คำว่า Vars หรือ ENV ส่วนใน script ยังใช้ชื่อของ Postman: <code>pm.environment</code>, <code>pm.collectionVariables</code> และ <code>pm.globals</code> <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>docs/guide</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>docs/guide</code> <code>drafts/collection.html</code></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q109">Q109</a></p>
     </div>
     <div class="q" id="q104">
       <p><b>Q104</b> · โฟลเดอร์ใน Collection ปรับอะไรได้บ้าง</p>
       <p class="answer"><b>เลือก</b> ปรับได้แบบภาพอ้างอิงที่ผู้ใช้ส่งมา: Headers, Script, Test, Vars, Auth, Docs และ Settings ตารางมีชื่อ ค่า คำอธิบาย และแก้แบบข้อความได้ <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
     </div>
     <div class="q" id="q105">
       <p><b>Q105</b> · แท็บของ Collection กับโฟลเดอร์มีอะไรบ้าง เมื่อเทียบกับภาพอ้างอิง</p>
       <p class="advice"><b>แนะนำ</b> ใช้ชื่อและลำดับเดียวกันทั้งสองหน้า test อยู่ใน Script และรอ Protobuf พร้อม gRPC</p>
       <p class="answer"><b>เลือก</b> Collection มี 9 แท็บ: Overview, Headers, Environment, Auth, Script, Presets, Proxy, Client Certificates และ Secrets โฟลเดอร์มี 6 แท็บ: Headers, Environment, Auth, Script, Docs และ Settings · test เขียนในแท็บ Script ช่วง Post-response ด้วย <code>pm.test</code> เหมือนหน้า Request จึงไม่มีแท็บ Test แยกทั้งสองหน้า · Protobuf รอรุ่นที่มี gRPC ตาม Q10 · Environment ของโฟลเดอร์มีชุดเดียวคือทุก Environment · Settings ของโฟลเดอร์มีชื่อ, ที่อยู่, จำนวน request, ค่าเริ่มต้นของ request ใหม่ และ Proxy ซึ่งสองอย่างหลังเริ่มที่รับจาก Collection request จึงรับจากโฟลเดอร์ชั้นในสุดก่อน แล้ว Collection · Client Certificates อยู่ที่ Collection อย่างเดียวเพราะจับคู่ตาม host และแท็บ Secrets ของ Collection รวมค่าลับของโฟลเดอร์ด้วย · ตาราง Headers กับ Environment ทั้งสองหน้าสลับไปแก้แบบข้อความได้เหมือน Q47 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/net</code> <code>crates/script</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/net</code> <code>packages/script</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q96">Q96</a></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q112">Q112</a></p>
     </div>
     <div class="q" id="q106">
       <p><b>Q106</b> · Docs แก้ด้วยอะไร</p>
       <p class="answer"><b>เลือก</b> ใช้ Markdown Editor <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/collection.html</code> <code>drafts/request.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/collection.html</code> <code>drafts/request.html</code></p>
     </div>
     <div class="q" id="q107">
       <p><b>Q107</b> · Markdown Editor ทำอะไรได้และใช้ที่ไหน</p>
       <p class="answer"><b>เลือก</b> ใช้ส่วนประกอบเดียวกันสามที่: Docs ของ Collection, โฟลเดอร์ และ Request · ช่องเขียนลงสี Markdown พร้อมตัวอย่างสดข้างกัน และสลับเป็น เขียน, คู่กัน หรือ ดูผล ได้ ในหน้า Request ที่แคบกว่าเริ่มที่ เขียน · แถบเครื่องมือมีหัวข้อ, ตัวหนา, ตัวเอียง, โค้ดในบรรทัด, รายการ, รายการลำดับเลข, รายการตรวจ, อ้างข้อความ, ลิงก์, ตาราง และบล็อกโค้ด ทุกปุ่มใช้คีย์บอร์ดได้ มีคีย์ลัด ⌘B, ⌘I, ⌘E และ ⌘K ซึ่งใน editor เป็นลิงก์แทนช่องค้นหา · เลิกทำได้ทุกปุ่ม และไฟล์เก็บข้อความ Markdown ตามที่พิมพ์ ไม่จัดรูปแบบให้ใหม่ <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>drafts/collection.html</code> <code>drafts/request.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/collection.html</code> <code>drafts/request.html</code></p>
     </div>
     <div class="q" id="q108">
       <p><b>Q108</b> · เอ่ยชื่อ Postman และ Bruno ที่ไหนและอย่างไร</p>
@@ -1157,61 +1154,61 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q109">
       <p><b>Q109</b> · ใช้คำว่า Var หรือ Environment</p>
       <p class="answer"><b>เลือก</b> แยกคำกันเหมือนเดิม เพราะระดับ Collection และโฟลเดอร์มีแค่ Key และ Value จึงเรียก Vars ส่วน Environment คือชุดที่มีชื่อของส่วนกลาง เช่น dev <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>docs/guide</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>docs/guide</code> <code>drafts/collection.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q103">Q103</a></p>
     </div>
     <div class="q" id="q110">
       <p><b>Q110</b> · Vars ของ Collection กับ Environment ส่วนกลางทำงานร่วมกันอย่างไร</p>
       <p class="answer"><b>เลือก</b> Collection และโฟลเดอร์มี Vars ชุดเดียวเป็น Key กับ Value ไม่แยกตาม dev หรือ staging เก็บใน <code>collection.yaml</code> และ <code>folder.yaml</code> ตามโค้ดเดิม จึงไม่มีโฟลเดอร์ environments ใน Collection และเมนู Environment มีเฉพาะส่วนกลาง ลำดับการหาค่าใช้ตาม Q75 เหมือนเดิม คือ Environment ชนะ Vars เมื่อชื่อตรงกัน การ์ดสองช่องคือ Vars ของ Collection และ Environment ส่วนกลางที่เลือกอยู่ <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain/src/lookup.rs</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/lookup.rs</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q100">Q100</a></p>
     </div>
     <div class="q" id="q111">
       <p><b>Q111</b> · การ์ดสองช่องบันทึกเมื่อไร และแก้ค่าที่ไหน</p>
       <p class="advice"><b>แนะนำ</b> บันทึกทันทีเมื่อกด Return และมีปุ่มเลิกทำ</p>
       <p class="answer"><b>เลือก</b> ช่องแรกคือ Vars ของ Collection ช่องที่สองคือ Environment ที่เลือกอยู่ ถ้าไม่ได้เลือก Environment ช่องที่สองคือ global และชื่อข้างช่องบอกเสมอว่าเป็นอะไร · กด Return, ปุ่มบันทึก หรือคลิกข้างนอกแล้วบันทึกลงไฟล์ทันที มีปุ่มเลิกทำ Escape ยกเลิก การ์ดที่แก้ค้างอยู่ไม่ปิดเมื่อเลื่อนเมาส์ออก บันทึกไม่ได้แล้วค่าที่พิมพ์ยังอยู่พร้อมสาเหตุ · บอกว่าช่องไหนใช้อยู่และช่องไหนถูกทับ ถ้าค่าที่ใช้จริงมาจาก script, Flow, โฟลเดอร์ หรือ global ที่ไม่ได้อยู่ในสองช่อง ให้แสดงค่านั้นกับที่มาเหนือสองช่อง · ค่าลับซ่อนไว้ก่อน มีปุ่มตากับ copy และบันทึกลง <code>*.secret</code> เท่านั้น ค่าที่คล้ายรหัสขึ้นคำเตือนตาม Q70 ก่อนเขียน · บันทึกเฉพาะตัวแปรนั้น ร่างของไฟล์เดียวกันที่ค้างอยู่ไม่ถูกบันทึกไปด้วย ถ้าร่างนั้นแก้ตัวแปรเดียวกันอยู่ การ์ดแสดงค่าในร่างและบอกให้ไปบันทึกที่หน้านั้น · บันทึกใน History โดยปิดค่าลับ · เปิดด้วยคีย์บอร์ดได้ และใช้ได้ทุกช่องที่ใส่ตัวแปรได้ รวม Flow, SSE และ WebSocket <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/store</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q101">Q101</a></p>
     </div>
     <div class="q" id="q112">
       <p><b>Q112</b> · แท็บของ Collection กับโฟลเดอร์มีอะไรบ้าง เมื่อเทียบกับภาพอ้างอิง</p>
       <p class="advice"><b>แนะนำ</b> ใช้ชื่อและลำดับเดียวกันทั้งสองหน้า test อยู่ใน Script และรอ Protobuf พร้อม gRPC</p>
       <p class="answer"><b>เลือก</b> Collection มี 9 แท็บ: Overview, Headers, Vars, Auth, Script, Presets, Proxy, Client Certificates และ Secrets โฟลเดอร์มี 6 แท็บ: Headers, Vars, Auth, Script, Docs และ Settings · Vars เป็นตาราง Key กับ Value ติดป้ายลับได้ และบอกเมื่อ Environment ที่เลือกมีชื่อเดียวกันและทับค่านี้อยู่ · การ์ดใน Overview บอกจำนวน Environment ส่วนกลางกับจำนวน Vars แทนจำนวนชุดของ Collection ใน Q97 · test เขียนในแท็บ Script ช่วง Post-response ด้วย <code>pm.test</code> เหมือนหน้า Request จึงไม่มีแท็บ Test แยกทั้งสองหน้า · Protobuf รอรุ่นที่มี gRPC ตาม Q10 · Settings ของโฟลเดอร์มีชื่อ, ที่อยู่, จำนวน request, ค่าเริ่มต้นของ request ใหม่ และ Proxy ซึ่งสองอย่างหลังเริ่มที่รับจาก Collection request จึงรับจากโฟลเดอร์ชั้นในสุดก่อน แล้ว Collection · Client Certificates อยู่ที่ Collection อย่างเดียวเพราะจับคู่ตาม host และแท็บ Secrets ของ Collection รวมค่าลับของโฟลเดอร์ด้วย · ตาราง Headers กับ Vars สลับไปแก้แบบข้อความได้เหมือน Q47 โดยค่าลับไม่แสดงในข้อความ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/domain</code> <code>crates/application</code> <code>crates/net</code> <code>crates/script</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/application</code> <code>packages/net</code> <code>packages/script</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q105">Q105</a></p>
     </div>
     <div class="q" id="q113">
       <p><b>Q113</b> · ไฟล์ import ที่ Collection มี Environment ของตัวเอง ลงที่ไหน</p>
       <p class="answer"><b>เลือก</b> ลงเป็น Environment ส่วนกลางชุดใหม่ชื่อ <code>&lt;Collection&gt; &lt;ชื่อเดิม&gt;</code> เช่น Orders dev ไม่รวมกับชุดที่มีอยู่และไม่เขียนทับ รายงานการ import บอกชื่อใหม่ ส่วนตัวแปรที่ไม่ขึ้นกับ Environment ลง Vars ของ Collection <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/codec</code> <code>crates/application</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code></p>
     </div>
   </div>
   <div class="round">
     <h3>รอบ 14 · ปิดช่องที่ผู้ตรวจพบในหน้า Collection</h3>
     <div class="q" id="q114">
       <p><b>Q114</b> · การ์ดสองช่องทำอย่างไรกับค่าลับ ค่าจาก script และที่ที่ไม่มี Collection</p>
-      <p class="answer"><b>เลือก</b> เพิ่มจาก Q111: ถ้าชื่อนั้นเป็นค่าลับที่ใดก็ตามใน workspace คือทุก Environment, ทุก Collection, โฟลเดอร์, Flow และ global รวมชุดที่ไม่ได้เลือกอยู่ ค่าที่เพิ่มจากการ์ดเป็นค่าลับเสมอ และลง <code>*.secret</code> ไม่ว่าตัวตรวจรหัสจะรู้จักชื่อนั้นหรือไม่ ถ้าช่องนั้นมีค่าปกติอยู่แล้ว ให้ถามก่อนบันทึกว่าจะติดป้ายลับหรือบันทึกตามเดิม · พิมพ์ทับช่องที่ script ตั้งค่าไว้ในระดับเดียวกัน ค่าจาก script ของช่องนั้นถูกล้างเหมือนหน้า Environment วันนี้ (<code>type_over_a_script</code> ใน crates/application) และเลิกทำแล้วกลับมาทั้งคู่ ค่าจาก script ในระดับอื่นไม่ถูกแตะ · request ถัดไปส่งค่าใหม่เฉพาะเมื่อช่องนั้นเป็นค่าที่ใช้จริง และถ้ามีร่างที่ยังไม่บันทึก ใช้ค่าในร่างตาม Q51 · ที่ที่ไม่มี Collection เช่นชุด header ที่บันทึกไว้ หรือขั้นของ Flow ที่ต้นฉบับถูกลบ แสดงช่อง Environment ช่องเดียวพร้อมบอกเหตุผล ถ้าไม่ได้เลือก Environment ช่องนั้นคือ global ตาม Q111 <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q111: ถ้าชื่อนั้นเป็นค่าลับที่ใดก็ตามใน workspace คือทุก Environment, ทุก Collection, โฟลเดอร์, Flow และ global รวมชุดที่ไม่ได้เลือกอยู่ ค่าที่เพิ่มจากการ์ดเป็นค่าลับเสมอ และลง <code>*.secret</code> ไม่ว่าตัวตรวจรหัสจะรู้จักชื่อนั้นหรือไม่ ถ้าช่องนั้นมีค่าปกติอยู่แล้ว ให้ถามก่อนบันทึกว่าจะติดป้ายลับหรือบันทึกตามเดิม · พิมพ์ทับช่องที่ script ตั้งค่าไว้ในระดับเดียวกัน ค่าจาก script ของช่องนั้นถูกล้างเหมือนหน้า Environment วันนี้ (<code>type_over_a_script</code> ใน packages/application) และเลิกทำแล้วกลับมาทั้งคู่ ค่าจาก script ในระดับอื่นไม่ถูกแตะ · request ถัดไปส่งค่าใหม่เฉพาะเมื่อช่องนั้นเป็นค่าที่ใช้จริง และถ้ามีร่างที่ยังไม่บันทึก ใช้ค่าในร่างตาม Q51 · ที่ที่ไม่มี Collection เช่นชุด header ที่บันทึกไว้ หรือขั้นของ Flow ที่ต้นฉบับถูกลบ แสดงช่อง Environment ช่องเดียวพร้อมบอกเหตุผล ถ้าไม่ได้เลือก Environment ช่องนั้นคือ global ตาม Q111 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
     </div>
     <div class="q" id="q115">
       <p><b>Q115</b> · แก้ Vars แบบข้อความแล้วค่าลับเป็นอย่างไร</p>
       <p class="answer"><b>เลือก</b> บรรทัดละหนึ่งตัวแปร เขียนเป็น ชื่อ: ค่า แถวที่ปิดอยู่มี # นำหน้า ชื่อหรือค่าที่มีขึ้นบรรทัดใหม่ เครื่องหมาย : ในชื่อ ขึ้นต้นด้วย # หรือ " หรือมีช่องว่างหัวท้าย อยู่ในเครื่องหมาย "…" แบบ JSON เพื่อให้อ่านกลับได้เท่าเดิม ค่าลับแสดงเป็น *** ปล่อยไว้คือไม่เปลี่ยน พิมพ์ทับแล้วค่าใหม่ลง <code>*.secret</code> และยังเป็นค่าลับ ลบบรรทัดคือลบตัวแปร ถ้าเอาบรรทัดของค่าลับออกแล้วเพิ่มชื่อใหม่ในการแก้ครั้งเดียวกัน ชื่อใหม่ติดป้ายลับไว้ก่อน เอาป้ายออกได้ในตาราง เปลี่ยนชื่อค่าลับโดยไม่พิมพ์ค่าใหม่ทำได้ในตารางเท่านั้น ชื่อใหม่ที่มีค่าเป็น *** จึงไม่รับและบอกบรรทัดกับทางไปตาราง คำอธิบายและข้อมูลอื่นของตัวแปรเดิมคงอยู่ตามชื่อ ค่าอื่นผ่านตัวตรวจรหัสตาม Q70 เหมือนในตาราง ใช้กับ Vars ของ Collection และโฟลเดอร์ <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/ui</code> <code>drafts/collection.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/ui</code> <code>drafts/collection.html</code></p>
     </div>
     <div class="q" id="q116">
       <p><b>Q116</b> · ที่อยู่ไฟล์ certificate เก็บในไฟล์ไหน</p>
-      <p class="answer"><b>เลือก</b> เก็บใน <code>certificates.local</code> ของ Collection ซึ่ง git ไม่เก็บเพราะลงท้ายด้วย .local และสงวนชื่อ certificates ที่ชั้นบนสุดของ Collection แบบเดียวกับ collection และ folder (<code>kind_at</code> ใน crates/domain/src/doc_path.rs) เพื่อไม่ให้ชนกับไฟล์ของ request ที่ชื่อเดียวกัน ไม่ใช้ <code>collection.local</code> ตาม Q98 เพราะไฟล์นั้นเก็บได้แค่ค่าตัวแปร ที่อยู่ไฟล์จะกลายเป็นตัวแปรที่ request เรียกใช้ได้ และหายเมื่อ script ล้างค่า (<code>crates/store/src/sidecar.rs</code>) ย้าย เปลี่ยนชื่อ หรือลบ Collection แล้วไฟล์นี้ตามไปด้วย <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/store</code> <code>crates/domain</code></p>
+      <p class="answer"><b>เลือก</b> เก็บใน <code>certificates.local</code> ของ Collection ซึ่ง git ไม่เก็บเพราะลงท้ายด้วย .local และสงวนชื่อ certificates ที่ชั้นบนสุดของ Collection แบบเดียวกับ collection และ folder (<code>kind_at</code> ใน packages/domain/src/doc_path.rs) เพื่อไม่ให้ชนกับไฟล์ของ request ที่ชื่อเดียวกัน ไม่ใช้ <code>collection.local</code> ตาม Q98 เพราะไฟล์นั้นเก็บได้แค่ค่าตัวแปร ที่อยู่ไฟล์จะกลายเป็นตัวแปรที่ request เรียกใช้ได้ และหายเมื่อ script ล้างค่า (<code>packages/store/src/sidecar.rs</code>) ย้าย เปลี่ยนชื่อ หรือลบ Collection แล้วไฟล์นี้ตามไปด้วย <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/domain</code></p>
     </div>
     <div class="q" id="q117">
       <p><b>Q117</b> · เอกสารที่สร้างจาก Collection กับการ import ปิดรหัสแค่ไหน และชื่อชนกันทำอย่างไร</p>
       <p class="answer"><b>เลือก</b> เพิ่มจาก Q102: ค่าลับและค่าที่คล้ายรหัส รวมค่าที่บันทึกตามเดิมและรหัสใน Docs เป็น *** ทุกที่ในเอกสารเหมือนรายงานใน Q84 ยกเว้นค่าที่ผู้ใช้บอกว่าไม่ใช่รหัส และเอกสารไม่ใส่ script · เพิ่มจาก Q113: ถ้ามีชื่อ Orders dev อยู่แล้วให้เติมเลข export เป็น Bruno ให้ผู้ใช้เลือก Environment ที่จะใส่ในหน้า export ชุดที่มาจาก import ใช้ชื่อเดิมซึ่งจำไว้ในไฟล์ของชุดตั้งแต่ตอน import ชุดอื่นใช้ชื่อที่เห็น และไม่เดาจากการตัดชื่อ ถ้าชุดที่เลือกได้ชื่อซ้ำกัน ให้เติมเลขและบอกในรายงาน <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/codec</code> <code>crates/application</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q118">
       <p><b>Q118</b> · AI แก้ค่าตั้งของ Collection แล้วค่าลับหรือ certificate ไปที่ใหม่ได้ไหม</p>
       <p class="answer"><b>เลือก</b> พิราบจำ host ของ certificate แต่ละแถวแบบเดียวกับค่าลับตั้งแต่ช่วง 2 ที่เริ่มส่ง certificate ได้ และช่วง 6 ใช้รายการนั้นถามผู้ใช้ เมื่อ AI เปลี่ยน host ของแถวหรือเปลี่ยนปลายทาง ต้องให้ผู้ใช้อนุมัติก่อนส่ง certificate ไป host ที่ยังไม่เคยส่ง การแก้ Auth ของ Collection กับโฟลเดอร์ใช้กฎเดียวกับ Auth ของ request <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/mcp</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code></p>
     </div>
   </div>
   <div class="round">
@@ -1219,29 +1216,29 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q119">
       <p><b>Q119</b> · แถบล่างของแอปมีอะไร</p>
       <p class="answer"><b>เลือก</b> เพิ่ม Footer bar ย้ายปุ่มตั้งค่าจากเมนูซ้ายมาไว้ที่นี่ มีปุ่มเปิด Dev Tools ซึ่งมีแท็บ Console, Network, Performance และ Terminal ตามภาพอ้างอิง และแสดงเลขเวอร์ชันของแอป <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/shell.rs</code> <code>crates/ui/src/parts/rail.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/mod.rs</code> <code>packages/ui/src/shell/rail.rs</code> <code>drafts/devtools.html</code></p>
       <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q125">Q125</a></p>
     </div>
     <div class="q" id="q120">
       <p><b>Q120</b> · Footer กับแผง Dev Tools วางและทำงานอย่างไร</p>
       <p class="answer"><b>เลือก</b> Footer สูง 30 px อยู่ล่างสุดทุกเมนู ปุ่ม branch กับ GitHub อยู่ซ้ายตาม Q128 และ Q130 ปุ่ม Cookies, Dev Tools และเลขเวอร์ชันอยู่ขวา ปุ่มตั้งค่าอยู่ท้ายเมนูซ้ายตาม Q125 กดเลขเวอร์ชันแล้วเปิดหน้าตั้งค่าส่วนทั่วไป เลขมาจาก Cargo.toml ที่เดียวตาม Q50 · หน้าเลือก workspace มีแค่ปุ่ม GitHub กับเลขเวอร์ชันที่กดไม่ได้ เพราะตอนนั้นเปิดหน้าตั้งค่าไม่ได้อยู่แล้ว · ปุ่ม Dev Tools หรือ ⌥⌘I เปิดและปิดแผงเหนือ Footer แผงอยู่ขวาของเมนูซ้ายเพื่อให้เมนูกับปุ่มตั้งค่าเห็นครบ ปรับความสูงได้ 140 ถึง 520 px ด้วยเมาส์หรือลูกศร และจำความสูงกับแท็บล่าสุดไว้ในค่าของแอป เปิดแอปใหม่แล้วแผงปิดเสมอ · หน้าต่างกลางจอทุกแบบคลุม Footer กับแผงด้วยเหมือนส่วนอื่นของแอป และ ⌥⌘I ไม่ทำงานขณะมีหน้าต่างกลางจอหรืออยู่ที่หน้าเลือก workspace <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/store</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/store</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q121">
       <p><b>Q121</b> · Console กับ Network แสดงอะไร และเก็บอย่างไร</p>
       <p class="answer"><b>เลือก</b> Console แสดงข้อความจาก console.log, info, warn และ error กับข้อผิดพลาดของ script พร้อมเวลา, request, ช่วงของ script และบรรทัด กดแล้วไปที่บรรทัดนั้น · Network แสดงทุก request ที่พิราบส่ง รวม pm.sendRequest, redirect และการขอ token พร้อมที่มา, สถานะ, เวลา, ขนาด, เวลาแต่ละช่วง และ header แต่ไม่เก็บ body ยกเว้น load test ซึ่งมีจำนวนมากและมีรายงานของตัวเอง · ค่าลับและค่าที่คล้ายรหัสเป็น *** ทั้งสองแท็บตาม Q79 รวมใน URL และตอนคัดลอก · คัดลอกโดยเลือกข้อความแล้วกด ⌘C · อยู่ในหน่วยความจำเท่านั้น ไม่ลงไฟล์และไม่ลง History เก็บ 5,000 ข้อความกับ 1,000 request ล่าสุด ข้อความหนึ่งยาวไม่เกิน 10 KB ล้างเมื่อเปลี่ยน workspace หรือปิดแอป <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/script</code> <code>crates/net</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/script</code> <code>packages/net</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q122">
       <p><b>Q122</b> · Performance วัดอะไร</p>
       <p class="answer"><b>เลือก</b> วัดตัวพิราบเอง: CPU, หน่วยความจำกับค่าสูงสุด, เวลาที่เปิดมา และกราฟ CPU 60 วินาทีล่าสุด วัดวินาทีละครั้งเฉพาะตอนเปิดแท็บนี้ เพื่อไม่ให้แอปทำงานตอนว่าง เวลาของ request อยู่ในรายละเอียดของ Network ส่วนผลของ server อยู่ใน NFT กับ load test <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/application</code> <code>crates/ui</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/ui</code></p>
     </div>
     <div class="q" id="q123">
       <p><b>Q123</b> · Terminal ทำงานอย่างไรและกันอันตรายแค่ไหน</p>
       <p class="advice"><b>แนะนำ</b> AI เข้าไม่ถึง และไม่ส่งค่าลับของพิราบเข้า shell</p>
       <p class="answer"><b>เลือก</b> เปิด shell ที่ผู้ใช้ตั้งไว้ในเครื่องที่โฟลเดอร์ workspace เริ่มเมื่อเปิดแท็บครั้งแรก เปิดได้หลาย session ตาม Q132 ปิดแผงแล้วคำสั่งยังรัน · ตัวแปรและค่าลับของพิราบไม่ส่งเข้า shell · AI ผ่าน MCP และ script ใน request อ่านหรือพิมพ์ใน Terminal ไม่ได้ · ข้อความอยู่ในหน่วยความจำ 2,000 บรรทัดต่อ session ไม่ลงไฟล์และไม่ลง History และไม่ถูกปิดเป็น *** เพราะเป็นของที่ผู้ใช้สั่งเอง · โปรแกรมใน Terminal เขียน clipboard เองไม่ได้ และลิงก์เปิดเมื่อผู้ใช้กดเท่านั้น · คำสั่ง git ที่ผู้ใช้พิมพ์เป็นของผู้ใช้ กฎว่าพิราบเขียน git เมื่อใดไม่เปลี่ยน และหน้าจอตามผลผ่านตัวเฝ้าเดิม · ปิดแอป ปิดหน้าต่าง หรือเปลี่ยน workspace ตอนมีคำสั่งรันอยู่ ถามก่อนพร้อมชื่อคำสั่ง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/terminal</code> <code>crates/application</code> <code>crates/ui</code> <code>crates/mcp</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/terminal</code> <code>packages/application</code> <code>packages/ui</code> <code>packages/mcp</code></p>
     </div>
     <div class="q" id="q124">
       <p><b>Q124</b> · Footer กับ Dev Tools มาในช่วงไหน</p>
@@ -1255,61 +1252,61 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q125">
       <p><b>Q125</b> · ปุ่มตั้งค่าอยู่ที่ไหน และ Footer มีปุ่มอะไร</p>
       <p class="answer"><b>เลือก</b> ปุ่มตั้งค่าอยู่ท้ายเมนูซ้ายเหมือนเดิม Footer มีปุ่ม Cookies ปุ่ม Dev Tools และเลขเวอร์ชันของแอป โดย Dev Tools มีแท็บ Console, Network, Performance และ Terminal ตาม Q119 <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/shell.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/mod.rs</code> <code>drafts/devtools.html</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q119">Q119</a></p>
     </div>
     <div class="q" id="q126">
       <p><b>Q126</b> · หน้าต่าง Cookies ทำอะไรได้ และเก็บ cookie อย่างไร</p>
       <p class="answer"><b>เลือก</b> ปุ่ม Cookies เปิดหน้าต่างกลางจอ แทนหน้า Cookies ที่แผนเดิมมี ลิงก์ไปหน้า Cookies ในหน้า Request ก็เปิดหน้าต่างนี้ · cookie มีชุดเดียวต่อ workspace ทุก Collection และทุก Environment ใช้ร่วมกัน แยกด้วย domain อยู่ใน <code>pirap/cookies.secret</code> ไม่เข้า git · รายการแยกตาม domain ค้นได้ เพิ่ม แก้ และลบทีละตัว ทั้ง domain หรือทั้งหมด ลบแล้วเลิกทำได้จนกว่าจะปิดหน้าต่างหรือลบอีกครั้ง · ค่าเป็นจุดจนกว่าผู้ใช้กดดู · ค่าใน header Cookie กับ Set-Cookie เป็น *** เสมอใน History, Network, รายงาน และคำตอบของ MCP ส่วนที่อื่น เช่น ข้อความใน Console ปิดเมื่อค่ายาวตั้งแต่ 8 ตัวอักษรหรือคล้ายรหัส เพราะ cookie สั้นอย่าง 1 หรือ th จะทำให้ข้อความทั่วไปอ่านไม่ออก · MCP ไม่มีคำสั่งอ่านหรือแก้ cookie · ฟอร์มมีชื่อ, ค่า, Domain, Path, หมดอายุ, Secure และส่งไป subdomain ด้วย การแก้ใช้ฟอร์มเดียวกัน และคง HttpOnly กับ SameSite ตามที่ server ตั้ง ไม่รับ Domain ที่หลายเว็บใช้ร่วมกัน เช่น co.th ทั้งจากฟอร์มและจาก server · ปิดผ่านปุ่มเท่านั้นตาม Q43 และตอนกรอกฟอร์มมีแค่ยกเลิกกับบันทึก <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui</code> <code>crates/net</code> <code>crates/store</code> <code>crates/application</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/net</code> <code>packages/store</code> <code>packages/application</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q127">
       <p><b>Q127</b> · cookie ที่ไม่กำหนดวันหมดอายุอยู่นานแค่ไหน</p>
       <p class="advice"><b>แนะนำ</b> อยู่จนกว่าผู้ใช้จะลบ</p>
       <p class="answer"><b>เลือก</b> อยู่จนกว่าผู้ใช้จะลบหรือ server สั่งลบ แม้ปิดแอปแล้ว เพื่อไม่ต้อง login ใหม่ทุกครั้งที่เปิดแอป ต่างจาก browser ที่ลบเมื่อปิด ส่วน cookie ที่หมดอายุแล้วไม่ถูกส่งและถูกลบเอง และ cookie แบบ Secure ส่งไป localhost ผ่าน HTTP ได้ เพราะ server ที่กำลังพัฒนามักไม่มี HTTPS <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/net</code> <code>crates/store</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/net</code> <code>packages/store</code></p>
     </div>
     <div class="q" id="q128">
       <p><b>Q128</b> · ปุ่ม branch อยู่ที่ไหน และเปิดอะไร</p>
       <p class="answer"><b>เลือก</b> ปุ่ม branch อยู่มุมล่างซ้ายของ Footer แทนแถบบน กดแล้วเปิดหน้าต่างกลางจอแทนแผงที่ติดกับปุ่ม <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/shell.rs</code> <code>crates/ui/src/screens/branches.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/mod.rs</code> <code>packages/ui/src/screens/branches/mod.rs</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q129">
       <p><b>Q129</b> · หน้าต่าง branch ทำงานต่างจากแผงเดิมอย่างไร</p>
       <p class="answer"><b>เลือก</b> เนื้อหาและการสั่ง git เหมือนแผงเดิมทุกอย่าง รวมปุ่ม git init, สลับ branch, เปิดเมนู Git และเปิดใน VS Code ที่เปลี่ยนคือปิดผ่านปุ่มเท่านั้นตาม Q43 จึงเพิ่มปุ่มปิด Esc กับฉากหลังไม่ปิด · สลับสำเร็จหรือกดเปิดเมนู Git แล้วหน้าต่างปิด git ไม่ยอมสลับแล้วหน้าต่างยังอยู่พร้อมเหตุผล · โฟกัสเริ่มที่ช่องค้นหาและกลับมาที่ปุ่ม branch เมื่อปิด · หน้าเลือก workspace ไม่มีปุ่มนี้ <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/screens/branches.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/screens/branches/mod.rs</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q130">
       <p><b>Q130</b> · Footer มีทางไป repo ของพิราบไหม</p>
       <p class="answer"><b>เลือก</b> มีไอคอน GitHub ข้างปุ่ม branch กดแล้วเปิด repo ของพิราบ คือ https://github.com/HamCache/Pirap <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/shell.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/mod.rs</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q131">
       <p><b>Q131</b> · ปุ่ม GitHub ทำงานอย่างไร</p>
       <p class="answer"><b>เลือก</b> เปิดใน browser ที่เครื่องตั้งเป็นค่าเริ่มต้น ลิงก์คงที่จาก repository ใน <code>Cargo.toml</code> ที่เดียว ไม่ส่งข้อมูลของ workspace ไปด้วย และไม่ใช่ repo ของ workspace ที่เปิดอยู่ คำอธิบายปุ่มจึงเขียนว่า เปิด Pirap บน GitHub · หน้าเลือก workspace มีปุ่มนี้ด้วย <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/shell.rs</code> <code>Cargo.toml</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/mod.rs</code> <code>Cargo.toml</code></p>
     </div>
     <div class="q" id="q132">
       <p><b>Q132</b> · Terminal เปิดได้กี่ session</p>
       <p class="answer"><b>เลือก</b> เปิดได้หลาย session แบบ VS Code <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/terminal</code> <code>crates/ui</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/terminal</code> <code>packages/ui</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q133">
       <p><b>Q133</b> · หลาย session ใน Terminal ทำงานอย่างไร</p>
       <p class="advice"><b>แนะนำ</b> รายการ session อยู่ขวาแบบ VS Code และเปิดได้ไม่เกิน 10</p>
       <p class="answer"><b>เลือก</b> แต่ละ session เป็น shell แยกที่เริ่มในโฟลเดอร์ workspace และเก็บข้อความของตัวเอง 2,000 บรรทัด เปิดพร้อมกันได้ไม่เกิน 10 ครบแล้วปุ่มเปิดใหม่กดไม่ได้และบอกเหตุผล · รายการ session อยู่ขวาของแผง ขึ้นเมื่อมีตั้งแต่ 2 session ชื่อคือคำสั่งที่รันอยู่หรือชื่อ shell เมื่อว่าง · ปิดทีละ session ได้ ถ้ามีคำสั่งรันอยู่ ถามก่อน · พิมพ์ exit แล้ว session ยังอยู่ในรายการพร้อมคำว่าจบแล้ว จนกว่าจะปิด เพื่ออ่านข้อความได้ · ปิดตัวสุดท้ายแล้วแท็บว่างพร้อมปุ่มเปิดใหม่ · ปิดแอป ปิดหน้าต่าง หรือเปลี่ยน workspace ถามครั้งเดียวพร้อมชื่อทุกคำสั่งที่รันอยู่ แล้วปิดทุก session เปิดแอปใหม่ไม่คืน session เดิม · บนหน้าจอเรียกแต่ละ session ว่า terminal เช่น New terminal ตามที่ผู้ใช้เลือก · ไม่มีการแบ่งจอและการตั้งชื่อเอง ข้ออื่นของ Q123 ยังใช้กับทุก session <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/terminal</code> <code>crates/application</code> <code>crates/ui</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/terminal</code> <code>packages/application</code> <code>packages/ui</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q134">
       <p><b>Q134</b> · เรียงเมนูซ้ายเองได้ไหม</p>
       <p class="answer"><b>เลือก</b> ลากวางเพื่อเรียงเมนูได้ และจำลำดับไว้ในเครื่อง <span class="who">ผู้ใช้</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/parts/rail.rs</code> <code>crates/domain/src/settings.rs</code> <code>drafts/devtools.html</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail.rs</code> <code>packages/domain/src/settings.rs</code> <code>drafts/devtools.html</code></p>
     </div>
     <div class="q" id="q135">
       <p><b>Q135</b> · การเรียงเมนูทำงานอย่างไร</p>
       <p class="advice"><b>แนะนำ</b> ⌘1 ถึง ⌘8 ตามลำดับที่เห็นบนจอ</p>
       <p class="answer"><b>เลือก</b> เรียงได้ 8 เมนู ปุ่มตั้งค่าอยู่ท้ายเสมอ · ลากแล้วมีเส้นบอกจุดวาง Esc ยกเลิก ขยับไม่ถึง 5 px นับเป็นการกด · ไม่ลากก็ได้ ใช้ ⌥↑ กับ ⌥↓ หรือเมนูคลิกขวา ซึ่งมีกลับเป็นลำดับเดิมด้วย · ลำดับอยู่ในค่าของแอปในเครื่อง ใช้กับทุก workspace ไม่เข้า git · ⌘1 ถึง ⌘8 และรายการใน View ของแถบเมนู macOS เปลี่ยนตามลำดับที่เห็น · รุ่นใหม่ที่เพิ่มเมนูวางเมนูนั้นที่ตำแหน่งเดิมของมัน ส่วนชื่อที่ไม่รู้จักหรือซ้ำในไฟล์ถูกข้าม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>crates/ui/src/parts/rail.rs</code> <code>crates/ui/src/actions.rs</code> <code>crates/domain/src/settings.rs</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail.rs</code> <code>packages/ui/src/actions.rs</code> <code>packages/domain/src/settings.rs</code></p>
     </div>
   </div>
   <div class="round">
@@ -1355,7 +1352,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q142">
       <p><b>Q142</b> · ชื่อ branch ต้องขึ้นต้นด้วยอะไร</p>
       <p class="answer"><b>เลือก</b> ใช้ <code>&lt;ชนิดงาน&gt;/&lt;ชื่องาน&gt;</code> ตามงานนั้น ๆ เช่น <code>feat/</code> <code>fix/</code> <code>docs/</code> <code>chore/</code> <code>refactor/</code> หรือคำอื่นที่ตรงกว่า ไม่บังคับ <code>feat/</code> อย่างเดียว · ส่วนอื่นของ Q59 เหมือนเดิม: <code>main</code> รับเฉพาะการ merge ผ่าน PR และต้อง rebase บน <code>main</code> ล่าสุดก่อน approve · CI อ่านตัวตรวจจาก <code>main</code> ดังนั้น branch ที่พากฎนี้เข้าไปยังต้องชื่อ <code>feat/</code> <span class="who">ผู้ใช้</span> <span class="badge">ความจำโปรเจ็ค</span> <a href="../../memory/git-flow.md"><code>.hamcache/memory/git-flow.md</code></a></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>scripts/branch-check.sh</code> <code>.github/workflows/pr.yml</code> <code>CLAUDE.md</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>tasks/branch-check.sh</code> <code>.github/workflows/pr.yml</code> <code>CLAUDE.md</code></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q59">Q59</a></p>
     </div>
   </div>
@@ -1364,7 +1361,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="q" id="q143">
       <p><b>Q143</b> · CI ช้าเพราะเทสต์ UI จะลดเวลาอย่างไร</p>
       <p class="answer"><b>เลือก</b> ไม่ตัดเทสต์ออก แต่ทำสามอย่าง: (1) build library ด้วย <code>opt-level = 1</code> ในโปรไฟล์ dev เพราะเทสต์ UI ใช้ CPU ไปกับ gpui ที่ไม่ได้ optimize (2) แบ่ง <code>check.sh</code> เป็น <code>quick</code>, <code>app</code> และ <code>core</code> ให้ CI รันพร้อมกัน โดย <code>quick</code> คือขั้นที่รันบน ubuntu ได้ เพราะเครื่อง macOS ของ GitHub ต้องรอคิว, <code>app</code> คือเทสต์ของ <code>pirap</code>, <code>pirap-ui</code>, <code>pirap-e2e</code> ที่ต้อง build gpui ส่วน <code>core</code> คือ clippy กับเทสต์ของทุก package ที่เหลือ package ใหม่จึงถูกรันเอง (3) pull request ที่แก้แค่ <code>.hamcache/history/</code> ไม่ต้องรันเทสต์ ส่วน push เข้า <code>main</code> รันครบเสมอ เพราะ release อ่านผลนั้น <span class="who">Claude</span></p>
-      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/ci.yml</code> <code>scripts/check.sh</code> <code>Cargo.toml</code></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>.github/workflows/ci.yml</code> <code>tasks/check.sh</code> <code>Cargo.toml</code></p>
     </div>
   </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
@@ -1385,7 +1382,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <li>k6 รุ่น 2 ถอด <code>externally-controlled</code> กับคำสั่ง pause, resume, scale และ status ออกแล้ว โดยไม่มีตัวแทน และ k6 v2.4.0 ในเครื่องนี้ตอบ unknown executor type (ที่มา: grafana.com/docs/k6 release notes v2.0.0 และลองรัน <code>k6 inspect</code>, 2026-12-30)</li>
     <li>ใน Postman คำสั่ง <code>pm.vault</code> คืน promise และถามสิทธิ์ก่อนใช้ แต่ Newman ไม่รองรับทั้ง <code>pm.vault</code> และ package ภายนอก สองเรื่องนี้จึงเทียบผลกับ Newman ไม่ได้ ต้องเทียบกับตัวอย่างในเอกสาร ส่วน <code>pm.visualizer.set(layout, data, options)</code> ใช้ Handlebars และ package รวมกันเกิน 50 MB ไม่ได้ (ที่มา: learning.postman.com, 2026-12-30)</li>
     <li>Postman v3 เข้าได้อย่างเดียวตาม Q11 ซึ่งใช้แทนส่วนที่ Q4 เขียนว่า export ได้ด้วย (ที่มา: Q4 กับ Q11 ในหน้านี้)</li>
-    <li>โค้ดตอนนี้มี Environment ระดับ workspace ระดับเดียว ส่วน Collection มีตัวแปรชุดเดียวที่ใช้กับทุก Environment ลำดับการหาคือ การรัน, Environment, Flow, โฟลเดอร์, Collection, global (ที่มา: <code>crates/domain/src/lookup.rs</code> และ <code>Group</code> ใน <code>crates/domain/src/document.rs</code> ที่ commit c003452)</li>
+    <li>โค้ดตอนนี้มี Environment ระดับ workspace ระดับเดียว ส่วน Collection มีตัวแปรชุดเดียวที่ใช้กับทุก Environment ลำดับการหาคือ การรัน, Environment, Flow, โฟลเดอร์, Collection, global (ที่มา: <code>packages/domain/src/lookup.rs</code> และ <code>Group</code> ใน <code>packages/domain/src/document.rs</code> ที่ commit c003452)</li>
     <li>Bruno ให้ proxy ของ Collection เลือก รับจากค่าตั้งของแอป, เปิด หรือปิด จับคู่ client certificate ตาม host โดยตัวแรกที่ตรงชนะ และสร้างเอกสารเป็น HTML ไฟล์เดียวที่เลือก Environment ได้ ส่วนรายละเอียดของแท็บ Presets, Tests และ Secrets ไม่พบในเอกสารที่อ่าน (ที่มา: docs.usebruno.com หน้า proxy-config, add-and-manage-certs และ html-docs/generate)</li>
     <li>gpui-component 1.2.0 มีตัวแสดง Markdown อยู่แล้ว (<code>TextView::markdown</code> ใน src/text/compat.rs) ยังไม่ได้ลองว่ากันการโหลดรูปจากอินเทอร์เน็ตได้หรือไม่</li>
     <li>gpui-component 1.2.0 ลงสี Markdown ในช่องเขียนโค้ดได้ผ่านฟีเจอร์ <code>tree-sitter-markdown</code> (ที่มา: Cargo.toml และ src/highlighter/highlighter.rs ของ crate)</li>
@@ -1510,7 +1507,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>บริบท</h2>
   <p>ตอนเริ่มวางแผน repo พิราบยังว่าง ตอนนี้มีเว็บ docs และตัวทดลองของช่วง 0 แต่ยังไม่มีโค้ดของแอปจริง</p>
   <p>งานที่ต้องรองรับคือ <code>axum-autodoc</code> ซึ่งเป็น Rust crate ที่สร้างเอกสาร OpenAPI จากโค้ด axum เอกสารของมันมี WebSocket, SSE และ webhook ที่แอปอ่าน OpenAPI ทั่วไปมักข้ามไป โครงของ crate นั้นแบ่งเป็น <code>domain</code>, <code>application</code> และ <code>adapters</code> (inbound และ outbound) อยู่แล้ว พิราบใช้โครงแบบเดียวกันได้</p>
-  <div class="handoffs" id="handoffs" data-handoffs><h3>เอกสารส่งต่อ</h3><p class="meta">บันทึกที่ session หนึ่งเขียนไว้ให้ session ถัดไปทำต่อ ใหม่สุดอยู่บน</p><ul><li><a href="handoffs/2026-12-31-2218-recent-folders-0-1-1.md">31 ธ.ค. 22:18 · recent folders 0 1 1</a></li><li><a href="handoffs/2026-12-31-2104-carbon-folder-plan.md">31 ธ.ค. 21:04 · carbon folder plan</a></li><li><a href="handoffs/2026-12-31-1612-phase-1-second-review.md">31 ธ.ค. 16:12 · phase 1 second review</a></li><li><a href="handoffs/2026-12-31-1605-footer-cookies-terminal-plan.md">31 ธ.ค. 16:05 · footer cookies terminal plan</a></li><li><a href="handoffs/2026-12-31-1540-footer-dev-tools-plan.md">31 ธ.ค. 15:40 · footer dev tools plan</a></li><li><a href="handoffs/2026-12-31-1501-collection-environment-plan.md">31 ธ.ค. 15:01 · collection environment plan</a></li><li><a href="handoffs/2026-12-31-1445-phase-1-review-round.md">31 ธ.ค. 14:45 · phase 1 review round</a></li><li><a href="handoffs/2026-12-31-1400-phase-1-git-buttons.md">31 ธ.ค. 14:00 · phase 1 git buttons</a></li><li><a href="handoffs/2026-12-31-1250-phase-1-review-fixes.md">31 ธ.ค. 12:50 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-31-1135-phase-1-git-connect.md">31 ธ.ค. 11:35 · phase 1 git connect</a></li><li><a href="handoffs/2026-12-31-1055-phase-1-git-menu.md">31 ธ.ค. 10:55 · phase 1 git menu</a></li><li><a href="handoffs/2026-12-31-1020-phase-1-window-review.md">31 ธ.ค. 10:20 · phase 1 window review</a></li><li><a href="handoffs/2026-12-31-0854-phase-1-second-review.md">31 ธ.ค. 08:54 · phase 1 second review</a></li><li><a href="handoffs/2026-12-30-2234-phase-1-fixes-merging.md">30 ธ.ค. 22:34 · phase 1 fixes merging</a></li><li><a href="handoffs/2026-12-30-2137-phase-1-review-fixes.md">30 ธ.ค. 21:37 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-30-1945-phase-0-done.md">30 ธ.ค. 19:45 · phase 0 done</a></li><li><a href="handoffs/2026-12-30-1844-ready-before-build.md">30 ธ.ค. 18:44 · ready before build</a></li><li><a href="handoffs/2026-12-30-1716-nft-report-html.md">30 ธ.ค. 17:16 · nft report html</a></li><li><a href="handoffs/2026-12-30-1646-docs-review-t5.md">30 ธ.ค. 16:46 · docs review t5</a></li><li><a href="handoffs/2026-12-30-1609-tree-flow-picker-review.md">30 ธ.ค. 16:09 · tree flow picker review</a></li><li><a href="handoffs/2026-12-30-1535-save-warning-review.md">30 ธ.ค. 15:35 · save warning review</a></li><li><a href="handoffs/2026-12-30-1520-secret-warning-decision.md">30 ธ.ค. 15:20 · secret warning decision</a></li><li><a href="handoffs/2026-12-30-1448-docs-site-and-plan-review.md">30 ธ.ค. 14:48 · docs site and plan review</a></li><li><a href="handoffs/2026-12-30-1418-flow-canvas-mcp-language.md">30 ธ.ค. 14:18 · flow canvas mcp language</a></li><li><a href="handoffs/2026-12-30-1356-branch-panel-and-dropdowns.md">30 ธ.ค. 13:56 · branch panel and dropdowns</a></li><li><a href="handoffs/2026-12-30-1335-three-open-decisions.md">30 ธ.ค. 13:35 · three open decisions</a></li></ul></div>
+  <div class="handoffs" id="handoffs" data-handoffs><h3>เอกสารส่งต่อ</h3><p class="meta">บันทึกที่ session หนึ่งเขียนไว้ให้ session ถัดไปทำต่อ ใหม่สุดอยู่บน</p><ul><li><a href="handoffs/2027-01-01-0028-phase-2-carbon-folders.md">1 ม.ค. 00:28 · phase 2 carbon folders</a></li><li><a href="handoffs/2026-12-31-2218-recent-folders-0-1-1.md">31 ธ.ค. 22:18 · recent folders 0 1 1</a></li><li><a href="handoffs/2026-12-31-2104-carbon-folder-plan.md">31 ธ.ค. 21:04 · carbon folder plan</a></li><li><a href="handoffs/2026-12-31-1612-phase-1-second-review.md">31 ธ.ค. 16:12 · phase 1 second review</a></li><li><a href="handoffs/2026-12-31-1605-footer-cookies-terminal-plan.md">31 ธ.ค. 16:05 · footer cookies terminal plan</a></li><li><a href="handoffs/2026-12-31-1540-footer-dev-tools-plan.md">31 ธ.ค. 15:40 · footer dev tools plan</a></li><li><a href="handoffs/2026-12-31-1501-collection-environment-plan.md">31 ธ.ค. 15:01 · collection environment plan</a></li><li><a href="handoffs/2026-12-31-1445-phase-1-review-round.md">31 ธ.ค. 14:45 · phase 1 review round</a></li><li><a href="handoffs/2026-12-31-1400-phase-1-git-buttons.md">31 ธ.ค. 14:00 · phase 1 git buttons</a></li><li><a href="handoffs/2026-12-31-1250-phase-1-review-fixes.md">31 ธ.ค. 12:50 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-31-1135-phase-1-git-connect.md">31 ธ.ค. 11:35 · phase 1 git connect</a></li><li><a href="handoffs/2026-12-31-1055-phase-1-git-menu.md">31 ธ.ค. 10:55 · phase 1 git menu</a></li><li><a href="handoffs/2026-12-31-1020-phase-1-window-review.md">31 ธ.ค. 10:20 · phase 1 window review</a></li><li><a href="handoffs/2026-12-31-0854-phase-1-second-review.md">31 ธ.ค. 08:54 · phase 1 second review</a></li><li><a href="handoffs/2026-12-30-2234-phase-1-fixes-merging.md">30 ธ.ค. 22:34 · phase 1 fixes merging</a></li><li><a href="handoffs/2026-12-30-2137-phase-1-review-fixes.md">30 ธ.ค. 21:37 · phase 1 review fixes</a></li><li><a href="handoffs/2026-12-30-1945-phase-0-done.md">30 ธ.ค. 19:45 · phase 0 done</a></li><li><a href="handoffs/2026-12-30-1844-ready-before-build.md">30 ธ.ค. 18:44 · ready before build</a></li><li><a href="handoffs/2026-12-30-1716-nft-report-html.md">30 ธ.ค. 17:16 · nft report html</a></li><li><a href="handoffs/2026-12-30-1646-docs-review-t5.md">30 ธ.ค. 16:46 · docs review t5</a></li><li><a href="handoffs/2026-12-30-1609-tree-flow-picker-review.md">30 ธ.ค. 16:09 · tree flow picker review</a></li><li><a href="handoffs/2026-12-30-1535-save-warning-review.md">30 ธ.ค. 15:35 · save warning review</a></li><li><a href="handoffs/2026-12-30-1520-secret-warning-decision.md">30 ธ.ค. 15:20 · secret warning decision</a></li><li><a href="handoffs/2026-12-30-1448-docs-site-and-plan-review.md">30 ธ.ค. 14:48 · docs site and plan review</a></li><li><a href="handoffs/2026-12-30-1418-flow-canvas-mcp-language.md">30 ธ.ค. 14:18 · flow canvas mcp language</a></li><li><a href="handoffs/2026-12-30-1356-branch-panel-and-dropdowns.md">30 ธ.ค. 13:56 · branch panel and dropdowns</a></li><li><a href="handoffs/2026-12-30-1335-three-open-decisions.md">30 ธ.ค. 13:35 · three open decisions</a></li></ul></div>
 </section>
 
 <section id="glossary">
@@ -1543,12 +1540,12 @@ document.addEventListener('DOMContentLoaded', () => {
     <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
     <tbody>
       <tr><td>0</td><td><a href="phases/00-glass-lab.html">ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</a></td><td>ไม่มี</td><td><code>prototype/glass-lab/</code></td><td>p95 ต่อเฟรมไม่เกิน 16.7 ms และผู้ใช้รับ</td><td><span class="badge done">done</span></td></tr>
-      <tr><td>1</td><td><a href="phases/01-workspace.html">ช่วง 1: Workspace, git และ Environment</a></td><td>ช่วง 0</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/codec</code>, <code>crates/ui</code>, <code>crates/e2e</code></td><td>สลับ branch แล้วตามใน 1 วินาที ร่างไม่หาย</td><td><span class="badge done">done</span></td></tr>
-      <tr><td>2</td><td><a href="phases/02-request.html">ช่วง 2: Request และ pm script</a></td><td>ช่วง 1</td><td><code>crates/domain, crates/net, crates/script, crates/application, crates/store, crates/ui</code></td><td>pm script กับ server ตัวอย่างถูกทุกข้อ</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>3</td><td><a href="phases/03-import-export.html">ช่วง 3: Import, export และ realtime</a></td><td>ช่วง 2</td><td><code>crates/codec</code>, <code>crates/net</code>, <code>crates/terminal</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/ui</code></td><td>เอกสาร axum-autodoc สามรุ่นยิงได้จริง</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>4</td><td><a href="phases/04-flows-nfts.html">ช่วง 4: Flows และ NFTs</a></td><td>ช่วง 3</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/codec</code>, <code>crates/ui</code></td><td>Flow ตัวอย่างรันถูกลำดับ NFT ตัดสินถูก</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>5</td><td><a href="phases/05-load-test.html">ช่วง 5: Load test</a></td><td>ช่วง 4</td><td><code>crates/domain</code>, <code>crates/application</code>, <code>crates/store</code>, <code>crates/loadgen</code>, <code>crates/codec</code>, <code>crates/ui</code></td><td>ต่างจาก k6 ไม่เกิน 10%</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>6</td><td><a href="phases/06-mcp.html">ช่วง 6: MCP และเก็บงาน</a></td><td>ช่วง 5</td><td><code>crates/application, crates/store, crates/mcp, crates/ui, packaging/</code></td><td>MCP ใช้ได้ตอนแอปปิด และปฏิเสธคำขอที่ไม่มี token</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td><a href="phases/01-workspace.html">ช่วง 1: Workspace, git และ Environment</a></td><td>ช่วง 0</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/codec</code>, <code>packages/ui</code>, <code>e2e</code></td><td>สลับ branch แล้วตามใน 1 วินาที ร่างไม่หาย</td><td><span class="badge done">done</span></td></tr>
+      <tr><td>2</td><td><a href="phases/02-request.html">ช่วง 2: Request และ pm script</a></td><td>ช่วง 1</td><td><code>packages/domain, packages/net, packages/script, packages/application, packages/store, packages/ui</code></td><td>pm script กับ server ตัวอย่างถูกทุกข้อ</td><td><span class="badge doing">doing</span></td></tr>
+      <tr><td>3</td><td><a href="phases/03-import-export.html">ช่วง 3: Import, export และ realtime</a></td><td>ช่วง 2</td><td><code>packages/codec</code>, <code>packages/net</code>, <code>packages/terminal</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/ui</code></td><td>เอกสาร axum-autodoc สามรุ่นยิงได้จริง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td><a href="phases/04-flows-nfts.html">ช่วง 4: Flows และ NFTs</a></td><td>ช่วง 3</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/codec</code>, <code>packages/ui</code></td><td>Flow ตัวอย่างรันถูกลำดับ NFT ตัดสินถูก</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td><a href="phases/05-load-test.html">ช่วง 5: Load test</a></td><td>ช่วง 4</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/loadgen</code>, <code>packages/codec</code>, <code>packages/ui</code></td><td>ต่างจาก k6 ไม่เกิน 10%</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td><a href="phases/06-mcp.html">ช่วง 6: MCP และเก็บงาน</a></td><td>ช่วง 5</td><td><code>packages/application, packages/store, packages/mcp, packages/ui, packaging/</code></td><td>MCP ใช้ได้ตอนแอปปิด และปฏิเสธคำขอที่ไม่มี token</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -1567,8 +1564,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T4" data-status="todo"><td>T4</td><td>load test ใกล้เคียง k6</td><td>end-to-end</td><td><code>cargo run --release -p pirap-e2e --bin k6-compare</code> รันแผนเดียวกันสลับกัน 3 รอบต่อ executor กับ server ในเครื่อง ทั้งแบบตอบ 5 ms, 200 ms และแบบที่ VUs ไม่พอ</td><td>ค่ากลางของ request ต่อวินาทีต่างไม่เกิน 10% ทั้ง 6 executor, p95 ต่างไม่เกิน 10% หรือ 2 ms, อัตรา error ต่างไม่เกิน 1 จุด และมี <code>dropped_iterations</code> เมื่อ k6 มี</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T5" data-status="todo"><td>T5</td><td>MCP ใช้ได้ตอนแอปปิด และกันคำขอที่ไม่มีสิทธิ์</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_headless</code> ไม่มี process ของแอป แล้วเรียกด้วย client ของ <code>rmcp</code></td><td>มี token อ่านและยิงได้ ไม่มี token ได้ 401, Origin แปลกปลอมได้ 403, เกินสิทธิ์ถูกปฏิเสธ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T6" data-status="todo"><td>T6</td><td>ค่า secret อยู่ใน <code>*.secret</code> เท่านั้น และค่าที่ script ตั้งไม่เข้า git เอง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test secret_leak</code> ใช้ค่าสุ่มผ่านตัวแปรลับ, script, OAuth2, cookie, ช่อง Auth, ไฟล์ import, ร่าง, history, export และ MCP สลับไป branch ที่ไม่เคยมีพิราบแล้ว <code>git add -A</code> จากนั้นค้นทั้ง workspace, index และคำตอบของ MCP รวมค่าส่งต่อของ Flow โฟลเดอร์แอป และ log และรหัสที่พิมพ์ใน Header, URL, Body กับตัวแปรที่ไม่ได้ติดป้าย แล้วกดย้ายในคำเตือน อีกรอบพิมพ์รหัสใน Header แล้วส่งและเก็บเป็นร่างโดยไม่กดบันทึก จากนั้นอ่านด้วย <code>get_history</code></td><td>ค่าที่ติดป้ายลับพบเฉพาะใน <code>*.secret</code> ทั้งแบบตรง, base64, hex, URL-encoded และเมื่อถอด base64 ทุกช่วงที่พบ เช่น header ของ Basic auth ยกเว้นไฟล์ export ที่ผู้ใช้กดยืนยันให้ใส่ค่าลับ ค่าที่ script ตั้งและไม่คล้ายรหัสอยู่ใน <code>*.local</code> และไม่พบใน index จนกว่าผู้ใช้กดบันทึกลง Environment รหัสที่พิมพ์แต่ยังไม่บันทึกอยู่ใน <code>*.secret</code> ของร่างเท่านั้น และเป็น <code>***</code> ใน History กับคำตอบของ MCP ยกเว้นรายการ History ที่เขียนก่อนติดป้าย ซึ่งหน้าจอและ MCP ต้องปิด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T7" data-status="todo"><td>T7</td><td>domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง</td><td>script</td><td><code>cargo test -p pirap-e2e --test layers</code> อ่าน <code>cargo metadata</code> และอ่านโค้ดของ <code>crates/domain</code> เพื่อห้ามพาธ <code>std::fs</code>, <code>std::net</code>, <code>std::process</code> ทุกแบบ รวม <code>use</code> ที่จับกลุ่ม</td><td>domain พึ่งเฉพาะ crate ที่อนุญาต application ไม่พึ่ง adapter และตัวตรวจล้มเมื่อเติม <code>use std::{fs, net::TcpStream}</code></td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ของที่เคยใช้ได้ยังใช้ได้ทั้งแอป</td><td>integration</td><td><code>./scripts/check.sh</code> รัน fmt, clippy แบบ <code>-D warnings</code> และ test ทั้ง workspace</td><td>exit 0</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>domain ไม่เรียก UI เครือข่าย หรือไฟล์โดยตรง</td><td>script</td><td><code>cargo test -p pirap-e2e --test layers</code> อ่าน <code>cargo metadata</code> และอ่านโค้ดของ <code>packages/domain</code> เพื่อห้ามพาธ <code>std::fs</code>, <code>std::net</code>, <code>std::process</code> ทุกแบบ รวม <code>use</code> ที่จับกลุ่ม</td><td>domain พึ่งเฉพาะ crate ที่อนุญาต application ไม่พึ่ง adapter และตัวตรวจล้มเมื่อเติม <code>use std::{fs, net::TcpStream}</code></td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ของที่เคยใช้ได้ยังใช้ได้ทั้งแอป</td><td>integration</td><td><code>./tasks/check.sh</code> รัน fmt, clippy แบบ <code>-D warnings</code> และ test ทั้ง workspace</td><td>exit 0</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอจริงตรงกับแบบร่างทุกหน้า</td><td>look</td><td>เปิด <code>.app</code> ที่ build แล้ว เทียบกับทุกไฟล์ใน <code>drafts/</code> รวมหน้า import, SSE และ WebSocket ที่ช่วง 3 จะเพิ่ม ทุกสถานะ สองธีม สองภาษา</td><td>ไม่มีสถานะที่ขาด ตัวหนังสือไม่ล้น และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>โค้ดทั้งแอปผ่านผู้ตรวจอิสระ และ test ใหม่จับข้อผิดพลาดได้จริง</td><td>review</td><td><code>hamcache:review</code> รวมด้านความปลอดภัย, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ล้ม</td><td>ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้มอย่างน้อยหนึ่งตัว</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T11" data-status="todo"><td>T11</td><td>รูปใน docs และ README เป็นหน้าจอจริงของแอป ไม่ใช่แบบร่าง</td><td>look</td><td><code>test -z "$(grep -rilE 'design draft|แบบร่าง' README.md README.th.md docs/index.md docs/guide)"</code> และ <code>! grep -rlE '^planned:' docs/guide</code> แล้วเปิดทุกภาพใน <code>docs/public/screens</code> กับ <code>docs/public/social-preview.png</code> เทียบกับแอปที่ build แล้ว สองธีม</td><td>คำสั่งออกด้วย 0 และทุกภาพถ่ายจากแอปรุ่นที่จะออก ไม่มีค่าลับจริงในภาพ</td><td class="gate-status"><b>todo</b></td><td></td></tr>

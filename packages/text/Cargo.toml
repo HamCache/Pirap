@@ -1,0 +1,21 @@
+[package]
+name = "pirap-text"
+description = "The words of Pirap in every language, with dates and numbers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+jiff.workspace = true
+pirap-domain.workspace = true
+
+[build-dependencies]
+icu_segmenter.workspace = true
+serde_json.workspace = true

@@ -19,7 +19,7 @@ type: decision
 **How to apply:**
 
 1. Raise `version` in `Cargo.toml` and run `cargo check` so that `Cargo.lock` follows.
-2. Give the version its own dated section in `CHANGELOG.md` and its link at the end of the file. `./scripts/release-check.sh <version>` must pass. Correct the date when the release is on another day.
+2. Give the version its own dated section in `CHANGELOG.md` and its link at the end of the file. `./tasks/release-check.sh <version>` must pass. Correct the date when the release is on another day.
 3. Open the pull request with the version in the title.
 4. Rebase the branch before every approval, as [[git-flow]] says, and check that the version is still the next one.
 5. Merge with the title as the subject: `gh pr merge <number> --merge --subject "[v0.1.1] …" --match-head-commit <sha>`.
