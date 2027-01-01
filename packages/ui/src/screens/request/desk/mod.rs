@@ -1,6 +1,7 @@
 mod auth;
 mod editing;
 mod files;
+mod graphql_schema;
 mod hosts;
 mod saving;
 mod secrets;
@@ -31,6 +32,7 @@ pub(crate) struct RequestDesk {
     sends: Sends,
     tokens: Sends,
     hosts: HostQuestions,
+    schemas: Sends,
 }
 
 enum Asked {
@@ -112,6 +114,7 @@ impl RequestDesk {
                 around,
                 secrets: session.secret_fields(&item.path),
                 reply: self.sends.reply(&key),
+                schema_load: self.schemas.reply(&key),
                 groups: titles.map(SharedString::from).collect(),
                 broken: item.problem.as_ref().map(trouble::of_a_file),
                 item: item.clone(),
@@ -358,6 +361,10 @@ impl Desk {
             RequestCommand::StopAsking(path) => self.stop_the_asking(&path, window, cx),
             RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
+            RequestCommand::LoadSchema(path) => self.load_schema(path, window, cx),
+            RequestCommand::StopSchema(path) => {
+                self.stop_run(Work::LoadSchema, &path, window, cx);
+            }
             RequestCommand::AnswerNewHost {
                 question,
                 is_agreed,

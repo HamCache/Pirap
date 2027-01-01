@@ -12,7 +12,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::add_cookies;
-use super::scripts::Scripting;
+use super::scripts::{Reached, Scripting};
 use super::tokens::{Asking, for_a_login};
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
 use crate::ports::{Answer, Consent, ExternalFileError, Payload, SendError, SendOrder, StopSwitch};
@@ -61,6 +61,14 @@ impl State {
             run: BTreeMap::new(),
         })
     }
+}
+
+pub(super) struct Signing<'a> {
+    pub ports: &'a SendPorts,
+    pub gate: &'a Gate<'a>,
+    pub path: &'a DocPath,
+    pub reached: Option<&'a Reached>,
+    pub stop: &'a StopSwitch,
 }
 
 struct Told {
@@ -260,7 +268,15 @@ impl WorkspaceSession {
         if prepared.uses_cookies {
             add_cookies(&scripting.jar, &mut prepared)?;
         }
-        self.sign_when_agreed(scripting, &mut prepared, told)?;
+        let signing = Signing {
+            ports: scripting.ports,
+            gate: scripting.gate,
+            path: scripting.path,
+            reached: Some(scripting.reached()),
+            stop: scripting.stop,
+        };
+        let token = self.sign_when_agreed(&signing, &mut prepared)?;
+        told.used.extend(token);
         scripting.also_hide(&told.used);
         let not_answered = |error| SendProblem::NotAnswered {
             branch: told.head.branch.clone(),
@@ -280,39 +296,37 @@ impl WorkspaceSession {
         Ok(answer)
     }
 
-    fn sign_when_agreed(
+    pub(super) fn sign_when_agreed(
         &self,
-        scripting: &Scripting<'_>,
+        signing: &Signing<'_>,
         prepared: &mut Prepared,
-        told: &mut Told,
-    ) -> Result<(), SendProblem> {
+    ) -> Result<Option<SecretValue>, SendProblem> {
         let login = prepared.login.as_deref();
         let at_hand = login.map(|login| self.token_at_hand(login)).transpose()?;
-        let stop = scripting.stop;
-        scripting.gate.pass(&prepared.deliveries, stop)?;
+        let stop = signing.stop;
+        signing.gate.pass(&prepared.deliveries, stop)?;
         let Some(login) = login else {
-            return Ok(());
+            return Ok(None);
         };
         let token = match at_hand.flatten() {
             Some(token) => token,
             None => {
                 let asking = Asking {
                     session: self,
-                    ports: scripting.ports,
+                    ports: signing.ports,
                     login,
                     settings: for_a_login(&prepared.order.settings),
                     environment: prepared.environment.as_ref(),
                     to_the_proxy: &prepared.to_the_proxy,
-                    gate: scripting.gate,
-                    reached: Some(scripting.reached()),
+                    gate: signing.gate,
+                    reached: signing.reached,
                     stop,
                 };
-                self.renewed_token(scripting.path, &asking)?
+                self.renewed_token(signing.path, &asking)?
             }
         };
         prepared.order.credentials = with_token(&login.oauth2, &token);
-        told.used.push(token);
-        Ok(())
+        Ok(Some(token))
     }
 
     pub(super) fn around<'a>(

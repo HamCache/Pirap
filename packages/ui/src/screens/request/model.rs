@@ -29,6 +29,7 @@ pub struct Page {
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
     pub token: Option<TokenModel>,
+    pub schema_load: Reply,
     pub groups: Vec<SharedString>,
     pub broken: Option<BrokenFile>,
 }
@@ -166,6 +167,8 @@ pub enum RequestCommand {
     },
     Secret(SecretCommand),
     Token(TokenCommand),
+    LoadSchema(DocPath),
+    StopSchema(DocPath),
     OpenEnvironment,
     OpenLink(String),
     SayAnswerNotSaved(PathBuf),

@@ -156,7 +156,7 @@ impl GraphQlView {
         }
     }
 
-    pub fn view(&self, names: &KnownNames, cx: &App) -> AnyElement {
+    pub fn view(&self, names: &KnownNames, schema: AnyElement, cx: &App) -> AnyElement {
         let editor = |box_: &CodeBox, label: Msg| {
             div()
                 .flex_1()
@@ -178,6 +178,7 @@ impl GraphQlView {
             .child(editor(&self.variables, Msg::BodyVariables))
             .child(head(Msg::BodyOperation.text(cx), []))
             .child(div().flex_none().px(px(16.)).pb(px(12.)).child(operation))
+            .child(schema)
             .into_any_element()
     }
 }

@@ -1,5 +1,6 @@
 mod forms;
 mod raw;
+mod schema;
 
 use std::cell::RefCell;
 
@@ -257,7 +258,10 @@ impl Body {
             }
             request::Body::Raw { .. } => self.raw.view(shown.names, cx),
             request::Body::Binary { file, .. } => forms::binary_view(file, page, cx),
-            request::Body::GraphQl(_) => self.graphql.view(shown.names, cx),
+            request::Body::GraphQl(_) => {
+                let schema = schema::line(page, cx);
+                self.graphql.view(shown.names, schema, cx)
+            }
         }
     }
 }

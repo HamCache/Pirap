@@ -13,7 +13,7 @@ use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::{DocumentStore, SendError};
 use pirap_application::session::EditPlace;
 use pirap_application::testing::{FakeSender, answer_to};
-use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
+use pirap_domain::request::{Body, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{Address, Cookies, Timestamp};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::Command;
@@ -772,7 +772,7 @@ fn question_about_a_file(written: &str, real: &str, cx: &mut TestAppContext) -> 
     app.click_row("Orders");
     app.click_row("List");
     let place = app.page().place.expect("a request on the screen");
-    let chosen = link.to_str().unwrap();
+    let chosen = link.to_str().expect("a path in UTF-8");
     choose(&mut app, place, written, chosen);
     app.click("send");
     wait(&mut app, "the question", |app| app.has("refuse-host"));
@@ -827,4 +827,61 @@ fn a_socks_proxy_that_gets_a_password_is_named_as_one(cx: &mut TestAppContext) {
     ] {
         assert!(texts.iter().any(|text| text == named), "{texts:?}");
     }
+}
+
+#[gpui_kit::test]
+fn a_schema_asks_before_a_secret_goes_to_a_new_host(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let secretly = Request {
+        url: "http://shop.test/{{api_token}}".to_owned(),
+        body: Body::GraphQl(GraphQl::default()),
+        ..request("List", "POST")
+    };
+    let mut shop = shop_with([(in_orders("list"), secretly)]);
+    shop.fakes.sender = server.sender();
+    let mut app = open_secretly(&shop, cx);
+    app.click("request-section-3");
+    app.click("graphql-schema");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    assert!(app.says("Send api_token to shop.test?"));
+    assert!(server.got().is_empty());
+    app.click("refuse-host");
+    wait(&mut app, "nothing is sent", |app| {
+        starts(app, "The request was not sent")
+    });
+    assert!(server.got().is_empty());
+
+    later(&shop);
+    app.click("graphql-schema");
+    wait(&mut app, "the question again", |app| app.has("refuse-host"));
+    app.click("approve-host");
+    wait(&mut app, "it is sent", |_| server.got() == [SECRETLY]);
+}
+
+#[gpui_kit::test]
+fn a_deleted_request_takes_the_question_of_its_schema_with_it(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let secretly = Request {
+        url: "http://shop.test/{{api_token}}".to_owned(),
+        body: Body::GraphQl(GraphQl::default()),
+        ..request("List", "POST")
+    };
+    let mut shop = shop_with([(in_orders("list"), secretly)]);
+    shop.fakes.sender = server.sender();
+    let mut app = open_secretly(&shop, cx);
+    app.click("request-section-3");
+    let list = app.page().request;
+    app.click("graphql-schema");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+
+    shop.delete_outside(&in_orders("list"));
+    wait(&mut app, "the question is gone", |app| {
+        !app.has("refuse-host")
+    });
+
+    shop.edit_outside(&in_orders("list"), document(list));
+    app.settle();
+    app.click_row("List");
+    assert!(!app.has("refuse-host"));
+    assert!(server.got().is_empty());
 }

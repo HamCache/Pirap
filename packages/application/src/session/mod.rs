@@ -5,6 +5,7 @@ mod consent;
 mod cookies;
 mod environments;
 mod following;
+mod graphql_schema;
 mod header_sets;
 mod labels;
 mod one_variable;
@@ -43,6 +44,7 @@ pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
 pub use environments::{Deletion, NewName};
+pub use graphql_schema::{LoadedSchema, SchemaProblem};
 pub use header_sets::HeaderSetAt;
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};
 pub use place::{EditPlace, Landed};
@@ -71,6 +73,7 @@ use crate::app::AppPorts;
 use crate::document_fields::text_fields;
 use cookies::CookieValues;
 use following::Followed;
+use graphql_schema::Schemas;
 use labels::Labels;
 use secret_sources::{SecretSources, secret_script_values};
 use secrets_in_drafts::SecretsInDrafts;
@@ -186,6 +189,7 @@ pub struct WorkspaceSession {
     notify: NoticeSink,
     disk_work: Mutex<()>,
     logins: Logins,
+    schemas: Schemas,
     search_index: search::SearchIndex,
     git_writes: Mutex<()>,
     state: Mutex<State>,
@@ -634,6 +638,7 @@ impl WorkspaceSession {
             notify,
             disk_work: Mutex::new(()),
             logins: Logins::default(),
+            schemas: Schemas::default(),
             search_index: search::SearchIndex::default(),
             git_writes: Mutex::new(()),
             state: Mutex::new(State {
