@@ -548,3 +548,64 @@ fn the_limit_of_find_is_checked_after_an_edit(cx: &mut TestAppContext) {
     page.write("id id");
     assert_eq!(found(&mut page), 2, "fewer are searched again");
 }
+
+type Steps = Vec<(&'static str, std::time::Duration)>;
+
+fn steps_of_showing(cx: &mut TestAppContext, body: String) -> Steps {
+    let mut page = page(cx, CodeLanguage::Json, "1");
+    page.change(|form, _, cx| {
+        form.is_read_only = true;
+        cx.notify();
+    });
+    let mut steps = Steps::new();
+    let mut timed = |what: &'static str, step: &mut dyn FnMut()| {
+        let started = std::time::Instant::now();
+        step();
+        steps.push((what, started.elapsed()));
+    };
+    let body = gpui_kit::SharedString::from(body);
+    timed("set_text", &mut || {
+        let body = body.clone();
+        page.cx.update(|window, cx| {
+            page.view.update(cx, |form, cx| {
+                form.text
+                    .update(cx, |text, cx| text.set_text(body, window, cx))
+            })
+        });
+    });
+    timed("first frame", &mut || {
+        page.cx.update(|window, cx| window.render_frame(cx));
+    });
+    page.cx.run_until_parked();
+    for _ in 0..3 {
+        timed("next frame", &mut || {
+            page.cx.update(|window, cx| {
+                window.refresh();
+                window.render_frame(cx);
+            });
+        });
+    }
+    timed("to the end", &mut || {
+        page.cx.update(|window, cx| window.press("cmd-down", cx));
+    });
+    steps
+}
+
+#[gpui_kit::test]
+#[cfg_attr(debug_assertions, ignore = "measured in a release build")]
+fn an_answer_of_ten_megabytes_is_drawn_without_a_long_stall(cx: &mut TestAppContext) {
+    let one = "{\"id\": 12345, \"name\": \"A shop\", \"ok\": true, \"price\": 1.50},";
+    for (what, between, is_one_line) in [("many lines", "\n", false), ("one line", " ", true)] {
+        let line = format!("{one}{between}");
+        let body = format!("[{}]", line.repeat(10 * 1024 * 1024 / line.len()));
+        let steps = steps_of_showing(cx, body);
+        println!("{what}: {steps:?}");
+        let is_bounded = |step: &str| !is_one_line || step.ends_with("frame");
+        for (step, took) in steps {
+            assert!(
+                !is_bounded(step) || took.as_millis() < 100,
+                "{what}, {step}: {took:?}"
+            );
+        }
+    }
+}
