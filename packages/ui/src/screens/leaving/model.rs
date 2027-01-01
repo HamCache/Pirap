@@ -8,6 +8,9 @@ pub enum Loss {
     NoName {
         environment: SharedString,
     },
+    UnreadText {
+        name: SharedString,
+    },
     UnusedName(SharedString),
     RunningCommit,
     CommitMessage {

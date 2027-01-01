@@ -3,8 +3,8 @@ use std::ops::Range;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, FontWeight, ListSizingBehavior, Rgba, Role, SharedString,
-    div, px, uniform_list,
+    AnyElement, App, Context, Div, ElementId, FontWeight, ListSizingBehavior, Rgba, Role,
+    SharedString, div, px, uniform_list,
 };
 use pirap_components::{Button, Field, IconButton, Named as _, Press, TextArea, code, dot, words};
 use pirap_domain::DocPath;
@@ -37,6 +37,24 @@ fn value_field(
         .code()
         .floating()
         .note(has_lines.then(|| Msg::EnvironmentLinesHint.text(cx)))
+}
+
+#[derive(Default)]
+pub struct ValueLook {
+    pub labels: Vec<AnyElement>,
+    pub warns_of_a_missing_value: bool,
+}
+
+pub fn with_space_after(space: f32) -> Div {
+    div().flex().flex_1().items_center().min_w_0().pr(px(space))
+}
+
+fn text_to_read(text: SharedString, row: &VariableRow, cx: &App) -> AnyElement {
+    let muted = tokens(cx).muted;
+    code(text)
+        .truncate()
+        .when(row.is_off, |text| text.text_color(muted))
+        .into_any_element()
 }
 
 fn shown_text(shown: &Shown, cx: &App) -> SharedString {
@@ -82,14 +100,12 @@ pub trait ShowsVariables: EditsVariables {
         &self,
         id: impl Into<ElementId>,
         label: Msg,
-        text: SharedString,
-        row: &VariableRow,
+        content: AnyElement,
         cell: Cell,
         cx: &Context<Self>,
     ) -> Press {
         let shown = self.variables();
         let document = shown.document.cloned();
-        let muted = tokens(cx).muted;
         Press::new(id, label.text(cx))
             .radius(5.)
             .flex_shrink(1.)
@@ -101,11 +117,7 @@ pub trait ShowsVariables: EditsVariables {
                     screen.start_edit(document, cell.clone(), window, cx);
                 }
             }))
-            .child(
-                code(text)
-                    .truncate()
-                    .when(row.is_off, |text| text.text_color(muted)),
-            )
+            .child(content)
     }
 
     fn name_cell(&self, index: usize, row: &VariableRow, cx: &Context<Self>) -> AnyElement {
@@ -130,8 +142,7 @@ pub trait ShowsVariables: EditsVariables {
                 .child(self.editable(
                     ("variable-name", index),
                     Msg::EnvironmentEditName,
-                    row.name.to_string().into(),
-                    row,
+                    text_to_read(row.name.to_string().into(), row, cx),
                     cell,
                     cx,
                 ))
@@ -151,16 +162,16 @@ pub trait ShowsVariables: EditsVariables {
         document: &DocPath,
         index: usize,
         row: &VariableRow,
+        look: ValueLook,
         cx: &Context<Self>,
     ) -> AnyElement {
         let cell = Cell::Value(row.name.clone());
         let Some(editing) = self.edited(&cell) else {
-            return self.value_to_read(document, index, row, cell, cx);
+            return self.value_to_read(document, index, row, look, cx);
         };
         let name = row.name.to_string();
         div()
             .w_full()
-            .mr(px(32.))
             .child(value_field(
                 format!("edit-value-{index}"),
                 Msg::EnvironmentEditValue { name }.text(cx),
@@ -175,7 +186,7 @@ pub trait ShowsVariables: EditsVariables {
         document: &DocPath,
         index: usize,
         row: &VariableRow,
-        cell: Cell,
+        look: ValueLook,
         cx: &Context<Self>,
     ) -> AnyElement {
         let name = row.name.to_string();
@@ -231,6 +242,11 @@ pub trait ShowsVariables: EditsVariables {
             screen.outbox().send(command.clone(), cx);
         }));
         let tokens = tokens(cx);
+        let value = if look.warns_of_a_missing_value && !has_value {
+            marked(Icon::Warning, Msg::EnvironmentMissing, tokens.red, cx)
+        } else {
+            text_to_read(shown_text(&row.value, cx), row, cx)
+        };
         let tip = copied.map(|is_done| {
             let message = if is_done {
                 Msg::CommonCopied
@@ -254,18 +270,21 @@ pub trait ShowsVariables: EditsVariables {
             .items_center()
             .min_w_0()
             .gap(px(4.))
-            .pr(px(32.))
             .child(
                 self.editable(
                     ("variable-value", index),
                     Msg::EnvironmentEditValue { name },
-                    shown_text(&row.value, cx),
-                    row,
-                    cell,
+                    value,
+                    Cell::Value(row.name.clone()),
                     cx,
                 )
                 .flex_1()
                 .justify_start()
+                .flex_wrap()
+                .content_center()
+                .gap_x(px(8.))
+                .when(!look.labels.is_empty(), |value| value.line_height(px(18.)))
+                .children(look.labels)
                 .min_h(px(34.)),
             )
             .children(tip)

@@ -590,31 +590,25 @@ impl WorkspaceSession {
             let state = self.state();
             (state.page(path), state.privacy_source())
         };
-        let Page {
-            open: Some(open),
-            ready,
-        } = page
-        else {
-            return Vec::new();
-        };
-        let privacy = self.privacy_from(source);
-        let empty = SecretMap::new();
-        let nothing = blank(&open.draft.document);
-        let before = ready.as_deref().map_or(
-            Sheet {
-                document: &nothing,
-                edited: &empty,
-                stored: None,
-                typed_over_scripts: &NO_NAMES,
-                scripts_wrote_last: &NO_NAMES,
-            },
-            ReadyDocument::sheet,
-        );
-        let after = open.sheet(ready.as_deref());
-        let mut changes = variable_changes(before, after, &privacy);
-        changes.extend(other_changes(before.document, after.document, &privacy));
-        changes.extend(secret_field_changes(before, after, &privacy));
-        changes
+        let differences = page.compare_with_the_file(|before, after| {
+            let privacy = self.privacy_from(source);
+            let mut changes = variable_changes(before, after, &privacy);
+            changes.extend(other_changes(before.document, after.document, &privacy));
+            changes.extend(secret_field_changes(before, after, &privacy));
+            changes
+        });
+        differences.unwrap_or_default()
+    }
+
+    pub fn changed_variables(&self, path: &DocPath) -> BTreeSet<VarName> {
+        let page = self.state().page(path);
+        let names = page.compare_with_the_file(|before, after| {
+            let differences = differences_in_the_file(before, after).into_iter();
+            differences
+                .map(|difference| difference.name.into_owned())
+                .collect()
+        });
+        names.unwrap_or_default()
     }
 }
 
@@ -648,6 +642,28 @@ impl OpenDraft {
                 .collect(),
             ..self.clone()
         }
+    }
+}
+
+impl Page {
+    fn compare_with_the_file<T>(
+        &self,
+        compare: impl FnOnce(Sheet<'_>, Sheet<'_>) -> T,
+    ) -> Option<T> {
+        let open = self.open.as_ref()?;
+        let empty = SecretMap::new();
+        let nothing = blank(&open.draft.document);
+        let before = self.ready.as_deref().map_or(
+            Sheet {
+                document: &nothing,
+                edited: &empty,
+                stored: None,
+                typed_over_scripts: &NO_NAMES,
+                scripts_wrote_last: &NO_NAMES,
+            },
+            ReadyDocument::sheet,
+        );
+        Some(compare(before, open.sheet(self.ready.as_deref())))
     }
 }
 

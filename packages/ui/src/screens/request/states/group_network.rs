@@ -131,6 +131,7 @@ fn shown(path: DocPath, group: Group, around: AroundGroup, are_here: bool) -> Re
         })
         .collect();
     page.group = Some(Box::new(GroupPage {
+        as_text: None,
         group,
         around,
         secrets,

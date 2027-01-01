@@ -1,10 +1,16 @@
 use gpui_kit::{Context, Entity, Window};
+use pirap_application::EditError;
+use pirap_application::session::{Landed, SessionError, VariablesText};
+use pirap_components::Toast;
 use pirap_domain::{DocKind, DocPath, SecretValue, VarName};
+
+use pirap_text::Msg;
 
 use super::Desk;
 use crate::screens::environment::EnvironmentScreen;
 use crate::screens::environment::model::Edit;
-use crate::screens::request::RequestScreen;
+use crate::screens::history::branch_name;
+use crate::screens::request::{RequestScreen, WhyRefused};
 use crate::shared::variables::{AnswersVariables as _, EditsVariables};
 
 enum TableOf {
@@ -105,7 +111,47 @@ impl Desk {
 
     pub(crate) fn keep_the_last_edit_of_a_group(&mut self, cx: &mut Context<Self>) -> bool {
         let request = self.shell.read(cx).request.clone();
-        self.keep_the_last_edit_of(&request, cx)
+        let has_an_edit = self.keep_the_last_edit_of(&request, cx);
+        let typed = request.read(cx).typed_texts(cx);
+        let has_a_text = !typed.is_empty();
+        for (before, text) in typed {
+            let answer = self.keep_the_text(&before, &text, cx);
+            request.update(cx, |screen, cx| {
+                screen.text_is_answered(before.place(), answer, cx);
+            });
+        }
+        has_an_edit || has_a_text
+    }
+
+    fn keep_the_text(
+        &self,
+        before: &VariablesText,
+        text: &SecretValue,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<VariablesText>, WhyRefused> {
+        let Some(open) = &self.open else {
+            return Err(WhyRefused::NotKept);
+        };
+        let place = before.place();
+        match open.session.edit_variables_as_text(before, text.expose()) {
+            Ok(Landed::OnTheShownBranch) => Ok(open.session.variables_as_text(place.path())),
+            Ok(Landed::OnTheBranchItCameFrom) => {
+                let message = Msg::ToastTypedElsewhere {
+                    name: self.name_of(place.path()),
+                    branch: branch_name(place.branch(), cx).to_string(),
+                };
+                self.toast(Toast::Done(message), cx);
+                Ok(None)
+            }
+            Err(SessionError::Edit(EditError::Text(problem))) => Err(WhyRefused::Line(problem)),
+            Err(SessionError::Edit(EditError::ChangedMeanwhile)) => {
+                Err(WhyRefused::ChangedMeanwhile)
+            }
+            Err(error) => {
+                self.complain(&error, cx);
+                Err(WhyRefused::NotKept)
+            }
+        }
     }
 
     fn keep_the_last_edit_of<Screen: EditsVariables>(

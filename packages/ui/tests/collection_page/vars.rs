@@ -1,12 +1,14 @@
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{ElementId, TestAppContext};
+use gpui_kit::base::test_support::texts;
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{Bounds, ElementId, Modifiers, Pixels, TestAppContext, px, size};
 use pirap_application::ports::DocumentStore as _;
-use pirap_domain::{DocPath, Group, SecretValue, Variable, VariableValue};
+use pirap_application::session::NewName;
+use pirap_domain::{DocPath, Document, Group, SecretValue, Variable, VariableValue};
 use pirap_ui::dev::states::variable;
-use pirap_ui::screens::request::model::RequestCommand;
+use pirap_ui::screens::request::model::{RequestCommand, TreeCommand};
 use pirap_ui::shared::{Command, Menu};
 
-use super::common::requests::{enter, open_requests};
+use super::common::requests::{enter, open_requests, path};
 use super::common::shop::{Shop, dev, head};
 use super::common::{Opened, open_as_saved};
 use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refunds, shop_of};
@@ -116,6 +118,10 @@ impl Opened<'_> {
             if self.has(id.clone()) && self.is_focused(id.clone()) {
                 return;
             }
+            let editor = self.text_editor();
+            if editor.is_some_and(|editor| editor.focused() == Some(true)) {
+                self.press("escape");
+            }
             self.press("tab");
         }
         panic!("the keyboard never reaches it: {:?}", self.labels());
@@ -161,6 +167,57 @@ impl Opened<'_> {
     fn count_of_rows(&mut self) -> usize {
         let page = self.page();
         page.group.expect("the page is of a group").rows.len()
+    }
+
+    fn text_editor(&mut self) -> Option<ElementSnapshot> {
+        let elements = self.cx.update(|window, _| window.elements());
+        elements.into_iter().find(|one| {
+            let name = one.label().unwrap_or_default();
+            name.starts_with("Vars as text") || name.starts_with("ตัวแปร แบบข้อความ")
+        })
+    }
+
+    fn is_shown_as_text(&mut self) -> bool {
+        self.text_editor().is_some()
+    }
+
+    fn go_into_the_text(&mut self, by: By) {
+        match by {
+            By::Mouse => {
+                let editor = self.text_editor().expect("the text is shown");
+                self.cx
+                    .simulate_click(editor.bounds().center(), Modifiers::default());
+                self.settle();
+            }
+            By::Keyboard => {
+                for _ in 0..120 {
+                    let editor = self.text_editor().expect("the text is shown");
+                    if editor.focused() == Some(true) {
+                        return;
+                    }
+                    self.press("tab");
+                }
+                panic!("the keyboard never reaches the text: {:?}", self.labels());
+            }
+        }
+    }
+
+    fn write_the_variables(&mut self, text: &str, by: By) {
+        if !self.is_shown_as_text() {
+            self.use_it("variables-switch", by);
+        }
+        self.go_into_the_text(by);
+        self.replace(text);
+    }
+
+    fn lines(&mut self) -> String {
+        let editor = self.text_editor();
+        let text = editor.and_then(|editor| editor.value().map(str::to_owned));
+        text.unwrap_or_default().trim_end().to_owned()
+    }
+
+    fn says_somewhere(&mut self, text: &str) -> bool {
+        self.texts().iter().any(|shown| shown.contains(text))
     }
 
     fn has_a_draft(&mut self) -> bool {
@@ -510,4 +567,433 @@ fn a_right_click_opens_the_menu_and_another_document_closes_it(cx: &mut TestAppC
     app.send(Command::Request(RequestCommand::Show(refunds())));
     assert_eq!(app.menu(), Menu::Request);
     assert!(!app.has("menu-rename"));
+}
+
+const AS_TEXT: &str = "base_url: http://localhost:3000\nlog: info\napi_token: ***";
+const BROKEN: &str = "base_url: http://typed.test\nlog\napi_token: ***";
+
+fn path_of(group: &str) -> DocPath {
+    if group == "Orders" {
+        orders()
+    } else {
+        refunds()
+    }
+}
+
+#[gpui_kit::test]
+fn the_text_has_a_line_for_each_variable_and_hides_the_secret(cx: &mut TestAppContext) {
+    in_every_way(cx, |_, app, way| {
+        app.use_it("variables-switch", way.by);
+        assert!(app.is_shown_as_text(), "{way:?} {:?}", app.labels());
+        assert_eq!(app.lines(), AS_TEXT, "{way:?}");
+        assert!(!app.says_somewhere(STORED), "{way:?}");
+        assert!(!app.has("add-variable"), "{way:?}");
+        let (hint, back) = if way.language == "th" {
+            ("บรรทัดละหนึ่งตัวแปร เขียนเป็น ชื่อ: ค่า", "กลับไปตาราง")
+        } else {
+            (
+                "One variable per line, as name: value.",
+                "Back to the table",
+            )
+        };
+        assert!(app.says_somewhere(hint), "{way:?} {:?}", app.texts());
+        assert_eq!(app.label("variables-switch"), back);
+    });
+}
+
+#[gpui_kit::test]
+fn the_variables_are_saved_as_their_text_says(cx: &mut TestAppContext) {
+    in_every_way(cx, |shop, app, way| {
+        let text = "base_url: http://typed.test\n# log: info\nregion: asia\napi_token: ***";
+        app.write_the_variables(text, way.by);
+        app.save(way.by);
+        let off = ("log".to_owned(), Some("info".to_owned()), false);
+        let secret = ("api_token".to_owned(), None, true);
+        let wanted = [row("base_url", TYPED), off, row("region", "asia"), secret];
+        assert_eq!(saved(shop, way), wanted, "{way:?}");
+        let stored = shop.secret_on_disk(&way.path(), "api_token");
+        assert_eq!(stored, Some(SecretValue::new(STORED)), "{way:?}");
+        assert!(app.is_shown_as_text(), "{way:?}");
+        assert_eq!(app.label_of_tab(way.tab()), format!("{} 3", way.tab()));
+    });
+}
+
+#[gpui_kit::test]
+fn a_line_taken_out_of_the_text_takes_its_variable_out(cx: &mut TestAppContext) {
+    in_every_way(cx, |shop, app, way| {
+        app.write_the_variables("log: info", way.by);
+        app.save(way.by);
+        assert_eq!(saved(shop, way), [row("log", "info")], "{way:?}");
+        let stored = shop.secret_on_disk(&way.path(), "api_token");
+        assert_eq!(stored, None, "{way:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn a_secret_typed_in_the_text_goes_to_its_secret_file_only(cx: &mut TestAppContext) {
+    const NEW: &str = "made-up-typed-1f2e3d4c";
+    in_every_way(cx, |shop, app, way| {
+        app.write_the_variables(&AS_TEXT.replace("***", NEW), way.by);
+        app.press("escape");
+        app.press("tab");
+        assert_eq!(app.lines(), AS_TEXT, "{way:?}");
+        assert!(!app.says_somewhere(NEW), "{way:?} {:?}", app.texts());
+        assert!(!draft_of(shop, &way.path()).contains(NEW), "{way:?}");
+        app.save(way.by);
+        assert_eq!(saved(shop, way)[TOKEN].1, None, "{way:?}");
+        let stored = shop.secret_on_disk(&way.path(), "api_token");
+        assert_eq!(stored, Some(SecretValue::new(NEW)), "{way:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn the_way_back_shows_what_was_typed_in_the_table(cx: &mut TestAppContext) {
+    in_every_way(cx, |_, app, way| {
+        app.write_the_variables(&AS_TEXT.replace("info", "debug"), way.by);
+        if way.by == By::Keyboard {
+            app.press("escape");
+        }
+        app.use_it("variables-switch", way.by);
+        assert!(!app.is_shown_as_text(), "{way:?}");
+        assert!(app.says("debug"), "{way:?} {:?}", app.texts());
+        assert!(app.has(("edited", LOG)), "{way:?}");
+        assert!(!app.has(("edited", BASE_URL)), "{way:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn a_line_that_cannot_be_read_stops_the_save_and_says_why(cx: &mut TestAppContext) {
+    in_every_way(cx, |shop, app, way| {
+        app.write_the_variables(BROKEN, way.by);
+        app.show_tab(HEADERS, By::Mouse);
+        app.press("cmd-s");
+        assert!(app.is_shown(way.tab()), "{way:?}");
+        let editor = app.text_editor().expect("the text is shown");
+        assert_eq!(editor.focused(), Some(true), "{way:?}");
+        assert_eq!(on_disk(shop, &way.path()).variables, variables());
+        assert_eq!(app.lines(), BROKEN, "{way:?}");
+        let why = if way.language == "th" {
+            "เขียนบรรทัดนี้เป็น ชื่อ: ค่า"
+        } else {
+            "Write this line as name: value"
+        };
+        assert!(app.says_somewhere(why), "{way:?} {:?}", app.texts());
+
+        app.replace(&BROKEN.replace("log", "log: debug"));
+        assert!(!app.says_somewhere(why), "{way:?}");
+        app.save(way.by);
+        assert_eq!(saved(shop, way)[LOG], row("log", "debug"), "{way:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn a_text_typed_and_not_left_is_kept_on_every_way_out(cx: &mut TestAppContext) {
+    for group in ["Orders", "Refunds"] {
+        for (what, leave) in WAYS_TO_LEAVE {
+            let shop = shop();
+            let mut app = open_requests(&shop, cx);
+            app.open_group(group);
+            if group == "Refunds" && what == "another request" {
+                app.row("List");
+            }
+            app.show_tab("Vars", By::Mouse);
+            app.write_the_variables(&AS_TEXT.replace("info", "typed-level"), By::Mouse);
+            leave(&mut app);
+            let draft = draft_of(&shop, &path_of(group));
+            assert!(draft.contains("typed-level"), "{group} {what}: {draft}");
+            if !app.cx.windows().is_empty() {
+                app.close();
+            }
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_app_asks_before_it_ends_with_a_text_it_cannot_read(cx: &mut TestAppContext) {
+    in_every_way(cx, |_, app, way| {
+        app.write_the_variables(BROKEN, way.by);
+        app.press("cmd-q");
+        assert!(app.has("stay-here"), "{way:?} {:?}", app.labels());
+        let words = if way.language == "th" {
+            format!("ข้อความที่พิมพ์ไว้ใน {} ยังไม่อยู่ในร่าง", way.group)
+        } else {
+            format!("Text you typed in {} is not in your draft", way.group)
+        };
+        assert!(app.says_somewhere(&words), "{way:?} {:?}", app.texts());
+        app.use_it("stay-here", way.by);
+        assert_eq!(app.lines(), BROKEN, "{way:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn a_text_that_cannot_be_read_waits_in_its_own_group(cx: &mut TestAppContext) {
+    for (group, other) in [("Orders", "Refunds"), ("Refunds", "Orders")] {
+        let shop = shop();
+        let mut app = open_requests(&shop, cx);
+        app.click_arrow("Orders");
+        app.click_row(group);
+        app.show_tab("Vars", By::Mouse);
+        app.write_the_variables(BROKEN, By::Mouse);
+        app.click_row(other);
+        app.show_tab("Vars", By::Mouse);
+        assert!(!app.is_shown_as_text(), "{group}");
+        assert!(!app.says_somewhere(TYPED), "{group}");
+        assert_eq!(app.label("variables-switch"), "Bulk edit", "{group}");
+        app.click("variables-switch");
+        assert_eq!(app.lines(), AS_TEXT, "{group}");
+        app.click_row(group);
+        app.show_tab("Vars", By::Mouse);
+        assert_eq!(app.lines(), BROKEN, "{group}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn discard_drops_a_text_that_cannot_be_read(cx: &mut TestAppContext) {
+    in_every_way(cx, |shop, app, way| {
+        app.write_the_variables(&AS_TEXT.replace("info", "debug"), way.by);
+        app.show_tab(HEADERS, By::Mouse);
+        app.show_tab(way.tab(), By::Mouse);
+        app.write_the_variables(BROKEN, way.by);
+        app.show_tab(HEADERS, By::Mouse);
+        app.show_tab(way.tab(), By::Mouse);
+        app.use_it("restore-request", way.by);
+        app.use_it("confirm-discard", way.by);
+        assert_eq!(app.lines(), AS_TEXT, "{way:?}");
+        assert!(!app.has_a_draft(), "{way:?}");
+        assert_eq!(on_disk(shop, &way.path()).variables, variables());
+    });
+}
+
+#[gpui_kit::test]
+fn a_text_typed_over_newer_values_asks_which_one_stays(cx: &mut TestAppContext) {
+    for answer in ["use-typed-text", "use-new-values"] {
+        in_every_way(cx, |shop, app, way| {
+            app.write_the_variables(&AS_TEXT.replace("info", "debug"), way.by);
+            let newer = |group: Group| Group {
+                variables: vec![
+                    Variable::plain(variable("log"), "newer"),
+                    Variable::secret(variable("api_token")),
+                ],
+                ..group
+            };
+            let document = if way.group == "Orders" {
+                Document::Collection(newer(collection()))
+            } else {
+                Document::Folder(newer(folder()))
+            };
+            shop.edit_outside(&way.path(), document);
+            app.settle();
+            app.show_tab(HEADERS, By::Mouse);
+            app.show_tab(way.tab(), By::Mouse);
+            assert!(app.lines().contains("log: debug"), "{way:?}");
+            app.use_it(answer, way.by);
+            assert!(!app.has(answer), "{way:?}");
+            let (kept, given_up) = if answer == "use-typed-text" {
+                ("log: debug", "log: newer")
+            } else {
+                ("log: newer", "log: debug")
+            };
+            assert!(app.lines().contains(kept), "{way:?}");
+            assert!(!app.lines().contains(given_up), "{way:?}");
+            assert_eq!(app.has_a_draft(), answer == "use-typed-text", "{way:?}");
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn a_variable_named_docs_has_no_mark_when_only_the_docs_changed(cx: &mut TestAppContext) {
+    for (group, tab) in [("Orders", "Overview"), ("Refunds", "Docs")] {
+        let with_docs = |group: Group| Group {
+            variables: vec![Variable::plain(variable("docs"), "on")],
+            ..group
+        };
+        let shop = shop_of(with_docs(collection()), with_docs(folder()));
+        let mut app = open_requests(&shop, cx);
+        app.open_group(group);
+        app.show_tab(tab, By::Mouse);
+        app.click("docs-start");
+        app.write("How to start");
+        app.show_tab("Vars", By::Mouse);
+        assert!(app.has_a_draft(), "{group}");
+        assert!(!app.has(("edited", 0_usize)), "{group}");
+        app.change_a_value(0, "off", By::Mouse);
+        assert!(app.has(("edited", 0_usize)), "{group}");
+        app.close();
+    }
+}
+
+fn in_returns(below: &str) -> DocPath {
+    path(&format!("collections/orders/returns/{below}"))
+}
+
+fn shop_of_three_folders() -> Shop {
+    let shop = shop();
+    let named = |name: &str| {
+        Document::Folder(Group {
+            name: name.to_owned(),
+            variables: variables(),
+            ..Group::default()
+        })
+    };
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(in_returns("folder.yaml"), named("Returns"));
+    documents.edit_outside(
+        path("collections/orders/refunds/partial/folder.yaml"),
+        named("Partial"),
+    );
+    shop
+}
+
+impl Opened<'_> {
+    fn place_of_text(&mut self, text: &str) -> Bounds<Pixels> {
+        let elements = self.cx.update(|window, _| texts(window));
+        let found = elements.into_iter().find(|one| one.text() == text);
+        found.expect("the text is shown").bounds()
+    }
+
+    fn open_vars_of(&mut self, group: &str) {
+        self.click_arrow("Orders");
+        if group == "Partial" {
+            self.click_arrow("Refunds");
+        }
+        self.click_row(group);
+        self.show_tab("Vars", By::Mouse);
+    }
+
+    fn move_refunds_to_returns(&mut self) {
+        let row = self.row("Refunds");
+        self.click(("row-menu", row));
+        self.click("tree-move-to");
+        self.click("destination-1");
+        self.wait_until("the move is said", |app| {
+            app.says("Moved \"Refunds\" to \"Returns\"")
+        });
+    }
+
+    fn take_the_move_back(&mut self) {
+        self.click("tree-undo");
+        self.wait_until("the move is undone", |app| app.says("Moved back"));
+    }
+}
+
+#[gpui_kit::test]
+fn a_text_that_cannot_be_read_goes_with_its_folder(cx: &mut TestAppContext) {
+    for (group, home, new_home) in [
+        ("Refunds", refunds(), in_returns("refunds/folder.yaml")),
+        (
+            "Partial",
+            path("collections/orders/refunds/partial/folder.yaml"),
+            in_returns("refunds/partial/folder.yaml"),
+        ),
+    ] {
+        for is_taken_back in [false, true] {
+            let what = format!("{group}, taken back: {is_taken_back}");
+            let shop = shop_of_three_folders();
+            let mut app = open_requests(&shop, cx);
+            app.open_vars_of(group);
+            app.write_the_variables(BROKEN, By::Mouse);
+            app.move_refunds_to_returns();
+            if is_taken_back {
+                app.take_the_move_back();
+            }
+            let now = if is_taken_back { &home } else { &new_home };
+            assert_eq!(app.page().item.path, *now, "{what}");
+            app.show_tab("Vars", By::Mouse);
+            assert!(app.is_shown_as_text(), "{what}");
+            assert_eq!(app.lines(), BROKEN, "{what}");
+            app.go_into_the_text(By::Mouse);
+            app.replace(&AS_TEXT.replace("info", "debug"));
+            app.save(By::Mouse);
+            let log = on_disk(&shop, now).variables.swap_remove(LOG);
+            assert_eq!(log, Variable::plain(variable("log"), "debug"), "{what}");
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_variable_without_a_name_goes_with_its_folder(cx: &mut TestAppContext) {
+    for (is_undone, home) in [
+        (false, in_returns("refunds/folder.yaml")),
+        (true, refunds()),
+    ] {
+        let shop = shop_of_three_folders();
+        let mut app = open_requests(&shop, cx);
+        app.open_vars_of("Refunds");
+        app.click("add-variable");
+        app.press("tab");
+        app.write("asia");
+        app.move_refunds_to_returns();
+        if is_undone {
+            app.take_the_move_back();
+        }
+        app.show_tab("Vars", By::Mouse);
+        assert!(app.has("new-variable-name"), "undone: {is_undone}");
+        app.click("new-variable-name");
+        app.write("region");
+        app.press("enter");
+        app.save(By::Mouse);
+        let last = on_disk(&shop, &home).variables.pop();
+        assert_eq!(last, Some(Variable::plain(variable("region"), "asia")));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_text_that_cannot_be_read_stays_in_a_renamed_folder(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.open_vars_of("Refunds");
+    app.write_the_variables(BROKEN, By::Mouse);
+    let name = NewName::parse("Money back").expect("the name is free");
+    let path = refunds();
+    app.send(Command::Request(RequestCommand::Tree(
+        TreeCommand::Rename { path, name },
+    )));
+    app.wait_until("the folder has its new name", |app| {
+        app.page().item.name == "Money back"
+    });
+    assert_eq!(app.lines(), BROKEN);
+    app.close();
+}
+
+#[gpui_kit::test]
+fn a_value_and_its_labels_fit_in_the_smallest_window(cx: &mut TestAppContext) {
+    for (language, tab, covered, secret) in [
+        ("en", "Vars", "dev uses the environment value", "Secret"),
+        ("th", "ตัวแปร", "dev ใช้ค่าของ Environment แทน", "ลับ"),
+    ] {
+        let shop = shop();
+        let mut app = open_in(language, &shop, cx);
+        app.cx.simulate_resize(size(px(900.), px(624.)));
+        app.open_group("Orders");
+        app.show_tab(tab, By::Mouse);
+        app.send(Command::UseEnvironment(Some(dev())));
+        app.wait_until("the page knows the environment", |app| app.shows(covered));
+        let header = app.place_of_text("Value").left();
+        let value = app.place_of_text("http://localhost:3000").left();
+        assert!((header - value).abs() < px(2.), "{header:?} {value:?}");
+        for (row, value, label) in [
+            (BASE_URL, "http://localhost:3000", covered),
+            (TOKEN, "••••••••••••", secret),
+        ] {
+            let value = app.place_of_text(value);
+            let label = app.place_of_text(label);
+            let line = app.find(("variable-value", row)).bounds();
+            assert!(line.size.height <= px(42.), "{language} {row}: {line:?}");
+            let next = app.find(("copy", row)).bounds();
+            assert!(value.size.width > px(90.), "{language} {row}: {value:?}");
+            assert!(!value.intersects(&label), "{language} {row}: {label:?}");
+            assert!(value.right() <= next.left(), "{language} {row}: {value:?}");
+            for shown in [value, label] {
+                assert!(shown.top() >= line.top(), "{language} {row}: {shown:?}");
+                assert!(
+                    shown.bottom() <= line.bottom(),
+                    "{language} {row}: {shown:?}"
+                );
+            }
+        }
+        app.close();
+    }
 }

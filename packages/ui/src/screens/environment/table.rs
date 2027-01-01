@@ -13,8 +13,8 @@ use super::menus::MenuOf;
 use crate::screens::environment::model::{Source, VariableKind, VariableRow};
 use crate::shared::Command;
 use crate::shared::variables::{
-    EditsVariables as _, OpensMenus as _, ROW_OF_A_VARIABLE, ShowsVariables as _, secret_label,
-    this_mac_label,
+    EditsVariables as _, OpensMenus as _, ROW_OF_A_VARIABLE, ShowsVariables as _, ValueLook,
+    secret_label, this_mac_label, with_space_after,
 };
 
 const COLUMNS: Columns<5> = Columns {
@@ -97,7 +97,13 @@ impl EnvironmentScreen {
             .child(
                 COLUMNS
                     .cell(1)
-                    .child(self.value_cell(document, index, row, cx)),
+                    .child(with_space_after(32.).child(self.value_cell(
+                        document,
+                        index,
+                        row,
+                        ValueLook::default(),
+                        cx,
+                    ))),
             )
             .child(COLUMNS.cell(2).child(kind_label(row, cx)))
             .child(

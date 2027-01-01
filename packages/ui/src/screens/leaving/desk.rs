@@ -242,7 +242,15 @@ impl Desk {
         let without_a_name = typed.map(|document| Loss::NoName {
             environment: self.name_of(document).into(),
         });
-        without_a_name.or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
+        let unread = || {
+            let document = shell.request.read(cx).document_of_a_refused_text(cx)?;
+            Some(Loss::UnreadText {
+                name: self.name_of(document).into(),
+            })
+        };
+        without_a_name
+            .or_else(unread)
+            .or_else(|| screen.unused_name(cx).map(Loss::UnusedName))
     }
 
     fn lost_messages(&self, given_up: Option<&GitPlace>, cx: &Context<Self>) -> Option<Loss> {

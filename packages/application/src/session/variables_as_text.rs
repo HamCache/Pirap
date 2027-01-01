@@ -21,6 +21,14 @@ impl VariablesText {
     pub fn place(&self) -> &EditPlace {
         &self.place
     }
+
+    pub fn moved_with(&self, item: &DocPath, to: &DocPath) -> Option<Self> {
+        let place = self.place.moved_with(item, to)?;
+        Some(Self {
+            place,
+            ..self.clone()
+        })
+    }
 }
 
 impl fmt::Debug for VariablesText {

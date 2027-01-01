@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use common::shop::{Shop, dev as dev_file, env_file, pairs, staging, values};
 use common::{Fakes, Opened, open};
-use gpui_kit::{ElementId, TestAppContext};
+use gpui_kit::{ElementId, TestAppContext, px, size};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
@@ -520,6 +520,22 @@ fn a_long_list_draws_only_what_is_seen(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_values_start_where_their_header_starts(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.settle();
+    let starts = app.cx.update(|window, _| {
+        let shown = gpui_kit::base::test_support::texts(window);
+        ["Value", "http://localhost:3000"].map(|wanted| {
+            let found = shown.iter().find(|text| text.text() == wanted);
+            found.expect("the text is shown").bounds().left()
+        })
+    });
+    assert!((starts[0] - starts[1]).abs() < px(2.), "{starts:?}");
+}
+
+#[gpui_kit::test]
 fn an_edit_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
     let shop = Shop::usual();
     let mut app = shop.open(Menu::Environment, cx);
@@ -547,6 +563,28 @@ fn an_edit_is_a_draft_until_it_is_saved(cx: &mut TestAppContext) {
         ])
     );
     assert!(!shop.has_draft("main", &dev_file()));
+}
+
+#[gpui_kit::test]
+fn a_variable_called_name_has_no_mark_when_only_the_environment_has_a_new_name(
+    cx: &mut TestAppContext,
+) {
+    let called = |new_name: &str| {
+        let mut document = values(&[("name", "shop"), ("base_url", "http://localhost:3000")]);
+        if let pirap_domain::Document::Environment(environment) = &mut document {
+            environment.name = new_name.to_owned();
+        }
+        document
+    };
+    let shop = Shop::with([(dev_file(), called("Local"))]);
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(1, "http://localhost:4000");
+    shop.edit_outside(&dev_file(), called("On this Mac"));
+    app.settle();
+    assert!(app.has(("edited", 1_usize)));
+    assert!(!app.has(("edited", 0_usize)));
+    app.write_value(0, "store");
+    assert!(app.has(("edited", 0_usize)));
 }
 
 #[gpui_kit::test]

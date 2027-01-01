@@ -83,7 +83,7 @@ pub(crate) fn place_name(place: &FieldPlace) -> SharedString {
 
 pub(crate) fn variable_row(
     row: &application::VariableRow,
-    edited: &BTreeSet<String>,
+    edited: &BTreeSet<VarName>,
 ) -> VariableRow {
     let (value, kind) = match &row.value {
         RowValue::Plain(text) => (Shown::Plain(text.into()), VariableKind::Normal),
@@ -107,7 +107,7 @@ pub(crate) fn variable_row(
         }
     };
     VariableRow {
-        is_edited: edited.contains(row.name.as_str()),
+        is_edited: edited.contains(&row.name),
         name: row.name.clone(),
         value,
         kind,
@@ -311,7 +311,7 @@ impl EnvironmentDesk {
         let leak = shown.and_then(|shown| self.leaks.get(shown)).cloned();
         let leak = leak.filter(|_| draft.is_some());
         let is_alone = self.deleting.is_none() && self.export.is_none();
-        let has_only_strays = strays.is_some() && self.sight.edited.is_empty();
+        let has_only_strays = strays.is_some() && !self.sight.has_changes;
         EnvironmentModel {
             is_loading: self.shown.is_some() && view.is_none(),
             items: overview.environments.iter().map(item).collect(),

@@ -7,6 +7,7 @@ mod proxy;
 mod secrets;
 mod settings;
 mod vars;
+pub(in crate::screens::request) mod vars_text;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Svg, Window, div, px};
@@ -19,7 +20,6 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::{Page, RequestCommand};
 use super::sections::{ProxyFields, Section, Shown, Tab as _, draw_one, follow_one, marked_choice};
-use crate::shared::variables::EditsVariables as _;
 
 pub(super) use overview::folder_in_the_workspace;
 
@@ -234,7 +234,7 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) {
         self.commit_typed(cx);
-        self.leave_variables(cx);
+        self.leave_typed_variables(cx);
         let Some(page) = &self.model.page else {
             return;
         };
@@ -374,7 +374,7 @@ impl RequestScreen {
                 cx,
             )
         });
-        let can_save = has_draft || self.has_typed_text(cx);
+        let can_save = has_draft || self.has_typed_variables(cx);
         let save_kind = if can_save {
             ButtonKind::Save
         } else {

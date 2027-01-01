@@ -11,14 +11,14 @@ use pirap_domain::{DocPath, VarName};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
-use super::{GroupKind, GroupTab, about_the_tab};
+use super::{GroupKind, about_the_tab};
 use crate::screens::environment::model::{Change, Edit, VariableEdit, VariableKind, VariableRow};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::Page;
 use crate::shared::variables::{
     EditsVariables, MenuEntries, OpenMenu, OpensMenus, ROW_OF_A_VARIABLE, ShowsVariables as _,
-    VariableAction, VariableTable, Variables, act_on_a_variable, entries_of_a_row, secret_label,
-    this_mac_label,
+    ValueLook, VariableAction, VariableTable, Variables, act_on_a_variable, entries_of_a_row,
+    secret_label, this_mac_label, with_space_after,
 };
 use crate::shared::{Command, Outbox};
 
@@ -31,8 +31,8 @@ const MORE: usize = 3;
 const COLUMNS: Columns<4> = Columns {
     tracks: [
         Track::Fixed(56.),
-        Track::Share(450.),
-        Track::Share(418.),
+        Track::Share(370.),
+        Track::Share(498.),
         Track::Fixed(30.),
     ],
     padding: 16.,
@@ -194,7 +194,15 @@ impl RequestScreen {
                 environment: covered.environment.clone(),
             };
             chip(message.text(cx), cx)
+                .py_0()
+                .max_w_full()
+                .overflow_hidden()
+                .into_any_element()
         });
+        let look = ValueLook {
+            labels: kind.into_iter().chain(covered).collect(),
+            warns_of_a_missing_value: true,
+        };
         let of = row.name.clone();
         let name = SharedString::from(row.name.to_string());
         let more = self.more_button(("variable-menu", index), &of, name, false, cx);
@@ -219,14 +227,12 @@ impl RequestScreen {
             )
             .child(COLUMNS.cell(KEY).child(self.name_cell(index, row, cx)))
             .child(
-                COLUMNS
-                    .cell(VALUE)
-                    .gap(px(8.))
-                    .pr(px(8.))
-                    .child(self.value_cell(document, index, row, cx))
-                    .children(kind)
-                    .children(covered)
-                    .children(Self::save_what_a_script_set(document, index, row, cx)),
+                COLUMNS.cell(VALUE).child(
+                    with_space_after(8.)
+                        .gap(px(8.))
+                        .child(self.value_cell(document, index, row, look, cx))
+                        .children(Self::save_what_a_script_set(document, index, row, cx)),
+                ),
             )
             .child(COLUMNS.cell(MORE).child(more))
             .into_any_element()
@@ -240,8 +246,8 @@ impl RequestScreen {
             .border_b_1()
             .border_color(tokens(cx).line)
             .child(COLUMNS.cell(CHECK))
-            .child(COLUMNS.cell(KEY).pr(px(12.)).child(name))
-            .child(COLUMNS.cell(VALUE).pr(px(32.)).child(value));
+            .child(COLUMNS.cell(KEY).child(with_space_after(12.).child(name)))
+            .child(COLUMNS.cell(VALUE).child(with_space_after(8.).child(value)));
         Some(row.into_any_element())
     }
 
@@ -300,6 +306,9 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(text) = self.variables_as_text(page, cx) {
+            return text;
+        }
         let name = self.name(&page.item.name, cx).to_string();
         let hint = match GroupKind::of(&page.item.path) {
             Some(GroupKind::Folder) => Msg::GroupVarsOfAFolder { name },
@@ -316,20 +325,13 @@ impl RequestScreen {
                 div()
                     .flex()
                     .flex_none()
+                    .items_center()
+                    .justify_between()
                     .px(px(16.))
                     .py(px(10.))
-                    .child(self.add_a_variable(&page.item.path, cx)),
+                    .child(self.add_a_variable(&page.item.path, cx))
+                    .child(self.text_or_table_switch(cx)),
             )
             .into_any_element()
-    }
-
-    pub(in crate::screens::request) fn show_the_unfinished_variable(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.show_group_tab(GroupTab::Vars, window, cx);
-        self.open_what_waited();
-        self.focus_the_edit(window, cx);
     }
 }
