@@ -1287,7 +1287,7 @@
       "about_json": "ใส่ comment ได้ พิราบเอาออกตอนส่ง",
       "about_text": "ข้อความธรรมดา",
       "format": "จัดรูปแบบ",
-      "broken": "JSON ผิดที่บรรทัด {line}",
+      "broken": "JSON ผิดตรงนี้",
       "content_type_auto": "อัตโนมัติ",
       "content_type_off": "ไม่ส่ง เพราะปิดไว้ที่แท็บ Headers",
       "choose_title": "เลือกไฟล์ที่จะส่ง",

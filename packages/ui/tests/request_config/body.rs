@@ -1,19 +1,484 @@
-use gpui_kit::TestAppContext;
-use pirap_domain::request::Body;
+use std::path::PathBuf;
 
+use gpui_kit::TestAppContext;
+use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, RawLanguage, Request};
+
+use crate::common::Opened;
 use crate::common::requests::request;
-use crate::{BODY, open_list, shop};
+use crate::common::shop::Shop;
+use crate::{BODY, PARAMS, open_list, shop, wait};
+
+const NONE: usize = 0;
+const FORM: usize = 1;
+const URLENCODED: usize = 2;
+const RAW: usize = 3;
+const BINARY: usize = 4;
+const GRAPHQL: usize = 5;
+
+#[derive(Clone, Copy, PartialEq)]
+enum With {
+    Mouse,
+    Keyboard,
+}
+
+impl Opened<'_> {
+    fn tab_until(&mut self, what: &str, is_there: impl Fn(&mut Self) -> bool) {
+        for _ in 0..80 {
+            if is_there(self) {
+                return;
+            }
+            self.press("tab");
+        }
+        panic!("the keyboard never reaches {what}");
+    }
+
+    fn choose_in(&mut self, dropdown: &'static str, choice: usize, with: With) {
+        if with == With::Mouse {
+            self.pick(dropdown, choice);
+            return;
+        }
+        self.tab_until(dropdown, |app| app.is_focused(dropdown));
+        self.press("down");
+        self.press("home");
+        for _ in 0..choice {
+            self.press("down");
+        }
+        self.press("enter");
+    }
+
+    fn fill(&mut self, label: &str, text: &str, with: With) {
+        if with == With::Mouse {
+            self.write_in(label, text);
+            return;
+        }
+        self.tab_until(label, |app| app.labelled(label).focused() == Some(true));
+        self.replace(text);
+    }
+
+    fn leave_an_editor(&mut self, with: With) {
+        if with == With::Keyboard {
+            self.press("escape");
+        }
+    }
+
+    fn act_on(&mut self, label: &str, with: With) {
+        if with == With::Mouse {
+            self.click_label(label);
+            return;
+        }
+        self.tab_until(label, |app| app.labelled(label).focused() == Some(true));
+        self.press("space");
+    }
+
+    fn kind(&mut self) -> BodyKind {
+        self.request().body.kind()
+    }
+
+    fn editor(&mut self, name: &str) -> String {
+        let marked = [
+            format!("{name}. "),
+            format!("{name}, no value"),
+            format!("{name}, line"),
+        ];
+        let found = self
+            .labels()
+            .into_iter()
+            .find(|label| label == name || marked.iter().any(|start| label.starts_with(start)));
+        found.unwrap_or_else(|| panic!("no editor {name}: {:?}", self.labels()))
+    }
+
+    fn fill_editor(&mut self, name: &str, text: &str, with: With) {
+        let label = self.editor(name);
+        self.fill(&label, text, with);
+        self.leave_an_editor(with);
+    }
+
+    fn shown_in_editor(&mut self, name: &str) -> String {
+        let label = self.editor(name);
+        self.shown_in(&label)
+    }
+
+    fn turn_row_into(&mut self, now: &str, choice: usize, with: With) {
+        self.act_on(&format!("Type, row 1: {now}"), with);
+        if with == With::Mouse {
+            self.click(("choice", choice));
+            return;
+        }
+        self.press("home");
+        for _ in 0..choice {
+            self.press("down");
+        }
+        self.press("enter");
+    }
+
+    fn pick_the_file(&mut self, file: Option<PathBuf>) {
+        assert!(self.cx.did_prompt_for_paths(), "no File chooser is open");
+        self.cx
+            .simulate_path_prompt_response(|_| file.map(|file| vec![file]));
+        self.settle();
+    }
+
+    fn form_rows(&mut self) -> Vec<FormRow> {
+        match self.request().body {
+            Body::FormData { rows, .. } => rows,
+            other => panic!("not a form: {other:?}"),
+        }
+    }
+
+    fn raw_body(&mut self) -> (RawLanguage, String) {
+        match self.request().body {
+            Body::Raw { language, text, .. } => (language, text),
+            other => panic!("not raw: {other:?}"),
+        }
+    }
+
+    fn content_type_headers(&mut self) -> Vec<String> {
+        let headers = self.request().headers.into_iter();
+        headers
+            .filter(|header| header.name == "Content-Type")
+            .map(|header| header.value)
+            .collect()
+    }
+
+    fn leave_and_return(&mut self) {
+        self.section(PARAMS);
+        self.section(BODY);
+    }
+}
+
+fn file_in(shop: &Shop, name: &str) -> PathBuf {
+    let file = shop.root.as_path().join(name);
+    shop.fakes.files.put(file.clone(), "made-up content");
+    file
+}
+
+fn open_body<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_list(shop, cx);
+    app.section(BODY);
+    app
+}
+
+fn with_body(body: Body) -> Request {
+    Request {
+        body,
+        ..request("List", "GET")
+    }
+}
+
+fn a_form_with_a_file(file: &str) -> Request {
+    with_body(Body::FormData {
+        rows: vec![FormRow {
+            name: "slip".to_owned(),
+            value: FormValue::Attached(file.to_owned()),
+            content_type: String::new(),
+            enabled: true,
+            description: String::new(),
+            extra: Default::default(),
+        }],
+        extra: Default::default(),
+    })
+}
+
+fn every_kind_keeps_what_was_typed(with: With, cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_body(&shop, cx);
+    assert_eq!(app.kind(), BodyKind::None);
+    assert!(app.says("This request has no body."), "{:?}", app.texts());
+
+    app.choose_in("body-kind", RAW, with);
+    app.fill_editor("Body", "{{base_url}}", with);
+    assert_eq!(app.raw_body().1, "{{base_url}}");
+    assert_eq!(app.section_name(BODY), "Body, filled in");
+
+    app.choose_in("body-kind", URLENCODED, with);
+    app.fill("Key, row 1", "amount", with);
+    app.fill("Value, row 1", "{{base_url}}", with);
+
+    app.choose_in("body-kind", GRAPHQL, with);
+    app.fill_editor("Query", "query One { a }", with);
+    app.fill_editor("Variables", "{{base_url}}", with);
+    app.fill("Operation name", "One{{base_url}}", with);
+
+    app.choose_in("body-kind", NONE, with);
+    assert_eq!(app.kind(), BodyKind::None);
+
+    app.choose_in("body-kind", RAW, with);
+    assert_eq!(app.raw_body().1, "{{base_url}}");
+    assert_eq!(app.shown_in_editor("Body"), "{{base_url}}");
+
+    app.choose_in("body-kind", URLENCODED, with);
+    assert_eq!(app.shown_in("Key, row 1"), "amount");
+    assert_eq!(app.shown_in_editor("Value, row 1"), "{{base_url}}");
+
+    app.choose_in("body-kind", FORM, with);
+    assert_eq!(app.shown_in("Key, row 1"), "amount");
+    let rows = app.form_rows();
+    assert_eq!(rows[0].value, FormValue::Value("{{base_url}}".to_owned()));
+
+    app.choose_in("body-kind", GRAPHQL, with);
+    assert_eq!(app.shown_in_editor("Query"), "query One { a }");
+    assert_eq!(app.shown_in_editor("Variables"), "{{base_url}}");
+    assert_eq!(app.shown_in_editor("Operation name"), "One{{base_url}}");
+    let Body::GraphQl(graphql) = app.request().body else {
+        panic!("not GraphQL");
+    };
+    assert_eq!(graphql.query, "query One { a }");
+    assert_eq!(graphql.variables, "{{base_url}}");
+    assert_eq!(graphql.operation, "One{{base_url}}");
+}
 
 #[gpui_kit::test]
-fn a_typed_body_is_in_the_request_and_marks_its_tab(cx: &mut TestAppContext) {
+fn every_kind_keeps_what_was_typed_by_mouse(cx: &mut TestAppContext) {
+    every_kind_keeps_what_was_typed(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn every_kind_keeps_what_was_typed_by_keyboard(cx: &mut TestAppContext) {
+    every_kind_keeps_what_was_typed(With::Keyboard, cx);
+}
+
+fn raw_has_a_language_and_format(with: With, cx: &mut TestAppContext) {
+    let shop = shop(with_body(Body::Raw {
+        language: RawLanguage::Json,
+        text: "{\"a\":1}".to_owned(),
+        extra: Default::default(),
+    }));
+    let mut app = open_body(&shop, cx);
+    app.act_on("Format", with);
+    assert_eq!(app.raw_body().1, "{\n  \"a\": 1\n}");
+
+    app.fill_editor("Body", "{\n\"a\": }", with);
+    app.act_on("Format", with);
+    let broken = "Line 2: The JSON is wrong here";
+    assert!(app.says(broken), "{:?}", app.texts());
+    assert_eq!(app.raw_body().1, "{\n\"a\": }");
+    app.fill_editor("Body", "{}", with);
+    assert!(!app.says(broken), "{:?}", app.texts());
+
+    app.choose_in("body-language", 1, with);
+    assert_eq!(app.raw_body(), (RawLanguage::Text, "{}".to_owned()));
+    assert!(!app.has("body-format"));
+    app.choose_in("body-language", 0, with);
+    assert!(app.has("body-format"));
+}
+
+#[gpui_kit::test]
+fn raw_has_a_language_and_format_by_mouse(cx: &mut TestAppContext) {
+    raw_has_a_language_and_format(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn raw_has_a_language_and_format_by_keyboard(cx: &mut TestAppContext) {
+    raw_has_a_language_and_format(With::Keyboard, cx);
+}
+
+fn the_content_type_follows_the_kind_and_can_be_changed(with: With, cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));
-    let mut app = open_list(&shop, cx);
-    app.section(BODY);
-    app.write_in("Body", "[1]");
-    let body = app.request().body;
-    assert!(
-        matches!(&body, Body::Raw { text, .. } if text == "[1]"),
-        "{body:?}"
+    let mut app = open_body(&shop, cx);
+    assert!(!app.has("body-content-type"));
+    let kinds = [
+        (FORM, "multipart/form-data"),
+        (URLENCODED, "application/x-www-form-urlencoded"),
+        (RAW, "application/json"),
+        (BINARY, "Automatic"),
+        (GRAPHQL, "application/json"),
+    ];
+    for (kind, said) in kinds {
+        app.choose_in("body-kind", kind, with);
+        let hints = app.placeholders();
+        assert!(hints.iter().any(|one| one == said), "{said}: {hints:?}");
+        assert!(app.content_type_headers().is_empty());
+    }
+    app.fill("Content-Type", "text/{{base_url}}", with);
+    assert_eq!(app.content_type_headers(), ["text/{{base_url}}"]);
+    app.replace("");
+    app.press("backspace");
+    assert!(app.content_type_headers().is_empty());
+}
+
+#[gpui_kit::test]
+fn the_content_type_follows_the_kind_and_can_be_changed_by_mouse(cx: &mut TestAppContext) {
+    the_content_type_follows_the_kind_and_can_be_changed(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn the_content_type_follows_the_kind_and_can_be_changed_by_keyboard(cx: &mut TestAppContext) {
+    the_content_type_follows_the_kind_and_can_be_changed(With::Keyboard, cx);
+}
+
+fn a_form_row_holds_text_or_a_chosen_file(with: With, cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let first = file_in(&shop, "files/slip.pdf");
+    let second = file_in(&shop, "files/other.pdf");
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", FORM, with);
+    app.fill("Key, row 1", "slip", with);
+    app.fill("Value, row 1", "typed", with);
+    assert_eq!(
+        app.form_rows()[0].value,
+        FormValue::Value("typed".to_owned())
     );
-    assert_eq!(app.section_name(BODY), "Body, filled in");
+
+    app.turn_row_into("Text", 1, with);
+    assert_eq!(app.form_rows()[0].value, FormValue::Attached(String::new()));
+
+    app.turn_row_into("File", 0, with);
+    assert_eq!(
+        app.form_rows()[0].value,
+        FormValue::Value("typed".to_owned())
+    );
+    app.turn_row_into("Text", 1, with);
+
+    app.act_on("Choose file", with);
+    app.pick_the_file(None);
+    assert_eq!(app.form_rows()[0].value, FormValue::Attached(String::new()));
+
+    app.act_on("Choose file", with);
+    app.pick_the_file(Some(first));
+    let chosen = FormValue::Attached("files/slip.pdf".to_owned());
+    wait(&mut app, "the file is in the row", |app| {
+        app.form_rows()[0].value == chosen
+    });
+
+    app.act_on("files/slip.pdf, choose another file", with);
+    app.pick_the_file(Some(second));
+    let chosen = FormValue::Attached("files/other.pdf".to_owned());
+    wait(&mut app, "the other file is in the row", |app| {
+        app.form_rows()[0].value == chosen
+    });
+
+    app.choose_in("body-kind", RAW, with);
+    app.choose_in("body-kind", FORM, with);
+    assert_eq!(app.form_rows()[0].value, chosen);
+
+    app.turn_row_into("File", 0, with);
+    assert_eq!(app.form_rows()[0].value, FormValue::Value(String::new()));
+}
+
+#[gpui_kit::test]
+fn a_form_row_holds_text_or_a_chosen_file_by_mouse(cx: &mut TestAppContext) {
+    a_form_row_holds_text_or_a_chosen_file(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn a_form_row_holds_text_or_a_chosen_file_by_keyboard(cx: &mut TestAppContext) {
+    a_form_row_holds_text_or_a_chosen_file(With::Keyboard, cx);
+}
+
+fn a_form_file_not_chosen_here_is_said_and_chosen(with: With, cx: &mut TestAppContext) {
+    let shop = shop(a_form_with_a_file("files/slip.pdf"));
+    let mine = file_in(&shop, "files/slip.pdf");
+    let mut app = open_body(&shop, cx);
+    let said = "files/slip.pdf has not been chosen on this Mac";
+    wait(&mut app, "the notice is shown", |app| app.says(said));
+    app.act_on(&format!("Choose file: {said}"), with);
+    app.pick_the_file(Some(mine));
+    wait(&mut app, "the notice is gone", |app| !app.says(said));
+}
+
+#[gpui_kit::test]
+fn a_form_file_not_chosen_here_is_said_and_chosen_by_mouse(cx: &mut TestAppContext) {
+    a_form_file_not_chosen_here_is_said_and_chosen(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn a_form_file_not_chosen_here_is_said_and_chosen_by_keyboard(cx: &mut TestAppContext) {
+    a_form_file_not_chosen_here_is_said_and_chosen(With::Keyboard, cx);
+}
+
+#[gpui_kit::test]
+fn a_file_of_another_mac_is_named_without_its_folders(cx: &mut TestAppContext) {
+    let shop = shop(a_form_with_a_file("/other/mac/slip.pdf"));
+    let mine = file_in(&shop, "files/slip.pdf");
+    let mut app = open_body(&shop, cx);
+    let said = "slip.pdf cannot be found";
+    wait(&mut app, "the notice is shown", |app| app.says(said));
+    app.click_label(&format!("Choose file: {said}"));
+    app.pick_the_file(Some(mine));
+    wait(&mut app, "the notice is gone", |app| !app.says(said));
+    let chosen = FormValue::Attached("files/slip.pdf".to_owned());
+    assert_eq!(app.form_rows()[0].value, chosen);
+}
+
+fn a_binary_body_is_chosen_and_said_when_it_disappears(with: With, cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let photo = file_in(&shop, "files/photo.png");
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", BINARY, with);
+    assert!(app.says("Choose a file to send"), "{:?}", app.texts());
+
+    app.act_on("Choose file", with);
+    app.pick_the_file(None);
+    assert!(app.says("Choose a file to send"));
+
+    app.act_on("Choose file", with);
+    app.pick_the_file(Some(photo.clone()));
+    wait(
+        &mut app,
+        "the file is in the body",
+        |app| matches!(app.request().body, Body::Binary { file, .. } if file == "files/photo.png"),
+    );
+    assert!(app.says("files/photo.png"), "{:?}", app.texts());
+
+    app.choose_in("body-kind", RAW, with);
+    app.choose_in("body-kind", BINARY, with);
+    assert!(app.says("files/photo.png"), "{:?}", app.texts());
+
+    app.act_on("Choose another file", with);
+    app.pick_the_file(None);
+    assert!(app.says("files/photo.png"));
+
+    shop.fakes.files.remove(&photo);
+    app.fill("Content-Type", "image/png", with);
+    let said = "files/photo.png cannot be found";
+    wait(&mut app, "the loss is said", |app| app.says(said));
+
+    let again = file_in(&shop, "files/photo.png");
+    app.act_on("Choose file", with);
+    app.pick_the_file(Some(again));
+    wait(&mut app, "the notice is gone", |app| !app.says(said));
+}
+
+#[gpui_kit::test]
+fn a_binary_body_is_chosen_and_said_when_it_disappears_by_mouse(cx: &mut TestAppContext) {
+    a_binary_body_is_chosen_and_said_when_it_disappears(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn a_binary_body_is_chosen_and_said_when_it_disappears_by_keyboard(cx: &mut TestAppContext) {
+    a_binary_body_is_chosen_and_said_when_it_disappears(With::Keyboard, cx);
+}
+
+fn urlencoded_rows_can_be_typed_as_text(with: With, cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", URLENCODED, with);
+    app.fill("Key, row 1", "a", with);
+    app.act_on("Bulk edit", with);
+    app.fill("x-www-form-urlencoded as text", "b: {{base_url}}", with);
+    app.leave_an_editor(with);
+    let Body::Urlencoded { rows, .. } = app.request().body else {
+        panic!("not urlencoded");
+    };
+    assert_eq!(
+        (rows[0].name.as_str(), rows[0].value.as_str()),
+        ("b", "{{base_url}}")
+    );
+    if with == With::Keyboard {
+        return;
+    }
+    app.click_label("Back to the table");
+    assert_eq!(app.shown_in("Key, row 1"), "b");
+    app.leave_and_return();
+    assert_eq!(app.shown_in("Key, row 1"), "b");
+}
+
+#[gpui_kit::test]
+fn urlencoded_rows_can_be_typed_as_text_by_mouse(cx: &mut TestAppContext) {
+    urlencoded_rows_can_be_typed_as_text(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn urlencoded_rows_can_be_typed_as_text_by_keyboard(cx: &mut TestAppContext) {
+    urlencoded_rows_can_be_typed_as_text(With::Keyboard, cx);
 }

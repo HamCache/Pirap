@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, SharedString, Subscription, Window, div, px};
 use pirap_application::session::UnreadyFile;
 use pirap_components::{Button, KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent};
-use pirap_components::{KnownNames, RowId, RowValue};
+use pirap_components::{KnownNames, RowId, RowValue, words};
 use pirap_domain::request::{Body, FormRow, FormValue, Request};
 use pirap_domain::{Extra, HeaderEntry};
 use pirap_text::Msg;
@@ -56,6 +56,23 @@ fn written(rows: Vec<KeyValue>, before: &[FormRow]) -> Vec<FormRow> {
         .collect()
 }
 
+fn form_change(rows: Vec<KeyValue>, request: &Request) -> Option<RequestChange> {
+    let Body::FormData {
+        rows: before,
+        extra,
+    } = &request.body
+    else {
+        return None;
+    };
+    let after = written(rows, before);
+    (after != *before).then(|| {
+        RequestChange::Body(Body::FormData {
+            rows: after,
+            extra: extra.clone(),
+        })
+    })
+}
+
 pub(super) struct FormTable {
     table: Entity<KeyValues>,
     _typing: Subscription,
@@ -73,22 +90,7 @@ impl FormTable {
                 KeyValuesEvent::Changed => {
                     let rows = table.read(cx).rows();
                     let request = screen.model.page.as_ref().map(|page| &page.request);
-                    let change = request.and_then(|request| {
-                        let Body::FormData {
-                            rows: before,
-                            extra,
-                        } = &request.body
-                        else {
-                            return None;
-                        };
-                        let after = written(rows, before);
-                        (after != *before).then(|| {
-                            RequestChange::Body(Body::FormData {
-                                rows: after,
-                                extra: extra.clone(),
-                            })
-                        })
-                    });
+                    let change = request.and_then(|request| form_change(rows, request));
                     if let Some(change) = change {
                         screen.change(change, cx);
                     }
@@ -115,9 +117,16 @@ impl FormTable {
             .update(cx, |table, cx| table.set_rows(rows, window, cx));
     }
 
-    pub fn attach(&mut self, row: RowId, file: String, cx: &mut Context<RequestScreen>) {
+    pub fn attach(
+        &mut self,
+        row: RowId,
+        file: String,
+        request: &Request,
+        cx: &mut Context<RequestScreen>,
+    ) -> Option<RequestChange> {
         self.table
             .update(cx, |table, cx| table.set_attached(row, file, cx));
+        form_change(self.table.read(cx).rows(), request)
     }
 
     pub fn element(
@@ -188,7 +197,13 @@ fn notices(page: &Page, cx: &mut Context<RequestScreen>) -> Vec<AnyElement> {
                 .gap(px(12.))
                 .px(px(16.))
                 .py(px(6.))
-                .child(div().flex_1().min_w_0().text_color(amber).child(said))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(amber)
+                        .child(words(said)),
+                )
                 .child(
                     Button::new(("body-file", index), Msg::BodyChoose.text(cx))
                         .accessibility_label(spoken)
@@ -218,14 +233,14 @@ pub(super) fn form_view(
         .into_any_element()
 }
 
-fn hint(words: Msg, cx: &App) -> impl IntoElement + use<> {
+fn hint(said: Msg, cx: &App) -> impl IntoElement + use<> {
     div()
         .flex_none()
         .px(px(16.))
         .py(px(10.))
         .text_size(px(12.5))
         .text_color(tokens(cx).muted)
-        .child(words.text(cx))
+        .child(words(said.text(cx)))
 }
 
 pub(super) fn binary_view(file: &str, page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
@@ -258,9 +273,17 @@ pub(super) fn binary_view(file: &str, page: &Page, cx: &mut Context<RequestScree
         .px(px(24.))
         .text_center()
         .overflow_y_scroll()
-        .child(div().font_weight(gpui_kit::FontWeight::BOLD).child(title))
-        .children(said.map(|said| div().text_color(amber).child(said)))
-        .child(div().text_color(muted).child(Msg::BodyBinaryType.text(cx)))
+        .child(
+            div()
+                .font_weight(gpui_kit::FontWeight::BOLD)
+                .child(words(title)),
+        )
+        .children(said.map(|said| div().text_color(amber).child(words(said))))
+        .child(
+            div()
+                .text_color(muted)
+                .child(words(Msg::BodyBinaryType.text(cx))),
+        )
         .child(
             Button::new("body-binary-choose", button.text(cx)).on_click(cx.listener(
                 move |screen, _, window, cx| match &wanted {

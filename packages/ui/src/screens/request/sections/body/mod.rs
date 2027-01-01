@@ -3,7 +3,7 @@ mod raw;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, SharedString, Window, div, px};
-use pirap_components::{Button, Choice, Dropdown, Mark, RowId};
+use pirap_components::{Button, Choice, Dropdown, Mark, RowId, words};
 use pirap_domain::HeaderEntry;
 use pirap_domain::request::{self, BodyKind, RawLanguage, Request};
 use pirap_text::Msg;
@@ -25,8 +25,14 @@ pub(super) struct Body {
 }
 
 impl Body {
-    pub fn attach(&mut self, row: RowId, written: String, cx: &mut Context<RequestScreen>) {
-        self.form.attach(row, written, cx);
+    pub fn attach(
+        &mut self,
+        row: RowId,
+        written: String,
+        request: &request::Request,
+        cx: &mut Context<RequestScreen>,
+    ) -> Option<RequestChange> {
+        self.form.attach(row, written, request, cx)
     }
 }
 
@@ -206,7 +212,7 @@ impl Body {
                     .flex_none()
                     .text_size(px(12.5))
                     .text_color(tokens(cx).muted)
-                    .child(CONTENT_TYPE),
+                    .child(words(CONTENT_TYPE)),
             )
             .child(div().flex_1().min_w_0().child(field));
         Some(line.into_any_element())
@@ -221,7 +227,7 @@ impl Body {
                 .items_center()
                 .justify_center()
                 .text_color(tokens(cx).muted)
-                .child(Msg::BodyNone.text(cx))
+                .child(words(Msg::BodyNone.text(cx)))
                 .into_any_element(),
             request::Body::FormData { .. } => {
                 let table = self.form.element(shown.names, cx);

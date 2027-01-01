@@ -1,8 +1,8 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, Window, div, px};
-use pirap_components::{CodeLanguage, CodeProblem, CodeText, KnownNames, Tone, banner};
+use pirap_components::{CodeLanguage, CodeProblem, CodeText, KnownNames};
 use pirap_domain::request::{Body, GraphQl, RawLanguage, Request};
-use pirap_text::{Msg, digits};
+use pirap_text::Msg;
 
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::{CodeBox, TextBox, head};
@@ -78,7 +78,7 @@ impl Raw {
         self.code.update(cx, |code, cx| {
             if let Err(broken) = code.format(window, cx) {
                 let line = broken.line;
-                let said = broken_at(line).text(cx);
+                let said = Msg::BodyBroken.text(cx);
                 code.set_problems(vec![CodeProblem::at_line(line, said)], cx);
                 code.mark_line(Some(line), cx);
                 code.jump_to(line, window, cx);
@@ -87,22 +87,12 @@ impl Raw {
         cx.notify();
     }
 
-    fn broken_line(&self, cx: &App) -> Option<usize> {
-        self.code.read(cx).problems().first().map(|one| one.line)
-    }
-
     pub fn view(&self, names: &KnownNames, cx: &App) -> AnyElement {
-        let broken = self.broken_line(cx);
-        let broken = broken.map(|line| {
-            let said = broken_at(line);
-            banner("body-broken", Tone::Notice, &said, Vec::new(), cx)
-        });
         div()
             .size_full()
             .flex()
             .flex_col()
             .min_h_0()
-            .children(broken)
             .child(
                 div()
                     .flex_1()
@@ -110,12 +100,6 @@ impl Raw {
                     .child(self.typing.editor(Msg::BodyTab.text(cx), names)),
             )
             .into_any_element()
-    }
-}
-
-fn broken_at(line: usize) -> Msg {
-    Msg::BodyBroken {
-        line: digits(line as u64),
     }
 }
 

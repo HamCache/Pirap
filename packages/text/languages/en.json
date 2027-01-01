@@ -1476,7 +1476,7 @@
       "about_json": "Comments are allowed and are taken out when sent",
       "about_text": "Plain text",
       "format": "Format",
-      "broken": "The JSON is wrong at line {line}",
+      "broken": "The JSON is wrong here",
       "content_type_auto": "Automatic",
       "content_type_off": "Not sent: turned off in Headers",
       "choose_title": "Choose a file to send",

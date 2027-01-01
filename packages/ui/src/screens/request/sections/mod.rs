@@ -193,8 +193,13 @@ impl Section {
 impl RequestScreen {
     pub(crate) fn attach(&mut self, row: RowId, written: String, cx: &mut Context<Self>) {
         let editor = self.editor.as_mut();
-        if let Some(body) = editor.and_then(|editor| editor.sections.body.as_mut()) {
-            body.attach(row, written, cx);
+        let body = editor.and_then(|editor| editor.sections.body.as_mut());
+        let page = self.model.page.as_ref();
+        let change = body
+            .zip(page)
+            .and_then(|(body, page)| body.attach(row, written, &page.request, cx));
+        if let Some(change) = change {
+            self.change(change, cx);
         }
     }
 
