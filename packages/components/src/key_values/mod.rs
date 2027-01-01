@@ -101,8 +101,24 @@ pub enum KeyValuesEvent {
 struct TextMode {
     state: Entity<TextareaState>,
     rows: Vec<KeyValue>,
+    opened: Vec<KeyValue>,
+    matched: Vec<Option<usize>>,
     lines: usize,
     _typing: Subscription,
+}
+
+impl TextMode {
+    fn adopt_origins(&mut self, rows: &[KeyValue]) {
+        for row in &mut self.opened {
+            row.origin = None;
+        }
+        for (old, new) in self.matched.iter().zip(rows) {
+            if let Some(row) = old.and_then(|old| self.opened.get_mut(old)) {
+                row.origin = new.origin;
+            }
+        }
+        self.rows = rows.to_vec();
+    }
 }
 
 pub struct KeyValues {
@@ -267,9 +283,10 @@ impl KeyValues {
         let typing = cx.subscribe(&state, |table, state, event, cx| {
             if matches!(event, InputEvent::Change) {
                 let typed = state.read(cx).value();
-                let rows = text_form::with_text(&table.table_rows(), &typed);
                 if let Some(text) = &mut table.text {
-                    text.rows = rows;
+                    let read = text_form::with_text(&text.opened, &typed);
+                    text.rows = read.rows;
+                    text.matched = read.matched;
                     text.lines = count_lines(&typed);
                 }
                 cx.emit(KeyValuesEvent::Changed);
@@ -277,6 +294,8 @@ impl KeyValues {
         });
         self.text = Some(TextMode {
             state,
+            opened: rows.clone(),
+            matched: (0..rows.len()).map(Some).collect(),
             rows,
             lines,
             _typing: typing,
@@ -294,8 +313,7 @@ impl KeyValues {
 
     fn adopt_origins(&mut self, rows: &[KeyValue]) {
         if let Some(text) = &mut self.text {
-            text.rows = rows.to_vec();
-            self.fill(rows.to_vec());
+            text.adopt_origins(rows);
             return;
         }
         let filled = self.rows.len() - 1;

@@ -171,19 +171,28 @@ pub(super) fn as_text(rows: &[KeyValue]) -> String {
     lines.join("\n")
 }
 
-pub(super) fn with_text(rows: &[KeyValue], text: &str) -> Vec<KeyValue> {
+pub(super) struct Read {
+    pub(super) rows: Vec<KeyValue>,
+    pub(super) matched: Vec<Option<usize>>,
+}
+
+pub(super) fn with_text(rows: &[KeyValue], text: &str) -> Read {
     let lines = read_lines(text);
-    let old_rows = matching(&lines, rows);
-    lines
+    let matched = matching(&lines, rows);
+    let read = lines
         .into_iter()
-        .zip(old_rows)
+        .zip(&matched)
         .map(|(line, old)| KeyValue {
             is_on: line.is_on,
             key: line.key,
             value: RowValue::Text(line.value),
             ..old.map_or_else(KeyValue::default, |old| rows[old].clone())
         })
-        .collect()
+        .collect();
+    Read {
+        rows: read,
+        matched,
+    }
 }
 
 pub(super) fn pasted(text: &str) -> Vec<KeyValue> {
@@ -272,11 +281,11 @@ mod tests {
             let text = as_text(std::slice::from_ref(one));
             assert_eq!(text.lines().count(), 1, "{text}");
             let (key, value) = (&one.key, one.value.shown());
-            let read = &with_text(&[], &text)[0];
+            let read = &with_text(&[], &text).rows[0];
             assert_eq!((&read.key, read.value.shown()), (key, value), "{text}");
             assert_eq!(read.is_on, one.is_on, "{text}");
         }
-        assert_eq!(with_text(&rows, &as_text(&rows)), rows);
+        assert_eq!(with_text(&rows, &as_text(&rows)).rows, rows);
     }
 
     #[test]
@@ -287,7 +296,7 @@ mod tests {
             row("c", "3", "third", 2),
         ];
         let about = |text: &str| -> Vec<(String, String, Option<usize>)> {
-            let read = with_text(&rows, text).into_iter();
+            let read = with_text(&rows, text).rows.into_iter();
             read.map(|row| (row.key, row.description, row.origin))
                 .collect()
         };
@@ -321,7 +330,7 @@ mod tests {
     #[test]
     fn rows_with_the_same_text_keep_their_order() {
         let rows = [row("tag", "x", "one", 0), row("tag", "x", "two", 1)];
-        assert_eq!(with_text(&rows, "tag: x\ntag: x"), rows);
+        assert_eq!(with_text(&rows, "tag: x\ntag: x").rows, rows);
     }
 
     #[test]

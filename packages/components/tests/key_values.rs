@@ -425,3 +425,70 @@ fn an_edit_of_a_cell_keeps_the_line_breaks_of_its_row(cx: &mut TestAppContext) {
         [is(true, "key", "one\ntwo\tthree!", "line 1\nline 2!")]
     );
 }
+
+fn echoing(cx: &mut TestAppContext, rows: Vec<KeyValue>) -> Page<'_, Form> {
+    open(cx, (600., 400.), move |window, cx| {
+        let mut form = Form::new(KeyValueColumns::WithDescription, rows, cx);
+        let table = form.table.clone();
+        form._hears = cx.subscribe_in(
+            &table,
+            window,
+            |_, table, event: &KeyValuesEvent, window, cx| {
+                if matches!(event, KeyValuesEvent::Changed) {
+                    let rows = table.read(cx).rows();
+                    table.update(cx, |table, cx| table.set_rows(rows, window, cx));
+                }
+            },
+        );
+        form
+    })
+}
+
+fn three_rows() -> Vec<KeyValue> {
+    vec![
+        row("a", "1", "first"),
+        row("b", "2", "second"),
+        row("c", "3", "third"),
+    ]
+}
+
+#[gpui_kit::test]
+fn a_cut_line_pasted_back_keeps_its_description_while_rows_are_given_back(cx: &mut TestAppContext) {
+    let mut page = echoing(cx, three_rows());
+    page.click("params-switch");
+    page.click("params-text");
+    page.press("cmd-up");
+    page.press("shift-down");
+    page.press("cmd-x");
+    assert_eq!(page.keys(), ["b", "c"]);
+    page.press("cmd-down");
+    page.press("enter");
+    page.press("cmd-v");
+    page.click("params-switch");
+    assert_eq!(
+        page.shown(),
+        [
+            is(true, "b", "2", "second"),
+            is(true, "c", "3", "third"),
+            is(true, "a", "1", "first")
+        ]
+    );
+    let origins: Vec<_> = page.rows().into_iter().map(|row| row.origin).collect();
+    assert_eq!(origins, [Some(0), Some(1), Some(2)]);
+}
+
+#[gpui_kit::test]
+fn an_undo_in_the_text_form_brings_descriptions_back_while_rows_are_given_back(
+    cx: &mut TestAppContext,
+) {
+    let mut page = echoing(cx, three_rows());
+    let before = page.shown();
+    page.click("params-switch");
+    page.click("params-text");
+    page.press("cmd-a");
+    page.press("backspace");
+    assert_eq!(page.shown(), []);
+    page.press("cmd-z");
+    page.click("params-switch");
+    assert_eq!(page.shown(), before);
+}
