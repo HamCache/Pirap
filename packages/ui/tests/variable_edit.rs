@@ -388,6 +388,16 @@ fn the_keyboard_opens_the_page_that_holds_the_value(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_typed_value_is_saved_when_another_request_is_shown(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    app.send(Command::Request(RequestCommand::Show(in_orders("create"))));
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(!app.has("variable-card"));
+}
+
+#[gpui_kit::test]
 fn the_card_closes_when_another_request_is_shown_while_it_saves(cx: &mut TestAppContext) {
     let shop = one_url(VARIABLE);
     let mut app = open_with_the_keyboard(&shop, cx);
@@ -400,5 +410,29 @@ fn the_card_closes_when_another_request_is_shown_while_it_saves(cx: &mut TestApp
     });
     app.settle();
     assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(!app.has("variable-card"));
+}
+
+#[gpui_kit::test]
+fn a_clean_card_closes_when_the_keyboard_picks_another_section(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = at(&shop, None, cx);
+    app.click("request-section-0");
+    point_at_the_url(&mut app);
+    assert!(app.has("variable-card"));
+    app.press("right");
+    assert!(!app.has("variable-card"));
+}
+
+#[gpui_kit::test]
+fn a_revealed_secret_does_not_stay_open_on_another_menu(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_mouse(&shop, cx);
+    app.click(EYE);
+    assert_eq!(app.find(ENVIRONMENT).value(), Some(STORED));
+    app.send(Command::UseEnvironment(Some(dev())));
+    app.click(("menu", Menu::Environment as usize));
+    app.click(("menu", Menu::Request as usize));
+    assert!(!shows_anywhere(&mut app, STORED));
     assert!(!app.has("variable-card"));
 }

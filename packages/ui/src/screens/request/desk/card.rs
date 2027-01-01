@@ -25,6 +25,8 @@ pub(super) struct AskedAbout {
     path: DocPath,
     name: VarName,
     opening: u64,
+    branch: BranchKey,
+    is_left: bool,
     held: BTreeMap<DocPath, Held>,
     sides: [Option<DocPath>; 2],
     in_use: Option<DocPath>,
@@ -111,6 +113,8 @@ impl Desk {
             path,
             name,
             opening: open.request.cards_opened,
+            branch: open.branch.clone(),
+            is_left: false,
             held: BTreeMap::new(),
             sides: [None, None],
             in_use: None,
@@ -125,7 +129,12 @@ impl Desk {
             screen.update(cx, |screen, cx| screen.dismiss_the_card(window, cx));
             return;
         };
+        let page = screen.read(cx).model.page.as_ref();
+        let page = page.map(|page| page.item.path.clone());
         screen.update(cx, |screen, cx| screen.show_the_card(content, window, cx));
+        if self.has_just_left(page.as_ref()) {
+            screen.update(cx, |screen, cx| screen.leave_the_card(window, cx));
+        }
     }
 
     fn take_the_content(&mut self, cx: &App) -> Option<CardContent> {
@@ -135,6 +144,19 @@ impl Desk {
         let found = open.session.variable_card(&asked.path, &asked.name, &run);
         asked.remember(&found);
         Some(content_of(found, cx))
+    }
+
+    fn has_just_left(&mut self, page: Option<&DocPath>) -> bool {
+        let Some(open) = &mut self.open else {
+            return false;
+        };
+        let Some(asked) = &mut open.request.card else {
+            return false;
+        };
+        let is_here = page == Some(&asked.path) && open.branch == asked.branch;
+        let has_just_left = !is_here && !asked.is_left;
+        asked.is_left = !is_here;
+        has_just_left
     }
 
     fn asked_card(&mut self) -> Option<(Ticket, &mut AskedAbout)> {
@@ -167,10 +189,15 @@ impl Desk {
         let Some(content) = self.take_the_content(cx) else {
             return;
         };
+        let is_done = matches!(outcome, CardOutcome::Saved | CardOutcome::NothingToSave);
         let card = self.card(cx);
         card.update(cx, |card, cx| card.tell(outcome, content, window, cx));
         self.show_requests(window, cx);
         self.flush(window, cx);
+        let is_away = self.asked_card().is_some_and(|(_, asked)| asked.is_left);
+        if is_done && is_away {
+            card.update(cx, |card, cx| card.leave(window, cx));
+        }
     }
 
     fn save_from_the_card(

@@ -1,15 +1,19 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, Subscription, Window};
+use gpui_kit::{AnyWindowHandle, Context, Entity, Subscription, Window};
 use pirap_application::session::SessionError;
 use pirap_components::{CardContent, CardEvent, CardOutcome, FollowedByACard, VariableCard};
+use pirap_domain::DocPath;
 
 use super::RequestScreen;
 use super::model::{CardCommand, RequestCommand};
+use super::sections::Section;
 use crate::desk::trouble;
 
 pub(super) struct PageCard {
     pub card: Entity<VariableCard>,
+    pub window: Option<AnyWindowHandle>,
     shown: Option<CardContent>,
+    over: Option<(DocPath, Section)>,
     _asks: Subscription,
 }
 
@@ -21,7 +25,9 @@ impl PageCard {
         });
         Self {
             card,
+            window: None,
             shown: None,
+            over: None,
             _asks: asks,
         }
     }
@@ -81,6 +87,21 @@ impl RequestScreen {
             .update(cx, |card, cx| card.show(content, window, cx));
     }
 
+    pub(super) fn leave_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.card.card.update(cx, |card, cx| card.leave(window, cx));
+    }
+
+    pub(super) fn leave_the_card_soon(&self, cx: &mut Context<Self>) {
+        let (window, card) = (self.card.window, self.card.card.clone());
+        cx.defer(move |cx| {
+            if let Some(window) = window {
+                let _ = window.update(cx, |_, window, cx| {
+                    card.update(cx, |card, cx| card.leave(window, cx));
+                });
+            }
+        });
+    }
+
     pub(super) fn dismiss_the_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(content) = self.card.shown.take() else {
             return;
@@ -93,5 +114,17 @@ impl RequestScreen {
                 card.tell(CardOutcome::Failed(reason), content, window, cx);
             }
         });
+    }
+
+    pub(super) fn follow_the_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.model.page.as_ref();
+        let here = page.map(|page| (page.item.path.clone(), self.section_of(&page.item.path)));
+        let before = std::mem::replace(&mut self.card.over, here.clone());
+        let has_another = before
+            .zip(here)
+            .is_some_and(|((before, was), (now, is))| before == now && was != is);
+        if has_another {
+            cx.defer_in(window, Self::leave_the_card);
+        }
     }
 }
