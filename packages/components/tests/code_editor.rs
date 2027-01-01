@@ -435,3 +435,20 @@ fn format_refuses_what_is_not_json_and_leaves_its_strings() {
         assert!(formatted.is_ok(), "{text}: {formatted:?}");
     }
 }
+
+#[test]
+fn a_name_never_crosses_the_end_of_a_string() {
+    for (text, wanted) in [
+        (
+            "{\"open\":\"{{\",\"close\":\"}}\"}",
+            "{\n  \"open\": \"{{\",\n  \"close\": \"}}\"\n}",
+        ),
+        (
+            "[\"{{\",{{x}},\"}}\"]",
+            "[\n  \"{{\",\n  {{x}},\n  \"}}\"\n]",
+        ),
+    ] {
+        let formatted = pirap_components::formatted_json(text);
+        assert_eq!(formatted.as_deref(), Ok(wanted), "{text}");
+    }
+}

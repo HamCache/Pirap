@@ -101,8 +101,21 @@ struct Read<'a> {
     broken_at: Option<usize>,
 }
 
+fn names_within_quotes(text: &str) -> Vec<Placeholder> {
+    let mut before = 0;
+    let mut names = Vec::new();
+    for part in text.split_inclusive('"') {
+        names.extend(placeholders(part).into_iter().map(|mut name| {
+            name.range = before + name.range.start..before + name.range.end;
+            name
+        }));
+        before += part.len();
+    }
+    names
+}
+
 fn pieces(text: &str) -> Read<'_> {
-    let names = placeholders(text);
+    let names = names_within_quotes(text);
     let mut names = names.as_slice();
     let mut pieces = Vec::new();
     let mut at = 0;
