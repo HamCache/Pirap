@@ -6,10 +6,11 @@ use std::sync::Arc;
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
     ScriptOrder, ScriptRunner, ScriptValue, SecretHider, Sent, StopSwitch, Timings, ValueChange,
+    VaultCall, VaultRefusal,
 };
 use pirap_application::testing::FakeConsent;
-use pirap_domain::Level;
 use pirap_domain::request::Request;
+use pirap_domain::{Level, SecretValue};
 use pirap_script::QuickJs;
 
 use crate::fixture::{Fixture, document};
@@ -48,6 +49,14 @@ impl ScriptHost for Nobody {
 
     fn secrets(&self) -> Arc<dyn SecretHider> {
         Arc::new(Self)
+    }
+
+    fn use_the_vault(
+        &self,
+        _: &VaultCall,
+        _: &StopSwitch,
+    ) -> Result<Option<SecretValue>, VaultRefusal> {
+        Err(VaultRefusal::NotAllowed)
     }
 
     fn print(&self, _: ScriptLine) {}
