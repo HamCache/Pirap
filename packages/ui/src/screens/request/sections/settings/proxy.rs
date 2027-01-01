@@ -265,7 +265,7 @@ pub(super) fn secret_row(
         note: Note::About(Msg::ConfigSecretAbout),
         restore: |_| {},
     };
-    line.above_with(field, reset, cx)
+    line.above_with(field, reset, is_filled, cx)
 }
 
 impl RequestScreen {

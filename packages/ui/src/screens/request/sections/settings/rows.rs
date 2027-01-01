@@ -1,5 +1,5 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Div, Role, SharedString, Toggled, Window, div, px};
+use gpui_kit::{AnyElement, App, Context, Div, Rgba, Role, SharedString, Toggled, Window, div, px};
 use pirap_components::{Press, words};
 use pirap_domain::request::RequestSettings;
 use pirap_text::Msg;
@@ -38,7 +38,7 @@ impl Line {
         restored != *settings
     }
 
-    fn said(&self, cx: &App) -> Div {
+    fn said(&self, is_changed: bool, cx: &App) -> Div {
         let tokens = tokens(cx);
         let (message, ink) = match &self.note {
             Note::About(message) => (message, tokens.muted),
@@ -55,7 +55,14 @@ impl Line {
         div()
             .flex_1()
             .min_w_0()
-            .child(words(self.name.text(cx)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .child(words(self.name.text(cx)))
+                    .children(is_changed.then(|| dot(tokens.accent))),
+            )
             .child(note)
     }
 
@@ -85,7 +92,7 @@ impl Line {
             .flex()
             .items_center()
             .gap(px(12.))
-            .child(self.said(cx))
+            .child(self.said(self.is_changed(settings), cx))
             .child(self.reset(settings, cx))
             .child(div().flex_none().child(control))
             .into_any_element()
@@ -98,20 +105,22 @@ impl Line {
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
         let reset = self.reset(settings, cx);
-        self.above_with(control, reset, cx)
+        let is_changed = self.is_changed(settings);
+        self.above_with(control, reset, is_changed, cx)
     }
 
     pub fn above_with(
         self,
         control: impl IntoElement,
         reset: Div,
+        is_changed: bool,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
         let head = div()
             .flex()
             .items_center()
             .gap(px(12.))
-            .child(self.said(cx))
+            .child(self.said(is_changed, cx))
             .child(reset);
         Self::frame(cx)
             .flex()
@@ -121,6 +130,10 @@ impl Line {
             .child(div().flex().min_w_0().child(control))
             .into_any_element()
     }
+}
+
+fn dot(ink: Rgba) -> Div {
+    div().flex_none().size(px(6.)).rounded(px(3.)).bg(ink)
 }
 
 pub(super) fn reset_slot(

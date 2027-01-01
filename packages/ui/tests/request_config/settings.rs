@@ -552,3 +552,28 @@ fn the_named_ciphers_are_sent_and_a_wrong_name_is_not(cx: &mut TestAppContext) {
     reveal(&mut app, "config-ciphers");
     assert!(app.says("No suite here fits a TLS version that is on"));
 }
+
+fn tab_to(app: &mut Opened<'_>, id: &'static str) {
+    for _ in 0..120 {
+        app.press("tab");
+        if app.has(id) && app.is_focused(id) {
+            return;
+        }
+    }
+    panic!("the keyboard never reaches {id}");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_a_low_row_scrolls_to_it_and_brings_it_back(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    assert!(!is_seen(&mut app, "config-verify-tls"));
+    tab_to(&mut app, "config-verify-tls");
+    assert!(is_seen(&mut app, "config-verify-tls"));
+    app.press("space");
+    assert!(!app.request().settings.verify_tls);
+    app.press("shift-tab");
+    assert!(app.is_focused("reset-config-verify-tls"));
+    app.press("enter");
+    assert!(app.request().settings.verify_tls);
+}

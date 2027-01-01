@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 109] = [
+const SAME_IN_BOTH: [&str; 114] = [
     "API Key",
     "AWS Signature",
     "Access Key",
@@ -29,6 +29,7 @@ const SAME_IN_BOTH: [&str; 109] = [
     "Branch",
     "Cargo",
     "Changes",
+    "Cipher suites",
     "Client Secret",
     "Client Token",
     "Collections",
@@ -71,7 +72,9 @@ const SAME_IN_BOTH: [&str; 109] = [
     "Payload",
     "Post-response",
     "Prefix",
+    "Proxy",
     "Query params",
+    "Redirect",
     "Region",
     "Request",
     "Script",
@@ -82,6 +85,7 @@ const SAME_IN_BOTH: [&str; 109] = [
     "Settings",
     "Signature method",
     "Staged Changes",
+    "TLS",
     "Tests",
     "Token",
     "Token Secret",
@@ -91,6 +95,7 @@ const SAME_IN_BOTH: [&str; 109] = [
     "Workspace",
     "git",
     "git graph",
+    "ms",
     "script",
     "⌥↑",
     "⌥↓",
