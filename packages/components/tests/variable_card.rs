@@ -1369,3 +1369,17 @@ fn a_change_behind_a_failed_save_is_told_before_the_next_save(cx: &mut TestAppCo
     page.click("variable-card-save");
     assert_eq!(page.asked_to_save(), [(Collection, "one".to_owned(), None)]);
 }
+
+#[gpui_kit::test]
+fn pasted_lines_are_taken_back_with_undo(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("http://new");
+    page.paste("/a\n/b");
+    page.press("cmd-z");
+    page.press("enter");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "http://new".to_owned(), None)]
+    );
+}

@@ -315,15 +315,16 @@ impl SlotField {
             }
             return has_a_line_end;
         }
-        let (mut text, selected) = {
+        let (text, selected) = {
             let line = line.read(cx);
-            (line.value().to_string(), line.selected_range())
+            (line.value(), line.selected_range())
         };
-        text.replace_range(selected.clone(), clip);
-        let caret = selected.start + clip.len();
-        let (typed, typing) = area(text.into(), window, cx);
+        let (typed, typing) = area(text, window, cx);
         if let Typed::Lines(lines) = &typed {
-            lines.update(cx, |lines, cx| lines.set_selected_range(caret..caret, cx));
+            lines.update(cx, |lines, cx| {
+                lines.set_selected_range(selected, cx);
+                lines.replace(clip.to_owned(), window, cx);
+            });
         }
         (self.typed, self._typing) = (typed, typing);
         if self.is_masked {
