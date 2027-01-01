@@ -159,7 +159,7 @@ impl<'a> Filling<'a> {
             Reach::From(origins) => {
                 let carried = self.carried_by_a_script();
                 into.carried.insert_answers_of(&origins, &carried);
-                false
+                self.is_a_secret_in_sight()
             }
             Reach::NothingPrivate => false,
             Reach::Unknown => {

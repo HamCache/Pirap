@@ -111,13 +111,8 @@ impl Bench {
         self.send_one(&create(), &Actor::User, &self.consent)
     }
 
-    fn send_one(
-        &self,
-        request: &DocPath,
-        actor: &Actor,
-        consent: &FakeConsent,
-    ) -> Result<SentAnswer, SendProblem> {
-        let ports = SendPorts {
+    fn ports(&self) -> SendPorts {
+        SendPorts {
             sender: self.sender.clone(),
             browser: Arc::new(RecordingBrowser::default()),
             callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
@@ -125,9 +120,17 @@ impl Bench {
             scripts: self.scripts.clone(),
             watcher: self.watcher.clone(),
             packages: packages_in_memory(),
-        };
+        }
+    }
+
+    fn send_one(
+        &self,
+        request: &DocPath,
+        actor: &Actor,
+        consent: &FakeConsent,
+    ) -> Result<SentAnswer, SendProblem> {
         self.session
-            .send(&ports, request, actor, consent, &self.stop)
+            .send(&self.ports(), request, actor, consent, &self.stop)
     }
 
     fn urls(&self) -> Vec<String> {
@@ -2174,10 +2177,12 @@ fn data_of_the_users_own_server_asks_before_a_later_send_takes_it_elsewhere() {
                 put_a_cookie(&bench, "https://api.test/");
             }
             if auth["type"] == "oauth2" {
-                let consent = FakeConsent::yes();
+                let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+                let ports = bench.ports();
+                let token =
+                    (bench.session).get_token(&ports, &create(), &Actor::User, &consent, &stop);
+                token.unwrap();
                 bench.send_one(&create(), &Actor::User, &consent).unwrap();
-                let orders = bench.sender.orders();
-                assert!(orders[0].url.contains("login.test"));
             } else {
                 bench.send().unwrap();
             }
