@@ -5,7 +5,7 @@ use std::time::Duration;
 use pirap_application::ports::{
     Answer, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
     ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
-    StopSwitch, TestResult, TestVerdict, ValueChange,
+    StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
@@ -1647,4 +1647,31 @@ fn a_global_typed_after_the_script_wins_while_the_globals_are_a_new_draft() {
     save(&bench.session, &globals);
     assert_eq!(bench.private(&globals), (vec![], vec![]));
     assert_eq!(order_shown(&bench.session, &globals), "newest");
+}
+
+#[test]
+fn a_value_of_a_script_wins_over_the_older_typing_on_a_branch_that_was_left_during_the_send() {
+    let mut bench = a_script_sets_the_order("own after", Level::Environment, "42");
+    let workspace = bench.lab.workspace.clone();
+    bench.sender = Arc::new(FakeSender::new(move |order, _| {
+        let head = crate::lab::head("feature");
+        workspace.git.switch_to(head.clone());
+        workspace.watcher.send(&WatchEvent::HeadMoved(head));
+        Ok(answer_to(order, 200, &[], ""))
+    }));
+    let session = bench.session.clone();
+    session
+        .edit_variable(&dev(), set("order", "typed"))
+        .unwrap();
+    bench.send().unwrap();
+    assert_eq!(
+        session.overview().head.branch,
+        crate::lab::branch("feature")
+    );
+    bench.lab.switch_git_to("main");
+    assert_eq!(order_shown(&session, &dev()), "script:42");
+    save(&session, &dev());
+    let order = order_in_the_file(&bench, &dev());
+    assert_eq!(order, Some(Variable::plain(name("order"), "typed")));
+    assert_eq!(order_shown(&session, &dev()), "script:42");
 }
