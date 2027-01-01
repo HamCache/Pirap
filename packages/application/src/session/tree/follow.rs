@@ -1,12 +1,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use pirap_domain::{ContentHash, DocPath, Document, SecretValue, Variable, WorkspaceState};
+use pirap_domain::{
+    BranchKey, ContentHash, DocPath, Document, SecretValue, Variable, WorkspaceState,
+};
 
-use super::super::{Notice, OpenDraft, State, WorkspaceSession};
+use super::super::{LoadedEntry, Notice, OpenDraft, State, WorkspaceSession};
 use super::plan::{Regrouped, Relocation, order_in};
 use crate::document_fields::{with_other_names, with_other_names_in};
 
 type Hashes = BTreeMap<DocPath, ContentHash>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedItem {
+    pub branch: BranchKey,
+    from: DocPath,
+    to: DocPath,
+}
+
+impl MovedItem {
+    pub fn target_of(&self, path: &DocPath) -> Option<DocPath> {
+        path.moved_with(&self.from, &self.to)
+    }
+}
 
 impl State {
     fn hashes_of(&self, paths: &BTreeSet<DocPath>) -> Hashes {
@@ -46,6 +61,28 @@ impl State {
                     change.apply_to(&mut open.draft.document);
                 });
             }
+        }
+    }
+
+    fn put_entries(&mut self, loaded: Vec<(DocPath, LoadedEntry)>) {
+        for (path, loaded) in loaded {
+            self.put_values_without_a_document(&path, loaded.without_a_document);
+            match loaded.entry {
+                Some(entry) => self.documents.insert(path.clone(), entry),
+                None => self.documents.remove(&path),
+            };
+            self.labels_were_saved(&path);
+        }
+        self.secrets_changed();
+    }
+
+    fn remember_the_move(&mut self, relocation: &Relocation) {
+        if !relocation.is_only_the_order() {
+            self.moves_to_tell.push(MovedItem {
+                branch: self.head.branch.clone(),
+                from: relocation.item.clone(),
+                to: relocation.to.clone(),
+            });
         }
     }
 
@@ -118,9 +155,11 @@ impl WorkspaceSession {
         let touched: BTreeSet<DocPath> =
             documents.iter().cloned().chain(new).chain(groups).collect();
         let before = self.state().hashes_of(&touched);
-        self.read_again(&touched);
+        let loaded = self.load_again(&touched);
         let (left, tabs_changed) = {
             let mut state = self.state();
+            state.put_entries(loaded);
+            state.remember_the_move(relocation);
             let left = state.move_drafts(relocation, &before);
             state.change_drafts_of_groups(relocation, &before);
             (left, state.move_places(relocation))
@@ -137,19 +176,25 @@ impl WorkspaceSession {
     }
 
     pub(super) fn read_again(&self, paths: &BTreeSet<DocPath>) {
+        let loaded = self.load_again(paths);
+        self.state().put_entries(loaded);
+    }
+
+    fn load_again(&self, paths: &BTreeSet<DocPath>) -> Vec<(DocPath, LoadedEntry)> {
         let finder = self.state().finder.clone();
         let paths: Vec<DocPath> = paths.iter().cloned().collect();
-        let loaded = self.load_entries(&paths, &finder);
-        let mut state = self.state();
-        for (path, loaded) in loaded {
-            state.put_values_without_a_document(path, loaded.without_a_document);
-            match loaded.entry {
-                Some(entry) => state.documents.insert(path.clone(), entry),
-                None => state.documents.remove(path),
-            };
-            state.labels_were_saved(path);
-        }
-        state.secrets_changed();
+        let loaded = self.load_entries(&paths, &finder).into_iter();
+        loaded
+            .map(|(path, loaded)| (path.clone(), loaded))
+            .collect()
+    }
+
+    pub fn take_the_moves(&self) -> Vec<MovedItem> {
+        std::mem::take(&mut self.state().moves_to_tell)
+    }
+
+    pub fn has_moves_to_tell(&self) -> bool {
+        !self.state().moves_to_tell.is_empty()
     }
 
     fn forget_drafts_that_moved(&self, left: &[DocPath], relocation: &Relocation) {

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -12,7 +12,7 @@ use pirap_application::ports::{
     Consent, PackageProgress, PackageQuestion, ScriptEvent, ScriptWatcher, SendError, StopSwitch,
     VaultQuestion,
 };
-use pirap_application::session::WorkspaceSession;
+use pirap_application::session::{MovedItem, WorkspaceSession};
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_components::Toast;
 use pirap_domain::{Actor, BranchKey, Delivery, DocPath, Timestamp};
@@ -248,12 +248,13 @@ impl Sends {
         self.changed.extend(changed.map(|one| (to.clone(), one)));
     }
 
+    fn keys(&self) -> impl Iterator<Item = &TabKey> {
+        let kept = self.running.keys().chain(self.replies.keys());
+        kept.chain(self.changed.keys())
+    }
+
     pub fn follow(&mut self, from: &BranchKey, to: &BranchKey) {
-        let mut kept: Vec<TabKey> = self.running.keys().cloned().collect();
-        kept.extend(self.replies.keys().cloned());
-        kept.extend(self.changed.keys().cloned());
-        kept.sort();
-        kept.dedup();
+        let kept: BTreeSet<TabKey> = self.keys().cloned().collect();
         for (branch, path) in kept {
             if branch == *from {
                 self.rename(&(branch, path.clone()), &(to.clone(), path));
@@ -307,6 +308,26 @@ impl RequestDesk {
         }
     }
 
+    pub(super) fn follow_the_move(&mut self, moved: &MovedItem) {
+        let runs = [&self.sends, &self.tokens, &self.schemas].into_iter();
+        let keys = runs.flat_map(Sends::keys).chain(self.reopened.keys());
+        let moving: BTreeMap<TabKey, TabKey> = keys
+            .filter(|(branch, _)| *branch == moved.branch)
+            .filter_map(|key| Some((key.clone(), (key.0.clone(), moved.target_of(&key.1)?))))
+            .collect();
+        for (from, to) in &moving {
+            self.rename_the_runs(from, to);
+            self.reopened.rename(from, to);
+        }
+        let saved = self.saved.as_mut().map(|(path, _)| path);
+        let to_fix = self.to_fix.as_mut().map(|(path, _)| path);
+        for path in saved.into_iter().chain(to_fix) {
+            if let Some(to) = moved.target_of(path) {
+                *path = to;
+            }
+        }
+    }
+
     pub(crate) fn follow_the_runs(&mut self, from: &BranchKey, to: &BranchKey) {
         for runs in [&mut self.sends, &mut self.tokens, &mut self.schemas] {
             runs.follow(from, to);
@@ -345,7 +366,8 @@ impl RequestDesk {
         let is_deleted =
             |(_, path): &&TabKey| !path.is_unsaved() && session.request_item(path).is_none();
         let deleted: Vec<TabKey> = keys.filter(is_deleted).cloned().collect();
-        if deleted.is_empty() || session.current_branch() != *branch {
+        let has_moved = session.has_moves_to_tell();
+        if deleted.is_empty() || has_moved || session.current_branch() != *branch {
             return;
         }
         for key in &deleted {

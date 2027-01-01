@@ -349,6 +349,13 @@ impl Desk {
         };
         let sender = &*self.backend.sending.sender;
         let requests = &mut open.request;
+        let screen = self.shell.read(cx).request.clone();
+        for moved in open.session.take_the_moves() {
+            requests.follow_the_move(&moved);
+            if moved.branch == open.branch {
+                screen.update(cx, |screen, _| screen.follow_the_move(&moved));
+            }
+        }
         requests.forget_deleted_requests(&open.session, &open.branch);
         (requests.reopened).forget_the_gone(&open.session, &open.branch);
         let model = open.request.model(&open.session, &open.branch, sender);
@@ -363,8 +370,7 @@ impl Desk {
         };
         let rows = certificates::rows_shown(&model);
         open.request.held.show(shown, now);
-        let shell = self.shell.read(cx);
-        let (screen, branches) = (shell.request.clone(), shell.branches.clone());
+        let branches = self.shell.read(cx).branches.clone();
         if model.question.is_some() {
             branches.update(cx, |branches, cx| branches.close(window, cx));
         }
