@@ -690,7 +690,7 @@ fn a_page_with_an_allowed_host_is_not_called_offline(cx: &mut TestAppContext) {
             document: in_orders("list"),
             moment: ScriptMoment::AfterAnswer,
         },
-        template: drawn.template.clone(),
+        template: drawn.template,
         host: host.clone(),
         is_allowed: true,
     };
