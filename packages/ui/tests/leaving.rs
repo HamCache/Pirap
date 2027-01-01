@@ -298,7 +298,7 @@ fn a_proxy_url_typed_and_not_left_is_kept_when_the_app_is_left(cx: &mut TestAppC
         app.click_row("List");
         app.click("request-section-5");
         reveal_by_rolling(&mut app, "config-proxy");
-        app.pick("config-proxy", 2);
+        app.pick("config-proxy", 3);
         reveal_by_rolling(&mut app, "config-proxy-url");
         app.click("config-proxy-url");
         app.write(PROXY_URL);

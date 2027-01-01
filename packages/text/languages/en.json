@@ -1690,6 +1690,8 @@
       "strict_about": "Rejects responses with malformed headers. Off accepts them",
       "proxy": "Proxy",
       "proxy_about": "The way this request goes out",
+      "proxy_inherit": "Inherit",
+      "proxy_inherit_about": "From the folder or Collection. When neither sets one, same as this Mac",
       "proxy_system": "Same as this Mac",
       "proxy_system_about": "Uses the macOS setting",
       "proxy_off": "None",

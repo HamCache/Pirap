@@ -5,11 +5,11 @@ use std::time::Duration;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Pixels, ScrollDelta, TestAppContext, point, px};
 use pirap_application::ports::{Certificate, DocumentStore as _, Proxy, SendOrder};
-use pirap_domain::request::{HttpChoice, ProxyChoice, TlsVersion};
-use pirap_domain::{SecretSlot, SecretValue};
+use pirap_domain::request::{HttpChoice, ProxyChoice, ProxyServer, TlsVersion};
+use pirap_domain::{Document, Group, SecretSlot, SecretValue};
 
 use crate::common::Opened;
-use crate::common::requests::{in_orders, request};
+use crate::common::requests::{document, in_orders, path, request};
 use crate::common::shop::Shop;
 use crate::{SETTINGS, open_list, shop, wait};
 
@@ -247,7 +247,7 @@ const PROXY_URL: &str = "http://127.0.0.1:8080";
 
 fn own_proxy(app: &mut Opened<'_>) {
     reveal(app, "config-proxy");
-    app.pick("config-proxy", 2);
+    app.pick("config-proxy", 3);
 }
 
 fn own(order: &SendOrder) -> Option<(String, String, String, Vec<String>)> {
@@ -277,11 +277,44 @@ fn the_chosen_proxy_is_sent(cx: &mut TestAppContext) {
         "reset-config-proxy",
         |app| {
             reveal(app, "config-proxy");
-            app.pick("config-proxy", 1);
+            app.pick("config-proxy", 2);
         },
         |order| matches!(order.settings.proxy, Proxy::Off),
         true,
     );
+}
+
+#[gpui_kit::test]
+fn a_request_takes_the_proxy_of_its_collection_until_it_asks_for_the_one_of_this_mac(
+    cx: &mut TestAppContext,
+) {
+    let of_the_collection = ProxyChoice::Custom(ProxyServer {
+        url: PROXY_URL.to_owned(),
+        ..ProxyServer::default()
+    });
+    let collection = Document::Collection(Group {
+        name: "Orders".to_owned(),
+        proxy: of_the_collection,
+        ..Group::default()
+    });
+    let list = document(request("List", "GET"));
+    let shop = Shop::with([
+        (path("collections/orders/collection.yaml"), collection),
+        (in_orders("list"), list),
+    ]);
+    let mut app = open_settings(&shop, cx);
+    let above = Some((PROXY_URL.to_owned(), String::new(), String::new(), vec![]));
+    assert_eq!(own(&sent(&mut app, &shop)), above);
+
+    reveal(&mut app, "config-proxy");
+    app.pick("config-proxy", 1);
+    let order = sent(&mut app, &shop);
+    assert!(matches!(order.settings.proxy, Proxy::System));
+    assert_eq!(app.request().settings.proxy, ProxyChoice::System);
+
+    app.pick("config-proxy", 0);
+    assert_eq!(own(&sent(&mut app, &shop)), above);
+    assert!(app.request().settings.is_default());
 }
 
 #[gpui_kit::test]

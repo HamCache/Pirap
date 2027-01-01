@@ -17,6 +17,7 @@ use crate::screens::request::model::{Page, RequestChange};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Way {
+    Inherit,
     System,
     Off,
     Custom,
@@ -24,7 +25,8 @@ enum Way {
 
 fn way_of(proxy: &ProxyChoice) -> Way {
     match proxy {
-        ProxyChoice::Inherit | ProxyChoice::System => Way::System,
+        ProxyChoice::Inherit => Way::Inherit,
+        ProxyChoice::System => Way::System,
         ProxyChoice::Off => Way::Off,
         ProxyChoice::Custom(_) => Way::Custom,
     }
@@ -290,7 +292,8 @@ impl RequestScreen {
             tab.left_behind_proxy = Some(server.clone());
         }
         let next = match way {
-            Way::System => ProxyChoice::Inherit,
+            Way::Inherit => ProxyChoice::Inherit,
+            Way::System => ProxyChoice::System,
             Way::Off => ProxyChoice::Off,
             Way::Custom => ProxyChoice::Custom(tab.left_behind_proxy.clone().unwrap_or_default()),
         };
@@ -305,6 +308,11 @@ pub(super) fn proxy_choice(
 ) -> AnyElement {
     let choice = |value, title: Msg, about: Msg| Choice::new(value, title.text(cx), about.text(cx));
     let choices = vec![
+        choice(
+            Way::Inherit,
+            Msg::ConfigProxyInherit,
+            Msg::ConfigProxyInheritAbout,
+        ),
         choice(
             Way::System,
             Msg::ConfigProxySystem,
