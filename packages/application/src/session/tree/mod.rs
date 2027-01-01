@@ -33,6 +33,10 @@ pub enum TreeError {
     CollectionInsideAnother,
     #[error("the variables refer to each other too many times to follow them all")]
     TooManyVariables,
+    #[error("{0} was added after the move; move it out first")]
+    AddedSince(DocPath),
+    #[error("the variable {0} came with the move and another item uses it now")]
+    UsedSince(VarName),
 }
 
 impl From<StoreError> for TreeError {

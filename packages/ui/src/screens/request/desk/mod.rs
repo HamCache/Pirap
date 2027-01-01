@@ -216,11 +216,14 @@ impl Desk {
         let error = match error {
             TreeError::Session(error) => error,
             TreeError::NameTaken => SessionError::TitleTaken,
-            TreeError::NotInTheTree(path) => SessionError::NotOpen(path),
+            TreeError::NotInTheTree(path) | TreeError::AddedSince(path) => {
+                SessionError::NotOpen(path)
+            }
             TreeError::IntoItself
             | TreeError::OutsideACollection
             | TreeError::CollectionInsideAnother
-            | TreeError::TooManyVariables => SessionError::NotOpen(DocPath::workspace()),
+            | TreeError::TooManyVariables
+            | TreeError::UsedSince(_) => SessionError::NotOpen(DocPath::workspace()),
         };
         self.complain(&error, cx);
     }
