@@ -14,5 +14,13 @@ if git symbolic-ref -q HEAD > /dev/null; then
   [[ "$(git symbolic-ref --short HEAD)" == "$branch" ]] || fail "switch to ${branch} first"
 fi
 git merge-base --is-ancestor "$base" HEAD || fail "rebase ${branch} onto ${base} first"
-[[ -z "$(git rev-list --merges "$base"..HEAD)" ]] || fail "${branch} has merge commits, so rebase it onto ${base}"
+
+while read -r merge line part others; do
+  [[ -n "$merge" ]] || continue
+  name="$(git log -1 --format='%h %s' "$merge")"
+  if [[ -n "$others" ]] || ! git merge-base --is-ancestor "$line" "$part"; then
+    fail "rebase the part onto ${branch} before its merge: ${name}"
+  fi
+  [[ "$(git rev-parse "$merge^{tree}")" == "$(git rev-parse "$part^{tree}")" ]] || fail "a merge holds changes of its own: ${name}"
+done <<< "$(git rev-list --merges --parents "$base"..HEAD)"
 echo "branch-check: ${branch} is rebased onto ${base}"
