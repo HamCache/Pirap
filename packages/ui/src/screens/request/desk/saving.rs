@@ -184,7 +184,7 @@ impl Desk {
         self.shell.read(cx).typed_so_far()
     }
 
-    fn is_still_on(&self, asked_on: Option<&BranchKey>) -> bool {
+    pub(super) fn is_still_on(&self, asked_on: Option<&BranchKey>) -> bool {
         let open = self.open.as_ref().zip(asked_on);
         open.is_some_and(|(open, asked_on)| open.session.is_still_on(asked_on))
     }
