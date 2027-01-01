@@ -13,7 +13,7 @@ use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::{DocumentStore, SendError};
 use pirap_application::session::EditPlace;
 use pirap_application::testing::{FakeSender, answer_to};
-use pirap_domain::request::{Body, ProxyChoice, ProxyServer, Request};
+use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{Address, Cookies, Timestamp};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::Command;
@@ -727,6 +727,33 @@ fn choose(app: &mut Opened<'_>, place: EditPlace, old: &str, file: &str) {
         file: file.into(),
     }));
     app.settle();
+}
+
+#[gpui_kit::test]
+fn a_certificate_chosen_again_stays_one_when_another_request_is_on_the_screen(
+    cx: &mut TestAppContext,
+) {
+    let server = SlowServer::default();
+    let mut list = request("List", "GET");
+    list.url = "https://shop.test/List".to_owned();
+    list.settings.client_certificate = Some(ClientCertificate::Pfx {
+        file: "old.pfx".to_owned(),
+        passphrase: String::new(),
+        extra: Default::default(),
+    });
+    let create = request("Create", "POST");
+    let mut shop = shop_with([(in_orders("list"), list), (in_orders("create"), create)]);
+    shop.fakes.sender = server.sender();
+    shop.fakes.files.put("/work/shop/new.pfx", "x");
+    let mut app = open_both(&shop, cx);
+    let place = app.page().place.expect("a request on the screen");
+    app.click(("tab", 1_usize));
+    choose(&mut app, place, "old.pfx", "/work/shop/new.pfx");
+    app.click(("tab", 0_usize));
+    app.click("send");
+    wait(&mut app, "the question about the file", |app| {
+        app.says("Send new.pfx to shop.test?")
+    });
 }
 
 fn question_about_a_file(written: &str, real: &str, cx: &mut TestAppContext) -> Vec<String> {

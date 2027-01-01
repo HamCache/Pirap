@@ -1,12 +1,13 @@
 use std::fmt;
 use std::sync::Arc;
 
+use pirap_domain::request::Request;
 use pirap_domain::{
     BranchKey, ContentHash, DocPath, Document, SecretSlot, SecretValue, Timestamp, VarName,
 };
 
 use super::{Notice, OpenDraft, ReadyDocument, SessionError, State, WorkspaceSession};
-use crate::variables::VariableEdit;
+use crate::variables::{Sheet, VariableEdit};
 
 #[derive(Clone)]
 pub struct EditPlace {
@@ -74,7 +75,28 @@ impl fmt::Debug for EditPlace {
     }
 }
 
+fn request_in(sheet: Sheet<'_>) -> Option<Request> {
+    match sheet.document {
+        Document::Request(request) => Some(Request::clone(request)),
+        _ => None,
+    }
+}
+
 impl WorkspaceSession {
+    pub fn request_at(&self, place: &EditPlace) -> Option<Request> {
+        let state = self.state();
+        let branch = state.followed.now(&place.branch);
+        if state.head.branch == branch {
+            return request_in(state.sheet(&place.path)?);
+        }
+        let ready = place.ready.as_deref();
+        let key = (branch, place.path.clone());
+        request_in(match state.drafts_elsewhere.get(&key) {
+            Some(open) => open.sheet(ready),
+            None => ready?.sheet(),
+        })
+    }
+
     pub fn edit_variable_at(
         &self,
         place: &EditPlace,
