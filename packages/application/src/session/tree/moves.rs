@@ -231,6 +231,7 @@ impl WorkspaceSession {
                 let home = item.enclosing_group();
                 self.state()
                     .check_name_is_free(item.kind(), home.as_ref(), name.as_str(), None)?;
+                self.check_that_secrets_are_read(notices)?;
             }
             if let Err(error) = undo.files.put_back() {
                 let groups = undo.relocation.groups.keys();
@@ -247,8 +248,10 @@ impl WorkspaceSession {
             self.follow_relocation(&back.relocation, &back.documents, notices);
             self.forget_deliveries(&undo.agreed, notices);
             self.record_move(&back, actor, notices);
-            if let Some(name) = &undo.old_name {
-                self.rename_document(item, name, actor, notices)?;
+            if let Some(name) = &undo.old_name
+                && let Err(error) = self.rename_document(item, name, actor, notices)
+            {
+                notices.push(Notice::Trouble(error));
             }
             Ok(item.clone())
         })

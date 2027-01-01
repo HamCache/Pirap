@@ -853,8 +853,26 @@ fn the_open_tabs_come_back_and_a_broken_list_is_kept_aside() {
     assert_eq!(documents.load_state(), Ok(WorkspaceState::default()));
     documents.save_state(&state).unwrap();
     assert_eq!(documents.load_state(), Ok(state));
-    let aside = folder.path().join("pirap/.state/state.unreadable.yaml");
+    let aside = folder.path().join("pirap/.state/state.unreadable-1.yaml");
     assert_eq!(fs::read_to_string(aside).unwrap(), "state: [");
+}
+
+#[test]
+fn a_state_that_breaks_twice_keeps_both_old_texts() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let broken = ["state: [first", "state: [second"];
+    for text in broken {
+        write(&folder.path().join("pirap/.state/state.yaml"), text);
+        documents.save_state(&WorkspaceState::default()).unwrap();
+    }
+    let files = fs::read_dir(folder.path().join("pirap/.state")).unwrap();
+    let texts: Vec<String> = files
+        .filter_map(|file| fs::read_to_string(file.unwrap().path()).ok())
+        .collect();
+    for text in broken {
+        assert!(texts.iter().any(|kept| kept == text), "{text} is lost");
+    }
 }
 
 #[test]

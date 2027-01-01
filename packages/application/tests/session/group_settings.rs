@@ -569,6 +569,30 @@ fn a_certificate_row_that_returns_when_the_draft_is_discarded_still_has_its_file
 }
 
 #[test]
+fn a_certificate_row_that_is_removed_keeps_its_paths_while_another_branch_has_the_collection() {
+    let lab = lab("{}", "{}", ROWS);
+    lab.workspace.git.put_on_another_branch(collection());
+    let session = lab.open();
+    choose(
+        &lab,
+        &session,
+        "again",
+        CertificatePart::Pfx,
+        "/keys/any.p12",
+    );
+    let again = CertificateId::parse("again").unwrap();
+
+    session
+        .remove_certificate_row(&collection(), &again)
+        .unwrap();
+    let saved = session.save(&collection(), &Answers::default(), &Actor::User);
+
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })), "{saved:?}");
+    assert!(!row_ids(&session).contains(&"again".to_owned()));
+    assert_eq!(rows_with_paths(&lab), ["again"]);
+}
+
+#[test]
 fn a_certificate_row_that_was_never_saved_loses_its_files_when_it_is_removed() {
     let lab = lab("{}", "{}", ROWS);
     let session = lab.open();
