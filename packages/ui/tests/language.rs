@@ -261,7 +261,7 @@ const OF_THE_EXAMPLE: [&str; 14] = [
     "List completed todos",
 ];
 
-const REQUESTS: [&str; 12] = [
+const REQUESTS: [&str; 13] = [
     "Auth",
     "Cancel order",
     "Create order",
@@ -270,6 +270,7 @@ const REQUESTS: [&str; 12] = [
     "Orders",
     "Realtime",
     "Receipt",
+    "Refunds",
     "Shop chat",
     "Update order",
     "Webhooks",

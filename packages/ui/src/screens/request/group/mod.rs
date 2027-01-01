@@ -159,6 +159,26 @@ pub(super) fn hint(message: &Msg, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+fn about_the_tab(message: &Msg, cx: &App) -> AnyElement {
+    div()
+        .flex_none()
+        .pt(px(14.))
+        .child(hint(message, cx))
+        .into_any_element()
+}
+
+fn foot(actions: impl IntoIterator<Item = AnyElement>) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_end()
+        .min_h(px(46.))
+        .px(px(16.))
+        .children(actions)
+        .into_any_element()
+}
+
 impl RequestScreen {
     pub(super) fn group_tab_of(&self, path: &DocPath) -> GroupTab {
         let mut shown = GroupKind::of(path).into_iter().flat_map(GroupKind::tabs);
@@ -186,6 +206,26 @@ impl RequestScreen {
             editor.group.follow(page, window, cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn is_on_a_group(&self) -> bool {
+        let page = self.model.page.as_ref();
+        page.is_some_and(|page| GroupKind::of(&page.item.path).is_some())
+    }
+
+    pub(super) fn point_at_header_of_a_group(
+        &mut self,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_group_tab(GroupTab::Headers, window, cx);
+        if let Some((page, editor)) = self.model.page.as_ref().zip(self.editor.as_mut()) {
+            let headers = &mut editor.group.headers;
+            headers
+                .get_or_insert_with(|| headers::Headers::new(page, window, cx))
+                .point_at(row, window, cx);
+        }
     }
 
     pub(super) fn group_page(

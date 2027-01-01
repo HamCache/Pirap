@@ -369,14 +369,12 @@ impl Desk {
         }
         open.session.open_tab(TabMenu::Request, &path);
         open.request.to_fix = None;
-        let group = path.enclosing_group();
+        let group = keeper_of_the_secrets_of(&session, &path);
         let to_fix = ToFix {
             number: open.request.next_fix(),
             first: at.unwrap_or_default(),
             moved: 0,
-            group: group
-                .map(|group| collection_of(&session, &group).into())
-                .unwrap_or_default(),
+            group: group.unwrap_or_default().into(),
             places,
         };
         if !moves {

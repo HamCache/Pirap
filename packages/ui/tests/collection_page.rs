@@ -1,4 +1,6 @@
 mod common;
+#[path = "collection_page/credentials.rs"]
+mod credentials;
 
 use common::requests::{document, enter, in_orders, open_requests, path, request};
 use common::shop::{Shop, dev};
@@ -579,6 +581,8 @@ fn a_card_on_a_header_of_a_collection_shows_its_own_variable(cx: &mut TestAppCon
     app.click_row("Orders");
     app.show_tab(HEADERS, By::Mouse);
     app.open_the_card_in("value-0");
+    let card = app.find("variable-card-collection");
+    assert_eq!(card.value(), Some("text/plain"));
     app.show_tab(AUTH, By::Mouse);
     assert!(!app.has("variable-card"), "the card closes with its tab");
 }

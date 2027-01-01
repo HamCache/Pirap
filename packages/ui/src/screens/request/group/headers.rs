@@ -1,20 +1,31 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Window, div, px};
+use gpui_kit::{AnyElement, App, Context, Window, div};
 use pirap_application::session::HeaderAbove;
 use pirap_components::Mark;
 use pirap_domain::{DocKind, DocPath};
 use pirap_text::{Msg, digits};
 
-use super::{GroupKind, hint};
+use super::{GroupKind, about_the_tab, foot, hint};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::card::follow_with_the_card;
-use crate::screens::request::inputs::{EntryTable, head};
+use crate::screens::request::inputs::EntryTable;
 use crate::screens::request::model::{Page, RequestChange};
 use crate::screens::request::sections::{Revealed, Shown, Tab, count_of};
 
 pub(super) struct Headers {
     own: EntryTable,
     revealed: Revealed,
+}
+
+impl Headers {
+    pub(super) fn point_at(
+        &self,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) {
+        self.own.point_at_description(row, window, cx);
+    }
 }
 
 impl Tab for Headers {
@@ -48,7 +59,7 @@ impl Tab for Headers {
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
-        const PLACE_OF_THE_TABLE: usize = 2;
+        const PLACE_OF_THE_TABLE: usize = 1;
         self.revealed
             .reveal(&self.own.table, PLACE_OF_THE_TABLE, window, cx);
         let about = match GroupKind::of(&shown.page.item.path) {
@@ -66,16 +77,16 @@ impl Tab for Headers {
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.revealed.scroll)
-            .child(head(Msg::HeadersTab.text(cx), self.own.switch(cx)))
-            .child(hint(&about, cx))
+            .child(about_the_tab(&about, cx))
             .child(div().flex_none().child(table))
+            .child(foot(self.own.switch(cx)))
             .children(above.map(|message| line_below(&message, cx)))
             .into_any_element()
     }
 }
 
 fn line_below(message: &Msg, cx: &App) -> impl IntoElement + use<> {
-    div().flex_none().pt(px(8.)).child(hint(message, cx))
+    div().flex_none().child(hint(message, cx))
 }
 
 fn from_above(headers: &[HeaderAbove]) -> Vec<Msg> {
