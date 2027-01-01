@@ -138,16 +138,24 @@ fn values_go_from_request_to_request_and_every_test_gives_the_expected_result() 
         .collect();
     assert_eq!(counts, [count(3, 3), count(2, 2), count(4, 4), count(2, 3)]);
 
-    let questions = consent.asked().concat();
-    let [question] = &questions[..] else {
-        panic!("the user is asked once, about the token: {questions:?}");
+    let asked = consent.asked();
+    let [at_once] = &asked[..] else {
+        panic!("the user is asked one time: {asked:?}");
     };
     let session_token = Carried::Secret {
         document: dev,
         slot: SecretSlot::variable(&name("session")),
     };
-    assert_eq!(question.what, session_token);
-    assert_eq!(question.to.port, shop.address.port());
+    let what_scripts_stored = Carried::Script {
+        document: "collections/shop/collection.yaml"
+            .parse()
+            .expect("the Collection has a path"),
+    };
+    let what: Vec<_> = at_once.iter().map(|one| &one.what).collect();
+    assert_eq!(what, [&session_token, &what_scripts_stored]);
+    for question in at_once {
+        assert_eq!(question.to.port, shop.address.port());
+    }
 }
 
 #[test]
