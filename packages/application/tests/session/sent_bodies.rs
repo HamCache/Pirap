@@ -189,3 +189,45 @@ fn a_file_keeps_its_name_and_never_its_bytes_or_a_path_outside_the_workspace() {
     assert!(!written.contains("/home/me"), "{written}");
     assert!(!written.contains("words of"), "{written}");
 }
+
+#[test]
+fn a_body_that_names_the_wrong_charset_shows_no_secret() {
+    let turned = |text: &str| text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let utf_16 = "text/plain; charset=utf-16";
+    let latin = "text/plain; charset=iso-8859-1";
+    let cases: [(&'static str, Vec<u8>, Option<&str>); 6] = [
+        (utf_16, b"say blue-horse-7".to_vec(), Some("say ***")),
+        (latin, "say bl\u{e5}-h\u{e4}st-7".into(), Some("say ***")),
+        (
+            utf_16,
+            br#"{"access_token":"green-field"}"#.to_vec(),
+            Some(r#"{"access_token":"***"}"#),
+        ),
+        (utf_16, turned("say blue-horse-7"), None),
+        (
+            latin,
+            b"caf\xe9 blue-horse-7".to_vec(),
+            Some("caf\u{e9} ***"),
+        ),
+        (utf_16, b"a\0b\0".to_vec(), Some("ab")),
+    ];
+    for (content_type, body, expected) in cases {
+        let lab = Lab::new([
+            (create(), request(r#"{"url":"a.test"}"#)),
+            (dev(), environment(&[])),
+        ]);
+        lab.put_secret(&dev(), "one", "blue-horse-7");
+        lab.put_secret(&dev(), "two", "bl\u{e5}-h\u{e4}st-7");
+        let session = lab.open();
+        let sender = Arc::new(FakeSender::new(move |order, _| {
+            let headers = [("Content-Type", content_type)];
+            Ok(answer_to(order, 200, &headers, body.clone()))
+        }));
+        send_with(&session, &sender).unwrap();
+        let content = opened(&session).unwrap().answer.unwrap().content;
+        match expected {
+            Some(expected) => assert_eq!(text(&content), expected),
+            None => assert_eq!(content, KeptContent::Binary),
+        }
+    }
+}

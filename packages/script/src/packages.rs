@@ -17,6 +17,7 @@ const DESCRIPTION: &str = "package.json";
 const ENTRY: &str = "pirap:package:";
 const ENDINGS: [&str; 5] = ["", ".js", ".json", ".cjs", ".mjs"];
 const IN_A_FOLDER: [&str; 4] = ["index.js", "index.json", "index.cjs", "index.mjs"];
+const MOST_BYTES_OF_A_PATH: usize = 4 * 1024;
 const NOT_FOUND: &str = "MODULE_NOT_FOUND";
 const PARTS_OF_NODE: &str = " assert async_hooks buffer child_process cluster console constants \
     crypto dgram diagnostics_channel dns domain events fs http http2 https inspector module net \
@@ -194,7 +195,7 @@ fn chosen(table: &Json, wanted: &str, how: How) -> Option<String> {
 
 fn target(value: &Json, star: &str, how: How) -> Option<String> {
     match value {
-        Json::String(path) => Some(path.replace('*', star)),
+        Json::String(path) => filled(path, star),
         Json::Array(all) => all.iter().find_map(|one| target(one, star, how)),
         Json::Object(conditions) => conditions
             .iter()
@@ -202,6 +203,12 @@ fn target(value: &Json, star: &str, how: How) -> Option<String> {
             .find_map(|(_, value)| target(value, star, how)),
         _ => None,
     }
+}
+
+fn filled(path: &str, star: &str) -> Option<String> {
+    let stars = path.matches('*').count();
+    let length = (path.len() - stars).saturating_add(stars.saturating_mul(star.len()));
+    (length <= MOST_BYTES_OF_A_PATH).then(|| path.replace('*', star))
 }
 
 fn package_and_path(module: &str) -> Option<(&str, &str)> {
@@ -286,6 +293,9 @@ impl Shelf {
         let (id, path) =
             package_and_path(base).ok_or_else(|| format!("{base} is not in a package"))?;
         let package = self.package(id)?;
+        if specifier.len() > MOST_BYTES_OF_A_PATH {
+            return Err(format!("{id} asks for a name of more than 4 KB"));
+        }
         let missing = || format!("{id} has no file for {specifier}");
         let in_this_package =
             |path: Option<String>| path.map(|path| format!("{id}/{path}")).ok_or_else(missing);
