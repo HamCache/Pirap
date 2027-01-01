@@ -95,8 +95,8 @@ impl Action {
 
     fn starts_a_group(self, kind: &TreeKind) -> bool {
         match self {
-            Self::Rename => true,
-            Self::MoveTo => !matches!(kind, TreeKind::Folder),
+            Self::Rename => !matches!(kind, TreeKind::Request { .. }),
+            Self::MoveTo => true,
             _ => false,
         }
     }
@@ -398,6 +398,31 @@ impl RequestScreen {
                 self.start_naming_in_the_tree(NameFor::Duplicate(of), before, window, cx);
             }
             Action::MoveTo => {}
+        }
+    }
+}
+
+#[cfg(any(feature = "dev", debug_assertions))]
+impl RequestScreen {
+    pub(in crate::screens::request) fn preview_the_tree(
+        &mut self,
+        name: &str,
+        of: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match name {
+            "tree-rename" => {
+                self.start_naming_in_the_tree(NameFor::Rename(of), None, window, cx);
+            }
+            "tree-menu" => self.open_tree_menu_by_key(of, window, cx),
+            "tree-move" => {
+                self.open_tree_menu_by_key(of, window, cx);
+                if let Some(menu) = &mut self.tree.menu {
+                    menu.is_choosing_a_place = true;
+                }
+            }
+            _ => {}
         }
     }
 }

@@ -22,8 +22,8 @@ use pirap_text::Msg;
 use crate::dev::states::NOW;
 use crate::screens::request::answer::AnswerPart;
 use crate::screens::request::model::{
-    ChangedField, GroupChoice, GuardedField, Page, Question, RequestGuard, RequestModel,
-    RequestNotice, SavedAs,
+    ChangedField, Destination, GroupChoice, GuardedField, MoveNote, Moving, Page, Question,
+    RequestGuard, RequestModel, RequestNotice, SavedAs,
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sections::Section;
@@ -304,6 +304,49 @@ fn open_at(name: &str, now: Instant) -> Option<(RequestModel, Place)> {
     })
 }
 
+fn choosing_a_place() -> RequestModel {
+    let place = |group: &str, name: &str, level, is_here| Destination {
+        path: path(group),
+        name: name.to_owned().into(),
+        level,
+        is_here,
+    };
+    let mut model = create();
+    model.from_tree.moving = Some(Moving {
+        item: in_orders("create-order"),
+        name: "Create order".into(),
+        places: vec![
+            place("collections/orders/collection.yaml", "Orders", 0, true),
+            place(
+                "collections/orders/realtime/folder.yaml",
+                "Realtime",
+                1,
+                false,
+            ),
+            place(
+                "collections/orders/webhooks/folder.yaml",
+                "Webhooks",
+                1,
+                false,
+            ),
+        ],
+    });
+    model
+}
+
+fn moved_in_the_tree() -> RequestModel {
+    let mut model = create();
+    model.from_tree.note = Some(MoveNote {
+        words: Msg::TreeMoved {
+            name: "Create order".to_owned(),
+            group: "Realtime".to_owned(),
+        },
+        can_undo: true,
+        number: 1,
+    });
+    model
+}
+
 pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
     let empty = || {
         let mut model = create();
@@ -332,6 +375,17 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
             group: "Orders".into(),
         }),
         "changes" => asking(changes()),
+        "tree-menu" | "tree-rename" => create(),
+        "tree-move" => choosing_a_place(),
+        "tree-moved" => moved_in_the_tree(),
+        "tree-delete" => asking(Question::DeleteFromTree {
+            path: in_orders("create-order"),
+            name: "Create order".into(),
+            kind: TreeKind::Request {
+                method: "POST".to_owned(),
+            },
+            has_draft: true,
+        }),
         _ => match open_at(name, cx.background_executor().now()) {
             Some((model, place)) => {
                 open = Some(place);
@@ -351,6 +405,7 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         if name == "naming" {
             screen.start_naming(window, cx);
         }
+        screen.preview_the_tree(name, in_orders("create-order"), window, cx);
     });
     if name == "example" {
         let made = Msg::ExampleCreated {
