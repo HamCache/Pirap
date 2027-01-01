@@ -1,6 +1,6 @@
 use pirap_domain::{DocPath, Level, RedactedText, Timestamp};
 
-use super::{LineKind, ScriptMoment, Sent, TestResult, Timings};
+use super::{LineKind, PackageProgress, ScriptMoment, Sent, TestResult, Timings};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leg {
@@ -60,6 +60,7 @@ pub enum ScriptEvent {
     Printed(ConsoleLine),
     Tested(FinishedTest),
     Wrote(WrittenValue),
+    Downloading(PackageProgress),
 }
 
 pub trait ScriptWatcher: Send + Sync {

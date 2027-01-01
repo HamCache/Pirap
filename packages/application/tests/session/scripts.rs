@@ -11,7 +11,7 @@ use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
-    RecordingWatcher, answer_to, outcome_of,
+    RecordingWatcher, answer_to, outcome_of, packages_in_memory,
 };
 use pirap_application::{SendPorts, SendProblem, SentAnswer, VariableEdit, WhyStopped};
 use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
@@ -122,6 +122,7 @@ impl Bench {
             random: Arc::new(CountingBytes::default()),
             scripts: self.scripts.clone(),
             watcher: self.watcher.clone(),
+            packages: packages_in_memory(),
         };
         self.session
             .send(&ports, request, actor, consent, &self.stop)

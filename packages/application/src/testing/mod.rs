@@ -20,8 +20,8 @@ pub use environment_files::{LineCodec, MemoryFiles};
 pub use git::MemoryGit;
 pub use history::MemoryHistory;
 pub use send::{
-    CountingBytes, FakeCallbacks, FakeScripts, FakeSender, RecordingWatcher, answer_to, outcome_of,
-    send_ports,
+    CountingBytes, FakeCallbacks, FakeScripts, FakeSender, MemoryPackages, RecordingWatcher,
+    answer_to, outcome_of, packages_in_memory, send_ports,
 };
 pub use system::{CountingIds, ManualClock, RecordingBrowser, RecordingClipboard, RecordingEditor};
 pub use watch::ManualWatcher;

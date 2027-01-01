@@ -2,7 +2,9 @@ use std::io;
 use std::sync::Arc;
 
 use pirap_application::SendPorts;
-use pirap_application::ports::{ScriptEvent, ScriptWatcher};
+use pirap_application::ports::{
+    PackagePorts, PackageRegistries, PackageStore, ScriptEvent, ScriptWatcher,
+};
 use pirap_domain::DocPath;
 use pirap_net::{CallbackWords, Callbacks, Http};
 use pirap_script::QuickJs;
@@ -16,7 +18,7 @@ impl ScriptWatcher for NobodyWatches {
     fn saw(&self, _: &DocPath, _: &ScriptEvent) {}
 }
 
-pub fn send_ports() -> io::Result<SendPorts> {
+pub fn send_ports(store: Arc<dyn PackageStore>) -> io::Result<SendPorts> {
     Ok(SendPorts {
         sender: Arc::new(Http::new()?),
         browser: Arc::new(DefaultBrowser::default()),
@@ -24,6 +26,10 @@ pub fn send_ports() -> io::Result<SendPorts> {
         random: Arc::new(SystemRandomness),
         scripts: Arc::new(QuickJs),
         watcher: Arc::new(NobodyWatches),
+        packages: PackagePorts {
+            store,
+            registries: PackageRegistries::default(),
+        },
     })
 }
 
@@ -42,6 +48,8 @@ fn callback_words() -> Vec<CallbackWords> {
 
 #[cfg(test)]
 mod tests {
+    use pirap_store::AppFolder;
+
     use super::*;
 
     #[test]
@@ -58,6 +66,7 @@ mod tests {
 
     #[test]
     fn every_part_of_a_send_starts() {
-        assert!(send_ports().is_ok());
+        let store = AppFolder::at(&std::env::temp_dir());
+        assert!(send_ports(Arc::new(store)).is_ok());
     }
 }

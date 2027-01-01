@@ -31,7 +31,7 @@ pub use report::{ScriptProblem, ScriptReport, StoppedByScript, WhyStopped};
 
 use crate::ports::{
     Answer, BrowserError, BrowserOpener, CallbackError, CallbackListener, ExternalFileError,
-    Randomness, ScriptRunner, ScriptWatcher, SendError, Sender,
+    PackagePorts, Randomness, ScriptRunner, ScriptWatcher, SendError, Sender,
 };
 use crate::session::SessionError;
 use crate::variables::Sheet;
@@ -44,6 +44,7 @@ pub struct SendPorts {
     pub random: Arc<dyn Randomness>,
     pub scripts: Arc<dyn ScriptRunner>,
     pub watcher: Arc<dyn ScriptWatcher>,
+    pub packages: PackagePorts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

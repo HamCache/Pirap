@@ -40,7 +40,11 @@ pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
 pub use many_documents::{
     AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
 };
-pub use packages::{PackageFiles, PackageStore, UnpackError};
+pub use packages::{
+    LoadedPackage, LoadedPackages, PackageCall, PackageFiles, PackagePorts, PackageProgress,
+    PackageQuestion, PackageRefusal, PackageRegistries, PackageStore, PackageToDownload,
+    UnpackError, WhyNoPackage,
+};
 pub use pirap_domain::ScriptValue;
 pub use pm::{ApiEntry, pm_commands};
 pub use script::{

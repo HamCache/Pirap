@@ -10,7 +10,7 @@ use pirap_application::ports::{
 use pirap_application::session::{TokenView, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
-    RecordingWatcher, answer_to,
+    RecordingWatcher, answer_to, packages_in_memory,
 };
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_domain::request::{Place, ProxyChoice, ProxyServer};
@@ -115,6 +115,7 @@ fn login_with(
         random: Arc::new(CountingBytes::default()),
         scripts: Arc::new(FakeScripts::default()),
         watcher: Arc::new(RecordingWatcher::default()),
+        packages: packages_in_memory(),
     };
     Login {
         sender,

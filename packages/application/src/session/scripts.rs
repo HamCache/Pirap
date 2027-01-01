@@ -19,11 +19,11 @@ use super::secret_sources::secret_parts_of;
 use super::{Notice, OpenDraft, State, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
-    Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
-    ScriptEvent, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine,
-    ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SecretHider, SendError,
-    SendSettings, StopSwitch, TestResult, TestVerdict, ValueChange, VaultCall, VaultRefusal,
-    WrittenValue,
+    Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LoadedPackages, LocalChanges,
+    PackageCall, PackageRefusal, ScriptError, ScriptEvent, ScriptFault, ScriptHost, ScriptInfo,
+    ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue,
+    SecretChanges, SecretHider, SendError, SendSettings, StopSwitch, TestResult, TestVerdict,
+    ValueChange, VaultCall, VaultRefusal, WrittenValue,
 };
 use crate::privacy::Privacy;
 use crate::save_guard::Answers;
@@ -48,7 +48,7 @@ pub(super) struct Scripting<'a> {
     set_for_this_run: BTreeMap<VarName, ScriptValue>,
     removed_labels: BTreeSet<(DocPath, VarName)>,
     secrets: Mutex<Vec<SecretValue>>,
-    hider: Arc<SecretsOfTheSend>,
+    pub(super) hider: Arc<SecretsOfTheSend>,
     reached: Arc<Reached>,
     bytes_of_answers: AtomicUsize,
     report: Mutex<ScriptReport>,
@@ -213,6 +213,16 @@ impl ScriptHost for Host<'_> {
         })
     }
 
+    fn package(
+        &self,
+        call: &PackageCall,
+        stop: &StopSwitch,
+    ) -> Result<LoadedPackages, PackageRefusal> {
+        let scripting = self.scripting;
+        let loaded = scripting.package(self.place, call, stop);
+        loaded.map_err(|refusal| scripting.hidden_refusal(refusal))
+    }
+
     fn print(&self, line: ScriptLine) {
         self.scripting.print(self.place, line);
     }
@@ -223,7 +233,7 @@ struct SecretsKnownNow {
     privacy: Privacy,
 }
 
-struct SecretsOfTheSend(Mutex<SecretsKnownNow>);
+pub(super) struct SecretsOfTheSend(Mutex<SecretsKnownNow>);
 
 impl SecretHider for SecretsOfTheSend {
     fn hide(&self, text: String) -> String {
@@ -644,6 +654,7 @@ impl<'a> Scripting<'a> {
                 ScriptEvent::Printed(line) => report.console.push(line.clone()),
                 ScriptEvent::Tested(test) => report.tests.push(test.clone()),
                 ScriptEvent::Wrote(value) => report.written.push(value.clone()),
+                ScriptEvent::Downloading(_) => {}
             }
         }
         self.ports.watcher.saw(self.path, &event);
@@ -674,6 +685,9 @@ impl<'a> Scripting<'a> {
                 ScriptFault::Thrown(text) => ScriptFault::Thrown(hide(text)),
                 ScriptFault::Syntax(text) => ScriptFault::Syntax(hide(text)),
                 ScriptFault::NotSupported(name) => ScriptFault::NotSupported(hide(name)),
+                ScriptFault::Package(refusal) => {
+                    ScriptFault::Package(Box::new(self.hidden_refusal(*refusal)))
+                }
                 fault @ (ScriptFault::RanTooLong(_)
                 | ScriptFault::WaitedTooLong(_)
                 | ScriptFault::TooMuchMemory(_)

@@ -6,7 +6,12 @@ use std::time::Duration;
 use pirap_domain::request::Request;
 use pirap_domain::{Level, ScriptValue, SecretValue};
 
-use super::{Answer, CookieJar, StopSwitch, VaultCall, VaultRefusal};
+use super::{
+    Answer, CookieJar, LoadedPackages, PackageCall, PackageRefusal, StopSwitch, VaultCall,
+    VaultRefusal,
+};
+
+const NO_PACKAGES_HERE: &str = "packages cannot be used here";
 
 #[derive(Clone)]
 pub struct ScriptOrder {
@@ -196,8 +201,20 @@ pub enum ScriptFault {
     TooMuchMemory(usize),
     #[error("the script may not use the vault")]
     VaultNotAllowed,
+    #[error("{0}")]
+    Package(Box<PackageRefusal>),
     #[error("the user stopped the script")]
     Stopped,
+}
+
+impl From<PackageRefusal> for ScriptFault {
+    fn from(refusal: PackageRefusal) -> Self {
+        if refusal == PackageRefusal::Stopped {
+            Self::Stopped
+        } else {
+            Self::Package(Box::new(refusal))
+        }
+    }
 }
 
 pub trait SecretHider: Send + Sync {
@@ -221,6 +238,14 @@ pub trait ScriptHost: Send + Sync {
         call: &VaultCall,
         stop: &StopSwitch,
     ) -> Result<Option<SecretValue>, VaultRefusal>;
+
+    fn package(
+        &self,
+        _call: &PackageCall,
+        _stop: &StopSwitch,
+    ) -> Result<LoadedPackages, PackageRefusal> {
+        Err(PackageRefusal::Failed(NO_PACKAGES_HERE.to_owned()))
+    }
 
     fn print(&self, line: ScriptLine);
 }
