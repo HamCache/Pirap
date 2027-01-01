@@ -150,7 +150,7 @@ mod tests {
                 ("auth/password".to_owned(), Some("12345".to_owned())),
                 ("proxy/password".to_owned(), None),
                 (
-                    "certificate/passphrase".to_owned(),
+                    "certificate/pfx_passphrase".to_owned(),
                     Some("{{pass}}".to_owned())
                 ),
             ]
