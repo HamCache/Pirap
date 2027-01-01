@@ -741,6 +741,31 @@ fn pfx_passphrase(order: &SendOrder) -> Option<String> {
 }
 
 #[gpui_kit::test]
+fn one_press_hides_a_proxy_password_that_was_just_typed(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    own_proxy(&mut app);
+    let (eye, label, secret) = ("show-proxy/password", "Proxy password", "made-up-password");
+    write(&mut app, "proxy/password", label, secret);
+    app.one_slow_press_hides(eye, label, secret);
+}
+
+#[gpui_kit::test]
+fn one_press_hides_a_passphrase_that_was_just_typed(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_settings(&shop, cx);
+    reveal(&mut app, "config-certificate");
+    app.pick("config-certificate", 1);
+    let (eye, label, secret) = (
+        "show-certificate/passphrase",
+        "Certificate passphrase",
+        "made-up-passphrase",
+    );
+    write(&mut app, "certificate/passphrase", label, secret);
+    app.one_slow_press_hides(eye, label, secret);
+}
+
+#[gpui_kit::test]
 fn each_kind_of_certificate_keeps_its_own_passphrase(cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));
     let mut app = open_settings(&shop, cx);

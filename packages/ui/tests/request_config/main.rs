@@ -29,7 +29,7 @@ use common::requests::{in_orders, open_requests, shop_with};
 use common::shop::Shop;
 use gpui_kit::base::test_support::ElementSnapshot;
 use gpui_kit::test::TestQueryExt as _;
-use gpui_kit::{Modifiers, TestAppContext};
+use gpui_kit::{ElementId, Modifiers, MouseButton, TestAppContext};
 use pirap_domain::request::Request;
 
 const PARAMS: usize = 0;
@@ -79,6 +79,34 @@ impl Opened<'_> {
         let place = self.labelled(label).bounds().center();
         self.cx.simulate_click(place, Modifiers::default());
         self.settle();
+    }
+
+    fn click_slowly(&mut self, id: impl Into<ElementId>) {
+        let place = self.find(id).bounds().center();
+        let (button, held) = (MouseButton::Left, Modifiers::default());
+        self.cx.simulate_mouse_move(place, None, held);
+        self.cx.simulate_mouse_down(place, button, held);
+        self.settle();
+        self.cx.simulate_mouse_up(place, button, held);
+        self.settle();
+    }
+
+    fn one_slow_press_hides(&mut self, eye: &'static str, label: &str, secret: &str) {
+        assert_eq!(self.shown_in(label), secret);
+        assert_eq!(self.label(eye), format!("Hide {label}"));
+        self.click_slowly(eye);
+        for _ in 0..50 {
+            self.settle();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(self.label(eye), format!("Show {label}"));
+        assert!(self.shown_in(label).is_empty(), "{label} is shown again");
+        self.click_slowly(eye);
+        wait(self, "the next press shows it", |app| {
+            app.shown_in(label) == secret
+        });
+        self.click_slowly(eye);
+        assert!(self.shown_in(label).is_empty(), "{label} is still shown");
     }
 
     fn shown_in(&mut self, label: &str) -> String {

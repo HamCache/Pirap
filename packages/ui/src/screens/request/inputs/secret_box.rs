@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Entity, Focusable as _, Role, SharedString, Subscription, Task, Window,
+    AnyElement, ClickEvent, Context, Entity, Focusable as _, Role, SharedString, Subscription,
+    Task, Window,
 };
 use gpui_kit::{div, px};
 use pirap_application::session::FieldState;
@@ -33,6 +34,7 @@ struct SecretBox {
     text: Entity<VariableText>,
     said: SharedString,
     openness: Openness,
+    was_open_when_pressed: bool,
     _typing: Subscription,
 }
 
@@ -113,6 +115,7 @@ impl SecretBox {
             text,
             said,
             openness: Openness::Closed,
+            was_open_when_pressed: false,
             _typing: typing,
         }
     }
@@ -223,13 +226,19 @@ impl Secrets {
         }
         let name = label.to_string();
         let eye = if is_closed {
-            let (command, label) = (reveal(false), Msg::EnvironmentShow { name: name.clone() });
+            let (slot, command) = (slot.clone(), reveal(false));
+            let label = Msg::EnvironmentShow { name: name.clone() };
             IconButton::new(
                 SharedString::from(format!("show-{id}")),
                 Icon::Eye,
                 label.text(cx),
             )
-            .on_click(cx.listener(move |screen, _, _, cx| screen.send(command.clone(), cx)))
+            .on_click(cx.listener(move |screen, click: &ClickEvent, _, cx| {
+                let is_by_mouse = matches!(click, ClickEvent::Mouse(_));
+                if !is_by_mouse || !screen.has_just_hidden(&slot) {
+                    screen.send(command.clone(), cx);
+                }
+            }))
         } else {
             let (slot, label) = (
                 slot.clone(),
@@ -245,6 +254,15 @@ impl Secrets {
                 screen.hide_secret(&slot, window, cx);
             }))
         };
+        let pressed = slot.clone();
+        let eye = div()
+            .flex_none()
+            .capture_any_mouse_down(cx.listener(move |screen, _, _, _| {
+                if let Some(secret) = screen.secret_box(&pressed) {
+                    secret.was_open_when_pressed = secret.openness != Openness::Closed;
+                }
+            }))
+            .child(eye);
         let copied = self.copied.as_ref().filter(|(copied, _)| copied == slot);
         let copied = copied.map(|(_, is_done)| *is_done);
         let command = RequestCommand::Secret(SecretCommand::Copy {
@@ -291,6 +309,11 @@ impl RequestScreen {
         self.editor
             .as_ref()
             .map(|editor| editor.secrets.visit.clone())
+    }
+
+    fn has_just_hidden(&mut self, slot: &SecretSlot) -> bool {
+        self.secret_box(slot)
+            .is_some_and(|secret| std::mem::take(&mut secret.was_open_when_pressed))
     }
 
     fn hide_secret(&mut self, slot: &SecretSlot, window: &mut Window, cx: &mut Context<Self>) {

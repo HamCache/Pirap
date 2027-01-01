@@ -1,4 +1,7 @@
-use gpui_kit::{ClipboardItem, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
+use gpui_kit::{
+    ClipboardItem, Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px,
+    size,
+};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
 use pirap_domain::{AuthData, DocPath, Document, Group, SecretSlot, SecretValue};
@@ -106,6 +109,36 @@ fn the_eye_shows_a_secret_until_it_is_closed_or_the_menu_is_left(cx: &mut TestAp
     assert_eq!(app.menu(), Menu::Request);
     assert!(app.shown_in("Password").is_empty());
     assert!(app.page().item.draft.is_none(), "looking is not an edit");
+}
+
+#[gpui_kit::test]
+fn one_press_hides_a_password_that_was_just_typed(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.write_in("Password", "made-up-password");
+    app.one_slow_press_hides("show-auth/password", "Password", "made-up-password");
+}
+
+#[gpui_kit::test]
+fn a_press_that_ends_beside_the_eye_hides_and_the_keyboard_still_shows(cx: &mut TestAppContext) {
+    let shop = shop(basic());
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.write_in("Password", "made-up-password");
+    let eye = app.find("show-auth/password").bounds().center();
+    let (button, held) = (MouseButton::Left, Modifiers::default());
+    app.cx.simulate_mouse_down(eye, button, held);
+    app.settle();
+    let beside = app.find("url").bounds().center();
+    app.cx.simulate_mouse_up(beside, button, held);
+    app.settle();
+    assert!(app.shown_in("Password").is_empty());
+    app.tab_to("the eye", |app| app.is_focused("show-auth/password"));
+    app.press("space");
+    wait(&mut app, "the keyboard shows it", |app| {
+        app.shown_in("Password") == "made-up-password"
+    });
 }
 
 #[gpui_kit::test]
