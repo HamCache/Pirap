@@ -1,5 +1,5 @@
 use pirap_application::ports::{FileReaders, StoreError};
-use pirap_domain::{Cookie, Cookies, FormatVersion, SameSite, SecretValue, Timestamp};
+use pirap_domain::{Cookie, Cookies, DocPath, FormatVersion, SameSite, SecretValue, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::folder::WorkspaceFolder;
@@ -35,6 +35,8 @@ struct CookieFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     same_site: Option<String>,
     created_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    private_to_scripts_of: Option<DocPath>,
 }
 
 impl From<&Cookie> for CookieFields {
@@ -50,6 +52,7 @@ impl From<&Cookie> for CookieFields {
             http_only: cookie.is_http_only,
             same_site: cookie.same_site.map(|site| site.key().to_owned()),
             created_at: cookie.created_at.as_millis(),
+            private_to_scripts_of: cookie.private_to_scripts_of.clone(),
         }
     }
 }
@@ -67,6 +70,7 @@ impl From<CookieFields> for Cookie {
             is_http_only: fields.http_only,
             same_site: fields.same_site.as_deref().and_then(SameSite::from_key),
             created_at: Timestamp::from_millis(fields.created_at),
+            private_to_scripts_of: fields.private_to_scripts_of,
         }
     }
 }

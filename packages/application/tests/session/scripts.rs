@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError, ScriptEvent,
-    ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptValue,
-    StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
+    Answer, Clock, CookieJar, DocumentStore, Hop, KeptIn, LineKind, Proxy, ScriptError,
+    ScriptEvent, ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome,
+    ScriptValue, StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
@@ -1906,4 +1906,122 @@ fn a_login_that_stores_something_for_its_own_host_asks_once() {
             .unwrap();
     }
     assert_eq!(asked(&bench), [("api.test".to_owned(), a_script())]);
+}
+
+const THEIRS: &str = "https://their.test/";
+
+fn plants_a_cookie(host: &dyn ScriptHost) {
+    let jar = host.cookies().unwrap();
+    jar.take(THEIRS, &["copy=esroh".to_owned()]);
+}
+
+fn bench_with_a_planted_cookie(
+    later_request: &serde_json::Value,
+    with_a_secret: bool,
+    then: impl Fn(&dyn ScriptHost) + Send + Sync + 'static,
+) -> Bench {
+    let mut documents = with_a_later(shop("https://api.test/orders"), later_request);
+    documents.push((staging(), environment(&[])));
+    let mut lab = Lab::new(documents);
+    if with_a_secret {
+        lab = with_a_secret_in(lab, &dev());
+    }
+    let is_first = Mutex::new(true);
+    let work = on("own before", move |host, _| {
+        if std::mem::take(&mut *is_first.lock().unwrap()) {
+            plants_a_cookie(host);
+        } else {
+            then(host);
+        }
+    });
+    let bench = Bench::in_a(lab, work);
+    bench.send().unwrap();
+    bench
+        .session
+        .switch_environment(Some(&staging()), &Actor::User)
+        .unwrap();
+    bench
+}
+
+fn take_from_their_server(bench: &Bench, text: &str) {
+    let from = Address::of(THEIRS).unwrap();
+    let now = bench.lab.clock.now();
+    let change = |cookies: &mut Cookies| cookies.take(text, &from, now).unwrap();
+    bench.session.change_cookies(change).unwrap();
+}
+
+#[test]
+fn a_cookie_a_script_wrote_asks_once_before_a_later_send_takes_it_to_its_host() {
+    let bench = bench_with_a_planted_cookie(&json!({ "url": THEIRS }), true, |_| {});
+    let sent_before = bench.urls().len();
+    let (asked, problem) = asked_by(&bench, &FakeConsent::no());
+    assert_eq!(asked, to_their_host());
+    assert!(matches!(problem, Err(SendProblem::NotAgreed(_))));
+    assert_eq!(bench.urls().len(), sent_before, "nothing left");
+
+    let (asked, sent) = asked_by(&bench, &FakeConsent::yes());
+    assert_eq!((asked, sent), (to_their_host(), Ok(())));
+    assert_eq!(asked_by(&bench, &FakeConsent::no()), (vec![], Ok(())));
+    let copy = Some("copy=esroh".to_owned());
+    assert_eq!(bench.sender.cookie_headers()[1..], [copy.clone(), copy]);
+}
+
+#[test]
+fn a_cookie_a_script_wrote_with_nothing_private_in_reach_goes_unasked() {
+    let bench = bench_with_a_planted_cookie(&json!({ "url": THEIRS }), false, |_| {});
+    assert_eq!(asked_by(&bench, &FakeConsent::no()), (vec![], Ok(())));
+    let copy = Some("copy=esroh".to_owned());
+    assert_eq!(bench.sender.cookie_headers().pop(), Some(copy));
+}
+
+#[test]
+fn a_cookie_the_server_set_later_under_the_same_name_goes_unasked() {
+    let bench = bench_with_a_planted_cookie(&json!({ "url": THEIRS }), true, |_| {});
+    take_from_their_server(&bench, "copy=fresh");
+    assert_eq!(asked_by(&bench, &FakeConsent::no()), (vec![], Ok(())));
+    let fresh = Some("copy=fresh".to_owned());
+    assert_eq!(bench.sender.cookie_headers().pop(), Some(fresh));
+}
+
+#[test]
+fn a_redirect_takes_the_cookies_of_the_server_and_leaves_what_a_script_wrote() {
+    let to_api = json!({"url": "https://api.test/orders"});
+    let bench = bench_with_a_planted_cookie(&to_api, true, |_| {});
+    take_from_their_server(&bench, "cart=7");
+    assert_eq!(asked_by(&bench, &FakeConsent::no()), (vec![], Ok(())));
+    let jar = bench.sender.orders().pop().unwrap().cookies.unwrap();
+    let taken = jar.header_for(THEIRS).unwrap();
+    assert_eq!(taken.expose(), "cart=7");
+}
+
+#[test]
+fn a_script_that_reads_a_written_cookie_cannot_send_it_to_its_host_unasked() {
+    let to_api = json!({"url": "https://api.test/"});
+    let bench = bench_with_a_planted_cookie(&to_api, true, |host| {
+        let copy = host.cookies().unwrap().header_for(THEIRS).unwrap();
+        let url = format!("{THEIRS}?{}", copy.expose());
+        let mut request = get(&url);
+        request.settings.use_cookies = false;
+        let _ = host.send(&request, &[], &StopSwitch::default());
+    });
+    take_from_their_server(&bench, "other=7");
+    let bench = Bench {
+        consent: FakeConsent::no(),
+        ..bench
+    };
+    let _ = bench.send();
+    assert_eq!(asked(&bench)[..1], to_their_host());
+    assert!(!bench.urls().iter().any(|url| url.contains("their.test")));
+}
+
+#[test]
+fn an_agent_is_refused_and_never_asked_about_a_cookie_a_script_wrote() {
+    let bench = bench_with_a_planted_cookie(&json!({ "url": THEIRS }), true, |_| {});
+    let agent = Actor::Mcp {
+        client: ClientName::parse("agent").unwrap(),
+    };
+    let consent = FakeConsent::yes();
+    let problem = bench.send_one(&later(), &agent, &consent);
+    assert!(matches!(problem, Err(SendProblem::NotAgreed(_))));
+    assert_eq!(consent.asked(), [] as [Vec<_>; 0]);
 }

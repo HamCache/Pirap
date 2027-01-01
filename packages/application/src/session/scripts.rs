@@ -124,6 +124,17 @@ impl Reached {
         is_asked.then(|| self.carried())
     }
 
+    fn is_private_for(&self, to: &Address) -> bool {
+        let to = Origin::of(to);
+        let is_foreign = |origins: &Mutex<BTreeSet<Origin>>| {
+            let origins = lock(origins);
+            origins.iter().any(|from| *from != to)
+        };
+        self.a_secret.load(Ordering::Relaxed)
+            || is_foreign(&self.cookies_of)
+            || is_foreign(&self.answers_of)
+    }
+
     fn carried(&self) -> Carried {
         Carried::Script {
             document: self.document.clone(),
@@ -140,13 +151,20 @@ struct ScriptJar {
 impl CookieJar for ScriptJar {
     fn header_for(&self, url: &str) -> Option<SecretValue> {
         let cookies = self.inner.header_for(url)?;
-        let from = Origin::of(&Address::of(url).ok()?);
-        lock(&self.reached.cookies_of).insert(from);
+        let from = Address::of(url).ok()?;
+        let private = self.inner.scripts_with_something_private_for(&from);
+        if !private.is_empty() {
+            self.reached.a_secret();
+        }
+        lock(&self.reached.cookies_of).insert(Origin::of(&from));
         Some(cookies)
     }
 
     fn take(&self, url: &str, set_cookie: &[String]) {
-        self.inner.take(url, set_cookie);
+        let to = Address::of(url);
+        let is_private = to.is_ok_and(|to| self.reached.is_private_for(&to));
+        let private_to = is_private.then_some(&self.reached.document);
+        self.inner.take_all(url, set_cookie, private_to);
     }
 }
 

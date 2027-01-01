@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
-use pirap_domain::{Address, Carried, Cookies, SecretValue};
+use pirap_domain::{Address, Carried, Cookies, DocPath, SecretValue};
 
 use super::scripts::Origin;
 use super::{Notice, SessionError, State, WorkspaceSession};
@@ -73,8 +73,36 @@ impl WorkspaceCookies {
 }
 
 impl WorkspaceCookies {
+    fn read(&self) -> Option<Cookies> {
+        self.see(self.documents.load_cookies())
+    }
+
+    pub(super) fn scripts_with_something_private_for(&self, to: &Address) -> BTreeSet<DocPath> {
+        let cookies = self.read().unwrap_or_default();
+        cookies.scripts_with_something_private_for(to, self.clock.now())
+    }
+
+    pub(super) fn take_all(&self, url: &str, set_cookie: &[String], private_to: Option<&DocPath>) {
+        let Ok(from) = Address::of(url) else {
+            return;
+        };
+        if set_cookie.is_empty() {
+            return;
+        }
+        let now = self.clock.now();
+        self.see(self.documents.change_cookies(&|cookies| {
+            cookies.forget_expired(now);
+            for text in set_cookie {
+                let _ = match private_to {
+                    Some(scripts_of) => cookies.take_private(text, &from, now, scripts_of),
+                    None => cookies.take(text, &from, now),
+                };
+            }
+        }));
+    }
+
     fn has_cookies_for(&self, to: &Address) -> bool {
-        let Some(cookies) = self.see(self.documents.load_cookies()) else {
+        let Some(cookies) = self.read() else {
             return false;
         };
         let now = self.clock.now();
@@ -89,16 +117,29 @@ impl WorkspaceCookies {
 }
 
 #[derive(Debug)]
-struct CookiesForOneOrigin {
+struct CookiesOfOneSend {
     inner: Arc<WorkspaceCookies>,
     agreed: Origin,
+    scripts_agreed: BTreeSet<DocPath>,
+    is_for_other_origins: bool,
 }
 
-impl CookieJar for CookiesForOneOrigin {
+impl CookieJar for CookiesOfOneSend {
     fn header_for(&self, url: &str) -> Option<SecretValue> {
         let to = Address::of(url).ok()?;
         let is_agreed = Origin::of(&to) == self.agreed;
-        is_agreed.then(|| self.inner.header_for(url)).flatten()
+        if !is_agreed && !self.is_for_other_origins {
+            return None;
+        }
+        let nobody = BTreeSet::new();
+        let scripts = if is_agreed {
+            &self.scripts_agreed
+        } else {
+            &nobody
+        };
+        let mut cookies = self.inner.read()?;
+        cookies.leave_private_ones_except_of(scripts);
+        cookies.header_for(&to, self.inner.clock.now())
     }
 
     fn take(&self, url: &str, set_cookie: &[String]) {
@@ -111,47 +152,40 @@ pub(super) fn add_cookies(
     prepared: &mut Prepared,
 ) -> Result<(), SendProblem> {
     let order = &mut prepared.order;
-    if is_safe_route(&order.settings) {
-        order.cookies = Some(jar.clone());
-        return Ok(());
-    }
     let to = Address::of(&order.url)?;
-    order.cookies = Some(Arc::new(CookiesForOneOrigin {
+    let is_safe = is_safe_route(&order.settings);
+    let scripts = jar.scripts_with_something_private_for(&to);
+    let of_scripts = scripts.iter().cloned();
+    let mut carried: BTreeSet<Carried> = of_scripts
+        .map(|document| Carried::Script { document })
+        .collect();
+    if !is_safe && jar.has_cookies_for(&to) {
+        carried.insert(Carried::Cookies);
+    }
+    order.cookies = Some(Arc::new(CookiesOfOneSend {
         inner: jar.clone(),
         agreed: Origin::of(&to),
+        scripts_agreed: scripts,
+        is_for_other_origins: is_safe,
     }));
-    if jar.has_cookies_for(&to) {
-        prepared.deliveries.append(&mut deliveries_to(
-            &to,
-            &order.settings,
-            BTreeSet::from([Carried::Cookies]),
-            prepared.environment.as_ref(),
-        ));
-    }
+    prepared.deliveries.append(&mut deliveries_to(
+        &to,
+        &order.settings,
+        carried,
+        prepared.environment.as_ref(),
+    ));
     Ok(())
 }
 
 impl CookieJar for WorkspaceCookies {
     fn header_for(&self, url: &str) -> Option<SecretValue> {
         let to = Address::of(url).ok()?;
-        let cookies = self.see(self.documents.load_cookies())?;
+        let cookies = self.read()?;
         cookies.header_for(&to, self.clock.now())
     }
 
     fn take(&self, url: &str, set_cookie: &[String]) {
-        let Ok(from) = Address::of(url) else {
-            return;
-        };
-        if set_cookie.is_empty() {
-            return;
-        }
-        let now = self.clock.now();
-        self.see(self.documents.change_cookies(&|cookies| {
-            cookies.forget_expired(now);
-            for text in set_cookie {
-                let _ = cookies.take(text, &from, now);
-            }
-        }));
+        self.take_all(url, set_cookie, None);
     }
 }
 

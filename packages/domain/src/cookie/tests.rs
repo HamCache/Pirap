@@ -294,3 +294,38 @@ fn a_cookie_does_not_print_its_value() {
     let jar = jar(&[("http://a.test/", "session=hunter2")]);
     assert!(!format!("{jar:?}").contains("hunter2"));
 }
+
+fn orders() -> DocPath {
+    "collections/orders/collection.yaml".parse().unwrap()
+}
+
+fn jar_with_a_private_cookie(text: &str) -> Cookies {
+    let mut jar = jar(&[("https://shop.test/", "host=1")]);
+    let from = at("https://shop.test/");
+    jar.take_private(text, &from, NOW, &orders()).unwrap();
+    jar
+}
+
+#[test]
+fn a_private_cookie_of_a_script_names_its_collection_on_every_path_until_it_ends() {
+    let jar = jar_with_a_private_cookie("copy=2; Path=/deep; Domain=shop.test; Max-Age=5");
+    let private = |url: &str, now| jar.scripts_with_something_private_for(&at(url), now);
+    assert_eq!(private("https://shop.test/", NOW), [orders()].into());
+    assert_eq!(private("https://api.shop.test/", NOW), [orders()].into());
+    assert_eq!(private("https://bank.test/", NOW), [].into());
+    assert_eq!(private("https://shop.test/", later(5_000)), [].into());
+}
+
+#[test]
+fn a_private_cookie_is_left_out_unless_its_collection_is_agreed_or_the_server_sets_it_again() {
+    let mut jar = jar_with_a_private_cookie("copy=2");
+    let sent_with = |agreed: &BTreeSet<DocPath>, jar: &Cookies| {
+        let mut jar = jar.clone();
+        jar.leave_private_ones_except_of(agreed);
+        sent(&jar, "https://shop.test/")
+    };
+    assert_eq!(sent_with(&[].into(), &jar), "host=1");
+    assert_eq!(sent_with(&[orders()].into(), &jar), "host=1; copy=2");
+    jar.take("copy=3", &at("https://shop.test/"), NOW).unwrap();
+    assert_eq!(sent_with(&[].into(), &jar), "host=1; copy=3");
+}

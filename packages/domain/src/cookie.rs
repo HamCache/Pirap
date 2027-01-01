@@ -1,8 +1,9 @@
 mod date;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::address::{Address, ascii_name};
+use crate::doc_path::DocPath;
 use crate::secret::SecretValue;
 use crate::time::Timestamp;
 
@@ -42,6 +43,7 @@ pub struct Cookie {
     pub is_http_only: bool,
     pub same_site: Option<SameSite>,
     pub created_at: Timestamp,
+    pub private_to_scripts_of: Option<DocPath>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
@@ -152,6 +154,7 @@ impl Cookie {
             is_http_only: attributes.is_http_only,
             same_site: attributes.same_site,
             created_at: now,
+            private_to_scripts_of: None,
         };
         cookie.check(attributes.path == Some("/"))?;
         if cookie.is_secure && !is_safe(from) {
@@ -298,7 +301,29 @@ impl Cookies {
         from: &Address,
         now: Timestamp,
     ) -> Result<(), CookieRefusal> {
-        let mut cookie = Cookie::read(set_cookie, from, now)?;
+        self.take_one(Cookie::read(set_cookie, from, now)?, from, now)
+    }
+
+    pub fn take_private(
+        &mut self,
+        set_cookie: &str,
+        from: &Address,
+        now: Timestamp,
+        scripts_of: &DocPath,
+    ) -> Result<(), CookieRefusal> {
+        let cookie = Cookie {
+            private_to_scripts_of: Some(scripts_of.clone()),
+            ..Cookie::read(set_cookie, from, now)?
+        };
+        self.take_one(cookie, from, now)
+    }
+
+    fn take_one(
+        &mut self,
+        mut cookie: Cookie,
+        from: &Address,
+        now: Timestamp,
+    ) -> Result<(), CookieRefusal> {
         let covers_a_secure_one = !cookie.is_secure
             && !is_safe(from)
             && self.0.iter().any(|other| cookie.would_cover(other));
@@ -356,6 +381,31 @@ impl Cookies {
         }
         let mut kept = kept.into_iter();
         self.0.retain(|_| kept.next().unwrap_or_default());
+    }
+
+    pub fn scripts_with_something_private_for(
+        &self,
+        to: &Address,
+        now: Timestamp,
+    ) -> BTreeSet<DocPath> {
+        let goes_there = |cookie: &&Cookie| {
+            let where_it_goes = Address {
+                path: cookie.path.clone(),
+                ..to.clone()
+            };
+            !cookie.is_over(now) && cookie.goes_to(&where_it_goes)
+        };
+        let going = self.0.iter().filter(goes_there);
+        going
+            .filter_map(|cookie| cookie.private_to_scripts_of.clone())
+            .collect()
+    }
+
+    pub fn leave_private_ones_except_of(&mut self, agreed: &BTreeSet<DocPath>) {
+        self.0.retain(|cookie| {
+            let scripts_of = cookie.private_to_scripts_of.as_ref();
+            scripts_of.is_none_or(|document| agreed.contains(document))
+        });
     }
 
     pub fn header_for(&self, to: &Address, now: Timestamp) -> Option<SecretValue> {
