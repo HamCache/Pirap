@@ -3,14 +3,13 @@ use std::sync::Arc;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, FocusHandle, FontWeight, KeyDownEvent, Role, ScrollHandle,
-    SharedString, Window, div, point, px,
+    AnyElement, App, Context, FocusHandle, FontWeight, Role, SharedString, Window, div, px,
 };
 use pirap_application::ports::{Answer, HistoryCursor, Sent, Timings};
 use pirap_application::{ScriptReport, SentAnswer};
 use pirap_components::{
     Button, Columns, IconButton, Mark, ModalFocus, ModalFrame, ModalKind, Named as _, Notice,
-    TabChoice, TabRow, Tone, Track, banner, code, focus_ring, rich, words,
+    TabChoice, TabRow, Tone, Track, banner, code, rich, words,
 };
 use pirap_domain::history::{HeaderLine, SendResult};
 use pirap_domain::{KeptBodies, KeptBody, KeptContent, KeptRow, KeptValue, RedactedText};
@@ -25,10 +24,11 @@ use crate::screens::request::model::RequestCommand;
 use crate::screens::request::outcome::Got;
 use crate::screens::request::{AnswerBody, HoldsBody};
 use crate::shared::Command;
+use crate::shared::rows::Rows;
 
 const WIDTH: f32 = 960.;
 const HEIGHT: f32 = 680.;
-const LINE: f32 = 32.;
+const USUAL_HEIGHT: f32 = 35.;
 const PAIRS: Columns<2> = Columns {
     tracks: [Track::Share(150.), Track::Share(260.)],
     padding: 20.,
@@ -64,7 +64,7 @@ pub(super) struct Whole {
     answer: Option<Viewer>,
     request: Option<Viewer>,
     table: FocusHandle,
-    scroll: ScrollHandle,
+    rows: Option<Rows>,
 }
 
 pub(super) fn cursor(entry: &Entry) -> HistoryCursor {
@@ -110,23 +110,33 @@ fn got(media_type: &str, text: &RedactedText) -> Got {
     })
 }
 
-fn header_pairs(headers: &[HeaderLine<RedactedText>]) -> Vec<(SharedString, SharedString)> {
-    let pairs = headers.iter().map(|header| {
-        let (name, value) = (header.name.to_string(), header.value.to_string());
-        (name.into(), value.into())
-    });
-    pairs.collect()
+fn header_pair(header: &HeaderLine<RedactedText>) -> (SharedString, SharedString) {
+    let (name, value) = (header.name.to_string(), header.value.to_string());
+    (name.into(), value.into())
 }
 
-fn row_pairs(rows: &[KeptRow], cx: &App) -> Vec<(SharedString, SharedString)> {
-    let pairs = rows.iter().map(|row| {
-        let value = match &row.value {
-            KeptValue::Text(text) => text.to_string(),
-            KeptValue::Attached(file) => format!("{}: {file}", Msg::TableAttached.text(cx)),
-        };
-        (row.name.to_string().into(), value.into())
-    });
-    pairs.collect()
+fn row_pair(row: &KeptRow, cx: &App) -> (SharedString, SharedString) {
+    let value = match &row.value {
+        KeptValue::Text(text) => text.to_string(),
+        KeptValue::Attached(file) => format!("{}: {file}", Msg::TableAttached.text(cx)),
+    };
+    (row.name.to_string().into(), value.into())
+}
+
+fn pair_row((name, value): (SharedString, SharedString), cx: &App) -> AnyElement {
+    let tokens = tokens(cx);
+    PAIRS
+        .row()
+        .child(PAIRS.cell(0).child(code(name).truncate()))
+        .child(
+            PAIRS
+                .cell(1)
+                .child(code(value).min_w_0().text_color(tokens.muted)),
+        )
+        .py(px(7.))
+        .border_b_1()
+        .border_color(tokens.line)
+        .into_any_element()
 }
 
 impl Part {
@@ -270,56 +280,61 @@ impl Whole {
             .into_any_element()
     }
 
+    fn kept_body(&self) -> Option<&KeptBody> {
+        let Kept::Bodies(bodies) = &self.kept else {
+            return None;
+        };
+        match self.part {
+            Part::AnswerBody => bodies.answer.as_ref(),
+            Part::RequestBody => bodies.request.as_ref(),
+            Part::AnswerHeaders | Part::RequestHeaders => None,
+        }
+    }
+
+    fn pair(&self, index: usize, cx: &App) -> Option<(SharedString, SharedString)> {
+        let sent = SentRequest::of(&self.entry.event)?;
+        if let Some(headers) = self.part.headers(&sent) {
+            return headers.get(index).map(header_pair);
+        }
+        match &self.kept_body()?.content {
+            KeptContent::Urlencoded { rows } | KeptContent::FormData { rows } => {
+                rows.get(index).map(|row| row_pair(row, cx))
+            }
+            KeptContent::Binary
+            | KeptContent::Attached { .. }
+            | KeptContent::Text { .. }
+            | KeptContent::GraphQl { .. } => None,
+        }
+    }
+
     fn pairs(
-        &self,
-        pairs: Vec<(SharedString, SharedString)>,
+        &mut self,
+        count: usize,
         window: &Window,
         cx: &mut Context<HistoryScreen>,
     ) -> AnyElement {
-        let tokens = tokens(cx);
-        let rows = pairs.into_iter().map(|(name, value)| {
-            PAIRS
-                .row()
-                .flex_none()
-                .child(PAIRS.cell(0).child(code(name).truncate()))
-                .child(
-                    PAIRS
-                        .cell(1)
-                        .child(code(value).min_w_0().text_color(tokens.muted)),
-                )
-                .py(px(7.))
-                .border_b_1()
-                .border_color(tokens.line)
-        });
-        let list = div()
-            .id("history-whole-rows")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .children(rows);
-        let scroll = self.scroll.clone();
-        div()
+        let frame = div()
             .id("history-whole-table")
             .test_support()
             .role(Role::Group)
-            .named(self.part.name().text(cx))
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .track_focus(&self.table)
-            .on_key_down(move |event, window, cx| {
-                if scrolled(&scroll, event) {
-                    cx.stop_propagation();
-                    window.refresh();
-                }
-            })
-            .child(list)
-            .children(focus_ring(&self.table, 0., -2., window, cx))
-            .into_any_element()
+            .named(self.part.name().text(cx));
+        let table = &self.table;
+        let rows = self
+            .rows
+            .get_or_insert_with(|| Rows::new(count, USUAL_HEIGHT, table.clone()));
+        let screen = cx.entity();
+        let row = move |index: usize, cx: &mut App| {
+            let whole = screen.read(cx).whole.as_ref();
+            match whole.and_then(|whole| whole.pair(index, cx)) {
+                Some(pair) => pair_row(pair, cx),
+                None => div().into_any_element(),
+            }
+        };
+        rows.draw(frame, row, window, cx)
     }
 
     fn headers(
-        &self,
+        &mut self,
         headers: &[HeaderLine<RedactedText>],
         window: &Window,
         cx: &mut Context<HistoryScreen>,
@@ -327,7 +342,7 @@ impl Whole {
         if headers.is_empty() {
             return say(&Msg::HistoryWholeNoHeaders, cx);
         }
-        self.pairs(header_pairs(headers), window, cx)
+        self.pairs(headers.len(), window, cx)
     }
 
     fn body(
@@ -393,7 +408,7 @@ impl Whole {
                 Notice::new(title.text(cx), Msg::HistoryWholeFileAbout).into_any_element()
             }
             KeptContent::Urlencoded { rows } | KeptContent::FormData { rows } => {
-                self.pairs(row_pairs(rows, cx), window, cx)
+                self.pairs(rows.len(), window, cx)
             }
             KeptContent::Text { text } | KeptContent::GraphQl { text } => {
                 let is_graphql = matches!(kept.content, KeptContent::GraphQl { .. });
@@ -495,26 +510,6 @@ fn say(text: &Msg, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn scrolled(scroll: &ScrollHandle, event: &KeyDownEvent) -> bool {
-    let held = event.keystroke.modifiers;
-    if held.platform || held.control || held.alt {
-        return false;
-    }
-    let (now, most) = (scroll.offset(), scroll.max_offset());
-    let page = (scroll.bounds().size.height - px(LINE)).max(px(LINE));
-    let y = match event.keystroke.key.as_str() {
-        "down" => now.y - px(LINE),
-        "up" => now.y + px(LINE),
-        "pagedown" => now.y - page,
-        "pageup" => now.y + page,
-        "home" => px(0.),
-        "end" => -most.y,
-        _ => return false,
-    };
-    scroll.set_offset(point(now.x, y.clamp(-most.y, px(0.))));
-    true
-}
-
 impl HoldsBody for HistoryScreen {
     const SAVES: bool = false;
 
@@ -580,7 +575,7 @@ impl HistoryScreen {
             answer: None,
             request: None,
             table: cx.focus_handle().tab_stop(true),
-            scroll: ScrollHandle::new(),
+            rows: None,
         });
         self.outbox
             .send(Command::LoadHistoryBodies(cursor(entry)), cx);
@@ -618,7 +613,7 @@ impl HistoryScreen {
             && whole.part != part
         {
             whole.part = part;
-            whole.scroll = ScrollHandle::new();
+            whole.rows = None;
             cx.notify();
         }
     }

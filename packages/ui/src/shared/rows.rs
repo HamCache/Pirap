@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, FocusHandle, KeyDownEvent, ListAlignment, ListOffset, ListState, Pixels,
-    Stateful, Window, div, list, px,
+    AnyElement, App, FocusHandle, KeyDownEvent, ListAlignment, ListOffset, ListState, Pixels,
+    Window, div, list, px,
 };
 use pirap_components::focus_ring;
 
@@ -78,6 +78,10 @@ impl Scroll {
 }
 
 impl Rows {
+    pub(crate) fn new(count: usize, usual_height: f32, focus: FocusHandle) -> Self {
+        Self::with_stops(vec![None; count], usual_height, focus)
+    }
+
     pub(crate) fn with_stops(
         stops: Vec<Option<FocusHandle>>,
         usual_height: f32,
@@ -125,7 +129,7 @@ impl Rows {
 
     pub(crate) fn draw(
         &mut self,
-        frame: Stateful<Div>,
+        frame: impl InteractiveElement + ParentElement + Styled + IntoElement,
         row: impl Fn(usize, &mut App) -> AnyElement + 'static,
         window: &Window,
         cx: &App,
