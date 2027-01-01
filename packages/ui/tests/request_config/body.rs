@@ -4,7 +4,7 @@ use gpui_kit::TestAppContext;
 use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, RawLanguage, Request};
 
 use crate::common::Opened;
-use crate::common::requests::request;
+use crate::common::requests::{in_orders, request, shop_with};
 use crate::common::shop::Shop;
 use crate::{BODY, PARAMS, open_list, shop, wait};
 
@@ -352,7 +352,11 @@ fn a_form_row_holds_text_or_a_chosen_file(with: With, cx: &mut TestAppContext) {
     assert_eq!(app.form_rows()[0].value, chosen);
 
     app.turn_row_into("File", 0, with);
-    assert_eq!(app.form_rows()[0].value, FormValue::Value(String::new()));
+    assert_eq!(
+        app.form_rows()[0].value,
+        FormValue::Value("typed".to_owned())
+    );
+    assert_eq!(app.shown_in_editor("Value, row 1"), "typed");
 }
 
 #[gpui_kit::test]
@@ -398,6 +402,139 @@ fn a_file_of_another_mac_is_named_without_its_folders(cx: &mut TestAppContext) {
     wait(&mut app, "the notice is gone", |app| !app.says(said));
     let chosen = FormValue::Attached("files/slip.pdf".to_owned());
     assert_eq!(app.form_rows()[0].value, chosen);
+}
+
+fn fields_of_a_newer_pirap(mark: &str) -> pirap_domain::Extra {
+    [("newer".to_owned(), mark.into())].into_iter().collect()
+}
+
+#[gpui_kit::test]
+fn a_deleted_form_row_comes_back_with_everything_it_had(cx: &mut TestAppContext) {
+    let row = |name: &str| FormRow {
+        name: name.to_owned(),
+        value: FormValue::Value("1".to_owned()),
+        content_type: String::new(),
+        enabled: true,
+        description: String::new(),
+        extra: fields_of_a_newer_pirap(name),
+    };
+    let rows = vec![row("a"), row("b"), row("c")];
+    let shop = shop(with_body(Body::FormData {
+        rows: rows.clone(),
+        extra: Default::default(),
+    }));
+    let mut app = open_body(&shop, cx);
+    app.act_on("Delete row 2", With::Keyboard);
+    assert_eq!(app.form_rows().len(), 2);
+    app.press("cmd-z");
+    assert_eq!(app.form_rows(), rows);
+}
+
+#[gpui_kit::test]
+fn a_deleted_urlencoded_row_comes_back_with_everything_it_had(cx: &mut TestAppContext) {
+    let row = |name: &str| pirap_domain::HeaderEntry {
+        extra: fields_of_a_newer_pirap(name),
+        ..pirap_domain::HeaderEntry::new(name, "1")
+    };
+    let rows = vec![row("a"), row("b"), row("c")];
+    let shop = shop(with_body(Body::Urlencoded {
+        rows: rows.clone(),
+        extra: Default::default(),
+    }));
+    let mut app = open_body(&shop, cx);
+    app.act_on("Delete row 2", With::Mouse);
+    app.press("cmd-z");
+    let Body::Urlencoded { rows: after, .. } = app.request().body else {
+        panic!("not urlencoded");
+    };
+    assert_eq!(after, rows);
+}
+
+#[gpui_kit::test]
+fn a_file_chosen_after_leaving_the_request_goes_into_no_request(cx: &mut TestAppContext) {
+    let named = |name: &str| Request {
+        name: name.to_owned(),
+        ..a_form_with_a_file("")
+    };
+    let shop = shop_with([
+        (in_orders("list"), named("List")),
+        (in_orders("create"), named("Create")),
+    ]);
+    let file = file_in(&shop, "files/slip.pdf");
+    let mut app = open_body(&shop, cx);
+    app.act_on("Choose file", With::Mouse);
+    app.click_row("Create");
+    app.section(BODY);
+    app.pick_the_file(Some(file));
+
+    let said = "The file was not added, because the row that asked for it is no longer shown. \
+                Choose it again.";
+    let empty = FormValue::Attached(String::new());
+    assert_eq!(app.form_rows()[0].value, empty, "the request now shown");
+    app.click_row("List");
+    assert_eq!(app.form_rows()[0].value, empty, "the request that asked");
+    wait(&mut app, "the refusal is said", |app| app.says(said));
+}
+
+#[gpui_kit::test]
+fn typed_text_outlives_choosing_a_lost_file_again(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let first = file_in(&shop, "files/slip.pdf");
+    let second = file_in(&shop, "files/other.pdf");
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", FORM, With::Mouse);
+    app.fill("Key, row 1", "slip", With::Mouse);
+    app.fill("Value, row 1", "typed", With::Mouse);
+    app.turn_row_into("Text", 1, With::Mouse);
+    app.act_on("Choose file", With::Mouse);
+    app.pick_the_file(Some(first.clone()));
+    wait(&mut app, "the file is in the row", |app| {
+        app.form_rows()[0].value == FormValue::Attached("files/slip.pdf".to_owned())
+    });
+
+    shop.fakes.files.remove(&first);
+    app.fill("Content-Type", "image/png", With::Mouse);
+    let said = "files/slip.pdf cannot be found";
+    wait(&mut app, "the loss is said", |app| app.says(said));
+    app.click_label(&format!("Choose file: {said}"));
+    app.pick_the_file(Some(second));
+    wait(&mut app, "the other file is in the row", |app| {
+        app.form_rows()[0].value == FormValue::Attached("files/other.pdf".to_owned())
+    });
+
+    app.turn_row_into("File", 0, With::Mouse);
+    let typed = FormValue::Value("typed".to_owned());
+    assert_eq!(app.form_rows()[0].value, typed);
+}
+
+#[gpui_kit::test]
+fn choosing_a_file_again_changes_only_the_row_of_that_file(cx: &mut TestAppContext) {
+    let row = |file: &str| FormRow {
+        name: "slip".to_owned(),
+        value: FormValue::Attached(file.to_owned()),
+        content_type: String::new(),
+        enabled: true,
+        description: String::new(),
+        extra: Default::default(),
+    };
+    let shop = shop(with_body(Body::FormData {
+        rows: vec![row("a/report.pdf"), row("report.pdf")],
+        extra: Default::default(),
+    }));
+    file_in(&shop, "a/report.pdf");
+    file_in(&shop, "report.pdf");
+    let other = file_in(&shop, "files/new.pdf");
+    let mut app = open_body(&shop, cx);
+    let said = "a/report.pdf has not been chosen on this Mac";
+    wait(&mut app, "the notice is shown", |app| app.says(said));
+    app.click_label(&format!("Choose file: {said}"));
+    app.pick_the_file(Some(other));
+    let chosen = FormValue::Attached("files/new.pdf".to_owned());
+    wait(&mut app, "the file is in the row", |app| {
+        app.form_rows()[0].value == chosen
+    });
+    let untouched = FormValue::Attached("report.pdf".to_owned());
+    assert_eq!(app.form_rows()[1].value, untouched);
 }
 
 fn a_binary_body_is_chosen_and_said_when_it_disappears(with: With, cx: &mut TestAppContext) {
@@ -455,7 +592,8 @@ fn urlencoded_rows_can_be_typed_as_text(with: With, cx: &mut TestAppContext) {
     app.choose_in("body-kind", URLENCODED, with);
     app.fill("Key, row 1", "a", with);
     app.act_on("Bulk edit", with);
-    app.fill("x-www-form-urlencoded as text", "b: {{base_url}}", with);
+    let text_form = app.editor("x-www-form-urlencoded as text");
+    app.fill(&text_form, "b: {{base_url}}", with);
     app.leave_an_editor(with);
     let Body::Urlencoded { rows, .. } = app.request().body else {
         panic!("not urlencoded");
@@ -464,10 +602,7 @@ fn urlencoded_rows_can_be_typed_as_text(with: With, cx: &mut TestAppContext) {
         (rows[0].name.as_str(), rows[0].value.as_str()),
         ("b", "{{base_url}}")
     );
-    if with == With::Keyboard {
-        return;
-    }
-    app.click_label("Back to the table");
+    app.act_on("Back to the table", with);
     assert_eq!(app.shown_in("Key, row 1"), "b");
     app.leave_and_return();
     assert_eq!(app.shown_in("Key, row 1"), "b");

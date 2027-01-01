@@ -36,18 +36,26 @@ pub(super) struct Row {
     pub(super) id: RowId,
     pub(super) data: KeyValue,
     pub(super) cells: Option<Rc<Cells>>,
-    put_aside: Option<RowValue>,
+    pub(super) put_aside: Option<RowValue>,
     was_given_blank: bool,
 }
 
 impl Row {
-    pub(super) fn new(id: usize, data: KeyValue) -> Self {
+    pub(super) fn new(id: RowId, data: KeyValue) -> Self {
         Self {
             was_given_blank: data.origin.is_some() && data.is_blank(),
-            id: RowId(id),
+            id,
             data,
             cells: None,
             put_aside: None,
+        }
+    }
+
+    pub(super) fn take_put_aside(&mut self, old: &mut Self) {
+        let is_of_the_same_kind =
+            std::mem::discriminant(&self.data.value) == std::mem::discriminant(&old.data.value);
+        if self.data.key == old.data.key && is_of_the_same_kind {
+            self.put_aside = old.put_aside.take();
         }
     }
 
@@ -155,6 +163,9 @@ impl KeyValues {
     }
 
     pub(super) fn attach(&mut self, id: RowId, is_attached: bool, cx: &mut Context<Self>) {
+        if self.is_disabled {
+            return;
+        }
         let Some(row) = self.row_mut(id) else { return };
         if matches!(row.data.value, RowValue::Attached(_)) == is_attached {
             return;
@@ -213,6 +224,9 @@ impl KeyValues {
     }
 
     pub(super) fn move_row(&mut self, id: RowId, down: bool, cx: &mut Context<Self>) -> bool {
+        if self.is_disabled {
+            return false;
+        }
         let Some(index) = self.index_of(id) else {
             return false;
         };

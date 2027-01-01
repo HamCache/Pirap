@@ -221,6 +221,8 @@ pub enum TokenCommand {
     Forget(DocPath),
 }
 
+pub struct RowIsGone;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FilePlace {
     Body,

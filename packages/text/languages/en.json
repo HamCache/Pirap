@@ -1508,6 +1508,7 @@
       "language": "Language",
       "about_json": "Comments are allowed and are taken out when sent",
       "about_text": "Plain text",
+      "file_not_added": "The file was not added, because the row that asked for it is no longer shown. Choose it again.",
       "format": "Format",
       "broken": "The JSON is wrong here",
       "content_type_auto": "Automatic",

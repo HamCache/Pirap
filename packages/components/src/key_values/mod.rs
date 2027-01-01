@@ -2,12 +2,17 @@ mod row;
 mod table;
 mod text_form;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Context, Entity, EventEmitter, SharedString, Subscription, UniformListScrollHandle, Window,
 };
 
+use pirap_domain::Extra;
+
+use crate::utilities::WayOut;
 use crate::{KnownNames, Reach, VariableEvent, VariableText};
 use row::Row;
 
@@ -42,6 +47,7 @@ pub struct KeyValue {
     pub description: String,
     pub content_type: String,
     pub origin: Option<usize>,
+    pub extra: Extra,
 }
 
 impl Default for KeyValue {
@@ -53,6 +59,7 @@ impl Default for KeyValue {
             description: String::new(),
             content_type: String::new(),
             origin: None,
+            extra: Extra::new(),
         }
     }
 }
@@ -83,7 +90,12 @@ pub enum KeyValueColumns {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct RowId(usize);
+pub struct RowId {
+    table: usize,
+    row: usize,
+}
+
+static NEXT_TABLE: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone)]
 pub enum KeyValuesEvent {
@@ -109,7 +121,7 @@ struct TextMode {
     opened: Vec<KeyValue>,
     matched: Vec<Option<usize>>,
     lines: usize,
-    leaves_with_tab: bool,
+    way_out: WayOut,
     _typing: Subscription,
 }
 
@@ -121,6 +133,7 @@ impl TextMode {
         for (old, new) in self.matched.iter().zip(rows) {
             if let Some(row) = old.and_then(|old| self.opened.get_mut(old)) {
                 row.origin = new.origin;
+                row.extra.clone_from(&new.extra);
             }
         }
         self.rows = rows.to_vec();
@@ -133,6 +146,7 @@ pub struct KeyValues {
     columns: KeyValueColumns,
     names: KnownNames,
     rows: Vec<Row>,
+    serial: usize,
     next_id: usize,
     text: Option<TextMode>,
     removal: Option<Removal>,
@@ -177,6 +191,7 @@ impl KeyValues {
             columns,
             names: KnownNames::default(),
             rows: Vec::new(),
+            serial: NEXT_TABLE.fetch_add(1, Ordering::Relaxed),
             next_id: 0,
             text: None,
             removal: None,
@@ -204,7 +219,7 @@ impl KeyValues {
             self.adopt_origins(&rows);
             return;
         }
-        self.fill(rows);
+        self.refill(rows);
         if self.text.take().is_some() {
             self.start_text(window, cx);
         }
@@ -250,11 +265,23 @@ impl KeyValues {
         }
     }
 
-    pub fn set_attached(&mut self, row: RowId, path: impl Into<String>, cx: &mut Context<Self>) {
-        let Some(row) = self.row_mut(row) else { return };
-        row.data.value = RowValue::Attached(Some(path.into()));
+    pub fn set_attached(
+        &mut self,
+        row: RowId,
+        path: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(row) = self.row_mut(row) else {
+            return false;
+        };
+        let attached = RowValue::Attached(Some(path.into()));
+        let before = std::mem::replace(&mut row.data.value, attached);
+        if matches!(before, RowValue::Text(_)) {
+            row.put_aside = Some(before);
+        }
         self.grow();
         self.changed(cx);
+        true
     }
 
     pub fn can_be_text(&self) -> bool {
@@ -293,11 +320,11 @@ impl KeyValues {
             InputEvent::Change => {
                 let typed = state.read(cx).value();
                 if let Some(text) = &mut table.text {
+                    text.way_out.close();
                     let read = text_form::with_text(&text.opened, &typed);
                     text.rows = read.rows;
                     text.matched = read.matched;
                     text.lines = count_lines(&typed);
-                    text.leaves_with_tab = false;
                 }
                 cx.emit(KeyValuesEvent::Changed);
             }
@@ -305,8 +332,8 @@ impl KeyValues {
                 secondary: true, ..
             } => cx.emit(KeyValuesEvent::EnterPressed { with_command: true }),
             InputEvent::Blur => {
-                if let Some(text) = &mut table.text {
-                    text.leaves_with_tab = false;
+                if let Some(text) = &table.text {
+                    text.way_out.close();
                 }
             }
             InputEvent::PressEnter { .. } | InputEvent::Focus => {}
@@ -317,7 +344,7 @@ impl KeyValues {
             matched: (0..rows.len()).map(Some).collect(),
             rows,
             lines,
-            leaves_with_tab: false,
+            way_out: WayOut::new(cx),
             _typing: typing,
         });
     }
@@ -342,27 +369,49 @@ impl KeyValues {
         }
         let mut new = rows.iter();
         for row in &mut self.rows[..filled] {
-            row.data.origin = (row.is_given_out())
-                .then(|| new.next().and_then(|row| row.origin))
-                .flatten();
+            let new = row.is_given_out().then(|| new.next()).flatten();
+            row.data.origin = new.and_then(|row| row.origin);
+            if let Some(new) = new {
+                row.data.extra.clone_from(&new.extra);
+            }
         }
     }
 
     fn fill(&mut self, rows: Vec<KeyValue>) {
         self.rows.clear();
         self.insert(0, rows);
-        self.rows.push(Row::new(self.next_id, KeyValue::default()));
-        self.next_id += 1;
+        let blank = Row::new(self.new_id(), KeyValue::default());
+        self.rows.push(blank);
         self.removal = None;
         self.reach = Reach::default();
     }
 
+    fn refill(&mut self, rows: Vec<KeyValue>) {
+        let filled = self.rows.len() - 1;
+        let is_as_long = filled == rows.len();
+        let mut before = std::mem::take(&mut self.rows);
+        self.fill(rows);
+        if !is_as_long {
+            return;
+        }
+        for (new, old) in self.rows.iter_mut().zip(&mut before) {
+            new.take_put_aside(old);
+        }
+    }
+
+    fn new_id(&mut self) -> RowId {
+        let row = self.next_id;
+        self.next_id += 1;
+        RowId {
+            table: self.serial,
+            row,
+        }
+    }
+
     fn insert(&mut self, at: usize, rows: Vec<KeyValue>) {
-        let first = self.next_id;
-        self.next_id += rows.len();
-        let rows = rows.into_iter().enumerate();
         let rows: Vec<Row> = rows
-            .map(|(index, data)| Row::new(first + index, data))
+            .into_iter()
+            .map(|data| Row::new(self.new_id(), data))
             .collect();
         self.rows.splice(at..at, rows);
     }
@@ -370,8 +419,8 @@ impl KeyValues {
     fn grow(&mut self) {
         let needs_a_row = self.rows.last().is_none_or(|row| !row.data.is_blank());
         if needs_a_row {
-            self.rows.push(Row::new(self.next_id, KeyValue::default()));
-            self.next_id += 1;
+            let blank = Row::new(self.new_id(), KeyValue::default());
+            self.rows.push(blank);
         }
     }
 

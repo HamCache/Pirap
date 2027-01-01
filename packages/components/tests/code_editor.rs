@@ -1,5 +1,6 @@
 mod common;
 
+use gpui_kit::base::actions::Cancel;
 use gpui_kit::base::test_support::texts;
 use gpui_kit::component::highlighter::SyntaxHighlighter;
 use gpui_kit::component::input::{EditorState, Rope};
@@ -21,6 +22,7 @@ struct Form {
     names: KnownNames,
     is_read_only: bool,
     heard: Vec<CodeEvent>,
+    asked_to_close: usize,
     _hears: Subscription,
 }
 
@@ -42,17 +44,20 @@ impl Form {
             names: names.into_iter().collect(),
             is_read_only: false,
             heard: Vec::new(),
+            asked_to_close: 0,
             _hears: hears,
         }
     }
 }
 
 impl Render for Form {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let editor = CodeEditor::new("body", "Body", &self.text)
             .names(&self.names)
             .read_only(self.is_read_only);
         div()
+            .key_context("Dialog")
+            .on_action(cx.listener(|form, _: &Cancel, _, _| form.asked_to_close += 1))
             .size_full()
             .flex()
             .flex_col()
@@ -331,6 +336,42 @@ fn tab_indents_and_leaves_after_escape(cx: &mut TestAppContext) {
     assert!(page.is_in_the_editor());
     page.press("tab");
     assert!(page.is_in_the_editor(), "it indents again");
+}
+
+#[gpui_kit::test]
+fn any_other_key_after_escape_gives_tab_its_meaning_back(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "1");
+    page.press("escape");
+    page.press("left");
+    page.press("tab");
+    assert!(page.is_in_the_editor());
+    assert_eq!(page.text(), "  1");
+}
+
+#[gpui_kit::test]
+fn escape_that_collapses_cursors_is_not_the_way_out(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Plain, "one\ntwo");
+    page.press("cmd-alt-down");
+    page.press("escape");
+    page.press("tab");
+    assert!(
+        page.is_in_the_editor(),
+        "the first escape only left one cursor"
+    );
+    page.press("escape");
+    page.press("tab");
+    assert!(!page.is_in_the_editor());
+}
+
+#[gpui_kit::test]
+fn the_way_out_does_not_close_a_dialog_around_the_editor(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "1");
+    let asked =
+        |page: &mut Page<'_, Form>| page.view.read_with(page.cx, |form, _| form.asked_to_close);
+    page.press("escape");
+    assert_eq!(asked(&mut page), 0);
+    page.press("escape");
+    assert_eq!(asked(&mut page), 1, "the next one is the dialog's");
 }
 
 #[gpui_kit::test]

@@ -20,6 +20,7 @@ use pirap_themes::{Scheme, Tokens, look, tokens};
 use super::find::Find;
 use super::json::{JsonBreak, JsonKind, formatted_json, kinds_around_variables};
 use super::suggestions::{Suggester, Suggestions};
+use crate::utilities::WayOut;
 use crate::variable_field::{Attention, place_in, variable_style};
 use crate::{HoldsVariables, KnownNames, VariableEvent, VariablePlace};
 
@@ -152,7 +153,7 @@ pub struct CodeText {
     wants_wrap: bool,
     is_wrapped: bool,
     pub(super) find: Option<Find>,
-    pub(super) leaves_with_tab: bool,
+    pub(super) way_out: WayOut,
     attention: Attention,
     _typing: Subscription,
 }
@@ -228,7 +229,7 @@ impl CodeText {
             } => {}
             InputEvent::Focus => cx.emit(CodeEvent::Focused),
             InputEvent::Blur => {
-                text.leaves_with_tab = false;
+                text.way_out.close();
                 cx.emit(CodeEvent::Blurred);
             }
         });
@@ -246,7 +247,7 @@ impl CodeText {
             wants_wrap: true,
             is_wrapped,
             find: None,
-            leaves_with_tab: false,
+            way_out: WayOut::new(cx),
             attention: Attention::default(),
             _typing: typing,
         };
@@ -260,7 +261,7 @@ impl CodeText {
         self.check_the_limit_of_find(cx);
         self.marked.set(None);
         self.problems.clear();
-        self.leaves_with_tab = false;
+        self.way_out.close();
         cx.emit(CodeEvent::Changed);
         cx.emit(VariableEvent::Changed);
         cx.notify();
@@ -367,12 +368,6 @@ impl CodeText {
         };
         cx.emit(VariableEvent::Entered(place));
         true
-    }
-
-    pub(super) fn heard_an_escape(&mut self, cx: &App) {
-        if !self.state.read(cx).completion_menu_state().open {
-            self.leaves_with_tab = true;
-        }
     }
 
     pub fn variables(&self, cx: &App) -> Vec<Range<usize>> {

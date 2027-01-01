@@ -12,7 +12,7 @@ use pirap_themes::tokens;
 
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::EntryTable;
-use crate::screens::request::model::{FilePlace, Page, RequestChange};
+use crate::screens::request::model::{FilePlace, Page, RequestChange, RowIsGone};
 
 fn rows_of(request: &Request) -> &[FormRow] {
     match &request.body {
@@ -34,24 +34,22 @@ fn shown(row: &FormRow) -> KeyValue {
         description: row.description.clone(),
         content_type: row.content_type.clone(),
         origin: None,
+        extra: row.extra.clone(),
     }
 }
 
-fn written(rows: Vec<KeyValue>, before: &[FormRow]) -> Vec<FormRow> {
+fn written(rows: Vec<KeyValue>) -> Vec<FormRow> {
     rows.into_iter()
-        .map(|row| {
-            let old = row.origin.and_then(|origin| before.get(origin));
-            FormRow {
-                extra: old.map(|old| old.extra.clone()).unwrap_or_default(),
-                name: row.key,
-                value: match row.value {
-                    RowValue::Text(text) => FormValue::Value(text),
-                    RowValue::Attached(file) => FormValue::Attached(file.unwrap_or_default()),
-                },
-                content_type: row.content_type,
-                enabled: row.is_on,
-                description: row.description,
-            }
+        .map(|row| FormRow {
+            extra: row.extra,
+            name: row.key,
+            value: match row.value {
+                RowValue::Text(text) => FormValue::Value(text),
+                RowValue::Attached(file) => FormValue::Attached(file.unwrap_or_default()),
+            },
+            content_type: row.content_type,
+            enabled: row.is_on,
+            description: row.description,
         })
         .collect()
 }
@@ -64,7 +62,7 @@ fn form_change(rows: Vec<KeyValue>, request: &Request) -> Option<RequestChange> 
     else {
         return None;
     };
-    let after = written(rows, before);
+    let after = written(rows);
     (after != *before).then(|| {
         RequestChange::Body(Body::FormData {
             rows: after,
@@ -123,10 +121,16 @@ impl FormTable {
         file: String,
         request: &Request,
         cx: &mut Context<RequestScreen>,
-    ) -> Option<RequestChange> {
-        self.table
-            .update(cx, |table, cx| table.set_attached(row, file, cx));
-        form_change(self.table.read(cx).rows(), request)
+    ) -> Result<Option<RequestChange>, RowIsGone> {
+        let is_form = matches!(request.body, Body::FormData { .. });
+        let is_attached = is_form
+            && self
+                .table
+                .update(cx, |table, cx| table.set_attached(row, file, cx));
+        if !is_attached {
+            return Err(RowIsGone);
+        }
+        Ok(form_change(self.table.read(cx).rows(), request))
     }
 
     pub fn element(

@@ -4,8 +4,8 @@ use gpui_kit::{div, px};
 use pirap_components::{
     KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, KnownNames, RowValue, text_switch, words,
 };
+use pirap_domain::HeaderEntry;
 use pirap_domain::request::Request;
-use pirap_domain::{Extra, HeaderEntry};
 use pirap_text::Msg;
 
 use crate::screens::request::RequestScreen;
@@ -17,18 +17,15 @@ fn row_of(entry: &HeaderEntry) -> KeyValue {
         key: entry.name.clone(),
         value: RowValue::Text(entry.value.clone()),
         description: entry.description.clone(),
+        extra: entry.extra.clone(),
         ..KeyValue::default()
     }
 }
 
-fn entries_of(rows: Vec<KeyValue>, before: &[HeaderEntry]) -> Vec<HeaderEntry> {
-    let extra_of = |row: &KeyValue| -> Option<Extra> {
-        let entry = before.get(row.origin?)?;
-        Some(entry.extra.clone())
-    };
+fn entries_of(rows: Vec<KeyValue>) -> Vec<HeaderEntry> {
     rows.into_iter()
         .map(|row| HeaderEntry {
-            extra: extra_of(&row).unwrap_or_default(),
+            extra: row.extra,
             enabled: row.is_on,
             name: row.key,
             value: match row.value {
@@ -64,7 +61,7 @@ impl EntryTable {
                 let request = screen.model.page.as_ref().map(|page| &page.request);
                 let change = request.and_then(|request| {
                     let before = read(request);
-                    let after = entries_of(rows, before);
+                    let after = entries_of(rows);
                     (after != before).then(|| write(after, request))
                 });
                 if let Some(change) = change {

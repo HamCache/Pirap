@@ -3,9 +3,7 @@ mod json;
 mod suggestions;
 mod text;
 
-use gpui_kit::component::input::{
-    Editor, Escape, GutterStyle, IndentInline, OutdentInline, Search,
-};
+use gpui_kit::component::input::{Editor, GutterStyle, Search};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Entity, Focusable as _, KeyDownEvent, MouseMoveEvent, Role, SharedString,
@@ -141,18 +139,6 @@ impl CodeEditor {
     }
 }
 
-fn leave(text: &Entity<CodeText>, forward: bool, window: &mut Window, cx: &mut App) {
-    if !text.read(cx).leaves_with_tab {
-        return;
-    }
-    cx.stop_propagation();
-    if forward {
-        window.focus_next(cx);
-    } else {
-        window.focus_prev(cx);
-    }
-}
-
 fn on_key(text: &Entity<CodeText>, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
     let keys = &event.keystroke.modifiers;
     if event.keystroke.key != "g" || !keys.platform || !text.read(cx).is_finding() {
@@ -183,24 +169,11 @@ impl RenderOnce for CodeEditor {
                 painted.update(cx, |text, cx| text.look_again(window, cx));
             },
         );
-        let (on, back, escaped, finding, keys) = (
-            self.text.clone(),
-            self.text.clone(),
-            self.text.clone(),
-            self.text.clone(),
-            self.text.clone(),
-        );
-        let code = div()
-            .id(SharedString::from(format!("{}-code", self.id)))
-            .capture_action(move |_: &IndentInline, window, cx| {
-                leave(&on, true, window, cx);
-            })
-            .capture_action(move |_: &OutdentInline, window, cx| {
-                leave(&back, false, window, cx);
-            })
-            .capture_action(move |_: &Escape, _, cx| {
-                escaped.update(cx, |text, cx| text.heard_an_escape(cx));
-            })
+        let (finding, keys) = (self.text.clone(), self.text.clone());
+        let code = div().id(SharedString::from(format!("{}-code", self.id)));
+        let way_out = &self.text.read(cx).way_out;
+        let code = way_out
+            .offer(code, !self.is_read_only)
             .capture_key_down(move |event, _, cx| {
                 if edits_the_variable(event) && entered.update(cx, |text, cx| text.enter(cx)) {
                     cx.stop_propagation();
