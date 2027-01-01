@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::TestAppContext;
-use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use pirap_application::testing::answer_to;
 
 use crate::common::Opened;
+use crate::common::requests::{self, open_requests};
 use crate::common::server::SlowServer;
 use crate::common::shop::Shop;
 use crate::{open_list, shop, wait};
@@ -23,7 +24,7 @@ struct Served {
 
 fn served() -> Served {
     let server = SlowServer::default();
-    let mut shop = shop(crate::common::requests::request("List", "GET"));
+    let mut shop = shop(requests::request("List", "GET"));
     shop.fakes.sender = server.sender();
     Served { server, shop }
 }
@@ -396,4 +397,164 @@ fn the_words_of_the_body_are_thai_when_the_app_is(cx: &mut TestAppContext) {
     assert_eq!(app.note().as_deref(), Some("คัดลอกแล้ว"));
     app.view(PREVIEW);
     assert!(app.says("ไม่มีตัวอย่างสำหรับ body นี้"));
+}
+
+fn long_list(bytes: usize) -> String {
+    let row = "{\"sku\":\"SEED-1KG\",\"qty\":2},";
+    let rows = row.repeat(bytes / row.len() + 1);
+    format!("[{}]", rows.trim_end_matches(','))
+}
+
+const FORMATTED_APART: usize = 300 * 1024;
+const LARGE: usize = 1536 * 1024;
+
+impl Opened<'_> {
+    fn copied(&mut self) -> String {
+        self.click("answer-copy");
+        self.clipboard().unwrap_or_default()
+    }
+
+    fn is_formatted(&mut self) -> bool {
+        self.has("answer-copy") && self.copied().starts_with("[\n  {")
+    }
+
+    fn texts_before_the_formatting(&mut self) -> Vec<String> {
+        self.click("answer-language");
+        self.cx.update(|window, cx| {
+            window.click(("choice", 0_usize), cx);
+            window.render_frame(cx);
+            gpui_kit::base::test_support::texts(window)
+                .iter()
+                .map(|text| text.text().to_owned())
+                .collect()
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn a_long_body_says_it_is_being_formatted_until_it_is(cx: &mut TestAppContext) {
+    let served = served();
+    let came = long_list(FORMATTED_APART);
+    let mut app = served.send("text/plain", came.clone(), cx);
+    assert_eq!(app.code(), came);
+    let before = app.texts_before_the_formatting();
+    let is_waiting = |text: &String| text.starts_with("Formatting ");
+    assert!(before.iter().any(is_waiting), "{before:?}");
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+    assert!(!app.texts().iter().any(is_waiting));
+}
+
+#[gpui_kit::test]
+fn a_large_body_is_not_wrapped_and_says_so(cx: &mut TestAppContext) {
+    let served = served();
+    let came = long_list(LARGE);
+    let mut app = served.send("application/json", came.clone(), cx);
+    let large = "Large body. Lines are not wrapped.";
+    assert_eq!(app.note().as_deref(), Some(large));
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+    assert_eq!(app.find("answer-wrap").disabled(), Some(true));
+    app.click("answer-wrap");
+    assert!(!app.wraps());
+    app.view(RAW);
+    assert!(app.copied() == came, "raw is what came");
+}
+
+#[gpui_kit::test]
+fn a_body_over_the_limit_is_only_saved(cx: &mut TestAppContext) {
+    let served = served();
+    let came = long_list(21 * 1024 * 1024).into_bytes();
+    let mut app = served.send("application/json", came.clone(), cx);
+    assert!(app.says("This body is too large to show"));
+    let about = app.texts();
+    let reads_it = |text: &String| text.ends_with("Save it to a file to read it.");
+    assert!(about.iter().any(reads_it), "{about:?}");
+    for gone in [
+        "answer-language",
+        "answer-wrap",
+        "answer-copy",
+        "answer-find",
+    ] {
+        assert!(!app.has(gone), "{gone}");
+    }
+    assert!(!app.has(("switch", PRETTY)));
+    app.click("answer-save-body");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file is written", |app| app.note().is_some());
+    let saved = served.saved(&target()).expect("the file is there");
+    assert!(saved == came, "{} of {} bytes", saved.len(), came.len());
+}
+
+fn open_two<'a>(served: &Served, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_requests(&served.shop, cx);
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+    }
+    app.click(("tab", 0_usize));
+    app
+}
+
+fn served_two() -> Served {
+    let server = SlowServer::default();
+    let mut shop = requests::shop();
+    shop.fakes.sender = server.sender();
+    Served { server, shop }
+}
+
+#[gpui_kit::test]
+fn a_long_body_left_while_formatting_is_formatted_on_its_own_tab(cx: &mut TestAppContext) {
+    let served = served_two();
+    served.next("text/plain", long_list(FORMATTED_APART));
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    app.click("answer-language");
+    app.cx.update(|window, cx| {
+        window.click(("choice", 0_usize), cx);
+        window.render_frame(cx);
+        window.click(("tab", 1_usize), cx);
+    });
+    app.settle();
+    assert!(!app.says("200 OK"), "the other tab has no answer");
+    assert!(!app.has("answer-language"));
+    app.click(("tab", 0_usize));
+    wait(&mut app, "the answer is back", |app| app.says("200 OK"));
+    assert_eq!(app.language(), "Language: JSON");
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+}
+
+#[gpui_kit::test]
+fn an_answer_stays_with_its_branch(cx: &mut TestAppContext) {
+    let served = served_two();
+    served.next("application/json", long_list(LARGE));
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    served.shop.switch_git_to("feature");
+    wait(&mut app, "the other branch", |app| !app.says("200 OK"));
+    served.shop.switch_git_to("main");
+    wait(&mut app, "the first branch", |app| app.says("200 OK"));
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+}
+
+#[gpui_kit::test]
+fn each_tab_shows_its_own_answer(cx: &mut TestAppContext) {
+    const CREATE: &str = "http://shop.test/Create";
+    let served = served_two();
+    served.next("text/plain", long_list(FORMATTED_APART));
+    served.server.answer(CREATE, 201, "{\"id\":7}");
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the first answer", |app| app.says("200 OK"));
+    app.click(("tab", 1_usize));
+    served.shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    wait(&mut app, "the second answer", |app| app.says("201 Created"));
+    assert_eq!(app.copied(), "{\n  \"id\": 7\n}");
+    app.click(("tab", 0_usize));
+    assert!(app.says("200 OK"));
+    assert!(app.copied() == long_list(FORMATTED_APART));
+    app.click(("tab", 1_usize));
+    assert_eq!(app.copied(), "{\n  \"id\": 7\n}");
 }
