@@ -41,6 +41,7 @@ pub const STATES: &[&str] = &[
     "req-answer-empty",
     "req-answer-binary",
     "req-answer-picture",
+    "req-answer-markdown",
     "req-answer-not-json",
     "req-answer-large",
     "req-answer-too-large",
@@ -229,7 +230,15 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         screen.set(environment::states::dev(), window, cx)
     });
     match group {
-        "req" => return request::states::show(shell, name, window, cx),
+        "req" => {
+            let is_known = request::states::show(shell, name, window, cx);
+            if name == "answer-markdown" {
+                shell.request.update(cx, |screen, cx| {
+                    screen.preview_the_answer_once_drawn(window, cx);
+                });
+            }
+            return is_known;
+        }
         "env" => return environment::states::show(shell, name, window, cx),
         "hist" => return history::states::show(shell, name, window, cx),
         "set" => return settings::states::show(shell, name, window, cx),

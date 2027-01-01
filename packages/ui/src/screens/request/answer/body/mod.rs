@@ -284,6 +284,26 @@ impl Body {
     }
 }
 
+#[cfg(feature = "dev")]
+impl RequestScreen {
+    pub(crate) fn preview_the_answer_once_drawn(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.on_next_frame(window, |screen, window, cx| {
+            let parts = screen.answer_parts.as_mut();
+            match parts.and_then(|parts| parts.body.as_mut()) {
+                Some(body) => {
+                    body.view = View::Preview;
+                    cx.notify();
+                }
+                None => screen.preview_the_answer_once_drawn(window, cx),
+            }
+        });
+    }
+}
+
 impl RequestScreen {
     fn with_body(
         &mut self,

@@ -558,3 +558,12 @@ fn each_tab_shows_its_own_answer(cx: &mut TestAppContext) {
     app.click(("tab", 1_usize));
     assert_eq!(app.copied(), "{\n  \"id\": 7\n}");
 }
+
+#[gpui_kit::test]
+fn the_draft_state_of_markdown_shows_its_preview(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = open_list(&served.shop, cx);
+    app.show("req-answer-markdown");
+    assert!(app.is_view(PREVIEW));
+    assert!(app.says("Order 1042"), "{:?}", app.texts());
+}
