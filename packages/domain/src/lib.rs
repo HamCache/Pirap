@@ -19,6 +19,7 @@ pub mod graph;
 pub mod graphql;
 pub mod hash;
 pub mod history;
+mod host_spellings;
 pub mod json_text;
 pub mod kept_body;
 pub mod labels;
@@ -67,6 +68,7 @@ pub use history::{
     Actor, ClientName, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
     LoggedEntry, LoggedEvent, StoredEntry,
 };
+pub use host_spellings::{spellings_in_another_host, spellings_in_the_host};
 pub use kept_body::{KeptBodies, KeptBody, KeptContent, KeptRow, KeptValue, StoredBodies};
 pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};

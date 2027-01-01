@@ -1,10 +1,12 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use pirap_domain::{DocPath, RedactedText, Redactor, SecretValue, Timestamp};
+use pirap_domain::{
+    Address, DocPath, RedactedText, Redactor, SecretValue, Timestamp, spellings_in_another_host,
+};
 
 use super::WorkspaceSession;
 use crate::lock;
@@ -599,7 +601,8 @@ pub(super) struct Traced<'a> {
     session: &'a WorkspaceSession,
     origin: RequestOrigin,
     asked_by: AskedBy<'a>,
-    used: Vec<SecretValue>,
+    used: Mutex<Vec<SecretValue>>,
+    first_host: OnceLock<String>,
     legs: Mutex<Legs>,
 }
 
@@ -615,7 +618,8 @@ impl<'a> Traced<'a> {
             session,
             origin,
             asked_by,
-            used,
+            used: Mutex::new(used),
+            first_host: OnceLock::new(),
             legs: Mutex::new(Legs {
                 row: 0,
                 is_open: false,
@@ -635,19 +639,49 @@ impl<'a> Traced<'a> {
         let answer = sender.send_watched(order, stop, self);
         match &answer {
             Ok(answer) => self.answered(answer),
-            Err(error) => self.failed(error),
+            Err(error) => {
+                if let SendError::PrivatePayloadKept { host } = error {
+                    self.learn_the_spellings_in(host);
+                }
+                self.failed(error);
+            }
         }
-        answer
+        answer.map_err(|error| {
+            let redactor = Redactor::without_short_secrets(&*lock(&self.used));
+            error.hidden_by(|text| redactor.redact(text).to_string())
+        })
+    }
+
+    pub fn secrets(self) -> Vec<SecretValue> {
+        let used = self.used.into_inner();
+        used.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn see_the_host_of(&self, url: &str) {
+        let Ok(Address { host, .. }) = Address::of(url) else {
+            return;
+        };
+        if *self.first_host.get_or_init(|| host.clone()) != host {
+            self.learn_the_spellings_in(&host);
+        }
+    }
+
+    fn learn_the_spellings_in(&self, url: &str) {
+        let mut used = lock(&self.used);
+        let mut new = spellings_in_another_host(url, &used);
+        new.retain(|spelling| !used.contains(spelling));
+        self.session.dev_log.learned(&new);
+        used.append(&mut new);
     }
 
     fn hide(&self, text: &str) -> RedactedText {
-        let hidden = self.session.hide_used(text, &self.used);
+        let hidden = self.session.hide_used(text, &lock(&self.used));
         hidden.cut_to_bytes(MOST_BYTES_OF_A_TEXT)
     }
 
     fn hide_headers(&self, headers: &[(String, String)]) -> Vec<(String, RedactedText)> {
         let hide = |(name, value): &(String, String)| {
-            let hidden = self.session.hide_header(name, value, &self.used);
+            let hidden = self.session.hide_header(name, value, &lock(&self.used));
             let name = self.hide(name).to_string();
             (name, hidden.cut_to_bytes(MOST_BYTES_OF_A_TEXT))
         };
@@ -655,6 +689,7 @@ impl<'a> Traced<'a> {
     }
 
     fn open(&self, method: &str, url: &str, headers: &[(String, String)]) {
+        self.see_the_host_of(url);
         let learned = self.session.learned_so_far();
         let method = self.hide(method).to_string();
         let url = self.hide(url);

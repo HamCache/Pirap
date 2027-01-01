@@ -8,7 +8,7 @@ use pirap_domain::request::Request;
 use pirap_domain::{
     Address, BranchKey, Carried, DocKind, DocPath, Document, Globals, Level as LevelName,
     LevelValues, LocalValue, Reach, RedactedText, Redactor, ResolvedValue, RunValue, SecretMap,
-    SecretSlot, SecretValue, ServerOrigin, VarName,
+    SecretSlot, SecretValue, ServerOrigin, VarName, spellings_in_the_host,
 };
 
 use super::consent::Gate;
@@ -349,7 +349,17 @@ impl<'a> Scripting<'a> {
     }
 
     pub fn also_hide(&self, secrets: &[SecretValue]) {
-        lock(&self.secrets).extend_from_slice(secrets);
+        let mut known = lock(&self.secrets);
+        for secret in secrets {
+            if !known.contains(secret) {
+                known.push(secret.clone());
+            }
+        }
+    }
+
+    pub fn also_hide_the_host_of(&self, url: &str) {
+        let spelled_otherwise = spellings_in_the_host(url, &self.secrets());
+        self.also_hide(&spelled_otherwise);
     }
 
     pub fn reached(&self) -> &Reached {
@@ -653,10 +663,13 @@ impl<'a> Scripting<'a> {
         if stop.is_stopped() {
             return Err(not_answered(SendError::Stopped));
         }
-        let mut used = self.secrets();
-        used.extend(prepared.secrets.iter().cloned());
+        self.also_hide(&prepared.secrets);
+        self.also_hide_the_host_of(&prepared.order.url);
+        let used = self.secrets();
         let traced = Traced::new(self.session, RequestOrigin::Script, self.asked_by(), used);
         let answer = traced.send(self.ports.sender.as_ref(), &prepared.order, stop);
+        self.also_hide(&traced.secrets());
+        self.tell_the_engine_what_to_hide();
         let answer = answer.map_err(|error| {
             self.reached.a_word_of(&prepared.order.url);
             not_answered(error)

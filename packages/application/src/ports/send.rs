@@ -233,6 +233,36 @@ pub enum SendError {
     },
 }
 
+impl SendError {
+    pub(crate) fn hidden_by(self, hide: impl Fn(&str) -> String) -> Self {
+        match self {
+            Self::BadUrl(why) => Self::BadUrl(hide(&why)),
+            Self::HostNotFound(host) => Self::HostNotFound(hide(&host)),
+            Self::NotConnected { address, kind } => Self::NotConnected {
+                address: hide(&address),
+                kind,
+            },
+            Self::ProxyRefused { proxy, reason } => Self::ProxyRefused {
+                proxy: hide(&proxy),
+                reason: hide(&reason),
+            },
+            Self::NotTrusted(why) => Self::NotTrusted(hide(&why)),
+            Self::Tls(why) => Self::Tls(hide(&why)),
+            Self::PrivatePayloadKept { host } => Self::PrivatePayloadKept { host: hide(&host) },
+            Self::BadAnswer(why) => Self::BadAnswer(hide(&why)),
+            error @ (Self::Stopped
+            | Self::TimedOut(_)
+            | Self::BadMethod(_)
+            | Self::BadHeader(_)
+            | Self::BadCertificate(_)
+            | Self::BadCredentials(_)
+            | Self::TooManyRedirects(_)
+            | Self::ConnectionLost
+            | Self::Unreadable { .. }) => error,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddedHeader {
     pub name: &'static str,
