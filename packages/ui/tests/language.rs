@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 130] = [
+const SAME_IN_BOTH: [&str; 132] = [
     "API Key",
     "AWS Signature",
     "Access Key",
@@ -97,17 +97,19 @@ const SAME_IN_BOTH: [&str; 130] = [
     "OpenID Connect",
     "Orders API",
     "Params",
+    "Performance",
     "Password Credentials",
     "Password",
     "Path",
     "Payload",
-    "Performance",
+    "Payments",
     "Post-response",
     "Prefix",
     "Proxy",
     "Query params",
     "Query",
     "Redirect",
+    "Refunds",
     "Region",
     "Request",
     "Rules",
