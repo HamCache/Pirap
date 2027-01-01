@@ -3,7 +3,9 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{SignatureHelpNext, SignatureHelpPrevious, Textarea, Undo};
+use gpui_kit::component::input::{
+    Escape, IndentInline, OutdentInline, SignatureHelpNext, SignatureHelpPrevious, Textarea, Undo,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, AvailableSpace, ContentMask, Context, Div, ElementId, Entity, Focusable as _,
@@ -404,7 +406,25 @@ impl KeyValues {
             .into_any_element()
     }
 
-    fn text_area(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+    fn hear_an_escape(&mut self) {
+        if let Some(text) = &mut self.text {
+            text.leaves_with_tab = true;
+        }
+    }
+
+    fn leave_the_text(&self, forward: bool, window: &mut Window, cx: &mut App) {
+        if !self.text.as_ref().is_some_and(|text| text.leaves_with_tab) {
+            return;
+        }
+        cx.stop_propagation();
+        if forward {
+            window.focus_next(cx);
+        } else {
+            window.focus_prev(cx);
+        }
+    }
+
+    fn text_area(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let text = self.text.as_ref()?;
         let (state, lines) = (&text.state, text.lines as f32);
         let tokens = tokens(cx);
@@ -427,6 +447,13 @@ impl KeyValues {
         let frame = div()
             .id(SharedString::from(format!("{}-text", self.id)))
             .test_support()
+            .capture_action(cx.listener(|table, _: &Escape, _, _| table.hear_an_escape()))
+            .capture_action(cx.listener(|table, _: &IndentInline, window, cx| {
+                table.leave_the_text(true, window, cx);
+            }))
+            .capture_action(cx.listener(|table, _: &OutdentInline, window, cx| {
+                table.leave_the_text(false, window, cx);
+            }))
             .flex_shrink(1.)
             .min_h(px(TEXT_AT_LEAST))
             .h(px((lines * LINE + 2. * LINE).max(TEXT_AT_LEAST)))

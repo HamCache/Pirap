@@ -109,6 +109,7 @@ struct TextMode {
     opened: Vec<KeyValue>,
     matched: Vec<Option<usize>>,
     lines: usize,
+    leaves_with_tab: bool,
     _typing: Subscription,
 }
 
@@ -296,13 +297,19 @@ impl KeyValues {
                     text.rows = read.rows;
                     text.matched = read.matched;
                     text.lines = count_lines(&typed);
+                    text.leaves_with_tab = false;
                 }
                 cx.emit(KeyValuesEvent::Changed);
             }
             InputEvent::PressEnter {
                 secondary: true, ..
             } => cx.emit(KeyValuesEvent::EnterPressed { with_command: true }),
-            InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
+            InputEvent::Blur => {
+                if let Some(text) = &mut table.text {
+                    text.leaves_with_tab = false;
+                }
+            }
+            InputEvent::PressEnter { .. } | InputEvent::Focus => {}
         });
         self.text = Some(TextMode {
             state,
@@ -310,6 +317,7 @@ impl KeyValues {
             matched: (0..rows.len()).map(Some).collect(),
             rows,
             lines,
+            leaves_with_tab: false,
             _typing: typing,
         });
     }
