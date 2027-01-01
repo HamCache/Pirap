@@ -1,4 +1,4 @@
-use gpui_kit::{ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
+use gpui_kit::{ClipboardItem, ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
 use pirap_domain::{AuthData, DocPath, Document, Group, SecretSlot, SecretValue};
@@ -553,4 +553,25 @@ fn a_value_written_in_the_collection_is_not_shown(cx: &mut TestAppContext) {
     assert!(!app.says("made-up-literal"));
     let labels = app.labels();
     assert!(!labels.iter().any(|label| label.contains("made-up-literal")));
+}
+
+#[gpui_kit::test]
+fn a_private_key_pasted_over_lines_keeps_its_lines(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", JWT, By::Mouse);
+    app.turn("auth-algorithm", 3, By::Mouse);
+    app.click_label("Private Key");
+    let pasted = ClipboardItem::new_string("made-up-one\nmade-up-two".to_owned());
+    app.cx.write_to_clipboard(pasted);
+    app.press("cmd-v");
+    app.click("save-request");
+    wait(&mut app, "the request is saved", |app| {
+        app.page().item.draft.is_none()
+    });
+    let on_disk = shop.workspace.documents.load(&in_orders("list"));
+    let on_disk = on_disk.expect("the request is there");
+    let secret = on_disk.secrets.get(&SecretSlot::auth_field("secret"));
+    assert_eq!(secret, Some(&SecretValue::new("made-up-one\nmade-up-two")));
 }
