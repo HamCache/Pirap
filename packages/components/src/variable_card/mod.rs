@@ -25,7 +25,7 @@ use follow::Spot;
 enum Note {
     None,
     Failed(SharedString),
-    ChangedElsewhere(CardSide),
+    ChangedElsewhere(Vec<CardSide>),
     Saved(Vec<CardSide>),
     Undone,
     CouldNotUndo(CardSide),
@@ -92,6 +92,29 @@ impl Opened {
             .filter(|side| !self.is_stranded(*side, cx))
     }
 
+    fn sides_changed_elsewhere(&self, cx: &App) -> Vec<CardSide> {
+        let has_changed = |side: &CardSide| {
+            let field = self.field(*side);
+            field.is_some_and(|field| field.has_changed_elsewhere)
+        };
+        self.saveable_sides(cx).filter(has_changed).collect()
+    }
+
+    fn has_told_about(&self, sides: &[CardSide]) -> bool {
+        match &self.step {
+            Step::Typing(Note::ChangedElsewhere(told)) => {
+                sides.iter().all(|side| told.contains(side))
+            }
+            Step::Typing(_) | Step::Saving(_) | Step::Asking { .. } => sides.is_empty(),
+        }
+    }
+
+    fn tell_what_changed(&mut self, sides: Vec<CardSide>) {
+        self.step = Step::Typing(Note::ChangedElsewhere(sides));
+        self.waiting.clear();
+        self.is_leaving = false;
+    }
+
     fn can_be_typed_in(&self, side: CardSide, cx: &App) -> bool {
         if self.is_stranded(side, cx) {
             return false;
@@ -147,7 +170,6 @@ impl VariableCard {
         if opened.spot.place.name != content.name {
             return;
         }
-        let mut changed_elsewhere = None;
         for side in SIDES {
             let kept = opened.fields[side as usize].take();
             let Some(slot) = content.slot(side) else {
@@ -156,9 +178,7 @@ impl VariableCard {
             let is_secret = content.holds_a_secret(slot);
             let field = match kept {
                 Some(mut field) => {
-                    if field.refresh(slot, is_secret, window, cx) {
-                        changed_elsewhere = Some(side);
-                    }
+                    field.refresh(slot, is_secret, window, cx);
                     field
                 }
                 None => SlotField::new(slot, is_secret, window, cx),
@@ -173,8 +193,9 @@ impl VariableCard {
             opened.waiting.clear();
             opened.is_leaving = false;
         }
-        if let (Some(side), Step::Typing(_)) = (changed_elsewhere, &opened.step) {
-            opened.step = Step::Typing(Note::ChangedElsewhere(side));
+        let changed = opened.sides_changed_elsewhere(cx);
+        if !changed.is_empty() && !matches!(opened.step, Step::Saving(_)) {
+            opened.tell_what_changed(changed);
         }
         if opened.takes_the_focus {
             opened.takes_the_focus = false;
@@ -224,7 +245,12 @@ impl VariableCard {
                 self.show(content, window, cx);
                 return;
             }
-            (CardOutcome::ChangedElsewhere, Some(side)) => Note::ChangedElsewhere(side),
+            (CardOutcome::ChangedElsewhere, Some(side)) => {
+                if let Some(field) = opened.field_mut(side) {
+                    field.has_changed_elsewhere = true;
+                }
+                Note::ChangedElsewhere(vec![side])
+            }
             (CardOutcome::Failed(reason), _) => Note::Failed(reason),
             (CardOutcome::Undone, _) => Note::Undone,
             (CardOutcome::CouldNotUndo(side), _) => Note::CouldNotUndo(side),
@@ -243,7 +269,7 @@ impl VariableCard {
         if !goes_on {
             opened.waiting.clear();
         }
-        let has_a_say = matches!(note, Note::ChangedElsewhere(_) | Note::Failed(_));
+        let has_a_say = matches!(note, Note::Failed(_));
         opened.step = Step::Typing(note.clone());
         self.show(content, window, cx);
         if let Some(opened) = &mut self.opened
@@ -296,7 +322,7 @@ impl VariableCard {
             Step::Typing(_) if opened.is_changed(cx) => {
                 self.save(cx);
                 if let Some(opened) = &mut self.opened {
-                    opened.is_leaving = true;
+                    opened.is_leaving = matches!(opened.step, Step::Saving(_));
                 }
             }
             Step::Typing(_) => self.go_back(window, cx),
@@ -343,6 +369,17 @@ impl VariableCard {
         let Some(opened) = &mut self.opened else {
             return;
         };
+        let changed = opened.sides_changed_elsewhere(cx);
+        if !opened.has_told_about(&changed) {
+            opened.tell_what_changed(changed);
+            cx.notify();
+            return;
+        }
+        for side in changed {
+            if let Some(field) = opened.field_mut(side) {
+                field.has_changed_elsewhere = false;
+            }
+        }
         opened.waiting = opened.saveable_sides(cx).collect();
         opened.saved.clear();
         opened.is_leaving = false;

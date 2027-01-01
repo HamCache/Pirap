@@ -1259,3 +1259,113 @@ fn escape_outside_the_card_drops_what_was_typed_for_another_environment(cx: &mut
     assert_eq!(page.heard(), [CardEvent::Closed]);
     assert!(page.url_is_focused());
 }
+
+fn theirs(side: CardSide, content: &mut CardContent) {
+    match side {
+        Collection => content.collection = Ok(slot(orders(), Some(plain("theirs")), Overridden)),
+        Environment => content.environment.value = Some(plain("theirs")),
+    }
+}
+
+impl Page<'_, Screen> {
+    fn type_in_both(&mut self, collection: &str, environment: &str) {
+        self.enter();
+        self.type_over(environment);
+        self.click("variable-card-collection");
+        self.type_over(collection);
+        self.heard();
+    }
+}
+
+#[gpui_kit::test]
+fn a_question_is_dropped_when_the_file_changes_under_it(cx: &mut TestAppContext) {
+    for comes_with_the_question in [false, true] {
+        let mut page = page(cx, usual());
+        page.enter();
+        page.type_over("made-up-token");
+        page.press("enter");
+        page.heard();
+        let mut changed = usual();
+        theirs(Environment, &mut changed);
+        let question = CardOutcome::NeedsAnswer(CardQuestion::LooksSecret { copy_of: None });
+        if comes_with_the_question {
+            page.tell(question, changed);
+        } else {
+            page.tell(question, usual());
+            page.show(changed);
+        }
+        assert!(!page.is_shown("variable-card-as-is"));
+        assert!(page.says("dev.yaml changed elsewhere. The file now has theirs"));
+        page.click_outside();
+        assert!(page.asked_to_save().is_empty());
+        page.click("variable-card-save");
+        assert_eq!(
+            page.asked_to_save(),
+            [(Environment, "made-up-token".to_owned(), None)]
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_second_value_is_not_saved_over_a_change_during_the_first(cx: &mut TestAppContext) {
+    for comes_with_the_answer in [false, true] {
+        let mut page = page(cx, usual());
+        page.type_in_both("one", "two");
+        page.press("enter");
+        assert_eq!(page.asked_to_save(), [(Collection, "one".to_owned(), None)]);
+        let mut changed = usual();
+        theirs(Environment, &mut changed);
+        if !comes_with_the_answer {
+            page.show(changed.clone());
+        }
+        changed.collection = Ok(slot(orders(), Some(plain("one")), Overridden));
+        page.tell(CardOutcome::Saved, changed);
+        assert!(page.asked_to_save().is_empty());
+        assert!(page.says("dev.yaml changed elsewhere. The file now has theirs"));
+        page.click_outside();
+        assert!(page.asked_to_save().is_empty());
+        page.click("variable-card-save");
+        assert_eq!(
+            page.asked_to_save(),
+            [(Environment, "two".to_owned(), None)]
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn every_value_that_changed_elsewhere_is_named(cx: &mut TestAppContext) {
+    for at_once in [true, false] {
+        let mut page = page(cx, usual());
+        page.type_in_both("one", "two");
+        let mut changed = usual();
+        theirs(Collection, &mut changed);
+        if !at_once {
+            page.show(changed.clone());
+        }
+        theirs(Environment, &mut changed);
+        page.show(changed);
+        assert!(page.says("collection.yaml changed elsewhere"));
+        assert!(page.says("dev.yaml changed elsewhere"));
+        page.click_outside();
+        assert!(page.asked_to_save().is_empty());
+        page.click("variable-card-save");
+        assert_eq!(page.asked_to_save(), [(Collection, "one".to_owned(), None)]);
+    }
+}
+
+#[gpui_kit::test]
+fn a_change_behind_a_failed_save_is_told_before_the_next_save(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.type_in_both("one", "two");
+    page.press("enter");
+    page.heard();
+    let mut changed = usual();
+    theirs(Environment, &mut changed);
+    page.tell(CardOutcome::Failed("the disk is full".into()), changed);
+    assert!(page.says("the disk is full"));
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.says("dev.yaml changed elsewhere"));
+    page.click("variable-card-save");
+    assert_eq!(page.asked_to_save(), [(Collection, "one".to_owned(), None)]);
+}
