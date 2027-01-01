@@ -451,3 +451,20 @@ fn a_value_typed_before_the_name_turns_secret_is_masked(cx: &mut TestAppContext)
     app.settle();
     assert!(!shows_anywhere(&mut app, "made-up-early"));
 }
+
+#[gpui_kit::test]
+fn an_undo_after_a_change_elsewhere_says_so_and_keeps_the_other_value(cx: &mut TestAppContext) {
+    let shop = secret_url();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.write("made-up-typed");
+    app.press("enter");
+    shop.put_secret(&dev(), "api_token", "made-up-elsewhere");
+    shop.reads_again(&dev());
+    app.settle();
+    press_the_button(&mut app, "variable-card-undo");
+    assert_eq!(
+        secret(&shop, "api_token").as_deref(),
+        Some("made-up-elsewhere")
+    );
+    assert!(app.says("Could not undo, because dev.yaml changed elsewhere"));
+}
