@@ -13,7 +13,7 @@ use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
-use super::{Notice, State, WorkspaceSession};
+use super::{Notice, OpenDraft, State, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
@@ -847,7 +847,7 @@ impl WorkspaceSession {
     }
 
     fn make_sure_globals_exist(&self, document: &DocPath, notices: &mut Vec<Notice>) {
-        if *document != DocPath::globals() || self.state().knows(document) {
+        if *document != DocPath::globals() || self.state().documents.contains_key(document) {
             return;
         }
         let job = Job {
@@ -859,9 +859,24 @@ impl WorkspaceSession {
             base: None,
             answers: Answers::default(),
         };
-        if let Err(Stopped::Failed(error)) = self.put(job, notices) {
-            notices.push(Notice::Trouble(error));
+        match self.put(job, notices) {
+            Ok(_) => self.base_the_new_draft_on_its_file(document, notices),
+            Err(Stopped::Failed(error)) => notices.push(Notice::Trouble(error)),
+            Err(Stopped::Outcome(_)) => {}
         }
+    }
+
+    fn base_the_new_draft_on_its_file(&self, document: &DocPath, notices: &mut Vec<Notice>) {
+        let mut state = self.state();
+        let file = state.ready(document).map(|ready| ready.loaded.hash);
+        let is_new = |open: &OpenDraft| open.draft.base.is_none();
+        if file.is_none() || !state.drafts.get(document).is_some_and(is_new) {
+            return;
+        }
+        state.change_draft(document, |open| open.draft.base = file);
+        drop(state);
+        let _ = self.write_what_waits(notices);
+        notices.push(Notice::DraftChanged(document.clone()));
     }
 }
 

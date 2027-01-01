@@ -1593,3 +1593,58 @@ fn a_variable_switched_off_or_removed_is_not_sent_while_another_branch_has_the_d
         }
     }
 }
+
+fn a_script_sets_a_global_order(value: &'static str) -> Bench {
+    let work = on("own after", move |_, outcome| {
+        outcome.changes = vec![change(Level::Global, "order", Some(value))];
+    });
+    let bench = Bench::new(shop("http://{{host}}/{{order}}"), work);
+    let typed = VariableEdit::Add {
+        name: name("order"),
+        value: SecretValue::new("typed"),
+    };
+    let globals = DocPath::globals();
+    bench.session.edit_variable(&globals, typed).unwrap();
+    bench
+}
+
+#[test]
+fn a_global_value_of_a_script_is_sent_while_the_globals_are_a_new_draft() {
+    let globals = DocPath::globals();
+    for value in ["42", LOGIN_TOKEN] {
+        let bench = a_script_sets_a_global_order(value);
+        bench.send().unwrap();
+        bench.send().unwrap();
+        let sent = format!("http://api.test/{value}");
+        assert_eq!(bench.urls(), ["http://api.test/typed".to_owned(), sent]);
+        let (file, _) = bench.lab.on_disk(&globals).unwrap();
+        assert!(file.variables().is_empty(), "the draft is not saved");
+        let draft = bench.session.document(&globals).unwrap().summary.draft;
+        assert!(draft.is_some(), "the typed text is not lost");
+
+        bench.session.close().unwrap();
+        let session = bench.lab.open();
+        let row = if value == "42" { "script:42" } else { "***" };
+        assert_eq!(order_shown(&session, &globals), row);
+        save(&session, &globals);
+        let order = order_in_the_file(&bench, &globals);
+        assert_eq!(order, Some(Variable::plain(name("order"), "typed")));
+        assert_eq!(order_shown(&session, &globals), row);
+    }
+}
+
+#[test]
+fn a_global_typed_after_the_script_wins_while_the_globals_are_a_new_draft() {
+    let globals = DocPath::globals();
+    let bench = a_script_sets_a_global_order("42");
+    bench.send().unwrap();
+    let last = set("order", "last");
+    bench.session.edit_variable(&globals, last).unwrap();
+    bench.send().unwrap();
+    assert_eq!(bench.urls()[1], "http://api.test/last");
+    let last = set("order", "newest");
+    bench.session.edit_variable(&globals, last).unwrap();
+    save(&bench.session, &globals);
+    assert_eq!(bench.private(&globals), (vec![], vec![]));
+    assert_eq!(order_shown(&bench.session, &globals), "newest");
+}
