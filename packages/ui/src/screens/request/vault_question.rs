@@ -9,6 +9,7 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::RequestCommand;
 use super::questions::Asking;
+use crate::shared::short_name;
 
 const LABEL: f32 = 92.;
 
@@ -20,7 +21,7 @@ pub(super) fn stage_of(moment: ScriptMoment) -> Msg {
 }
 
 fn script_of(asked: &VaultQuestion, cx: &App) -> Msg {
-    let name = asked.script.title.clone();
+    let name = short_name(&asked.script.title);
     let stage = stage_of(asked.script.moment).text(cx).to_string();
     match asked.line {
         Some(line) => Msg::RequestVaultScriptLine {
@@ -77,7 +78,7 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
-        let title = asked.collection_title.clone();
+        let title = short_name(&asked.collection_title);
         let wanted = row(Msg::RequestVaultWants, cx).child(
             div()
                 .flex()
@@ -86,7 +87,7 @@ impl RequestScreen {
                 .min_w_0()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(words(verb_of(asked).text(cx)))
-                .child(code(asked.name.as_str().to_owned()).min_w_0()),
+                .child(code(short_name(asked.name.as_str())).min_w_0()),
         );
         let facts = div()
             .flex()

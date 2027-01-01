@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::Opened;
-use common::requests::{enter, in_orders, request, shop_with};
+use common::requests::{enter, in_orders, path, request, shop_with};
 use common::shop::Shop;
 use gpui_kit::TestAppContext;
 use pirap_application::ports::{
@@ -14,7 +14,7 @@ use pirap_application::ports::{
     VaultUse,
 };
 use pirap_application::testing::{FakeScripts, outcome_of};
-use pirap_domain::{LanguageCode, SecretValue, Settings};
+use pirap_domain::{Document, LanguageCode, SecretValue, Settings};
 
 fn shop(before: bool, wanted: VaultUse) -> Shop {
     let mut create = request("Create order", "POST");
@@ -336,4 +336,47 @@ fn a_refusal_after_the_answer_is_told_beside_the_tests(cx: &mut TestAppContext) 
             assert!(app.says(words), "{words}: {:?}", app.texts());
         }
     }
+}
+
+#[gpui_kit::test]
+fn a_long_name_cannot_hide_what_the_vault_and_the_host_are_asked_for(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let collection = path("collections/orders/collection.yaml");
+    let documents = &shop.workspace.documents;
+    let loaded = documents.load(&collection).unwrap().document;
+    let mut group = loaded.group().unwrap().clone();
+    let long = " very".repeat(80);
+    group.name = format!("Orders\u{202e}{long} end");
+    documents.edit_outside(collection, Document::Collection(group.clone()));
+    let mut create = request(&format!("Create\n{long} end"), "POST");
+    create.scripts.before_request = "await pm.vault.get(\"signing_key\")".to_owned();
+    documents.edit_outside(
+        in_orders("create"),
+        Document::Request(Box::new(create.clone())),
+    );
+    let app = common::open(&shop.fakes, Settings::default(), cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(&shop, app);
+    app.click_row(&group.name);
+    app.click_row(&create.name);
+    ask(&mut app, &shop);
+    let is_short = |app: &mut Opened<'_>, start: &str, name: &str| {
+        let texts = app.texts();
+        let said = texts.iter().find(|text| text.starts_with(start));
+        let said = said.unwrap_or_else(|| panic!("{start}: {texts:?}"));
+        assert!(said.contains(name) && said.contains("…"), "{said}");
+        assert!(said.contains("very end"), "{said}");
+        assert!(said.chars().count() < 150, "{said}");
+    };
+    is_short(&mut app, "Let the scripts of", "Orders\\u{202e} very");
+    is_short(&mut app, "Every script in", "Orders\\u{202e} very");
+    is_short(&mut app, "Create\\u{a}", "Create\\u{a} very");
+    assert!(app.label("allow-vault").chars().count() < 60);
+    app.click("allow-vault");
+    wait(&mut app, "the host is asked for", |app| {
+        app.has("approve-host")
+    });
+    let texts = app.texts().concat();
+    assert!(texts.contains("Create\\u{a} very") && texts.contains("shop.test"));
+    assert!(app.has("approve-host"));
 }

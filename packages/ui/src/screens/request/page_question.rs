@@ -11,6 +11,7 @@ use super::RequestScreen;
 use super::model::{Home, RequestCommand};
 use super::new_host::words_of_a_home;
 use super::questions::Asking;
+use crate::shared::{as_written, short_name};
 
 const LABEL: f32 = 92.;
 const MOST_LINES_OF_A_PATH: usize = 3;
@@ -77,9 +78,9 @@ impl RequestScreen {
             host: name_of(&asked.host).to_owned(),
         };
         let about = Msg::RequestPageHostAbout {
-            name: name.to_string(),
+            name: short_name(name),
         };
-        let path = code(asked.path.clone()).line_clamp(MOST_LINES_OF_A_PATH);
+        let path = code(as_written(&asked.path)).line_clamp(MOST_LINES_OF_A_PATH);
         let resource = words(type_of(asked.resource).text(cx));
         let facts = div()
             .flex()

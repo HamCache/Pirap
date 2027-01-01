@@ -13,7 +13,7 @@ use common::shop::Shop;
 use gpui_kit::TestAppContext;
 use pirap_application::ports::{DocumentStore, PackageCall, ScriptError};
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
-use pirap_domain::{LanguageCode, LockedPackage, PackageChecksum, PackageId, Settings};
+use pirap_domain::{Document, LanguageCode, LockedPackage, PackageChecksum, PackageId, Settings};
 
 const NPM: &str = "https://registry.npmjs.org";
 const FIRST: &str = "the code of ajv-formats";
@@ -242,6 +242,30 @@ fn the_question_names_every_package_and_download_sends_the_request(cx: &mut Test
     wait_for_the_send(&mut app, &bench);
     assert!(!app.has("download-packages"));
     assert_eq!(bench.arrived.load(Ordering::SeqCst), 2);
+}
+
+#[gpui_kit::test]
+fn a_long_name_of_the_script_leaves_room_for_the_package(cx: &mut TestAppContext) {
+    let bench = bench("npm:ajv-formats@1.0.0", SIZED);
+    let name = format!("Create\u{202e}{} end", " very".repeat(80));
+    let documents = &bench.shop.workspace.documents;
+    let mut create = request(&name, "POST");
+    create.scripts.before_request = "pm.require('npm:ajv-formats@1.0.0')".to_owned();
+    let changed = Document::Request(Box::new(create));
+    documents.edit_outside(in_orders("create"), changed);
+    let app = common::open(&bench.shop.fakes, Settings::default(), cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(&bench.shop, app);
+    app.click_row("Orders");
+    app.click_row(&name);
+    ask(&mut app, &bench);
+    let texts = app.texts();
+    let said = texts
+        .iter()
+        .find(|text| text.starts_with("Create\\u{202e} very"));
+    let said = said.unwrap_or_else(|| panic!("{texts:?}"));
+    assert!(said.ends_with("very end, Pre-request line 1"), "{said}");
+    assert!(said.chars().count() < 90, "{said}");
 }
 
 #[gpui_kit::test]

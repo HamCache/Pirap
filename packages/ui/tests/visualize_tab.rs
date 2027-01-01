@@ -1080,3 +1080,30 @@ fn a_page_of_a_folder_script_names_the_folder(cx: &mut TestAppContext) {
         app.close();
     }
 }
+
+#[gpui_kit::test]
+fn a_long_name_of_a_request_leaves_room_for_the_facts_of_the_page(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let name = format!("List\u{202e}{} end", " very".repeat(80));
+    let mut list = request(&name, "GET");
+    SCRIPT.clone_into(&mut list.scripts.after_response);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(in_orders("list"), document(list));
+    shop.fakes.save(&Settings::default());
+    let app = open_as_saved(&shop.fakes, cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(&shop, app);
+    app.click_row("Orders");
+    app.click_row(&name);
+    app.click("send");
+    app.comes("the answer", |app| app.has(VISUALIZE));
+    app.click(VISUALIZE);
+    app.comes("the question", |app| app.has(ALLOW));
+    let texts = app.texts();
+    let about = texts.iter().find(|text| text.contains("Visualize tab of"));
+    let about = about.unwrap();
+    assert!(about.starts_with("The page in the Visualize tab of List\\u{202e} very"));
+    assert!(about.contains("…") && about.contains("very end asks for a file"));
+    assert!(about.chars().count() < 130, "{about}");
+    assert!(app.says("Let this page connect to cdn.example.test?"));
+}

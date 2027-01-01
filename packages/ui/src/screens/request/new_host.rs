@@ -10,6 +10,7 @@ use pirap_themes::tokens;
 use super::RequestScreen;
 use super::model::{Home, Leaving, Part, RequestCommand, Source};
 use super::questions::Asking;
+use crate::shared::{as_written, short_name};
 
 const TALLEST: f32 = 260.;
 
@@ -21,16 +22,16 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
     match &delivery.what {
         Carried::Secret { slot, .. } => {
             let slot = slot.to_string();
-            (Msg::RequestHostSecret, last_part(&slot).to_owned())
+            (Msg::RequestHostSecret, short_name(last_part(&slot)))
         }
         Carried::Certificate { written, .. } => {
-            (Msg::RequestHostCertificate, last_part(written).to_owned())
+            (Msg::RequestHostCertificate, short_name(last_part(written)))
         }
-        Carried::Attached { written, .. } => (Msg::RequestHostFile, last_part(written).to_owned()),
+        Carried::Attached { written, .. } => (Msg::RequestHostFile, short_name(last_part(written))),
         Carried::Script { document } => {
             let parts = document.as_str().split('/').nth(1);
-            let name = parts.unwrap_or(document.file_stem()).to_owned();
-            (Msg::RequestHostScript, name)
+            let name = parts.unwrap_or(document.file_stem());
+            (Msg::RequestHostScript, short_name(name))
         }
         Carried::Cookies => (
             Msg::RequestHostCookies,
@@ -40,20 +41,20 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
 }
 
 pub(super) fn words_of_a_home(home: &Home, cx: &App) -> String {
-    let named = |kind: Msg, name: &str| format!("{} {name}", kind.text(cx));
+    let named = |kind: Msg, name: &str| format!("{} {}", kind.text(cx), short_name(name));
     match home {
         Home::ThisRequest => Msg::RequestHostThisRequest.text(cx).to_string(),
         Home::Globals => Msg::CardGlobal.text(cx).to_string(),
         Home::Environment(name) => named(Msg::EnvironmentLabel, name),
         Home::Collection(name) => named(Msg::GroupCollection, name),
         Home::Folder(name) => named(Msg::GroupFolder, name),
-        Home::Other(name) => name.clone(),
+        Home::Other(name) => short_name(name),
     }
 }
 
 fn words_of_a_source(source: &Source, cx: &App) -> String {
     match source {
-        Source::File(path) => path.clone(),
+        Source::File(path) => short_name(path),
         Source::Document { part: None, home } => words_of_a_home(home, cx),
         Source::Document {
             part: Some(part),
@@ -90,7 +91,7 @@ fn warnings(delivery: &Delivery) -> Vec<Msg> {
     let mut said = Vec::new();
     if let Some(file) = file_elsewhere(&delivery.what) {
         said.push(Msg::RequestHostLeadsTo {
-            file: file.to_owned(),
+            file: as_written(file).to_string(),
         });
     }
     if !to.is_tls {
@@ -123,9 +124,10 @@ fn place_of(to: &Destination) -> String {
 }
 
 fn with_its_script(place: String, name: Option<String>) -> String {
+    let place = as_written(&place);
     match name {
-        Some(name) => format!("{place} ({name})"),
-        None => place,
+        Some(name) => format!("{place} ({})", as_written(&name)),
+        None => place.to_string(),
     }
 }
 
@@ -137,15 +139,15 @@ fn title_of(leaving: &[Leaving], cx: &App) -> Msg {
         (Some(host), None, [one]) if matches!(one.what, Carried::Script { .. }) => {
             Msg::RequestHostTitleScript {
                 name: what(one, cx).1,
-                host: host.to_owned(),
+                host: as_written(host).to_string(),
             }
         }
         (Some(host), None, [one]) => Msg::RequestHostTitle {
             secret: what(one, cx).1,
-            host: host.to_owned(),
+            host: as_written(host).to_string(),
         },
         (Some(host), None, _) => Msg::RequestHostTitleMany {
-            host: host.to_owned(),
+            host: as_written(host).to_string(),
         },
         _ => Msg::RequestHostTitleHosts,
     }
@@ -206,7 +208,7 @@ impl RequestScreen {
             is_agreed,
         };
         let about = Msg::RequestHostAbout {
-            name: self.name(name, cx).to_string(),
+            name: short_name(&self.name(name, cx)),
             count: digits(leaving.len() as u64),
         };
         Modal::new(

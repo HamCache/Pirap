@@ -2,6 +2,7 @@ mod command;
 pub(crate) mod graph;
 mod leak;
 mod leak_box;
+mod names;
 pub mod variables;
 
 use gpui_kit::SharedString;
@@ -13,6 +14,7 @@ use pirap_text::Msg;
 pub use command::{Command, Outbox, Requests};
 pub use leak::{Exposed, Leak};
 pub use leak_box::{LeakOf, leak_box};
+pub use names::{columns_of, short_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Menu {

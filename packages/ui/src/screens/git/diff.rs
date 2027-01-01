@@ -14,7 +14,7 @@ use pirap_themes::{code_font, tokens};
 
 use super::GitScreen;
 use crate::screens::git::model::{ChangedFile, Diff, DiffRow, FileChoice, Lines};
-use crate::shared::{Command, as_written};
+use crate::shared::{Command, as_written, columns_of};
 
 pub(super) const LINE: f32 = 22.;
 const NUMBER_WIDTH: f32 = 44.;
@@ -71,24 +71,6 @@ fn likely_widest(rows: &[DiffRow]) -> Vec<usize> {
         .chain(others)
         .map(|(_, row)| row)
         .collect()
-}
-
-fn columns_of(letter: char) -> usize {
-    match letter {
-        '\u{300}'..='\u{36f}'
-        | '\u{e31}'
-        | '\u{e34}'..='\u{e3a}'
-        | '\u{e47}'..='\u{e4e}'
-        | '\u{fe00}'..='\u{fe0f}' => 0,
-        '\u{1100}'..='\u{115f}'
-        | '\u{2e80}'..='\u{a4cf}'
-        | '\u{ac00}'..='\u{d7a3}'
-        | '\u{f900}'..='\u{faff}'
-        | '\u{fe30}'..='\u{fe6f}'
-        | '\u{ff00}'..='\u{ff60}'
-        | '\u{1f000}'..='\u{3fffd}' => 2,
-        _ => 1,
-    }
 }
 
 fn shown_line(text: &str) -> SharedString {
