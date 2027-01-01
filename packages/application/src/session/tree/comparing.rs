@@ -165,7 +165,7 @@ impl State {
                 continue;
             };
             let renames = relocation.renames.get(request).unwrap_or(&nothing);
-            let names = readings.iter();
+            let names = self.readings_that_differ(request, readings).iter();
             let names = names.flat_map(|reading| self.names_used_in(request, *reading).0);
             let pairs = names.map(|name| {
                 let new = renames.get(&name).unwrap_or(&name).clone();

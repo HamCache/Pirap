@@ -297,6 +297,18 @@ impl State {
         }
     }
 
+    pub(super) fn readings_that_differ<'a>(
+        &self,
+        path: &DocPath,
+        readings: &'a [Reading],
+    ) -> &'a [Reading] {
+        if self.drafts.contains_key(path) {
+            readings
+        } else {
+            &readings[..readings.len().min(1)]
+        }
+    }
+
     pub(super) fn level_of(
         &self,
         path: &DocPath,

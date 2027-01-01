@@ -509,11 +509,17 @@ impl State {
                 Arc::new(inside.collect())
             });
             let mut outside = BTreeSet::new();
-            for (reading, inner) in readings.iter().zip(inside.iter()) {
-                let (mut names, _) = self.names_used_in(path, *reading);
-                names.extend(names_reached(&names, through_environments));
-                names.retain(|name| !inner.has(name));
-                outside.extend(names);
+            let of_this = self.readings_that_differ(path, readings).iter();
+            let used: Vec<BTreeSet<VarName>> = of_this
+                .map(|reading| {
+                    let (mut names, _) = self.names_used_in(path, *reading);
+                    names.extend(names_reached(&names, through_environments));
+                    names
+                })
+                .collect();
+            for (reading, inner) in inside.iter().enumerate() {
+                let names = used.get(reading).or(used.first()).into_iter().flatten();
+                outside.extend(names.filter(|name| !inner.has(name)).cloned());
             }
             let uses_of_this = Uses {
                 names: outside,
@@ -591,7 +597,7 @@ struct Uses {
     inside: Arc<Vec<Surroundings>>,
 }
 
-fn readings_for(task: Task<'_>) -> &'static [Reading] {
+pub(super) fn readings_for(task: Task<'_>) -> &'static [Reading] {
     match task {
         Task::Move => &[Reading::TheFiles, Reading::TheScreen],
         Task::Copy(_) => &[Reading::TheFiles],

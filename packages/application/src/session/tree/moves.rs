@@ -10,7 +10,7 @@ use pirap_domain::{
 use super::super::saving::variable_changes;
 use super::super::{Notice, SessionError, State, WorkspaceSession};
 use super::carry::{Reading, names_in_values};
-use super::plan::{Plan, Relocation, Task, with_removals};
+use super::plan::{Plan, Relocation, Task, readings_for, with_removals};
 use super::{MovePreview, Place, Step, TreeError};
 use crate::document_fields::names_used;
 use crate::ports::{GitError, ManyChanges, SharedFilesBefore, StoreError};
@@ -316,8 +316,8 @@ impl State {
         });
         let mut used = BTreeSet::new();
         for path in others {
-            for reading in [Reading::TheFiles, Reading::TheScreen] {
-                used.extend(self.names_used_without(path, &brought.names, reading));
+            for reading in self.readings_that_differ(path, readings_for(Task::Move)) {
+                used.extend(self.names_used_without(path, &brought.names, *reading));
             }
         }
         used.retain(|name| brought.names.contains(name));
