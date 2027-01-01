@@ -2,10 +2,12 @@
 
 mod common;
 
+use std::io::{Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use common::certificates::{HTTP_1, HTTP_2, Rules, acceptor};
@@ -16,6 +18,7 @@ use http::Response;
 use openssl::ssl::SslAcceptor;
 use pirap_application::ports::{SendError, SendOrder, Sender as _, StopSwitch};
 use pirap_domain::request::HttpChoice;
+use pirap_net::Http;
 
 const BRIEF: Duration = Duration::from_millis(700);
 
@@ -236,4 +239,106 @@ fn http_2_tells_why_the_secure_connection_ended_like_http_1() {
         "{over_1:?}"
     );
     assert_eq!(over_2, over_1);
+}
+
+const WANTS_SETTINGS: &[u8] = &[0, 0, 0, 4, 0, 0, 0, 0, 0];
+const ALLOWS_NO_STREAM: &[u8] = &[0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0];
+const STREAM_1_IS_OK: &[u8] = &[0, 0, 1, 1, 5, 0, 0, 0, 1, 0x88];
+
+fn plain_http_2(speak: impl Fn(usize, TcpStream) + Send + Sync + 'static) -> SendOrder {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut order = order("GET", format!("http://{}/", listener.local_addr().unwrap()));
+    order.settings.http = HttpChoice::Http2;
+    order.settings.timeout = None;
+    let speak = Arc::new(speak);
+    thread::spawn(move || {
+        for (index, stream) in listener.incoming().enumerate() {
+            let speak = Arc::clone(&speak);
+            thread::spawn(move || speak(index, stream.unwrap()));
+        }
+    });
+    order
+}
+
+fn read_until_the_request(stream: &mut TcpStream) {
+    let mut read = Vec::new();
+    let is_a_request = |read: &[u8]| {
+        let mut rest = &read[read.len().min(24)..];
+        while let [a, b, c, kind, ..] = rest {
+            let size = usize::from(*a) << 16 | usize::from(*b) << 8 | usize::from(*c);
+            if *kind == 1 && rest.len() >= 9 + size {
+                return true;
+            }
+            rest = rest.get(9 + size..).unwrap_or_default();
+        }
+        false
+    };
+    while !is_a_request(&read) {
+        let mut bytes = [0; 4096];
+        let size = stream.read(&mut bytes).unwrap();
+        assert!(size > 0, "the client left");
+        read.extend_from_slice(&bytes[..size]);
+    }
+}
+
+fn stay_silent(mut stream: TcpStream) {
+    let _ = std::io::copy(&mut stream, &mut std::io::sink());
+}
+
+fn assert_refused_in_time(http: &Http, order: &SendOrder) {
+    let started = Instant::now();
+    let refused = send(http, order);
+    assert!(
+        matches!(&refused, Err(SendError::BadAnswer(why)) if why.contains("allows no request")),
+        "{refused:?}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(9));
+}
+
+#[test]
+fn a_server_that_allows_no_stream_is_told_in_words_without_a_timeout() {
+    let order = plain_http_2(|index, mut stream| {
+        if index == 0 {
+            read_until_the_request(&mut stream);
+        }
+        stream.write_all(ALLOWS_NO_STREAM).unwrap();
+        stay_silent(stream);
+    });
+    let http = http();
+    for _ in 0..2 {
+        assert_refused_in_time(&http, &order);
+    }
+}
+
+#[test]
+fn a_server_that_allows_no_more_streams_after_an_answer_is_told_too() {
+    let order = plain_http_2(|index, mut stream| {
+        if index == 0 {
+            stream.write_all(WANTS_SETTINGS).unwrap();
+            read_until_the_request(&mut stream);
+            stream
+                .write_all(&[ALLOWS_NO_STREAM, STREAM_1_IS_OK].concat())
+                .unwrap();
+        } else {
+            stream.write_all(ALLOWS_NO_STREAM).unwrap();
+        }
+        stay_silent(stream);
+    });
+    let http = http();
+    assert_eq!(send(&http, &order).unwrap().status, 200);
+    assert_refused_in_time(&http, &order);
+}
+
+#[test]
+fn a_slow_answer_comes_from_a_server_that_takes_no_more_requests() {
+    let order = plain_http_2(|_, mut stream| {
+        stream.write_all(WANTS_SETTINGS).unwrap();
+        read_until_the_request(&mut stream);
+        thread::sleep(BRIEF);
+        stream.write_all(ALLOWS_NO_STREAM).unwrap();
+        thread::sleep(Duration::from_secs(6));
+        stream.write_all(STREAM_1_IS_OK).unwrap();
+        stay_silent(stream);
+    });
+    assert_eq!(send(&http(), &order).unwrap().status, 200);
 }

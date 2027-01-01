@@ -1,10 +1,10 @@
-use std::future::poll_fn;
+use std::future::{pending, poll_fn};
 use std::io::{self, IoSlice};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use h2::client::{ResponseFuture, SendRequest};
@@ -26,6 +26,9 @@ const LONGEST_HEAD: u32 = 1024 * 1024;
 const LONGEST_PLACE: usize = 65_534;
 const MOST_WAITING_TO_GO_OUT: usize = 64 * 1024;
 const PROOF_OF_LIFE_TAKES: Duration = Duration::from_millis(250);
+const NOT_TOLD_YET: usize = usize::MAX - 1;
+const MAY_ALLOW_NO_STREAM_FOR: Duration = Duration::from_secs(5);
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(100);
 const ONLY_IN_HTTP_1: [&str; 7] = [
     "connection",
     "host",
@@ -62,10 +65,11 @@ impl Connection {
     }
 
     fn most_streams(&self) -> usize {
+        let told = self.sender.current_max_send_streams();
         if self.shared.has_answered.load(Ordering::Acquire) {
-            self.sender.current_max_send_streams()
+            told
         } else {
-            1
+            told.min(1)
         }
     }
 
@@ -286,6 +290,7 @@ pub async fn open(io: AnyIo) -> Result<Seat, SendError> {
         .initial_connection_window_size(CONNECTION_WINDOW)
         .max_header_list_size(LONGEST_HEAD)
         .max_send_buffer_size(MOST_WAITING_TO_GO_OUT)
+        .initial_max_send_streams(NOT_TOLD_YET)
         .handshake(io)
         .await
         .map_err(|error| reasons.explain(error).error)?;
@@ -306,9 +311,14 @@ pub async fn open(io: AnyIo) -> Result<Seat, SendError> {
     Ok(Seat(Connection { sender, shared }))
 }
 
+pub struct Question {
+    answer: ResponseFuture,
+    turn: SendRequest<Bytes>,
+}
+
 pub struct Asked {
     pub headers: Headers,
-    pub answer: ResponseFuture,
+    pub question: Question,
     pub upload: Option<SendStream<Bytes>>,
 }
 
@@ -375,7 +385,10 @@ pub async fn ask(
         .map_err(|error| connection.explain(error))?;
     Ok(Asked {
         headers: sent,
-        answer,
+        question: Question {
+            answer,
+            turn: ready,
+        },
         upload: (!is_empty).then_some(upload),
     })
 }
@@ -412,12 +425,41 @@ pub async fn upload(
         .map_err(|_| UploadFault::Wire)
 }
 
+async fn no_stream_is_allowed(connection: &Connection, turn: &mut SendRequest<Bytes>) -> Fault {
+    let mut since = None;
+    loop {
+        let is_on_its_way = poll_fn(|cx| Poll::Ready(turn.poll_ready(cx).is_ready())).await;
+        let most = turn.current_max_send_streams();
+        let had_room = connection.shared.has_answered.load(Ordering::Acquire)
+            || !matches!(most, 0 | NOT_TOLD_YET);
+        if is_on_its_way && had_room {
+            return pending().await;
+        }
+        if most != 0 {
+            since = None;
+        } else if since.get_or_insert_with(Instant::now).elapsed() >= MAY_ALLOW_NO_STREAM_FOR {
+            return Fault {
+                error: SendError::BadAnswer(
+                    "the server allows no request on its HTTP/2 connection".to_owned(),
+                ),
+                was_never_read: !is_on_its_way,
+                needs_http_1: false,
+            };
+        }
+        tokio::time::sleep(LOOKS_AGAIN_AFTER).await;
+    }
+}
+
 pub async fn head(
     connection: &Connection,
-    answer: &mut ResponseFuture,
+    question: &mut Question,
 ) -> Result<(Head, RecvStream), Fault> {
-    let (parts, body) = answer
-        .await
+    let answered = tokio::select! {
+        biased;
+        answered = &mut question.answer => answered,
+        fault = no_stream_is_allowed(connection, &mut question.turn) => return Err(fault),
+    };
+    let (parts, body) = answered
         .map_err(|error| connection.explain(error))?
         .into_parts();
     connection
@@ -451,5 +493,48 @@ pub async fn next(connection: &Connection, body: &mut RecvStream) -> Result<Opti
             Ok(Some(bytes))
         }
         Some(Err(error)) => Err(connection.explain(error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    use super::*;
+    use crate::url::{Spelling, read};
+
+    const ALLOWS_NO_STREAM: &[u8] = &[0, 0, 6, 4, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0];
+
+    #[test]
+    fn a_request_that_waits_for_its_turn_was_never_read() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let (ours, mut theirs) = tokio::io::duplex(64 * 1024);
+            theirs.write_all(ALLOWS_NO_STREAM).await.unwrap();
+            let seat = open(Box::new(ours)).await.unwrap();
+            let connection = seat.connection();
+            let started = Instant::now();
+            while connection.sender.current_max_send_streams() != 0 {
+                assert!(started.elapsed() < Duration::from_secs(10));
+                tokio::task::yield_now().await;
+            }
+            let target = read("http://a.test/", Spelling::Encode).unwrap().target;
+            let asked = ask(connection, "GET", &target, &[], true).await;
+            let Ok(Asked { mut question, .. }) = asked else {
+                panic!("the request is queued");
+            };
+            let answered =
+                tokio::time::timeout(2 * MAY_ALLOW_NO_STREAM_FOR, head(connection, &mut question));
+            let Ok(Err(fault)) = answered.await else {
+                panic!("it waits without end");
+            };
+            assert!(fault.was_never_read);
+            let mut sent = [0; 4096];
+            let size = theirs.read(&mut sent).await.unwrap();
+            assert!(!sent[..size].windows(6).any(|text| text == b"a.test"));
+        });
     }
 }
