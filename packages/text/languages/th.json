@@ -1340,7 +1340,17 @@
       "query": "Query",
       "variables": "Variables",
       "operation": "ชื่อ operation",
-      "operation_about": "ใส่เมื่อ query มีมากกว่าหนึ่งอัน"
+      "operation_about": "ใส่เมื่อ query มีมากกว่าหนึ่งอัน",
+      "schema_about": "autocomplete มาจาก schema ที่ server ตอบ",
+      "schema_load": "โหลด schema",
+      "schema_again": "โหลดอีกครั้ง",
+      "schema_loading": "กำลังโหลด schema…",
+      "schema_loaded": "โหลด schema เมื่อ {time}",
+      "schema_kept": "ยังเก็บ schema ของ {time} ไว้",
+      "schema_refused": "server ไม่ให้ schema: {reason}",
+      "schema_not_json": "คำตอบไม่ใช่ JSON (สถานะ {status})",
+      "schema_too_large": "schema ใหญ่เกินกว่าจะโหลด",
+      "schema_missing": "คำตอบไม่มี schema (สถานะ {status})"
     },
     "script": {
       "tab": "Script",

@@ -1,6 +1,7 @@
 use std::rc::Rc;
 use std::time::Instant;
 
+use pirap_application::session::SchemaProblem;
 use pirap_application::{SendProblem, SentAnswer};
 
 #[derive(Debug, Clone)]
@@ -36,6 +37,7 @@ pub enum Reply {
     Answered(Got),
     Stopped,
     Failed(SendProblem),
+    NoSchema(SchemaProblem),
 }
 
 impl Reply {

@@ -341,7 +341,7 @@ fn problem(token: &TokenModel, cx: &App) -> Option<(SharedString, bool)> {
     match &token.getting {
         Reply::Failed(problem) => Some((why_not(problem).text(cx), true)),
         Reply::Stopped => Some((Msg::AuthTokenStopped.text(cx), false)),
-        Reply::NotSent | Reply::Sending { .. } | Reply::Answered(_) => None,
+        Reply::NotSent | Reply::Sending { .. } | Reply::Answered(_) | Reply::NoSchema(_) => None,
     }
 }
 

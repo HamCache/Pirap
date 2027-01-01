@@ -159,7 +159,7 @@ impl Drop for Sends {
     }
 }
 
-fn why_not(problem: SendProblem) -> Reply {
+pub(super) fn why_not(problem: SendProblem) -> Reply {
     match problem {
         SendProblem::Login(LoginProblem::Stopped)
         | SendProblem::NotAnswered {
@@ -174,23 +174,24 @@ fn why_not(problem: SendProblem) -> Reply {
 pub(super) enum Work {
     Send,
     GetToken,
+    LoadSchema,
 }
 
 impl RequestDesk {
     pub(super) fn forget_the_runs(&mut self, key: &TabKey) {
-        for runs in [&mut self.sends, &mut self.tokens] {
+        for runs in [&mut self.sends, &mut self.tokens, &mut self.schemas] {
             runs.forget(key);
         }
     }
 
     pub(super) fn rename_the_runs(&mut self, from: &TabKey, to: &TabKey) {
-        for runs in [&mut self.sends, &mut self.tokens] {
+        for runs in [&mut self.sends, &mut self.tokens, &mut self.schemas] {
             runs.rename(from, to);
         }
     }
 
     pub(crate) fn follow_the_runs(&mut self, from: &BranchKey, to: &BranchKey) {
-        for runs in [&mut self.sends, &mut self.tokens] {
+        for runs in [&mut self.sends, &mut self.tokens, &mut self.schemas] {
             runs.follow(from, to);
         }
     }
@@ -199,6 +200,7 @@ impl RequestDesk {
         match work {
             Work::Send => &mut self.sends,
             Work::GetToken => &mut self.tokens,
+            Work::LoadSchema => &mut self.schemas,
         }
     }
 
@@ -206,6 +208,7 @@ impl RequestDesk {
         let runs = [
             (Work::Send, &mut self.sends),
             (Work::GetToken, &mut self.tokens),
+            (Work::LoadSchema, &mut self.schemas),
         ];
         let asking = runs.into_iter().filter_map(|(work, runs)| {
             let running = runs.running.get_mut(key)?;
@@ -219,7 +222,7 @@ impl RequestDesk {
         session: &WorkspaceSession,
         branch: &BranchKey,
     ) {
-        let running = [&self.sends, &self.tokens].into_iter();
+        let running = [&self.sends, &self.tokens, &self.schemas].into_iter();
         let keys = running.flat_map(|runs| runs.running_on(branch).map(|(key, _)| key));
         let is_deleted =
             |(_, path): &&TabKey| !path.is_unsaved() && session.request_item(path).is_none();
@@ -237,7 +240,7 @@ impl RequestDesk {
         session: &WorkspaceSession,
         branch: &BranchKey,
     ) -> Option<(u64, &DocPath, &[Delivery])> {
-        let asked = [&self.sends, &self.tokens].into_iter();
+        let asked = [&self.sends, &self.tokens, &self.schemas].into_iter();
         let first = asked.filter_map(|runs| runs.question(session, branch));
         let (_, path, asked) = first.min_by_key(|(id, _, _)| *id)?;
         Some((asked.question, path, asked.deliveries.as_slice()))
@@ -303,7 +306,7 @@ impl Desk {
         );
     }
 
-    fn run<T: Send + 'static>(
+    pub(super) fn run<T: Send + 'static>(
         &mut self,
         which: Work,
         path: DocPath,

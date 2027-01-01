@@ -1,11 +1,13 @@
 use std::path::PathBuf;
 
 use gpui_kit::TestAppContext;
+use pirap_application::ports::SendError;
 use pirap_domain::HeaderEntry;
-use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, RawLanguage, Request};
+use pirap_domain::request::{Body, BodyKind, FormRow, FormValue, GraphQl, RawLanguage, Request};
 
 use crate::common::Opened;
 use crate::common::requests::{in_orders, request, shop_with};
+use crate::common::server::SlowServer;
 use crate::common::shop::Shop;
 use crate::{BODY, PARAMS, open_list, shop, wait};
 
@@ -669,4 +671,156 @@ fn an_empty_certificate_path_does_not_take_a_body_file_for_a_certificate(cx: &mu
     ));
     app.settle();
     assert!(app.page().around.unready_files.is_empty());
+}
+
+const GRAPH: &str = "http://shop.test/graphql";
+const ABOUT: &str = "Autocomplete uses the schema the server answers";
+const SCHEMA: &str = r#"{"data":{"__schema":{"queryType":{"name":"Query"},"mutationType":null,"subscriptionType":null,"types":[{"kind":"OBJECT","name":"Query","fields":[]}]}}}"#;
+
+fn graph_shop() -> (Shop, SlowServer) {
+    let server = SlowServer::default();
+    let mut graph = request("List", "POST");
+    graph.url = GRAPH.to_owned();
+    graph.body = Body::GraphQl(GraphQl::default());
+    let mut shop = shop(graph);
+    shop.fakes.sender = server.sender();
+    (shop, server)
+}
+
+fn open_the_query<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_list(shop, cx);
+    app.section(BODY);
+    app
+}
+
+fn press_button(app: &mut Opened<'_>, label: &str, with: With) {
+    if with == With::Mouse {
+        app.click_label(label);
+        return;
+    }
+    for _ in 0..80 {
+        if app.labelled(label).focused() == Some(true) {
+            app.press("space");
+            return;
+        }
+        app.press("escape");
+        app.press("tab");
+    }
+    panic!("the keyboard never reaches {label}");
+}
+
+fn later(shop: &Shop) {
+    shop.fakes.clock.advance_millis(1000);
+}
+
+fn load_and_answer(with: With, cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    assert!(app.says(ABOUT), "{:?}", app.texts());
+    assert!(server.got().is_empty());
+
+    press_button(&mut app, "Load schema", with);
+    wait(&mut app, "the loading", |app| {
+        app.says("Loading the schema…")
+    });
+    assert_eq!(app.label("graphql-schema"), "Stop");
+    wait(&mut app, "it is sent", |_| server.got() == [GRAPH]);
+    server.answer(GRAPH, 200, SCHEMA);
+    wait(&mut app, "the schema", |app| {
+        app.label("graphql-schema") == "Load again"
+    });
+    let loaded = app.label("graphql-schema-state");
+    assert!(loaded.starts_with("Schema loaded at "), "{loaded}");
+    assert!(!app.says("200 OK"), "{:?}", app.texts());
+
+    later(&shop);
+    press_button(&mut app, "Load again", with);
+    wait(&mut app, "it is sent again", |_| server.got().len() == 2);
+    server.answer(GRAPH, 200, "<html>");
+    wait(&mut app, "the failure", |app| {
+        app.label("graphql-schema") == "Load again"
+    });
+    let kept = app.label("graphql-schema-state");
+    assert!(
+        kept.starts_with("The answer is not JSON (status 200). The schema of "),
+        "{kept}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_schema_is_loaded_and_loaded_again_by_mouse(cx: &mut TestAppContext) {
+    load_and_answer(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn a_schema_is_loaded_and_loaded_again_by_keyboard(cx: &mut TestAppContext) {
+    load_and_answer(With::Keyboard, cx);
+}
+
+fn stop_a_load(with: With, cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    press_button(&mut app, "Load schema", with);
+    wait(&mut app, "it is sent", |_| server.got() == [GRAPH]);
+    later(&shop);
+    press_button(&mut app, "Stop", with);
+    wait(&mut app, "the stop", |app| app.says(ABOUT));
+    wait(&mut app, "the server sees it", |_| server.saw_a_stop(GRAPH));
+    assert_eq!(app.label("graphql-schema"), "Load schema");
+}
+
+#[gpui_kit::test]
+fn loading_a_schema_is_stopped_by_mouse(cx: &mut TestAppContext) {
+    stop_a_load(With::Mouse, cx);
+}
+
+#[gpui_kit::test]
+fn loading_a_schema_is_stopped_by_keyboard(cx: &mut TestAppContext) {
+    stop_a_load(With::Keyboard, cx);
+}
+
+#[gpui_kit::test]
+fn a_schema_that_does_not_load_says_why_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    app.click("graphql-schema");
+    wait(&mut app, "it is sent", |_| server.got().len() == 1);
+    server.answer(
+        GRAPH,
+        200,
+        r#"{"errors":[{"message":"introspection is off"}]}"#,
+    );
+    wait(&mut app, "the refusal", |app| {
+        app.says("The server gave no schema: introspection is off")
+    });
+    assert_eq!(app.label("graphql-schema"), "Load schema");
+
+    later(&shop);
+    app.click("graphql-schema");
+    wait(&mut app, "it is sent again", |_| server.got().len() == 2);
+    server.reply(GRAPH, |order| {
+        Err(SendError::HostNotFound(order.url.clone()))
+    });
+    wait(&mut app, "the send failure", |app| {
+        let said = app.label("graphql-schema-state");
+        said.contains("shop.test")
+    });
+}
+
+#[gpui_kit::test]
+fn the_words_of_the_schema_are_thai_when_the_app_is(cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    app.pick("language", 1);
+    assert!(app.says("autocomplete มาจาก schema ที่ server ตอบ"));
+    assert_eq!(app.label("graphql-schema"), "โหลด schema");
+    app.click("graphql-schema");
+    wait(&mut app, "the loading", |app| app.says("กำลังโหลด schema…"));
+    wait(&mut app, "it is sent", |_| server.got().len() == 1);
+    server.answer(GRAPH, 200, SCHEMA);
+    wait(&mut app, "the schema", |app| {
+        app.label("graphql-schema") == "โหลดอีกครั้ง"
+    });
+    let loaded = app.label("graphql-schema-state");
+    assert!(loaded.starts_with("โหลด schema เมื่อ "), "{loaded}");
 }

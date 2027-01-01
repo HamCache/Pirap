@@ -8,26 +8,26 @@ use pirap_text::{Msg, digits, duration};
 
 use crate::screens::request::sections::Section;
 
-pub(super) enum About {
+pub(in crate::screens::request) enum About {
     Said(Msg),
     Technical(String),
     Listed(Msg, Vec<Lack>),
 }
 
-pub(super) struct Lack {
+pub(in crate::screens::request) struct Lack {
     pub said: Msg,
     pub way: Way,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Way {
+pub(in crate::screens::request) enum Way {
     Section(Section),
     ScriptLine { moment: ScriptMoment, line: u32 },
     Environment,
     ChooseFile(std::path::PathBuf),
 }
 
-pub(super) struct Failure {
+pub(in crate::screens::request) struct Failure {
     pub title: Msg,
     pub about: About,
     pub way: Option<Way>,

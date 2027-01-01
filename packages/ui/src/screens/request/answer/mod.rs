@@ -1,6 +1,6 @@
 mod body;
 mod cookies;
-pub(super) mod failure;
+pub(in crate::screens::request) mod failure;
 mod headers;
 mod reason;
 mod tests;
@@ -239,7 +239,7 @@ impl RequestScreen {
     ) -> AnyElement {
         let state = match &page.reply {
             Reply::Answered(got) => return self.answered(page, got, window, cx),
-            Reply::NotSent => Self::not_sent(page, cx),
+            Reply::NotSent | Reply::NoSchema(_) => Self::not_sent(page, cx),
             Reply::Sending { since } => {
                 let now = cx.background_executor().now();
                 Self::sending(page, now.duration_since(*since), cx)

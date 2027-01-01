@@ -1529,7 +1529,17 @@
       "query": "Query",
       "variables": "Variables",
       "operation": "Operation name",
-      "operation_about": "Only needed when the query has more than one"
+      "operation_about": "Only needed when the query has more than one",
+      "schema_about": "Autocomplete uses the schema the server answers",
+      "schema_load": "Load schema",
+      "schema_again": "Load again",
+      "schema_loading": "Loading the schema…",
+      "schema_loaded": "Schema loaded at {time}",
+      "schema_kept": "The schema of {time} is kept",
+      "schema_refused": "The server gave no schema: {reason}",
+      "schema_not_json": "The answer is not JSON (status {status})",
+      "schema_too_large": "The schema is too large to load",
+      "schema_missing": "The answer holds no schema (status {status})"
     },
     "script": {
       "tab": "Script",
