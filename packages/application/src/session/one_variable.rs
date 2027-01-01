@@ -299,7 +299,9 @@ impl WorkspaceSession {
         match done {
             Ok(done) => Ok(Some(done)),
             Err(error) => {
-                self.reload(std::slice::from_ref(path), notices);
+                if self.check_that_the_disk_answers(path).is_ok() {
+                    self.reload(std::slice::from_ref(path), notices);
+                }
                 match error {
                     StoreError::Conflict { .. } => Ok(None),
                     error => Err(error.into()),
