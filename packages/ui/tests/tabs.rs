@@ -163,6 +163,32 @@ fn tabs_and_drafts_are_back_after_a_kill_and_after_the_branch(cx: &mut TestAppCo
     assert!(again.says("Draft, 1 edit"));
 }
 
+fn url_on_screen(app: &mut Opened<'_>) -> String {
+    app.find("url").value().unwrap_or_default().to_owned()
+}
+
+#[gpui_kit::test]
+fn the_text_of_a_draft_is_on_screen_as_soon_as_its_branch_is_back(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("Create");
+    app.click("url");
+    app.replace("http://shop.test/new");
+    assert_eq!(url_on_screen(&mut app), "http://shop.test/new");
+
+    shop.switch_git_to("feature");
+    app.settle();
+    app.click_row("Create");
+    assert_eq!(url_on_screen(&mut app), "http://shop.test/Create");
+
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.tabs(), ["POST Create, draft*"]);
+    assert_eq!(url_on_screen(&mut app), "http://shop.test/new");
+    assert!(app.says("Draft, 1 edit"));
+}
+
 #[gpui_kit::test]
 fn the_tabs_belong_to_the_request_menu(cx: &mut TestAppContext) {
     let shop = shop();
