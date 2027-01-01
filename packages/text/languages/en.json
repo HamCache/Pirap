@@ -216,6 +216,8 @@
       "expiry_wrong": "Enter a time such as 2027-01-31 18:00",
       "expiry_over": "This time has passed",
       "no_name": "Enter a name or a value",
+      "name_taken": "{domain} already has a cookie with this name and path",
+      "gone": "This cookie is no longer here, so nothing was saved. Press Cancel, then add it again",
       "bad_character": "A name cannot have = or ;, and a value cannot have ;",
       "too_long": "The name and value are too long to keep",
       "broken_promise": "A name that starts with __Secure- or __Host- needs Secure. __Host- also needs path / and no subdomains"

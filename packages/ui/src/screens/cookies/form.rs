@@ -62,9 +62,10 @@ impl CookiePanel {
                     .then(|| hint(Msg::CookiesKeeps.text(cx), cx)),
             );
         let cancel = Button::new("cookie-cancel", Msg::CommonCancel.text(cx))
-            .on_click(cx.listener(|panel, _, window, cx| panel.cancel(window, cx)));
+            .on_click(cx.listener(|panel, _, window, cx| panel.close_form(window, cx)));
         let save = Button::new("cookie-save", Msg::CommonSave.text(cx))
             .primary()
+            .working(editor.saving.is_some())
             .on_click(cx.listener(|panel, _, _, cx| panel.save(cx)));
         div()
             .id("cookie-form")

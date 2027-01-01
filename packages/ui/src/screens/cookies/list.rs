@@ -1,9 +1,7 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Role, SharedString, Window, div, px};
-use pirap_application::session::{
-    CookieGroup, CookieList, CookiePlace, CookieScope, DeletedCookies,
-};
+use pirap_application::session::{CookiePlace, CookieScope, DeletedCookies};
 use pirap_components::{
     Button, ButtonKind, Columns, Field, IconButton, ModalFocus, Named as _, Press, Track, code,
     words,
@@ -14,10 +12,12 @@ use pirap_text::{Moment, Msg, digits};
 use pirap_themes::tokens;
 
 use super::CookiePanel;
+use crate::screens::cookies::lines::Content;
 use crate::screens::cookies::model::CookieView;
 
 const DOTS: &str = "••••••••";
 const SEARCH_WIDTH: f32 = 260.;
+const MODAL_MARGIN: f32 = 16.;
 
 const COLUMNS: Columns<6> = Columns {
     tracks: [
@@ -33,7 +33,7 @@ const COLUMNS: Columns<6> = Columns {
 };
 
 impl CookiePanel {
-    pub(super) fn list(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn list(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(focus) = &self.focus else {
             return div().into_any_element();
         };
@@ -59,7 +59,7 @@ impl CookiePanel {
                 } else {
                     body.child(self.toolbar(focus, true, cx))
                         .children(deleted)
-                        .child(self.domains(list, window, cx))
+                        .child(self.domains(cx))
                 };
                 body.child(note(Msg::CookiesShared.text(cx), cx).text_size(px(12.)))
                     .into_any_element()
@@ -71,8 +71,8 @@ impl CookiePanel {
         let delete_all = has_cookies.then(|| {
             Button::new("cookies-delete-all", Msg::CookiesDeleteAll.text(cx))
                 .kind(ButtonKind::Danger)
-                .on_click(cx.listener(|panel, _, window, cx| {
-                    panel.delete(CookieScope::All, window, cx);
+                .on_click(cx.listener(|panel, click, window, cx| {
+                    panel.delete(CookieScope::All, click, window, cx);
                 }))
         });
         div()
@@ -92,97 +92,41 @@ impl CookiePanel {
             .child(add_button(focus, cx))
     }
 
-    fn domains(&self, list: &CookieList, _: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let sought = self.search.read(cx).value();
-        let groups = list.matching(&sought);
-        if groups.is_empty() {
+    fn domains(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.lines.is_empty() {
             return note(Msg::CookiesNothingFound.text(cx), cx).into_any_element();
         }
-        let sections: Vec<AnyElement> = groups
-            .iter()
-            .enumerate()
-            .map(|(index, group)| self.domain(index, group, cx))
-            .collect();
         div()
             .id("cookie-list")
             .test_support()
+            .role(Role::Table)
+            .named(Msg::CookiesTitle.text(cx))
             .flex()
             .flex_col()
             .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .children(sections)
+            .child(self.lines.draw(cx))
             .into_any_element()
     }
 
-    fn domain(&self, index: usize, group: &CookieGroup, cx: &mut Context<Self>) -> AnyElement {
-        let tokens = tokens(cx);
-        let domain = group.domain.clone();
-        let here = domain.clone();
-        let add_here = link(
-            ("cookie-add-here", index),
-            Msg::CookiesAddHere.text(cx),
-            format!("{}: {domain}", Msg::CookiesAddHere.text(cx)),
-            cx,
-        )
-        .on_click(cx.listener(move |panel, _, window, cx| panel.add(&here, window, cx)));
-        let gone = domain.clone();
-        let delete_domain = link(
-            ("cookie-delete-domain", index),
-            Msg::CookiesDeleteDomain.text(cx),
-            format!("{}: {domain}", Msg::CookiesDeleteDomain.text(cx)),
-            cx,
-        )
-        .on_click(cx.listener(move |panel, _, window, cx| {
-            panel.delete(CookieScope::Domain(gone.clone()), window, cx);
-        }));
-        let heading = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .px(px(20.))
-            .py(px(6.))
-            .border_t_1()
-            .border_color(tokens.line)
-            .bg(tokens.sunk)
-            .child(
-                words(domain.clone())
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::BOLD),
-            )
-            .child(words(digits(group.cookies.len() as u64)).text_color(tokens.muted))
-            .child(div().flex_1())
-            .child(add_here)
-            .child(delete_domain);
-        let labels = [
-            Msg::CookiesName,
-            Msg::CookiesValue,
-            Msg::CookiesPath,
-            Msg::CookiesExpires,
-            Msg::CookiesFlags,
-            Msg::CookiesActions,
-        ]
-        .map(|label| label.text(cx));
-        let mut shown = labels.clone();
-        shown[5] = SharedString::default();
-        let rows: Vec<AnyElement> = group
-            .cookies
-            .iter()
-            .enumerate()
-            .map(|(row, cookie)| self.row(index * 10_000 + row, cookie, cx))
-            .collect();
+    pub(super) fn line(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let Some(line) = self.lines.get(index) else {
+            return div().into_any_element();
+        };
+        let content = match &line.content {
+            Content::Domain {
+                index,
+                domain,
+                count,
+            } => domain_heading(*index, domain.clone(), *count, cx),
+            Content::Columns => column_names(cx),
+            Content::Cookie { id, cookie } => self.row(*id, cookie, cx),
+        };
+        let widest = window.viewport_size().width - px(2. * MODAL_MARGIN);
         div()
-            .id(("cookie-domain", index))
-            .role(Role::Table)
-            .named(domain)
-            .flex()
-            .flex_col()
-            .flex_none()
-            .child(heading)
-            .child(COLUMNS.header(shown, 30., cx))
-            .children(rows)
+            .id(("cookie-line", index))
+            .track_focus(&line.focus)
+            .w(px(super::WIDTH).min(widest) - px(2.))
+            .child(content)
             .into_any_element()
     }
 
@@ -217,8 +161,8 @@ impl CookiePanel {
             let label = Msg::CookiesDeleteOf { name: name.clone() };
             IconButton::new(("cookie-delete", id), Icon::Trash, label.text(cx))
                 .small()
-                .on_click(cx.listener(move |panel, _, window, cx| {
-                    panel.delete(CookieScope::One(place.clone()), window, cx);
+                .on_click(cx.listener(move |panel, click, window, cx| {
+                    panel.delete(CookieScope::One(place.clone()), click, window, cx);
                 }))
         };
         let expires = match cookie.expires {
@@ -262,6 +206,71 @@ impl CookiePanel {
             .child(COLUMNS.cell(5).gap(px(4.)).child(edit).child(delete))
             .into_any_element()
     }
+}
+
+fn domain_heading(
+    index: usize,
+    domain: String,
+    count: usize,
+    cx: &mut Context<CookiePanel>,
+) -> AnyElement {
+    let tokens = tokens(cx);
+    let here = domain.clone();
+    let add_here = link(
+        ("cookie-add-here", index),
+        Msg::CookiesAddHere.text(cx),
+        format!("{}: {domain}", Msg::CookiesAddHere.text(cx)),
+        cx,
+    )
+    .on_click(cx.listener(move |panel, _, window, cx| panel.add(&here, window, cx)));
+    let gone = domain.clone();
+    let delete_domain = link(
+        ("cookie-delete-domain", index),
+        Msg::CookiesDeleteDomain.text(cx),
+        format!("{}: {domain}", Msg::CookiesDeleteDomain.text(cx)),
+        cx,
+    )
+    .on_click(cx.listener(move |panel, click, window, cx| {
+        panel.delete(CookieScope::Domain(gone.clone()), click, window, cx);
+    }));
+    div()
+        .id(("cookie-domain", index))
+        .role(Role::Row)
+        .named(domain.clone())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.))
+        .px(px(20.))
+        .py(px(6.))
+        .border_t_1()
+        .border_color(tokens.line)
+        .bg(tokens.sunk)
+        .child(
+            words(domain)
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::BOLD),
+        )
+        .child(words(digits(count as u64)).text_color(tokens.muted))
+        .child(div().flex_1())
+        .child(add_here)
+        .child(delete_domain)
+        .into_any_element()
+}
+
+fn column_names(cx: &App) -> AnyElement {
+    let mut shown = [
+        Msg::CookiesName,
+        Msg::CookiesValue,
+        Msg::CookiesPath,
+        Msg::CookiesExpires,
+        Msg::CookiesFlags,
+        Msg::CookiesActions,
+    ]
+    .map(|label| label.text(cx));
+    shown[5] = SharedString::default();
+    COLUMNS.header(shown, 30., cx).into_any_element()
 }
 
 fn flag(name: &'static str, cx: &App) -> Div {

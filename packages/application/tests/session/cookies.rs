@@ -357,7 +357,7 @@ fn a_form_that_no_cookie_can_come_from_is_refused_and_changes_nothing() {
 }
 
 #[test]
-fn one_delete_can_be_undone_until_the_next_one_or_the_window_closes() {
+fn a_delete_can_be_undone_until_the_window_closes() {
     let (_lab, session) = three_cookies();
     let all = listed(&session, "");
     let undone = || session.cookie_list().unwrap().deleted;
@@ -398,4 +398,73 @@ fn an_undone_delete_does_not_cover_a_cookie_that_came_after_it() {
     session.undo_cookie_delete().unwrap();
     assert_eq!(listed(&session, "cart"), ["shop.test cart/ newer"]);
     assert_eq!(listed(&session, "").len(), 3);
+}
+
+#[test]
+fn each_undo_puts_back_the_last_delete_that_is_left() {
+    let (_lab, session) = three_cookies();
+    let all = listed(&session, "");
+    for name in ["cart", "refresh"] {
+        let one = CookieScope::One(place(&session, name));
+        session.delete_cookies(&one).unwrap();
+    }
+    assert_eq!(listed(&session, ""), all[..1]);
+
+    let said = || session.cookie_list().unwrap().deleted;
+    assert_eq!(said().unwrap().domain.as_deref(), Some("auth.test"));
+    session.undo_cookie_delete().unwrap();
+    assert_eq!(listed(&session, ""), [all[0].clone(), all[2].clone()]);
+    assert_eq!(said().unwrap().domain.as_deref(), Some("shop.test"));
+    session.undo_cookie_delete().unwrap();
+    assert_eq!(listed(&session, ""), all);
+    assert_eq!(said(), None);
+}
+
+#[test]
+fn a_cookie_that_is_gone_is_not_made_again_by_its_form() {
+    let (_lab, session) = three_cookies();
+    let before = place(&session, "cart");
+    let renamed = form("basket", "c1", "shop.test");
+    session.save_cookie(Some(&before), &renamed).unwrap();
+    let kept = session.cookies().unwrap();
+
+    let again = session.save_cookie(Some(&before), &renamed);
+    assert_eq!(again, Err(CookieFormError::Gone));
+    let other = form("wagon", "c1", "shop.test");
+    let late = session.save_cookie(Some(&before), &other);
+    assert_eq!(late, Err(CookieFormError::Gone));
+    assert_eq!(session.cookies().unwrap(), kept);
+}
+
+#[test]
+fn a_cookie_does_not_take_the_place_of_another() {
+    let (_lab, session) = three_cookies();
+    let kept = session.cookies().unwrap();
+    let before = place(&session, "cart");
+    let named_like_another = form("theme", "c1", "shop.test");
+    let taken = || Err(CookieFormError::NameTaken("shop.test".to_owned()));
+
+    let renamed = session.save_cookie(Some(&before), &named_like_another);
+    assert_eq!(renamed, taken());
+    let added = session.save_cookie(None, &named_like_another);
+    assert_eq!(added, taken());
+    assert_eq!(session.cookies().unwrap(), kept);
+
+    let elsewhere = CookieForm {
+        path: "/api".to_owned(),
+        ..named_like_another
+    };
+    session.save_cookie(Some(&before), &elsewhere).unwrap();
+    assert_eq!(session.cookie_list().unwrap().count, 3);
+}
+
+#[test]
+fn a_cookie_whose_time_is_over_does_not_hold_its_name() {
+    let lab = Lab::new([]);
+    let session = lab.open();
+    server_set(&session, "https://a.test/", "sid=old; Max-Age=60; Path=/");
+    session
+        .save_cookie(None, &form("sid", "new", "a.test"))
+        .unwrap();
+    assert_eq!(listed(&session, ""), ["a.test sid/ new"]);
 }

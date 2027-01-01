@@ -1,6 +1,7 @@
 pub(crate) mod desk;
 mod editor;
 mod form;
+mod lines;
 mod list;
 pub mod model;
 #[cfg(any(feature = "dev", debug_assertions))]
@@ -11,9 +12,9 @@ use std::collections::HashSet;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Entity, FocusHandle, FontWeight, ScrollHandle, Subscription, Window, div, px,
+    ClickEvent, Context, Entity, FocusHandle, FontWeight, Subscription, Window, div, px,
 };
-use pirap_application::session::{CookiePlace, CookieScope};
+use pirap_application::session::{CookieFormError, CookiePlace, CookieScope};
 use pirap_components::{IconButton, ModalFocus, ModalFrame, ModalKind, tip, words};
 use pirap_domain::Cookie;
 use pirap_icons::Icon;
@@ -21,7 +22,8 @@ use pirap_text::{Language, Msg, language};
 use pirap_themes::tokens;
 
 use crate::screens::cookies::editor::{Editor, Part, Start, Trouble};
-use crate::screens::cookies::model::CookieModel;
+use crate::screens::cookies::lines::Lines;
+use crate::screens::cookies::model::{CookieModel, CookieView, FormId};
 use crate::shared::{Command, Outbox};
 use crate::shell::footer_button;
 
@@ -35,7 +37,8 @@ pub struct CookiePanel {
     search: Entity<InputState>,
     revealed: HashSet<CookiePlace>,
     editor: Option<Editor>,
-    scroll: ScrollHandle,
+    last_form: FormId,
+    lines: Lines,
     placeholder_in: Option<&'static Language>,
     _typing: Subscription,
 }
@@ -43,9 +46,10 @@ pub struct CookiePanel {
 impl CookiePanel {
     pub fn new(outbox: Outbox, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
-        let typing = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+        let typing = cx.subscribe(&search, |panel: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                cx.notify();
+                panel.show_the_lines(cx);
+                panel.lines.go_to_the_top();
             }
         });
         Self {
@@ -56,7 +60,8 @@ impl CookiePanel {
             search,
             revealed: HashSet::new(),
             editor: None,
-            scroll: ScrollHandle::new(),
+            last_form: FormId::default(),
+            lines: Lines::new(),
             placeholder_in: None,
             _typing: typing,
         }
@@ -64,6 +69,15 @@ impl CookiePanel {
 
     pub fn set(&mut self, model: CookieModel, cx: &mut Context<Self>) {
         self.model = model;
+        self.show_the_lines(cx);
+    }
+
+    fn show_the_lines(&mut self, cx: &mut Context<Self>) {
+        let groups = match &self.model.view {
+            CookieView::Ready(list) => list.matching(&self.search.read(cx).value()),
+            CookieView::Loading | CookieView::Unreadable(_) => Vec::new(),
+        };
+        self.lines.show(groups, cx);
         cx.notify();
     }
 
@@ -105,40 +119,71 @@ impl CookiePanel {
     }
 
     pub fn add(&mut self, domain: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor = Some(Editor::open(Start::New { domain }, window, cx));
-        cx.notify();
+        self.open_form(Start::New { domain }, window, cx);
     }
 
     pub fn change(&mut self, cookie: &Cookie, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor = Some(Editor::open(Start::Change(cookie), window, cx));
+        self.open_form(Start::Change(cookie), window, cx);
+    }
+
+    fn open_form(&mut self, start: Start<'_>, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_form = self.last_form.next();
+        self.editor = Some(Editor::open(self.last_form, start, window, cx));
         cx.notify();
     }
 
     pub fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(editor) = &self.editor else {
+        let Some(editor) = self.editor.as_mut().filter(|form| form.saving.is_none()) else {
             return;
         };
         match editor.form(cx) {
             Ok(form) => {
-                let before = editor.before.clone();
-                self.outbox.send(Command::SaveCookie { before, form }, cx);
+                editor.saving = Some(form.clone());
+                let save = Command::SaveCookie {
+                    asked_by: editor.id,
+                    before: editor.before.clone(),
+                    form,
+                };
+                self.outbox.send(save, cx);
+                cx.notify();
             }
             Err(trouble) => self.trouble(trouble, cx),
         }
     }
 
-    pub(crate) fn saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor = None;
-        self.focus_the_window(window, cx);
-        cx.notify();
-    }
-
-    pub fn refused(
+    pub(crate) fn saved(
         &mut self,
-        refusal: pirap_application::session::CookieFormError,
+        asked_by: FormId,
+        place: CookiePlace,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.trouble(Trouble::of(refusal), cx);
+        let Some(editor) = self.form_that_asked(asked_by) else {
+            return;
+        };
+        let sent = editor.saving.take();
+        if editor.form(cx).ok() == sent {
+            self.close_form(window, cx);
+        } else {
+            editor.before = Some(place);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn refused(
+        &mut self,
+        asked_by: FormId,
+        refusal: CookieFormError,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(editor) = self.form_that_asked(asked_by) {
+            editor.saving = None;
+            self.trouble(Trouble::of(refusal), cx);
+        }
+    }
+
+    fn form_that_asked(&mut self, asked_by: FormId) -> Option<&mut Editor> {
+        self.editor.as_mut().filter(|form| form.id == asked_by)
     }
 
     fn trouble(&mut self, trouble: Trouble, cx: &mut Context<Self>) {
@@ -156,11 +201,22 @@ impl CookiePanel {
         }
     }
 
-    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.saved(window, cx);
+    fn close_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor = None;
+        self.focus_the_window(window, cx);
+        cx.notify();
     }
 
-    fn delete(&mut self, scope: CookieScope, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete(
+        &mut self,
+        scope: CookieScope,
+        click: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if click.click_count() > 1 {
+            return;
+        }
         self.outbox.send(Command::DeleteCookies(scope), cx);
         self.focus_the_window(window, cx);
     }
@@ -180,9 +236,8 @@ impl CookiePanel {
     fn forget(&mut self, cx: &mut Context<Self>) {
         self.editor = None;
         self.revealed.clear();
-        self.model = CookieModel::default();
+        self.set(CookieModel::default(), cx);
         self.outbox.send(Command::ForgetDeletedCookies, cx);
-        cx.notify();
     }
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -238,6 +293,8 @@ impl Render for CookiePanel {
                 search.set_placeholder(placeholder, window, cx);
             });
         }
+        self.lines.follow(window, cx);
+        self.lines.guess_the_heights();
         let name = Msg::CookiesTitle.text(cx);
         let trigger = footer_button("cookies", name.clone(), cx)
             .flex_none()
@@ -254,7 +311,7 @@ impl Render for CookiePanel {
         let modal = frame.map(|frame| {
             let body = match &self.editor {
                 Some(editor) => self.form(editor, cx).into_any_element(),
-                None => self.list(window, cx),
+                None => self.list(cx),
             };
             frame
                 .flex_col()

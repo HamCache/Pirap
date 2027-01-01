@@ -308,6 +308,10 @@ pub enum CookieFormError {
     Path,
     #[error("the time the cookie ends has passed")]
     AlreadyOver,
+    #[error("{0} has another cookie with this name and path")]
+    NameTaken(String),
+    #[error("the cookie that was changed is gone")]
+    Gone,
     #[error(transparent)]
     Refused(CookieRefusal),
     #[error(transparent)]
@@ -386,7 +390,7 @@ impl WorkspaceSession {
             }
         }
         let state = self.state();
-        let deleted = state.cookies_deleted.as_ref().map(|set| DeletedCookies {
+        let deleted = state.cookies_deleted.last().map(|set| DeletedCookies {
             domain: set.domain.clone(),
             count: set.cookies.len(),
         });
@@ -401,25 +405,15 @@ impl WorkspaceSession {
         &self,
         before: Option<&CookiePlace>,
         form: &CookieForm,
-    ) -> Result<(), CookieFormError> {
+    ) -> Result<CookiePlace, CookieFormError> {
         let now = self.app.clock.now();
         let cookie = cookie_of(form, now)?;
+        let place = CookiePlace::of(&cookie);
+        let saved = RefCell::new(Ok(()));
         self.change_cookies(|cookies| {
-            let mut cookie = cookie.clone();
-            let place = before.cloned().unwrap_or_else(|| CookiePlace::of(&cookie));
-            let old = cookies.iter().find(|other| place.holds(other)).cloned();
-            if let Some(old) = old {
-                cookie.is_http_only = old.is_http_only;
-                cookie.same_site = old.same_site;
-                cookie.created_at = old.created_at;
-                cookies.remove(&old);
-                if old.value == cookie.value {
-                    cookie.private_to_scripts_of = old.private_to_scripts_of;
-                }
-            }
-            put_checked(cookies, cookie);
+            *saved.borrow_mut() = save_over(before, cookie.clone(), cookies, now);
         })?;
-        Ok(())
+        saved.into_inner().map(|()| place)
     }
 
     pub fn delete_cookies(&self, scope: &CookieScope) -> Result<(), SessionError> {
@@ -444,7 +438,7 @@ impl WorkspaceSession {
                 CookieScope::Domain(domain) => Some(domain.clone()),
                 CookieScope::All => None,
             };
-            self.state().cookies_deleted = Some(DeletedSet {
+            self.state().cookies_deleted.push(DeletedSet {
                 domain,
                 cookies: removed,
             });
@@ -453,7 +447,7 @@ impl WorkspaceSession {
     }
 
     pub fn undo_cookie_delete(&self) -> Result<(), SessionError> {
-        let Some(deleted) = self.state().cookies_deleted.take() else {
+        let Some(deleted) = self.state().cookies_deleted.pop() else {
             return Ok(());
         };
         let put_back = self.change_cookies(|cookies| {
@@ -465,14 +459,14 @@ impl WorkspaceSession {
             }
         });
         if let Err(error) = put_back {
-            self.state().cookies_deleted = Some(deleted);
+            self.state().cookies_deleted.push(deleted);
             return Err(error);
         }
         Ok(())
     }
 
     pub fn forget_deleted_cookies(&self) {
-        self.state().cookies_deleted = None;
+        self.state().cookies_deleted.clear();
     }
 }
 
@@ -484,6 +478,35 @@ impl CookieScope {
             Self::All => true,
         }
     }
+}
+
+fn save_over(
+    before: Option<&CookiePlace>,
+    mut cookie: Cookie,
+    cookies: &mut Cookies,
+    now: Timestamp,
+) -> Result<(), CookieFormError> {
+    let in_place = |place: &CookiePlace| cookies.iter().find(|other| place.holds(other)).cloned();
+    let old = before.and_then(in_place);
+    if before.is_some() && old.is_none() {
+        return Err(CookieFormError::Gone);
+    }
+    let place = CookiePlace::of(&cookie);
+    let is_kept = |other: &Cookie| other.expires.is_none_or(|at| at > now);
+    if before != Some(&place) && in_place(&place).is_some_and(|other| is_kept(&other)) {
+        return Err(CookieFormError::NameTaken(cookie.domain));
+    }
+    if let Some(old) = old {
+        cookie.is_http_only = old.is_http_only;
+        cookie.same_site = old.same_site;
+        cookie.created_at = old.created_at;
+        cookies.remove(&old);
+        if old.value == cookie.value {
+            cookie.private_to_scripts_of = old.private_to_scripts_of;
+        }
+    }
+    put_checked(cookies, cookie);
+    Ok(())
 }
 
 fn put_checked(cookies: &mut Cookies, cookie: Cookie) {
