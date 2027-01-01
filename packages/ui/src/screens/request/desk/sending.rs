@@ -21,7 +21,7 @@ use pirap_text::Msg;
 
 use super::RequestDesk;
 use crate::desk::Desk;
-use crate::screens::request::model::Downloading;
+use crate::screens::request::model::{Downloading, StoppedBy};
 use crate::screens::request::outcome::{Got, Reply};
 use crate::shared::Menu;
 
@@ -601,6 +601,7 @@ impl Desk {
         &mut self,
         which: Work,
         path: &DocPath,
+        by: StoppedBy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -612,7 +613,7 @@ impl Desk {
             return;
         };
         let runs = open.request.runs(which);
-        if runs.is_too_soon(&key, now) {
+        if by == StoppedBy::TheButton && runs.is_too_soon(&key, now) {
             return;
         }
         let Some(running) = runs.running.remove(&key) else {
@@ -631,6 +632,7 @@ impl Desk {
     pub(super) fn stop_the_asking(
         &mut self,
         path: &DocPath,
+        by: StoppedBy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -641,7 +643,7 @@ impl Desk {
             return;
         };
         if let Some((work, _)) = open.request.first_asking(&key) {
-            self.stop_run(work, path, window, cx);
+            self.stop_run(work, path, by, window, cx);
         }
     }
 

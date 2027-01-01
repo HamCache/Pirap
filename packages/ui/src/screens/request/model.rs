@@ -325,8 +325,14 @@ pub enum RequestCommand {
     UseDraft(DocPath),
     UseFile(DocPath),
     Send(DocPath),
-    Stop(DocPath),
-    StopAsking(DocPath),
+    Stop {
+        path: DocPath,
+        by: StoppedBy,
+    },
+    StopAsking {
+        path: DocPath,
+        by: StoppedBy,
+    },
     AnswerVault {
         question: u64,
         is_agreed: bool,
@@ -512,6 +518,12 @@ pub enum CertificateChange {
     Add,
     Move { row: CertificateId, to: usize },
     Remove(CertificateId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoppedBy {
+    TheButton,
+    TheKey,
 }
 
 #[derive(Debug, Clone, PartialEq)]

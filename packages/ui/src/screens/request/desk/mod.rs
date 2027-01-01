@@ -32,7 +32,7 @@ use crate::screens::environment::desk::variable_row;
 use crate::screens::request::group::folder_in_the_workspace;
 use crate::screens::request::model::{
     ChangedField, GroupChoice, GroupPage, Page, Question, RequestCommand, RequestModel,
-    RequestNotice, SavedAs, ToFix,
+    RequestNotice, SavedAs, StoppedBy, ToFix,
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sidebar::example_words;
@@ -559,13 +559,13 @@ impl Desk {
                 self.change_requests(|session| session.keep_mine(&path), window, cx);
             }
             RequestCommand::Send(path) => self.send_request(path, window, cx),
-            RequestCommand::Stop(path) => self.stop_run(Work::Send, &path, window, cx),
-            RequestCommand::StopAsking(path) => self.stop_the_asking(&path, window, cx),
+            RequestCommand::Stop { path, by } => self.stop_run(Work::Send, &path, by, window, cx),
+            RequestCommand::StopAsking { path, by } => self.stop_the_asking(&path, by, window, cx),
             RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
             RequestCommand::LoadSchema(path) => self.load_schema(path, window, cx),
             RequestCommand::StopSchema(path) => {
-                self.stop_run(Work::LoadSchema, &path, window, cx);
+                self.stop_run(Work::LoadSchema, &path, StoppedBy::TheButton, window, cx);
             }
             RequestCommand::OpenPackageLock => {
                 if let Some(open) = &self.open {
