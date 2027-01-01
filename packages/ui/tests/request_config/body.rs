@@ -901,3 +901,20 @@ fn choose_file_of_a_body_without_a_file_leaves_the_certificate_alone(cx: &mut Te
     assert!(!app.cx.did_prompt_for_paths());
     assert!(app.has("body-kind"));
 }
+
+#[gpui_kit::test]
+fn the_variables_of_a_query_do_not_offer_its_fields(cx: &mut TestAppContext) {
+    let (shop, server) = graph_shop();
+    let mut app = open_the_query(&shop, cx);
+    press_button(&mut app, "Load schema", With::Mouse);
+    wait(&mut app, "it is sent", |_| server.got() == [GRAPH]);
+    server.answer(GRAPH, 200, ORDERS);
+    wait(&mut app, "the schema", |app| {
+        app.label("graphql-schema") == "Load again"
+    });
+    let variables = app.editor("Variables");
+    app.click_label(&variables);
+    app.write("{ o");
+    let labels = app.labels();
+    assert!(!labels.contains(&"owner".to_owned()), "{labels:?}");
+}
