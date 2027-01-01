@@ -93,7 +93,7 @@ impl WorkspaceSession {
             .filter_map(|file| {
                 let state = match self.chosen_file(FileUse::Body, file) {
                     Ok(_) => return None,
-                    Err(SendProblem::FileNotChosen(_)) => UnreadyFile::NotChosen,
+                    Err(SendProblem::FileNotChosen(..)) => UnreadyFile::NotChosen,
                     Err(_) => UnreadyFile::Missing,
                 };
                 Some((file.to_owned(), state))

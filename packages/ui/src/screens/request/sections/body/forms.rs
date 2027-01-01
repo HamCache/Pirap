@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, SharedString, Subscription, Window, div, px};
+use pirap_application::FileUse;
 use pirap_application::session::UnreadyFile;
 use pirap_components::{Button, KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent};
 use pirap_components::{KnownNames, RowId, RowValue, words};
@@ -224,7 +225,7 @@ fn notices(page: &Page, cx: &mut Context<RequestScreen>) -> Vec<AnyElement> {
                     Button::new(("body-file", index), Msg::BodyChoose.text(cx))
                         .accessibility_label(spoken)
                         .on_click(cx.listener(move |screen, _, window, cx| {
-                            screen.choose_again(again.clone(), window, cx);
+                            screen.choose_again(FileUse::Body, again.clone(), window, cx);
                         })),
                 )
                 .into_any_element()
@@ -300,7 +301,9 @@ pub(super) fn binary_view(file: &str, page: &Page, cx: &mut Context<RequestScree
         .child(
             Button::new("body-binary-choose", button.text(cx)).on_click(cx.listener(
                 move |screen, _, window, cx| match &wanted {
-                    Some(file) => screen.choose_again(file.clone(), window, cx),
+                    Some(file) => {
+                        screen.choose_again(FileUse::Body, file.clone(), window, cx);
+                    }
                     None => screen.choose_file(FilePlace::Body, window, cx),
                 },
             )),

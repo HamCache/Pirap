@@ -3,7 +3,7 @@ use std::path::Path;
 
 use pirap_application::ports::{ScriptFault, ScriptMoment, SendError};
 use pirap_application::{
-    Missing, ScriptProblem, SendProblem, StoppedByScript, WhyMissing, WhyStopped,
+    FileUse, Missing, ScriptProblem, SendProblem, StoppedByScript, WhyMissing, WhyStopped,
 };
 use pirap_domain::{DocPath, SecretSlot};
 use pirap_text::{Msg, digits, duration};
@@ -30,7 +30,7 @@ pub(in crate::screens::request) enum Way {
     Section(Section),
     ScriptLine { moment: ScriptMoment, line: u32 },
     Environment,
-    ChooseFile(std::path::PathBuf),
+    ChooseFile(FileUse, std::path::PathBuf),
 }
 
 pub(in crate::screens::request) struct Failure {
@@ -328,12 +328,12 @@ impl Failure {
                 Msg::RequestFailNotSent,
                 Some(Way::Section(Section::Body)),
             ),
-            SendProblem::FileNotChosen(path) => said(
+            SendProblem::FileNotChosen(purpose, path) => said(
                 Msg::RequestFailUnchosen {
                     name: file_name(path),
                 },
                 Msg::RequestFailUnchosenAbout,
-                Some(Way::ChooseFile(path.clone())),
+                Some(Way::ChooseFile(*purpose, path.clone())),
             ),
             SendProblem::NoCertificateFiles { host, .. } => said(
                 Msg::RequestFailNoCertificate { host: host.clone() },

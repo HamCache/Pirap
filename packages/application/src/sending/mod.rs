@@ -88,8 +88,8 @@ pub enum SendProblem {
     ValuesGrowTooLarge,
     #[error("the variables of GraphQL are not a JSON object")]
     BadGraphQlVariables,
-    #[error("nobody chose {0:?} on this computer")]
-    FileNotChosen(PathBuf),
+    #[error("nobody chose {1:?} on this computer")]
+    FileNotChosen(FileUse, PathBuf),
     #[error(transparent)]
     ExternalFile(#[from] ExternalFileError),
     #[error("the files of the client certificate for {host} are not on this computer")]

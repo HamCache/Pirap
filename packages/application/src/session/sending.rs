@@ -405,7 +405,7 @@ impl WorkspaceSession {
     pub(super) fn chosen_file(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
         let path = self.root.as_path().join(file);
         if file.is_empty() {
-            return Err(SendProblem::FileNotChosen(PathBuf::new()));
+            return Err(SendProblem::FileNotChosen(purpose, PathBuf::new()));
         }
         let real = self.app.files.real_file(&path)?;
         let chosen = self.app.store.chosen_files(&self.root);
@@ -413,7 +413,7 @@ impl WorkspaceSession {
         if chosen.contains(&purpose.key(&real)) {
             Ok(real)
         } else {
-            Err(SendProblem::FileNotChosen(path))
+            Err(SendProblem::FileNotChosen(purpose, path))
         }
     }
 

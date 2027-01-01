@@ -78,7 +78,7 @@ impl Opened<'_> {
         self.request().body.kind()
     }
 
-    fn editor(&mut self, name: &str) -> String {
+    pub(super) fn editor(&mut self, name: &str) -> String {
         let marked = [
             format!("{name}. "),
             format!("{name}, no value"),
@@ -876,4 +876,28 @@ fn a_raw_body_offers_the_names_of_variables(cx: &mut TestAppContext) {
     app.write("{{shop");
     app.press("enter");
     assert_eq!(app.raw_body().1, "{{shop_host}}");
+}
+
+#[gpui_kit::test]
+fn choose_file_of_a_body_without_a_file_leaves_the_certificate_alone(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut one = a_form_with_a_file("");
+    one.url = "https://shop.test/List".to_owned();
+    one.settings.client_certificate = Some(pirap_domain::request::ClientCertificate::Pfx {
+        file: String::new(),
+        passphrase: String::new(),
+        extra: Default::default(),
+    });
+    let mut shop = shop(one);
+    shop.fakes.sender = server.sender();
+    let mut app = open_list(&shop, cx);
+    app.section(PARAMS);
+    assert!(!app.has("body-kind"));
+    app.click("send");
+    wait(&mut app, "the failure", |app| {
+        app.labels().iter().any(|label| label == "Choose file")
+    });
+    app.click_label("Choose file");
+    assert!(!app.cx.did_prompt_for_paths());
+    assert!(app.has("body-kind"));
 }
