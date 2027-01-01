@@ -12,7 +12,7 @@ use crate::ports::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesBefore,
     FilesOfADocument, KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, ManyChanges,
     NewText, PrivateFiles, PrivateValues, SaveRequest, SecretChanges, SharedFilesBefore,
-    StoreError, UndoableSave,
+    StoreError, UndoableSave, VaultValues,
 };
 use crate::save_guard::Cleared;
 
@@ -30,6 +30,8 @@ struct Inner {
     refuses_labels: Option<StoreError>,
     cookies: Cookies,
     refuses_cookies: Option<StoreError>,
+    vault: VaultValues,
+    refuses_vault: Option<StoreError>,
     format_of_state: Option<FormatVersion>,
     kept: BTreeMap<DocPath, (SecretMap, LocalMap)>,
     broken: BTreeMap<DocPath, StoreError>,
@@ -103,6 +105,10 @@ impl MemoryDocuments {
 
     pub fn refuse_cookies(&self, error: Option<StoreError>) {
         lock(&self.inner).refuses_cookies = error;
+    }
+
+    pub fn refuse_vault(&self, error: Option<StoreError>) {
+        lock(&self.inner).refuses_vault = error;
     }
 
     pub fn refuse_new_drafts(&self, error: Option<StoreError>) {
@@ -742,5 +748,19 @@ impl DocumentStore for MemoryDocuments {
         }
         change(&mut inner.cookies);
         Ok(inner.cookies.clone())
+    }
+
+    fn load_vault(&self) -> Result<VaultValues, StoreError> {
+        let inner = lock(&self.inner);
+        (inner.refuses_vault.clone()).map_or_else(|| Ok(inner.vault.clone()), Err)
+    }
+
+    fn change_vault(&self, change: &dyn Fn(&mut VaultValues)) -> Result<VaultValues, StoreError> {
+        let mut inner = lock(&self.inner);
+        if let Some(error) = &inner.refuses_vault {
+            return Err(error.clone());
+        }
+        change(&mut inner.vault);
+        Ok(inner.vault.clone())
     }
 }

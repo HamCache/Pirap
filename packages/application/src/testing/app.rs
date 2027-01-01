@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
+use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
 
 use super::lock;
 use crate::ports::{AppStore, AppStoreError, SettingsProblem};
@@ -17,6 +17,7 @@ pub struct MemoryApp {
     sources: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     deliveries: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
     files: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<ContentHash>>>,
+    with_the_vault: Mutex<BTreeMap<WorkspaceRoot, BTreeSet<DocPath>>>,
 }
 
 impl MemoryApp {
@@ -178,6 +179,38 @@ impl AppStore for MemoryApp {
             .entry(workspace.clone())
             .or_default()
             .insert(file);
+        Ok(())
+    }
+
+    fn collections_with_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<DocPath>, AppStoreError> {
+        let allowed = lock(&self.with_the_vault).get(workspace).cloned();
+        Ok(allowed.unwrap_or_default())
+    }
+
+    fn allow_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        let mut allowed = lock(&self.with_the_vault);
+        let allowed = allowed.entry(workspace.clone()).or_default();
+        allowed.insert(collection.clone());
+        Ok(())
+    }
+
+    fn forbid_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError> {
+        self.check_answers()?;
+        if let Some(allowed) = lock(&self.with_the_vault).get_mut(workspace) {
+            allowed.remove(collection);
+        }
         Ok(())
     }
 }

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pirap_domain::request::Request;
-use pirap_domain::{Level, ScriptValue};
+use pirap_domain::{Level, ScriptValue, SecretValue};
 
-use super::{Answer, CookieJar, StopSwitch};
+use super::{Answer, CookieJar, StopSwitch, VaultCall, VaultRefusal};
 
 #[derive(Clone)]
 pub struct ScriptOrder {
@@ -194,6 +194,8 @@ pub enum ScriptFault {
     WaitedTooLong(Duration),
     #[error("the script used more than {0} bytes of memory")]
     TooMuchMemory(usize),
+    #[error("the script may not use the vault")]
+    VaultNotAllowed,
     #[error("the user stopped the script")]
     Stopped,
 }
@@ -213,6 +215,12 @@ pub trait ScriptHost: Send + Sync {
     fn cookies(&self) -> Option<Arc<dyn CookieJar>>;
 
     fn secrets(&self) -> Arc<dyn SecretHider>;
+
+    fn use_the_vault(
+        &self,
+        call: &VaultCall,
+        stop: &StopSwitch,
+    ) -> Result<Option<SecretValue>, VaultRefusal>;
 
     fn print(&self, line: ScriptLine);
 }

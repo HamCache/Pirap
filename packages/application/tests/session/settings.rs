@@ -8,8 +8,8 @@ use pirap_application::session::{Notice, SessionError};
 use pirap_application::testing::MemoryApp;
 use pirap_application::{App, LimitChange, SettingChange, SettingsBook};
 use pirap_domain::{
-    Actor, ContentHash, Event, FormatVersion, HistoryLimits, LanguageCode, Settings, SidebarWidth,
-    TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
+    Actor, ContentHash, DocPath, Event, FormatVersion, HistoryLimits, LanguageCode, Settings,
+    SidebarWidth, TabMenu, Theme, Timestamp, WindowPlace, WorkspaceRoot,
 };
 
 use crate::lab::{Lab, dev, environment};
@@ -78,6 +78,21 @@ impl AppStore for BrokenThenGood {
     }
 
     fn choose_file(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn collections_with_the_vault(
+        &self,
+        _: &WorkspaceRoot,
+    ) -> Result<BTreeSet<DocPath>, AppStoreError> {
+        Ok(BTreeSet::new())
+    }
+
+    fn allow_the_vault(&self, _: &WorkspaceRoot, _: &DocPath) -> Result<(), AppStoreError> {
+        Ok(())
+    }
+
+    fn forbid_the_vault(&self, _: &WorkspaceRoot, _: &DocPath) -> Result<(), AppStoreError> {
         Ok(())
     }
 }

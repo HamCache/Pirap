@@ -24,6 +24,7 @@ mod tokens;
 mod tree;
 mod variable_card;
 mod variables_as_text;
+mod vault;
 mod views;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -78,6 +79,7 @@ use labels::Labels;
 use secret_sources::{SecretSources, secret_script_values};
 use secrets_in_drafts::SecretsInDrafts;
 use tokens::Logins;
+use vault::VaultSeen;
 
 use crate::draft_secrets::{
     NameList, Restored, put_secrets_back, take_names_back, take_names_out, take_secrets_out,
@@ -86,7 +88,8 @@ use crate::lock;
 use crate::ports::{
     AppStoreError, DiscardedDraft, DocumentStore, DraftSummary, ExposedFile, ExternalFileError,
     GitChanges, GitError, GitReader, HistoryError, HistoryStore, KeptDraft, LoadedDocument,
-    OpenWorkspace, PrivateValues, SkippedFile, StoreError, WatchError, WatchEvent, WatchHandle,
+    OpenWorkspace, PrivateValues, SkippedFile, StoreError, VaultValues, WatchError, WatchEvent,
+    WatchHandle,
 };
 use crate::privacy::{Privacy, SecretNames};
 use crate::secret_fields::{keep_apart, typed_in};
@@ -215,6 +218,8 @@ struct State {
     workspace_stays_in_memory: bool,
     cookies: Result<Cookies, StoreError>,
     cookies_seen: CookieValues,
+    vault: Result<VaultValues, StoreError>,
+    vault_seen: VaultSeen,
     finder: Arc<SecretFinder>,
     known_secrets: Option<KnownSecrets>,
     secrets_version: u64,
@@ -530,6 +535,7 @@ impl State {
         in_files
             .or_else(|| self.unread_secrets_in_drafts())
             .or_else(|| self.unread_cookies())
+            .or_else(|| self.unread_vault())
     }
 
     fn put_values_without_a_document(&mut self, path: &DocPath, read: Option<PrivateRead>) {
@@ -672,6 +678,8 @@ impl WorkspaceSession {
                 workspace_stays_in_memory: false,
                 cookies: Ok(Cookies::default()),
                 cookies_seen: CookieValues::default(),
+                vault: Ok(VaultValues::new()),
+                vault_seen: VaultSeen::default(),
                 finder,
                 known_secrets: None,
                 secrets_version: 0,
@@ -695,6 +703,7 @@ impl WorkspaceSession {
                 Err(error) => notices.push(Notice::Trouble(error.into())),
             }
             session.read_cookies(notices);
+            session.read_the_vault(notices);
             session.load_first_time(head, notices);
             session.prune_when_due(notices);
         });

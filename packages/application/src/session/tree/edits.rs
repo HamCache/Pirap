@@ -277,6 +277,7 @@ impl WorkspaceSession {
             groups,
         };
         self.follow_relocation(&only_the_groups, documents, notices);
+        self.forbid_the_vault_to_a_deleted(item, notices);
         notices.extend(drafts.into_iter().map(Notice::DraftChanged));
         notices.push(Notice::TabsChanged);
     }

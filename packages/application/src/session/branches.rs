@@ -155,6 +155,7 @@ impl WorkspaceSession {
         self.reload_secrets_in_drafts();
         self.read_labels(notices);
         self.read_cookies(notices);
+        self.read_the_vault(notices);
         match self.documents.list() {
             Ok(listing) => {
                 let found = listing.documents.into_iter().chain(listing.without_yaml);
@@ -223,6 +224,9 @@ impl WorkspaceSession {
         };
         if self.state().unread_cookies().is_some() && !is_unlisted {
             self.read_cookies(notices);
+        }
+        if self.state().unread_vault().is_some() && !is_unlisted {
+            self.read_the_vault(notices);
         }
         if are_drafts_unread && !is_unlisted {
             self.reload_secrets_in_drafts();

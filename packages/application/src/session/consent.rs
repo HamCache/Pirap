@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use pirap_domain::{Actor, BranchKey, Delivery};
 
@@ -9,9 +9,9 @@ use crate::ports::{Consent, SendError, StopSwitch};
 use crate::sending::SendProblem;
 
 pub(super) struct Gate<'a> {
-    session: &'a WorkspaceSession,
-    consent: &'a dyn Consent,
-    actor: &'a Actor,
+    pub(super) session: &'a WorkspaceSession,
+    pub(super) consent: &'a dyn Consent,
+    pub(super) actor: &'a Actor,
     branch: BranchKey,
     one_question_at_a_time: Mutex<()>,
 }
@@ -36,7 +36,7 @@ impl<'a> Gate<'a> {
         if wanted.is_empty() {
             return Ok(());
         }
-        let _others_wait = lock(&self.one_question_at_a_time);
+        let _others_wait = self.wait_for_my_question();
         let new = self.unknown(wanted)?;
         if new.is_empty() {
             return Ok(());
@@ -50,6 +50,10 @@ impl<'a> Gate<'a> {
         }
         self.check_stop(stop)?;
         Err(SendProblem::NotAgreed(new))
+    }
+
+    pub(super) fn wait_for_my_question(&self) -> MutexGuard<'_, ()> {
+        lock(&self.one_question_at_a_time)
     }
 
     fn unknown(&self, wanted: &BTreeSet<Delivery>) -> Result<Vec<Delivery>, SendProblem> {

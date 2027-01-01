@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
+use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AppStoreError {
@@ -110,5 +110,22 @@ pub trait AppStore: Send + Sync {
         &self,
         workspace: &WorkspaceRoot,
         file: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
+    fn collections_with_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<DocPath>, AppStoreError>;
+
+    fn allow_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError>;
+
+    fn forbid_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
     ) -> Result<(), AppStoreError>;
 }
