@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use pirap_domain::{
-    BranchKey, Cookies, DocPath, LabelsOfBranches, LocalMap, SecretMap, SecretSlot, SecretValue,
-    VarName,
+    BranchKey, DocPath, LabelsOfBranches, LocalMap, SecretMap, SecretSlot, SecretValue, VarName,
 };
 
+use super::cookies::CookieValues;
 use super::secrets_in_drafts::known_in_a_draft;
-use super::{Entry, OpenDraft, ReadyDocument, State, cookies, secret_texts};
+use super::{Entry, OpenDraft, ReadyDocument, State, secret_texts};
 use crate::document_fields::variable_name_from;
 use crate::draft_secrets::labelled_name;
 use crate::ports::{DraftSecrets, PrivateValues};
@@ -25,7 +25,7 @@ pub(super) struct SecretSources {
     waiting_elsewhere: Vec<OpenDraft>,
     in_closed_drafts: Vec<Arc<DraftSecrets>>,
     labels_of_branches: Arc<LabelsOfBranches>,
-    cookies: Cookies,
+    cookies_seen: CookieValues,
 }
 
 struct Label<'a> {
@@ -54,7 +54,7 @@ impl State {
             waiting_elsewhere: waiting.collect(),
             in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
             labels_of_branches: self.labels.known(),
-            cookies: self.cookies.clone().unwrap_or_default(),
+            cookies_seen: self.cookies_seen.clone(),
         }
     }
 }
@@ -147,7 +147,7 @@ impl SecretSources {
             .chain(in_drafts)
             .chain(without_a_document)
             .chain(in_closed_drafts.flat_map(|file| known_in_a_draft(file, finder)))
-            .chain(cookies::secrets_in(&self.cookies, finder))
+            .chain(self.cookies_seen.secrets(finder))
             .collect()
     }
 
