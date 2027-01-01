@@ -189,7 +189,8 @@ impl<'a> WrittenHost<'a> {
         let host = if secret.contains("://") {
             WrittenHost::of(secret)?.in_its_script
         } else {
-            let name = ascii_name(secret)?;
+            let as_an_address = || ascii_name(&format!("[{secret}]"));
+            let name = ascii_name(secret).or_else(as_an_address)?;
             name_in_its_script(&name).unwrap_or(name)
         };
         let host = host.trim_matches('.');
@@ -361,6 +362,13 @@ mod tests {
                 "bücher xn--bcher-kva",
             ),
             ("https://made.test/x", "https://Made.test", "made.test"),
+            (
+                "http://[2001:db8::1]/",
+                "2001:DB8::0:1",
+                "2001:db8::1 [2001:db8::1]",
+            ),
+            ("http://[2001:db8::1]/", "2001:db8::2", ""),
+            ("http://[2001:db8::1]/", "a:b", ""),
             ("https://b.test/", "AbCd", ""),
             ("https://ab.test/", "Ab", ""),
             ("https://b.test/", "a b/c", ""),
