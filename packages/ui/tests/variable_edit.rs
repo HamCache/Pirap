@@ -119,6 +119,8 @@ const EYE: (&str, usize) = ("variable-card-eye", 1);
 const COPY: (&str, usize) = ("variable-card-copy", 1);
 const OLD: &str = "http://localhost:3000";
 const NEW: &str = "http://new.test";
+const FULL_DISK: &str =
+    "Could not save. The disk is full. Nothing was saved. Your text is still here";
 const STORED: &str = "demo-token-not-real";
 
 fn one_url(url: &str) -> Shop {
@@ -756,6 +758,30 @@ fn a_save_that_failed_is_saved_by_the_next_return(cx: &mut TestAppContext) {
 
     app.press("enter");
     assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+}
+
+#[gpui_kit::test]
+fn a_disk_that_fills_up_during_a_save_keeps_the_old_value_and_the_text(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    let documents = shop.workspace.documents.clone();
+    let filling = documents.clone();
+    documents.before_next_write(move || {
+        filling.fail_next(StoreError::DiskFull);
+        filling.break_document(&dev(), Some(StoreError::DiskFull));
+    });
+    app.press("enter");
+    assert!(!app.says("No value"), "{:?}", app.texts());
+    assert_eq!(app.find(ENVIRONMENT).value(), Some(NEW));
+    assert!(app.says(FULL_DISK), "{:?}", app.texts());
+
+    app.press("enter");
+    assert!(app.says(FULL_DISK), "{:?}", app.texts());
+    documents.break_document(&dev(), None);
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert!(!app.says(FULL_DISK), "{:?}", app.texts());
 }
 
 #[gpui_kit::test]

@@ -4,6 +4,7 @@ use pirap_components::{Choice, Dropdown, Mark, code};
 use pirap_domain::request::ProxyChoice;
 use pirap_text::Msg;
 
+use super::overview::folder_in_the_workspace;
 use super::{hint, presets};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::TextBox;
@@ -43,15 +44,14 @@ fn name_box(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -
 }
 
 fn place_row(page: &Page, cx: &Context<RequestScreen>) -> AnyElement {
-    let path = page.item.path.to_string();
-    let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let folder = folder_in_the_workspace(&page.item.path);
     let count = page
         .group
         .as_ref()
         .map_or(0, |group| group.around.counts.requests);
     let place = div()
         .max_w(px(320.))
-        .child(code(folder.to_owned()).truncate());
+        .child(code(format!("{folder}/")).truncate());
     let note = Note::About(Msg::GroupFolderRequests {
         count: count.to_string(),
     });

@@ -17,6 +17,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Request tab of History: each request that was sent, with its status, time, size and tests, and why one was stopped or not sent. Secrets are hidden.
 - "View full request and response" in the Request tab of History opens the bodies and headers of a send in a window, with search and copy. A body over 1 MB is cut, and secrets show as `***`.
 - "Open in new tab" in the Request tab of History opens an old request as an unsaved one. Nothing is sent until you press Send, its secrets are empty, and Save starts at the folder the old request is in.
+- ⌘S saves the request, Collection, folder or environment on the screen, from any field, as its Save button does. What you are still typing is saved with it.
 - Search your requests and environments with ⌘K or the search box of the top bar. It lists what you opened last before you type, marks what matches, and never searches or shows a secret value.
 - A menu for each item of the Collections tree: create, rename, duplicate, move and delete requests and folders, and create, rename, duplicate and delete Collections. Drag an item, or press ⌥↑ or ⌥↓, to change the order, and undo each move.
 - Move or duplicate a request or folder to another Collection. The variables it uses go along, and Pirap asks first when something changes.

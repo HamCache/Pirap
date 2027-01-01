@@ -664,12 +664,25 @@ impl EnvironmentScreen {
         Some(banner("environment-notice", tone, &message, actions, cx).into_any_element())
     }
 
+    fn can_save(&self, cx: &App) -> bool {
+        self.model.edits > 0 || self.has_typed_text(cx)
+    }
+
+    pub fn save_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = self.model.shown.clone() else {
+            return;
+        };
+        if self.can_save(cx) && self.finish_or_stay(window, cx) {
+            self.outbox.send(Command::SaveEnvironment(shown), cx);
+        }
+    }
+
     fn header(&self, document: &DocPath, cx: &mut Context<Self>) -> AnyElement {
         let tokens = tokens(cx);
         let is_active = self.model.active.as_ref() == Some(document);
         let has_draft = self.model.edits > 0;
-        let can_save = has_draft || self.has_typed_text(cx);
-        let (save, export, used) = (document.clone(), document.clone(), document.clone());
+        let can_save = self.can_save(cx);
+        let (export, used) = (document.clone(), document.clone());
         let first_found = self.model.found.first().cloned();
         let is_broken = self.model.broken.is_some();
         div()
@@ -744,13 +757,7 @@ impl EnvironmentScreen {
                         ButtonKind::Plain
                     })
                     .disabled(!can_save)
-                    .on_click(cx.listener(move |screen, _, window, cx| {
-                        if screen.finish_or_stay(window, cx) {
-                            screen
-                                .outbox
-                                .send(Command::SaveEnvironment(save.clone()), cx);
-                        }
-                    })),
+                    .on_click(cx.listener(|screen, _, window, cx| screen.save_now(window, cx))),
             )
             .into_any_element()
     }

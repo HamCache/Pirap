@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use common::shop::{Shop, dev as dev_file, env_file, pairs, staging, values};
 use common::{Fakes, Opened, open};
-use gpui_kit::TestAppContext;
+use gpui_kit::{ElementId, TestAppContext};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
@@ -19,6 +19,8 @@ use pirap_ui::shared::{Command, Menu};
 
 const HIDDEN: &str = "••••••••••••";
 const API_TOKEN: usize = 3;
+const IN_THE_FILE: &str = "http://localhost:3000";
+const TYPED: &str = "http://localhost:4000";
 
 fn set(app: &mut Opened<'_>, model: EnvironmentModel) {
     let screen = app
@@ -876,5 +878,83 @@ fn an_answer_about_one_value_is_not_kept_for_another(cx: &mut TestAppContext) {
                 not_secret: Vec::new()
             },
         }]
+    );
+}
+
+fn tab_to(app: &mut Opened<'_>, id: impl Into<ElementId> + Clone) {
+    for _ in 0..80 {
+        if app.has(id.clone()) && app.is_focused(id.clone()) {
+            return;
+        }
+        app.press("tab");
+    }
+    panic!("the keyboard never reaches it: {:?}", app.labels());
+}
+
+#[gpui_kit::test]
+fn the_save_key_saves_a_value_that_is_still_typed(cx: &mut TestAppContext) {
+    for is_by_keyboard in [false, true] {
+        let shop = Shop::usual();
+        let mut app = shop.open(Menu::Environment, cx);
+        if is_by_keyboard {
+            tab_to(&mut app, ("variable-value", 0_usize));
+            app.press("enter");
+        } else {
+            app.click(("variable-value", 0_usize));
+        }
+        app.replace(TYPED);
+        app.press("cmd-s");
+        assert_eq!(
+            shop.on_disk(&dev_file())[..1],
+            pairs(&[("base_url", TYPED)])
+        );
+        assert!(!shop.has_draft("main", &dev_file()));
+        assert_eq!(app.find("save").disabled(), Some(true));
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_save_key_saves_a_draft_when_no_field_has_the_keyboard(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, TYPED);
+    assert_eq!(
+        shop.on_disk(&dev_file())[..1],
+        pairs(&[("base_url", IN_THE_FILE)])
+    );
+    app.press("cmd-s");
+    assert_eq!(
+        shop.on_disk(&dev_file())[..1],
+        pairs(&[("base_url", TYPED)])
+    );
+}
+
+#[gpui_kit::test]
+fn the_save_key_does_nothing_while_save_is_off_or_a_modal_is_open(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    for state in ["env-list", "env-leak", "env-delete-kept"] {
+        app.show(state);
+        let sent = app.sent();
+        app.press("cmd-s");
+        assert_eq!(sent.take(), [], "{state}");
+    }
+    app.show("env-edit");
+    let sent = app.sent();
+    app.press("cmd-s");
+    assert_eq!(sent.take(), [Command::SaveEnvironment(environment("dev"))]);
+}
+
+#[gpui_kit::test]
+fn the_save_key_leaves_the_environment_alone_on_another_menu(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.write_value(0, TYPED);
+    app.click(("menu", Menu::History as usize));
+    app.press("cmd-s");
+    assert_eq!(app.menu(), Menu::History);
+    assert_eq!(
+        shop.on_disk(&dev_file())[..1],
+        pairs(&[("base_url", IN_THE_FILE)])
     );
 }

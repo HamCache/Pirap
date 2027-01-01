@@ -2,14 +2,15 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::requests::{in_orders, open_requests, request, shop_with};
+use common::requests::{in_orders, open_requests, path, request, shop_with};
 use common::shop::{SHOP, Shop, dev, dev_document, head, pairs};
 use common::{Fakes, Opened, open, root};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
-use pirap_domain::{SecretValue, Settings};
+use pirap_domain::request::{ProxyChoice, ProxyServer};
+use pirap_domain::{Document, Group, SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
 use pirap_ui::screens::choose::model::Chooser;
 use pirap_ui::screens::environment::model::{EnvironmentModel, Shown};
@@ -309,5 +310,44 @@ fn a_proxy_url_typed_and_not_left_is_kept_when_the_app_is_left(cx: &mut TestAppC
         let draft = documents.load_draft(&head("main").branch, &in_orders("list"));
         let draft = format!("{:?}", draft.expect("the drafts can be read"));
         assert!(draft.contains(PROXY_URL), "{draft}");
+    }
+}
+
+fn own_proxy(name: &str) -> Group {
+    Group {
+        name: name.to_owned(),
+        proxy: ProxyChoice::Custom(ProxyServer {
+            url: "http://old.test:1".to_owned(),
+            ..ProxyServer::default()
+        }),
+        ..Group::default()
+    }
+}
+
+#[gpui_kit::test]
+fn a_proxy_url_of_a_group_typed_and_not_left_is_kept_when_the_app_is_left(cx: &mut TestAppContext) {
+    let orders = path("collections/orders/collection.yaml");
+    let refunds = path("collections/orders/refunds/folder.yaml");
+    for (name, tab, file) in [("Orders", 6, &orders), ("Refunds", 5, &refunds)] {
+        for leave in LEAVES {
+            let shop = Shop::with([
+                (orders.clone(), Document::Collection(own_proxy("Orders"))),
+                (refunds.clone(), Document::Folder(own_proxy("Refunds"))),
+            ]);
+            let mut app = open_requests(&shop, cx);
+            if name == "Refunds" {
+                app.click_arrow("Orders");
+            }
+            app.click_row(name);
+            app.click(format!("group-section-{tab}"));
+            app.click("config-proxy-url");
+            app.replace(PROXY_URL);
+            leave(&mut app);
+            app.cx.run_until_parked();
+            let documents = &shop.workspace.documents;
+            let draft = documents.load_draft(&head("main").branch, file);
+            let draft = format!("{:?}", draft.expect("the drafts can be read"));
+            assert!(draft.contains(PROXY_URL), "{name}: {draft}");
+        }
     }
 }
