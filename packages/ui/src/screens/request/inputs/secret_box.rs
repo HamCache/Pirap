@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::prelude::*;
@@ -35,8 +36,18 @@ struct SecretBox {
     _typing: Subscription,
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct Visit(Rc<()>);
+
+impl PartialEq for Visit {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 #[derive(Default)]
 pub(in crate::screens::request) struct Secrets {
+    visit: Visit,
     boxes: HashMap<SecretSlot, SecretBox>,
     copied: Option<(SecretSlot, bool)>,
     fading: Option<Task<()>>,
@@ -152,6 +163,7 @@ impl Secrets {
     }
 
     pub fn close_all(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
+        self.visit = Visit::default();
         for (slot, secret) in &mut self.boxes {
             secret.close(slot, page, window, cx);
         }
@@ -273,6 +285,12 @@ impl Secrets {
 impl RequestScreen {
     fn secret_box(&mut self, slot: &SecretSlot) -> Option<&mut SecretBox> {
         self.editor.as_mut()?.secrets.boxes.get_mut(slot)
+    }
+
+    pub(crate) fn visit_of_the_secrets(&self) -> Option<Visit> {
+        self.editor
+            .as_ref()
+            .map(|editor| editor.secrets.visit.clone())
     }
 
     fn hide_secret(&mut self, slot: &SecretSlot, window: &mut Window, cx: &mut Context<Self>) {

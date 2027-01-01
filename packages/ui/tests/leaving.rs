@@ -5,16 +5,17 @@ use std::path::PathBuf;
 use common::requests::{in_orders, open_requests, path, request, shop_with};
 use common::shop::{SHOP, Shop, dev, dev_document, head, pairs};
 use common::{Fakes, Opened, open, root};
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
-use pirap_domain::{Document, Group, SecretValue, Settings};
+use pirap_domain::{AuthData, Document, Group, SecretSlot, SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
 use pirap_ui::screens::choose::model::Chooser;
 use pirap_ui::screens::environment::model::{EnvironmentModel, Shown};
 use pirap_ui::screens::environment::states as drafts;
+use pirap_ui::screens::request::model::RequestCommand;
 use pirap_ui::shared::variables::AnswersVariables as _;
 use pirap_ui::shared::{Command, Menu};
 
@@ -533,5 +534,80 @@ fn a_name_field_with_nothing_typed_asks_nothing(cx: &mut TestAppContext) {
         app.cx.simulate_keystrokes("cmd-q");
         app.cx.run_until_parked();
         assert!(app.cx.windows().is_empty(), "{of}");
+    }
+}
+
+const AUTH: &str = "request-section-1";
+const PASSWORD: &str = "made-up-password";
+
+fn shows_the_password(app: &mut Opened<'_>) -> bool {
+    app.cx.update(|window, _| {
+        let elements = window.elements();
+        elements.iter().any(|one| one.value() == Some(PASSWORD))
+    })
+}
+
+fn ask_for_the_password(app: &mut Opened<'_>) {
+    app.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.click("show-auth/password", cx);
+    });
+}
+
+#[gpui_kit::test]
+fn a_secret_of_a_request_asked_for_in_an_older_visit_stays_hidden(cx: &mut TestAppContext) {
+    let to_another_section: fn(&mut Opened<'_>) = |app| {
+        for section in ["request-section-0", AUTH] {
+            app.cx.update(|window, cx| {
+                window.render_frame(cx);
+                window.click(section, cx);
+            });
+        }
+    };
+    let to_another_tab: fn(&mut Opened<'_>) = |app| {
+        let outbox = app.shell.read_with(app.cx, |shell, _| shell.outbox.clone());
+        for name in ["create", "list"] {
+            let show = Command::Request(RequestCommand::Show(in_orders(name)));
+            app.cx.update(|_, cx| outbox.send(show, cx));
+        }
+    };
+    let to_another_menu: fn(&mut Opened<'_>) = |app| {
+        let shell = app.shell.clone();
+        for menu in [Menu::Settings, Menu::Request] {
+            app.cx
+                .update(|_, cx| shell.update(cx, |shell, cx| shell.show(menu, cx)));
+        }
+    };
+    let fields = [("type", "basic"), ("username", "shop-admin")];
+    let fields = fields.map(|(key, value)| (key.to_owned(), value.into()));
+    let list = Request {
+        auth: Some(AuthData(fields.into_iter().collect())),
+        ..request("List", "GET")
+    };
+    let ways = [to_another_section, to_another_tab, to_another_menu];
+    for (way, go_and_come_back) in ways.into_iter().enumerate() {
+        let requests = [
+            (in_orders("list"), list.clone()),
+            (in_orders("create"), request("Create", "POST")),
+        ];
+        let shop = shop_with(requests);
+        let slot = SecretSlot::auth_field("password");
+        shop.put_secret_in(&in_orders("list"), slot, PASSWORD);
+        let mut app = open_requests(&shop, cx);
+        app.click_row("Orders");
+        app.click_row("List");
+        app.click(AUTH);
+        ask_for_the_password(&mut app);
+        app.settle();
+        assert!(shows_the_password(&mut app), "{way}");
+        app.click("show-auth/password");
+        assert!(!shows_the_password(&mut app), "{way}");
+
+        ask_for_the_password(&mut app);
+        go_and_come_back(&mut app);
+        app.settle();
+        assert!(app.has("show-auth/password"), "{way}");
+        assert!(!shows_the_password(&mut app), "{way}");
+        app.close();
     }
 }
