@@ -25,6 +25,7 @@ The engine that runs `pm` scripts, on QuickJS. It implements `ScriptRunner`: one
 | Tests | 10,000 | the script ends with an error |
 | Printed lines | 10,000 lines or 16 MiB | one warning, the rest is left out |
 | One printed text or reason | 64 KiB | it is cut |
+| A page of `pm.visualizer` with its data | 10 MiB | the outcome has a problem with its line, the script goes on |
 | Threads left behind | 4 | a new script does not start and says why |
 
 QuickJS cannot be interrupted inside some of its own loops, such as `[].concat({ length: 2 ** 53 - 1, [Symbol.isConcatSpreadable]: true })`. The caller gets `RanTooLong` in time, but the thread of that script uses one core until Pirap quits. `src/js/base.js` checks the length in the methods of `Array.prototype` before the source of the user is read, which stops the common ones.
@@ -32,6 +33,10 @@ QuickJS cannot be interrupted inside some of its own loops, such as `[].concat({
 ## Lines
 
 An error, a test and a printed text have their exact line. A script that is stopped inside a loop can name the statement before the loop, or no line, because QuickJS keeps no place for a jump.
+
+## Pages
+
+`pm.visualizer.set` hides secrets in the template and the data, draws with Handlebars, then hides them again in the page, because Handlebars writes `=` and `&` in another way. A template that cannot be drawn is a problem in the outcome, not an error of the script.
 
 ## Add a name
 
