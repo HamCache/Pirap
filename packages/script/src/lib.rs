@@ -3,6 +3,7 @@ mod engine;
 mod library;
 mod memory;
 mod native;
+mod packages;
 mod place;
 mod request;
 mod runner;

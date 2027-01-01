@@ -76,6 +76,7 @@ const SUPPORTED: &[ApiEntry] = &[
     always("pm.execution", "execution", "object"),
     always("pm.vault", "vault", "object"),
     always("pm.visualizer", "visualizer", "object"),
+    always("pm.require", "require_package", "(name: string) => any"),
     after("pm.response", "response", "Response"),
     always(
         "pm.test.skip",

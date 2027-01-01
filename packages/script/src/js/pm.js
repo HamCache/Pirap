@@ -55,6 +55,7 @@ fixed(pm, {
   setNextRequest,
   vault: fixed({}, vault),
   visualizer: fixed({}, visualizer),
+  require: requirePackage,
   sendRequest: sendRequest(pm),
   test: makeTest(pm),
 });
@@ -64,4 +65,4 @@ lazy(pm, 'cookies', () => {
   defineProperty(list, 'jar', { value: () => new PmCookieJar() });
   return list;
 });
-forbid(pm, 'pm.', ['require', 'message', 'mock', 'state', 'datasets', 'getData']);
+forbid(pm, 'pm.', ['message', 'mock', 'state', 'datasets', 'getData']);

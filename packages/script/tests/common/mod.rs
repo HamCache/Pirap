@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
-    ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider, Sent, StopSwitch, Timings, ValueChange,
-    VaultCall, VaultRefusal,
+    Answer, CookieJar, LoadedPackages, PackageCall, PackageRefusal, ScriptHost, ScriptInfo,
+    ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner,
+    SecretHider, Sent, StopSwitch, Timings, ValueChange, VaultCall, VaultRefusal,
 };
 use pirap_domain::request::Request;
 use pirap_domain::{Level, SecretValue};
@@ -20,6 +20,9 @@ pub type Respond = Box<dyn Fn(&Request, &StopSwitch) -> Result<Answer, String> +
 
 pub type UseTheVault =
     Box<dyn Fn(&VaultCall, &StopSwitch) -> Result<Option<SecretValue>, VaultRefusal> + Send + Sync>;
+
+pub type UseAPackage =
+    Box<dyn Fn(&PackageCall, &StopSwitch) -> Result<LoadedPackages, PackageRefusal> + Send + Sync>;
 
 #[derive(Debug, Clone, Default)]
 pub struct Secrets(pub Vec<String>);
@@ -36,6 +39,7 @@ pub struct Host {
     pub secrets: Secrets,
     pub respond: Respond,
     pub vault: UseTheVault,
+    pub packages: UseAPackage,
     pub jar: Option<Arc<Jar>>,
     pub printed: Mutex<Vec<ScriptLine>>,
     pub set_before_each_send: Mutex<Vec<Vec<ValueChange>>>,
@@ -49,6 +53,7 @@ impl Host {
             secrets: Secrets::default(),
             respond: Box::new(respond),
             vault: Box::new(|_, _| Err(VaultRefusal::NotAllowed)),
+            packages: Box::new(|_, _| Err(PackageRefusal::Failed("no packages here".to_owned()))),
             jar: None,
             printed: Mutex::default(),
             set_before_each_send: Mutex::default(),
@@ -93,6 +98,14 @@ impl ScriptHost for Host {
         stop: &StopSwitch,
     ) -> Result<Option<SecretValue>, VaultRefusal> {
         (self.vault)(call, stop)
+    }
+
+    fn package(
+        &self,
+        call: &PackageCall,
+        stop: &StopSwitch,
+    ) -> Result<LoadedPackages, PackageRefusal> {
+        (self.packages)(call, stop)
     }
 
     fn print(&self, line: ScriptLine) {

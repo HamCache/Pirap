@@ -577,7 +577,6 @@ fn what_is_not_supported_ends_the_script_with_its_name_and_line() {
             "pm.mock",
         ),
         ("\npm.test('x', () => pm.mock.set('<b></b>'));", "pm.mock"),
-        ("\npm.require('npm:zod@4.1.0');", "pm.require"),
         (
             "\npm.execution.runRequest('id');",
             "pm.execution.runRequest",
