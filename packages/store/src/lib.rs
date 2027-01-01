@@ -24,6 +24,7 @@ mod source_file;
 mod stamp;
 mod state;
 mod user_files;
+mod vault;
 mod workspaces;
 mod yaml;
 

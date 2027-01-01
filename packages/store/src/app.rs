@@ -10,7 +10,7 @@ use std::sync::Arc;
 use pirap_application::ports::{
     AppStore, AppStoreError, FileReaders, SettingsProblem, SettingsUpdate,
 };
-use pirap_domain::{ContentHash, FormatVersion, Settings, WorkspaceRoot};
+use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,7 @@ const NOT_SECRET: &str = "not-secret.yaml";
 const CONFIRMED_SOURCES: &str = "confirmed-sources.yaml";
 const DELIVERIES: &str = "known-hosts.yaml";
 const CHOSEN_FILES: &str = "chosen-files.yaml";
+const COLLECTIONS_WITH_THE_VAULT: &str = "collections-with-the-vault.yaml";
 
 #[derive(Debug)]
 pub struct AppFolder {
@@ -41,14 +42,15 @@ struct SettingsFile<'a> {
     settings: &'a Settings,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-struct AnswersFile {
+#[derive(Serialize, Deserialize)]
+#[serde(bound(deserialize = "T: Ord + DeserializeOwned"))]
+struct AnswersFile<T> {
     #[serde(default)]
     pirap: Option<FormatVersion>,
     #[serde(default)]
     workspace: PathBuf,
     #[serde(default)]
-    values: BTreeSet<ContentHash>,
+    values: BTreeSet<T>,
 }
 
 impl AppFolder {
@@ -79,39 +81,39 @@ impl AppFolder {
         self.path.join(WORKSPACES).join(id.to_string()).join(name)
     }
 
-    fn answers(
+    fn answers<T: Ord + DeserializeOwned>(
         &self,
         workspace: &WorkspaceRoot,
         name: &str,
-    ) -> Result<BTreeSet<ContentHash>, AppStoreError> {
+    ) -> Result<BTreeSet<T>, AppStoreError> {
         let file = self.answers_file(workspace, name);
         let bytes = if_present(fs::read(&file)).in_app(&file)?;
         let read = |bytes: Vec<u8>| {
-            let read = yaml::text(&bytes).and_then(yaml::read::<AnswersFile>);
+            let read = yaml::text(&bytes).and_then(yaml::read::<AnswersFile<T>>);
             read.map(|file| file.values).ok()
         };
         Ok(bytes.and_then(read).unwrap_or_default())
     }
 
-    fn remember_answer(
+    fn remember_answer<T: Ord + Serialize + DeserializeOwned>(
         &self,
         workspace: &WorkspaceRoot,
         name: &str,
-        value: ContentHash,
+        value: T,
     ) -> Result<(), AppStoreError> {
         self.change_answers(workspace, name, |values| values.insert(value))
     }
 
-    fn change_answers(
+    fn change_answers<T: Ord + Serialize + DeserializeOwned>(
         &self,
         workspace: &WorkspaceRoot,
         name: &str,
-        change: impl FnOnce(&mut BTreeSet<ContentHash>) -> bool,
+        change: impl FnOnce(&mut BTreeSet<T>) -> bool,
     ) -> Result<(), AppStoreError> {
         let _alone = self.lock()?;
         let file = self.answers_file(workspace, name);
         let before = if_present(fs::read(&file)).in_app(&file)?;
-        let mut values = match before.as_deref().map(readable::<AnswersFile>) {
+        let mut values = match before.as_deref().map(readable::<AnswersFile<T>>) {
             Some(Ok(file)) => file.values,
             Some(Err(problem @ SettingsProblem::NewerFormat { .. })) => {
                 return Err(AppStoreError::BrokenSettings {
@@ -308,7 +310,11 @@ impl AppStore for AppFolder {
         workspace: &WorkspaceRoot,
         delivery: ContentHash,
     ) -> Result<(), AppStoreError> {
-        self.change_answers(workspace, DELIVERIES, |known| known.remove(&delivery))
+        self.change_answers(
+            workspace,
+            DELIVERIES,
+            |known: &mut BTreeSet<ContentHash>| known.remove(&delivery),
+        )
     }
 
     fn chosen_files(
@@ -324,6 +330,33 @@ impl AppStore for AppFolder {
         file: ContentHash,
     ) -> Result<(), AppStoreError> {
         self.remember_answer(workspace, CHOSEN_FILES, file)
+    }
+
+    fn collections_with_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<DocPath>, AppStoreError> {
+        self.answers(workspace, COLLECTIONS_WITH_THE_VAULT)
+    }
+
+    fn allow_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError> {
+        self.remember_answer(workspace, COLLECTIONS_WITH_THE_VAULT, collection.clone())
+    }
+
+    fn forbid_the_vault(
+        &self,
+        workspace: &WorkspaceRoot,
+        collection: &DocPath,
+    ) -> Result<(), AppStoreError> {
+        self.change_answers(
+            workspace,
+            COLLECTIONS_WITH_THE_VAULT,
+            |allowed: &mut BTreeSet<DocPath>| allowed.remove(collection),
+        )
     }
 }
 

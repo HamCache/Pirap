@@ -20,7 +20,8 @@ use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
     ScriptEvent, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine,
     ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SecretHider, SendError,
-    SendSettings, StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
+    SendSettings, StopSwitch, TestResult, TestVerdict, ValueChange, VaultCall, VaultRefusal,
+    WrittenValue,
 };
 use crate::privacy::Privacy;
 use crate::save_guard::Answers;
@@ -173,6 +174,19 @@ impl ScriptHost for Host<'_> {
 
     fn secrets(&self) -> Arc<dyn SecretHider> {
         self.scripting.hider.clone()
+    }
+
+    fn use_the_vault(
+        &self,
+        call: &VaultCall,
+        stop: &StopSwitch,
+    ) -> Result<Option<SecretValue>, VaultRefusal> {
+        let scripting = self.scripting;
+        let used = scripting.use_the_vault(self.place, call, stop);
+        used.map_err(|refusal| match refusal {
+            VaultRefusal::Failed(why) => VaultRefusal::Failed(scripting.hidden(&why).to_string()),
+            refusal @ (VaultRefusal::NotAllowed | VaultRefusal::Stopped) => refusal,
+        })
     }
 
     fn print(&self, line: ScriptLine) {
@@ -532,7 +546,7 @@ impl<'a> Scripting<'a> {
         self.tell_the_engine_what_to_hide();
     }
 
-    fn tell_the_engine_what_to_hide(&self) {
+    pub(super) fn tell_the_engine_what_to_hide(&self) {
         let known = self.session.secrets_known_now(&lock(&self.secrets));
         *lock(&self.hider.0) = known;
     }
@@ -564,7 +578,7 @@ impl<'a> Scripting<'a> {
         self.ports.watcher.saw(self.path, &event);
     }
 
-    fn hidden(&self, text: &str) -> RedactedText {
+    pub(super) fn hidden(&self, text: &str) -> RedactedText {
         let hidden = self.session.hide_used(text, &lock(&self.secrets));
         hidden.cut_to_bytes(MOST_BYTES_OF_A_TEXT)
     }
@@ -592,6 +606,7 @@ impl<'a> Scripting<'a> {
                 fault @ (ScriptFault::RanTooLong(_)
                 | ScriptFault::WaitedTooLong(_)
                 | ScriptFault::TooMuchMemory(_)
+                | ScriptFault::VaultNotAllowed
                 | ScriptFault::Stopped) => fault,
             },
             ..error
@@ -659,7 +674,7 @@ impl<'a> Scripting<'a> {
             return KeptIn::Removed;
         };
         if is_secret {
-            self.remember_the_secret(&name, &value);
+            self.remember_the_secret(name.as_str(), value.text());
         }
         match document {
             None => {
@@ -688,7 +703,7 @@ impl<'a> Scripting<'a> {
             if let (Some(placed), Some(value)) = (placed, &change.value)
                 && placed.is_secret
             {
-                self.remember_the_secret(&placed.name, value);
+                self.remember_the_secret(placed.name.as_str(), value.text());
                 has_new_secrets = true;
             }
         }
@@ -698,14 +713,14 @@ impl<'a> Scripting<'a> {
         on_screen
     }
 
-    fn remember_the_secret(&self, name: &VarName, value: &ScriptValue) {
+    pub(super) fn remember_the_secret(&self, name: &str, text: &str) {
         self.reached.a_secret();
-        let secret = SecretValue::new(value.text());
+        let secret = SecretValue::new(text);
         if lock(&self.secrets).contains(&secret) {
             return;
         }
         let finder = self.session.state().finder.clone();
-        let mut parts = secret_parts_of(name, value.text(), &finder);
+        let mut parts = secret_parts_of(name, text, &finder);
         let mut secrets = lock(&self.secrets);
         secrets.push(secret);
         secrets.append(&mut parts);

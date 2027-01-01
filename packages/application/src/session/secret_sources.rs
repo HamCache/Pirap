@@ -7,6 +7,7 @@ use pirap_domain::{
 
 use super::cookies::CookieValues;
 use super::secrets_in_drafts::known_in_a_draft;
+use super::vault::VaultSeen;
 use super::{Entry, OpenDraft, ReadyDocument, State, secret_texts};
 use crate::document_fields::variable_name_from;
 use crate::draft_secrets::labelled_name;
@@ -26,6 +27,7 @@ pub(super) struct SecretSources {
     in_closed_drafts: Vec<Arc<DraftSecrets>>,
     labels_of_branches: Arc<LabelsOfBranches>,
     cookies_seen: CookieValues,
+    vault_seen: VaultSeen,
 }
 
 struct Label<'a> {
@@ -55,6 +57,7 @@ impl State {
             in_closed_drafts: self.secrets_in_closed_drafts().cloned().collect(),
             labels_of_branches: self.labels.known(),
             cookies_seen: self.cookies_seen.clone(),
+            vault_seen: self.vault_seen.clone(),
         }
     }
 }
@@ -148,6 +151,7 @@ impl SecretSources {
             .chain(without_a_document)
             .chain(in_closed_drafts.flat_map(|file| known_in_a_draft(file, finder)))
             .chain(self.cookies_seen.secrets(finder))
+            .chain(self.vault_seen.secrets(finder))
             .collect()
     }
 
@@ -245,12 +249,8 @@ fn values_that_are_secret(secrets: &SecretMap) -> impl Iterator<Item = &SecretVa
     secret.map(|(_, value)| value)
 }
 
-pub(super) fn secret_parts_of(
-    name: &VarName,
-    text: &str,
-    finder: &SecretFinder,
-) -> Vec<SecretValue> {
-    let parts = finder.parts(Some(name.as_str()), text).into_iter();
+pub(super) fn secret_parts_of(name: &str, text: &str, finder: &SecretFinder) -> Vec<SecretValue> {
+    let parts = finder.parts(Some(name), text).into_iter();
     parts.map(|part| SecretValue::new(&text[part])).collect()
 }
 
@@ -260,10 +260,11 @@ pub(super) fn secret_script_values(
     finder: &SecretFinder,
 ) -> Vec<SecretValue> {
     let plain = locals.iter();
-    let plain = plain.flat_map(|(name, value)| secret_parts_of(name, value.text(), finder));
+    let plain =
+        plain.flat_map(|(name, value)| secret_parts_of(name.as_str(), value.text(), finder));
     let secret = secrets.iter().filter_map(|(slot, value)| {
         let name = slot.as_set_by_a_script()?;
-        Some(secret_parts_of(&name, value.expose(), finder))
+        Some(secret_parts_of(name.as_str(), value.expose(), finder))
     });
     plain.chain(secret.flatten()).collect()
 }

@@ -9,18 +9,31 @@ use std::path::Path;
 use std::process::Command;
 
 use files::{
-    dev, environment, git, new_repository, open, path, save, save_with_secret, secret, snapshot,
-    temporary, write,
+    dev, environment, git, is_in_index, mode, new_repository, open, path, root, save,
+    save_with_secret, secret, snapshot, temporary, write,
 };
 use pirap_application::ports::{
-    DocumentStore, ExposedFile, HistoryError, HistoryQuery, HistoryStore, LocalChanges,
+    AppStore, DocumentStore, ExposedFile, HistoryError, HistoryQuery, HistoryStore, LocalChanges,
     NotPrivate::{self, NotIgnored, TrackedByGit},
-    PruneRule, SaveRequest, SecretChanges, StoreError,
+    PruneRule, SaveRequest, SecretChanges, StoreError, VaultValues,
 };
 use pirap_domain::{
     Actor, BranchKey, Draft, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
-    SecretMap, Timestamp, VarName, WorkspaceState,
+    SecretMap, SecretValue, Timestamp, VarName, WorkspaceState,
 };
+use pirap_store::AppFolder;
+
+const VAULT: &str = "pirap/vault.secret";
+
+fn put_in_the_vault(
+    documents: &dyn DocumentStore,
+    name: &str,
+    value: &str,
+) -> Result<VaultValues, StoreError> {
+    documents.change_vault(&|values| {
+        values.insert(name.to_owned(), SecretValue::new(value));
+    })
+}
 
 fn refused(file: &str, reason: NotPrivate) -> StoreError {
     StoreError::NotPrivate {
@@ -357,7 +370,7 @@ fn every_private_place_is_checked() {
     let draft_file = "pirap/drafts/@nogit/environments/dev.yaml";
     let draft_secret = "pirap/drafts/@nogit/environments/dev.secret";
     let state = "pirap/.state/state.yaml";
-    for file in [local, draft_file, draft_secret, state] {
+    for file in [local, draft_file, draft_secret, state, VAULT] {
         track(folder.path(), file);
     }
     let documents = &files.documents;
@@ -377,7 +390,11 @@ fn every_private_place_is_checked() {
         documents.save_state(&WorkspaceState::default()),
         Err(refused(state, TrackedByGit))
     );
-    for file in [local, draft_file, draft_secret, state] {
+    assert_eq!(
+        put_in_the_vault(documents, "key", "hunter2"),
+        Err(refused(VAULT, TrackedByGit))
+    );
+    for file in [local, draft_file, draft_secret, state, VAULT] {
         assert_eq!(fs::read(folder.path().join(file)).unwrap(), b"", "{file}");
     }
 }
@@ -568,4 +585,62 @@ fn a_folder_without_git_keeps_secrets_as_before() {
     documents
         .save(save_with_secret("b", "hunter3", Some(base)))
         .unwrap();
+}
+
+#[test]
+fn values_of_the_vault_come_back_from_a_file_that_only_the_owner_reads() {
+    let folder = temporary();
+    let (one, two) = (open(folder.path()), open(folder.path()));
+    assert_eq!(one.documents.load_vault(), Ok(VaultValues::new()));
+    put_in_the_vault(&one.documents, "a key: #1", "007").unwrap();
+    let all = put_in_the_vault(&two.documents, "other", "two\nlines").unwrap();
+    assert_eq!(all.get("a key: #1"), Some(&SecretValue::new("007")));
+    assert_eq!(one.documents.load_vault(), Ok(all));
+    assert_eq!(mode(&folder.path().join(VAULT)), 0o600);
+    one.documents.change_vault(&VaultValues::clear).unwrap();
+    assert!(!folder.path().join(VAULT).exists());
+}
+
+#[test]
+fn a_value_of_the_vault_stays_out_of_the_index_when_everything_is_added() {
+    let folder = temporary();
+    new_repository(folder.path());
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    put_in_the_vault(&documents, "key", "hunter2").unwrap();
+    git(folder.path(), &["add", "--all"]);
+    assert!(is_in_index(folder.path(), "pirap:"));
+    assert!(!is_in_index(folder.path(), "hunter2"));
+    assert_eq!(git(folder.path(), &["ls-files", VAULT]), "");
+}
+
+#[test]
+fn a_broken_vault_is_kept_aside_and_its_error_tells_no_value() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    write(&folder.path().join(VAULT), "values: [hunter2");
+    let error = documents.load_vault().unwrap_err();
+    assert!(matches!(error, StoreError::Parse { .. }));
+    assert!(!format!("{error:?} {error}").contains("hunter2"));
+    put_in_the_vault(&documents, "key", "new").unwrap();
+    let aside = folder.path().join("pirap/vault.unreadable.secret");
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "values: [hunter2");
+    assert_eq!(mode(&aside), 0o600);
+}
+
+#[test]
+fn a_collection_keeps_the_vault_in_its_own_workspace_until_it_is_taken_back() {
+    let folder = temporary();
+    let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));
+    let orders = path("collections/orders/collection.yaml");
+    let bills = path("collections/bills/collection.yaml");
+    let app = || AppFolder::at(folder.path());
+    app().allow_the_vault(&shop, &orders).unwrap();
+    app().allow_the_vault(&shop, &bills).unwrap();
+    let both = [orders.clone(), bills.clone()].into();
+    assert_eq!(app().collections_with_the_vault(&shop), Ok(both));
+    assert_eq!(app().collections_with_the_vault(&pay), Ok([].into()));
+    app().forbid_the_vault(&shop, &orders).unwrap();
+    app().forbid_the_vault(&shop, &orders).unwrap();
+    assert_eq!(app().collections_with_the_vault(&shop), Ok([bills].into()));
 }

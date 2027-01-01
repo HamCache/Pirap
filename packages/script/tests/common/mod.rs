@@ -8,6 +8,7 @@ use std::time::Duration;
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
     ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider, Sent, StopSwitch, Timings, ValueChange,
+    VaultCall, VaultRefusal,
 };
 use pirap_domain::request::Request;
 use pirap_domain::{Level, SecretValue};
@@ -16,6 +17,9 @@ use pirap_script::QuickJs;
 pub const TIME_ON_A_SLOW_COMPUTER: Duration = Duration::from_secs(120);
 
 pub type Respond = Box<dyn Fn(&Request, &StopSwitch) -> Result<Answer, String> + Send + Sync>;
+
+pub type UseTheVault =
+    Box<dyn Fn(&VaultCall, &StopSwitch) -> Result<Option<SecretValue>, VaultRefusal> + Send + Sync>;
 
 #[derive(Debug, Clone, Default)]
 pub struct Secrets(pub Vec<String>);
@@ -31,6 +35,7 @@ impl SecretHider for Secrets {
 pub struct Host {
     pub secrets: Secrets,
     pub respond: Respond,
+    pub vault: UseTheVault,
     pub jar: Option<Arc<Jar>>,
     pub printed: Mutex<Vec<ScriptLine>>,
     pub set_before_each_send: Mutex<Vec<Vec<ValueChange>>>,
@@ -43,6 +48,7 @@ impl Host {
         Self {
             secrets: Secrets::default(),
             respond: Box::new(respond),
+            vault: Box::new(|_, _| Err(VaultRefusal::NotAllowed)),
             jar: None,
             printed: Mutex::default(),
             set_before_each_send: Mutex::default(),
@@ -79,6 +85,14 @@ impl ScriptHost for Host {
 
     fn secrets(&self) -> Arc<dyn SecretHider> {
         Arc::new(self.secrets.clone())
+    }
+
+    fn use_the_vault(
+        &self,
+        call: &VaultCall,
+        stop: &StopSwitch,
+    ) -> Result<Option<SecretValue>, VaultRefusal> {
+        (self.vault)(call, stop)
     }
 
     fn print(&self, line: ScriptLine) {

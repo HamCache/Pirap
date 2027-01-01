@@ -3,17 +3,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::mem;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use pirap_application::ports::{
     Answer, CookieJar, LineKind, NextRequest, ScriptError, ScriptFault, ScriptLimits, ScriptLine,
     ScriptMoment, ScriptOrder, ScriptValue, SecretHider, StopSwitch, TestResult, TestVerdict,
-    ValueChange,
+    ValueChange, VaultCall, VaultRefusal,
 };
-use pirap_domain::Level;
 use pirap_domain::request::Request;
+use pirap_domain::{Level, SecretValue};
 use rquickjs::context::EvalOptions;
 use rquickjs::{
     Context, Ctx, Error, Exception, Function, Object, Persistent, Runtime, Undefined, Value,
@@ -35,12 +35,16 @@ const MOST_TESTS: usize = 10_000;
 const MOST_LINES: usize = 10_000;
 const MOST_PRINTED: usize = 16 * 1024 * 1024;
 pub(crate) const LONGEST_TEXT: usize = 64 * 1024;
+const BEAT_OF_A_QUESTION: Duration = Duration::from_millis(10);
 const MORE: char = '…';
 const FULL_MEMORY: [&str; 2] = ["out of memory", "string too long"];
+
+pub(crate) type VaultReply = Result<Option<SecretValue>, VaultRefusal>;
 
 pub(crate) enum Call {
     Print(ScriptLine),
     Send(u32, Box<Asked>),
+    Vault(Box<VaultCall>, SyncSender<VaultReply>),
     Answered(u32, Box<Result<Answer, String>>),
     Finished(Box<Ending>),
 }
@@ -351,6 +355,37 @@ impl State {
             Err(fault) => self.finish_with(fault, None),
         }
         true
+    }
+
+    pub(crate) fn use_the_vault(&self, call: VaultCall, place: Option<Place>) -> VaultReply {
+        let (reply, answer) = mpsc::sync_channel(1);
+        self.call(Call::Vault(Box::new(call), reply));
+        if !self.may_act() {
+            return Err(VaultRefusal::Stopped);
+        }
+        self.clock.pause();
+        let answer = self.wait_for_the_vault(&answer);
+        self.clock.resume();
+        match &answer {
+            Err(VaultRefusal::NotAllowed) => self.finish_with(ScriptFault::VaultNotAllowed, place),
+            Err(VaultRefusal::Stopped) => self.finish_with(ScriptFault::Stopped, place),
+            Ok(_) | Err(VaultRefusal::Failed(_)) => {}
+        }
+        answer
+    }
+
+    fn wait_for_the_vault(&self, answer: &Receiver<VaultReply>) -> VaultReply {
+        while !self.stop.is_stopped() {
+            match answer.recv_timeout(BEAT_OF_A_QUESTION) {
+                Ok(answer) if !self.stop.is_stopped() => return answer,
+                Ok(_) => break,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(VaultRefusal::Failed("the vault did not answer".to_owned()));
+                }
+            }
+        }
+        Err(VaultRefusal::Stopped)
     }
 
     pub(crate) fn answers(&self) -> &Answers {

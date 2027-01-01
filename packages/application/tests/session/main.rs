@@ -47,3 +47,5 @@ mod settings;
 mod sources;
 #[cfg(test)]
 mod tokens;
+#[cfg(test)]
+mod vault;

@@ -8,7 +8,7 @@ use pirap_domain::{
     WorkspaceState,
 };
 
-use super::{ManyChanges, SharedFilesBefore};
+use super::{ManyChanges, SharedFilesBefore, VaultValues};
 use crate::save_guard::Cleared;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -241,4 +241,8 @@ pub trait DocumentStore: Send + Sync {
     fn load_cookies(&self) -> Result<Cookies, StoreError>;
 
     fn change_cookies(&self, change: &dyn Fn(&mut Cookies)) -> Result<Cookies, StoreError>;
+
+    fn load_vault(&self) -> Result<VaultValues, StoreError>;
+
+    fn change_vault(&self, change: &dyn Fn(&mut VaultValues)) -> Result<VaultValues, StoreError>;
 }

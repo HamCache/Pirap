@@ -572,10 +572,9 @@ fn a_script_never_sees_the_authentication_and_cannot_name_a_file() {
 fn what_is_not_supported_ends_the_script_with_its_name_and_line() {
     let answers = after("", json_answer("{}"));
     for (source, name) in [
-        ("\npm.vault.get('key');", "pm.vault"),
         (
-            "\ntry { pm.vault; } catch { }\nconsole.log('goes on');",
-            "pm.vault",
+            "\ntry { pm.visualizer; } catch { }\nconsole.log('goes on');",
+            "pm.visualizer",
         ),
         (
             "\npm.test('x', () => pm.visualizer.set('<b></b>'));",
@@ -601,8 +600,8 @@ fn what_is_not_supported_ends_the_script_with_its_name_and_line() {
             "\npm.sendRequest({ url: 'http://api.test', auth: { type: 'ntlm' } });",
             "pm.sendRequest with auth ntlm",
         ),
-        ("\nawait null; pm.vault;", "pm.vault"),
-        ("\nsetTimeout(() => pm.vault, 1);", "pm.vault"),
+        ("\nawait null; pm.visualizer;", "pm.visualizer"),
+        ("\nsetTimeout(() => pm.visualizer, 1);", "pm.visualizer"),
     ] {
         let mut made = answers.clone();
         made.source = source.to_owned();

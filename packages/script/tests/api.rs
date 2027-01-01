@@ -75,7 +75,7 @@ fn every_name_of_pm_and_postman_is_listed() {
     ];
     let host = Host::silent();
     let source = "for (const path of ['pm', 'pm.info', 'pm.execution', 'pm.variables', 'pm.environment', 'pm.collectionVariables', \
-         'pm.globals', 'pm.iterationData', 'pm.request', 'pm.request.url', 'pm.request.body', 'pm.response', \
+         'pm.globals', 'pm.vault', 'pm.iterationData', 'pm.request', 'pm.request.url', 'pm.request.body', 'pm.response', \
          'pm.cookies.jar()', 'postman', 'console']) {\n\
            const owner = eval(path);\n\
            const parts = Object.getPrototypeOf(owner) === Object.prototype ? [owner] : [owner, Object.getPrototypeOf(owner)];\n\
@@ -87,7 +87,6 @@ fn every_name_of_pm_and_postman_is_listed() {
     assert_eq!(outcome.error, None);
     let listed: BTreeSet<&str> = supported().iter().map(|entry| entry.name).collect();
     let refused: BTreeSet<&str> = [
-        "pm.vault",
         "pm.visualizer",
         "pm.require",
         "pm.message",
