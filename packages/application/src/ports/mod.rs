@@ -13,6 +13,7 @@ mod pm;
 mod script;
 mod send;
 mod system;
+mod usage;
 mod vault;
 mod watch;
 mod watching;
@@ -60,6 +61,7 @@ pub use send::{
 pub use system::{
     BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
 };
+pub use usage::{UsageReader, UsageReading, UsageUnreadable};
 pub use vault::{VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse, VaultValues};
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
 pub use watching::{

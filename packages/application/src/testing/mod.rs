@@ -7,6 +7,7 @@ mod git;
 mod history;
 mod send;
 mod system;
+mod usage;
 mod watch;
 mod workspaces;
 
@@ -24,5 +25,6 @@ pub use send::{
     answer_to, outcome_of, packages_in_memory, send_ports,
 };
 pub use system::{CountingIds, ManualClock, RecordingBrowser, RecordingClipboard, RecordingEditor};
+pub use usage::FakeUsage;
 pub use watch::ManualWatcher;
 pub use workspaces::{MemoryWorkspace, MemoryWorkspaces};
