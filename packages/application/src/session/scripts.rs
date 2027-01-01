@@ -625,11 +625,12 @@ impl<'a> Scripting<'a> {
             at: self.session.app.clock.now(),
             place: place.clone(),
             kind: line.kind,
-            text: self.hidden(&line.text),
+            text: self.session.hide_used(&line.text, &lock(&self.secrets)),
             line: line.line,
         };
         self.session.dev_log.printed(self.path, line.clone());
-        self.tell(ScriptEvent::Printed(line));
+        let text = line.text.cut_to_bytes(MOST_BYTES_OF_A_TEXT);
+        self.tell(ScriptEvent::Printed(ConsoleLine { text, ..line }));
     }
 
     fn tell(&self, event: ScriptEvent) {

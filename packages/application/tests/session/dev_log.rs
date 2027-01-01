@@ -12,10 +12,10 @@ use pirap_application::session::{
     MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkRow, RequestOrigin, RequestState, WorkspaceSession,
 };
 use pirap_application::testing::{FakeConsent, FakeScripts, FakeSender, answer_to, outcome_of};
-use pirap_domain::{Actor, DocPath, Document, Timestamp};
+use pirap_domain::{Actor, DocPath, Document, Timestamp, Variable};
 use serde_json::json;
 
-use crate::lab::{Lab, dev, environment};
+use crate::lab::{Lab, dev, environment, name};
 use crate::sending::{create, ports, request};
 
 type Work = dyn Fn(&ScriptOrder, &dyn ScriptHost, &mut ScriptOutcome) + Send + Sync;
@@ -26,9 +26,15 @@ fn scripted(url: &str) -> Vec<(DocPath, Document)> {
         "scripts": {"before_request": "before", "after_response": "after"},
     });
     vec![
-        (dev(), environment(&[("host", "api.test")])),
+        (dev(), with_a_key(environment(&[("host", "api.test")]))),
         (create(), self::request(&request.to_string())),
     ]
+}
+
+fn with_a_key(mut environment: Document) -> Document {
+    let variables = environment.variables_mut().unwrap();
+    variables.push(Variable::secret(name("key")));
+    environment
 }
 
 fn running(work: Box<Work>) -> SendPorts {
@@ -377,4 +383,140 @@ fn the_network_list_keeps_the_newest_requests() {
     let rows = session.network();
     assert_eq!(rows.len(), MOST_NETWORK_ROWS);
     assert_eq!(rows[0].url.as_str(), "http://api.test/1");
+}
+
+const SECRET: &str = "made-up/secret+7Qk2 xV9";
+const AS_BASE64: &str = "bWFkZS11cC9zZWNyZXQrN1FrMiB4Vjk=";
+const AS_URL: &str = "made-up%2Fsecret%2B7Qk2%20xV9";
+const LATER: &str = "made-up-token-learned-later-Zr81";
+
+fn assert_hidden(shown: &str, values: &[&str]) {
+    for value in values {
+        assert!(!shown.contains(value), "{value} in {shown}");
+    }
+}
+
+#[test]
+fn a_secret_is_hidden_in_every_part_of_a_row_in_every_form() {
+    let mut documents = scripted("{{host}}");
+    let auth = json!({ "type": "none" });
+    let request = json!({
+        "name": "Create order",
+        "url": "http://api.test/a?raw={{key}}&b64=bWFkZS11cC9zZWNyZXQrN1FrMiB4Vjk=",
+        "auth": auth,
+        "headers": [
+            { "name": "X-Key", "value": "{{key}}" },
+            { "name": "X-Encoded", "value": AS_BASE64 },
+            { "name": "Cookie", "value": "theme=plain-cookie-value" },
+            { "name": "Authorization", "value": "Token plain-typed-value" },
+        ],
+        "scripts": {"before_request": "before"},
+    });
+    documents[1].1 = self::request(&request.to_string());
+    let lab = Lab::new(documents);
+    lab.put_secret(&dev(), "key", SECRET);
+    let session = opened(&lab);
+    let mut ports = running(Box::new(|_, host, _| {
+        for text in [SECRET, AS_BASE64, AS_URL] {
+            host.print(line(LineKind::Log, format!("value {text}"), 1));
+        }
+    }));
+    ports.sender = Arc::new(Watched(Box::new(|order, _| {
+        let mut answer = answer_to(
+            order,
+            200,
+            &[
+                ("Set-Cookie", "session=plain-server-value; Path=/"),
+                ("X-Echo", AS_BASE64),
+                ("X-Url", AS_URL),
+            ],
+            "",
+        );
+        answer.reason = format!("OK {SECRET}");
+        Ok(answer)
+    })));
+    send(&session, &ports);
+    let console = format!("{:?}", session.console());
+    let network = format!("{:?}", session.network());
+    let forms = [
+        SECRET,
+        AS_BASE64,
+        AS_URL,
+        "plain-cookie-value",
+        "plain-server-value",
+        "plain-typed-value",
+    ];
+    assert_hidden(&console, &forms);
+    assert_hidden(&network, &forms);
+    let row = &session.network()[0];
+    for (name, value) in row.sent_headers.iter().chain(&row.received_headers) {
+        if ["cookie", "set-cookie", "authorization"]
+            .iter()
+            .any(|kept| name.eq_ignore_ascii_case(kept))
+        {
+            assert_eq!(value.as_str(), "***", "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_password_in_a_url_and_a_secret_in_an_error_are_hidden() {
+    let lab = Lab::new(scripted("http://user:made-up-pass-w0rd@api.test/{{key}}"));
+    lab.put_secret(&dev(), "key", SECRET);
+    let session = opened(&lab);
+    let ports = watched(|_, _| Err(SendError::BadAnswer(format!("saw {SECRET}"))));
+    let stop = StopSwitch::default();
+    let consent = FakeConsent::yes();
+    session
+        .send(&ports, &create(), &Actor::User, &consent, &stop)
+        .unwrap_err();
+    let network = format!("{:?}", session.network());
+    assert_hidden(&network, &[SECRET, AS_URL, "made-up-pass-w0rd"]);
+}
+
+#[test]
+fn a_secret_learned_later_hides_the_rows_kept_before_it() {
+    let auth = json!({
+        "type": "oauth2", "grant": "client_credentials",
+        "token_url": "http://login.test/token", "client_id": "shop",
+    });
+    let request = json!({
+        "name": "Create order", "url": "http://api.test/{{seen}}",
+        "headers": [{ "name": "X-Seen", "value": "{{seen}}" }],
+        "scripts": {"before_request": "before"},
+    });
+    let mut documents = vec![
+        (dev(), environment(&[("seen", LATER)])),
+        (create(), self::request(&request.to_string())),
+    ];
+    let with_a_login = json!({ "name": "Create order", "url": "http://api.test", "auth": auth });
+    let login: DocPath = crate::sending::path("collections/orders/new/login.yaml");
+    documents.push((login.clone(), self::request(&with_a_login.to_string())));
+    let lab = Lab::new(documents);
+    let session = opened(&lab);
+    let mut ports = running(Box::new(|_, host, _| {
+        host.print(line(LineKind::Log, format!("got {LATER}"), 1));
+        let cut = format!("{}{LATER}", "x".repeat(10 * 1024 - 12));
+        host.print(line(LineKind::Log, cut, 2));
+    }));
+    ports.sender = Arc::new(FakeSender::new(|order, _| {
+        let token = format!(r#"{{"access_token":"{LATER}","expires_in":60}}"#);
+        Ok(answer_to(order, 200, &[("X-Back", LATER)], token))
+    }));
+    send(&session, &ports);
+    assert!(format!("{:?}", session.console()).contains(LATER));
+    let revision = session.dev_log_revision();
+    let stop = StopSwitch::default();
+    let consent = FakeConsent::yes();
+    session
+        .get_token(&ports, &login, &Actor::User, &consent, &stop)
+        .unwrap();
+    assert!(session.dev_log_revision() > revision);
+    let console = format!("{:?}", session.console());
+    let network = format!("{:?}", session.network());
+    assert_hidden(&console, &[LATER, &LATER[..10]]);
+    assert_hidden(&network, &[LATER]);
+    let rows = session.console();
+    assert!(rows[1].is_cut);
+    assert!(rows[1].printed.text.as_str().starts_with("xxxx"));
 }

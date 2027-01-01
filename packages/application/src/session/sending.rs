@@ -226,6 +226,7 @@ impl WorkspaceSession {
         told.waited = Duration::from_millis(u64::try_from(waited).unwrap_or_default());
         self.work_on_private_files(|notices| self.learn_from(&scripting.jar, notices));
         told.used.append(&mut scripting.secrets());
+        self.dev_log.learned(&told.used);
         let report = scripting.report();
         told.tests = report.count_of_tests();
         self.work_on_private_files(|notices| {

@@ -1,25 +1,63 @@
 use std::collections::VecDeque;
+use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use pirap_domain::{DocPath, RedactedText, SecretValue, Timestamp};
+use pirap_domain::{DocPath, RedactedText, Redactor, SecretValue, Timestamp};
 
 use super::WorkspaceSession;
 use crate::lock;
 use crate::ports::{
     Answer, ConsoleLine, Leg, SendError, SendOrder, Sender, Sent, StopSwitch, Timings, TripWatch,
 };
+use crate::privacy::Privacy;
 
 pub const MOST_CONSOLE_ROWS: usize = 5000;
 pub const MOST_NETWORK_ROWS: usize = 1000;
 const MOST_BYTES_OF_A_TEXT: usize = 10 * 1024;
+const MOST_BYTES_OF_A_CHARACTER: usize = 4;
+const BYTES_KEPT_PAST_THE_CUT: usize = 16 * 1024;
+const MOST_BYTES_KEPT: usize = MOST_BYTES_OF_A_TEXT + BYTES_KEPT_PAST_THE_CUT;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsoleRow {
     pub id: u64,
     pub request: DocPath,
     pub printed: ConsoleLine,
+    pub is_cut: bool,
+    kept: Option<Kept>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct Kept {
+    text: RedactedText,
+    goes_on: bool,
+}
+
+impl fmt::Debug for Kept {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Kept").finish_non_exhaustive()
+    }
+}
+
+impl Kept {
+    fn of(whole: &RedactedText) -> Option<Self> {
+        (whole.as_str().len() > MOST_BYTES_OF_A_TEXT).then(|| Self {
+            text: whole.cut_to_bytes(MOST_BYTES_KEPT),
+            goes_on: whole.as_str().len() > MOST_BYTES_KEPT,
+        })
+    }
+
+    fn shown(&self) -> RedactedText {
+        let far_from_the_end = (self.text.as_str().len()).saturating_sub(BYTES_KEPT_PAST_THE_CUT);
+        let most_bytes = if self.goes_on {
+            MOST_BYTES_OF_A_TEXT.min(far_from_the_end)
+        } else {
+            MOST_BYTES_OF_A_TEXT
+        };
+        self.text.cut_to_bytes(most_bytes)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +126,9 @@ struct Rows {
     console: VecDeque<Arc<ConsoleRow>>,
     network: VecDeque<Arc<NetworkRow>>,
     last_id: u64,
+    used: Vec<SecretValue>,
+    has_new_secrets: bool,
+    hidden_at: u64,
 }
 
 impl Rows {
@@ -98,13 +139,19 @@ impl Rows {
 }
 
 impl DevLog {
-    pub fn printed(&self, request: &DocPath, printed: ConsoleLine) {
+    pub fn printed(&self, request: &DocPath, mut printed: ConsoleLine) {
+        let kept = Kept::of(&printed.text);
+        if let Some(kept) = &kept {
+            printed.text = kept.shown();
+        }
         {
             let mut rows = lock(&self.rows);
             let row = ConsoleRow {
                 id: rows.next_id(),
                 request: request.clone(),
+                is_cut: kept.is_some(),
                 printed,
+                kept,
             };
             if rows.console.len() >= MOST_CONSOLE_ROWS {
                 rows.console.pop_front();
@@ -112,6 +159,22 @@ impl DevLog {
             rows.console.push_back(Arc::new(row));
         }
         self.changed();
+    }
+
+    pub fn learned(&self, used: &[SecretValue]) {
+        let has_rows = {
+            let mut rows = lock(&self.rows);
+            for secret in used {
+                if !rows.used.contains(secret) {
+                    rows.used.push(secret.clone());
+                    rows.has_new_secrets = true;
+                }
+            }
+            rows.has_new_secrets && !(rows.console.is_empty() && rows.network.is_empty())
+        };
+        if has_rows {
+            self.changed();
+        }
     }
 
     fn add_request(&self, mut row: NetworkRow) -> u64 {
@@ -160,7 +223,8 @@ impl DevLog {
 
 impl WorkspaceSession {
     pub fn dev_log_revision(&self) -> u64 {
-        self.dev_log.revision.load(Ordering::Acquire)
+        let logged = self.dev_log.revision.load(Ordering::Acquire);
+        logged.saturating_add(self.state().secrets_version)
     }
 
     pub fn follow_dev_log(&self, wake: Wake) {
@@ -169,13 +233,94 @@ impl WorkspaceSession {
     }
 
     pub fn network(&self) -> Vec<Arc<NetworkRow>> {
+        self.hide_the_older_rows();
         let network = |rows: &Rows| rows.network.iter().cloned().collect();
         self.dev_log.read(network)
     }
 
     pub fn console(&self) -> Vec<Arc<ConsoleRow>> {
+        self.hide_the_older_rows();
         let console = |rows: &Rows| rows.console.iter().cloned().collect();
         self.dev_log.read(console)
+    }
+
+    fn hide_the_older_rows(&self) {
+        let version = self.state().secrets_version;
+        let used = {
+            let mut rows = lock(&self.dev_log.rows);
+            if !rows.has_new_secrets && rows.hidden_at == version {
+                return;
+            }
+            rows.has_new_secrets = false;
+            rows.hidden_at = version;
+            rows.used.clone()
+        };
+        let hider = LaterHider {
+            used: Redactor::new(&used),
+            privacy: self.privacy(),
+        };
+        let mut rows = lock(&self.dev_log.rows);
+        for row in &mut rows.console {
+            let mut hidden = ConsoleRow::clone(row);
+            match &mut hidden.kept {
+                Some(kept) => {
+                    kept.text = hider.hide(&kept.text);
+                    hidden.printed.text = kept.shown();
+                }
+                None => {
+                    let text = hider.hide(&hidden.printed.text);
+                    hidden.printed.text = text.cut_to_bytes(MOST_BYTES_OF_A_TEXT);
+                }
+            }
+            if hidden != **row {
+                *row = Arc::new(hidden);
+            }
+        }
+        for row in &mut rows.network {
+            let mut hidden = NetworkRow::clone(row);
+            hidden.url = hider.hide_shown(&row.url);
+            hidden.state = match &row.state {
+                RequestState::Answered { status, reason } => RequestState::Answered {
+                    status: *status,
+                    reason: hider.hide_shown(reason),
+                },
+                RequestState::Failed(why) => RequestState::Failed(hider.hide_shown(why)),
+                state @ (RequestState::UnderWay | RequestState::Stopped) => state.clone(),
+            };
+            let headers = hidden.sent_headers.iter_mut();
+            for (name, value) in headers.chain(&mut hidden.received_headers) {
+                *name = hider.hide_name(name);
+                *value = hider.hide_shown(value);
+            }
+            if hidden != **row {
+                *row = Arc::new(hidden);
+            }
+        }
+    }
+}
+
+struct LaterHider {
+    used: Redactor,
+    privacy: Privacy,
+}
+
+impl LaterHider {
+    fn hide(&self, shown: &RedactedText) -> RedactedText {
+        let text = self.used.redact(shown.as_str());
+        self.privacy.hide(None, text.as_str())
+    }
+
+    fn hide_shown(&self, shown: &RedactedText) -> RedactedText {
+        let was_cut = shown.as_str().len() > MOST_BYTES_OF_A_TEXT - MOST_BYTES_OF_A_CHARACTER;
+        if was_cut {
+            return RedactedText::hidden();
+        }
+        self.hide(shown).cut_to_bytes(MOST_BYTES_OF_A_TEXT)
+    }
+
+    fn hide_name(&self, name: &str) -> String {
+        let text = self.used.redact(name);
+        self.privacy.hide(None, text.as_str()).to_string()
     }
 }
 
@@ -201,6 +346,7 @@ impl<'a> Traced<'a> {
         request: &'a DocPath,
         used: Vec<SecretValue>,
     ) -> Self {
+        session.dev_log.learned(&used);
         Self {
             session,
             origin,
