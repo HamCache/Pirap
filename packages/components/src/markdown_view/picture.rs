@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use gpui_kit::base::text::{MarkdownNode, MarkdownParseContext, MarkdownPlugin};
 use gpui_kit::prelude::*;
@@ -37,21 +38,48 @@ struct Picture {
     page: Option<String>,
 }
 
-fn definition(source: &str, name: &str) -> Option<String> {
-    fn find(node: &Node, name: &str) -> Option<String> {
-        if let Node::Definition(one) = node
-            && one.identifier == name
-        {
-            return Some(one.url.clone());
-        }
-        let children = node.children()?;
-        children.iter().find_map(|child| find(child, name))
-    }
-    let tree = markdown::to_mdast(source, &markdown::ParseOptions::gfm()).ok()?;
-    find(&tree, name)
+#[derive(Default)]
+struct Read {
+    source: String,
+    urls: HashMap<String, String>,
 }
 
-fn picture(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<Picture> {
+#[derive(Clone, Default)]
+pub(super) struct Definitions(Arc<Mutex<Read>>);
+
+impl Definitions {
+    fn url_of(&self, source: &str, name: &str) -> Option<String> {
+        let mut read = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if read.source != source {
+            read.urls = urls_by_name(source);
+            source.clone_into(&mut read.source);
+        }
+        read.urls.get(name).cloned()
+    }
+}
+
+fn urls_by_name(source: &str) -> HashMap<String, String> {
+    fn gather(node: &Node, urls: &mut HashMap<String, String>) {
+        if let Node::Definition(one) = node {
+            urls.entry(one.identifier.clone())
+                .or_insert_with(|| one.url.clone());
+        }
+        for child in node.children().into_iter().flatten() {
+            gather(child, urls);
+        }
+    }
+    let mut urls = HashMap::new();
+    if let Ok(tree) = markdown::to_mdast(source, &markdown::ParseOptions::gfm()) {
+        gather(&tree, &mut urls);
+    }
+    urls
+}
+
+fn picture(
+    node: &Node,
+    cx: &MarkdownParseContext<'_>,
+    definitions: &Definitions,
+) -> Option<Picture> {
     match node {
         Node::Image(image) => Some(Picture {
             about: image.alt.clone(),
@@ -60,23 +88,29 @@ fn picture(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<Picture> {
         }),
         Node::ImageReference(image) => Some(Picture {
             about: image.alt.clone(),
-            address: definition(cx.source(), &image.identifier).unwrap_or_default(),
+            address: definitions
+                .url_of(cx.source(), &image.identifier)
+                .unwrap_or_default(),
             page: None,
         }),
         _ => None,
     }
 }
 
-fn linked_picture(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<Picture> {
+fn linked_picture(
+    node: &Node,
+    cx: &MarkdownParseContext<'_>,
+    definitions: &Definitions,
+) -> Option<Picture> {
     let (children, page) = match node {
         Node::Link(link) => (&link.children, link.url.clone()),
-        Node::LinkReference(link) => (&link.children, definition(cx.source(), &link.identifier)?),
+        Node::LinkReference(link) => (&link.children, definitions.url_of(cx.source(), &link.identifier)?),
         _ => return None,
     };
     let [only] = children.as_slice() else {
         return None;
     };
-    let picture = picture(only, cx)?;
+    let picture = picture(only, cx, definitions)?;
     is_opened(&page).then_some(Picture {
         page: Some(page),
         ..picture
@@ -94,7 +128,7 @@ fn place_of(node: &MarkdownNode) -> usize {
     node.source_range().map_or(0, |range| range.start)
 }
 
-pub(super) struct PictureBlock(pub(super) OnLink);
+pub(super) struct PictureBlock(pub(super) OnLink, pub(super) Definitions);
 
 impl MarkdownPlugin for PictureBlock {
     fn is_block(&self) -> bool {
@@ -112,7 +146,7 @@ impl MarkdownPlugin for PictureBlock {
         let [only] = children.as_slice() else {
             return None;
         };
-        Some(node_of(self.name(), picture(only, cx)?))
+        Some(node_of(self.name(), picture(only, cx, &self.1)?))
     }
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -183,7 +217,7 @@ impl PictureBlock {
     }
 }
 
-pub(super) struct PictureInALine(pub(super) OnLink);
+pub(super) struct PictureInALine(pub(super) OnLink, pub(super) Definitions);
 
 impl MarkdownPlugin for PictureInALine {
     fn name(&self) -> &'static str {
@@ -191,7 +225,8 @@ impl MarkdownPlugin for PictureInALine {
     }
 
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let picture = linked_picture(node, cx).or_else(|| picture(node, cx))?;
+        let picture =
+            linked_picture(node, cx, &self.1).or_else(|| picture(node, cx, &self.1))?;
         Some(node_of(self.name(), picture))
     }
 

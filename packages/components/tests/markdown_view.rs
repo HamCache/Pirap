@@ -381,3 +381,18 @@ fn a_picture_among_the_words_of_a_link_opens_one_address(cx: &mut TestAppContext
     page.click("picture-1-open");
     assert_eq!(page.heard().len(), 1);
 }
+
+#[gpui_kit::test]
+fn pictures_by_name_do_not_read_the_document_once_each(cx: &mut TestAppContext) {
+    let by_name = "![a][shop] b\n\n".repeat(600) + "[shop]: https://a.test/b.png\n";
+    let in_place = by_name.replace("![a][shop]", "![a](https://a.test/b.png)");
+    let mut timed = |text: String| {
+        let started = std::time::Instant::now();
+        let mut page = page(cx, text, false);
+        assert!(page.says("a.test"));
+        started.elapsed()
+    };
+    let in_place = timed(in_place);
+    let by_name = timed(by_name);
+    assert!(by_name < in_place * 4, "{by_name:?} and {in_place:?}");
+}
