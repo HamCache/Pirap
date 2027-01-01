@@ -25,6 +25,7 @@ pub mod lookup;
 pub mod menu_order;
 pub mod name;
 pub mod package_lock;
+pub mod package_registry;
 pub mod package_version;
 pub mod pkce;
 pub mod redact;
@@ -72,6 +73,9 @@ pub use name::{FileStem, NameError, VarName, clash_key};
 pub use package_lock::{
     ChecksumError, LockedPackage, MOST_PACKAGE_BYTES, PackageChecksum, PackageDependencies,
     PackageId, PackageLock, PackageName, Registry, WrongPackage,
+};
+pub use package_registry::{
+    MOST_PACKAGES_OF_ONE, PackageOffers, PlannedPackage, RegistryError, plan_packages,
 };
 pub use package_version::{PackageVersion, VersionError, VersionRange};
 pub use redact::{RawText, RedactedText, Redactor};
