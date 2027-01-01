@@ -309,9 +309,8 @@ impl VariableCard {
     ) -> Div {
         let name = side_name(side);
         let is_wrong = match &drawn.opened.step {
-            Step::Asking { side: asked, .. } | Step::Typing(Note::ChangedElsewhere(asked)) => {
-                *asked == side
-            }
+            Step::Asking { side: asked, .. } => *asked == side,
+            Step::Typing(Note::ChangedElsewhere(changed)) => changed.contains(&side),
             Step::Typing(_) | Step::Saving(_) => false,
         };
         let is_fixed =
@@ -481,17 +480,22 @@ impl VariableCard {
                 reason: reason.to_string(),
             },
             Step::Typing(Note::CouldNotUndo(side)) => Msg::CardCannotUndo { file: file(*side) },
-            Step::Typing(Note::ChangedElsewhere(side)) => {
-                let now = content.slot(*side).and_then(|slot| slot.value.as_ref());
-                match now {
-                    Some(CardValue::Plain(now)) => Msg::CardChangedElsewhereTo {
-                        file: file(*side),
-                        value: shortened(now),
-                    },
-                    Some(CardValue::Secret { .. }) | None => {
-                        Msg::CardChangedElsewhere { file: file(*side) }
-                    }
-                }
+            Step::Typing(Note::ChangedElsewhere(sides)) => {
+                let told = sides.iter().map(|side| {
+                    let now = content.slot(*side).and_then(|slot| slot.value.as_ref());
+                    let message = match now {
+                        Some(CardValue::Plain(now)) => Msg::CardChangedElsewhereTo {
+                            file: file(*side),
+                            value: shortened(now),
+                        },
+                        Some(CardValue::Secret { .. }) | None => {
+                            Msg::CardChangedElsewhere { file: file(*side) }
+                        }
+                    };
+                    message.text(cx)
+                });
+                let told: Vec<SharedString> = told.collect();
+                return Some(told.join("\n").into());
             }
             Step::Typing(_) | Step::Saving(_) => return None,
         };

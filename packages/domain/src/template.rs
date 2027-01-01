@@ -11,25 +11,30 @@ pub struct Placeholder {
 pub fn placeholders(text: &str) -> Vec<Placeholder> {
     let mut found = Vec::new();
     let mut from = 0;
+    let mut closed = 0;
     while let Some(opened) = text[from..].find("{{") {
         let mut start = from + opened;
         while text[start + 2..].starts_with('{') {
             start += 1;
         }
-        let Some(length) = text[start + 2..].find("}}") else {
-            break;
-        };
-        let inside = &text[start + 2..start + 2 + length];
-        match VarName::parse(inside.trim()) {
-            Ok(name) => {
-                let end = start + 4 + length;
-                found.push(Placeholder {
-                    range: start..end,
-                    name,
-                });
-                from = end;
-            }
-            Err(_) => from = start + 2,
+        let inside = start + 2;
+        if closed < inside {
+            let Some(length) = text[inside..].find("}}") else {
+                break;
+            };
+            closed = inside + length;
+        }
+        from = inside;
+        let inside = &text[inside..closed];
+        if inside.contains('{') {
+            continue;
+        }
+        if let Ok(name) = VarName::parse(inside.trim()) {
+            from = closed + 2;
+            found.push(Placeholder {
+                range: start..from,
+                name,
+            });
         }
     }
     found
@@ -51,14 +56,15 @@ mod tests {
             .collect()
     }
 
+    fn named(pairs: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
+        let pairs = pairs.iter();
+        pairs
+            .map(|(text, name)| (*text, (*name).to_owned()))
+            .collect()
+    }
+
     #[test]
     fn every_name_between_braces_is_found() {
-        let named = |pairs: &[(&'static str, &str)]| -> Vec<(&'static str, String)> {
-            let pairs = pairs.iter();
-            pairs
-                .map(|(text, name)| (*text, (*name).to_owned()))
-                .collect()
-        };
         for (text, expected) in [
             ("", named(&[])),
             (
@@ -82,5 +88,17 @@ mod tests {
         for text in ["", "a", "{{a}}b", "{{a}}{{b}}", "Bearer {{a}}", "{{}}"] {
             assert!(!is_only_a_placeholder(text), "{text}");
         }
+    }
+
+    #[test]
+    fn very_many_open_names_are_read_in_one_pass() {
+        let took = [100, 1024].map(|kilobytes| {
+            let text = "{{a ".repeat(kilobytes * 256) + "}}";
+            let started = std::time::Instant::now();
+            assert_eq!(found(&text), named(&[("{{a }}", "a")]));
+            started.elapsed()
+        });
+        let is_fast = took[1] < std::time::Duration::from_secs(1);
+        assert!(is_fast, "100 KB and 1 MB took {took:?}");
     }
 }

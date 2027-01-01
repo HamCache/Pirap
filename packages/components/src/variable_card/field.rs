@@ -135,6 +135,8 @@ pub(super) struct SlotField {
     is_stored_secret: bool,
     is_revealed: bool,
     is_masked: bool,
+    awaits_its_secret: bool,
+    pub(super) has_changed_elsewhere: bool,
     _typing: Subscription,
 }
 
@@ -164,6 +166,8 @@ impl SlotField {
             is_stored_secret: is_secret && slot.value.is_some() && !slot.is_not_on_this_computer(),
             is_revealed: false,
             is_masked: is_secret,
+            awaits_its_secret: false,
+            has_changed_elsewhere: false,
             _typing: typing,
         }
     }
@@ -209,6 +213,7 @@ impl SlotField {
 
     pub(super) fn settle(&mut self, cx: &App) {
         self.before = self.text(cx);
+        self.has_changed_elsewhere = false;
     }
 
     pub(super) fn refresh(
@@ -217,7 +222,7 @@ impl SlotField {
         is_secret: bool,
         window: &mut Window,
         cx: &mut Context<VariableCard>,
-    ) -> bool {
+    ) {
         let now = written(slot);
         if self.is_changed(cx) {
             if is_secret && !self.is_secret {
@@ -225,13 +230,13 @@ impl SlotField {
                 self.mask(true, window, cx);
             }
             if self.holder.document != slot.holder.document {
-                return false;
+                return;
             }
-            let is_other = !is_secret && !self.is_secret && now != self.before;
-            if is_other {
+            if !is_secret && !self.is_secret && now != self.before {
+                self.has_changed_elsewhere = now != self.text(cx);
                 self.before = now;
             }
-            return is_other;
+            return;
         }
         let is_the_same = !self.is_revealed
             && self.holder == slot.holder
@@ -245,7 +250,10 @@ impl SlotField {
                 self.typed.focus(window, cx);
             }
         }
-        false
+    }
+
+    pub(super) fn wait_for_its_secret(&mut self) {
+        self.awaits_its_secret = true;
     }
 
     pub(super) fn reveal(
@@ -254,7 +262,7 @@ impl SlotField {
         window: &mut Window,
         cx: &mut Context<VariableCard>,
     ) {
-        if !self.is_hidden(cx) {
+        if !std::mem::take(&mut self.awaits_its_secret) || !self.is_hidden(cx) {
             return;
         }
         let was_focused = self.typed.is_focused(window, cx);
@@ -290,6 +298,7 @@ impl SlotField {
     }
 
     pub(super) fn mask_a_secret(&mut self, window: &mut Window, cx: &mut Context<VariableCard>) {
+        self.awaits_its_secret = false;
         if self.is_secret && !self.is_masked {
             self.mask(true, window, cx);
         }
@@ -313,15 +322,16 @@ impl SlotField {
             }
             return has_a_line_end;
         }
-        let (mut text, selected) = {
+        let (text, selected) = {
             let line = line.read(cx);
-            (line.value().to_string(), line.selected_range())
+            (line.value(), line.selected_range())
         };
-        text.replace_range(selected.clone(), clip);
-        let caret = selected.start + clip.len();
-        let (typed, typing) = area(text.into(), window, cx);
+        let (typed, typing) = area(text, window, cx);
         if let Typed::Lines(lines) = &typed {
-            lines.update(cx, |lines, cx| lines.set_selected_range(caret..caret, cx));
+            lines.update(cx, |lines, cx| {
+                lines.set_selected_range(selected, cx);
+                lines.replace(clip.to_owned(), window, cx);
+            });
         }
         (self.typed, self._typing) = (typed, typing);
         if self.is_masked {
