@@ -136,7 +136,7 @@ fn an_emptied_field_stays_empty_when_another_branch_has_the_document() {
         "client_certificate":{"pfx":{"file":"c.pfx"}}}"#;
     let json = format!(r#"{{"url":"http://a.test","auth":{{"type":"bearer"}},{settings}}}"#);
     let empty = |slot: &str| (slot.to_owned(), FieldState::Empty);
-    let slots = ["auth/token", "proxy/password", "certificate/passphrase"];
+    let slots = ["auth/token", "proxy/password", "certificate/pfx_passphrase"];
     let lab = Lab::new([(create(), request(&json))]);
     let session = lab.open();
     let put_everywhere = |text: &str| {
