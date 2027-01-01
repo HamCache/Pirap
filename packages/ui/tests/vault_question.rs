@@ -393,3 +393,26 @@ fn a_long_name_cannot_hide_what_the_vault_and_the_host_are_asked_for(cx: &mut Te
     assert!(texts.contains("Create\\u{a} very") && texts.contains("shop.test"));
     assert!(app.has("approve-host"));
 }
+
+#[gpui_kit::test]
+fn a_wide_name_leaves_room_for_the_no(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let collection = path("collections/orders/collection.yaml");
+    let documents = &shop.workspace.documents;
+    let loaded = documents.load(&collection).unwrap().document;
+    let mut group = loaded.group().unwrap().clone();
+    group.name = "W".repeat(60);
+    documents.edit_outside(collection, Document::Collection(group.clone()));
+    let app = common::open(&shop.fakes, Settings::default(), cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(&shop, app);
+    app.click_row(&group.name);
+    app.click_row("Create order");
+    ask(&mut app, &shop);
+    let window = app.cx.update(|window, _| window.viewport_size().width);
+    let yes = app.find("allow-vault").bounds();
+    let no = app.find("refuse-vault").bounds();
+    assert!(yes.right() < no.left(), "{yes:?} {no:?}");
+    let as_far_in = window - yes.left();
+    assert!(no.right() <= as_far_in, "{no:?} {as_far_in:?}");
+}

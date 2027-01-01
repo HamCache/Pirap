@@ -14,7 +14,7 @@ use pirap_text::Msg;
 pub use command::{Command, Outbox, Requests};
 pub use leak::{Exposed, Leak};
 pub use leak_box::{LeakOf, leak_box};
-pub use names::{columns_of, short_name};
+pub use names::{columns_of, name_in_a_button, short_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Menu {

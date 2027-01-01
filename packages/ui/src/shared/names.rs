@@ -1,8 +1,7 @@
 use super::as_written;
 
 const MOST_COLUMNS: usize = 48;
-const AT_THE_START: usize = 24;
-const AT_THE_END: usize = MOST_COLUMNS - AT_THE_START - 1;
+const MOST_COLUMNS_IN_A_BUTTON: usize = 24;
 
 pub fn columns_of(letter: char) -> usize {
     match letter {
@@ -33,6 +32,16 @@ fn how_many_fit<'a>(pieces: impl Iterator<Item = &'a (String, usize)>, room: usi
 }
 
 pub fn short_name(name: &str) -> String {
+    cut_to(MOST_COLUMNS, name)
+}
+
+pub fn name_in_a_button(name: &str) -> String {
+    cut_to(MOST_COLUMNS_IN_A_BUTTON, name)
+}
+
+fn cut_to(most: usize, name: &str) -> String {
+    let at_the_start = most / 2;
+    let at_the_end = most - at_the_start - 1;
     let piece = |letter: char| {
         let shown = as_written(letter.encode_utf8(&mut [0; 4])).to_string();
         let columns = match shown.chars().count() {
@@ -45,11 +54,11 @@ pub fn short_name(name: &str) -> String {
     let join = |pieces: &[(String, usize)]| -> String {
         pieces.iter().map(|(shown, _)| shown.as_str()).collect()
     };
-    if how_many_fit(pieces.iter(), MOST_COLUMNS) == pieces.len() {
+    if how_many_fit(pieces.iter(), most) == pieces.len() {
         return join(&pieces);
     }
-    let start = how_many_fit(pieces.iter(), AT_THE_START);
-    let end = pieces.len() - how_many_fit(pieces.iter().rev(), AT_THE_END);
+    let start = how_many_fit(pieces.iter(), at_the_start);
+    let end = pieces.len() - how_many_fit(pieces.iter().rev(), at_the_end);
     let is_a_mark = |letter: &char| columns_of(*letter) == 0;
     let marks = name.chars().skip(end).take_while(is_a_mark).count();
     format!(

@@ -10,7 +10,7 @@ use super::RequestScreen;
 use super::group::folder_in_the_workspace;
 use super::model::RequestCommand;
 use super::questions::Asking;
-use crate::shared::{as_written, short_name};
+use crate::shared::{as_written, name_in_a_button, short_name};
 
 const LABEL: f32 = 92.;
 
@@ -124,10 +124,7 @@ impl RequestScreen {
         };
         Modal::new(
             "vault-question",
-            Msg::RequestVaultTitle {
-                name: title.clone(),
-            }
-            .text(cx),
+            Msg::RequestVaultTitle { name: title }.text(cx),
             ModalKind::Question,
             &asking.focus,
         )
@@ -147,7 +144,9 @@ impl RequestScreen {
         .action(
             self.button(
                 "allow-vault",
-                Msg::RequestVaultYes { name: title },
+                Msg::RequestVaultYes {
+                    name: name_in_a_button(&asked.collection_title),
+                },
                 answer(true),
                 cx,
             )
