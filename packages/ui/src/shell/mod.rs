@@ -9,8 +9,9 @@ use gpui_kit::{
     AnyElement, Context, Entity, FocusHandle, SharedString, Subscription, Window, div, px, relative,
 };
 use pirap_application::session::{Found, FoundKind};
-use pirap_components::{ModalFocus, Sidebar, SidebarEvent, Toasts};
+use pirap_components::{ModalFocus, Sidebar, SidebarEvent, Toast, Toasts};
 use pirap_domain::{Settings, WorkspaceRoot};
+use pirap_text::Msg;
 use pirap_themes::{LINE_HEIGHT, Look, Scheme, TEXT_SIZE, look, painted, rim, text_font, tokens};
 
 use crate::actions::{
@@ -311,13 +312,18 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Opened::Request { path, at } = opened else {
+            self.toasts.update(cx, |toasts, cx| {
+                toasts.show(Toast::Problem(Msg::ToastRequestGone), cx);
+            });
+            return;
+        };
         self.show(Menu::Request, cx);
         if !self.is_at(Menu::Request) {
             return;
         }
-        self.outbox
-            .send(Command::RevealRequest(opened.request.clone()), cx);
-        if let Some((moment, line)) = opened.at {
+        self.outbox.send(Command::RevealRequest(path.clone()), cx);
+        if let Some((moment, line)) = *at {
             let request = self.request.clone();
             cx.defer_in(window, move |_, window, cx| {
                 request.update(cx, |screen, cx| {

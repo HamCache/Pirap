@@ -13,7 +13,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::{WorkspaceCookies, add_cookies};
-use super::dev_log::{RequestOrigin, Traced};
+use super::dev_log::{AskedBy, RequestOrigin, Traced};
 use super::group_settings::OnlyRows;
 use super::saving::{Job, Stopped};
 use super::secret_sources::secret_parts_of;
@@ -337,6 +337,13 @@ impl<'a> Scripting<'a> {
         }
     }
 
+    pub fn asked_by(&self) -> AskedBy<'a> {
+        AskedBy {
+            path: self.path,
+            moves_seen: self.on_screen.moves_seen,
+        }
+    }
+
     pub fn secrets(&self) -> Vec<SecretValue> {
         lock(&self.secrets).clone()
     }
@@ -648,7 +655,7 @@ impl<'a> Scripting<'a> {
         }
         let mut used = self.secrets();
         used.extend(prepared.secrets.iter().cloned());
-        let traced = Traced::new(self.session, RequestOrigin::Script, self.path, used);
+        let traced = Traced::new(self.session, RequestOrigin::Script, self.asked_by(), used);
         let answer = traced.send(self.ports.sender.as_ref(), &prepared.order, stop);
         let answer = answer.map_err(|error| {
             self.reached.a_word_of(&prepared.order.url);
@@ -683,7 +690,7 @@ impl<'a> Scripting<'a> {
             text: self.session.hide_used(&line.text, &lock(&self.secrets)),
             line: line.line,
         };
-        self.session.dev_log.printed(self.path, line.clone());
+        self.session.dev_log.printed(self.asked_by(), line.clone());
         let text = line.text.cut_to_bytes(MOST_BYTES_OF_A_TEXT);
         self.tell(ScriptEvent::Printed(ConsoleLine { text, ..line }));
     }

@@ -11,7 +11,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::add_cookies;
-use super::dev_log::{RequestOrigin, Traced};
+use super::dev_log::{AskedBy, RequestOrigin, Traced};
 use super::sending::Signing;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
@@ -145,10 +145,14 @@ impl WorkspaceSession {
             add_cookies(&jar, &mut prepared)?;
         }
         let gate = Gate::new(self, consent, actor, server.branch.clone());
+        let asked_by = AskedBy {
+            path,
+            moves_seen: on_screen.moves_seen,
+        };
         let signing = Signing {
             ports,
             gate: &gate,
-            path,
+            asked_by,
             reached: None,
             stop,
         };
@@ -161,7 +165,7 @@ impl WorkspaceSession {
         if stop.is_stopped() {
             return Err(not_answered(SendError::Stopped).into());
         }
-        let traced = Traced::new(self, RequestOrigin::Schema, path, used.clone());
+        let traced = Traced::new(self, RequestOrigin::Schema, asked_by, used.clone());
         let answer = traced.send(ports.sender.as_ref(), &prepared.order, stop);
         self.work_on_private_files(|notices| self.learn_from(&jar, notices));
         let answer = answer.map_err(not_answered)?;

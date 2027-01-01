@@ -259,6 +259,7 @@ impl WorkspaceSession {
         let is_gone = |path: &DocPath| path == item || item.holds(path);
         let drafts: Vec<DocPath> = {
             let mut state = self.state();
+            state.follow_to(item, None);
             let drafts = state.drafts.keys();
             let drafts: Vec<DocPath> = drafts.filter(|path| is_gone(path)).cloned().collect();
             for path in &drafts {

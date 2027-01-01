@@ -250,6 +250,7 @@ struct State {
     last_prune: Option<Timestamp>,
     last_revision: u64,
     moves_to_tell: Vec<MovedItem>,
+    moves_followed: Vec<tree::Departure>,
 }
 
 #[derive(Clone)]
@@ -713,6 +714,7 @@ impl WorkspaceSession {
                 last_prune: None,
                 last_revision: 0,
                 moves_to_tell: Vec::new(),
+                moves_followed: Vec::new(),
             }),
             watch: Mutex::new(None),
         });

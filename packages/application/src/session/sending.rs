@@ -12,7 +12,7 @@ use pirap_domain::{
 
 use super::consent::Gate;
 use super::cookies::add_cookies;
-use super::dev_log::{RequestOrigin, Traced};
+use super::dev_log::{AskedBy, RequestOrigin, Traced};
 use super::scripts::{Reached, Scripting};
 use super::sent_bodies::{Hiding, WhatWasSent};
 use super::tokens::{Asking, for_a_login};
@@ -52,6 +52,7 @@ impl State {
             None => None,
         };
         Ok(OnScreen {
+            moves_seen: self.moves_followed.len(),
             head: self.head.clone(),
             document,
             own,
@@ -66,7 +67,7 @@ impl State {
 pub(super) struct Signing<'a> {
     pub ports: &'a SendPorts,
     pub gate: &'a Gate<'a>,
-    pub path: &'a DocPath,
+    pub asked_by: AskedBy<'a>,
     pub reached: Option<&'a Reached>,
     pub stop: &'a StopSwitch,
 }
@@ -306,7 +307,7 @@ impl WorkspaceSession {
         let signing = Signing {
             ports: scripting.ports,
             gate: scripting.gate,
-            path: scripting.path,
+            asked_by: scripting.asked_by(),
             reached: Some(scripting.reached()),
             stop: scripting.stop,
         };
@@ -322,7 +323,12 @@ impl WorkspaceSession {
             return Err(not_answered(SendError::Stopped));
         }
         let sender = scripting.ports.sender.as_ref();
-        let traced = Traced::new(self, RequestOrigin::Send, signing.path, scripting.secrets());
+        let traced = Traced::new(
+            self,
+            RequestOrigin::Send,
+            signing.asked_by,
+            scripting.secrets(),
+        );
         let answer = traced.send(sender, &prepared.order, scripting.stop);
         let answer = Arc::new(answer.map_err(not_answered)?);
         if let Document::Request(request) = &scripting.on_screen.document {
@@ -358,9 +364,9 @@ impl WorkspaceSession {
                     gate: signing.gate,
                     reached: signing.reached,
                     stop,
-                    path: signing.path,
+                    asked_by: signing.asked_by,
                 };
-                self.renewed_token(signing.path, &asking)?
+                self.renewed_token(signing.asked_by.path, &asking)?
             }
         };
         prepared.order.credentials = with_token(&login.oauth2, &token);

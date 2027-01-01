@@ -256,6 +256,7 @@ pub(crate) fn secret_script_value(secrets: &SecretMap, name: &VarName) -> Option
 
 #[derive(Clone)]
 pub(crate) struct OnScreen {
+    pub moves_seen: usize,
     pub head: Head,
     pub document: Document,
     pub own: Level,

@@ -13,7 +13,7 @@ use pirap_icons::Icon;
 use pirap_text::{Moment, Msg, without_word_ends};
 use pirap_themes::{CODE_FAMILY, tokens};
 
-use super::{DevTools, Opened, filter_switch, no_entries, toolbar};
+use super::{DevTools, filter_switch, no_entries, toolbar};
 
 const TIME_WIDTH: f32 = 92.;
 const LEVEL_WIDTH: f32 = 18.;
@@ -27,6 +27,7 @@ pub struct ConsoleEntry {
     pub id: u64,
     pub at: Timestamp,
     pub request: DocPath,
+    pub moves_seen: usize,
     pub document: DocPath,
     pub title: String,
     pub moment: ScriptMoment,
@@ -43,6 +44,7 @@ impl ConsoleEntry {
             id: row.id,
             at: printed.at,
             request: row.request.clone(),
+            moves_seen: row.moves_seen,
             document: printed.place.document.clone(),
             title: printed.place.title.clone(),
             moment: printed.place.moment,
@@ -64,15 +66,10 @@ impl ConsoleEntry {
         }
     }
 
-    fn opened(&self) -> Opened {
+    fn line_of_the_request(&self) -> Option<(ScriptMoment, u32)> {
         let is_in_the_request = self.document == self.request;
-        Opened {
-            request: self.request.clone(),
-            at: self
-                .line
-                .filter(|_| is_in_the_request)
-                .map(|line| (self.moment, line)),
-        }
+        let line = self.line.filter(|_| is_in_the_request)?;
+        Some((self.moment, line))
     }
 }
 
@@ -162,7 +159,8 @@ impl DevTools {
     fn open_line(&mut self, id: u64, cx: &mut Context<Self>) {
         self.console.current = Some(id);
         if let Some(row) = self.console.rows.iter().find(|row| row.id == id) {
-            cx.emit(row.opened());
+            let at = row.line_of_the_request();
+            self.open_where_it_is_now(&row.request, row.moves_seen, at, cx);
         }
         cx.notify();
     }

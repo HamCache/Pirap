@@ -1013,6 +1013,7 @@
       "header_set_name_empty": "ตั้งชื่อชุด header ก่อน",
       "header_set_name_taken": "มีชุด header ชื่อนี้อยู่แล้ว",
       "header_set_gone": "ไม่มีชุด header นี้ใน workspace แล้ว",
+      "request_gone": "ไม่มี request นี้ใน workspace แล้ว",
       "name_taken": "ชื่อนี้มีแล้ว",
       "name_secret": "ชื่อนี้คล้ายรหัส และชื่อถูกเก็บใน git เลือกชื่ออื่น",
       "no_value": "ไม่มีค่าของ `{name}` ในเครื่องนี้",

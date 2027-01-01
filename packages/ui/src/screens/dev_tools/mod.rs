@@ -40,9 +40,12 @@ const FILTER_STEP: f32 = 66.;
 const SEARCH_WIDTH: f32 = 220.;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Opened {
-    pub request: DocPath,
-    pub at: Option<(ScriptMoment, u32)>,
+pub enum Opened {
+    Request {
+        path: DocPath,
+        at: Option<(ScriptMoment, u32)>,
+    },
+    Gone,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -169,6 +172,20 @@ impl DevTools {
     pub fn step_back(&mut self, cx: &mut Context<Self>) {
         self.is_in_workspace = false;
         self.follow_the_tab(cx);
+    }
+
+    fn open_where_it_is_now(
+        &self,
+        logged: &DocPath,
+        moves_seen: usize,
+        at: Option<(ScriptMoment, u32)>,
+        cx: &mut Context<Self>,
+    ) {
+        let path = match &self.session {
+            Some(session) => session.place_now(logged, moves_seen),
+            None => Some(logged.clone()),
+        };
+        cx.emit(path.map_or(Opened::Gone, |path| Opened::Request { path, at }));
     }
 
     fn forget(&mut self, cx: &mut Context<Self>) {

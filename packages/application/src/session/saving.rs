@@ -564,8 +564,10 @@ impl WorkspaceSession {
             self.record_now(actor, |_| Event::DraftDiscarded { document }, notices);
             let is_gone = !self.state().knows(path);
             if is_gone {
-                self.state()
-                    .change_workspace(|state| crate::tabs::close_everywhere(state, path));
+                let mut state = self.state();
+                state.follow_to(path, None);
+                state.change_workspace(|state| crate::tabs::close_everywhere(state, path));
+                drop(state);
                 notices.push(Notice::TabsChanged);
             }
             let written = self.write_what_waits(notices);
