@@ -1,0 +1,101 @@
+mod common;
+
+use common::Opened;
+use common::requests::{enter, path};
+use common::shop::Shop;
+use common::{open, requests::open_requests};
+use gpui_kit::TestAppContext;
+use pirap_domain::{LanguageCode, Settings};
+
+const LIST_POSTS: &str = "{{base_url}}/posts?userId={{user_id}}";
+
+fn names(app: &mut Opened<'_>) -> Vec<String> {
+    let mut names = Vec::new();
+    while app.has(("request", names.len())) {
+        names.push(app.label(("request", names.len())));
+    }
+    names
+}
+
+#[gpui_kit::test]
+fn the_button_under_an_empty_tree_makes_the_example_and_opens_its_first_request(
+    cx: &mut TestAppContext,
+) {
+    let shop = Shop::with([]);
+    let mut app = open_requests(&shop, cx);
+    assert!(app.says("No collections yet"), "{:?}", app.texts());
+    assert_eq!(app.label("example-collection"), "Example collection");
+
+    app.click("example-collection");
+
+    assert_eq!(
+        names(&mut app)[..3],
+        ["JSONPlaceholder", "Posts", "GET List posts"]
+    );
+    assert!(!app.has("example-collection"));
+    assert_eq!(app.tabs().len(), 1);
+    assert_eq!(app.shown_url(), LIST_POSTS);
+    assert!(app.says("Created \"JSONPlaceholder\""), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn the_new_menu_makes_a_second_example_numbered_two(cx: &mut TestAppContext) {
+    let shop = Shop::with([]);
+    let mut app = open_requests(&shop, cx);
+
+    app.pick("new-item", 2);
+    app.pick("new-item", 2);
+
+    assert!(
+        app.says("Created \"JSONPlaceholder 2\""),
+        "{:?}",
+        app.texts()
+    );
+    app.row("JSONPlaceholder 2");
+    let second = path("collections/JSONPlaceholder 2/Posts/List posts.yaml");
+    assert_eq!(app.page().item.path, second);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_makes_the_example_in_thai(cx: &mut TestAppContext) {
+    let shop = Shop::with([]);
+    let settings = Settings {
+        language: LanguageCode::parse("th").expect("Thai is a language"),
+        ..Settings::default()
+    };
+    let app = open(&shop.fakes, settings, cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(&shop, app);
+    assert_eq!(app.label("example-collection"), "Collection ตัวอย่าง");
+    for _ in 0..40 {
+        if app.is_focused("example-collection") {
+            break;
+        }
+        app.press("tab");
+    }
+    assert!(app.is_focused("example-collection"));
+
+    app.press("enter");
+
+    app.row("JSONPlaceholder");
+    let docs = app.page().request.docs;
+    assert!(docs.starts_with("โพสต์ของผู้ใช้หนึ่งคน"), "{docs}");
+}
+
+#[gpui_kit::test]
+fn the_narrowest_sidebar_holds_both_ways_to_make_the_example(cx: &mut TestAppContext) {
+    let shop = Shop::with([]);
+    let mut app = open_requests(&shop, cx);
+    app.click("sidebar-width");
+    for _ in 0..40 {
+        app.press("left");
+    }
+    let sidebar = app.find("sidebar").bounds();
+    for control in ["new-item", "example-collection"] {
+        let bounds = app.find(control).bounds();
+        assert!(
+            bounds.left() >= sidebar.left() && bounds.right() <= sidebar.right(),
+            "{control} {bounds:?} leaves the sidebar {sidebar:?}"
+        );
+    }
+}

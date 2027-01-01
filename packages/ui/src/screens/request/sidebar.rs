@@ -6,10 +6,10 @@ use gpui_kit::{
     AnyElement, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
     SharedString, Subscription, Window, div, px, uniform_list,
 };
-use pirap_application::session::{NewName, TreeKind};
-use pirap_components::{Choice, Dropdown, Field, SideRow, dot, heading, words};
+use pirap_application::session::{ExampleWords, NewName, TreeKind};
+use pirap_components::{Button, Choice, Dropdown, Field, SideRow, dot, heading, words};
 use pirap_icons::Icon;
-use pirap_text::{Msg, digits};
+use pirap_text::{Msg, digits, without_word_ends};
 use pirap_themes::tokens;
 
 use super::model::RequestCommand;
@@ -24,6 +24,7 @@ const STEP: f32 = 14.;
 enum New {
     Request,
     Collection,
+    Example,
 }
 
 pub(super) struct Naming {
@@ -40,6 +41,7 @@ enum Line {
     TreeHead,
     Tree(usize),
     NoCollections,
+    Example,
 }
 
 impl RequestScreen {
@@ -51,7 +53,12 @@ impl RequestScreen {
     }
 
     fn lines(&self) -> usize {
-        self.lines_of_the_drafts() + 1 + self.model.menu.tree.len().max(1)
+        self.lines_of_the_drafts()
+            + 1
+            + match self.model.menu.tree.len() {
+                0 => 2,
+                rows => rows,
+            }
     }
 
     fn line_at(&self, index: usize) -> Line {
@@ -60,7 +67,8 @@ impl RequestScreen {
             None if index == 0 => Line::DraftsHead,
             None => Line::Draft(index - 1),
             Some(0) => Line::TreeHead,
-            Some(_) if self.model.menu.tree.is_empty() => Line::NoCollections,
+            Some(1) if self.model.menu.tree.is_empty() => Line::NoCollections,
+            Some(_) if self.model.menu.tree.is_empty() => Line::Example,
             Some(row) => Line::Tree(row - 1),
         }
     }
@@ -152,12 +160,19 @@ impl RequestScreen {
                 Msg::RequestNewCollectionAbout,
                 cx,
             ),
+            choice(
+                New::Example,
+                Msg::RequestNewExample,
+                Msg::RequestNewExampleAbout,
+                cx,
+            ),
         ];
         let screen = cx.entity();
         let pick = move |new: &New, window: &mut Window, cx: &mut gpui_kit::App| {
             screen.update(cx, |screen, cx| match new {
                 New::Request => screen.send(RequestCommand::Create, cx),
                 New::Collection => screen.start_naming(window, cx),
+                New::Example => screen.send(RequestCommand::CreateExample, cx),
             });
         };
         let label = Msg::RequestNewLabel.text(cx);
@@ -257,6 +272,17 @@ impl RequestScreen {
                 .h(px(ROW_HEIGHT))
                 .px(px(8.))
                 .text_color(tokens.muted)
+                .into_any_element(),
+            Line::Example => div()
+                .h(px(ROW_HEIGHT))
+                .child(
+                    Button::new("example-collection", Msg::RequestNewExample.text(cx))
+                        .icon(Icon::Collection)
+                        .w_full()
+                        .on_click(cx.listener(|screen, _, _, cx| {
+                            screen.send(RequestCommand::CreateExample, cx);
+                        })),
+                )
                 .into_any_element(),
             Line::Draft(index) => self.draft_row(index, cx),
             Line::Tree(index) => self.tree_row(index, cx),
@@ -400,5 +426,25 @@ impl RequestScreen {
             .child(row)
             .children(guides)
             .into_any_element()
+    }
+}
+
+pub(super) fn example_words(cx: &gpui_kit::App) -> ExampleWords {
+    let text = |message: Msg| without_word_ends(&message.text(cx)).to_string();
+    ExampleWords {
+        about: text(Msg::ExampleAbout),
+        base_url: text(Msg::ExampleBaseUrl),
+        user_id: text(Msg::ExampleUserId),
+        post_id: text(Msg::ExamplePostId),
+        list_posts: text(Msg::ExampleListPosts),
+        get_post: text(Msg::ExampleGetPost),
+        list_comments: text(Msg::ExampleListComments),
+        create_post: text(Msg::ExampleCreatePost),
+        replace_post: text(Msg::ExampleReplacePost),
+        change_title: text(Msg::ExampleChangeTitle),
+        delete_post: text(Msg::ExampleDeletePost),
+        list_users: text(Msg::ExampleListUsers),
+        get_user: text(Msg::ExampleGetUser),
+        list_completed_todos: text(Msg::ExampleListCompletedTodos),
     }
 }

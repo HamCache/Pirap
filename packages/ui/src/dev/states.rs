@@ -28,6 +28,8 @@ pub const STATES: &[&str] = &[
     "req-moved",
     "req-changes",
     "req-naming",
+    "req-no-collections",
+    "req-example",
     "req-ok",
     "req-sending",
     "req-stopped",

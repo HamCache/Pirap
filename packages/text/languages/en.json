@@ -1144,6 +1144,8 @@
       "new_request_about": "Opens a tab. Choose where to keep it later",
       "new_collection": "New collection",
       "new_collection_about": "Requests that share variables and auth",
+      "new_example": "Example collection",
+      "new_example_about": "Ready requests from JSONPlaceholder",
       "collection_name": "Name of the new collection",
       "drafts": "Drafts",
       "collections": "Collections",
@@ -1664,6 +1666,23 @@
       "no_preview": "No preview for this body",
       "no_preview_about": "Preview shows pictures and Markdown.",
       "more_tests": "+{count} more"
+    },
+    "example": {
+      "about": "These requests go to JSONPlaceholder, a free service with made-up data: https://jsonplaceholder.typicode.com\n\nIt only pretends to save. A POST, PUT, PATCH or DELETE gets the answer a real service would give, and nothing changes there.\n\nTry them in this order:\n\n1. Send List posts. Its script keeps the id of the first post in the variable post_id.\n2. Send Get a post and List comments.\n3. Create, replace, change and delete a post.\n4. Look at the users and the completed todos.",
+      "created": "Created \"{name}\"",
+      "base_url": "Where JSONPlaceholder answers",
+      "user_id": "The user whose posts and todos are asked for",
+      "post_id": "The post to work on. List posts sets it",
+      "list_posts": "The posts of one user. The script after the answer keeps the id of the first post in `post_id`.",
+      "get_post": "One post, named in the path by `post_id`.",
+      "list_comments": "The comments of one post.",
+      "create_post": "Sends a new post. The service answers with id 101 and keeps nothing.",
+      "replace_post": "Sends every field of a post in place of the old ones.",
+      "change_title": "Sends only the field that changes.",
+      "delete_post": "Asks for a post to be deleted. The service answers, and the post stays.",
+      "list_users": "Every user of the service.",
+      "get_user": "One user, named in the path by `user_id`.",
+      "list_completed_todos": "The todos of one user that are done."
     }
   }
 }
