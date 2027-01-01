@@ -22,7 +22,7 @@ A screen draws its `model` and sends a `Command`. `Desk` obeys the command, call
 - `inputs/` binds a control to a field of the request, so that a tab writes no event code. `TextBox` is a line with variables, `CodeBox` an editor, `EntryTable` a table of `HeaderEntry`, and `shown.secrets.field` a secret. Each takes a `read` and a `write`: `write` answers the `RequestChange`, or `None` for a text that is no value yet, which `is_wrong` tells.
 - `screen.change(RequestChange)` edits the request on screen. `screen.send(RequestCommand)` asks for anything else, and `desk/` obeys it.
 - `Page` tells only whether a secret field is filled, not its value. `shown.secrets` asks `desk/secrets.rs` for it when the user opens it, and drops it when the field, the tab or the menu is left.
-- `answer/visualize.rs` draws the page of a script. `Backend.pages` opens it: `packages/pirap` gives the locked web view, a test gives `FakePages`.
+- `Backend.pages` opens the page of a script: `packages/pirap` gives the locked web view, a test gives `FakePages`.
 - `desk/sending.rs` runs what waits for a server, a send or a new token, on a thread of its own. It keeps the state for each branch and request, so an answer of another branch stays there. `Reply` is that state: `page.reply` for the send and `page.token` for the token.
 - `states/<tab>.rs` holds the draft states of the tab with the same name. Add their names to `dev/states.rs`.
 - `REQUEST_CONTEXT` holds the keys that work only in this menu, such as ⌃⇥ for the next tab. ⌘W closes the tab first, and the window when no tab is open.
