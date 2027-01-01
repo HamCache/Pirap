@@ -110,7 +110,7 @@ pub(crate) fn name_in_its_script(host: &str) -> Option<String> {
     (problems.is_ok() && name != host).then_some(name)
 }
 
-fn ip_v4(host: &str) -> Option<[u8; 4]> {
+pub(crate) fn ip_v4(host: &str) -> Option<[u8; 4]> {
     let parts: Vec<u8> = host
         .split('.')
         .map(|part| part.parse().ok())

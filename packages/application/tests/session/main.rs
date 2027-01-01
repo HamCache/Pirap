@@ -48,6 +48,8 @@ mod script_secrets;
 #[cfg(test)]
 mod scripts;
 #[cfg(test)]
+mod secret_in_host;
+#[cfg(test)]
 mod sending;
 #[cfg(test)]
 mod sent_bodies;

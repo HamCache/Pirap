@@ -11,7 +11,7 @@ use pirap_domain::url_text::{
 };
 use pirap_domain::{
     Address, Carried, Delivery, Destination, DocPath, Document, HeaderEntry, SecretSlot,
-    SecretValue, Through, Timestamp,
+    SecretValue, Through, Timestamp, spellings_in_the_host,
 };
 use serde_json::Value;
 
@@ -150,6 +150,8 @@ pub(crate) fn prepare(
     if let Some(login) = &login {
         secrets.extend(login.known.secrets.iter().cloned());
     }
+    secrets.extend(spellings_in_the_host(&url, &secrets));
+    secrets.extend(spellings_in_the_proxy(&settings, &secrets));
     Ok(Prepared {
         order: SendOrder {
             method: request.method.trim().to_owned(),
@@ -209,12 +211,21 @@ pub(crate) fn prepare_login(
         environment,
     )?;
     login.known.secrets.extend(of_the_proxy.secrets);
+    let of_the_proxy = spellings_in_the_proxy(&settings, &login.known.secrets);
+    login.known.secrets.extend(of_the_proxy);
     Ok(PreparedLogin {
         login,
         settings,
         environment: environment.cloned(),
         to_the_proxy,
     })
+}
+
+fn spellings_in_the_proxy(settings: &SendSettings, secrets: &[SecretValue]) -> Vec<SecretValue> {
+    match &settings.proxy {
+        Proxy::Custom { url, .. } => spellings_in_the_host(url, secrets),
+        _ => Vec::new(),
+    }
 }
 
 fn deliver(

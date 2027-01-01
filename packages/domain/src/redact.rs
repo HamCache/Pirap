@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
+use crate::host_spellings::is_long_enough_to_hide;
 use crate::name::cut_to_bytes;
 use crate::secret::{HIDDEN, SecretValue};
 use crate::url_text::forms_of_an_encoded_text;
@@ -122,6 +123,11 @@ impl Redactor {
             secrets: needles(1),
             secrets_to_find_encoded: needles(Self::SHORTEST_FOUND_ENCODED),
         }
+    }
+
+    pub fn without_short_secrets<'a>(secrets: impl IntoIterator<Item = &'a SecretValue>) -> Self {
+        let secrets = secrets.into_iter();
+        Self::new(secrets.filter(|secret| is_long_enough_to_hide(secret.expose())))
     }
 
     pub fn longest_secret(&self) -> usize {

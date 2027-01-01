@@ -203,7 +203,7 @@ impl Sender for Watched {
     }
 }
 
-fn watched(
+pub fn watched(
     respond: impl Fn(&SendOrder, &dyn TripWatch) -> Result<Answer, SendError> + Send + Sync + 'static,
 ) -> SendPorts {
     let mut ports = ports(&Arc::new(FakeSender::default()));

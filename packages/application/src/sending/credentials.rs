@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use pirap_domain::request::{Auth, AuthError, AuthKind, OAuth2, OpenIdConnect, Place, TokenChoice};
 use pirap_domain::{
     Address, AuthData, Carried, ContentHash, DocPath, Redactor, SecretMap, SecretSlot, SecretValue,
-    TokenSlot,
+    TokenSlot, spellings_in_the_host,
 };
 
 use super::fill::{Filled, Filling};
@@ -147,6 +147,16 @@ pub(super) fn read(
         }
     }
     let login = |oauth2: OAuth2, discovery_url: Option<String>, token| {
+        let urls = [
+            &oauth2.auth_url,
+            &oauth2.token_url,
+            &oauth2.refresh_url,
+            &oauth2.callback_url,
+        ];
+        let urls = urls.into_iter().chain(&discovery_url);
+        let spelled_otherwise = urls.flat_map(|url| spellings_in_the_host(url, &known.secrets));
+        let mut known = known.clone();
+        known.secrets.extend(spelled_otherwise);
         let login = Box::new(Login {
             holder: holder.path.clone(),
             made_for: made_for(&oauth2, discovery_url.as_deref(), environment),
@@ -154,7 +164,7 @@ pub(super) fn read(
             discovery_url,
             token,
             kept: holder.token.clone(),
-            known: known.clone(),
+            known,
         });
         (Credentials::None, Some(login))
     };

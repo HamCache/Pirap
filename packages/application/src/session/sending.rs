@@ -7,7 +7,7 @@ use pirap_domain::history::{HeaderLine, NotSentBecause, SendResult, TestCount};
 use pirap_domain::request::{Body, Request};
 use pirap_domain::{
     Actor, Delivery, DocPath, Document, Event, Head, HistoryEntry, KeptBodies, RedactedText,
-    Redactor, SecretValue,
+    Redactor, SecretValue, spellings_in_the_host,
 };
 
 use super::consent::Gate;
@@ -247,6 +247,8 @@ impl WorkspaceSession {
         told.waited = Duration::from_millis(u64::try_from(waited).unwrap_or_default());
         self.work_on_private_files(|notices| self.learn_from(&scripting.jar, notices));
         told.used.append(&mut scripting.secrets());
+        told.used
+            .extend(spellings_in_the_host(&told.url, &told.used));
         self.dev_log.learned(&told.used);
         let report = scripting.report();
         told.tests = report.count_of_tests();
@@ -315,6 +317,7 @@ impl WorkspaceSession {
         let token = self.sign_when_agreed(&signing, &mut prepared)?;
         told.used.extend(token);
         scripting.also_hide(&told.used);
+        scripting.also_hide_the_host_of(&prepared.order.url);
         let not_answered = |error| SendProblem::NotAnswered {
             branch: told.head.branch.clone(),
             error,
@@ -331,6 +334,7 @@ impl WorkspaceSession {
             scripting.secrets(),
         );
         let answer = traced.send(sender, &prepared.order, scripting.stop);
+        scripting.also_hide(&traced.secrets());
         let answer = Arc::new(answer.map_err(not_answered)?);
         if let Document::Request(request) = &scripting.on_screen.document {
             let sent = as_sent(request, &prepared.order);
