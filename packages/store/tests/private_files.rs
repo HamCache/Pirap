@@ -16,13 +16,14 @@ use pirap_application::ports::{
     AppStore, AsRead, CertificateFiles, CertificatePaths, DocumentStore, ExposedFile, HistoryError,
     HistoryQuery, HistoryStore, LocalChanges, ManyChanges, NewContent, NewText,
     NotPrivate::{self, NotIgnored, TrackedByGit},
-    PrivateFiles, PrivateValues, PruneRule, SaveRequest, SecretChanges, StoreError, VaultValues,
+    PageAnswer, PageHost, PageScript, PrivateFiles, PrivateValues, PruneRule, SaveRequest,
+    ScriptMoment, SecretChanges, StoreError, VaultValues,
 };
 use pirap_application::save_guard;
 use pirap_domain::{
-    Actor, BranchKey, CertificateId, DocPath, Document, Draft, EntryId, Event, EventStamp, Group,
-    HistoryEntry, HistoryFilter, HistoryMenu, LocalMap, SecretMap, SecretValue, Timestamp, VarName,
-    WorkspaceState,
+    Actor, BranchKey, CertificateId, ContentHash, DocPath, Document, Draft, EntryId, Event,
+    EventStamp, Group, HistoryEntry, HistoryFilter, HistoryMenu, LocalMap, SecretMap, SecretValue,
+    Timestamp, VarName, WorkspaceState,
 };
 use pirap_store::AppFolder;
 
@@ -646,6 +647,39 @@ fn a_collection_keeps_the_vault_in_its_own_workspace_until_it_is_taken_back() {
     app().forbid_the_vault(&shop, &orders).unwrap();
     app().forbid_the_vault(&shop, &orders).unwrap();
     assert_eq!(app().collections_with_the_vault(&shop), Ok([bills].into()));
+}
+
+#[test]
+fn the_hosts_of_a_page_stay_in_their_own_workspace_until_taken_back_or_drawn_anew() {
+    let folder = temporary();
+    let (shop, pay) = (root(Path::new("/work/shop")), root(Path::new("/work/pay")));
+    let app = || AppFolder::at(folder.path());
+    let answer = |template: &str, host: &str, moment| PageAnswer {
+        script: PageScript {
+            document: orders(),
+            moment,
+        },
+        template: ContentHash::of(template.as_bytes()),
+        host: PageHost::of(host).unwrap(),
+        is_allowed: true,
+    };
+    let (before, after) = (ScriptMoment::BeforeRequest, ScriptMoment::AfterAnswer);
+    let cdn = answer("one", "https://cdn.test", after);
+    let maps = answer("one", "http://maps.test:8080", after);
+    let other = answer("other", "https://cdn.test", before);
+    for one in [&cdn, &maps, &other] {
+        app().answer_for_a_page(&shop, one.clone()).unwrap();
+    }
+    let all = [cdn.clone(), maps.clone(), other.clone()].into();
+    assert_eq!(app().page_answers(&shop), Ok(all));
+    assert_eq!(app().page_answers(&pay), Ok([].into()));
+    app()
+        .take_back_a_page_answer(&shop, &cdn.script, &cdn.host)
+        .unwrap();
+    assert_eq!(app().page_answers(&shop), Ok([maps, other.clone()].into()));
+    let anew = answer("two", "https://cdn.test", after);
+    app().answer_for_a_page(&shop, anew.clone()).unwrap();
+    assert_eq!(app().page_answers(&shop), Ok([anew, other].into()));
 }
 
 fn orders() -> DocPath {

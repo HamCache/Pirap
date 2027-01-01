@@ -16,6 +16,7 @@ use crate::answers::HeldAnswer;
 use crate::engine::{LONGEST_TEXT, State};
 use crate::library;
 use crate::place::Place;
+use crate::visualizer;
 
 const LEVELS: [Level; 4] = [
     Level::Run,
@@ -109,6 +110,8 @@ pub(crate) fn functions<'js>(ctx: &Ctx<'js>, state: &Rc<State>) -> Result<Object
             },
         ),
     )?;
+
+    visualizer::give(ctx, &native, state)?;
 
     let with = Rc::clone(state);
     give(

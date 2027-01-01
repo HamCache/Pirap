@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use pirap_domain::{ContentHash, DocPath, FormatVersion, Settings, WorkspaceRoot};
 
+use super::{PageAnswer, PageHost, PageScript};
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AppStoreError {
     #[error("{path}: {problem}")]
@@ -127,5 +129,23 @@ pub trait AppStore: Send + Sync {
         &self,
         workspace: &WorkspaceRoot,
         collection: &DocPath,
+    ) -> Result<(), AppStoreError>;
+
+    fn page_answers(
+        &self,
+        workspace: &WorkspaceRoot,
+    ) -> Result<BTreeSet<PageAnswer>, AppStoreError>;
+
+    fn answer_for_a_page(
+        &self,
+        workspace: &WorkspaceRoot,
+        answer: PageAnswer,
+    ) -> Result<(), AppStoreError>;
+
+    fn take_back_a_page_answer(
+        &self,
+        workspace: &WorkspaceRoot,
+        script: &PageScript,
+        host: &PageHost,
     ) -> Result<(), AppStoreError>;
 }

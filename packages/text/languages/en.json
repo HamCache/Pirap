@@ -2091,7 +2091,10 @@
       "vault": "Values kept apart from every variable, used after you agree",
       "vault_get": "Reads a value from the vault",
       "vault_set": "Keeps a value in the vault",
-      "vault_unset": "Removes a value from the vault"
+      "vault_unset": "Removes a value from the vault",
+      "visualizer": "A page that a script makes from an answer",
+      "visualizer_set": "Draws a page from a Handlebars template and data",
+      "visualizer_clear": "Takes the page away"
     }
   }
 }

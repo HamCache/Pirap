@@ -22,6 +22,7 @@ use rquickjs::{
 use crate::answers::{Answers, HeldAnswer, size_of_answer};
 use crate::memory::{Budget, Metered};
 use crate::place::{Place, SCRIPT};
+use crate::visualizer::Drawn;
 use crate::{library, native, request};
 
 const DEEPEST_STACK: usize = 4 * 1024 * 1024;
@@ -71,6 +72,7 @@ pub(crate) struct Record {
     pub(crate) tests: BTreeMap<u32, TestResult>,
     pub(crate) next: Option<NextRequest>,
     pub(crate) skips_request: bool,
+    pub(crate) drawn: Option<Drawn>,
 }
 
 pub(crate) struct Clock {
@@ -138,7 +140,7 @@ pub(crate) struct State {
     end: RefCell<Option<ScriptError>>,
     is_ended_by_script: Cell<bool>,
     error: RefCell<Option<ScriptError>>,
-    secrets: Arc<dyn SecretHider>,
+    pub(crate) secrets: Arc<dyn SecretHider>,
     arrived: Arc<AtomicUsize>,
     is_compiling: Cell<bool>,
     answers: Answers,

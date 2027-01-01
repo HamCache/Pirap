@@ -225,5 +225,17 @@
     "published_as": "db.json",
     "sha256": "f87754bc383e2e4c7194643aec97e0d4eda35fc8ba8b0eb3029933e38b9216d8",
     "notice": "LICENSE"
+  },
+  {
+    "name": "handlebars",
+    "version": "4.7.10",
+    "licence": "MIT",
+    "authors": "Yehuda Katz",
+    "source": "https://registry.npmjs.org/handlebars/-/handlebars-4.7.10.tgz",
+    "folder": "handlebars",
+    "file": "handlebars.min.js",
+    "published_as": "dist/handlebars.min.js",
+    "sha256": "e3be13921b1a0a6d7d7c72e4f561cc638e608c2476fd9b1919b72707e6933b62",
+    "notice": "LICENSE"
   }
 ]

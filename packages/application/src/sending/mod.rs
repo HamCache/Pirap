@@ -27,7 +27,7 @@ pub(crate) use order::{
 };
 pub(crate) use sketch::Sketch;
 
-pub use report::{ScriptProblem, ScriptReport, StoppedByScript, WhyStopped};
+pub use report::{DrawnByScript, ScriptProblem, ScriptReport, StoppedByScript, WhyStopped};
 
 use crate::ports::{
     Answer, BrowserError, BrowserOpener, CallbackError, CallbackListener, ExternalFileError,

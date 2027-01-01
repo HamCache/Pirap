@@ -6463,6 +6463,7 @@ version = "0.1.1"
 dependencies = [
  "pirap-application",
  "pirap-domain",
+ "serde",
  "serde_json",
  "thiserror 2.0.27",
 ]
