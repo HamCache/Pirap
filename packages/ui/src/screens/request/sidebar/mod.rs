@@ -74,6 +74,7 @@ impl TreeUi {
         self.menu = None;
         self.naming = None;
         self.drag = None;
+        self.lands_on = None;
     }
 }
 

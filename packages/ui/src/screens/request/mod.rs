@@ -139,11 +139,23 @@ impl RequestScreen {
         let before = self.root.replace(root.clone());
         self.enter_variables(before.as_ref(), &root);
         self.leave_variables(cx);
+        self.leave_the_page(cx);
         self.naming = None;
         self.tree.leave();
-        self.tab_focus.clear();
         self.side_scroll = UniformListScrollHandle::new();
         cx.notify();
+    }
+
+    fn leave_the_page(&mut self, cx: &mut Context<Self>) {
+        self.model.page = None;
+        self.editor = None;
+        self.card = PageCard::new(cx);
+        self.menu = None;
+        self.tab_focus.clear();
+        self.section.clear();
+        self.group_tab.clear();
+        self.answer_part.clear();
+        self.answer_parts.clear();
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
