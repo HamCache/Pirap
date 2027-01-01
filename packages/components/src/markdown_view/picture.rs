@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use gpui_kit::base::text::{MarkdownNode, MarkdownParseContext, MarkdownPlugin};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, FontWeight, SharedString, Window, div, px};
-use markdown::mdast::{Node, Paragraph};
+use markdown::mdast::{Link, LinkReference, Node, Paragraph};
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
@@ -89,11 +89,7 @@ fn urls_by_name(source: &str) -> HashMap<String, String> {
     urls
 }
 
-fn picture(
-    node: &Node,
-    cx: &MarkdownParseContext<'_>,
-    definitions: &Definitions,
-) -> Option<Picture> {
+fn picture(node: &Node, url_of: &dyn Fn(&str) -> Option<String>) -> Option<Picture> {
     match node {
         Node::Image(image) => Some(Picture {
             about: image.alt.clone(),
@@ -102,32 +98,28 @@ fn picture(
         }),
         Node::ImageReference(image) => Some(Picture {
             about: image.alt.clone(),
-            address: definitions
-                .url_of(cx.source(), &image.identifier)
-                .unwrap_or_default(),
+            address: url_of(&image.identifier).unwrap_or_default(),
             page: None,
         }),
         _ => None,
     }
 }
 
-fn linked_picture(
-    node: &Node,
-    cx: &MarkdownParseContext<'_>,
-    definitions: &Definitions,
-) -> Option<Picture> {
-    let (children, page) = match node {
-        Node::Link(link) => (&link.children, link.url.clone()),
-        Node::LinkReference(link) => (
-            &link.children,
-            definitions.url_of(cx.source(), &link.identifier)?,
-        ),
-        _ => return None,
+fn linked_picture(node: &Node, url_of: &dyn Fn(&str) -> Option<String>) -> Option<Picture> {
+    let (Node::Link(Link { children, .. }) | Node::LinkReference(LinkReference { children, .. })) =
+        node
+    else {
+        return None;
     };
     let [only] = children.as_slice() else {
         return None;
     };
-    let picture = picture(only, cx, definitions)?;
+    let picture = picture(only, url_of)?;
+    let page = match node {
+        Node::Link(link) => link.url.clone(),
+        Node::LinkReference(link) => url_of(&link.identifier)?,
+        _ => return None,
+    };
     is_opened(&page).then_some(Picture {
         page: Some(page),
         ..picture
@@ -163,7 +155,8 @@ impl MarkdownPlugin for PictureBlock {
         let [only] = children.as_slice() else {
             return None;
         };
-        Some(node_of(self.name(), picture(only, cx, &self.1)?))
+        let url_of = |name: &str| self.1.url_of(cx.source(), name);
+        Some(node_of(self.name(), picture(only, &url_of)?))
     }
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
@@ -243,7 +236,8 @@ impl MarkdownPlugin for PictureInALine {
     }
 
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let picture = linked_picture(node, cx, &self.1).or_else(|| picture(node, cx, &self.1))?;
+        let url_of = |name: &str| self.1.url_of(cx.source(), name);
+        let picture = linked_picture(node, &url_of).or_else(|| picture(node, &url_of))?;
         Some(node_of(self.name(), picture))
     }
 
@@ -345,5 +339,27 @@ mod tests {
         ] {
             assert_eq!(host(address), wanted, "{address}");
         }
+    }
+
+    fn names_looked_up(source: &str) -> usize {
+        let count = std::cell::Cell::new(0);
+        let url_of = |_: &str| {
+            count.set(count.get() + 1);
+            Some("https://a.test".to_owned())
+        };
+        let tree = markdown::to_mdast(source, &markdown::ParseOptions::gfm());
+        let tree = tree.expect("it reads as Markdown");
+        let paragraph = &tree.children().expect("a page has paragraphs")[0];
+        for node in paragraph.children().expect("a paragraph has parts") {
+            linked_picture(node, &url_of);
+        }
+        count.get()
+    }
+
+    #[test]
+    fn a_link_of_words_by_name_does_not_look_its_name_up() {
+        let end = "\n\n[shop]: https://a.test\n";
+        assert_eq!(names_looked_up(&format!("[a][shop] [b][shop]{end}")), 0);
+        assert_eq!(names_looked_up(&format!("[![a](b.png)][shop]{end}")), 1);
     }
 }
