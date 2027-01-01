@@ -1,9 +1,14 @@
+mod certificates;
 pub(super) mod docs;
 mod headers;
 mod overview;
+mod presets;
+mod proxy;
+mod secrets;
+mod settings;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FontWeight, Svg, Window, div, px};
+use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Svg, Window, div, px};
 use pirap_components::{ButtonKind, Mark, TabRow, chip, words};
 use pirap_domain::{DocKind, DocPath};
 use pirap_icons::Icon;
@@ -12,7 +17,7 @@ use pirap_themes::tokens;
 
 use super::RequestScreen;
 use super::model::{Page, RequestCommand};
-use super::sections::{Section, Shown, Tab as _, draw_one, follow_one, marked_choice};
+use super::sections::{ProxyFields, Section, Shown, Tab as _, draw_one, follow_one, marked_choice};
 
 pub(super) use overview::folder_in_the_workspace;
 
@@ -93,13 +98,17 @@ impl GroupTab {
 
     fn has_a_view(self) -> bool {
         match self {
-            Self::Overview | Self::Headers | Self::Auth | Self::Script | Self::Docs => true,
-            Self::Vars
+            Self::Overview
+            | Self::Headers
+            | Self::Auth
+            | Self::Script
+            | Self::Docs
             | Self::Presets
             | Self::Proxy
             | Self::Certificates
             | Self::Secrets
-            | Self::Settings => false,
+            | Self::Settings => true,
+            Self::Vars => false,
         }
     }
 
@@ -125,13 +134,12 @@ impl GroupTab {
             Self::Auth => Section::Auth.mark(page),
             Self::Script => Section::Script.mark(page),
             Self::Docs => Section::Docs.mark(page),
-            Self::Overview
-            | Self::Vars
-            | Self::Presets
-            | Self::Proxy
-            | Self::Certificates
-            | Self::Secrets
-            | Self::Settings => Mark::Nothing,
+            Self::Presets => presets::Presets::mark(page),
+            Self::Proxy => proxy::Proxy::mark(page),
+            Self::Certificates => certificates::Certificates::mark(page),
+            Self::Secrets => secrets::SecretsKept::mark(page),
+            Self::Settings => settings::FolderSettings::mark(page),
+            Self::Overview | Self::Vars => Mark::Nothing,
         }
     }
 }
@@ -139,14 +147,54 @@ impl GroupTab {
 #[derive(Default)]
 pub(super) struct GroupTabs {
     overview: Option<overview::Overview>,
+    certificates: Option<certificates::Certificates>,
     headers: Option<headers::Headers>,
+    presets: Option<presets::Presets>,
+    proxy: Option<proxy::Proxy>,
+    secrets: Option<secrets::SecretsKept>,
+    settings: Option<settings::FolderSettings>,
 }
 
 impl GroupTabs {
     pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
         follow_one(&mut self.overview, page, window, cx);
         follow_one(&mut self.headers, page, window, cx);
+        follow_one(&mut self.presets, page, window, cx);
+        follow_one(&mut self.proxy, page, window, cx);
+        follow_one(&mut self.certificates, page, window, cx);
+        follow_one(&mut self.settings, page, window, cx);
     }
+
+    fn revert(&mut self) {
+        if let Some(certificates) = &mut self.certificates {
+            certificates.revert();
+        }
+        if let Some(presets) = &mut self.presets {
+            presets.revert();
+        }
+        if let Some(proxy) = &mut self.proxy {
+            proxy.revert();
+        }
+        if let Some(settings) = &mut self.settings {
+            settings.revert();
+        }
+    }
+
+    pub fn proxy_fields(&mut self) -> Option<&mut ProxyFields> {
+        let of_a_folder = self.settings.as_mut().map(|tab| &mut tab.fields);
+        let of_a_collection = self.proxy.as_mut().map(|tab| &mut tab.fields);
+        of_a_folder.or(of_a_collection)
+    }
+
+    pub fn proxy_fields_shown(&self) -> Option<&ProxyFields> {
+        let of_a_folder = self.settings.as_ref().map(|tab| &tab.fields);
+        of_a_folder.or_else(|| self.proxy.as_ref().map(|tab| &tab.fields))
+    }
+}
+
+fn unclipped(mut cell: Div) -> Div {
+    cell.style().overflow = Default::default();
+    cell
 }
 
 pub(super) fn hint(message: &Msg, cx: &App) -> AnyElement {
@@ -180,6 +228,10 @@ fn foot(actions: impl IntoIterator<Item = AnyElement>) -> AnyElement {
 }
 
 impl RequestScreen {
+    fn certificates(&mut self) -> Option<&mut certificates::Certificates> {
+        self.editor.as_mut()?.group.certificates.as_mut()
+    }
+
     pub(super) fn group_tab_of(&self, path: &DocPath) -> GroupTab {
         let mut shown = GroupKind::of(path).into_iter().flat_map(GroupKind::tabs);
         let remembered = self.group_tab.get(path).copied();
@@ -203,6 +255,7 @@ impl RequestScreen {
             editor.secrets.close_all(page, window, cx);
             editor.sections.revert();
             editor.sections.follow(page, window, cx);
+            editor.group.revert();
             editor.group.follow(page, window, cx);
         }
         cx.notify();
@@ -283,6 +336,11 @@ impl RequestScreen {
         let (sections, group) = (&mut editor.sections, &mut editor.group);
         match tab {
             GroupTab::Headers => Some(draw_one(&mut group.headers, shown, window, cx)),
+            GroupTab::Presets => Some(draw_one(&mut group.presets, shown, window, cx)),
+            GroupTab::Proxy => Some(draw_one(&mut group.proxy, shown, window, cx)),
+            GroupTab::Certificates => Some(draw_one(&mut group.certificates, shown, window, cx)),
+            GroupTab::Secrets => Some(draw_one(&mut group.secrets, shown, window, cx)),
+            GroupTab::Settings => Some(draw_one(&mut group.settings, shown, window, cx)),
             GroupTab::Auth => Some(sections.draw(Section::Auth, shown, window, cx)),
             GroupTab::Script => Some(sections.draw(Section::Script, shown, window, cx)),
             GroupTab::Docs => Some(sections.draw(Section::Docs, shown, window, cx)),
@@ -299,12 +357,7 @@ impl RequestScreen {
                 let docs = sections.draw(Section::Docs, shown, window, cx);
                 Some(overview::beside_each_other(facts, docs))
             }
-            GroupTab::Vars
-            | GroupTab::Presets
-            | GroupTab::Proxy
-            | GroupTab::Certificates
-            | GroupTab::Secrets
-            | GroupTab::Settings => None,
+            GroupTab::Vars => None,
         }
     }
 

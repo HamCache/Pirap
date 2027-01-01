@@ -539,6 +539,58 @@ fn a_certificate_row_that_is_removed_takes_its_paths_and_its_passphrase_with_it(
     assert_eq!(paths.keys().collect::<Vec<_>>(), [&again]);
 }
 
+fn rows_with_paths(lab: &Lab) -> Vec<String> {
+    let documents = &lab.workspace.documents;
+    let paths = documents.load_certificates(&collection()).unwrap();
+    paths.keys().map(ToString::to_string).collect()
+}
+
+#[test]
+fn a_certificate_row_that_returns_when_the_draft_is_discarded_still_has_its_files() {
+    let lab = lab("{}", "{}", ROWS);
+    let session = lab.open();
+    let again = CertificateId::parse("again").unwrap();
+    choose(
+        &lab,
+        &session,
+        "again",
+        CertificatePart::Pfx,
+        "/keys/any.p12",
+    );
+
+    session
+        .remove_certificate_row(&collection(), &again)
+        .unwrap();
+    session.discard_draft(&collection(), &Actor::User).unwrap();
+
+    let rows = session.certificate_files(&collection()).unwrap();
+    let back = rows.iter().find(|row| row.id == again).unwrap();
+    assert!(back.are_here, "{back:?}");
+}
+
+#[test]
+fn a_certificate_row_that_was_never_saved_loses_its_files_when_it_is_removed() {
+    let lab = lab("{}", "{}", ROWS);
+    let session = lab.open();
+    let added = session
+        .add_certificate_row(&collection(), CertificateKind::Pfx)
+        .unwrap();
+    choose(
+        &lab,
+        &session,
+        added.as_str(),
+        CertificatePart::Pfx,
+        "/keys/new.p12",
+    );
+    assert_eq!(rows_with_paths(&lab), [added.to_string()]);
+
+    session
+        .remove_certificate_row(&collection(), &added)
+        .unwrap();
+
+    assert_eq!(rows_with_paths(&lab), Vec::<String>::new());
+}
+
 #[test]
 fn the_names_with_a_value_on_a_group_include_its_own_variables() {
     let lab = Lab::new([

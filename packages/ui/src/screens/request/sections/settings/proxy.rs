@@ -1,5 +1,5 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Window, div, px};
+use gpui_kit::{AnyElement, App, Context, Window, div, px};
 use pirap_application::session::FieldState;
 use pirap_components::{Choice, Dropdown, KnownNames};
 use pirap_domain::request::{ProxyChoice, ProxyServer, RequestSettings};
@@ -32,10 +32,18 @@ fn way_of(proxy: &ProxyChoice) -> Way {
     }
 }
 
-pub(super) struct ProxyFields {
+pub(in crate::screens::request) struct ProxyFields {
     pub(super) url: TypedBox,
+    pub(super) left_behind: Option<ProxyServer>,
     bypass: TypedBox,
     username: TypedBox,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::screens::request) enum ProxyOf {
+    ARequest,
+    AFolder,
+    ACollection,
 }
 
 fn server_of(settings: &RequestSettings) -> Option<&ProxyServer> {
@@ -117,6 +125,7 @@ fn named(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
 impl ProxyFields {
     pub fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         Self {
+            left_behind: None,
             url: TypedBox::new(
                 "config-proxy-url",
                 |settings| server_of(settings).map_or_else(String::new, |one| one.url.clone()),
@@ -147,7 +156,19 @@ impl ProxyFields {
         }
     }
 
-    pub fn boxes(&mut self) -> [&mut TypedBox; 3] {
+    pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
+        for one in self.boxes() {
+            one.follow(page, window, cx);
+        }
+    }
+
+    pub fn revert(&mut self) {
+        for one in self.boxes() {
+            one.revert();
+        }
+    }
+
+    pub(super) fn boxes(&mut self) -> [&mut TypedBox; 3] {
         [&mut self.url, &mut self.bypass, &mut self.username]
     }
 
@@ -277,6 +298,14 @@ impl RequestScreen {
         self.change(RequestChange::Secret { slot, value }, cx);
     }
 
+    pub(super) fn proxy_fields(&mut self) -> Option<&mut ProxyFields> {
+        let editor = self.editor.as_mut()?;
+        let settings = editor.sections.settings.as_mut();
+        settings
+            .map(|tab| &mut tab.proxy)
+            .or_else(|| editor.group.proxy_fields())
+    }
+
     fn choose_proxy(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.model.page.clone() else {
             return;
@@ -285,56 +314,92 @@ impl RequestScreen {
         if way_of(&current) == way {
             return;
         }
-        let Some(tab) = self.settings_tab() else {
+        let Some(fields) = self.proxy_fields() else {
             return;
         };
         if let ProxyChoice::Custom(server) = &current {
-            tab.left_behind_proxy = Some(server.clone());
+            fields.left_behind = Some(server.clone());
         }
         let next = match way {
             Way::Inherit => ProxyChoice::Inherit,
             Way::System => ProxyChoice::System,
             Way::Off => ProxyChoice::Off,
-            Way::Custom => ProxyChoice::Custom(tab.left_behind_proxy.clone().unwrap_or_default()),
+            Way::Custom => ProxyChoice::Custom(fields.left_behind.clone().unwrap_or_default()),
         };
         self.close_secrets(window, cx);
         alter(self, cx, |settings| settings.proxy = next);
     }
 }
 
-pub(super) fn proxy_choice(
-    settings: &RequestSettings,
-    cx: &mut Context<RequestScreen>,
-) -> AnyElement {
-    let choice = |value, title: Msg, about: Msg| Choice::new(value, title.text(cx), about.text(cx));
-    let choices = vec![
-        choice(
-            Way::Inherit,
-            Msg::ConfigProxyInherit,
-            Msg::ConfigProxyInheritAbout,
-        ),
-        choice(
+fn proxy_choices(of: ProxyOf, cx: &App) -> Vec<Choice<Way>> {
+    let inherit = (
+        Way::Inherit,
+        Msg::ConfigProxyInherit,
+        Msg::ConfigProxyInheritAbout,
+    );
+    let own = [
+        (
             Way::System,
             Msg::ConfigProxySystem,
             Msg::ConfigProxySystemAbout,
         ),
-        choice(Way::Off, Msg::ConfigProxyOff, Msg::ConfigProxyOffAbout),
-        choice(
+        (Way::Off, Msg::ConfigProxyOff, Msg::ConfigProxyOffAbout),
+        (
             Way::Custom,
             Msg::ConfigProxyCustom,
             Msg::ConfigProxyCustomAbout,
         ),
     ];
+    let inherit = (of != ProxyOf::ACollection).then_some(inherit);
+    inherit
+        .into_iter()
+        .chain(own)
+        .map(|(way, title, about)| Choice::new(way, title.text(cx), about.text(cx)))
+        .collect()
+}
+
+fn proxy_choice(
+    settings: &RequestSettings,
+    of: ProxyOf,
+    cx: &mut Context<RequestScreen>,
+) -> AnyElement {
+    let shown = match (of, way_of(&settings.proxy)) {
+        (ProxyOf::ACollection, Way::Inherit) => Way::System,
+        (_, way) => way,
+    };
     let screen = cx.entity();
     let dropdown = Dropdown::new(
         "config-proxy",
         Msg::ConfigProxy.text(cx),
-        choices,
-        Some(&way_of(&settings.proxy)),
+        proxy_choices(of, cx),
+        Some(&shown),
         move |way: &Way, window, cx| {
-            let way = *way;
+            let way = match (of, *way) {
+                (ProxyOf::ACollection, Way::System) => Way::Inherit,
+                (_, way) => way,
+            };
             screen.update(cx, |screen, cx| screen.choose_proxy(way, window, cx));
         },
     );
     div().w(px(180.)).child(dropdown).into_any_element()
+}
+
+pub(in crate::screens::request) fn proxy_row(
+    settings: &RequestSettings,
+    of: ProxyOf,
+    cx: &mut Context<RequestScreen>,
+) -> AnyElement {
+    let choice = proxy_choice(settings, of, cx);
+    let about = match of {
+        ProxyOf::ARequest => Msg::ConfigProxyAbout,
+        ProxyOf::AFolder => Msg::GroupProxyAboutOfAFolder,
+        ProxyOf::ACollection => Msg::GroupProxyAbout,
+    };
+    let line = Line {
+        id: "config-proxy",
+        name: Msg::ConfigProxy,
+        note: Note::About(about),
+        restore: |settings| settings.proxy = ProxyChoice::Inherit,
+    };
+    line.beside(choice, settings, cx)
 }

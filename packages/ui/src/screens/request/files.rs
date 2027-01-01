@@ -1,12 +1,30 @@
 use std::path::PathBuf;
 
-use gpui_kit::{Context, PathPromptOptions, Window};
+use gpui_kit::{App, Context, PathPromptOptions, Window};
+use pirap_application::session::CertificatePart;
+use pirap_domain::CertificateId;
 use pirap_domain::request::{Body, ClientCertificate};
 
+use pirap_text::Msg;
+
 use super::RequestScreen;
-use super::model::{CertificatePart, FilePlace, RequestCommand};
+use super::model::{FilePlace, RequestCommand};
 use super::outcome::Got;
 use super::sections::Section;
+
+fn one_file_of(part: CertificatePart, cx: &App) -> PathPromptOptions {
+    let prompt = match part {
+        CertificatePart::Certificate => Msg::GroupCertificateChoose,
+        CertificatePart::Key => Msg::GroupCertificateChooseKey,
+        CertificatePart::Pfx => Msg::GroupCertificateChoosePfx,
+    };
+    PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: false,
+        prompt: Some(prompt.text(cx)),
+    }
+}
 
 impl RequestScreen {
     pub(super) fn choose_file(
@@ -42,6 +60,44 @@ impl RequestScreen {
                     cx,
                 );
             });
+        })
+        .detach();
+    }
+
+    pub(super) fn choose_files_of_a_row(
+        &mut self,
+        row: &CertificateId,
+        parts: Vec<CertificatePart>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = self.model.page.as_ref();
+        let Some(place) = page.and_then(|page| page.place.clone()) else {
+            return;
+        };
+        let row = row.clone();
+        cx.spawn_in(window, async move |screen, cx| {
+            for part in parts {
+                let asked = screen.update(cx, |_, cx| cx.prompt_for_paths(one_file_of(part, cx)));
+                let Ok(answer) = asked else {
+                    return;
+                };
+                let Ok(Ok(Some(chosen))) = answer.await else {
+                    return;
+                };
+                let Some(file) = chosen.into_iter().next() else {
+                    return;
+                };
+                let chosen = RequestCommand::ChooseFile {
+                    place: place.clone(),
+                    wanted: FilePlace::RowOfCertificates {
+                        row: row.clone(),
+                        part,
+                    },
+                    file,
+                };
+                let _ = screen.update(cx, |screen, cx| screen.send(chosen, cx));
+            }
         })
         .detach();
     }

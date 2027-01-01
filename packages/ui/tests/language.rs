@@ -12,7 +12,7 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 134] = [
+const SAME_IN_BOTH: [&str; 142] = [
     "npm,",
     "jsr,",
     "API Key",
@@ -40,6 +40,7 @@ const SAME_IN_BOTH: [&str; 134] = [
     "Cargo",
     "Changes",
     "Cipher suites",
+    "Client Certificates",
     "Client Credentials",
     "Client ID",
     "Client Secret",
@@ -73,6 +74,7 @@ const SAME_IN_BOTH: [&str; 134] = [
     "Grant type: Password Credentials",
     "Graph",
     "GraphQL",
+    "HTTP",
     "Hawk",
     "Header",
     "Headers",
@@ -98,7 +100,10 @@ const SAME_IN_BOTH: [&str; 134] = [
     "No Auth",
     "OpenID Connect",
     "Orders API",
+    "PEM",
+    "PFX",
     "Params",
+    "Passphrase",
     "Performance",
     "Password Credentials",
     "Password",
@@ -107,11 +112,13 @@ const SAME_IN_BOTH: [&str; 134] = [
     "Payments",
     "Post-response",
     "Prefix",
+    "Presets",
     "Proxy",
     "Query params",
     "Query",
     "Redirect",
     "Refunds",
+    "Refunds: Settings",
     "Region",
     "Request",
     "Rules",
@@ -119,6 +126,7 @@ const SAME_IN_BOTH: [&str; 134] = [
     "Script",
     "Secret Key",
     "Secret",
+    "Secrets",
     "Secure",
     "Service",
     "Service: api",

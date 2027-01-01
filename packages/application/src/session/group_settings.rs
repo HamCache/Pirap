@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use pirap_domain::request::{AuthKind, ProxyChoice};
 use pirap_domain::{
     Carried, CertificateId, CertificateKind, CertificateOfARow, CertificateRow, DocKind, DocPath,
-    Group, SecretSlot, SecretValue, VarName, Variable,
+    Document, Group, SecretSlot, SecretValue, VarName, Variable,
 };
 
 use super::{AuthAbove, SessionError, State, WorkspaceSession};
@@ -92,6 +92,14 @@ pub struct RowFiles {
     pub id: CertificateId,
     pub files: Option<CertificateFiles>,
     pub are_here: bool,
+}
+
+fn row_ids(document: &Document) -> BTreeSet<CertificateId> {
+    let Document::Collection(group) = document else {
+        return BTreeSet::new();
+    };
+    let rows = group.client_certificates.iter();
+    rows.map(|row| row.id.clone()).collect()
 }
 
 fn with_a_part(
@@ -381,11 +389,47 @@ impl WorkspaceSession {
         row: &CertificateId,
     ) -> Result<(), SessionError> {
         self.change_certificate_rows(collection, |rows| rows.retain(|one| one.id != *row))?;
-        let forget = |paths: &mut CertificatePaths| {
-            paths.remove(row);
-        };
+        let comes_back_on_discard = self
+            .state()
+            .ready(collection)
+            .is_some_and(|ready| row_ids(&ready.loaded.document).contains(row));
+        if !comes_back_on_discard {
+            self.forget_certificates(collection, &BTreeSet::from([row.clone()]))?;
+        }
+        Ok(())
+    }
+
+    fn forget_certificates(
+        &self,
+        collection: &DocPath,
+        rows: &BTreeSet<CertificateId>,
+    ) -> Result<(), SessionError> {
+        let forget = |paths: &mut CertificatePaths| paths.retain(|row, _| !rows.contains(row));
         self.documents.change_certificates(collection, &forget)?;
         Ok(())
+    }
+
+    pub(super) fn forget_certificates_gone_since(
+        &self,
+        before: &Document,
+        collection: &DocPath,
+    ) -> Result<(), SessionError> {
+        let gone = {
+            let state = self.state();
+            let mut gone = row_ids(before);
+            let saved = state
+                .ready(collection)
+                .map(|ready| row_ids(&ready.loaded.document));
+            let on_screen = state.sheet(collection).map(|sheet| row_ids(sheet.document));
+            for kept in [saved, on_screen].into_iter().flatten() {
+                gone.retain(|row| !kept.contains(row));
+            }
+            gone
+        };
+        if gone.is_empty() {
+            return Ok(());
+        }
+        self.forget_certificates(collection, &gone)
     }
 
     fn change_certificate_rows(

@@ -69,6 +69,7 @@ fn opened(path_of: &str, groups: &[&'static str], group: Group, has_draft: bool)
     let mut page = page(shown, groups);
     group.docs.clone_into(&mut page.request.docs);
     page.group = Some(Box::new(GroupPage {
+        certificate_files: Vec::new(),
         around: AroundGroup {
             counts: counts_of(&group),
             ..AroundGroup::default()

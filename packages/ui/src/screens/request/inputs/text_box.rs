@@ -10,8 +10,9 @@ use crate::screens::request::RequestScreen;
 use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::model::{Page, RequestChange};
 
-type Read = dyn Fn(&Request) -> String;
-type Write = dyn Fn(&str, &Request) -> Option<RequestChange>;
+type Read = dyn Fn(&Page) -> String;
+type Write = dyn Fn(&str, &Page) -> Option<RequestChange>;
+type Allows = dyn Fn(&str) -> bool;
 
 pub(in crate::screens::request) struct TextBox {
     id: SharedString,
@@ -43,9 +44,47 @@ impl TextBox {
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> Self {
-        let read: Rc<Read> = Rc::new(read);
-        let write: Box<Write> = Box::new(write);
-        let first = read(&page.request);
+        Self::filled(
+            id,
+            Box::new(allows),
+            Rc::new(move |page| read(&page.request)),
+            Box::new(move |typed, page| write(typed, &page.request)),
+            page,
+            window,
+            cx,
+        )
+    }
+
+    pub fn of_a_page(
+        id: impl Into<SharedString>,
+        allows: impl Fn(&str) -> bool + 'static,
+        read: impl Fn(&Page) -> String + 'static,
+        write: impl Fn(&str, &Page) -> Option<RequestChange> + 'static,
+        page: &Page,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> Self {
+        Self::filled(
+            id,
+            Box::new(allows),
+            Rc::new(read),
+            Box::new(write),
+            page,
+            window,
+            cx,
+        )
+    }
+
+    fn filled(
+        id: impl Into<SharedString>,
+        allows: Box<Allows>,
+        read: Rc<Read>,
+        write: Box<Write>,
+        page: &Page,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> Self {
+        let first = read(page);
         let text = cx.new(|cx| VariableText::new(first.clone(), window, cx));
         follow_with_the_card(&text, window, cx);
         let said = Rc::new(RefCell::new(Some(first)));
@@ -56,19 +95,16 @@ impl TextBox {
         let typing = cx.subscribe(&text, move |screen, text, event, cx| match event {
             VariableEvent::Changed => {
                 let typed = text.read(cx).text(cx);
-                let request = screen.model.page.as_ref().map(|page| &page.request);
-                let change = request.and_then(|request| {
+                let change = screen.model.page.as_ref().and_then(|page| {
                     let mut held = held.borrow_mut();
-                    let before = held.get_or_insert_with(|| reads(request));
+                    let before = held.get_or_insert_with(|| reads(page));
                     let kept = if allows(&typed) {
                         typed.as_ref()
                     } else {
                         before.as_str()
                     };
                     heard.replace(Some(kept.to_owned()));
-                    (reads(request) != kept)
-                        .then(|| write(kept, request))
-                        .flatten()
+                    (reads(page) != kept).then(|| write(kept, page)).flatten()
                 });
                 if let Some(change) = change {
                     screen.change(change, cx);
@@ -92,7 +128,7 @@ impl TextBox {
     }
 
     pub fn follow(&mut self, page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) {
-        let says = (self.read)(&page.request);
+        let says = (self.read)(page);
         if self.said.borrow().as_ref() != Some(&says) {
             self.said.replace(Some(says.clone()));
             self.before.replace(None);
@@ -106,8 +142,12 @@ impl TextBox {
         self.before.replace(None);
     }
 
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<RequestScreen>) {
+        self.text.update(cx, |text, cx| text.focus(window, cx));
+    }
+
     pub fn is_wrong(&self, page: &Page, cx: &gpui_kit::App) -> bool {
-        self.text.read(cx).text(cx).as_ref() != (self.read)(&page.request)
+        self.text.read(cx).text(cx).as_ref() != (self.read)(page)
     }
 
     pub fn field(&self, label: impl Into<SharedString>, names: &KnownNames) -> VariableField {

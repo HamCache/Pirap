@@ -193,7 +193,7 @@ impl Secrets {
                 .border_color(tokens.line)
                 .bg(tokens.panel)
                 .on_click(cx.listener(move |screen, _, _, cx| screen.send(command.clone(), cx)))
-                .child(code(DOTS))
+                .child(code(DOTS).min_w_0().overflow_hidden().whitespace_nowrap())
                 .into_any_element()
         } else {
             let field = VariableField::new(id.clone(), label.clone(), &secret.text).names(names);

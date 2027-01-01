@@ -20,7 +20,11 @@ fn put(change: RequestChange, request: &mut Request) {
         RequestChange::BeforeRequest(script) => request.scripts.before_request = script,
         RequestChange::AfterResponse(script) => request.scripts.after_response = script,
         RequestChange::Docs(docs) => request.docs = docs,
-        RequestChange::Version(_) | RequestChange::Secret { .. } => {}
+        RequestChange::Version(_)
+        | RequestChange::Presets(_)
+        | RequestChange::GroupName(_)
+        | RequestChange::Certificates(_)
+        | RequestChange::Secret { .. } => {}
     }
 }
 
@@ -32,13 +36,16 @@ fn put_in_a_group(change: RequestChange, group: &mut Group) {
         RequestChange::AfterResponse(script) => group.scripts.after_response = script,
         RequestChange::Docs(docs) => group.docs = docs,
         RequestChange::Version(version) => group.version = version,
+        RequestChange::Presets(presets) => group.presets = presets,
+        RequestChange::GroupName(name) => group.name = name,
+        RequestChange::Certificates(rows) => group.client_certificates = rows,
+        RequestChange::Settings(settings) => group.proxy = settings.proxy,
         RequestChange::Address(_)
         | RequestChange::Method(_)
         | RequestChange::Params(_)
         | RequestChange::PathVariables(_)
         | RequestChange::AddedHeadersOff(_)
         | RequestChange::Body(_)
-        | RequestChange::Settings(_)
         | RequestChange::Secret { .. } => {}
     }
 }

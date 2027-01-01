@@ -3,7 +3,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, FocusHandle, ScrollHandle, Window, div};
 
 #[derive(Default)]
-pub(super) struct Followed {
+pub(in crate::screens::request) struct Followed {
     scroll: ScrollHandle,
     rows: Vec<FocusHandle>,
     focused: Option<FocusHandle>,
