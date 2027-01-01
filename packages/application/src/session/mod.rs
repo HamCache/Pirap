@@ -38,7 +38,7 @@ use pirap_domain::{
     SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
-pub use around_request::{AroundRequest, AuthAbove, UnreadyFile};
+pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };

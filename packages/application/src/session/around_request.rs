@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::request::{AuthKind, Body, FormValue};
-use pirap_domain::{AuthData, DocPath, Document, HeaderSet, VarName};
+use pirap_domain::{AuthData, DocPath, Document, HeaderSet, Scripts, VarName};
 
 use super::WorkspaceSession;
 use crate::ports::{AddedHeader, AddedValue, Sender};
-use crate::sending::{FileUse, SendProblem, Sketch, host_of, names_with_a_value};
+use crate::sending::{FileUse, Level, SendProblem, Sketch, host_of, names_with_a_value};
 
 const CONTENT_LENGTH: &str = "Content-Length";
 
@@ -19,12 +19,18 @@ pub enum UnreadyFile {
 pub struct AroundRequest {
     pub names: BTreeSet<VarName>,
     pub auth_above: Option<AuthAbove>,
-    pub scripts_above: Vec<String>,
+    pub scripts_above: ScriptsAbove,
     pub added_headers: Vec<AddedHeader>,
     pub unready_files: BTreeMap<String, UnreadyFile>,
     pub header_sets: Vec<HeaderSet>,
     pub environment: Option<String>,
     pub host: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ScriptsAbove {
+    pub before_request: Vec<String>,
+    pub after_response: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,10 +63,6 @@ impl WorkspaceSession {
                 auth: level.auth.clone()?,
             })
         });
-        let has_scripts = on_screen.groups.iter().rev().filter(|level| {
-            let scripts = &level.scripts;
-            !(scripts.before_request.trim().is_empty() && scripts.after_response.trim().is_empty())
-        });
         let auth = on_screen.auth().map(|(_, auth)| auth);
         let sketch = Sketch::of(request, auth);
         let mut added_headers = sender.added_headers(&sketch.order);
@@ -72,7 +74,7 @@ impl WorkspaceSession {
         Some(AroundRequest {
             names: names_with_a_value(&on_screen),
             auth_above: above.filter(|above| AuthKind::of(&above.auth) != Ok(AuthKind::None)),
-            scripts_above: has_scripts.map(|level| level.title.clone()).collect(),
+            scripts_above: scripts_above(&on_screen.groups),
             added_headers,
             unready_files: self.unready_files(&request.body),
             header_sets,
@@ -95,6 +97,20 @@ impl WorkspaceSession {
                 Some((file.to_owned(), state))
             })
             .collect()
+    }
+}
+
+fn scripts_above(groups: &[Level]) -> ScriptsAbove {
+    let titles_with = |script: fn(&Scripts) -> &str| {
+        let outside_in = groups.iter().rev();
+        outside_in
+            .filter(|level| !script(&level.scripts).trim().is_empty())
+            .map(|level| level.title.clone())
+            .collect()
+    };
+    ScriptsAbove {
+        before_request: titles_with(|scripts| &scripts.before_request),
+        after_response: titles_with(|scripts| &scripts.after_response),
     }
 }
 
