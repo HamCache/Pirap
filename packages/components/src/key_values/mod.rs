@@ -280,8 +280,8 @@ impl KeyValues {
                 .indent_with_tab(false)
                 .default_value(written)
         });
-        let typing = cx.subscribe(&state, |table, state, event, cx| {
-            if matches!(event, InputEvent::Change) {
+        let typing = cx.subscribe(&state, |table, state, event, cx| match event {
+            InputEvent::Change => {
                 let typed = state.read(cx).value();
                 if let Some(text) = &mut table.text {
                     let read = text_form::with_text(&text.opened, &typed);
@@ -291,6 +291,10 @@ impl KeyValues {
                 }
                 cx.emit(KeyValuesEvent::Changed);
             }
+            InputEvent::PressEnter {
+                secondary: true, ..
+            } => cx.emit(KeyValuesEvent::EnterPressed { with_command: true }),
+            InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
         });
         self.text = Some(TextMode {
             state,

@@ -511,3 +511,27 @@ fn the_text_form_of_a_table_comes_back_when_it_is_pasted_into_a_table(cx: &mut T
     page.press("cmd-v");
     assert_eq!(page.shown()[3..], before);
 }
+
+#[gpui_kit::test]
+fn command_enter_is_told_from_a_cell_and_from_the_text_form(cx: &mut TestAppContext) {
+    let mut page = page(cx, two_rows());
+    let enters = |page: &mut Page<'_, Form>| -> Vec<bool> {
+        let heard = page.heard().into_iter();
+        heard
+            .filter_map(|event| match event {
+                KeyValuesEvent::EnterPressed { with_command } => Some(with_command),
+                _ => None,
+            })
+            .collect()
+    };
+    page.click("key-0");
+    page.press("cmd-enter");
+    assert_eq!(enters(&mut page), [true]);
+    page.click("params-switch");
+    page.click("params-text");
+    page.heard();
+    page.press("enter");
+    assert_eq!(enters(&mut page), Vec::<bool>::new());
+    page.press("cmd-enter");
+    assert_eq!(enters(&mut page), [true]);
+}
