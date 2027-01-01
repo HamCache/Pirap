@@ -10,6 +10,8 @@ mod header;
 mod header_sets;
 mod inputs;
 mod line;
+#[cfg(feature = "perf")]
+mod measured;
 pub(crate) mod method;
 pub mod model;
 mod new_host;

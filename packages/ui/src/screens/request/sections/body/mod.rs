@@ -4,8 +4,12 @@ mod schema;
 
 use std::cell::RefCell;
 
+#[cfg(feature = "perf")]
+use gpui_kit::Entity;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, SharedString, Window, div, px};
+#[cfg(feature = "perf")]
+use pirap_components::CodeText;
 use pirap_components::{Button, Choice, Dropdown, Mark, RowId, words};
 use pirap_domain::HeaderEntry;
 use pirap_domain::request::{self, BodyKind, RawLanguage, Request};
@@ -29,6 +33,11 @@ pub(super) struct Body {
 }
 
 impl Body {
+    #[cfg(feature = "perf")]
+    pub fn code(&self) -> &Entity<CodeText> {
+        self.raw.code()
+    }
+
     pub(super) fn point_at(
         &mut self,
         body: &request::Body,

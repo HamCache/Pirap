@@ -75,6 +75,12 @@ impl AnswerParts {
         }
     }
 
+    #[cfg(feature = "perf")]
+    pub fn has_drawn_the_lines_of(&self, got: &Got, cx: &App) -> bool {
+        let body = self.body.as_ref().filter(|_| self.got == *got);
+        body.is_some_and(|body| body.has_drawn_its_lines(cx))
+    }
+
     fn draw(
         &mut self,
         part: AnswerPart,

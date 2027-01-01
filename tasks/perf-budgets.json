@@ -19,5 +19,9 @@
   {"id": "window_frame", "name": "Work for a frame while scrolling", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T18"},
   {"id": "window_first_content", "name": "First content in the window", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T18"},
   {"id": "window_memory", "name": "Memory of the app", "unit": "MB", "budget": 300, "judge": "worst", "from": "T18"},
-  {"id": "window_idle_cpu", "name": "CPU of the app when idle", "unit": "%", "budget": 1, "judge": "worst", "from": "T18"}
+  {"id": "window_idle_cpu", "name": "CPU of the app when idle", "unit": "%", "budget": 1, "judge": "worst", "from": "T18"},
+  {"id": "window_answer_10mb", "name": "First lines of an answer of 10 MB", "unit": "ms", "budget": 1000, "judge": "worst", "from": "T12"},
+  {"id": "window_answer_10mb_stall", "name": "Longest time without a frame while it comes", "unit": "ms", "budget": 100, "judge": "worst", "from": "T12"},
+  {"id": "window_tabs_50_frame", "name": "Work for a frame while scrolling with 50 tabs", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T12"},
+  {"id": "window_typing_frame", "name": "Work for a frame while typing with 50 tabs", "unit": "ms", "budget": 16.7, "judge": "p95", "from": "T12"}
 ]

@@ -55,6 +55,11 @@ pub(super) struct Raw {
 }
 
 impl Raw {
+    #[cfg(feature = "perf")]
+    pub fn code(&self) -> &Entity<CodeText> {
+        &self.code
+    }
+
     pub fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         let language = match &page.request.body {
             Body::Raw { language, .. } => colored(*language),
