@@ -213,6 +213,10 @@ impl SlotField {
     ) -> bool {
         let now = written(slot);
         if self.is_changed(cx) {
+            if is_secret && !self.is_secret {
+                self.is_secret = true;
+                self.mask(true, window, cx);
+            }
             if self.holder.document != slot.holder.document {
                 return false;
             }

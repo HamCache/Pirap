@@ -6,14 +6,14 @@ use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
-use pirap_domain::{AuthData, DocPath, Document, Globals, HeaderEntry, Variable};
+use pirap_domain::{AuthData, DocPath, Document, Environment, Globals, HeaderEntry, Variable};
 use pirap_ui::dev::states::variable;
 use pirap_ui::screens::request::model::RequestCommand;
 use pirap_ui::shared::{Command, Menu};
 
 use common::Opened;
 use common::requests::{in_orders, open_requests, request, shop_with};
-use common::shop::{Shop, dev};
+use common::shop::{Shop, dev, staging};
 
 const VARIABLE: &str = "{{base_url}}";
 const OPENS: Duration = Duration::from_millis(260);
@@ -435,4 +435,19 @@ fn a_revealed_secret_does_not_stay_open_on_another_menu(cx: &mut TestAppContext)
     app.click(("menu", Menu::Request as usize));
     assert!(!shows_anywhere(&mut app, STORED));
     assert!(!app.has("variable-card"));
+}
+
+#[gpui_kit::test]
+fn a_value_typed_before_the_name_turns_secret_is_masked(cx: &mut TestAppContext) {
+    let shop = one_url("{{later}}");
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.write("made-up-early");
+    assert!(shows_anywhere(&mut app, "made-up-early"));
+    let staging_has_it = Document::Environment(Environment {
+        variables: vec![Variable::secret(variable("later"))],
+        ..Environment::default()
+    });
+    shop.edit_outside(&staging(), staging_has_it);
+    app.settle();
+    assert!(!shows_anywhere(&mut app, "made-up-early"));
 }
