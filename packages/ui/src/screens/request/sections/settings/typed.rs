@@ -9,6 +9,7 @@ use pirap_text::Msg;
 
 use super::alter;
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::model::Page;
 
 type Read = fn(&RequestSettings) -> String;
@@ -70,6 +71,7 @@ impl TypedBox {
             before: Rc::new(RefCell::new(None)),
         };
         let text = cx.new(|cx| VariableText::new(first, window, cx));
+        follow_with_the_card(&text, window, cx);
         let heard = taking.clone();
         let commit = Rc::new(Cell::new(Commit::AsTyped));
         let taken = commit.clone();

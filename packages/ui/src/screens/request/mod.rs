@@ -1,4 +1,5 @@
 mod answer;
+mod card;
 pub(crate) mod desk;
 mod editor;
 mod files;
@@ -34,6 +35,7 @@ use pirap_themes::tokens;
 
 use crate::shared::Outbox;
 use answer::{AnswerPart, AnswerParts};
+use card::PageCard;
 use editor::Editor;
 use inputs::Secrets;
 use model::{Page, RequestCommand, RequestModel};
@@ -56,6 +58,7 @@ pub struct RequestScreen {
     side_reach: Reach,
     side_scroll: UniformListScrollHandle,
     editor: Option<Editor>,
+    card: PageCard,
     section: HashMap<DocPath, Section>,
     answer_part: HashMap<DocPath, AnswerPart>,
     answer_parts: HashMap<DocPath, AnswerParts>,
@@ -77,6 +80,7 @@ impl RequestScreen {
             side_reach: Reach::default(),
             side_scroll: UniformListScrollHandle::new(),
             editor: None,
+            card: PageCard::new(cx),
             section: HashMap::new(),
             answer_part: HashMap::new(),
             answer_parts: HashMap::new(),
@@ -239,6 +243,7 @@ impl RequestScreen {
             None => self.nothing_open(cx),
         };
         let question = self.question(cx);
+        let card = self.card.card.clone();
         div()
             .flex()
             .flex_col()
@@ -249,6 +254,7 @@ impl RequestScreen {
             .children(strip)
             .child(body)
             .children(question)
+            .child(card)
             .into_any_element()
     }
 }

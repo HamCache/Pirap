@@ -7,6 +7,7 @@ use pirap_components::{KnownNames, VariableEvent, VariableField, VariableText};
 use pirap_domain::request::Request;
 
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::model::{Page, RequestChange};
 
 type Read = dyn Fn(&Request) -> String;
@@ -46,6 +47,7 @@ impl TextBox {
         let write: Box<Write> = Box::new(write);
         let first = read(&page.request);
         let text = cx.new(|cx| VariableText::new(first.clone(), window, cx));
+        follow_with_the_card(&text, window, cx);
         let said = Rc::new(RefCell::new(Some(first)));
         let heard = said.clone();
         let reads = read.clone();

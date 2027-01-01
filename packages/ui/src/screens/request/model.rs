@@ -8,7 +8,7 @@ use pirap_application::session::{
 };
 use pirap_components::RowId;
 use pirap_domain::request::{Body, Request, RequestSettings};
-use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue};
+use pirap_domain::{AuthData, Delivery, DocPath, HeaderEntry, SecretSlot, SecretValue, VarName};
 use pirap_text::Msg;
 
 use super::outcome::{Got, Reply};
@@ -131,8 +131,15 @@ pub struct ChangedField {
     pub to: SharedString,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CardCommand {
+    Open { path: DocPath, name: VarName },
+    Close,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RequestCommand {
+    Card(CardCommand),
     Create,
     CreateCollection(NewName),
     CreateExample,
