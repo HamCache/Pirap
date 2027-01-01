@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use gpui_kit::SharedString;
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, TokenView,
-    TreeKind,
+    AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
+    SecretFieldView, Step, TokenView, TreeKind,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
@@ -86,6 +86,12 @@ pub enum Question {
     Changes {
         name: SharedString,
         rows: Vec<ChangedField>,
+    },
+    TreeAcross {
+        name: SharedString,
+        group: SharedString,
+        is_copy: bool,
+        told: Box<MovePreview>,
     },
     HeaderSetName {
         path: DocPath,
@@ -229,15 +235,40 @@ pub enum RequestCommand {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TreeCommand {
-    CreateRequest { into: DocPath, name: NewName },
-    CreateFolder { into: DocPath, name: NewName },
-    Rename { path: DocPath, name: NewName },
-    Duplicate { path: DocPath, name: NewName },
+    CreateRequest {
+        into: DocPath,
+        name: NewName,
+    },
+    CreateFolder {
+        into: DocPath,
+        name: NewName,
+    },
+    Rename {
+        path: DocPath,
+        name: NewName,
+    },
+    Duplicate {
+        path: DocPath,
+        name: NewName,
+    },
     AskToDelete(DocPath),
     Delete(DocPath),
     ChooseWhereToMove(DocPath),
     LeaveTheMove,
-    Move { item: DocPath, into: DocPath },
+    Move {
+        item: DocPath,
+        place: Place,
+    },
+    DuplicateInto {
+        item: DocPath,
+        name: NewName,
+        into: DocPath,
+    },
+    ConfirmAcross,
+    Step {
+        item: DocPath,
+        step: Step,
+    },
     UndoMove,
     ForgetTheNote,
 }
@@ -246,6 +277,13 @@ pub enum TreeCommand {
 pub struct TreeNotes {
     pub moving: Option<Moving>,
     pub note: Option<MoveNote>,
+    pub landing: Option<Landing>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Landing {
+    pub path: DocPath,
+    pub number: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

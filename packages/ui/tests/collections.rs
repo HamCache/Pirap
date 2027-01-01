@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use common::Opened;
 use common::requests::{document, open_requests, path, request};
+use common::server::SlowServer;
 use common::shop::{Shop, dev, dev_document};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
@@ -362,4 +363,105 @@ fn the_word_about_a_move_leaves_after_a_while(cx: &mut TestAppContext) {
 
     assert!(!app.has("tree-undo"));
     assert!(!app.says("Moved \"List\" to \"Realtime\""));
+}
+
+#[gpui_kit::test]
+fn a_collection_is_renamed_duplicated_and_deleted(cx: &mut TestAppContext) {
+    in_each_way(cx, |shop, app, by| {
+        pick(app, "Orders", by, ("tree-rename", 2));
+        app.replace("Sales");
+        app.press("enter");
+        app.wait_until("the collection is renamed", |app| has_row(app, "Sales"));
+        assert_eq!(title_on_disk(shop, ORDERS), "Sales", "{by:?}");
+
+        pick(app, "Sales", by, ("tree-duplicate", 3));
+        assert!(app.is_focused("tree-name"), "{by:?}");
+        app.press("enter");
+        app.wait_until("the copy is there", |app| has_row(app, "Sales 2"));
+        let (copy, title) = title_in_the_row(shop, app, "Sales 2");
+        assert_eq!(title, "Sales 2", "{by:?}");
+        let folder = copy.strip_suffix("/collection.yaml").expect("a collection");
+        assert!(is_on_disk(shop, &format!("{folder}/list.yaml")), "{by:?}");
+        assert!(is_on_disk(shop, ORDERS), "{by:?}");
+
+        pick(app, "Sales 2", by, ("tree-delete", 4));
+        assert!(app.says("Delete the collection \"Sales 2\"?"), "{by:?}");
+        confirm_delete(app, by);
+        app.wait_until("the copy is gone", |app| !has_row(app, "Sales 2"));
+        assert!(!is_on_disk(shop, &copy), "{by:?}");
+        assert!(is_on_disk(shop, LIST), "{by:?}");
+    });
+}
+
+#[gpui_kit::test]
+fn a_folder_is_moved_into_another_folder_by_move_to(cx: &mut TestAppContext) {
+    let shop = shop();
+    let billing = "collections/orders/billing/folder.yaml";
+    (shop.workspace.documents).edit_outside(path(billing), Document::Folder(group("Billing", &[])));
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+
+    pick(&mut app, "Realtime", By::Mouse, ("tree-move-to", 3));
+    assert!(app.label("destination-0").contains("Already here"));
+    app.click("destination-1");
+
+    app.wait_until("the move is said", |app| {
+        app.says("Moved \"Realtime\" to \"Billing\"")
+    });
+    assert!(is_on_disk(
+        &shop,
+        "collections/orders/billing/realtime/events.yaml"
+    ));
+    assert!(!is_on_disk(&shop, EVENTS));
+
+    app.click("tree-undo");
+    app.wait_until("the move is undone", |app| app.says("Moved back"));
+    assert!(is_on_disk(&shop, EVENTS));
+    app.close();
+}
+
+#[gpui_kit::test]
+fn a_row_reached_by_keyboard_shows_its_menu_button(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let shown = |app: &mut Opened<'_>| {
+        app.settle();
+        let shell = app.shell.clone();
+        shell.read_with(app.cx, |shell, cx| {
+            shell.request.read(cx).row_with_the_keys()
+        })
+    };
+    assert_eq!(shown(&mut app), None, "a click leaves it to the pointer");
+
+    let list = app.row("List");
+    tab_to(&mut app, || ("request", list).into());
+    assert_eq!(shown(&mut app), Some(list));
+
+    app.press("tab");
+    assert_ne!(shown(&mut app), Some(list));
+    app.close();
+}
+
+#[gpui_kit::test]
+fn a_delete_that_fails_leaves_the_send_of_its_tab_running(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut shop = shop();
+    shop.fakes.sender = server.sender();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let row = app.row("List");
+    app.click_twice(("request", row));
+    app.click("send");
+    app.wait_until("the send is going", |app| app.label("send") == "Stop");
+    (shop.workspace.documents).edit_outside(path(LIST), document(request("Changed", "GET")));
+
+    pick(&mut app, "List", By::Mouse, ("tree-delete", 4));
+    app.click("confirm-delete");
+    app.wait_until("the delete is refused", |app| !app.has("confirm-delete"));
+
+    assert!(is_on_disk(&shop, LIST));
+    assert_eq!(app.label("send"), "Stop");
+    app.click("send");
+    app.close();
 }

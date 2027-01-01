@@ -1,23 +1,27 @@
+mod drag;
 mod menu;
 mod naming;
 mod note;
 
+use std::cell::Cell;
 use std::ops::Range;
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, SharedString, Subscription, Task, Window, div, px, uniform_list,
+    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, Task, Window, div, px,
+    uniform_list,
 };
-use pirap_application::session::{ExampleWords, NewName, TreeKind};
+use pirap_application::session::{ExampleWords, NewName, Step, TreeKind};
 use pirap_components::{Button, Choice, Dropdown, Field, SideRow, dot, heading, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits, without_word_ends};
 use pirap_themes::tokens;
 
-use super::model::RequestCommand;
+use super::model::{RequestCommand, TreeCommand};
 use super::{RequestScreen, method};
 use crate::shared::Command;
 
@@ -40,6 +44,12 @@ pub(super) struct TreeUi {
     fading_number: Option<u64>,
     is_note_hovered: bool,
     note_focus: FocusHandle,
+    landing: FocusHandle,
+    lands_on: Option<DocPath>,
+    landed_number: u64,
+    drag: Option<drag::Drag>,
+    rows_built: Cell<usize>,
+    row_with_keys: Cell<Option<usize>>,
 }
 
 impl TreeUi {
@@ -51,12 +61,19 @@ impl TreeUi {
             fading_number: None,
             is_note_hovered: false,
             note_focus: cx.focus_handle(),
+            landing: cx.focus_handle(),
+            lands_on: None,
+            landed_number: 0,
+            drag: None,
+            row_with_keys: Cell::new(None),
+            rows_built: Cell::new(0),
         }
     }
 
     pub(super) fn leave(&mut self) {
         self.menu = None;
         self.naming = None;
+        self.drag = None;
     }
 }
 
@@ -117,14 +134,44 @@ impl RequestScreen {
         }
     }
 
-    pub(super) fn index_of_the_active(&self) -> Option<usize> {
-        let menu = &self.model.menu;
-        let active = menu.active.as_ref()?;
-        let row = menu.tree.iter().position(|item| item.path == *active)?;
+    fn line_of_the_row(&self, path: &DocPath) -> Option<usize> {
+        let tree = &self.model.menu.tree;
+        let row = tree.iter().position(|item| item.path == *path)?;
         let is_below = self
             .row_of_the_naming()
             .is_some_and(|(named, _)| named <= row);
         Some(self.lines_of_the_drafts() + 1 + row + usize::from(is_below))
+    }
+
+    fn head_for_the_landing(&mut self) {
+        let Some(landing) = &self.model.from_tree.landing else {
+            return;
+        };
+        if landing.number == self.tree.landed_number {
+            return;
+        }
+        self.tree.landed_number = landing.number;
+        let around = std::iter::successors(Some(landing.path.clone()), DocPath::enclosing_group);
+        let shown = around
+            .filter_map(|path| Some((self.line_of_the_row(&path)?, path)))
+            .next();
+        self.tree.lands_on = shown.as_ref().map(|(_, path)| path.clone());
+        if let Some((line, _)) = shown {
+            self.side_scroll
+                .scroll_to_item(line, ScrollStrategy::Nearest);
+        }
+    }
+
+    fn land(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tree.lands_on.take().is_some() {
+            self.tree.landing.focus(window, cx);
+            window.focus_next(cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn index_of_the_active(&self) -> Option<usize> {
+        self.line_of_the_row(self.model.menu.active.as_ref()?)
     }
 
     pub(super) fn send(&self, command: RequestCommand, cx: &mut Context<Self>) {
@@ -132,6 +179,16 @@ impl RequestScreen {
             self.commit_typed(cx);
         }
         self.outbox.send(Command::Request(command), cx);
+    }
+
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub fn rows_built(&self) -> usize {
+        self.tree.rows_built.get()
+    }
+
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub fn row_with_the_keys(&self) -> Option<usize> {
+        self.tree.row_with_keys.get()
     }
 
     pub fn is_naming(&self) -> bool {
@@ -287,6 +344,9 @@ impl RequestScreen {
     }
 
     pub fn sidebar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        self.head_for_the_landing();
+        self.forget_a_finished_drag(cx);
+        self.tree.rows_built.set(0);
         let total = self.lines();
         self.side_reach.follow(total, &self.side_scroll, window, cx);
         let start = match &self.naming {
@@ -295,11 +355,11 @@ impl RequestScreen {
         };
         let screen = cx.entity();
         let reach = self.side_reach.clone();
-        let list = uniform_list("requests", total, move |range: Range<usize>, _, cx| {
+        let list = uniform_list("requests", total, move |range: Range<usize>, window, cx| {
             reach.rows(range, cx, |index, cx| {
                 screen.update(cx, |screen, cx| {
                     let is_there = index < screen.lines();
-                    is_there.then(|| screen.line(screen.line_at(index), cx))
+                    is_there.then(|| screen.line(screen.line_at(index), window, cx))
                 })
             })
         })
@@ -312,14 +372,19 @@ impl RequestScreen {
             .gap(px(6.))
             .h_full()
             .child(start)
-            .child(list)
+            .child(
+                self.takes_a_drag(div().flex().flex_col().flex_1().min_h_0(), cx)
+                    .child(list),
+            )
             .children(self.problem_of_the_naming(cx))
             .children(self.note_of_the_tree(cx))
             .children(self.tree_menu(cx))
+            .children(self.label_of_the_drag(cx))
             .into_any_element()
     }
 
-    fn line(&self, line: Line, cx: &mut Context<Self>) -> AnyElement {
+    fn line(&self, line: Line, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.tree.rows_built.set(self.tree.rows_built.get() + 1);
         let tokens = tokens(cx);
         let head = |heading: Div| {
             div()
@@ -359,7 +424,7 @@ impl RequestScreen {
                 )
                 .into_any_element(),
             Line::Draft(index) => self.draft_row(index, cx),
-            Line::Tree(index) => self.tree_row(index, cx),
+            Line::Tree(index) => self.tree_row(index, window, cx),
             Line::NewName(depth) => div()
                 .h(px(ROW_HEIGHT))
                 .child(self.name_in_the_tree(depth, cx))
@@ -398,7 +463,15 @@ impl RequestScreen {
         .into_any_element()
     }
 
-    fn tree_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn tree_row(&self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let focus = window.use_keyed_state(("row-focus", index), cx, |_, cx| cx.focus_handle());
+        let focus = focus.read(cx).clone();
+        let has_keys = focus.contains_focused(window, cx) && window.last_input_was_keyboard();
+        if has_keys {
+            self.tree.row_with_keys.set(Some(index));
+        } else if self.tree.row_with_keys.get() == Some(index) {
+            self.tree.row_with_keys.set(None);
+        }
         let tokens = tokens(cx);
         let item = &self.model.menu.tree[index];
         let is_shown = self.model.menu.active.as_ref() == Some(&item.path);
@@ -455,8 +528,11 @@ impl RequestScreen {
         let renaming = self.tree.naming.as_ref().is_some_and(
             |naming| matches!(&naming.of, naming::NameFor::Rename(named) if *named == path),
         );
-        let more = self.row_menu_button(index, &path, &item.name, cx);
+        let more = self.row_menu_button(index, &path, &item.name, has_keys, cx);
         let (for_menu, for_press) = (path.clone(), path.clone());
+        let for_step = path.clone();
+        let is_landing = self.tree.lands_on.as_ref() == Some(&path);
+        let screen = cx.entity();
         let (by_click, by_key) = (path.clone(), path);
         let row = SideRow::new(
             ("request", index),
@@ -487,10 +563,27 @@ impl RequestScreen {
                     .then(|| Icon::Warning.sized(15.).text_color(tokens.amber)),
             ),
         );
-        div()
-            .id(("tree-row", index))
+        let marks = self.marks_of_the_drag(index, cx);
+        let is_dragged = self.is_dragged(&item.path);
+        let row_frame = div().id(("tree-row", index));
+        let row_frame = if self.tree.naming.is_none() {
+            self.can_be_dragged(row_frame, &item.path, cx)
+        } else {
+            row_frame
+        };
+        row_frame
+            .when(is_dragged, |row| row.opacity(0.45))
             .relative()
             .group("tree-row")
+            .when(is_landing, |row| {
+                row.track_focus(&self.tree.landing)
+                    .on_prepaint(move |_, window, _| {
+                        let screen = screen.clone();
+                        window.on_next_frame(move |window, cx| {
+                            screen.update(cx, |screen, cx| screen.land(window, cx));
+                        });
+                    })
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |screen, event: &MouseDownEvent, window, cx| {
@@ -505,6 +598,18 @@ impl RequestScreen {
                     if pressed.key == "f10" && pressed.modifiers.shift {
                         cx.stop_propagation();
                         screen.open_tree_menu_by_key(for_menu.clone(), window, cx);
+                        return;
+                    }
+                    if pressed.modifiers.alt {
+                        let step = match pressed.key.as_str() {
+                            "up" => Step::Up,
+                            "down" => Step::Down,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        let item = for_step.clone();
+                        let command = TreeCommand::Step { item, step };
+                        screen.send(RequestCommand::Tree(command), cx);
                         return;
                     }
                     let wanted = match event.keystroke.key.as_str() {
@@ -523,9 +628,15 @@ impl RequestScreen {
                     }
                 }),
             )
-            .child(div().when(renaming, |row| row.opacity(0.)).child(row))
+            .child(
+                div()
+                    .track_focus(&focus)
+                    .when(renaming, |row| row.opacity(0.))
+                    .child(row),
+            )
             .children(guides)
             .child(more)
+            .children(marks)
             .children(renaming.then(|| {
                 div()
                     .absolute()

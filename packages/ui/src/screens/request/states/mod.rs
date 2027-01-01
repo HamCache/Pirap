@@ -12,7 +12,8 @@ use std::time::Instant;
 
 use gpui_kit::{Context, Window};
 use pirap_application::session::{
-    AroundRequest, Conflict, DraftView, RequestItem, RequestMenu, TreeItem, TreeKind,
+    AroundRequest, CarriedVariable, Conflict, DraftView, MovePreview, RequestItem, RequestMenu,
+    TreeItem, TreeKind,
 };
 use pirap_components::Toast;
 use pirap_domain::request::Request;
@@ -189,6 +190,29 @@ fn asking(question: Question) -> RequestModel {
     RequestModel {
         question: Some(question),
         ..create()
+    }
+}
+
+fn going_across() -> Question {
+    let carried = |from: &str, to: &str, is_secret| CarriedVariable {
+        from: VarName::parse(from).expect("a state name"),
+        to: VarName::parse(to).expect("a state name"),
+        is_new_there: true,
+        is_secret,
+        is_on_this_computer: false,
+    };
+    Question::TreeAcross {
+        name: "Create order".into(),
+        group: "Users".into(),
+        is_copy: false,
+        told: Box::new(MovePreview {
+            carried: vec![
+                carried("api_key", "api_key_2", false),
+                carried("page", "page", false),
+                carried("token", "token", true),
+            ],
+            ..MovePreview::default()
+        }),
     }
 }
 
@@ -375,8 +399,9 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
             group: "Orders".into(),
         }),
         "changes" => asking(changes()),
-        "tree-menu" | "tree-rename" => create(),
+        "tree-menu" | "tree-rename" | "tree-drag" | "tree-into" | "tree-nodrop" => create(),
         "tree-move" => choosing_a_place(),
+        "tree-across" => asking(going_across()),
         "tree-moved" => moved_in_the_tree(),
         "tree-delete" => asking(Question::DeleteFromTree {
             path: in_orders("create-order"),

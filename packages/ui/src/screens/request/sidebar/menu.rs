@@ -3,14 +3,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Bounds, Context, FocusHandle, Pixels, Point, SharedString, Size, Window, div, px,
 };
-use pirap_application::session::{TreeItem, TreeKind};
+use pirap_application::session::{NewName, Place, TreeItem, TreeKind};
 use pirap_components::{ContextMenu, MenuEvent, MenuItem, MenuTone, PopupSide, Press};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use super::naming::NameFor;
+use super::naming::{NameFor, free_name};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{Moving, RequestCommand, TreeCommand};
 
@@ -26,6 +26,7 @@ pub(super) struct OpenTreeMenu {
     of: DocPath,
     anchor: Anchor,
     is_choosing_a_place: bool,
+    is_copying: bool,
     highlighted: Option<usize>,
     focus: FocusHandle,
     before: Option<FocusHandle>,
@@ -39,6 +40,7 @@ enum Action {
     Rename,
     Duplicate,
     MoveTo,
+    DuplicateTo,
     Delete,
 }
 
@@ -64,6 +66,7 @@ impl Action {
                 Self::Rename,
                 Self::Duplicate,
                 Self::MoveTo,
+                Self::DuplicateTo,
                 Self::Delete,
             ],
         }
@@ -77,6 +80,7 @@ impl Action {
             Self::Rename => "tree-rename",
             Self::Duplicate => "tree-duplicate",
             Self::MoveTo => "tree-move-to",
+            Self::DuplicateTo => "tree-duplicate-to",
             Self::Delete => "tree-delete",
         }
     }
@@ -89,6 +93,7 @@ impl Action {
             Self::Rename => Msg::MenuRename,
             Self::Duplicate => Msg::MenuDuplicate,
             Self::MoveTo => Msg::TreeMoveTo,
+            Self::DuplicateTo => Msg::TreeDuplicateTo,
             Self::Delete => Msg::MenuDelete,
         }
     }
@@ -124,6 +129,7 @@ impl RequestScreen {
             of,
             anchor,
             is_choosing_a_place: false,
+            is_copying: false,
             highlighted: None,
             focus,
             before,
@@ -182,6 +188,7 @@ impl RequestScreen {
         index: usize,
         of: &DocPath,
         name: &str,
+        has_keys: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
@@ -219,7 +226,7 @@ impl RequestScreen {
             .top(px(3.))
             .right(px(4.))
             .occlude()
-            .when(!is_open, |frame| {
+            .when(!is_open && !has_keys, |frame| {
                 frame
                     .opacity(0.)
                     .group_hover("tree-row", |style| style.opacity(1.))
@@ -311,18 +318,22 @@ impl RequestScreen {
         anchor: (Bounds<Pixels>, PopupSide),
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let is_copying = menu.is_copying;
         let items: Vec<MenuItem> = (moving.places.iter().enumerate())
             .map(|(index, place)| MenuItem {
                 id: SharedString::from(format!("destination-{index}")),
                 title: format!("{}{}", LEVEL.repeat(place.level), place.name).into(),
                 about: place.is_here.then(|| Msg::TreeHere.text(cx)),
                 tone: MenuTone::Plain,
-                is_disabled: place.is_here,
+                is_disabled: place.is_here && !is_copying,
             })
             .collect();
-        let first_free = moving.places.iter().position(|place| !place.is_here);
-        let header = Msg::TreeMoveHeader {
-            name: moving.name.to_string(),
+        let first_free = (moving.places.iter()).position(|place| is_copying || !place.is_here);
+        let name = moving.name.to_string();
+        let header = if is_copying {
+            Msg::TreeCopyHeader { name }
+        } else {
+            Msg::TreeMoveHeader { name }
         }
         .text(cx);
         let screen = cx.entity();
@@ -346,13 +357,38 @@ impl RequestScreen {
                         };
                         let item = item.clone();
                         screen.close_tree_menu(window, cx);
-                        screen.send(RequestCommand::Tree(TreeCommand::Move { item, into }), cx);
+                        let command = if is_copying {
+                            screen.command_of_a_copy(item, into)
+                        } else {
+                            let place = Place::at_the_end_of(&into);
+                            Some(TreeCommand::Move { item, place })
+                        };
+                        if let Some(command) = command {
+                            screen.send(RequestCommand::Tree(command), cx);
+                        }
                     }
                 });
             },
         )
         .note(Some(header))
         .into_any_element()
+    }
+
+    fn command_of_a_copy(&self, item: DocPath, into: DocPath) -> Option<TreeCommand> {
+        let tree = &self.model.menu.tree;
+        let current = tree.iter().find(|one| one.path == item)?.name.clone();
+        let taken: Vec<String> = (tree.iter())
+            .filter(|one| one.path.kind() == item.kind())
+            .filter(|one| one.path.enclosing_group().as_ref() == Some(&into))
+            .map(|one| one.name.to_lowercase())
+            .collect();
+        let name = if taken.contains(&current.to_lowercase()) {
+            free_name(&current, &taken)
+        } else {
+            current
+        };
+        let name = NewName::parse(&name).ok()?;
+        Some(TreeCommand::DuplicateInto { item, name, into })
     }
 
     fn highlight_in_the_tree_menu(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -369,9 +405,10 @@ impl RequestScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if action == Action::MoveTo {
+        if matches!(action, Action::MoveTo | Action::DuplicateTo) {
             if let Some(menu) = &mut self.tree.menu {
                 menu.is_choosing_a_place = true;
+                menu.is_copying = action == Action::DuplicateTo;
                 menu.highlighted = None;
             }
             self.send(RequestCommand::Tree(TreeCommand::ChooseWhereToMove(of)), cx);
@@ -397,9 +434,15 @@ impl RequestScreen {
             Action::Duplicate => {
                 self.start_naming_in_the_tree(NameFor::Duplicate(of), before, window, cx);
             }
-            Action::MoveTo => {}
+            Action::MoveTo | Action::DuplicateTo => {}
         }
     }
+}
+
+#[cfg(any(feature = "dev", debug_assertions))]
+fn receipt_beside(request: &DocPath) -> Option<DocPath> {
+    let stem = "receipt".parse().ok()?;
+    request.enclosing_group()?.request_in(&stem).ok()
 }
 
 #[cfg(any(feature = "dev", debug_assertions))]
@@ -416,6 +459,21 @@ impl RequestScreen {
                 self.start_naming_in_the_tree(NameFor::Rename(of), None, window, cx);
             }
             "tree-menu" => self.open_tree_menu_by_key(of, window, cx),
+            "tree-drag" => {
+                if let Some(receipt) = receipt_beside(&of) {
+                    self.preview_the_drag(receipt, 3, 0.2);
+                }
+            }
+            "tree-into" => self.preview_the_drag(of, 8, 0.5),
+            "tree-nodrop" => {
+                let folder = of.enclosing_group().and_then(|group| {
+                    let stem = "realtime".parse().ok()?;
+                    group.folder_in(&stem).ok()
+                });
+                if let Some(folder) = folder {
+                    self.preview_the_drag(folder, 7, 0.5);
+                }
+            }
             "tree-move" => {
                 self.open_tree_menu_by_key(of, window, cx);
                 if let Some(menu) = &mut self.tree.menu {
