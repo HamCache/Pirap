@@ -1,5 +1,5 @@
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, FontWeight, Window, div, px};
+use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, Window, div, px};
 use pirap_components::{Choice, Dropdown, Press, VariableField, words};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
@@ -21,6 +21,20 @@ const METHODS: [(&str, Msg); 7] = [
     ("HEAD", Msg::RequestMethodHead),
     ("OPTIONS", Msg::RequestMethodOptions),
 ];
+
+pub(super) fn method_choices(written: &str, cx: &App) -> Vec<Choice<String>> {
+    let choice = |name: &str, about: SharedString| {
+        let choice = Choice::new(name.to_owned(), name.to_owned(), about);
+        choice.in_code().shown_closed_as(name.to_owned())
+    };
+    let known = METHODS.iter();
+    let own = (known.clone().all(|(name, _)| *name != written))
+        .then(|| choice(written, SharedString::default()));
+    known
+        .map(|(name, about)| choice(name, about.text(cx)))
+        .chain(own)
+        .collect()
+}
 
 impl RequestScreen {
     pub fn is_sending(&self) -> bool {
@@ -117,19 +131,8 @@ impl RequestScreen {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
-        let mut methods: Vec<Choice<String>> = METHODS
-            .iter()
-            .map(|(name, about)| {
-                Choice::new((*name).to_owned(), *name, about.text(cx))
-                    .in_code()
-                    .shown_closed_as(*name)
-            })
-            .collect();
         let written = page.request.method.clone();
-        if !METHODS.iter().any(|(name, _)| *name == written) {
-            let own = Choice::new(written.clone(), written.clone(), "");
-            methods.push(own.in_code().shown_closed_as(written.clone()));
-        }
+        let methods = method_choices(&written, cx);
         let screen = cx.entity();
         let method = Dropdown::new(
             "method",

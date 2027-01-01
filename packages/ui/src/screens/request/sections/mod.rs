@@ -15,6 +15,9 @@ use pirap_text::{Msg, digits};
 
 pub(super) use docs::written_text;
 
+pub(super) use self::settings::{
+    Followed, Note, ProxyFields, ProxyOf, noted_row, plain_row, proxy_row,
+};
 use super::RequestScreen;
 use super::group::GroupTab;
 use super::inputs::Secrets;
@@ -147,7 +150,7 @@ pub(super) fn count_of(entries: &[HeaderEntry]) -> Mark {
     }
 }
 
-fn dot_when(is_filled: bool) -> Mark {
+pub(super) fn dot_when(is_filled: bool) -> Mark {
     if is_filled { Mark::Dot } else { Mark::Nothing }
 }
 

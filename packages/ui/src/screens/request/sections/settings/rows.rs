@@ -12,7 +12,7 @@ const RESET_WIDTH: f32 = 56.;
 
 pub(super) type Restore = fn(&mut RequestSettings);
 
-pub(super) enum Note {
+pub(in crate::screens::request) enum Note {
     About(Msg),
     Risk(Msg),
     Wrong(Msg),
@@ -130,6 +130,41 @@ impl Line {
             .child(div().flex().min_w_0().child(control))
             .into_any_element()
     }
+}
+
+pub(in crate::screens::request) fn plain_row(
+    id: &'static str,
+    name: Msg,
+    about: Msg,
+    is_changed: bool,
+    control: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    noted_row(id, name, Note::About(about), is_changed, control, cx)
+}
+
+pub(in crate::screens::request) fn noted_row(
+    id: &'static str,
+    name: Msg,
+    note: Note,
+    is_changed: bool,
+    control: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
+    let line = Line {
+        id,
+        name,
+        note,
+        restore: |_| {},
+    };
+    Line::frame(cx)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(12.))
+        .child(line.said(is_changed, cx))
+        .child(div().flex_none().child(control))
+        .into_any_element()
 }
 
 fn dot(ink: Rgba) -> Div {

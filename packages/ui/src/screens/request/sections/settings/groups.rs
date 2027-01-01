@@ -1,12 +1,12 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, Window, div, px};
 use pirap_components::{Choice, Dropdown, KnownNames, words};
-use pirap_domain::request::{HttpChoice, ProxyChoice, RequestSettings};
+use pirap_domain::request::{HttpChoice, RequestSettings};
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use super::super::Shown;
-use super::proxy::proxy_choice;
+use super::proxy::{ProxyOf, proxy_row};
 use super::rows::{Line, Note, toggle};
 use super::tls::{certificate_rows, verify_row, versions_row};
 use super::typed::TypedBox;
@@ -155,7 +155,6 @@ impl Settings {
             |settings, is_on| settings.use_cookies = is_on,
             cx,
         );
-        let proxy = proxy_choice(settings, cx);
         let mut rows = vec![
             Line {
                 id: "config-http",
@@ -171,13 +170,7 @@ impl Settings {
                 restore: |settings| settings.timeout_ms = RequestSettings::default().timeout_ms,
             }
             .beside(timeout, settings, cx),
-            Line {
-                id: "config-proxy",
-                name: Msg::ConfigProxy,
-                note: Note::About(Msg::ConfigProxyAbout),
-                restore: |settings| settings.proxy = ProxyChoice::Inherit,
-            }
-            .beside(proxy, settings, cx),
+            proxy_row(settings, ProxyOf::ARequest, cx),
         ];
         rows.extend(self.proxy.rows(shown, window, cx));
         rows.push(

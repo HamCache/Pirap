@@ -1,5 +1,6 @@
 mod auth;
 mod card;
+mod certificates;
 mod editing;
 mod files;
 mod graphql_schema;
@@ -18,7 +19,7 @@ use pirap_application::session::{
 };
 use pirap_application::{SendProblem, WhyStopped};
 use pirap_components::Toast;
-use pirap_domain::request::Request;
+use pirap_domain::request::{Request, RequestSettings};
 use pirap_domain::{Actor, BranchKey, DocPath, Group, RedactedText, TabMenu};
 use pirap_text::Msg;
 
@@ -51,6 +52,7 @@ pub(crate) struct RequestDesk {
     card: Option<AskedAbout>,
     cards_opened: u64,
     is_making_an_example: bool,
+    files: certificates::FilesOfRows,
 }
 
 enum Asked {
@@ -104,11 +106,16 @@ fn group_choices(session: &WorkspaceSession) -> Vec<GroupChoice> {
         .collect()
 }
 
-fn group_page(session: &WorkspaceSession, path: &DocPath) -> Option<GroupPage> {
+fn group_page(
+    session: &WorkspaceSession,
+    path: &DocPath,
+    files: &certificates::FilesOfRows,
+) -> Option<GroupPage> {
     Some(GroupPage {
         group: session.group(path)?,
         around: session.around_group(path)?,
         secrets: session.secrets_of_a_collection(path),
+        certificate_files: files.of(path),
     })
 }
 
@@ -118,6 +125,10 @@ fn request_that_stands_in_for(group: &Group) -> Request {
         auth: group.auth.clone(),
         scripts: group.scripts.clone(),
         docs: group.docs.clone(),
+        settings: RequestSettings {
+            proxy: group.proxy.clone(),
+            ..RequestSettings::default()
+        },
         ..Request::default()
     }
 }
@@ -156,7 +167,7 @@ impl RequestDesk {
         let page = item.and_then(|item| {
             let titles = session.titles_above(&item.path).into_iter();
             let view = session.document(&item.path)?;
-            let group = group_page(session, &item.path);
+            let group = group_page(session, &item.path, &self.files);
             let (request, mut around) = match &group {
                 Some(page) => (
                     request_that_stands_in_for(&page.group),
@@ -319,6 +330,7 @@ impl Desk {
             Some(_) => Shown::AnotherQuestion,
             None => Shown::Nothing,
         };
+        let rows = certificates::rows_shown(&model);
         open.request.held.show(shown, now);
         let shell = self.shell.read(cx);
         let (screen, branches) = (shell.request.clone(), shell.branches.clone());
@@ -327,6 +339,7 @@ impl Desk {
         }
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
         self.show_the_card(window, cx);
+        self.look_for_certificate_files(rows, window, cx);
     }
 
     fn ask_about_request(
@@ -529,6 +542,9 @@ impl Desk {
                     let root = session.root().as_path();
                     cx.reveal_path(&root.join(folder_in_the_workspace(&path)));
                 }
+            }
+            RequestCommand::Certificate { path, change } => {
+                self.change_certificates(&path, change, window, cx);
             }
             RequestCommand::LeaveQuestion => self.ask_about_request(None, window, cx),
             RequestCommand::AskHeaderSetName { path, of } => {

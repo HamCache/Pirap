@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{Context, Window};
 use pirap_application::FileUse;
-use pirap_application::session::EditPlace;
+use pirap_application::session::{CertificatePart, EditPlace};
 use pirap_components::Toast;
 use pirap_domain::Document;
 use pirap_domain::request::{Body, BodyKind, ClientCertificate, FormValue, Request};
@@ -10,7 +10,7 @@ use pirap_text::Msg;
 
 use crate::desk::Desk;
 use crate::desk::trouble::of_an_export;
-use crate::screens::request::model::{CertificatePart, FilePlace, RowIsGone};
+use crate::screens::request::model::{FilePlace, RowIsGone};
 use crate::screens::request::outcome::Got;
 
 fn is_the_file(root: &Path, written: &str, file: &Path) -> bool {
@@ -19,7 +19,7 @@ fn is_the_file(root: &Path, written: &str, file: &Path) -> bool {
 
 fn purpose_of(wanted: &FilePlace, request: Option<&Request>, root: &Path) -> FileUse {
     match wanted {
-        FilePlace::Certificate(_) => FileUse::Certificate,
+        FilePlace::Certificate(_) | FilePlace::RowOfCertificates { .. } => FileUse::Certificate,
         FilePlace::Again(file)
             if request.is_some_and(|request| is_of_the_login(request, root, file)) =>
         {
@@ -43,7 +43,7 @@ fn is_of_the_login(request: &Request, root: &Path, file: &Path) -> bool {
 fn put(wanted: &FilePlace, written: &str, root: &Path, request: &mut Request) {
     let set = |file: &mut String| written.clone_into(file);
     match wanted {
-        FilePlace::Row(_) => {}
+        FilePlace::Row(_) | FilePlace::RowOfCertificates { .. } => {}
         FilePlace::Body => {
             let mut body = request.body.turned_into(BodyKind::Binary);
             if let Body::Binary { file, .. } = &mut body {
@@ -127,6 +127,11 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let FilePlace::RowOfCertificates { row, part } = wanted {
+            let collection = place.path().clone();
+            self.choose_certificate_file(collection, row, part, file, window, cx);
+            return;
+        }
         let asked = place.clone();
         self.in_background(
             window,

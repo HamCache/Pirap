@@ -4,14 +4,16 @@ use gpui_kit::SharedString;
 use pirap_application::ports::{PackageQuestion, ScriptMoment, VaultQuestion};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
-    AroundGroup, AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
-    SecretFieldView, SecretOfACollection, Step, TokenView, TreeKind,
+    AroundGroup, AroundRequest, CertificatePart, EditPlace, MovePreview, NewName, Place,
+    RequestItem, RequestMenu, RowFiles, SecretFieldView, SecretOfACollection, Step, TokenView,
+    TreeKind,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
 use pirap_domain::request::{Body, Request, RequestSettings};
 use pirap_domain::{
-    AuthData, Delivery, DocPath, Group, HeaderEntry, SecretSlot, SecretValue, VarName,
+    AuthData, CertificateId, CertificateRow, Delivery, DocPath, Group, HeaderEntry, Presets,
+    SecretSlot, SecretValue, VarName,
 };
 use pirap_text::Msg;
 
@@ -49,6 +51,7 @@ pub struct GroupPage {
     pub group: Group,
     pub around: AroundGroup,
     pub secrets: Vec<SecretOfACollection>,
+    pub certificate_files: Vec<RowFiles>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,6 +292,10 @@ pub enum RequestCommand {
         wanted: FilePlace,
         file: PathBuf,
     },
+    Certificate {
+        path: DocPath,
+        change: CertificateChange,
+    },
     LeaveQuestion,
     AskHeaderSetName {
         path: DocPath,
@@ -420,14 +427,18 @@ pub enum FilePlace {
     Body,
     Row(RowId),
     Certificate(CertificatePart),
+    RowOfCertificates {
+        row: CertificateId,
+        part: CertificatePart,
+    },
     Again(PathBuf),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CertificatePart {
-    Certificate,
-    Key,
-    Pfx,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CertificateChange {
+    Add,
+    Move { row: CertificateId, to: usize },
+    Remove(CertificateId),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -445,6 +456,9 @@ pub enum RequestChange {
         value: SecretValue,
     },
     Settings(Box<RequestSettings>),
+    Presets(Presets),
+    GroupName(String),
+    Certificates(Vec<CertificateRow>),
     BeforeRequest(String),
     AfterResponse(String),
     Docs(String),

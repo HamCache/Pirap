@@ -1,5 +1,6 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
+use pirap_application::session::CertificatePart;
 use pirap_components::{Button, Check, Choice, Dropdown, code, words};
 use pirap_domain::request::{ClientCertificate, RequestSettings, TlsVersion};
 use pirap_text::Msg;
@@ -11,7 +12,7 @@ use super::proxy::{Secret, secret_row};
 use super::rows::{Line, Note, Restore, toggle};
 use super::typed::TypedBox;
 use crate::screens::request::RequestScreen;
-use crate::screens::request::model::{CertificatePart, FilePlace};
+use crate::screens::request::model::FilePlace;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {

@@ -103,6 +103,7 @@ fn put(page: &mut Page, group: Group, around: AroundGroup) {
             .filter_map(|name| VarName::parse(name).ok()),
     );
     page.group = Some(Box::new(GroupPage {
+        certificate_files: Vec::new(),
         group,
         around,
         secrets: Vec::new(),

@@ -9,14 +9,15 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Window};
 use pirap_application::session::{EditPlace, FieldState};
 use pirap_components::{Button, Mark};
-use pirap_domain::request::{ClientCertificate, ProxyServer, RequestSettings};
+use pirap_domain::request::{ClientCertificate, RequestSettings};
 use pirap_domain::{SecretSlot, SecretValue};
 use pirap_text::Msg;
 
 use self::groups::parsing;
-use self::keys::Followed;
-use self::proxy::ProxyFields;
+pub(in crate::screens::request) use self::keys::Followed;
+pub(in crate::screens::request) use self::proxy::{ProxyFields, ProxyOf, proxy_row};
 pub(super) use self::rows::toggle;
+pub(in crate::screens::request) use self::rows::{Note, noted_row, plain_row};
 use self::tls::ciphers_box;
 use self::typed::TypedBox;
 use super::{Shown, Tab, dot_when};
@@ -28,7 +29,6 @@ pub(super) struct Settings {
     timeout: TypedBox,
     most_redirects: TypedBox,
     proxy: ProxyFields,
-    left_behind_proxy: Option<ProxyServer>,
     ciphers: TypedBox,
     left_behind_certificates: Vec<ClientCertificate>,
     followed: Followed,
@@ -98,7 +98,6 @@ impl Tab for Settings {
                 cx,
             ),
             proxy: ProxyFields::new(page, window, cx),
-            left_behind_proxy: None,
             ciphers: ciphers_box(page, window, cx),
             left_behind_certificates: Vec::new(),
             followed: Followed::default(),
@@ -176,9 +175,11 @@ impl RequestScreen {
     }
 
     pub(crate) fn typed_and_not_left(&self, cx: &App) -> Option<(EditPlace, RequestChange)> {
-        let tab = self.editor.as_ref()?.sections.settings.as_ref()?;
+        let editor = self.editor.as_ref()?;
+        let of_a_request = editor.sections.settings.as_ref().map(|tab| &tab.proxy);
+        let proxy = of_a_request.or_else(|| editor.group.proxy_fields_shown())?;
         let place = self.model.page.as_ref()?.place.clone()?;
-        Some((place, tab.proxy.url.left(self, cx)?))
+        Some((place, proxy.url.left(self, cx)?))
     }
 
     fn settings_tab(&mut self) -> Option<&mut Settings> {
@@ -194,6 +195,11 @@ impl RequestScreen {
     ) {
         if let Some(tab) = self.settings_tab() {
             for one in tab.boxes().filter(|one| one.id == id) {
+                one.revert();
+            }
+        } else if let Some(fields) = self.proxy_fields() {
+            let mut boxes = fields.boxes().into_iter();
+            if let Some(one) = boxes.find(|one| one.id == id) {
                 one.revert();
             }
         }
@@ -221,13 +227,11 @@ impl RequestScreen {
     }
 
     fn forget_left_behind(&mut self, proxy: bool, certificate: bool, cx: &mut Context<Self>) {
-        if let Some(tab) = self.settings_tab() {
-            if proxy {
-                tab.left_behind_proxy = None;
-            }
-            if certificate {
-                tab.left_behind_certificates.clear();
-            }
+        if let Some(fields) = self.proxy_fields().filter(|_| proxy) {
+            fields.left_behind = None;
+        }
+        if let Some(tab) = self.settings_tab().filter(|_| certificate) {
+            tab.left_behind_certificates.clear();
         }
         let slots = [
             (proxy, SecretSlot::proxy_password()),
@@ -260,6 +264,8 @@ impl RequestScreen {
         };
         if let Some(tab) = self.settings_tab() {
             tab.follow(&page, window, cx);
+        } else if let Some(fields) = self.proxy_fields() {
+            fields.follow(&page, window, cx);
         }
         cx.notify();
     }

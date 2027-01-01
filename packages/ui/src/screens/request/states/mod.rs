@@ -5,6 +5,7 @@ mod docs;
 mod example;
 mod group;
 mod group_docs;
+mod group_network;
 mod headers;
 mod leak;
 mod packages;
@@ -375,7 +376,7 @@ pub fn show_a_group(
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> bool {
-    let Some((model, tab)) = group::state(name) else {
+    let Some((model, tab)) = group::state(name).or_else(|| group_network::state(name)) else {
         return false;
     };
     shell.show(Menu::Request, cx);
