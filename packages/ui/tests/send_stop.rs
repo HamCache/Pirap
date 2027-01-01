@@ -8,15 +8,17 @@ use common::Opened;
 use common::requests::{document, in_orders, open_requests, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::{Modifiers, TestAppContext};
 use pirap_application::ports::{DocumentStore, SendError};
 use pirap_application::session::EditPlace;
 use pirap_application::testing::{FakeSender, answer_to};
-use pirap_domain::request::{Body, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request};
+use pirap_domain::request::{
+    Body, BodyKind, ClientCertificate, GraphQl, ProxyChoice, ProxyServer, Request,
+};
 use pirap_domain::{Address, Cookies, Timestamp};
 use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
-use pirap_ui::shared::Command;
+use pirap_ui::shared::{Command, Menu};
 
 const LIST: &str = "http://shop.test/List";
 const CREATE: &str = "http://shop.test/Create";
@@ -884,4 +886,88 @@ fn a_deleted_request_takes_the_question_of_its_schema_with_it(cx: &mut TestAppCo
     app.click_row("List");
     assert!(!app.has("refuse-host"));
     assert!(server.got().is_empty());
+}
+
+fn ask_from_the_environment(app: &mut Opened<'_>) {
+    app.click(("menu", Menu::Environment as usize));
+    assert!(app.is_focused(("menu", Menu::Environment as usize)));
+    send_and_ask(app, "list");
+    wait(app, "the question", |app| app.has("refuse-host"));
+}
+
+#[gpui_kit::test]
+fn a_host_question_is_asked_over_the_menu_the_user_is_on(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
+    ask_from_the_environment(&mut app);
+    assert_eq!(app.menu(), Menu::Environment);
+    assert!(asks(&mut app, "list.test"), "{:?}", app.texts());
+    assert!(starts(&mut app, "\"List\" has never sent this"));
+    assert!(app.is_focused("refuse-host"));
+    later(&shop);
+    app.click("refuse-host");
+    assert!(!app.has("refuse-host"));
+    assert!(app.is_focused(("menu", Menu::Environment as usize)));
+    assert!(server.got().is_empty());
+}
+
+#[gpui_kit::test]
+fn cmd_period_stops_the_send_of_a_question_from_another_menu(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
+    ask_from_the_environment(&mut app);
+    later(&shop);
+    app.press("cmd-.");
+    assert!(!app.has("refuse-host"));
+    assert_eq!(app.menu(), Menu::Environment);
+    app.click(("menu", Menu::Request as usize));
+    assert!(app.says("Stopped"));
+    assert!(server.got().is_empty());
+}
+
+fn click_the_body_editor(app: &mut Opened<'_>) {
+    let elements = app.cx.update(|window, _| window.elements());
+    let editor = elements.iter().find(|one| {
+        one.label().is_some_and(|label| {
+            ["Body. ", "Body, no value", "Body, line"]
+                .iter()
+                .any(|start| label.starts_with(start))
+        })
+    });
+    let place = editor.expect("the editor of the body").bounds().center();
+    app.cx.simulate_click(place, Modifiers::default());
+    app.settle();
+}
+
+#[gpui_kit::test]
+fn a_file_chosen_late_keeps_the_text_typed_in_the_body(cx: &mut TestAppContext) {
+    const TYPED: &str = "typed while the file panel was open";
+    let mut list = request("List", "POST");
+    list.body = Body::Binary {
+        file: String::new(),
+        extra: Default::default(),
+    };
+    let shop = shop_with([(in_orders("list"), list)]);
+    shop.fakes.files.put("/work/shop/a.png", "x");
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("request-section-3");
+    app.click("body-binary-choose");
+    app.pick("body-kind", 3);
+    click_the_body_editor(&mut app);
+    app.write(TYPED);
+    assert!(app.cx.did_prompt_for_paths(), "no File chooser is open");
+    app.cx
+        .simulate_path_prompt_response(|_| Some(vec!["/work/shop/a.png".into()]));
+    app.settle();
+
+    let body = app.page().request.body;
+    assert_eq!(body.kind(), BodyKind::Binary);
+    let Body::Raw { text, .. } = body.turned_into(BodyKind::Raw) else {
+        panic!("not raw");
+    };
+    assert_eq!(text, TYPED);
 }

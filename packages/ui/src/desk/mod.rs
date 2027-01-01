@@ -14,7 +14,7 @@ use pirap_application::SettingChange;
 use pirap_application::ports::{BrowserOpener, Clock, EditorError, SecretClipboard};
 use pirap_components::Toast;
 use pirap_domain::{DocPath, Settings, SidebarWidth, Theme, WindowPlace, WorkspaceRoot};
-use pirap_text::{Language, Moment, Msg, speak};
+use pirap_text::{Language, Moment, Msg, speak, without_word_ends};
 use pirap_themes::{Scheme, wear};
 
 use crate::actions::set_menu_bar;
@@ -568,7 +568,10 @@ impl Desk {
         let Some(open) = &self.open else {
             return;
         };
-        let found = open.session.search(text, RESULTS_SHOWN);
+        let no_name = without_word_ends(&Msg::RequestNewRequest.text(cx));
+        let found = open
+            .session
+            .search_with_words_for_no_name(text, &no_name, RESULTS_SHOWN);
         let search = self.shell.read(cx).search.clone();
         search.update(cx, |search, cx| search.show_found(found, cx));
     }

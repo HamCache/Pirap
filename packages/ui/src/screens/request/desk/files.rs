@@ -4,8 +4,8 @@ use gpui_kit::{Context, Window};
 use pirap_application::FileUse;
 use pirap_application::session::EditPlace;
 use pirap_components::Toast;
-use pirap_domain::request::{Body, ClientCertificate, FormValue, Request};
-use pirap_domain::{Document, Extra};
+use pirap_domain::Document;
+use pirap_domain::request::{Body, BodyKind, ClientCertificate, FormValue, Request};
 use pirap_text::Msg;
 
 use crate::desk::Desk;
@@ -45,14 +45,11 @@ fn put(wanted: &FilePlace, written: &str, root: &Path, request: &mut Request) {
     match wanted {
         FilePlace::Row(_) => {}
         FilePlace::Body => {
-            let extra = match std::mem::take(&mut request.body) {
-                Body::Binary { extra, .. } => extra,
-                _ => Extra::new(),
-            };
-            request.body = Body::Binary {
-                file: written.to_owned(),
-                extra,
-            };
+            let mut body = request.body.turned_into(BodyKind::Binary);
+            if let Body::Binary { file, .. } = &mut body {
+                set(file);
+            }
+            request.body = body;
         }
         FilePlace::Certificate(part) => {
             let certificate = &mut request.settings.client_certificate;

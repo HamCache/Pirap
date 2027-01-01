@@ -39,6 +39,7 @@ pub(crate) struct RequestDesk {
     schemas: Sends,
     card: Option<AskedAbout>,
     cards_opened: u64,
+    is_making_an_example: bool,
 }
 
 enum Asked {
@@ -315,6 +316,12 @@ impl Desk {
                 },
             ),
             RequestCommand::CreateExample => {
+                let Some(open) = &mut self.open else {
+                    return;
+                };
+                if std::mem::replace(&mut open.request.is_making_an_example, true) {
+                    return;
+                }
                 let words = example_words(cx);
                 self.in_background(
                     window,
@@ -326,6 +333,9 @@ impl Desk {
                         Ok(item.map(|item| item.name).unwrap_or_default())
                     },
                     |desk, made, window, cx| {
+                        if let Some(open) = &mut desk.open {
+                            open.request.is_making_an_example = false;
+                        }
                         match made {
                             Ok(name) => desk.toast(Toast::Done(Msg::ExampleCreated { name }), cx),
                             Err(error) => desk.complain_about_the_tree(error, cx),

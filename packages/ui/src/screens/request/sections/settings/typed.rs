@@ -7,10 +7,10 @@ use pirap_components::{KnownNames, VariableEvent, VariableField, VariableText};
 use pirap_domain::request::RequestSettings;
 use pirap_text::Msg;
 
-use super::alter;
+use super::altered;
 use crate::screens::request::RequestScreen;
 use crate::screens::request::card::follow_with_the_card;
-use crate::screens::request::model::Page;
+use crate::screens::request::model::{Page, RequestChange};
 
 type Read = fn(&RequestSettings) -> String;
 type Parse = fn(&str, &mut RequestSettings) -> Result<(), Msg>;
@@ -31,18 +31,24 @@ struct Taking {
 
 impl Taking {
     fn take(&self, screen: &RequestScreen, typed: &str, cx: &mut Context<RequestScreen>) {
+        if let Some(change) = self.taken(screen, typed) {
+            screen.change(change, cx);
+        }
+    }
+
+    fn taken(&self, screen: &RequestScreen, typed: &str) -> Option<RequestChange> {
         let said = self.said.borrow().clone();
         if said.is_none_or(|said| said == typed) {
-            return;
+            return None;
         }
-        alter(screen, cx, |settings| {
+        altered(screen, |settings| {
             let mut before = self.before.borrow_mut();
             let before = before.get_or_insert_with(|| settings.clone());
             if (self.parse)(typed, settings).is_err() && !typed.trim().is_empty() {
                 settings.clone_from(before);
             }
             self.said.replace(Some((self.read)(settings)));
-        });
+        })
     }
 }
 
@@ -110,11 +116,12 @@ impl TypedBox {
         }
     }
 
-    pub fn commit(&self, screen: &RequestScreen, cx: &mut Context<RequestScreen>) {
-        if self.commit.get() == Commit::OnLeave {
-            let typed = self.text.read(cx).text(cx);
-            self.taking.take(screen, &typed, cx);
+    pub fn left(&self, screen: &RequestScreen, cx: &App) -> Option<RequestChange> {
+        if self.commit.get() != Commit::OnLeave {
+            return None;
         }
+        let typed = self.text.read(cx).text(cx);
+        self.taking.taken(screen, &typed)
     }
 
     pub fn taken_on_leave(self) -> Self {

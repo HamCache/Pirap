@@ -1234,3 +1234,22 @@ fn a_hint_stays_when_another_text_has_nothing_to_say(cx: &mut TestAppContext) {
         Some("base_url. Press Option and Return to edit its value.")
     );
 }
+
+#[gpui_kit::test]
+fn escape_outside_the_card_drops_what_was_typed_for_another_environment(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("http://typed");
+    page.show(prod());
+    page.change(|screen, window, cx| {
+        screen.url.update(cx, |url, cx| url.focus(window, cx));
+    });
+    assert!(page.says("press Escape"));
+    page.heard();
+
+    page.press("escape");
+
+    assert!(!page.is_open());
+    assert_eq!(page.heard(), [CardEvent::Closed]);
+    assert!(page.url_is_focused());
+}

@@ -6,8 +6,8 @@ mod tls;
 mod typed;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Window};
-use pirap_application::session::FieldState;
+use gpui_kit::{AnyElement, App, Context, Window};
+use pirap_application::session::{EditPlace, FieldState};
 use pirap_components::{Button, Mark};
 use pirap_domain::request::{ClientCertificate, ProxyServer, RequestSettings};
 use pirap_domain::{SecretSlot, SecretValue};
@@ -22,7 +22,7 @@ use self::typed::TypedBox;
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::head;
-use crate::screens::request::model::{Page, RequestChange};
+use crate::screens::request::model::{Page, RequestChange, RequestCommand};
 
 pub(super) struct Settings {
     timeout: TypedBox,
@@ -34,19 +34,23 @@ pub(super) struct Settings {
     followed: Followed,
 }
 
+fn altered(
+    screen: &RequestScreen,
+    change: impl FnOnce(&mut RequestSettings),
+) -> Option<RequestChange> {
+    let current = &screen.model.page.as_ref()?.request.settings;
+    let mut next = current.clone();
+    change(&mut next);
+    (next != *current).then(|| RequestChange::Settings(Box::new(next)))
+}
+
 fn alter(
     screen: &RequestScreen,
     cx: &mut Context<RequestScreen>,
     change: impl FnOnce(&mut RequestSettings),
 ) {
-    let page = screen.model.page.as_ref();
-    let Some(current) = page.map(|page| &page.request.settings) else {
-        return;
-    };
-    let mut next = current.clone();
-    change(&mut next);
-    if next != *current {
-        screen.change(RequestChange::Settings(Box::new(next)), cx);
+    if let Some(change) = altered(screen, change) {
+        screen.change(change, cx);
     }
 }
 
@@ -166,10 +170,15 @@ impl Settings {
 
 impl RequestScreen {
     pub(in crate::screens::request) fn commit_typed(&self, cx: &mut Context<Self>) {
-        let editor = self.editor.as_ref();
-        if let Some(tab) = editor.and_then(|editor| editor.sections.settings.as_ref()) {
-            tab.proxy.url.commit(self, cx);
+        if let Some((place, change)) = self.typed_and_not_left(cx) {
+            self.send(RequestCommand::Edit { place, change }, cx);
         }
+    }
+
+    pub(crate) fn typed_and_not_left(&self, cx: &App) -> Option<(EditPlace, RequestChange)> {
+        let tab = self.editor.as_ref()?.sections.settings.as_ref()?;
+        let place = self.model.page.as_ref()?.place.clone()?;
+        Some((place, tab.proxy.url.left(self, cx)?))
     }
 
     fn settings_tab(&mut self) -> Option<&mut Settings> {
