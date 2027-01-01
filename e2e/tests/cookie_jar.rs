@@ -415,6 +415,9 @@ fn cookies_managed_from_the_window_are_what_the_server_gets_and_no_value_leaks()
     run(&session, "shop", "check");
     assert_eq!(server.cookies_of_the_last(), sent_before);
 
+    let shown = format!("{:?}{:?}", session.console(), session.network());
+    assert!(shown.contains("csrf_token ***") && shown.contains("/check"));
+
     let kept = names(&session);
     drop(session);
     drop(app);
@@ -463,6 +466,7 @@ fn cookies_managed_from_the_window_are_what_the_server_gets_and_no_value_leaks()
     ];
     assert_index_is_clean(folder.path(), &secrets);
     for value in secrets {
+        assert!(!shown.contains(value), "Dev Tools show {value}");
         assert_only_in_secret_files(folder.path(), value);
         assert!(
             files_that_hold(app_folder.path(), value).is_empty(),
