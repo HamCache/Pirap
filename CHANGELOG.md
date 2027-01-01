@@ -9,9 +9,12 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- The Request menu, which opens first in a workspace. It lists your drafts and your Collections with their folders and requests, opens requests in tabs, and keeps the open tabs of each branch for the next start. You can write a new request, save it to a Collection, see its changes, and go back to the saved one.
+- The Request menu, which opens first in a workspace. It lists your drafts and Collections, opens requests in tabs, starts a new request with ⌘T, and keeps the open tabs of each branch for the next start.
+- Each request, folder and Collection is a YAML file in `pirap/collections/`. Unsaved edits stay in a draft: you can see what changed, go back to the saved request, and choose which version stays when the file changes outside Pirap.
 - An example collection to try, with ten requests to JSONPlaceholder and tests for each. Make it from the New menu, or from the button in the sidebar while the workspace has no collection. Nothing is sent until you send a request.
-- Send a request with the Send button or ⌘↩. The button becomes Stop until the response comes, and ⌘. stops it too. Each tab sends and stops by itself, and closing a tab stops its request. When a request cannot be sent or gets no response, Pirap says why and shows where to correct it. Pirap asks before it sends a secret to a host for the first time. It also asks before saved cookies go through the proxy of a request or to a server whose certificate is not checked.
+- Send a request with the Send button or ⌘↩. The button becomes Stop until the response comes, and ⌘. stops it too. Each tab sends and stops by itself, and closing a tab stops its request.
+- When a request cannot be sent or gets no response, Pirap says why and shows where to correct it.
+- A question before a secret goes to a host for the first time, also when a script could send it. Pirap asks too before saved cookies go through the proxy of a request or to a server whose certificate is not checked.
 - A bar at the bottom of the window with the branch, a button that opens Pirap on GitHub in your browser, and the version. Select the version to open Settings.
 - Your own order of the menus on the left: drag a menu, press ⌥↑ or ⌥↓, or right-click it. ⌘1 to ⌘8 and the View menu follow your order, and Pirap keeps it on this Mac for every workspace.
 - The Request tab of History: each request that was sent, with its status, time, size and tests, and why one was stopped or not sent. Secrets are hidden.
@@ -22,11 +25,13 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A menu for each item of the Collections tree: create, rename, duplicate, move and delete requests and folders, and create, rename, duplicate and delete Collections. Drag an item, or press ⌥↑ or ⌥↓, to change the order, and undo each move.
 - Move or duplicate a request or folder to another Collection. The variables it uses go along, and Pirap asks first when something changes.
 - Twelve kinds of Auth, from Bearer Token and OAuth 2.0 to AWS Signature and Akamai EdgeGrid. A request can also inherit the one of its folder or Collection. Passwords and tokens stay in `*.secret` files.
+- Get new token for OAuth 2.0 and OpenID Connect, with a sign-in in your browser when the login needs one. Pirap can refresh the token for you.
 - Params with path variables, and bulk edit of a table as text. Headers show what Pirap adds by itself, and a header set keeps headers for every request in the workspace.
 - Every kind of body: form-data with files, x-www-form-urlencoded, raw, binary and GraphQL. GraphQL loads the schema of the server and suggests its fields.
 - Settings of a request: HTTP version, timeout, redirects, cookies, proxy, client certificate and TLS.
 - The response with its body, headers, cookies and tests. The body can be shown as raw text, formatted or as a preview, searched, copied and saved to a file.
 - A card on every `{{variable}}`. Point at it, or press ⌥↩, to see its value and where it comes from, and to change it there.
+- Variables of a folder, a Collection and the whole workspace, beside those of the environment. Names such as `{{$guid}}`, `{{$timestamp}}` and `{{$randomInt}}` get a new value.
 - Scripts before a request and after its response, with the `pm` commands of Postman, tests and snippets. They run without access to your files. What a script saves stays on this Mac until you save it to the environment.
 - Suggestions while you type: `pm` commands in scripts, and the names of your variables in scripts, raw bodies and GraphQL.
 - `pm.vault` keeps secrets for scripts on this Mac. Pirap asks before the scripts of a Collection use it.
@@ -40,6 +45,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- ⌘W closes the open tab of the Request menu. Without one it closes the window as before, and ⇧⌘W always closes the window.
 - The branch button moved from the top bar to the bar at the bottom. It opens the branches in a window, which closes when a switch succeeds, when you press its close button or when you open the Git menu from it, and stays open with the reason when git refuses.
 - The smallest window is 900 × 624, so that every menu stays clear of the bar at the bottom. A smaller window from an older version opens at that size.
 

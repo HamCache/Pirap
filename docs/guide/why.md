@@ -1,9 +1,9 @@
 ---
 title: Why Pirap
-description: Pirap keeps API work as files in your own folder and follows your git branch. Version 0.1.0 covers environments, secrets and history. Requests and tests come later.
+description: Pirap keeps API work as files in your own folder and follows your git branch. Version 0.2.0 sends requests and runs pm scripts. Flows and load tests come later.
 faq:
   - q: Is Pirap a replacement for Postman?
-    a: Not yet, because version 0.1.0 does not send requests. The plan covers daily request work, including pm scripts, and the import and export of Postman collections. It does not cover Postman's cloud features, such as team package libraries.
+    a: For daily request work with pm scripts, it can be. The import and export of Postman collections is planned for version 0.3.0. The plan does not cover Postman's cloud features, such as team package libraries.
   - q: Which operating systems does Pirap run on?
     a: macOS 13.0 or later. Code that only works on macOS is kept in its own layer so that other systems can follow later.
   - q: What does the name mean?
@@ -16,14 +16,15 @@ Pirap is an API client that stores your work as files in a folder you choose, ne
 
 ## What it does today
 
-- **Environments are stored beside the code.** Each one is a YAML file, so a pull request can change the code and its variables together.
+- **It sends requests.** [Requests](./requests) go over HTTP, with GraphQL and twelve kinds of Auth.
+- **Scripts test the response.** [Scripts](./scripts) use the `pm` commands that common Postman scripts use.
+- **Requests and environments are stored beside the code.** Each one is a YAML file, so a pull request can change the code and its requests together.
 - **The screen follows your branch.** Switch branch in any tool and Pirap shows that branch's files. Unsaved edits stay with the [branch where you made them](./git).
 - **Secrets stay out of git.** Secret values have [their own files](./secrets). Pirap keeps those files ignored and asks before it saves a credential anywhere else.
-- **There is a record of what happened.** [History](./history) says who changed what, when and on which branch.
+- **There is a record of what happened.** [History](./history) says who changed or sent what, when and on which branch.
 
 ## What comes next
 
-- **Requests**, one YAML file each, with [`pm` scripts](./scripts), in version `0.2.0`.
 - **Import and export** of [OpenAPI, Postman and other formats](./import-export) in version `0.3.0`.
 - **Tests** in the same app: [flows](./flows) and [NFTs](./nfts) in version `0.4.0`, and [load tests](./load-tests) in version `0.5.0`.
 - **AI access** through a local [MCP](./mcp) server in version `0.6.0`.
@@ -36,12 +37,12 @@ Pirap is an API client that stores your work as files in a folder you choose, ne
 
 ## At a glance
 
-| | Version 0.1.0 | Planned |
+| | Version 0.2.0 | Planned |
 | --- | --- | --- |
 | Where your work is stored | Files in a folder you choose | The same |
-| File format | YAML, one file for each environment | YAML, one file for each request |
+| File format | YAML, one file for each request and environment | The same |
 | Variables | From `.env`, `.envrc`, Cargo, Docker Compose, JSON and YAML | Also from Postman, Insomnia and Bruno |
-| Scripts | None | The `pm` commands that common Postman scripts use |
+| Scripts | The `pm` commands that common Postman scripts use | The same |
 | Load tests | None | Built in, with k6 names, and k6 scripts in and out |
 | AI access | None | A local MCP server, off until you turn it on |
 | Platform | macOS 13.0 or later | macOS first |

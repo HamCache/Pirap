@@ -39,11 +39,11 @@ Fixes between phases raise the last number, such as `0.2.1`.
 | New feature | With the next phase, `0.2.0` to `0.3.0` | `1.0.0` to `1.1.0` |
 | Something you rely on breaks | With the next phase, `0.2.0` to `0.3.0` | `1.0.0` to `2.0.0` |
 
-"Something you rely on" means the workspace files. The `pm` commands, the MCP tools and the `pirap` command join them when their phases are released.
+"Something you rely on" means the workspace files and the `pm` commands. The MCP tools and the `pirap` command join them when their phases are released.
 
 ## File format
 
-Workspace files carry their own format number, separate from the app's version. It is the first line of each file, `pirap: 1` in version `0.1.0`, and goes up only when the format changes.
+Workspace files carry their own format number, separate from the app's version. It is the first line of each file, `pirap: 1` in version `0.2.0`, and goes up only when the format changes.
 
 - A newer app reads older formats. It writes the new format only when you save.
 - An older app does not open a newer format. It names the format the file needs and leaves the file as it is.
