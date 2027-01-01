@@ -65,8 +65,21 @@ fn is_previewed_first(cx: &mut App) -> bool {
     false
 }
 
-pub(super) struct Body {
-    pub own: Option<DocPath>,
+pub(in crate::screens) trait HoldsBody: Sized + 'static {
+    const SAVES: bool;
+
+    fn with_body(
+        &mut self,
+        got: &Got,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Body, &mut Context<Self>),
+    );
+
+    fn save_body(&mut self, got: &Got, window: &mut Window, cx: &mut Context<Self>);
+}
+
+pub(in crate::screens) struct Body {
+    pub(super) own: Option<DocPath>,
     shape: Shape,
     is_text: bool,
     view: View,
@@ -87,6 +100,28 @@ impl Part for Body {
     }
 
     fn new(got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
+        Self::open(got, window, cx)
+    }
+
+    fn draw(
+        &mut self,
+        got: &Got,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> AnyElement {
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(self.show(got, window, cx))
+            .children(strip::strip(got, self.own.as_ref(), cx))
+            .into_any_element()
+    }
+}
+
+impl Body {
+    pub fn open<H: HoldsBody>(got: &Got, window: &mut Window, cx: &mut Context<H>) -> Self {
         let answer = &got.answer;
         let shape = shape::shape(&answer.headers, &answer.body);
         let of_its_text = shape::language_of_its_text(shape, answer.body.len());
@@ -123,11 +158,11 @@ impl Part for Body {
         }
     }
 
-    fn draw(
+    pub fn show<H: HoldsBody>(
         &mut self,
         got: &Got,
         window: &mut Window,
-        cx: &mut Context<RequestScreen>,
+        cx: &mut Context<H>,
     ) -> AnyElement {
         self.fill(got, window, cx);
         let toolbar = (self.shape != Shape::Empty).then(|| self.toolbar(got, cx));
@@ -140,13 +175,10 @@ impl Part for Body {
             .children(toolbar)
             .child(content)
             .children(self.note(cx))
-            .children(strip::strip(got, self.own.as_ref(), cx))
             .into_any_element()
     }
-}
 
-impl Body {
-    fn format(&mut self, got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) {
+    fn format<H: HoldsBody>(&mut self, got: &Got, window: &mut Window, cx: &mut Context<H>) {
         let (text, language) = (self.raw.clone(), self.language);
         let is_by_line = self.is_by_line;
         let made = |pretty: Option<String>| match pretty {
@@ -175,7 +207,7 @@ impl Body {
         .detach();
     }
 
-    fn fill(&mut self, got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) {
+    fn fill<H: HoldsBody>(&mut self, got: &Got, window: &mut Window, cx: &mut Context<H>) {
         if !self.is_text || self.view == View::Preview {
             return;
         }
@@ -203,27 +235,29 @@ impl Body {
         self.view == View::Pretty && matches!(self.pretty, Pretty::Making)
     }
 
-    fn save_button(got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
+    fn save_button<H: HoldsBody>(got: &Got, cx: &mut Context<H>) -> Option<Button> {
         let got = got.clone();
         let screen = cx.entity();
-        Button::new("answer-save-body", Msg::AnswerSave.text(cx))
-            .on_click(move |_, window, cx| {
-                screen.update(cx, |screen, cx| screen.save_answer(&got, window, cx));
-            })
-            .into_any_element()
+        H::SAVES.then(|| {
+            Button::new("answer-save-body", Msg::AnswerSave.text(cx)).on_click(
+                move |_, window, cx| {
+                    screen.update(cx, |screen, cx| screen.save_body(&got, window, cx));
+                },
+            )
+        })
     }
 
-    fn cannot_show(
+    fn cannot_show<H: HoldsBody>(
         got: &Got,
         heading: Msg,
         about: Msg,
-        cx: &mut Context<RequestScreen>,
+        cx: &mut Context<H>,
     ) -> AnyElement {
         let button = Self::save_button(got, cx);
         centred(cx)
             .child(title(heading.text(cx), cx))
             .child(words(about.text(cx)))
-            .child(button)
+            .children(button)
             .into_any_element()
     }
 
@@ -265,7 +299,7 @@ impl Body {
             .into_any_element()
     }
 
-    fn content(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
+    fn content<H: HoldsBody>(&self, got: &Got, cx: &mut Context<H>) -> AnyElement {
         let length = size(got.answer.body.len() as u64);
         match self.shape {
             Shape::Empty => centred(cx)
@@ -309,14 +343,16 @@ impl Body {
         }
     }
 
-    fn copy(&mut self, cx: &mut Context<RequestScreen>) {
+    fn copy<H: HoldsBody>(&mut self, cx: &mut Context<H>) {
         let text = self.code.read(cx).text(cx);
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
         self.note = Some(Note::Copied);
     }
 }
 
-impl RequestScreen {
+impl HoldsBody for RequestScreen {
+    const SAVES: bool = true;
+
     fn with_body(
         &mut self,
         got: &Got,
@@ -334,12 +370,14 @@ impl RequestScreen {
         cx.notify();
     }
 
-    fn save_answer(&mut self, got: &Got, window: &mut Window, cx: &mut Context<Self>) {
+    fn save_body(&mut self, got: &Got, window: &mut Window, cx: &mut Context<Self>) {
         let shape = shape::shape(&got.answer.headers, &got.answer.body);
         let name = shape::file_name(&got.answer.headers, shape);
         self.choose_where_to_save(got.clone(), &name, window, cx);
     }
+}
 
+impl RequestScreen {
     pub(in crate::screens::request) fn answer_was_saved(
         &mut self,
         got: &Got,

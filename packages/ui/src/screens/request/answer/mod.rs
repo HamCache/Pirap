@@ -1,4 +1,4 @@
-mod body;
+pub(in crate::screens) mod body;
 mod cookies;
 pub(in crate::screens::request) mod failure;
 mod headers;
@@ -84,7 +84,7 @@ impl AnswerParts {
             AnswerPart::Body => {
                 let body = self
                     .body
-                    .get_or_insert_with(|| body::Body::new(got, window, cx));
+                    .get_or_insert_with(|| body::Body::open(got, window, cx));
                 body.own = Some(own.clone());
                 body.draw(got, window, cx)
             }
