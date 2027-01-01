@@ -1238,3 +1238,30 @@ fn a_renewal_with_an_id_token_for_someone_else_keeps_only_the_other_tokens() {
     assert_eq!(sent, wrong);
     assert_eq!(kept, texts(["access-1", "refresh-1", &id_token_for(600)]));
 }
+
+#[test]
+fn a_collection_gets_its_own_token_with_its_own_variables() {
+    let orders = collection();
+    let group = json!({
+        "auth": auth(json!({ "token_url": "{{login_url}}" })),
+        "variables": [{ "name": "login_url", "value": "https://login.test/token" }],
+    });
+    let group = serde_json::from_value(group).unwrap();
+    let inherits = json!({ "url": API }).to_string();
+    let lab = Lab::new([
+        (orders.clone(), Document::Collection(group)),
+        (create(), request(&inherits)),
+    ]);
+    let session = lab.open();
+    for slot in ["auth/client_secret", "auth/password"] {
+        let slot = SecretSlot::parse(slot).unwrap();
+        let value = SecretValue::new("made-up-secret");
+        session.set_secret_field(&orders, &slot, value).unwrap();
+    }
+    let login = login(|_| (200, json!({ "access_token": "t" })), no_browser);
+    let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+    session
+        .get_token(&login.ports, &orders, &Actor::User, &consent, &stop)
+        .unwrap();
+    assert_eq!(sent_token(&session, &silent()).unwrap(), "Bearer t");
+}

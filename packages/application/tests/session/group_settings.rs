@@ -538,3 +538,26 @@ fn a_certificate_row_that_is_removed_takes_its_paths_and_its_passphrase_with_it(
         .unwrap();
     assert_eq!(paths.keys().collect::<Vec<_>>(), [&again]);
 }
+
+#[test]
+fn the_names_with_a_value_on_a_group_include_its_own_variables() {
+    let lab = Lab::new([
+        (
+            collection(),
+            Document::Collection(group(
+                r#"{"variables":[{"name":"of_the_collection","value":"1"}]}"#,
+            )),
+        ),
+        (
+            outer(),
+            Document::Folder(group(
+                r#"{"variables":[{"name":"of_the_folder","value":"2"}]}"#,
+            )),
+        ),
+    ]);
+    let session = lab.open();
+    let names = |path: &DocPath| session.around_group(path).unwrap().names;
+    let (above, own) = (name("of_the_collection"), name("of_the_folder"));
+    assert!(names(&outer()).contains(&above) && names(&outer()).contains(&own));
+    assert!(names(&collection()).contains(&above) && !names(&collection()).contains(&own));
+}

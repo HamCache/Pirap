@@ -11,6 +11,7 @@ use super::{AuthAbove, SessionError, State, WorkspaceSession};
 use crate::ports::{Certificate, CertificateFiles, CertificatePaths, ExternalFileError};
 use crate::sending::{
     FileUse, FilesHere, RowCertificate, SendProblem, last_of_each_name, lower, names_of,
+    names_with_a_value,
 };
 use crate::variables::Sheet;
 
@@ -59,6 +60,7 @@ pub struct NewRequestPresets {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AroundGroup {
+    pub names: BTreeSet<VarName>,
     pub counts: GroupCounts,
     pub auth_above: Option<AuthAbove>,
     pub proxy_above: Option<ProxyAbove>,
@@ -298,7 +300,9 @@ impl WorkspaceSession {
         let state = self.state();
         let group = state.sheet(path)?.document.group()?;
         let environment = state.active_environment();
+        let names = state.on_screen(path).map(|all| names_with_a_value(&all));
         Some(AroundGroup {
+            names: names.unwrap_or_default(),
             counts: state.counts_of(path, group),
             auth_above: state.auth_above(path),
             proxy_above: state.proxy_above(path),

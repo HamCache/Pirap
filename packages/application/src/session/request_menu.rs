@@ -63,7 +63,7 @@ impl State {
                 };
                 (name, request.method.clone())
             }
-            Some(_) | None => (path.file_stem().to_owned(), String::new()),
+            Some(_) | None => (self.title_of(path), String::new()),
         };
         RequestItem {
             path: path.clone(),
