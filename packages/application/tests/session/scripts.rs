@@ -834,6 +834,43 @@ fn cookies_that_a_script_read_ask_only_when_they_go_to_another_host() {
 }
 
 #[test]
+fn the_engine_can_hide_what_scripts_before_it_and_its_own_requests_made_known() {
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let told = seen.clone();
+    let work = move |order: &ScriptOrder, host: &dyn ScriptHost, outcome: &mut ScriptOutcome| {
+        let secrets = host.secrets();
+        let hide = || secrets.hide("blue-horse-7 and brown-fox-31".to_owned());
+        match order.source.as_str() {
+            "collection before" => {
+                let kept = change(Level::Environment, "login_token", Some("blue-horse-7"));
+                outcome.changes.push(kept);
+            }
+            "folder before" => {
+                told.lock().unwrap().push(hide());
+                let stop = StopSwitch::default();
+                host.send(&get("{{host}}/login"), &stop).unwrap();
+                told.lock().unwrap().push(hide());
+            }
+            _ => {}
+        }
+    };
+    let bench = Bench {
+        sender: Arc::new(FakeSender::new(|order, _| {
+            if let Some(cookies) = &order.cookies {
+                cookies.take(&order.url, &["cart=brown-fox-31".to_owned()]);
+            }
+            Ok(answer_to(order, 200, &[], ""))
+        })),
+        ..Bench::new(shop("{{host}}/orders"), Box::new(work))
+    };
+    bench.send().unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        ["*** and brown-fox-31", "*** and ***"]
+    );
+}
+
+#[test]
 fn what_the_request_of_a_script_sets_by_cookie_is_hidden_in_its_lines() {
     let work = on("own before", |host, _| {
         let stop = StopSwitch::default();

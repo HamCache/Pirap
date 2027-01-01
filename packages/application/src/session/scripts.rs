@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use pirap_domain::request::Request;
 use pirap_domain::{
     Address, Carried, DocKind, DocPath, Document, Globals, Level as LevelName, LevelValues,
-    RedactedText, ResolvedValue, RunValue, SecretMap, SecretSlot, SecretValue, VarName,
+    RedactedText, Redactor, ResolvedValue, RunValue, SecretMap, SecretSlot, SecretValue, VarName,
 };
 
 use super::consent::Gate;
@@ -18,9 +18,10 @@ use crate::lock;
 use crate::ports::{
     Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
     ScriptEvent, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine,
-    ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SendError, StopSwitch,
-    TestResult, TestVerdict, ValueChange, WrittenValue,
+    ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SecretHider, SendError,
+    StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
 };
+use crate::privacy::Privacy;
 use crate::save_guard::Answers;
 use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
@@ -41,6 +42,7 @@ pub(super) struct Scripting<'a> {
     pub on_screen: OnScreen,
     set_for_this_run: BTreeMap<VarName, ScriptValue>,
     secrets: Vec<SecretValue>,
+    hider: Arc<SecretsOfTheSend>,
     reached: Arc<Reached>,
     bytes_of_answers: AtomicUsize,
     report: Mutex<ScriptReport>,
@@ -120,8 +122,27 @@ impl ScriptHost for Host<'_> {
         Some(self.jar.clone())
     }
 
+    fn secrets(&self) -> Arc<dyn SecretHider> {
+        self.scripting.hider.clone()
+    }
+
     fn print(&self, line: ScriptLine) {
         self.scripting.print(self.place, line);
+    }
+}
+
+struct SecretsKnownNow {
+    used: Redactor,
+    privacy: Privacy,
+}
+
+struct SecretsOfTheSend(Mutex<SecretsKnownNow>);
+
+impl SecretHider for SecretsOfTheSend {
+    fn hide(&self, text: String) -> String {
+        let known = lock(&self.0);
+        let text = known.used.redact(&text);
+        known.privacy.hide(None, text.as_str()).to_string()
     }
 }
 
@@ -134,8 +155,7 @@ impl<'a> Scripting<'a> {
         stop: &'a StopSwitch,
         on_screen: OnScreen,
     ) -> Self {
-        let collection = on_screen.collection();
-        let document = collection.map_or(path, |level| &level.path).clone();
+        let document = on_screen.holder_of_the_scripts().clone();
         Self {
             session,
             ports,
@@ -146,6 +166,7 @@ impl<'a> Scripting<'a> {
             on_screen,
             set_for_this_run: BTreeMap::new(),
             secrets: Vec::new(),
+            hider: Arc::new(SecretsOfTheSend(Mutex::new(session.secrets_known_now(&[])))),
             reached: Arc::new(Reached::new(document)),
             bytes_of_answers: AtomicUsize::new(0),
             report: Mutex::default(),
@@ -298,6 +319,7 @@ impl<'a> Scripting<'a> {
                 reached: self.reached.clone(),
             }),
         };
+        self.tell_the_engine_what_to_hide();
         let outcome = self.ports.scripts.run(&order, &host, self.stop);
         if script.place.moment == ScriptMoment::BeforeRequest {
             self.on_screen.document = Document::Request(Box::new(outcome.request));
@@ -456,6 +478,12 @@ impl<'a> Scripting<'a> {
     fn learn_the_cookies(&self) {
         let session = self.session;
         session.work_on_private_files(|notices| session.learn_from(&self.jar, notices));
+        self.tell_the_engine_what_to_hide();
+    }
+
+    fn tell_the_engine_what_to_hide(&self) {
+        let known = self.session.secrets_known_now(&self.secrets);
+        *lock(&self.hider.0) = known;
     }
 
     fn print(&self, place: &ScriptPlace, line: ScriptLine) {
@@ -655,6 +683,13 @@ impl ForTheDisk {
 }
 
 impl WorkspaceSession {
+    fn secrets_known_now(&self, used: &[SecretValue]) -> SecretsKnownNow {
+        SecretsKnownNow {
+            used: Redactor::new(used),
+            privacy: self.privacy(),
+        }
+    }
+
     fn keep_script_values(&self, values: ForTheDisk) -> BTreeSet<DocPath> {
         if values.0.is_empty() {
             return BTreeSet::new();

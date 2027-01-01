@@ -6,6 +6,7 @@ use pirap_domain::{
 
 use super::super::{Entry, State};
 use super::TreeError;
+use crate::variables::names_set_secretly_by_scripts;
 
 impl State {
     pub(super) fn check_name_is_free(
@@ -80,6 +81,7 @@ impl State {
         let left = left.map(|private| (&private.secrets, &private.locals));
         for (secrets, locals) in in_files.chain(left) {
             names.extend(secrets.keys().filter_map(SecretSlot::as_variable));
+            names.extend(names_set_secretly_by_scripts(secrets));
             names.extend(locals.keys().cloned());
         }
         let labels = self.labels.known();

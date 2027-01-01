@@ -10,7 +10,7 @@ use std::sync::Arc;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{TestAppContext, point, px};
 use pirap_application::testing::{ManualClock, RecordingBrowser, RecordingClipboard, send_ports};
-use pirap_domain::{RailMenu, Timestamp, WorkspaceRoot};
+use pirap_domain::{RailMenu, Theme, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
 use pirap_ui::shared::{Command, Menu};
 

@@ -1,25 +1,11 @@
-use pirap_application::ports::{DocumentStore, SecretChanges};
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, WorkspaceSession};
 use pirap_application::{RowValue, VariableEdit};
-use pirap_domain::{Actor, Event, SecretMap, SecretSlot, SecretValue, Variable};
+use pirap_domain::{Actor, Event, Variable};
 
 use crate::lab::{Lab, dev, environment, name, pairs, set, shown, staging};
 
 const TOKEN: &str = "blue-horse-7";
-
-fn by_a_script(variable: &str) -> SecretSlot {
-    SecretSlot::set_by_a_script(&name(variable))
-}
-
-fn put(lab: &Lab, variable: &str, value: &str) {
-    let changes = SecretChanges {
-        set: SecretMap::from([(by_a_script(variable), SecretValue::new(value))]),
-        ..SecretChanges::default()
-    };
-    let documents = &lab.workspace.documents;
-    documents.change_secrets(&dev(), changes).unwrap();
-}
 
 fn save(session: &WorkspaceSession) {
     let saved = session.save(&dev(), &Answers::default(), &Actor::User);
@@ -40,8 +26,8 @@ fn a_secret_that_a_script_set_is_shown_as_a_secret_and_comes_out_only_when_asked
         dev(),
         environment(&[("session", "from-the-file"), ("a", "1")]),
     )]);
-    put(&lab, "session", TOKEN);
-    put(&lab, "login", "green-owl-9");
+    lab.put_secret_of_a_script(&dev(), "session", TOKEN);
+    lab.put_secret_of_a_script(&dev(), "login", "green-owl-9");
     let session = lab.open();
     let rows = pairs(&[("session", "***"), ("a", "1"), ("login", "***")]);
     assert_eq!(shown(&session, &dev()), rows);
@@ -57,8 +43,8 @@ fn a_secret_that_a_script_set_is_shown_as_a_secret_and_comes_out_only_when_asked
 #[test]
 fn only_a_save_to_the_environment_labels_the_variable_and_the_value_stays_out_of_the_yaml() {
     let lab = Lab::new([(dev(), environment(&[("session", "from-the-file")]))]);
-    put(&lab, "session", TOKEN);
-    put(&lab, "login", "green-owl-9");
+    lab.put_secret_of_a_script(&dev(), "session", TOKEN);
+    lab.put_secret_of_a_script(&dev(), "login", "green-owl-9");
     let session = lab.open();
     session
         .edit_variable(&dev(), set("session", "from-the-file"))
@@ -86,7 +72,7 @@ fn only_a_save_to_the_environment_labels_the_variable_and_the_value_stays_out_of
 #[test]
 fn a_value_typed_over_a_secret_of_a_script_removes_it_with_the_save() {
     let lab = Lab::new([(dev(), environment(&[("session", "a")]))]);
-    put(&lab, "session", TOKEN);
+    lab.put_secret_of_a_script(&dev(), "session", TOKEN);
     let session = lab.open();
     session
         .edit_variable(&dev(), set("session", "typed"))
@@ -100,7 +86,7 @@ fn a_value_typed_over_a_secret_of_a_script_removes_it_with_the_save() {
 #[test]
 fn a_copy_of_a_secret_of_a_script_does_not_reach_the_yaml_unasked() {
     let lab = Lab::new([(dev(), environment(&[("note", "")]))]);
-    put(&lab, "session", TOKEN);
+    lab.put_secret_of_a_script(&dev(), "session", TOKEN);
     let session = lab.open();
     let copy = format!("it is {TOKEN}");
     session.edit_variable(&dev(), set("note", &copy)).unwrap();
@@ -115,7 +101,7 @@ fn a_copy_of_a_secret_of_a_script_does_not_reach_the_yaml_unasked() {
 #[test]
 fn a_secret_of_a_script_can_be_forgotten_and_never_shows_in_history() {
     let lab = Lab::new([(dev(), environment(&[])), (staging(), environment(&[]))]);
-    put(&lab, "session", TOKEN);
+    lab.put_secret_of_a_script(&dev(), "session", TOKEN);
     let session = lab.open();
     session
         .switch_environment(Some(&dev()), &Actor::User)
@@ -138,7 +124,7 @@ fn a_secret_of_a_script_can_be_forgotten_and_never_shows_in_history() {
 #[test]
 fn a_row_of_a_script_secret_is_told_from_one_that_is_missing() {
     let lab = Lab::new([(dev(), environment(&[]))]);
-    put(&lab, "session", TOKEN);
+    lab.put_secret_of_a_script(&dev(), "session", TOKEN);
     let view = lab.open().document(&dev()).unwrap();
     let is_there = RowValue::Secret {
         is_on_this_computer: true,

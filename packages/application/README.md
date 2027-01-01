@@ -95,7 +95,7 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - `SendProblem::Missing` lists every variable, path variable and secret field without a value at once. A step of the path such as `:id` needs an enabled row with a value. When its row is switched off, it is sent as it is typed.
 - A value of a variable may name other variables. A secret value is used as it is.
 - Without its own Auth a request takes the one of the nearest folder, then of the Collection. `type: none` stops that search. The secret of an inherited form is in the `*.secret` of the document that has the form.
-- A secret typed in a form never stays in the document: `keep_apart` (`secret_fields.rs`) moves it to the edited secrets at each edit and again at the save. The slot `cleared/<slot>` in a draft says that the user emptied a field whose old value is still in `*.secret`.
+- A secret typed in a form never stays in the document: `keep_apart` (`secret_fields.rs`) moves it to the edited secrets at each edit and again at the save. The slot `cleared/<slot>` in a draft says that the user emptied a field whose old value is still in `*.secret`. The save removes that value. When another local branch has the document, it writes an empty value instead: like a new value, and like an emptied secret variable, that counts for every branch, because they share the file. A field that is only not used here any more, because of another kind of Auth or a `{{variable}}`, leaves its value to the other branch.
 - `SendOrder::private_headers` names the typed headers whose value holds a secret variable or looks secret. The `Sender` drops them when a redirect leaves the origin. `SendOrder::is_payload_private` says the same about a body with a secret variable or a chosen file: the `Sender` ends the send instead of repeating it to another origin.
 - A file is sent only when this user chose it on this computer, for that use: a file chosen as a certificate is not sent as a body. Its real place counts, so a link that now leads elsewhere is refused. The `Sender` gets the real place.
 - `Consent` is an argument of `send` and `get_token`, one for each call. Right before a secret, a client certificate or a chosen file leaves for a host, `session/consent.rs` asks it about the deliveries that are new. It blocks the thread of the send, and a stop ends the wait. "No" ends in `SendProblem::NotAgreed` and nothing is sent. A yes is remembered when it is given. An actor who is not the user is never asked: something new is refused. The key has the workspace, the Environment, the document, the variable, field or file, the scheme, host and port, whether TLS is checked, the proxy, and whether auth may go on to other hosts. The secrets of a login are asked about when they go to the login server or to the page in the browser, also when discovery found the address, and a proxy password when it goes to the proxy.
@@ -129,6 +129,18 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 - `undo_variable` answers `ChangedElsewhere` when the file changed since, also by a later save in this window. Undo the latest save first. An answer "not a secret" stays remembered.
 - An empty text in an empty slot is not saved.
 - `edit_variables_as_text` fails with `ChangedMeanwhile` when the variables are no longer those the text was made from. A new name is labelled when the line of a secret is gone in the same edit.
+
+### The tree of Collections
+
+- `tree` gives a flat list in the order on screen. `is_shown` is false inside a closed folder. A request that was never saved is a draft and not in the tree. An item whose file cannot be read has a `problem`.
+- A drop, "Move to…" and the ⌥ arrows are one command: a `Place` is the group to go into and the item to stand before. A `Moved` without `undo` changed nothing.
+- `rename_in_tree` changes the name in the YAML. The file keeps its name, so tabs, drafts, tokens and other branches need no change.
+- Everything of a move is one `DocumentStore::change_many`: all files or none. `undo_move` puts every byte back, and refuses when one of those files or the branch changed since.
+- A move or a copy takes along the variables it uses, into the Collection it goes to. A name with another value there gets a number, and the request, its scripts and its draft use the new name. The old Collection keeps its variables. Values come from the files; an unsaved one stays in its draft.
+- What the user agreed to stays agreed after a move, for the secrets, the certificate and the files that move along, and for the login server when its address is written in the form. The user is asked again about a login server that discovery found, and about scripts when the request comes under another Collection, because other scripts then reach other secrets. A copy is asked about anew.
+- Show the `MovePreview` before or after: what was carried, which Auth and scripts of the groups around it change, and the names that Pirap could not settle: one that an Environment decides, one that has another value there, and a script that makes a name itself.
+- Ask with `preview_tree_deletion` first, then call `delete_in_tree`. It drops the drafts of what it deletes. A copy gets no token of a login, and asks again before a secret goes to a host.
+- `search` looks at names and URLs with every known secret hidden, and never at values.
 
 ### Git menu
 

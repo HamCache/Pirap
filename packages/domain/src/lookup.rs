@@ -18,8 +18,18 @@ pub enum Level {
 pub enum ValueSource {
     ThisRun,
     LocalFile,
+    SecretFromScript,
     SecretFile,
     Document,
+}
+
+impl ValueSource {
+    pub fn is_a_script(self) -> bool {
+        match self {
+            Self::LocalFile | Self::SecretFromScript => true,
+            Self::ThisRun | Self::SecretFile | Self::Document => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +131,7 @@ impl LevelValues<'_> {
         }
         if let Some((_, secret)) = secret_set_by_a_script(self.secrets, name) {
             let value = ResolvedValue::Secret(secret.clone());
-            return Some((value, ValueSource::SecretFile));
+            return Some((value, ValueSource::SecretFromScript));
         }
         if let Some(local) = self.locals.get(name) {
             let value = if enabled.is_some_and(Variable::is_secret) {
@@ -324,7 +334,7 @@ mod tests {
         let expected = Resolved {
             value: secret.clone(),
             level: Level::Environment,
-            source: ValueSource::SecretFile,
+            source: ValueSource::SecretFromScript,
         };
         assert_eq!(resolve_in(&values), Some(expected.clone()));
         values.variables.clear();

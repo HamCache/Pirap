@@ -223,7 +223,7 @@ impl<'a> Sheet<'a> {
         }
     }
 
-    fn script_value_in_effect(self, name: &VarName) -> Option<SeenValue<'a>> {
+    pub fn script_value_in_effect(self, name: &VarName) -> Option<SeenValue<'a>> {
         let text = self.script_text(name)?;
         let is_labelled = self.effective(name).is_some_and(Variable::is_secret);
         let is_set_secretly = secret_set_by_a_script(self.stored_secrets(), name).is_some();
@@ -252,7 +252,7 @@ impl<'a> Sheet<'a> {
         self.stored.and_then(|stored| script_text_in(stored, name))
     }
 
-    fn script_text(self, name: &VarName) -> Option<&'a str> {
+    pub fn script_text(self, name: &VarName) -> Option<&'a str> {
         let local = self.kept_by_a_script(name)?;
         if self.typed_over_scripts.contains(name) {
             return None;

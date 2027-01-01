@@ -8,7 +8,9 @@ use pirap_application::ports::{HistoryQuery, StopSwitch};
 use pirap_application::session::{NewName, Notice, Place, WorkspaceSession};
 use pirap_domain::{Actor, DocPath, Document, HistoryFilter, HistoryMenu, WorkspacePath};
 
-use crate::fixture::{CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, document};
+use crate::fixture::{
+    CHANGED_FILES, Fixture, LAST_DOCUMENT, RARE_TEXT, REQUESTS, document, request,
+};
 use crate::sending::{script, send_overhead};
 use crate::support::{git, save_now, set};
 
@@ -16,7 +18,7 @@ type Measure = fn(&Fixture) -> Vec<f64>;
 
 pub const HOLD: &str = "hold";
 
-pub const ROWS: [(&str, Measure); 14] = [
+pub const ROWS: [(&str, Measure); 17] = [
     ("open_workspace", open_workspace),
     ("branch_switch", branch_switch),
     ("history_first_page", history_first_page),

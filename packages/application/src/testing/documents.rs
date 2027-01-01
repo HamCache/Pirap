@@ -551,9 +551,7 @@ impl DocumentStore for MemoryDocuments {
         if let Some(error) = &inner.refuses_local_changes {
             return Err(error.clone());
         }
-        let locals = inner.private_values(path).1;
-        locals.extend(changes.set);
-        locals.retain(|name, _| !changes.remove.contains(name));
+        change_locals(inner.private_values(path).1, changes);
         Ok(())
     }
 

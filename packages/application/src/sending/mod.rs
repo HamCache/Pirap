@@ -204,15 +204,7 @@ impl Level {
     }
 
     pub fn set_by_a_script(&self, name: &VarName) -> Option<ScriptValue> {
-        let secret = secret_set_by_a_script(&self.secrets, name);
-        let secret = secret.map(|(slot, value)| {
-            let text = value.expose().to_owned();
-            if slot.is_json() {
-                ScriptValue::Json(text)
-            } else {
-                ScriptValue::Text(text)
-            }
-        });
+        let secret = secret_script_value(&self.secrets, name);
         secret.or_else(|| self.locals.get(name).cloned())
     }
 
@@ -240,6 +232,16 @@ impl Level {
     }
 }
 
+pub(crate) fn secret_script_value(secrets: &SecretMap, name: &VarName) -> Option<ScriptValue> {
+    let (slot, value) = secret_set_by_a_script(secrets, name)?;
+    let text = value.expose().to_owned();
+    Some(if slot.is_json() {
+        ScriptValue::Json(text)
+    } else {
+        ScriptValue::Text(text)
+    })
+}
+
 #[derive(Clone)]
 pub(crate) struct OnScreen {
     pub head: Head,
@@ -252,6 +254,11 @@ pub(crate) struct OnScreen {
 }
 
 impl OnScreen {
+    pub fn holder_of_the_scripts(&self) -> &DocPath {
+        let collection = self.collection().map(|level| &level.path);
+        collection.unwrap_or(&self.own.path)
+    }
+
     pub fn collection(&self) -> Option<&Level> {
         let mut groups = self.groups.iter();
         groups.find(|level| level.path.kind() == DocKind::Collection)

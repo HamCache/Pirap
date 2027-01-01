@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
-    ScriptOrder, ScriptRunner, ScriptValue, Sent, StopSwitch, Timings,
+    ScriptOrder, ScriptRunner, ScriptValue, SecretHider, Sent, StopSwitch, Timings,
 };
 use pirap_application::testing::FakeConsent;
 use pirap_domain::Level;
@@ -31,6 +31,12 @@ console.log('saved', pm.environment.get('order_id'));
 
 struct Nobody;
 
+impl SecretHider for Nobody {
+    fn hide(&self, text: String) -> String {
+        text
+    }
+}
+
 impl ScriptHost for Nobody {
     fn send(&self, _: &Request, _: &StopSwitch) -> Result<Answer, String> {
         Err("this script sends nothing".to_owned())
@@ -38,6 +44,10 @@ impl ScriptHost for Nobody {
 
     fn cookies(&self) -> Option<Arc<dyn CookieJar>> {
         None
+    }
+
+    fn secrets(&self) -> Arc<dyn SecretHider> {
+        Arc::new(Self)
     }
 
     fn print(&self, _: ScriptLine) {}

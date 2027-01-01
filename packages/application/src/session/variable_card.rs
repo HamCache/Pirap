@@ -120,11 +120,8 @@ impl OneLevel {
             path: path.clone(),
             title: sheet.document.title(path).to_owned(),
             variables: variables.filter(|v| v.name == *name).cloned().collect(),
-            locals: local.map(|text| (name.clone(), text)).into_iter().collect(),
-            secrets: secret
-                .map(|value| (SecretSlot::variable(name), value))
-                .into_iter()
-                .collect(),
+            locals,
+            secrets: from_scripts.into_iter().chain(written).collect(),
         }
     }
 
@@ -212,8 +209,7 @@ impl State {
         let written = sheet.and_then(|sheet| sheet.written(name));
         let is_in_use = in_use.is_some_and(|in_use| {
             let holder = in_use.holder.as_ref();
-            in_use.source != ValueSource::LocalFile
-                && holder.is_some_and(|holder| holder.document == *path)
+            !in_use.source.is_a_script() && holder.is_some_and(|holder| holder.document == *path)
         });
         let standing = match written {
             None => Standing::Empty,

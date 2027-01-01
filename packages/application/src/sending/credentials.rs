@@ -2,12 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::request::{Auth, AuthError, AuthKind, OAuth2, OpenIdConnect, Place, TokenChoice};
 use pirap_domain::{
-    AuthData, Carried, ContentHash, DocPath, Redactor, SecretMap, SecretSlot, SecretValue,
+    Address, AuthData, Carried, ContentHash, DocPath, Redactor, SecretMap, SecretSlot, SecretValue,
     TokenSlot,
 };
 
 use super::fill::{Filled, Filling};
-use super::{Level, Missing, SendProblem};
+use super::{Level, Missing, SendProblem, usable};
 use crate::ports::Credentials;
 
 #[derive(Clone)]
@@ -42,11 +42,29 @@ impl Login {
         carried.flatten().cloned().collect()
     }
 
-    pub fn carried(&self) -> Carried {
+    pub fn everything_it_carries(&self) -> BTreeSet<Carried> {
+        let of_the_fields = self.known.by_field.values().flatten().cloned();
+        let refreshes = self.kept_token(TokenSlot::Refresh);
+        of_the_fields.chain([refreshes]).collect()
+    }
+
+    pub fn written_addresses(&self) -> Vec<Address> {
+        let Self { oauth2, .. } = self;
+        let written = [&oauth2.auth_url, &oauth2.token_url].into_iter();
+        let written = written.chain(&self.discovery_url);
+        let addresses = written.filter_map(|url| usable(url).ok());
+        addresses.map(|(_, address)| address).collect()
+    }
+
+    fn kept_token(&self, slot: TokenSlot) -> Carried {
         Carried::Secret {
             document: self.holder.clone(),
-            slot: SecretSlot::oauth2(self.token_slot()),
+            slot: SecretSlot::oauth2(slot),
         }
+    }
+
+    pub fn carried(&self) -> Carried {
+        self.kept_token(self.token_slot())
     }
 }
 

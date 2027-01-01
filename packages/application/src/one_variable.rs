@@ -1,6 +1,6 @@
 use pirap_domain::{SecretValue, VarName, Variable};
 
-use crate::variables::{SeenValue, Sheet};
+use crate::variables::{SeenValue, Sheet, script_text_in};
 
 impl<'a> Sheet<'a> {
     pub fn written(self, name: &VarName) -> Option<(&'a Variable, SeenValue<'a>)> {
@@ -28,7 +28,7 @@ impl<'a> Sheet<'a> {
             (None, None) => true,
             (Some(_), None) | (None, Some(_)) => false,
         };
-        is_written_the_same && self.script_value(name) == other.script_value(name)
+        is_written_the_same && self.script_text(name) == other.script_text(name)
     }
 
     pub fn changes_the_variable(self, name: &VarName) -> bool {
@@ -36,7 +36,9 @@ impl<'a> Sheet<'a> {
         let in_the_file = self.stored.map_or(&[][..], |s| s.document.variables());
         let is_named = |variable: &&Variable| variable.name == *name;
         let is_typed_over = self.typed_over_scripts.contains(name)
-            && self.stored.is_some_and(|s| s.locals.contains_key(name));
+            && self
+                .stored
+                .is_some_and(|s| script_text_in(s, name).is_some());
         let stored = self.stored.map(Self::of_the_file);
         is_typed_over
             || !here

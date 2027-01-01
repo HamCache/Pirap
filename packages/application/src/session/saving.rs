@@ -16,7 +16,7 @@ use crate::privacy::Privacy;
 use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, VariableHome, variable_home,
 };
-use crate::secret_fields::keep_apart;
+use crate::secret_fields::{is_cleared, keep_apart};
 use crate::variables::{
     NOTHING_TYPED_OVER, Sheet, differences_in_the_file, names_set_secretly_by_scripts,
 };
@@ -180,10 +180,15 @@ impl WorkspaceSession {
         let mut locals = sheet.local_changes();
         let removes_a_value = !(secrets.remove.is_empty() && locals.remove.is_empty());
         if removes_a_value && self.is_on_another_branch(&job.path) {
-            secrets.remove.retain(|slot| {
+            let removed = std::mem::take(&mut secrets.remove);
+            for slot in removed {
                 let from_a_script = slot.as_set_by_a_script();
-                from_a_script.is_some_and(|name| sheet.has_a_new_value(&name))
-            });
+                if from_a_script.is_some_and(|name| sheet.has_a_new_value(&name)) {
+                    secrets.remove.insert(slot);
+                } else if is_cleared(&slot, sheet.edited) {
+                    secrets.set.insert(slot, SecretValue::new(""));
+                }
+            }
             locals.remove.retain(|name| sheet.has_a_new_value(name));
         }
         let request = SaveRequest {

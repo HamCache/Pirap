@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use pirap_domain::{
-    Actor, ContentHash, DocPath, Document, Event, RedactedText, SecretMap, SecretValue, VarName,
+    Actor, ContentHash, DocPath, Document, Event, RedactedText, SecretMap, SecretSlot, SecretValue,
+    VarName,
 };
 
 use super::place::EditPlace;
@@ -165,7 +166,7 @@ impl WorkspaceSession {
             document: passed.document,
             secrets: SecretChanges {
                 set: open.edited,
-                remove: BTreeSet::new(),
+                remove: no_longer_used,
             },
             base: open.draft.base,
         };

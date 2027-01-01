@@ -326,7 +326,7 @@ impl WorkspaceSession {
         }
     }
 
-    fn prepare_to_send(
+    pub(super) fn prepare_to_send(
         &self,
         on_screen: &OnScreen,
         around: Around<'_>,

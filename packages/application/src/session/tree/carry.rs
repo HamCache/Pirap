@@ -2,16 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    DocKind, DocPath, LevelValues, LookupScope, ResolvedValue, SecretSlot, SecretValue, VarName,
-    Variable, VariableValue,
+    DocKind, DocPath, LevelValues, LookupScope, ResolvedValue, ScriptValue, SecretSlot,
+    SecretValue, VarName, Variable, VariableValue,
 };
 use pirap_domain::{Level as LevelName, SecretMap};
 
 use super::super::{Entry, ReadyDocument, State};
 use super::{CarriedVariable, MovePreview, TreeError};
 use crate::document_fields::{Renames, names_used, with_other_names_in};
-use crate::sending::Level;
-use crate::variables::Sheet;
+use crate::sending::{Level, secret_script_value};
+use crate::variables::{Sheet, names_set_secretly_by_scripts};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reading {
@@ -31,7 +31,8 @@ struct Found {
     value: ResolvedValue,
     variable: Option<Variable>,
     secret: Option<SecretValue>,
-    local: Option<String>,
+    local: Option<ScriptValue>,
+    secret_from_a_script: Option<ScriptValue>,
 }
 
 fn values(level: &Level) -> LevelValues<'_> {
@@ -73,6 +74,7 @@ impl Surroundings {
             variable: named.rev().find(|one| one.enabled).cloned(),
             secret: level.secrets.get(&SecretSlot::variable(name)).cloned(),
             local: level.locals.get(name).cloned(),
+            secret_from_a_script: secret_script_value(&level.secrets, name),
         })
     }
 
@@ -89,7 +91,8 @@ impl Found {
             Some(VariableValue::Secret) | None => None,
         };
         let is_secret = !matches!(self.value, ResolvedValue::Plain(_));
-        let from_a_script = self.local.as_deref().filter(|_| !is_secret);
+        let from_a_script = self.local.as_ref().filter(|_| !is_secret);
+        let from_a_script = from_a_script.map(ScriptValue::text);
         let texts = written.into_iter().chain(from_a_script);
         let names = texts.flat_map(placeholders).map(|one| one.name);
         names.collect()
@@ -103,7 +106,10 @@ impl Found {
         };
         if let ResolvedValue::Plain(text) = &mut self.value {
             change(text);
-            self.local.iter_mut().for_each(change);
+            self.local = self.local.map(|local| {
+                let changed = with_other_names_in(local.text(), renames);
+                changed.map_or_else(|| local.clone(), |text| local.with_text(text))
+            });
         }
         let variable = self.variable.as_mut().map(|variable| &mut variable.value);
         if let Some(VariableValue::Plain(text)) = variable {
@@ -114,7 +120,7 @@ impl Found {
 
     fn is_secret(&self) -> bool {
         let variable = self.variable.as_ref();
-        variable.is_some_and(Variable::is_secret)
+        variable.is_some_and(Variable::is_secret) || self.secret_from_a_script.is_some()
     }
 
     fn says_the_same_as(&self, other: &Self) -> bool {
@@ -135,7 +141,8 @@ pub(super) struct Addition {
     pub name: VarName,
     pub variable: Option<Variable>,
     pub secret: Option<SecretValue>,
-    pub local: Option<String>,
+    pub local: Option<ScriptValue>,
+    pub secret_from_a_script: Option<ScriptValue>,
 }
 
 pub(super) type Holder = (DocPath, VarName);
@@ -286,6 +293,7 @@ impl Carrying<'_> {
             name: new,
             secret: found.secret,
             local: found.local,
+            secret_from_a_script: found.secret_from_a_script,
         });
     }
 }
@@ -294,7 +302,7 @@ pub(super) fn names_in_values(sheet: Sheet<'_>) -> BTreeSet<VarName> {
     let secrets: SecretMap = sheet.field_secrets_in_use();
     let secrets = secrets.values().map(SecretValue::expose);
     let locals = sheet.locals_in_use();
-    let texts = secrets.chain(locals.values().map(String::as_str));
+    let texts = secrets.chain(locals.values().map(ScriptValue::text));
     texts.flat_map(placeholders).map(|one| one.name).collect()
 }
 
@@ -341,7 +349,9 @@ impl State {
         let environments = self.environments();
         let names_of_environments = environments.iter().flat_map(|(_, level)| {
             let declared = level.variables.iter().map(|variable| &variable.name);
-            declared.chain(level.locals.keys()).cloned()
+            let from_scripts = names_set_secretly_by_scripts(&level.secrets);
+            let known = declared.chain(level.locals.keys()).cloned();
+            known.chain(from_scripts)
         });
         let mut taken = self.variable_names_in_use();
         taken.extend(used.iter().cloned());

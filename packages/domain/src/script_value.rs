@@ -13,6 +13,14 @@ impl ScriptValue {
         }
     }
 
+    #[must_use]
+    pub fn with_text(&self, text: String) -> Self {
+        match self {
+            Self::Text(_) => Self::Text(text),
+            Self::Json(_) => Self::Json(text),
+        }
+    }
+
     pub fn into_text(self) -> String {
         match self {
             Self::Text(text) | Self::Json(text) => text,

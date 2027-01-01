@@ -11,6 +11,7 @@ mod records;
 mod requests;
 mod saving;
 mod scripts;
+mod search;
 mod secret_sources;
 mod secrets_in_drafts;
 mod sending;

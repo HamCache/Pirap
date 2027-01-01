@@ -32,6 +32,9 @@ pub use history::{
     PruneReport, PruneRule, TextSearch,
 };
 pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
+pub use many_documents::{
+    AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
+};
 pub use pirap_domain::ScriptValue;
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,

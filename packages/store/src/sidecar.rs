@@ -170,16 +170,7 @@ pub(crate) fn bytes_of_locals(
     if locals.is_empty() {
         return Ok(None);
     }
-    let text = yaml::write(&LocalFile {
-        pirap: FormatVersion::CURRENT,
-        values: locals
-            .iter()
-            .map(|(name, value)| (name, value.text()))
-            .collect(),
-        json: names_of_json(locals),
-    });
-    let text = text.map_err(|error| unreadable(file, error))?;
-    Ok(Some(text.into_bytes()))
+    Ok(Some(local_text(file, locals)?.into_bytes()))
 }
 
 pub(crate) fn change_locals(
@@ -201,7 +192,11 @@ pub(crate) fn change_locals(
 pub(crate) fn local_text(file: &str, values: &LocalMap) -> Result<String, StoreError> {
     yaml::write(&LocalFile {
         pirap: FormatVersion::CURRENT,
-        values,
+        values: values
+            .iter()
+            .map(|(name, value)| (name, value.text()))
+            .collect(),
+        json: names_of_json(values),
     })
     .map_err(|error| unreadable(file, error))
 }
