@@ -92,7 +92,11 @@ impl Body {
         )
         .compact()
         .into_any_element();
-        div().flex_none().w(px(112.)).child(dropdown).into_any_element()
+        div()
+            .flex_none()
+            .w(px(112.))
+            .child(dropdown)
+            .into_any_element()
     }
 
     fn wrap_switch(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
