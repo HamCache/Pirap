@@ -13,7 +13,7 @@ use pirap_application::session::{
 };
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
-    RecordingWatcher, answer_to, packages_in_memory,
+    RecordingWatcher, answer_to, outcome_of, packages_in_memory,
 };
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_domain::request::{Place, ProxyChoice, ProxyServer};
@@ -1055,6 +1055,36 @@ fn a_token_follows_its_request_to_where_it_was_saved_moved_or_thrown_away() {
             assert!(session.token(&now).unwrap().is_there, "{new_name}");
         }
     }
+}
+
+#[test]
+fn a_send_renews_the_token_of_its_own_request_after_a_save() {
+    let lab = Lab::new([(collection(), Document::Collection(Group::default()))]);
+    let session = Arc::new(lab.open());
+    let path = start_with_a_login(&session, "shop app");
+    let place = session.document(&path).unwrap().place;
+    let typed = session.edit_document_at(&place, |document| {
+        if let Document::Request(request) = document {
+            request.scripts.before_request = "before".to_owned();
+        }
+    });
+    assert!(typed.is_ok());
+    let over = json!({"access_token": "one", "expires_in": 1});
+    let mut login = login(move |_| (200, over.clone()), no_browser);
+    let (here, unsaved) = (session.clone(), path.clone());
+    login.ports.scripts = Arc::new(FakeScripts::new(move |order, _, _| {
+        let (name, answers) = (NewName::parse("First").unwrap(), Answers::default());
+        let saved = here.save_new_request(&unsaved, &collection(), &name, &answers, &Actor::User);
+        assert!(saved.unwrap().1.is_some());
+        assert_eq!(start_with_a_login(&here, "other app"), unsaved);
+        outcome_of(order)
+    }));
+    let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+    let got = session.get_token(&login.ports, &path, &Actor::User, &consent, &stop);
+    assert!(got.unwrap().is_there);
+    let sent = session.send(&login.ports, &path, &Actor::User, &consent, &stop);
+    assert!(sent.is_ok(), "{:?}", sent.err());
+    assert!(!session.token(&path).unwrap().is_there);
 }
 
 #[test]
