@@ -336,7 +336,7 @@ impl WorkspaceSession {
         prepare(on_screen, &finder, &find_file, around)
     }
 
-    fn chosen_file(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
+    pub(super) fn chosen_file(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
         let path = self.root.as_path().join(file);
         if file.is_empty() {
             return Err(SendProblem::FileNotChosen(PathBuf::new()));

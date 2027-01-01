@@ -10,7 +10,7 @@ pub use auth::{
     HawkAlgorithm, JwtAlgorithm, JwtBearer, NtlmLogin, OAuth1, OAuth1Method, OAuth2, OAuth2Grant,
     OpenIdConnect, Place, TokenChoice,
 };
-pub use body::{Body, FormRow, FormValue, GraphQl, RawLanguage};
+pub use body::{Body, BodyKind, FormRow, FormValue, GraphQl, RawLanguage};
 pub use settings::{
     ClientCertificate, HttpChoice, ProxyChoice, ProxyServer, RequestSettings, TlsVersion,
 };
