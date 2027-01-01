@@ -339,6 +339,19 @@ fn a_refusal_after_the_answer_is_told_beside_the_tests(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn the_question_says_where_the_collection_is(cx: &mut TestAppContext) {
+    for (language, source) in [("en", "Source"), ("th", "มาจาก")] {
+        let shop = shop(true, VaultUse::Read);
+        let mut app = open_the_request(&shop, language, cx);
+        ask(&mut app, &shop);
+        for words in [source, "pirap/collections/orders"] {
+            assert!(app.says(words), "{words}: {:?}", app.texts());
+        }
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
 fn a_long_name_cannot_hide_what_the_vault_and_the_host_are_asked_for(cx: &mut TestAppContext) {
     let shop = shop(true, VaultUse::Read);
     let collection = path("collections/orders/collection.yaml");

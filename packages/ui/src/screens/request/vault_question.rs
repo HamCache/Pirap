@@ -7,9 +7,10 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::RequestScreen;
+use super::group::folder_in_the_workspace;
 use super::model::RequestCommand;
 use super::questions::Asking;
-use crate::shared::short_name;
+use crate::shared::{as_written, short_name};
 
 const LABEL: f32 = 92.;
 
@@ -79,6 +80,7 @@ impl RequestScreen {
     ) -> AnyElement {
         let tokens = tokens(cx);
         let title = short_name(&asked.collection_title);
+        let folder = as_written(&folder_in_the_workspace(&asked.collection));
         let wanted = row(Msg::RequestVaultWants, cx).child(
             div()
                 .flex()
@@ -100,6 +102,7 @@ impl RequestScreen {
             .border_color(tokens.line)
             .bg(tokens.sunk)
             .child(said(Msg::RequestVaultCollection, title.clone(), cx))
+            .child(said(Msg::RequestHostSource, folder, cx).text_color(tokens.muted))
             .child(said(
                 Msg::RequestVaultScript,
                 script_of(asked, cx).text(cx),
