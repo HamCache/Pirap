@@ -97,6 +97,14 @@ pub(super) fn shape(headers: &[(String, String)], body: &[u8]) -> Shape {
     }
 }
 
+pub(super) fn language_of_its_text(shape: Shape, length: usize) -> Option<CodeLanguage> {
+    match shape {
+        Shape::Text(language) => Some(language),
+        Shape::Picture(ImageFormat::Svg) if length <= TOO_LARGE => Some(CodeLanguage::Xml),
+        Shape::Picture(_) | Shape::Empty | Shape::Binary | Shape::TooLarge => None,
+    }
+}
+
 pub(super) fn decoded(headers: &[(String, String)], body: &[u8]) -> String {
     let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body);
     if is_latin_1(headers) {

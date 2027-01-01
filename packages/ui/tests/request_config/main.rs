@@ -2,6 +2,8 @@
 mod common;
 
 #[cfg(test)]
+mod answer;
+#[cfg(test)]
 mod auth;
 #[cfg(test)]
 mod body;

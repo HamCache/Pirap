@@ -42,6 +42,7 @@ pub(super) enum Note {
 
 pub(super) struct Body {
     shape: Shape,
+    is_text: bool,
     view: View,
     language: CodeLanguage,
     raw: SharedString,
@@ -60,15 +61,11 @@ impl Part for Body {
     fn new(got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         let answer = &got.answer;
         let shape = shape::shape(&answer.headers, &answer.body);
-        let language = match shape {
-            Shape::Text(language) => language,
-            Shape::Picture(_) | Shape::Empty | Shape::Binary | Shape::TooLarge => {
-                CodeLanguage::Plain
-            }
-        };
-        let raw: SharedString = match shape {
-            Shape::Text(_) => shape::decoded(&answer.headers, &answer.body).into(),
-            _ => SharedString::default(),
+        let of_its_text = shape::language_of_its_text(shape, answer.body.len());
+        let language = of_its_text.unwrap_or(CodeLanguage::Plain);
+        let raw: SharedString = match of_its_text {
+            Some(_) => shape::decoded(&answer.headers, &answer.body).into(),
+            None => SharedString::default(),
         };
         let picture = match shape {
             Shape::Picture(format) => {
@@ -84,6 +81,7 @@ impl Part for Body {
                 View::Pretty
             },
             shape,
+            is_text: of_its_text.is_some(),
             language,
             raw,
             pretty: Pretty::NotAsked,
@@ -117,10 +115,6 @@ impl Part for Body {
 }
 
 impl Body {
-    fn is_text(&self) -> bool {
-        matches!(self.shape, Shape::Text(_))
-    }
-
     fn format(&mut self, got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) {
         let (text, language) = (self.raw.clone(), self.language);
         let made = |pretty: Option<String>| match pretty {
@@ -150,7 +144,7 @@ impl Body {
     }
 
     fn fill(&mut self, got: &Got, window: &mut Window, cx: &mut Context<RequestScreen>) {
-        if !self.is_text() || self.view == View::Preview {
+        if !self.is_text || self.view == View::Preview {
             return;
         }
         if self.view == View::Pretty && matches!(self.pretty, Pretty::NotAsked) {
@@ -253,7 +247,7 @@ impl Body {
                 cx,
             ),
             Shape::Picture(_) if self.view == View::Preview => self.preview(cx),
-            Shape::Picture(_) | Shape::Binary => {
+            Shape::Picture(_) | Shape::Binary if !self.is_text => {
                 let kind = shape::media_type(&got.answer.headers);
                 let about = if kind.is_empty() {
                     Msg::AnswerBinaryUnknown { size: length }
@@ -263,14 +257,14 @@ impl Body {
                 Self::cannot_show(got, Msg::AnswerBinary, about, cx)
             }
             Shape::Text(_) if self.view == View::Preview => self.preview(cx),
-            Shape::Text(_) if self.is_formatting() => {
+            Shape::Text(_) | Shape::Picture(_) | Shape::Binary if self.is_formatting() => {
                 let formatting = Msg::AnswerFormatting { size: length };
                 centred(cx)
                     .id("answer-formatting")
                     .child(words(formatting.text(cx)))
                     .into_any_element()
             }
-            Shape::Text(_) => {
+            Shape::Text(_) | Shape::Picture(_) | Shape::Binary => {
                 let label = Msg::RequestAnswerBody.text(cx);
                 div()
                     .flex_1()

@@ -1,3 +1,4 @@
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Role, SharedString, Toggled, div, px};
 use pirap_components::{
@@ -155,7 +156,7 @@ impl Body {
     }
 
     pub(super) fn toolbar(&self, got: &Got, cx: &mut Context<RequestScreen>) -> AnyElement {
-        let is_text = self.is_text();
+        let is_text = self.is_text;
         let has_code = is_text && self.view != View::Preview && !self.is_formatting();
         let views = (is_text || self.picture.is_some()).then(|| self.views(got, cx));
         let languages = is_text.then(|| self.languages(got, cx));
@@ -214,6 +215,7 @@ impl Body {
         let tokens = tokens(cx);
         let note = div()
             .id("answer-note")
+            .test_support()
             .role(Role::Status)
             .named(said.clone())
             .flex_none()
