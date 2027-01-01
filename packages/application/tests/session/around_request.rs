@@ -1,9 +1,10 @@
+use pirap_application::VariableEdit;
 use pirap_application::ports::AddedState;
 use pirap_application::session::AroundRequest;
 use pirap_application::testing::FakeSender;
-use pirap_domain::{Document, Group, Variable};
+use pirap_domain::{Document, Group, SecretValue, Variable};
 
-use crate::lab::{Lab, dev, environment, name, set};
+use crate::lab::{Lab, dev, environment, name};
 use crate::sending::{collection, create, request, use_dev};
 
 fn shop() -> Lab {
@@ -43,10 +44,24 @@ fn only_a_variable_with_a_value_at_some_level_is_known() {
     assert_eq!(names(&around(&session)), ["both", "held"]);
     use_dev(&session);
     assert_eq!(names(&around(&session)), ["both", "held", "host"]);
-    session.edit_variable(&dev(), set("typed", "1")).unwrap();
+    let add = VariableEdit::Add {
+        name: name("typed"),
+        value: SecretValue::new("1"),
+    };
+    session.edit_variable(&dev(), add).unwrap();
     assert_eq!(names(&around(&session)), ["both", "held", "host", "typed"]);
     let known = around(&session).names;
     assert!(known.contains(&name("$guid")));
+}
+
+#[test]
+fn a_secret_that_only_a_script_wrote_is_known() {
+    let lab = shop();
+    lab.put_secret_of_a_script(&dev(), "access_token", "made-up-token");
+    let session = lab.open();
+    use_dev(&session);
+    let known = around(&session).names;
+    assert!(known.contains(&name("access_token")), "{known:?}");
 }
 
 #[test]

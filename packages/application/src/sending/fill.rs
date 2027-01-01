@@ -62,10 +62,7 @@ pub(crate) fn names_with_a_value(on_screen: &OnScreen) -> BTreeSet<VarName> {
     let levels = (on_screen.environment.iter())
         .chain(&on_screen.groups)
         .chain(&on_screen.globals);
-    let written = levels.flat_map(|level| {
-        let variables = level.variables.iter().map(|variable| variable.name.clone());
-        variables.chain(level.locals.keys().cloned())
-    });
+    let written = levels.flat_map(|level| values(level).all().into_keys());
     let has_a_value = |name: &VarName| {
         let found = scope.resolve(name).map(|found| found.value);
         !matches!(found, None | Some(ResolvedValue::SecretNotOnThisComputer))
