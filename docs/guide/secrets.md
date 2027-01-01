@@ -55,6 +55,13 @@ Your draft is kept in the meantime. Pirap changes git only when you press a butt
 
 Pirap also looks for such files when you open a workspace, switch branches or change an ignore file. A message names the first one it finds and what to do.
 
+## When a private file cannot be read
+
+A private file can break, for example when you edit it by hand.
+
+- **Cookies, the vault, a draft or the list of certificate files:** before Pirap writes a new file, it keeps the broken one under a numbered name, such as `cookies.unreadable-1.secret`. The next one that breaks gets the next number. These copies stay out of git.
+- **The `*.secret` or `*.local` file of anything else:** Pirap saves nothing and names the file. Repair it, or remove it if you do not need its values.
+
 ## Limits
 
 - A credential that was already committed stays in git's history after you move it. Replace it with a new one at the service that issued it.
@@ -75,7 +82,7 @@ A script, the Docs tab and descriptions cannot hold a <code v-pre>{{variable}}</
 | Secret variables of a collection, a folder or the workspace | A `*.secret` file beside its YAML file |
 | Passwords and tokens in the Auth tab, and the proxy password | A `*.secret` file beside the request |
 | Credentials you move when you save a request | A `*.secret` file of the collection |
-| OAuth 2.0 tokens | A `*.secret` file |
+| OAuth 2.0 tokens | A `*.secret` file beside the YAML file with the Auth settings |
 | [Cookies](./requests#cookies) | `cookies.secret` |
 | The [script vault](./scripts#vault) | `vault.secret` |
 
