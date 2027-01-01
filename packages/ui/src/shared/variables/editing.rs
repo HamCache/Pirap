@@ -1,26 +1,26 @@
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Entity, Focusable as _, KeyDownEvent, ScrollStrategy, Subscription, Window,
+    App, Context, Entity, Focusable as _, KeyDownEvent, ScrollStrategy, Subscription, Window,
 };
 use pirap_application::session::EditPlace;
 use pirap_components::EnterKey;
-use pirap_domain::{DocPath, SecretValue, VarName};
+use pirap_domain::{DocPath, SecretValue, VarName, WorkspaceRoot};
 
-use super::EnvironmentScreen;
+use super::{VariableTable, Variables, hide_what_is_revealed};
 use crate::screens::environment::model::{
-    Change, Edit, EnvironmentModel, NewVariable, Shown, VariableEdit, VariableKind,
+    Change, Edit, NewVariable, Shown, VariableEdit, VariableKind, VariableRow,
 };
-use crate::shared::Command;
+use crate::shared::{Command, Outbox};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Cell {
+pub enum Cell {
     Name(VarName),
     Value(VarName),
     New,
 }
 
-pub(super) struct Editing {
+pub struct Editing {
     document: DocPath,
     place: Option<EditPlace>,
     cell: Cell,
@@ -34,10 +34,10 @@ pub(super) struct Editing {
     _typing: [Subscription; 2],
 }
 
-pub(super) struct Unfinished;
+pub struct Unfinished;
 
-fn names_in(model: &EnvironmentModel) -> Vec<VarName> {
-    model.rows.iter().map(|row| row.name.clone()).collect()
+fn names_in(rows: &[VariableRow]) -> Vec<VarName> {
+    rows.iter().map(|row| row.name.clone()).collect()
 }
 
 fn known_text(shown: &Shown) -> Option<String> {
@@ -49,18 +49,18 @@ fn known_text(shown: &Shown) -> Option<String> {
 }
 
 impl Editing {
-    fn typed(&self, cx: &gpui_kit::App) -> (String, String) {
+    fn typed(&self, cx: &App) -> (String, String) {
         let name = self.name.read(cx).value().trim().to_owned();
         (name, self.value.read(cx).value().to_string())
     }
 
-    fn is_changed(&self, cx: &gpui_kit::App) -> bool {
+    fn is_changed(&self, cx: &App) -> bool {
         self.typed(cx) != self.before
     }
 
-    fn is_at_home(&self, model: &EnvironmentModel) -> bool {
-        let branch = |place: &Option<EditPlace>| place.as_ref().map(|place| place.branch().clone());
-        model.shown.as_ref() == Some(&self.document) && branch(&self.place) == branch(&model.place)
+    fn is_at_home(&self, shown: Variables<'_>) -> bool {
+        let branch = |place: Option<&EditPlace>| place.map(|place| place.branch().clone());
+        shown.document == Some(&self.document) && branch(self.place.as_ref()) == branch(shown.place)
     }
 
     fn row(&self) -> Option<&VarName> {
@@ -72,10 +72,10 @@ impl Editing {
 
     fn become_a_new_row(
         &mut self,
-        before: &EnvironmentModel,
-        after: &EnvironmentModel,
+        before: &[VariableRow],
+        after: &[VariableRow],
         window: &mut Window,
-        cx: &mut Context<EnvironmentScreen>,
+        cx: &mut App,
     ) {
         let removed = match &self.cell {
             Cell::Value(name) => {
@@ -85,7 +85,7 @@ impl Editing {
                 name.clone()
             }
             Cell::Name(name) => {
-                let mut rows = before.rows.iter();
+                let mut rows = before.iter();
                 let row = rows.find(|row| row.name == *name);
                 if let Some(value) = row.and_then(|row| known_text(&row.value)) {
                     self.value
@@ -100,7 +100,7 @@ impl Editing {
         self.names = names_in(after);
     }
 
-    fn result(&self, cx: &gpui_kit::App) -> Result<Edit, Unfinished> {
+    fn result(&self, cx: &App) -> Result<Edit, Unfinished> {
         let (typed_name, typed_value) = self.typed(cx);
         let value = SecretValue::new(typed_value);
         let free_name = || {
@@ -138,20 +138,28 @@ impl Editing {
     }
 }
 
-impl EnvironmentScreen {
-    pub(super) fn edited(&self, cell: &Cell) -> Option<&Editing> {
-        self.editing
+pub trait EditsVariables: Sized + 'static {
+    fn variables(&self) -> Variables<'_>;
+    fn rows_of_variables(&mut self) -> &mut [VariableRow];
+    fn table(&self) -> &VariableTable;
+    fn table_mut(&mut self) -> &mut VariableTable;
+    fn outbox(&self) -> &Outbox;
+
+    fn edited(&self, cell: &Cell) -> Option<&Editing> {
+        self.table()
+            .editing
             .as_ref()
             .filter(|editing| editing.cell == *cell)
     }
 
-    pub(super) fn has_typed_text(&self, cx: &gpui_kit::App) -> bool {
-        self.editing
+    fn has_typed_text(&self, cx: &App) -> bool {
+        self.table()
+            .editing
             .as_ref()
             .is_some_and(|editing| editing.is_changed(cx))
     }
 
-    pub(super) fn start_edit(
+    fn start_edit(
         &mut self,
         document: DocPath,
         cell: Cell,
@@ -163,12 +171,12 @@ impl EnvironmentScreen {
         }
         let index = match &cell {
             Cell::Name(name) | Cell::Value(name) => {
-                let mut rows = self.model.rows.iter();
+                let mut rows = self.variables().rows.iter();
                 rows.position(|row| row.name == *name)
             }
             Cell::New => None,
         };
-        let row = index.and_then(|index| self.model.rows.get(index));
+        let row = index.and_then(|index| self.variables().rows.get(index));
         let name = match &cell {
             Cell::Name(name) => name.to_string(),
             Cell::Value(_) | Cell::New => String::new(),
@@ -193,11 +201,11 @@ impl EnvironmentScreen {
         ];
         let mut editing = Editing {
             document,
-            place: self.model.place.clone(),
+            place: self.variables().place.cloned(),
             cell,
             removed: None,
             is_secret,
-            names: names_in(&self.model),
+            names: names_in(self.variables().rows),
             before: Default::default(),
             name,
             value,
@@ -205,9 +213,11 @@ impl EnvironmentScreen {
             _typing: typing,
         };
         editing.before = editing.typed(cx);
-        self.editing = Some(editing);
+        self.table_mut().editing = Some(editing);
         if let Some(index) = index {
-            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+            self.table()
+                .scroll
+                .scroll_to_item(index, ScrollStrategy::Nearest);
         }
         self.focus_the_edit(window, cx);
         cx.notify();
@@ -227,13 +237,13 @@ impl EnvironmentScreen {
                 }
             }
             InputEvent::Change => {
-                if let Some(editing) = &mut self.editing {
+                if let Some(editing) = &mut self.table_mut().editing {
                     editing.is_wrong = false;
                     cx.notify();
                 }
             }
             InputEvent::Blur => cx.on_next_frame(window, |screen, window, cx| {
-                let is_inside = screen.editing.as_ref().is_some_and(|editing| {
+                let is_inside = screen.table().editing.as_ref().is_some_and(|editing| {
                     let handles = [
                         editing.name.focus_handle(cx),
                         editing.value.focus_handle(cx),
@@ -249,7 +259,7 @@ impl EnvironmentScreen {
     }
 
     fn focus_the_edit(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editing) = &self.editing else {
+        let Some(editing) = &self.table().editing else {
             return;
         };
         match editing.cell {
@@ -260,7 +270,7 @@ impl EnvironmentScreen {
         }
     }
 
-    pub(super) fn finish_or_stay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn finish_or_stay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let is_finished = self.finish_edit(cx).is_ok();
         if !is_finished {
             self.focus_the_edit(window, cx);
@@ -268,15 +278,15 @@ impl EnvironmentScreen {
         is_finished
     }
 
-    pub(super) fn finish_edit(&mut self, cx: &mut Context<Self>) -> Result<(), Unfinished> {
+    fn finish_edit(&mut self, cx: &mut Context<Self>) -> Result<(), Unfinished> {
         if let Some(edit) = self.finished_edit(cx)? {
-            self.outbox.send(Command::Edit(edit), cx);
+            self.outbox().send(Command::Edit(edit), cx);
         }
         Ok(())
     }
 
     fn finished_edit(&mut self, cx: &mut Context<Self>) -> Result<Option<Edit>, Unfinished> {
-        let Some(mut editing) = self.editing.take() else {
+        let Some(mut editing) = self.table_mut().editing.take() else {
             return Ok(None);
         };
         cx.notify();
@@ -286,89 +296,109 @@ impl EnvironmentScreen {
         let edit = editing.result(cx);
         editing.is_wrong = edit.is_err();
         if edit.is_ok() {
-            self.finished = Some(editing);
+            self.table_mut().finished = Some(editing);
         } else {
-            self.editing = Some(editing);
+            self.table_mut().editing = Some(editing);
         }
         edit.map(Some)
     }
 
-    pub fn last_edit(&mut self, cx: &mut Context<Self>) -> Option<Edit> {
+    fn last_edit(&mut self, cx: &mut Context<Self>) -> Option<Edit> {
         self.finished_edit(cx).ok().flatten()
     }
 
-    pub fn edit_is_kept(&mut self) {
-        self.finished = None;
+    fn edit_is_kept(&mut self) {
+        self.table_mut().finished = None;
     }
 
-    pub fn edit_waits(&mut self) {
-        if let Some(mut editing) = self.finished.take() {
+    fn edit_waits(&mut self) {
+        if let Some(mut editing) = self.table_mut().finished.take() {
             editing.is_wrong = true;
-            self.away.push(editing);
+            self.table_mut().away.push(editing);
         }
     }
 
-    pub fn text_without_a_name(&self) -> Option<&DocPath> {
-        let elsewhere = self.waiting.values().flat_map(|(typed, _)| typed);
-        let mut typed = self.editing.iter().chain(&self.away).chain(elsewhere);
+    fn text_without_a_name(&self) -> Option<&DocPath> {
+        let table = self.table();
+        let elsewhere = table.waiting.values().flatten();
+        let mut typed = table.editing.iter().chain(&table.away).chain(elsewhere);
         typed.next().map(|editing| &editing.document)
     }
 
-    pub fn edit_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut editing) = self.finished.take() else {
+    fn edit_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut editing) = self.table_mut().finished.take() else {
             return;
         };
         editing.is_wrong = true;
-        if self.editing.is_none() && editing.is_at_home(&self.model) {
-            self.editing = Some(editing);
+        if self.table().editing.is_none() && editing.is_at_home(self.variables()) {
+            self.table_mut().editing = Some(editing);
             self.focus_the_edit(window, cx);
         } else {
-            self.away.push(editing);
+            self.table_mut().away.push(editing);
         }
         cx.notify();
     }
 
-    pub(super) fn finish_what_the_new_model_ends(
+    fn finish_what_the_new_rows_end(
         &mut self,
-        model: &EnvironmentModel,
+        new: Variables<'_>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(editing) = &mut self.editing else {
+        let Some(mut editing) = self.table_mut().editing.take() else {
             return;
         };
-        let has_moved = !editing.is_at_home(model);
-        let has_its_row = |name: &VarName| model.rows.iter().any(|row| row.name == *name);
+        let has_moved = !editing.is_at_home(new);
+        let has_its_row = |name: &VarName| new.rows.iter().any(|row| row.name == *name);
         let has_lost_its_row =
-            !has_moved && !model.is_loading && !editing.row().is_none_or(has_its_row);
+            !has_moved && !new.is_loading && !editing.row().is_none_or(has_its_row);
         if has_lost_its_row && editing.is_changed(cx) {
-            editing.become_a_new_row(&self.model, model, window, cx);
+            editing.become_a_new_row(self.variables().rows, new.rows, window, cx);
         }
+        self.table_mut().editing = Some(editing);
         if has_moved || has_lost_its_row {
             match self.finished_edit(cx) {
-                Ok(Some(edit)) => self.outbox.send(Command::Edit(edit), cx),
+                Ok(Some(edit)) => self.outbox().send(Command::Edit(edit), cx),
                 Ok(None) => {}
-                Err(Unfinished) => self.away.extend(self.editing.take()),
+                Err(Unfinished) => {
+                    let table = self.table_mut();
+                    table.away.extend(table.editing.take());
+                }
             }
         }
     }
 
-    pub(super) fn open_what_waited(&mut self) {
-        let mut away = self.away.iter();
-        if self.editing.is_none()
-            && let Some(index) = away.position(|editing| editing.is_at_home(&self.model))
-        {
-            self.editing = Some(self.away.remove(index));
+    fn open_what_waited(&mut self) {
+        if self.table().editing.is_some() {
+            return;
+        }
+        let mut away = self.table().away.iter();
+        if let Some(index) = away.position(|editing| editing.is_at_home(self.variables())) {
+            let table = self.table_mut();
+            table.editing = Some(table.away.remove(index));
         }
     }
 
-    pub(super) fn leave_edit(
-        &mut self,
-        event: &KeyDownEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if event.keystroke.key == "escape" && self.editing.take().is_some() {
+    fn enter_variables(&mut self, before: Option<&WorkspaceRoot>, root: &WorkspaceRoot) {
+        let table = self.table_mut();
+        table.finished = None;
+        table.away.extend(table.editing.take());
+        let typed = std::mem::take(&mut table.away);
+        if let Some(before) = before {
+            table.waiting.insert(before.clone(), typed);
+        }
+        table.away = table.waiting.remove(root).unwrap_or_default();
+    }
+
+    fn leave_variables(&mut self, cx: &mut Context<Self>) {
+        let _ = self.finish_edit(cx);
+        self.table_mut().visit += 1;
+        hide_what_is_revealed(self.rows_of_variables());
+        cx.notify();
+    }
+
+    fn leave_edit(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.table_mut().editing.take().is_some() {
             cx.stop_propagation();
             cx.notify();
         }

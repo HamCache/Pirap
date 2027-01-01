@@ -14,6 +14,7 @@ use pirap_ui::screens::environment::model::{
     Shown, VariableEdit, VariableKind,
 };
 use pirap_ui::screens::environment::states::{dev, exporting, guarded, importing};
+use pirap_ui::shared::variables::AnswersVariables as _;
 use pirap_ui::shared::{Command, Menu};
 
 const HIDDEN: &str = "••••••••••••";

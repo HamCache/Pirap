@@ -5,6 +5,7 @@ use common::{Opened, root};
 use gpui_kit::TestAppContext;
 use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_domain::{BranchKey, DocPath, Document, VariableValue};
+use pirap_ui::shared::variables::EditsVariables as _;
 use pirap_ui::shared::{Command, Menu};
 
 const TYPED: &str = "typed-by-user";

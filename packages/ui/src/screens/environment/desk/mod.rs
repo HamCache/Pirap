@@ -28,6 +28,7 @@ use crate::screens::environment::model::{
     Original, Saved, Shown, Source, VariableEdit, VariableKind, VariableRow,
 };
 use crate::screens::{branch_name, export_failure};
+use crate::shared::variables::{AnswersVariables as _, EditsVariables as _};
 use crate::shared::{Exposed, Leak, Menu, as_written, document_name};
 use import::Importing;
 

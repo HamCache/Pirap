@@ -14,10 +14,10 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
-use super::table::{code_text, marked, secret_label, this_mac_label};
 use crate::screens::environment::model::{
     ExportModel, ExportProblem, ExportRow, ExportedAs, WriteFailure,
 };
+use crate::shared::variables::{code_text, marked, secret_label, this_mac_label};
 use crate::shared::{Command, document_name};
 
 const ROW: f32 = 32.;
