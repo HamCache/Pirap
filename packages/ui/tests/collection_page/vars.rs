@@ -1215,3 +1215,30 @@ fn a_variable_just_added_to_a_folder_is_whole_in_the_smallest_window(cx: &mut Te
         app.close();
     }
 }
+
+#[gpui_kit::test]
+fn a_value_opened_after_a_new_variable_of_a_collection_stays_on_the_screen(
+    cx: &mut TestAppContext,
+) {
+    let rows = (0..40).map(|index| Variable::plain(variable(&format!("name_{index}")), "1"));
+    let with_many = Group {
+        variables: rows.collect(),
+        ..collection()
+    };
+    let shop = shop_of(with_many, folder());
+    let mut app = open_requests(&shop, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.open_vars_of("Orders");
+    app.click("add-variable");
+    app.write("zone");
+    app.press("tab");
+    app.write("here");
+    app.click(("variable-value", 0_usize));
+
+    assert_eq!(app.count_of_rows(), 41);
+    assert!(app.has("edit-value-0"), "{:?}", app.texts());
+    app.replace("typed-after");
+    app.press("enter");
+    assert!(app.says("typed-after"), "{:?}", app.texts());
+    app.close();
+}

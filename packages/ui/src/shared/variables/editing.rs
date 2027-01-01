@@ -373,7 +373,10 @@ pub trait EditsVariables: Sized + 'static {
             return;
         };
         table.added = None;
-        table.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        let open_row = table.editing.as_ref().and_then(Editing::row);
+        if open_row.is_none() {
+            table.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
     }
 
     fn finish_what_the_new_rows_end(
