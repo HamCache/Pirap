@@ -24,6 +24,7 @@ use pirap_themes::{Scheme, wear};
 use crate::actions::set_menu_bar;
 use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
 use crate::screens::leaving::desk::{Arrival, Departure, Leave, Quitting};
+use crate::screens::request::DrawSvg;
 use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
 use crate::shared::{Command, Outbox, home_path};
@@ -44,6 +45,7 @@ pub struct Backend {
     pub usage: Arc<dyn UsageReader>,
     pub sending: pirap_application::SendPorts,
     pub pages: Rc<dyn PageViews>,
+    pub draw_svg: DrawSvg,
     pub settings_file: PathBuf,
     pub licences: Option<PathBuf>,
     pub version: SharedString,
@@ -110,7 +112,13 @@ impl Desk {
         dev_tools.update(cx, |tools, _| tools.measure_with(usage));
         let pages = backend.pages.clone();
         let requests_on_screen = shell.read(cx).request.clone();
-        requests_on_screen.update(cx, |screen, _| screen.show_pages_with(pages));
+        let draw_svg = backend.draw_svg.clone();
+        requests_on_screen.update(cx, |screen, _| {
+            screen.show_pages_with(pages);
+            screen.draw_svg_with(draw_svg.clone());
+        });
+        let history = shell.read(cx).history.clone();
+        history.update(cx, |screen, _| screen.draw_svg_with(draw_svg));
         let settings_model = SettingsModel {
             file: backend.settings_file.clone(),
             licences: backend.licences.clone(),

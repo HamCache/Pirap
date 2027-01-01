@@ -66,6 +66,7 @@ fn open<'a>(
         usage: Arc::new(FakeUsage::default()),
         sending: send_ports(),
         pages: Rc::new(FakePages::default()),
+        draw_svg: Arc::new(pirap_ui::screens::request::draw_svg),
         settings_file: app_folder.join(SETTINGS),
         licences: None,
         version: "0.1.0".into(),

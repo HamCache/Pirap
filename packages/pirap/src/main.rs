@@ -5,6 +5,7 @@ mod pages;
 #[cfg(feature = "perf")]
 mod perf;
 mod sending;
+mod svg;
 mod system;
 
 use std::path::PathBuf;
@@ -49,6 +50,7 @@ fn backend(folder: PathBuf) -> Backend {
         pages: Rc::new(WebPages {
             rules_folder: folder.join(PAGE_RULES),
         }),
+        draw_svg: svg::in_a_process_of_its_own(),
         settings_file: folder.join(SETTINGS_FILE),
         licences: std::env::current_exe()
             .ok()
@@ -60,6 +62,7 @@ fn backend(folder: PathBuf) -> Backend {
 fn main() -> ExitCode {
     let arguments = std::env::args_os().skip(1);
     match launch::read(arguments, std::env::var_os("PIRAP_BACKGROUND")) {
+        Ok(Call::DrawSvg) => svg::draw_for_the_app(),
         Ok(Call::Version) => {
             println!("pirap {VERSION}");
             ExitCode::SUCCESS
@@ -81,7 +84,11 @@ fn main() -> ExitCode {
         }
         #[cfg(feature = "dev")]
         Ok(Call::State(picture)) => {
-            pirap_ui::dev::run(backend(dev::folder()), picture);
+            let backend = Backend {
+                draw_svg: Arc::new(pirap_ui::screens::request::draw_svg),
+                ..backend(dev::folder())
+            };
+            pirap_ui::dev::run(backend, picture);
             ExitCode::SUCCESS
         }
         #[cfg(feature = "perf")]

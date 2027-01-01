@@ -142,6 +142,7 @@ impl Repository {
             usage: Arc::new(FakeUsage::default()),
             sending: send_ports(),
             pages: Rc::new(FakePages::default()),
+            draw_svg: Arc::new(pirap_ui::screens::request::draw_svg),
             settings_file: self.app.join("settings.yaml"),
             licences: None,
             version: "0.1.0".into(),
