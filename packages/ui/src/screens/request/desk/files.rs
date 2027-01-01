@@ -7,7 +7,9 @@ use pirap_domain::request::{Body, ClientCertificate, FormValue, Request};
 use pirap_domain::{Document, Extra};
 
 use crate::desk::Desk;
+use crate::desk::trouble::of_an_export;
 use crate::screens::request::model::{CertificatePart, FilePlace};
+use crate::screens::request::outcome::Got;
 
 fn purpose_of(wanted: &FilePlace, request: Option<&Request>) -> FileUse {
     match wanted {
@@ -90,6 +92,28 @@ fn put(wanted: &FilePlace, written: &str, request: &mut Request) {
 }
 
 impl Desk {
+    pub(super) fn save_answer_body(
+        &mut self,
+        got: Got,
+        file: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (bytes, to) = (got.answer.body.clone(), file.clone());
+        self.in_background(
+            window,
+            cx,
+            move |session| session.save_bytes_to(&bytes, &to),
+            move |desk, saved, _, cx| {
+                let problem = saved.err().map(|error| of_an_export(&error));
+                let screen = desk.shell.read(cx).request.clone();
+                screen.update(cx, |screen, cx| {
+                    screen.answer_was_saved(&got, file, problem, cx);
+                });
+            },
+        );
+    }
+
     pub(super) fn choose_request_file(
         &mut self,
         place: EditPlace,

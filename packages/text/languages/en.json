@@ -1440,7 +1440,29 @@
     },
     "answer": {
       "raw": "Raw",
-      "pretty": "Pretty"
+      "pretty": "Pretty",
+      "preview": "Preview",
+      "view": "Body view",
+      "language": "Language",
+      "plain_text": "Plain text",
+      "wrap": "Wrap",
+      "find": "Find in body",
+      "copy": "Copy body",
+      "save": "Save to file",
+      "copied": "Copied",
+      "saved": "Saved to `{path}`",
+      "not_json": "Not valid JSON. Shown as it came.",
+      "large": "Large body. Lines are not wrapped.",
+      "formatting": "Formatting {size}",
+      "empty_about": "The server sent no content.",
+      "binary": "This body is not text",
+      "binary_about": "{kind}, {size}. Save it to a file to open it.",
+      "binary_unknown": "{size}. Save it to a file to open it.",
+      "too_large": "This body is too large to show",
+      "too_large_about": "{size}. Save it to a file to read it.",
+      "no_preview": "No preview for this body",
+      "no_preview_about": "Preview shows pictures and Markdown.",
+      "more_tests": "+{count} more"
     }
   }
 }

@@ -60,10 +60,19 @@ pub trait ExternalFiles: Send + Sync {
 
     fn real_file(&self, path: &Path) -> Result<PathBuf, ExternalFileError>;
 
+    fn write_whole_bytes(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        readers: FileReaders,
+    ) -> Result<(), ExternalFileError>;
+
     fn write_whole_file(
         &self,
         path: &Path,
         text: &SecretValue,
         readers: FileReaders,
-    ) -> Result<(), ExternalFileError>;
+    ) -> Result<(), ExternalFileError> {
+        self.write_whole_bytes(path, text.expose().as_bytes(), readers)
+    }
 }

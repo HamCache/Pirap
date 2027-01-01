@@ -18,6 +18,7 @@ pub struct MemoryFiles {
     last_readers: Mutex<Option<FileReaders>>,
     fail_next: Mutex<Option<ExternalFileError>>,
     read: Mutex<Vec<PathBuf>>,
+    saved: Mutex<BTreeMap<PathBuf, Vec<u8>>>,
 }
 
 impl MemoryFiles {
@@ -40,6 +41,10 @@ impl MemoryFiles {
     pub fn reads_of(&self, path: &Path) -> usize {
         let read = lock(&self.read);
         read.iter().filter(|read| *read == path).count()
+    }
+
+    pub fn bytes_saved_at(&self, path: &Path) -> Option<Vec<u8>> {
+        lock(&self.saved).get(path).cloned()
     }
 
     pub fn last_readers(&self) -> Option<FileReaders> {
@@ -79,15 +84,18 @@ impl ExternalFiles for MemoryFiles {
         }
     }
 
-    fn write_whole_file(
+    fn write_whole_bytes(
         &self,
         path: &Path,
-        text: &SecretValue,
+        bytes: &[u8],
         readers: FileReaders,
     ) -> Result<(), ExternalFileError> {
         self.take_failure()?;
         *lock(&self.last_readers) = Some(readers);
-        self.put(path, text.expose());
+        lock(&self.saved).insert(path.to_owned(), bytes.to_vec());
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            self.put(path, text);
+        }
         Ok(())
     }
 }

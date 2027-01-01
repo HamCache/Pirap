@@ -38,6 +38,13 @@ pub const STATES: &[&str] = &[
     "req-answer-headers",
     "req-answer-cookies",
     "req-answer-tests",
+    "req-answer-empty",
+    "req-answer-binary",
+    "req-answer-picture",
+    "req-answer-markdown",
+    "req-answer-not-json",
+    "req-answer-large",
+    "req-answer-too-large",
     "req-params",
     "req-params-path",
     "req-auth",
@@ -223,7 +230,12 @@ pub fn show(shell: &mut Shell, state: &str, window: &mut Window, cx: &mut Contex
         screen.set(environment::states::dev(), window, cx)
     });
     match group {
-        "req" => return request::states::show(shell, name, window, cx),
+        "req" => {
+            if name == "answer-markdown" {
+                request::RequestScreen::preview_the_next_answer(cx);
+            }
+            return request::states::show(shell, name, window, cx);
+        }
         "env" => return environment::states::show(shell, name, window, cx),
         "hist" => return history::states::show(shell, name, window, cx),
         "set" => return settings::states::show(shell, name, window, cx),

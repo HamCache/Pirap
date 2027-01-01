@@ -94,10 +94,10 @@ impl ExternalFiles for UserFiles {
         Ok(real)
     }
 
-    fn write_whole_file(
+    fn write_whole_bytes(
         &self,
         path: &Path,
-        text: &SecretValue,
+        bytes: &[u8],
         readers: FileReaders,
     ) -> Result<(), ExternalFileError> {
         let failed = error_at(path);
@@ -112,7 +112,6 @@ impl ExternalFiles for UserFiles {
         if let Some(folder) = target.parent() {
             export_folder::remove_leftovers(folder);
         }
-        let bytes = text.expose().as_bytes();
         ExportFolder::beside(&target, &*self.disk)
             .and_then(|folder| {
                 Prepared::write(&*self.disk, folder.contents(), &target, bytes, readers)?.finish()

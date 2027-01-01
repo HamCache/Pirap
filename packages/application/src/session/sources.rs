@@ -371,6 +371,12 @@ impl WorkspaceSession {
         })
     }
 
+    pub fn save_bytes_to(&self, bytes: &[u8], to: &Path) -> Result<(), SessionError> {
+        let readers = FileReaders::OnlyTheOwner;
+        self.app.files.write_whole_bytes(to, bytes, readers)?;
+        Ok(())
+    }
+
     pub(super) fn check_sources(&self, notices: &mut Vec<Notice>) {
         let documents: Vec<(DocPath, Vec<ImportSource>)> = {
             let state = self.state();

@@ -1,0 +1,575 @@
+use std::path::{Path, PathBuf};
+
+use gpui_kit::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
+use pirap_application::testing::answer_to;
+
+use crate::common::Opened;
+use crate::common::requests::{self, open_requests};
+use crate::common::server::SlowServer;
+use crate::common::shop::Shop;
+use crate::{open_list, shop, wait};
+
+const LIST: &str = "http://shop.test/List";
+const PRETTY: usize = 0;
+const RAW: usize = 1;
+const PREVIEW: usize = 2;
+const JSON: &str = r#"{"id":1042}"#;
+const PRETTY_JSON: &str = "{\n  \"id\": 1042\n}";
+
+struct Served {
+    server: SlowServer,
+    shop: Shop,
+}
+
+fn served() -> Served {
+    let server = SlowServer::default();
+    let mut shop = shop(requests::request("List", "GET"));
+    shop.fakes.sender = server.sender();
+    Served { server, shop }
+}
+
+impl Served {
+    fn next(&self, content_type: &str, body: impl Into<Vec<u8>>) {
+        let (content_type, body) = (content_type.to_owned(), body.into());
+        self.server.reply(LIST, move |order| {
+            let headers = [("content-type", content_type.as_str())];
+            Ok(answer_to(order, 200, &headers, body.clone()))
+        });
+    }
+
+    fn send<'a>(
+        &self,
+        content_type: &str,
+        body: impl Into<Vec<u8>>,
+        cx: &'a mut TestAppContext,
+    ) -> Opened<'a> {
+        self.next(content_type, body);
+        let mut app = open_list(&self.shop, cx);
+        app.click("send");
+        wait(&mut app, "the answer", |app| app.says("200 OK"));
+        app
+    }
+
+    fn saved(&self, path: &Path) -> Option<Vec<u8>> {
+        self.shop.fakes.files.bytes_saved_at(path)
+    }
+}
+
+fn target() -> PathBuf {
+    PathBuf::from("/made-up/out/response.bin")
+}
+
+impl Opened<'_> {
+    fn code(&mut self) -> String {
+        self.shown_in("Body")
+    }
+
+    fn view(&mut self, view: usize) {
+        self.click(("switch", view));
+    }
+
+    fn is_view(&mut self, view: usize) -> bool {
+        self.find(("switch", view)).selected() == Some(true)
+    }
+
+    fn note(&mut self) -> Option<String> {
+        self.has("answer-note").then(|| self.label("answer-note"))
+    }
+
+    fn language(&mut self) -> String {
+        self.label("answer-language")
+    }
+
+    fn wraps(&mut self) -> bool {
+        self.find("answer-wrap").checked() == Some(true)
+    }
+
+    fn tab_to_the(&mut self, id: impl Into<gpui_kit::ElementId>) {
+        let id = id.into();
+        for _ in 0..80 {
+            if self.has(id.clone()) && self.is_focused(id.clone()) {
+                return;
+            }
+            self.press("tab");
+        }
+        panic!("tab does not reach {id:?}: {:?}", self.labels());
+    }
+
+    fn save_to(&mut self, path: Option<PathBuf>) {
+        assert!(self.cx.did_prompt_for_new_path(), "no place is asked for");
+        self.cx.simulate_new_path_selection(|_| path);
+        self.settle();
+    }
+}
+
+#[gpui_kit::test]
+fn json_is_shown_pretty_raw_and_has_no_preview_by_mouse(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    assert!(app.is_view(PRETTY));
+    assert_eq!(app.code(), PRETTY_JSON);
+    assert_eq!(app.language(), "Language: JSON");
+    app.view(RAW);
+    assert!(app.is_view(RAW));
+    assert_eq!(app.code(), JSON);
+    app.view(PREVIEW);
+    assert!(app.says("No preview for this body"));
+    assert!(app.says("Preview shows pictures and Markdown."));
+    for gone in [
+        "answer-language",
+        "answer-wrap",
+        "answer-find",
+        "answer-copy",
+    ] {
+        assert!(!app.has(gone), "{gone} has nothing to work on");
+    }
+    assert!(app.has("answer-save"));
+    app.view(PRETTY);
+    assert_eq!(app.code(), PRETTY_JSON);
+}
+
+#[gpui_kit::test]
+fn the_views_are_reached_and_changed_by_keyboard(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    app.tab_to_the(("switch", PRETTY));
+    app.press("right");
+    assert!(app.is_view(RAW));
+    assert_eq!(app.code(), JSON);
+    app.press("right");
+    assert!(app.is_view(PREVIEW));
+    assert!(app.says("No preview for this body"));
+    app.press("left");
+    app.press("left");
+    assert!(app.is_view(PRETTY));
+    assert_eq!(app.code(), PRETTY_JSON);
+}
+
+#[gpui_kit::test]
+fn the_language_is_chosen_by_mouse_and_by_keyboard(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("text/plain", JSON, cx);
+    assert_eq!(app.language(), "Language: Plain text");
+    assert_eq!(app.code(), JSON);
+    app.pick("answer-language", 0);
+    assert_eq!(app.language(), "Language: JSON");
+    assert_eq!(app.code(), PRETTY_JSON);
+
+    app.tab_to_the("answer-language");
+    app.press("down");
+    app.press("down");
+    app.press("enter");
+    assert_eq!(app.language(), "Language: XML");
+    assert_eq!(app.code(), JSON, "only JSON is formatted");
+}
+
+#[gpui_kit::test]
+fn json_that_is_not_json_is_shown_as_it_came_and_says_so(cx: &mut TestAppContext) {
+    let served = served();
+    let broken = "{\"id\": 1042,";
+    let mut app = served.send("application/json", broken, cx);
+    assert_eq!(app.code(), broken);
+    assert_eq!(
+        app.note().as_deref(),
+        Some("Not valid JSON. Shown as it came.")
+    );
+    app.view(RAW);
+    assert_eq!(app.note(), None);
+    app.view(PRETTY);
+    assert_eq!(
+        app.note().as_deref(),
+        Some("Not valid JSON. Shown as it came.")
+    );
+}
+
+#[gpui_kit::test]
+fn wrap_is_switched_by_mouse_and_by_keyboard(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    let before = app.wraps();
+    app.click("answer-wrap");
+    assert_eq!(app.wraps(), !before);
+    app.view(RAW);
+    assert_eq!(app.wraps(), !before, "raw keeps what was chosen");
+    app.tab_to_the("answer-wrap");
+    app.press("enter");
+    assert_eq!(app.wraps(), before);
+}
+
+#[gpui_kit::test]
+fn find_opens_by_mouse_and_by_keyboard_and_counts(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", r#"{"sku":"seed","also":"seed"}"#, cx);
+    app.click("answer-find");
+    assert!(app.is_focused("answer-body-query"));
+    app.write("seed");
+    assert!(app.says("1 of 2"), "{:?}", app.texts());
+    app.press("enter");
+    assert!(app.says("2 of 2"));
+    app.press("escape");
+    assert!(!app.has("answer-body-find"));
+
+    app.tab_to_the("answer-find");
+    app.press("enter");
+    assert!(app.is_focused("answer-body-query"));
+    app.replace("nothing here");
+    assert!(app.says("No results"));
+}
+
+#[gpui_kit::test]
+fn copy_takes_the_text_that_is_shown(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    app.click("answer-copy");
+    assert_eq!(app.clipboard().as_deref(), Some(PRETTY_JSON));
+    assert_eq!(app.note().as_deref(), Some("Copied"));
+    app.view(RAW);
+    assert_eq!(
+        app.note(),
+        None,
+        "the note belongs to the view it was said in"
+    );
+    app.tab_to_the("answer-copy");
+    app.press("enter");
+    assert_eq!(app.clipboard().as_deref(), Some(JSON));
+    assert_eq!(app.note().as_deref(), Some("Copied"));
+}
+
+#[gpui_kit::test]
+fn save_writes_the_bytes_that_came_while_pretty_is_shown(cx: &mut TestAppContext) {
+    let served = served();
+    let came = b"\xef\xbb\xbf{\"id\":1042,\r\n\"name\":\"\xe0\xb8\x81\"}\r\n".to_vec();
+    let mut app = served.send("application/json", came.clone(), cx);
+    assert!(app.is_view(PRETTY));
+    assert_ne!(app.code().as_bytes(), came.as_slice());
+    app.click("answer-save");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file is written", |app| app.note().is_some());
+    assert_eq!(served.saved(&target()), Some(came));
+    let note = app.note().expect("it is said");
+    assert!(note.contains("/made-up/out/response.bin"), "{note}");
+}
+
+#[gpui_kit::test]
+fn a_cancelled_choice_of_place_writes_nothing(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    app.tab_to_the("answer-save");
+    app.press("enter");
+    app.save_to(None);
+    assert_eq!(served.shop.fakes.files.last_readers(), None);
+    assert_eq!(app.note(), None);
+}
+
+#[gpui_kit::test]
+fn a_write_that_fails_says_so(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    let full = pirap_application::ports::ExternalFileError::DiskFull;
+    served.shop.fakes.files.fail_next(full);
+    app.click("answer-save");
+    app.save_to(Some(target()));
+    wait(&mut app, "the failure", |app| app.note().is_some());
+    let note = app.note().expect("it is said");
+    assert!(note.contains("/made-up/out"), "{note}");
+    assert!(!note.starts_with("Saved"), "{note}");
+    assert_eq!(served.saved(&target()), None);
+}
+
+#[gpui_kit::test]
+fn an_empty_body_says_so_and_has_no_controls(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", "", cx);
+    assert!(app.says("The response has no body."));
+    assert!(app.says("The server sent no content."));
+    for gone in [
+        "answer-language",
+        "answer-wrap",
+        "answer-copy",
+        "answer-save",
+    ] {
+        assert!(!app.has(gone), "{gone}");
+    }
+    assert!(!app.has(("switch", PRETTY)));
+}
+
+#[gpui_kit::test]
+fn a_binary_body_offers_only_to_save_it(cx: &mut TestAppContext) {
+    let served = served();
+    let came = vec![b'%', 0, 255, 2];
+    let mut app = served.send("application/pdf", came.clone(), cx);
+    assert!(app.says("This body is not text"));
+    assert!(app.says("application/pdf, 4 B. Save it to a file to open it."));
+    for gone in [
+        "answer-language",
+        "answer-wrap",
+        "answer-copy",
+        "answer-find",
+    ] {
+        assert!(!app.has(gone), "{gone}");
+    }
+    assert!(!app.has(("switch", PRETTY)));
+    app.click("answer-save-body");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file is written", |app| app.note().is_some());
+    assert_eq!(served.saved(&target()), Some(came.clone()));
+
+    let second = PathBuf::from("/made-up/out/second.pdf");
+    app.tab_to_the("answer-save-body");
+    app.press("enter");
+    app.save_to(Some(second.clone()));
+    wait(&mut app, "the second file", |_| {
+        served.saved(&second).is_some()
+    });
+    assert_eq!(served.saved(&second), Some(came));
+}
+
+#[gpui_kit::test]
+fn a_picture_is_previewed_and_saved_as_it_came(cx: &mut TestAppContext) {
+    let served = served();
+    let came = b"\x89PNG\r\n\x1a\n\x00made-up".to_vec();
+    let mut app = served.send("image/png", came.clone(), cx);
+    assert!(app.is_view(PREVIEW));
+    assert!(!app.has("answer-language"));
+    app.view(RAW);
+    assert!(app.says("This body is not text"));
+    app.view(PREVIEW);
+    assert!(!app.says("This body is not text"));
+    app.click("answer-save");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file is written", |app| app.note().is_some());
+    assert_eq!(served.saved(&target()), Some(came));
+}
+
+#[gpui_kit::test]
+fn a_picture_made_of_text_can_be_read_too(cx: &mut TestAppContext) {
+    let served = served();
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+    let mut app = served.send("image/svg+xml", svg, cx);
+    assert!(app.is_view(PREVIEW));
+    assert!(!app.has("answer-language"));
+    app.view(RAW);
+    assert_eq!(app.code(), svg);
+    assert_eq!(app.language(), "Language: XML");
+    app.click("answer-copy");
+    assert_eq!(app.clipboard().as_deref(), Some(svg));
+}
+
+#[gpui_kit::test]
+fn markdown_is_read_as_source_and_previewed(cx: &mut TestAppContext) {
+    let served = served();
+    let source = "# Title\n\nSome words.";
+    let mut app = served.send("text/markdown", source, cx);
+    assert_eq!(app.code(), source);
+    app.view(PREVIEW);
+    assert!(app.says("Title"), "{:?}", app.texts());
+    assert!(!app.says("# Title"));
+    assert!(!app.has("answer-copy"));
+}
+
+#[gpui_kit::test]
+fn a_new_answer_replaces_the_old_one_in_every_view(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("application/json", JSON, cx);
+    app.view(RAW);
+    app.click("answer-copy");
+    served.shop.fakes.clock.advance_millis(1000);
+    served.next("application/json", r#"{"id":7}"#);
+    app.click("send");
+    wait(&mut app, "the new answer", |app| {
+        app.has(("switch", PRETTY)) && app.code().contains('7')
+    });
+    assert_eq!(app.note(), None);
+    app.view(RAW);
+    assert_eq!(app.code(), r#"{"id":7}"#);
+    app.view(PRETTY);
+    assert_eq!(app.code(), "{\n  \"id\": 7\n}");
+}
+
+#[gpui_kit::test]
+fn the_words_of_the_body_are_thai_when_the_app_is(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = served.send("text/plain", JSON, cx);
+    app.pick("language", 1);
+    assert_eq!(app.label(("switch", PRETTY)), "จัดรูปแบบ");
+    assert_eq!(app.label(("switch", RAW)), "ข้อความดิบ");
+    assert_eq!(app.label(("switch", PREVIEW)), "ดูตัวอย่าง");
+    assert_eq!(app.language(), "ภาษา: ข้อความธรรมดา");
+    assert_eq!(app.label("answer-copy"), "คัดลอก body");
+    assert_eq!(app.label("answer-save"), "บันทึกเป็นไฟล์");
+    assert_eq!(app.label("answer-find"), "ค้นหาใน body");
+    app.click("answer-copy");
+    assert_eq!(app.note().as_deref(), Some("คัดลอกแล้ว"));
+    app.view(PREVIEW);
+    assert!(app.says("ไม่มีตัวอย่างสำหรับ body นี้"));
+}
+
+fn long_list(bytes: usize) -> String {
+    let row = "{\"sku\":\"SEED-1KG\",\"qty\":2},";
+    let rows = row.repeat(bytes / row.len() + 1);
+    format!("[{}]", rows.trim_end_matches(','))
+}
+
+const FORMATTED_APART: usize = 300 * 1024;
+const LARGE: usize = 1536 * 1024;
+
+impl Opened<'_> {
+    fn copied(&mut self) -> String {
+        self.click("answer-copy");
+        self.clipboard().unwrap_or_default()
+    }
+
+    fn is_formatted(&mut self) -> bool {
+        self.has("answer-copy") && self.copied().starts_with("[\n  {")
+    }
+
+    fn texts_before_the_formatting(&mut self) -> Vec<String> {
+        self.click("answer-language");
+        self.cx.update(|window, cx| {
+            window.click(("choice", 0_usize), cx);
+            window.render_frame(cx);
+            gpui_kit::base::test_support::texts(window)
+                .iter()
+                .map(|text| text.text().to_owned())
+                .collect()
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn a_long_body_says_it_is_being_formatted_until_it_is(cx: &mut TestAppContext) {
+    let served = served();
+    let came = long_list(FORMATTED_APART);
+    let mut app = served.send("text/plain", came.clone(), cx);
+    assert_eq!(app.code(), came);
+    let before = app.texts_before_the_formatting();
+    let is_waiting = |text: &String| text.starts_with("Formatting ");
+    assert!(before.iter().any(is_waiting), "{before:?}");
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+    assert!(!app.texts().iter().any(is_waiting));
+}
+
+#[gpui_kit::test]
+fn a_large_body_is_not_wrapped_and_says_so(cx: &mut TestAppContext) {
+    let served = served();
+    let came = long_list(LARGE);
+    let mut app = served.send("application/json", came.clone(), cx);
+    let large = "Large body. Lines are not wrapped.";
+    assert_eq!(app.note().as_deref(), Some(large));
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+    assert_eq!(app.find("answer-wrap").disabled(), Some(true));
+    app.click("answer-wrap");
+    assert!(!app.wraps());
+    app.view(RAW);
+    assert!(app.copied() == came, "raw is what came");
+}
+
+#[gpui_kit::test]
+fn a_body_over_the_limit_is_only_saved(cx: &mut TestAppContext) {
+    let served = served();
+    let came = long_list(21 * 1024 * 1024).into_bytes();
+    let mut app = served.send("application/json", came.clone(), cx);
+    assert!(app.says("This body is too large to show"));
+    let about = app.texts();
+    let reads_it = |text: &String| text.ends_with("Save it to a file to read it.");
+    assert!(about.iter().any(reads_it), "{about:?}");
+    for gone in [
+        "answer-language",
+        "answer-wrap",
+        "answer-copy",
+        "answer-find",
+    ] {
+        assert!(!app.has(gone), "{gone}");
+    }
+    assert!(!app.has(("switch", PRETTY)));
+    app.click("answer-save-body");
+    app.save_to(Some(target()));
+    wait(&mut app, "the file is written", |app| app.note().is_some());
+    let saved = served.saved(&target()).expect("the file is there");
+    assert!(saved == came, "{} of {} bytes", saved.len(), came.len());
+}
+
+fn open_two<'a>(served: &Served, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_requests(&served.shop, cx);
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+    }
+    app.click(("tab", 0_usize));
+    app
+}
+
+fn served_two() -> Served {
+    let server = SlowServer::default();
+    let mut shop = requests::shop();
+    shop.fakes.sender = server.sender();
+    Served { server, shop }
+}
+
+#[gpui_kit::test]
+fn a_long_body_left_while_formatting_is_formatted_on_its_own_tab(cx: &mut TestAppContext) {
+    let served = served_two();
+    served.next("text/plain", long_list(FORMATTED_APART));
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    app.click("answer-language");
+    app.cx.update(|window, cx| {
+        window.click(("choice", 0_usize), cx);
+        window.render_frame(cx);
+        window.click(("tab", 1_usize), cx);
+    });
+    app.settle();
+    assert!(!app.says("200 OK"), "the other tab has no answer");
+    assert!(!app.has("answer-language"));
+    app.click(("tab", 0_usize));
+    wait(&mut app, "the answer is back", |app| app.says("200 OK"));
+    assert_eq!(app.language(), "Language: JSON");
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+}
+
+#[gpui_kit::test]
+fn an_answer_stays_with_its_branch(cx: &mut TestAppContext) {
+    let served = served_two();
+    served.next("application/json", long_list(LARGE));
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    served.shop.switch_git_to("feature");
+    wait(&mut app, "the other branch", |app| !app.says("200 OK"));
+    served.shop.switch_git_to("main");
+    wait(&mut app, "the first branch", |app| app.says("200 OK"));
+    wait(&mut app, "the formatted text", |app| app.is_formatted());
+}
+
+#[gpui_kit::test]
+fn each_tab_shows_its_own_answer(cx: &mut TestAppContext) {
+    const CREATE: &str = "http://shop.test/Create";
+    let served = served_two();
+    served.next("text/plain", long_list(FORMATTED_APART));
+    served.server.answer(CREATE, 201, "{\"id\":7}");
+    let mut app = open_two(&served, cx);
+    app.click("send");
+    wait(&mut app, "the first answer", |app| app.says("200 OK"));
+    app.click(("tab", 1_usize));
+    served.shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    wait(&mut app, "the second answer", |app| app.says("201 Created"));
+    assert_eq!(app.copied(), "{\n  \"id\": 7\n}");
+    app.click(("tab", 0_usize));
+    assert!(app.says("200 OK"));
+    assert!(app.copied() == long_list(FORMATTED_APART));
+    app.click(("tab", 1_usize));
+    assert_eq!(app.copied(), "{\n  \"id\": 7\n}");
+}
+
+#[gpui_kit::test]
+fn the_draft_state_of_markdown_shows_its_preview(cx: &mut TestAppContext) {
+    let served = served();
+    let mut app = open_list(&served.shop, cx);
+    app.show("req-answer-markdown");
+    assert!(app.is_view(PREVIEW));
+    assert!(app.says("Order 1042"), "{:?}", app.texts());
+}
