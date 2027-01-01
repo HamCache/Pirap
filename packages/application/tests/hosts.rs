@@ -54,6 +54,7 @@ fn name(text: &str) -> VarName {
 
 struct Desk {
     app: App,
+    files: Arc<MemoryFiles>,
     store: Arc<MemoryApp>,
 }
 
@@ -89,11 +90,12 @@ impl Desk {
             let workspace = MemoryWorkspace::new(documents, MemoryGit::at(head));
             workspaces.add(WorkspaceRoot::new(root).unwrap(), workspace);
         }
-        let files = MemoryFiles::default();
+        let files = Arc::new(MemoryFiles::default());
         files.put("/keys/me.pfx", "x");
         let store = Arc::new(MemoryApp::default());
         Self {
             store: store.clone(),
+            files: files.clone(),
             app: App::start(AppPorts {
                 workspaces: Arc::new(workspaces),
                 store,
@@ -101,7 +103,7 @@ impl Desk {
                 ids: Arc::new(CountingIds::default()),
                 editor: Arc::new(RecordingEditor::default()),
                 codec: Arc::new(LineCodec),
-                files: Arc::new(files),
+                files,
             }),
         }
     }
@@ -500,4 +502,63 @@ fn a_list_that_cannot_be_written_does_not_lose_the_answer() {
     desk.store.refuse_answers(Some(AppStoreError::DiskFull));
     send(&session);
     assert_eq!(new(&session), dev_token_to("a.test:80"));
+}
+
+#[test]
+fn a_file_says_when_it_is_not_where_the_workspace_seems_to_have_it() {
+    let private = "/Users/ann/private/report.pdf";
+    let inside = "/work/shop/report.pdf";
+    let is_elsewhere = |written: &str, real: &str, purpose: FileUse| {
+        let desk = Desk::new();
+        desk.files.put(real, "x");
+        desk.files
+            .link(Path::new(SHOP).join(written), Path::new(real));
+        let session = desk.open(SHOP);
+        session.choose_file(purpose, Path::new(real)).unwrap();
+        change(&session, |request| {
+            request.auth = None;
+            let file = written.to_owned();
+            let extra = Default::default();
+            match purpose {
+                FileUse::Body => request.body = Body::Binary { file, extra },
+                FileUse::Certificate => {
+                    request.settings.client_certificate = Some(ClientCertificate::Pfx {
+                        file,
+                        passphrase: String::new(),
+                        extra,
+                    });
+                }
+            }
+        });
+        let consent = FakeConsent::no();
+        sent_by(&session, untouched(), &Actor::User, &consent).unwrap_err();
+        let asked = consent.asked().concat();
+        let [one] = &asked[..] else {
+            panic!("{asked:?}");
+        };
+        match &one.what {
+            Carried::Attached {
+                file, is_elsewhere, ..
+            }
+            | Carried::Certificate {
+                file, is_elsewhere, ..
+            } => {
+                assert_eq!(file, real);
+                *is_elsewhere
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    for purpose in [FileUse::Body, FileUse::Certificate] {
+        for (written, real, expected) in [
+            ("report.pdf", inside, false),
+            ("report.pdf", private, true),
+            ("latest.pdf", inside, true),
+            (private, private, true),
+            (inside, inside, true),
+        ] {
+            let said = is_elsewhere(written, real, purpose);
+            assert_eq!(said, expected, "{written} {real} {purpose:?}");
+        }
+    }
 }

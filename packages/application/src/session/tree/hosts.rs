@@ -133,19 +133,23 @@ fn moved_with(delivery: Delivery, plan: &Plan) -> Option<Delivery> {
             document,
             file,
             written,
+            is_elsewhere,
         } => Carried::Certificate {
             document: plan.relocation.target_of(document)?,
             file: file.clone(),
             written: written.clone(),
+            is_elsewhere: *is_elsewhere,
         },
         Carried::Attached {
             document,
             file,
             written,
+            is_elsewhere,
         } => Carried::Attached {
             document: plan.relocation.target_of(document)?,
             file: file.clone(),
             written: written.clone(),
+            is_elsewhere: *is_elsewhere,
         },
         Carried::Script { document } => Carried::Script {
             document: plan.relocation.target_of(document)?,

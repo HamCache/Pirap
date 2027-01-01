@@ -185,6 +185,7 @@ fn of_a_file(now: Instant) -> RequestModel {
         document: in_orders("create-order"),
         file: "/Users/ann/Documents/invoice.pdf".to_owned(),
         written: "files/latest.pdf".to_owned(),
+        is_elsewhere: true,
     };
     new_host(now, file, to("collect.example.net"))
 }

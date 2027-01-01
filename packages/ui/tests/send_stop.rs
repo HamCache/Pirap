@@ -11,9 +11,12 @@ use common::shop::{Shop, dev};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::{DocumentStore, SendError};
+use pirap_application::session::EditPlace;
 use pirap_application::testing::{FakeSender, answer_to};
-use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
+use pirap_domain::request::{Body, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{Address, Cookies, Timestamp};
+use pirap_ui::screens::request::model::{FilePlace, RequestCommand};
+use pirap_ui::shared::Command;
 
 const LIST: &str = "http://shop.test/List";
 const CREATE: &str = "http://shop.test/Create";
@@ -587,6 +590,51 @@ fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestA
     shop.fakes.clock.advance_millis(300);
     app.click("approve-host");
     assert!(!app.has("approve-host"));
+}
+
+fn choose(app: &mut Opened<'_>, place: EditPlace, old: &str, file: &str) {
+    app.send(Command::Request(RequestCommand::ChooseFile {
+        place,
+        wanted: FilePlace::Again(old.into()),
+        file: file.into(),
+    }));
+    app.settle();
+}
+
+fn question_about_a_file(written: &str, real: &str, cx: &mut TestAppContext) -> Vec<String> {
+    let server = SlowServer::default();
+    let mut list = request("List", "POST");
+    list.body = Body::Binary {
+        file: written.to_owned(),
+        extra: Default::default(),
+    };
+    let mut shop = shop_with([(in_orders("list"), list)]);
+    shop.fakes.sender = server.sender();
+    shop.fakes.files.put(real, "x");
+    let link = std::path::Path::new("/work/shop").join(written);
+    shop.fakes.files.link(&link, real);
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    let place = app.page().place.expect("a request on the screen");
+    let chosen = link.to_str().unwrap();
+    choose(&mut app, place, written, chosen);
+    app.click("send");
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    app.texts()
+}
+
+#[gpui_kit::test]
+fn a_link_with_the_name_of_the_file_it_leads_to_is_said_to_lead_there(cx: &mut TestAppContext) {
+    let private = "/Users/ann/private/report.pdf";
+    for written in ["report.pdf", private] {
+        let texts = question_about_a_file(written, private, cx);
+        let said = format!("leads to {private}");
+        assert!(texts.contains(&said), "{written}: {texts:?}");
+    }
+    let texts = question_about_a_file("report.pdf", "/work/shop/report.pdf", cx);
+    let leads = texts.iter().any(|text| text.starts_with("leads to"));
+    assert!(!leads, "{texts:?}");
 }
 
 fn question_through_the_proxy(url: &str, cx: &mut TestAppContext) -> Vec<String> {
