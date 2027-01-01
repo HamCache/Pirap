@@ -408,6 +408,17 @@ impl CodeText {
         cx.notify();
     }
 
+    pub fn append_lines(&mut self, added: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let text = state.value();
+            let broken = text.is_empty() || text.ends_with('\n');
+            let lead = if broken { "" } else { "\n" };
+            let end = state.text().len();
+            state.set_selected_range(end..end, cx);
+            state.insert(format!("{lead}{added}"), window, cx);
+        });
+    }
+
     pub fn language(&self) -> CodeLanguage {
         self.language
     }

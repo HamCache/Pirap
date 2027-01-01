@@ -31,6 +31,7 @@ mod script_value;
 pub mod secret;
 pub mod secret_guess;
 pub mod settings;
+pub mod snippet;
 pub mod state;
 pub mod template;
 pub mod time;
@@ -72,6 +73,7 @@ pub use settings::{
     FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,
     Theme, WindowPlace,
 };
+pub use snippet::Snippet;
 pub use state::{RunningCommit, SourceHashes, TabMenu, TabSet, WorkspaceRoot, WorkspaceState};
 pub use time::Timestamp;
 pub use tree_order::NamedPath;

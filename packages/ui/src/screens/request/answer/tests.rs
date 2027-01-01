@@ -1,7 +1,8 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Rgba, Role, SharedString, Window, div, px};
 use pirap_application::ports::TestVerdict;
-use pirap_components::{Mark, Named as _, code, rich, words};
+use pirap_components::{Button, Mark, Named as _, code, rich, words};
+use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
@@ -10,7 +11,10 @@ use super::{Part, centred};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::outcome::Got;
 
-pub(super) struct Tests;
+#[derive(Default)]
+pub(super) struct Tests {
+    pub own: Option<DocPath>,
+}
 
 impl Part for Tests {
     fn mark(got: &Got) -> Mark {
@@ -23,7 +27,7 @@ impl Part for Tests {
     }
 
     fn new(_: &Got, _: &mut Window, _: &mut Context<RequestScreen>) -> Self {
-        Self
+        Self::default()
     }
 
     fn draw(&mut self, got: &Got, _: &mut Window, cx: &mut Context<RequestScreen>) -> AnyElement {
@@ -53,22 +57,40 @@ impl Part for Tests {
                 .child(icon.sized(16.).text_color(ink))
                 .child(words(name).flex_1().min_w_0())
         };
-        let problems = got.scripts.problems.iter().map(|problem| {
-            let name = problem.place.title.clone();
-            let title = match problem.error.line {
-                Some(line) => Msg::RequestFailScriptLine {
-                    name,
-                    line: digits(line),
-                },
-                None => Msg::RequestFailScript { name },
-            };
-            let said = title.text(cx);
-            row(Icon::Warning, tokens.red, said.clone(), said.to_string()).child(
-                code(problem.error.fault.to_string())
-                    .flex_1()
-                    .text_color(tokens.red),
-            )
-        });
+        let problems = got
+            .scripts
+            .problems
+            .iter()
+            .enumerate()
+            .map(|(at, problem)| {
+                let is_own = self.own.as_ref() == Some(&problem.place.document);
+                let line = problem.error.line.filter(|_| is_own);
+                let jump = line.map(|line| {
+                    let moment = problem.place.moment;
+                    let label = Msg::RequestGoToLine { line: digits(line) };
+                    Button::new(("script-line", at), label.text(cx)).on_click(cx.listener(
+                        move |screen, _, window, cx| {
+                            screen.show_script_line(moment, line, window, cx);
+                        },
+                    ))
+                });
+                let name = problem.place.title.clone();
+                let title = match problem.error.line {
+                    Some(line) => Msg::RequestFailScriptLine {
+                        name,
+                        line: digits(line),
+                    },
+                    None => Msg::RequestFailScript { name },
+                };
+                let said = title.text(cx);
+                row(Icon::Warning, tokens.red, said.clone(), said.to_string())
+                    .child(
+                        code(problem.error.fault.to_string())
+                            .flex_1()
+                            .text_color(tokens.red),
+                    )
+                    .children(jump)
+            });
         let tests = got.scripts.tests.iter().map(|test| {
             let name = test.result.name.clone();
             match &test.result.verdict {

@@ -204,12 +204,13 @@ fn is_data(text: &str) -> bool {
 
 const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DEL", "DELETE", "OPT"];
 
-const IN_A_REQUEST: [&str; 12] = [
+const IN_A_REQUEST: [&str; 13] = [
     "Answers",
     "Authorization",
     "Meaning",
     "Only while testing",
     "Prevents duplicates",
+    "ReferenceError: totl is not defined",
     "Send an email after ordering",
     "Status",
     "The order is created",

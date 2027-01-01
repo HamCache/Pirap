@@ -1070,6 +1070,7 @@
       "open_settings": "เปิด Settings",
       "open_body": "เปิด Body",
       "open_script": "เปิด Script",
+      "go_to_line": "ไปที่บรรทัด {line}",
       "fail_url": "ใช้ URL นี้ไม่ได้",
       "fail_url_about": "ตรวจ URL อีกครั้ง ตัวอย่างเช่น `http://localhost:3000/orders`",
       "fail_method": "ใช้ method {name} ไม่ได้",
@@ -1341,7 +1342,24 @@
     "script": {
       "tab": "Script",
       "before": "Pre-request",
-      "after": "Post-response"
+      "after": "Post-response",
+      "stage": "ช่วงของ script",
+      "snippet": "snippet",
+      "insert": "แทรก snippet",
+      "insert_about": "เลือกแล้วต่อท้าย script",
+      "snippet_status": "ตรวจ status",
+      "snippet_time": "ตรวจเวลาตอบ",
+      "snippet_time_about": "เร็วกว่า 200 ms",
+      "snippet_json": "ตรวจค่าใน JSON",
+      "snippet_json_about": "เทียบหนึ่งช่องกับค่าที่คาด",
+      "snippet_save": "เก็บค่าลง Environment",
+      "snippet_header": "ตรวจ header",
+      "snippet_header_about": "มี Content-Type",
+      "snippet_send": "ส่ง request อื่น",
+      "run": "รัน script",
+      "order": "รันตามลำดับ: {names} แล้ว request นี้",
+      "order_own": "รันตามลำดับ: request นี้",
+      "off": "ปิด script ของ request นี้อยู่ จึงไม่มีอะไรรัน"
     },
     "config": {
       "tab": "Settings",

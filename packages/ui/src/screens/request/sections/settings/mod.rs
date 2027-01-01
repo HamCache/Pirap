@@ -14,6 +14,7 @@ use pirap_text::Msg;
 use self::groups::parsing;
 use self::keys::Followed;
 use self::proxy::ProxyFields;
+pub(super) use self::rows::toggle;
 use self::tls::ciphers_box;
 use self::typed::TypedBox;
 use super::{Shown, Tab, dot_when};
@@ -61,7 +62,7 @@ fn whole_count(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
 
 impl Tab for Settings {
     fn mark(page: &Page) -> Mark {
-        dot_when(!page.request.settings.is_default())
+        dot_when(!is_untouched(&page.request.settings))
     }
 
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {

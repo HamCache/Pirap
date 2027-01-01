@@ -2,7 +2,7 @@ use pirap_application::VariableEdit;
 use pirap_application::ports::{
     AddedHeader, AddedState, AddedValue, Answer, Payload, SendError, SendOrder, Sender, StopSwitch,
 };
-use pirap_application::session::AroundRequest;
+use pirap_application::session::{AroundRequest, ScriptsAbove};
 use pirap_application::testing::FakeSender;
 use pirap_domain::{Document, Group, SecretValue, Variable};
 
@@ -147,4 +147,25 @@ fn the_length_of_a_body_is_the_length_that_is_sent() {
     assert_eq!(length_of(text), known("6"));
     let rows = r#"{"kind":"urlencoded","rows":[{"name":" a ","value":"1"}]}"#;
     assert_eq!(length_of(rows), known("3"));
+}
+
+#[test]
+fn the_scripts_above_are_told_for_each_moment() {
+    let session = shop().open();
+    assert_eq!(around(&session).scripts_above, ScriptsAbove::default());
+    session
+        .edit_document(&collection(), |document| {
+            if let Document::Collection(group) = document {
+                "let a = 1;".clone_into(&mut group.scripts.before_request);
+                "  \n".clone_into(&mut group.scripts.after_response);
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        around(&session).scripts_above,
+        ScriptsAbove {
+            before_request: vec!["Orders".to_owned()],
+            after_response: Vec::new(),
+        }
+    );
 }

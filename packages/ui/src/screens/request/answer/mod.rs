@@ -9,6 +9,7 @@ mod waiting;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Rgba, SharedString, Window, div, px};
 use pirap_components::{Mark, TabChoice, TabRow, Tone, banner, words};
+use pirap_domain::DocPath;
 use pirap_text::{Msg, duration, size};
 use pirap_themes::{Tokens, tokens};
 
@@ -72,6 +73,7 @@ impl AnswerParts {
     fn draw(
         &mut self,
         part: AnswerPart,
+        own: &DocPath,
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
@@ -80,7 +82,11 @@ impl AnswerParts {
             AnswerPart::Body => draw_one(&mut self.body, got, window, cx),
             AnswerPart::Headers => draw_one(&mut self.headers, got, window, cx),
             AnswerPart::Cookies => draw_one(&mut self.cookies, got, window, cx),
-            AnswerPart::Tests => draw_one(&mut self.tests, got, window, cx),
+            AnswerPart::Tests => {
+                let tests = self.tests.get_or_insert_with(Default::default);
+                tests.own = Some(own.clone());
+                tests.draw(got, window, cx)
+            }
         }
     }
 }
@@ -212,7 +218,7 @@ impl RequestScreen {
         let parts = self
             .answer_parts
             .insert(parts.unwrap_or_else(|| AnswerParts::of(got)));
-        let shown = parts.draw(part, window, cx);
+        let shown = parts.draw(part, &page.item.path, window, cx);
         div()
             .flex_1()
             .min_h_0()
