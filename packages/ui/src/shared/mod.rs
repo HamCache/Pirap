@@ -2,6 +2,7 @@ mod command;
 pub(crate) mod graph;
 mod leak;
 mod leak_box;
+pub mod variables;
 
 use gpui_kit::SharedString;
 use pirap_application::ports::FoundFile;

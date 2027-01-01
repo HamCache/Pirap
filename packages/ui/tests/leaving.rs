@@ -14,6 +14,7 @@ use pirap_ui::dev::states::{self, variable};
 use pirap_ui::screens::choose::model::Chooser;
 use pirap_ui::screens::environment::model::{EnvironmentModel, Shown};
 use pirap_ui::screens::environment::states as drafts;
+use pirap_ui::shared::variables::AnswersVariables as _;
 use pirap_ui::shared::{Command, Menu};
 
 const TOKEN: &str = "demo-token-not-real";

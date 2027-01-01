@@ -23,6 +23,7 @@ use crate::screens::choose::model::{Chooser, Recent, Trouble, TroubleReason};
 use crate::screens::leaving::desk::{Arrival, Departure, Leave, Quitting};
 use crate::screens::request::model::RequestCommand;
 use crate::screens::settings::model::SettingsModel;
+use crate::shared::variables::EditsVariables as _;
 use crate::shared::{Command, Outbox, home_path};
 use crate::shell::Shell;
 use running::GitRuns;

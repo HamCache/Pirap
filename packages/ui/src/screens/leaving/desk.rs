@@ -11,6 +11,7 @@ use crate::screens::git::desk::CommitEnd;
 use crate::screens::git::model::GitPlace;
 use crate::screens::leaving::model::{Leaving, Loss};
 use crate::shared::document_name;
+use crate::shared::variables::EditsVariables as _;
 
 pub(crate) struct Arrival {
     pub session: Arc<WorkspaceSession>,

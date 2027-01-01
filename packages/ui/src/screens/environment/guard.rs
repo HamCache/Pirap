@@ -8,8 +8,8 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use super::EnvironmentScreen;
-use super::table::HIDDEN_VALUE;
 use crate::screens::environment::model::{GuardedValue, Kept};
+use crate::shared::variables::HIDDEN_VALUE;
 use crate::shared::{Command, document_name};
 
 fn why_it_is_asked(guarded: &GuardedValue) -> Option<Msg> {
