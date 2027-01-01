@@ -199,7 +199,7 @@ impl RenderOnce for CodeEditor {
                 leave(&back, false, window, cx);
             })
             .capture_action(move |_: &Escape, _, cx| {
-                escaped.update(cx, |text, _| text.leaves_with_tab = true);
+                escaped.update(cx, |text, cx| text.heard_an_escape(cx));
             })
             .capture_key_down(move |event, _, cx| {
                 if edits_the_variable(event) && entered.update(cx, |text, cx| text.enter(cx)) {

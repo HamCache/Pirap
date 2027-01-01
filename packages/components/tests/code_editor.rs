@@ -108,6 +108,13 @@ impl Page<'_, Form> {
         })
     }
 
+    fn is_said_as_text(&mut self, words: &str) -> bool {
+        self.cx.update(|window, _| {
+            let shown = texts(window);
+            shown.iter().any(|text| text.text() == words)
+        })
+    }
+
     fn label(&mut self, id: &'static str) -> String {
         self.cx
             .update(|window, _| window.find(id).label().unwrap_or_default().to_owned())
@@ -405,4 +412,196 @@ fn every_language_has_colours(cx: &mut TestAppContext) {
         ink("markdown", "```json\n{\"key\": 1}\n```\n", "\"key\""),
         violet,
     );
+}
+
+#[test]
+fn format_refuses_what_is_not_json_and_leaves_its_strings() {
+    for text in [
+        "{'a  b': 'x,  y'}",
+        "{\"a\":`x  y`}",
+        "{\"a\" \"b\" 1}",
+        "[1,,2]",
+        "[1,]",
+        "{\"a\":1,}",
+        "{a:1}",
+        "{\"a\": hello  world}",
+        "{\"a\":1}{\"b\":2}",
+        "01",
+        "{\"a\":1,\u{a0}\"b\":2}",
+        "{ }}",
+    ] {
+        assert!(pirap_components::formatted_json(text).is_err(), "{text}");
+    }
+    for text in [
+        "-0.5e+3",
+        "{\"a\":{{x}}{{y}}, {{more}}}",
+        "[1{{zeros}}, {{list}}]",
+        "\u{feff}{}",
+    ] {
+        let formatted = pirap_components::formatted_json(text);
+        assert!(formatted.is_ok(), "{text}: {formatted:?}");
+    }
+}
+
+#[test]
+fn a_name_never_crosses_the_end_of_a_string() {
+    for (text, wanted) in [
+        (
+            "{\"open\":\"{{\",\"close\":\"}}\"}",
+            "{\n  \"open\": \"{{\",\n  \"close\": \"}}\"\n}",
+        ),
+        (
+            "[\"{{\",{{x}},\"}}\"]",
+            "[\n  \"{{\",\n  {{x}},\n  \"}}\"\n]",
+        ),
+    ] {
+        let formatted = pirap_components::formatted_json(text);
+        assert_eq!(formatted.as_deref(), Ok(wanted), "{text}");
+    }
+}
+
+#[test]
+fn format_stops_at_a_depth_that_would_grow_the_text_without_end() {
+    let nested = |depth: usize| "[".repeat(depth) + &"]".repeat(depth);
+    assert!(pirap_components::formatted_json(&nested(128)).is_ok());
+    for depth in [129, 100_000] {
+        let refused = pirap_components::formatted_json(&nested(depth));
+        assert_eq!(refused, Err(JsonBreak { line: 1 }), "{depth}");
+    }
+}
+
+#[test]
+fn the_star_that_opens_a_comment_does_not_close_it() {
+    let refused = pirap_components::formatted_json("[/*/ 1]");
+    assert_eq!(refused, Err(JsonBreak { line: 1 }));
+    let formatted = pirap_components::formatted_json("[/*/ hi , x */ 1]");
+    assert_eq!(formatted.as_deref(), Ok("[ /*/ hi , x */\n  1\n]"));
+}
+
+#[gpui_kit::test]
+fn formatting_keeps_the_windows_line_ends(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, "{\r\n\"a\":1\r\n}\r\n");
+    let formatted = page.code(|text, window, cx| text.format(window, cx));
+    assert_eq!(formatted, Ok(()));
+    assert_eq!(page.text(), "{\r\n  \"a\": 1\r\n}\r\n");
+}
+
+#[gpui_kit::test]
+fn another_language_colours_the_json_around_variables_anew(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Json, BODY);
+    let colored = |page: &mut Page<'_, Form>| {
+        page.settle();
+        page.code(|text, _, cx| text.colored_around_variables(cx).len())
+    };
+    let as_json = colored(&mut page);
+    assert!(as_json > 0);
+    page.code(|text, _, cx| text.set_language(CodeLanguage::Plain, cx));
+    assert_eq!(colored(&mut page), 0);
+    page.code(|text, _, cx| text.set_language(CodeLanguage::Json, cx));
+    assert_eq!(colored(&mut page), as_json);
+}
+
+#[gpui_kit::test]
+fn escape_that_closes_the_suggestions_does_not_let_tab_leave(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::JavaScript, "");
+    page.code(|text, _, cx| {
+        text.suggest(
+            |_, caret, _| Suggestions {
+                replaces: 0..caret,
+                items: vec![Suggestion {
+                    label: "pm.response".into(),
+                    kind: "".into(),
+                    about: "".into(),
+                    insert: "pm.response".into(),
+                }],
+            },
+            cx,
+        );
+    });
+    page.write("p");
+    page.press("escape");
+    page.press("tab");
+    assert!(page.is_in_the_editor());
+    assert_eq!(page.text(), "p  ");
+    page.press("escape");
+    page.press("tab");
+    assert!(!page.is_in_the_editor(), "with no list, escape arms it");
+}
+
+#[gpui_kit::test]
+fn the_limit_of_find_is_checked_after_an_edit(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Plain, "id");
+    let found = |page: &mut Page<'_, Form>| {
+        page.settle();
+        page.editor(|state| state.search_session().matcher.len())
+    };
+    page.press("cmd-f");
+    page.write("id");
+    page.code(|text, window, cx| text.focus(window, cx));
+    page.press("cmd-a");
+    page.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string("id ".repeat(20_010)));
+    page.press("cmd-v");
+    assert_eq!(found(&mut page), 0);
+    assert!(page.is_said_as_text("Too many. Type more."));
+    page.press("cmd-a");
+    page.write("id id");
+    assert_eq!(found(&mut page), 2, "fewer are searched again");
+}
+
+type Steps = Vec<(&'static str, std::time::Duration)>;
+
+fn steps_of_showing(cx: &mut TestAppContext, body: String) -> Steps {
+    let mut page = page(cx, CodeLanguage::Json, "1");
+    page.change(|form, _, cx| {
+        form.is_read_only = true;
+        cx.notify();
+    });
+    let mut steps = Steps::new();
+    let mut timed = |what: &'static str, step: &mut dyn FnMut()| {
+        let started = std::time::Instant::now();
+        step();
+        steps.push((what, started.elapsed()));
+    };
+    let body = gpui_kit::SharedString::from(body);
+    timed("set_text", &mut || {
+        let body = body.clone();
+        page.cx.update(|window, cx| {
+            page.view.update(cx, |form, cx| {
+                form.text
+                    .update(cx, |text, cx| text.set_text(body, window, cx))
+            })
+        });
+    });
+    timed("first frame", &mut || {
+        page.cx.update(|window, cx| window.render_frame(cx));
+    });
+    page.cx.run_until_parked();
+    for _ in 0..3 {
+        timed("next frame", &mut || {
+            page.cx.update(|window, cx| {
+                window.refresh();
+                window.render_frame(cx);
+            });
+        });
+    }
+    timed("to the end", &mut || {
+        page.cx.update(|window, cx| window.press("cmd-down", cx));
+    });
+    steps
+}
+
+#[gpui_kit::test]
+#[cfg_attr(debug_assertions, ignore = "measured in a release build")]
+fn an_answer_of_ten_megabytes_never_stalls_for_100_milliseconds(cx: &mut TestAppContext) {
+    let one = "{\"id\": 12345, \"name\": \"A shop\", \"ok\": true, \"price\": 1.50},";
+    for (what, between) in [("many lines", "\n"), ("one line", " ")] {
+        let line = format!("{one}{between}");
+        let body = format!("[{}]", line.repeat(10 * 1024 * 1024 / line.len()));
+        let steps = steps_of_showing(cx, body);
+        println!("{what}: {steps:?}");
+        for (step, took) in steps {
+            assert!(took.as_millis() < 100, "{what}, {step}: {took:?}");
+        }
+    }
 }

@@ -15,7 +15,7 @@ use pirap_text::without_word_ends;
 use pirap_themes::{CODE_FAMILY, Tokens, faded, tokens};
 
 use crate::{Named as _, focus_ring};
-use picture::{OnLink, PictureBlock, PictureInALine, is_a_web_address};
+use picture::{Definitions, OnLink, PictureBlock, PictureInALine, is_opened};
 use worded::Worded;
 
 const TEXT: f32 = 14.;
@@ -92,11 +92,7 @@ fn no_picture() -> ImageSource {
 }
 
 fn web_link(link: &Link) -> Option<Link> {
-    let url = link.url.as_ref();
-    let is_mail = url
-        .get(..7)
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"));
-    (is_mail || is_a_web_address(url)).then(|| link.clone())
+    is_opened(&link.url).then(|| link.clone())
 }
 
 impl MarkdownView {
@@ -165,10 +161,11 @@ impl RenderOnce for MarkdownView {
             window.use_keyed_state(key("state"), cx, |_, cx| TextViewState::markdown("", cx));
         state.update(cx, |state, cx| state.set_text(&text, cx));
         let on_link = self.on_link.clone();
+        let definitions = Definitions::default();
         let extensions = MarkdownExtensions::default()
             .raw_html(false)
-            .plugin(PictureBlock(self.on_link.clone()))
-            .plugin(PictureInALine(self.on_link));
+            .plugin(PictureBlock(self.on_link.clone(), definitions.clone()))
+            .plugin(PictureInALine(self.on_link, definitions));
         let text = TextView::new(&state)
             .style(style(tokens))
             .markdown_extensions(extensions)

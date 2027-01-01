@@ -3,6 +3,8 @@ use std::ops::Range;
 use pirap_domain::template::{Placeholder, placeholders};
 
 const INDENT: &str = "  ";
+const DEEPEST: usize = 128;
+const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Token<'a> {
@@ -42,6 +44,7 @@ fn end_of_string(text: &str, start: usize, names: &[Placeholder]) -> Option<usiz
         match character {
             '"' => return Some(at),
             '\\' => at += text[at..].chars().next()?.len_utf8(),
+            control if control < ' ' => return None,
             _ => {}
         }
     }
@@ -71,8 +74,8 @@ fn read<'a>(text: &'a str, at: usize, names: &[Placeholder]) -> Result<(Token<'a
         let end = rest.find(['\r', '\n']).map_or(text.len(), |end| at + end);
         return Ok((Token::LineComment(text[at..end].trim_end()), end));
     }
-    if rest.starts_with("/*") {
-        let end = rest.find("*/").ok_or(at)? + at + 2;
+    if let Some(body) = rest.strip_prefix("/*") {
+        let end = at + 2 + body.find("*/").ok_or(at)? + 2;
         return Ok((Token::BlockComment(&text[at..end]), end));
     }
     let token = match rest.as_bytes()[0] {
@@ -99,14 +102,27 @@ struct Read<'a> {
     broken_at: Option<usize>,
 }
 
+fn names_within_quotes(text: &str) -> Vec<Placeholder> {
+    let mut before = 0;
+    let mut names = Vec::new();
+    for part in text.split_inclusive('"') {
+        names.extend(placeholders(part).into_iter().map(|mut name| {
+            name.range = before + name.range.start..before + name.range.end;
+            name
+        }));
+        before += part.len();
+    }
+    names
+}
+
 fn pieces(text: &str) -> Read<'_> {
-    let names = placeholders(text);
+    let names = names_within_quotes(text);
     let mut names = names.as_slice();
     let mut pieces = Vec::new();
     let mut at = 0;
     loop {
         let rest = &text[at..];
-        let next = at + rest.len() - rest.trim_start().len();
+        let next = at + rest.len() - rest.trim_start_matches(BLANK).len();
         if next == text.len() {
             return Read {
                 pieces,
@@ -126,7 +142,7 @@ fn pieces(text: &str) -> Read<'_> {
             }
         };
         let after = &text[end..];
-        let blank = &after[..after.len() - after.trim_start().len()];
+        let blank = &after[..after.len() - after.trim_start_matches(BLANK).len()];
         pieces.push(Piece {
             token,
             at: next,
@@ -146,8 +162,8 @@ enum Gap {
     LineForced,
 }
 
-#[derive(Default)]
 struct Writer {
+    newline: &'static str,
     text: String,
     closes: Vec<char>,
 }
@@ -159,7 +175,7 @@ impl Writer {
             Gap::Space => self.text.push(' '),
             Gap::Line | Gap::LineForced => {
                 if !self.text.is_empty() {
-                    self.text.push('\n');
+                    self.text.push_str(self.newline);
                 }
                 for _ in &self.closes {
                     self.text.push_str(INDENT);
@@ -174,8 +190,143 @@ impl Writer {
     }
 }
 
-fn written(pieces: &[Piece]) -> Result<Writer, usize> {
-    let mut writer = Writer::default();
+fn digits(text: &str) -> Option<&str> {
+    let rest = text.trim_start_matches(|one: char| one.is_ascii_digit());
+    (rest.len() < text.len()).then_some(rest)
+}
+
+fn is_a_number(text: &str) -> bool {
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let Some(mut rest) = digits(unsigned) else {
+        return false;
+    };
+    if unsigned.starts_with('0') && unsigned.len() - rest.len() > 1 {
+        return false;
+    }
+    if let Some(fraction) = rest.strip_prefix('.') {
+        let Some(after) = digits(fraction) else {
+            return false;
+        };
+        rest = after;
+    }
+    match rest.strip_prefix(['e', 'E']) {
+        Some(exponent) => {
+            let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+            digits(exponent) == Some("")
+        }
+        None => rest.is_empty(),
+    }
+}
+
+fn is_literal(value: &str) -> bool {
+    value.starts_with('"') || matches!(value, "true" | "false" | "null") || is_a_number(value)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Expects {
+    Value,
+    ValueOrClose,
+    Key,
+    KeyOrClose,
+    Colon,
+    ColonOrNext,
+    CommaOrClose,
+    Nothing,
+}
+
+impl Expects {
+    fn a_value(self) -> bool {
+        matches!(self, Self::Value | Self::ValueOrClose)
+    }
+
+    fn a_key(self) -> bool {
+        matches!(self, Self::Key | Self::KeyOrClose)
+    }
+
+    fn can_close(self) -> bool {
+        matches!(
+            self,
+            Self::ValueOrClose | Self::KeyOrClose | Self::ColonOrNext | Self::CommaOrClose
+        )
+    }
+
+    fn after_a_value(closes: &[char]) -> Self {
+        if closes.is_empty() {
+            Self::Nothing
+        } else {
+            Self::CommaOrClose
+        }
+    }
+}
+
+fn first_misplaced(pieces: &[Piece], end: usize) -> Option<usize> {
+    let mut closes = Vec::new();
+    let mut expects = Expects::Value;
+    let mut is_empty = true;
+    let is_comment = |token| matches!(token, Token::LineComment(_) | Token::BlockComment(_));
+    let mut rest = pieces
+        .iter()
+        .filter(|piece| !is_comment(piece.token))
+        .peekable();
+    while let Some(piece) = rest.next() {
+        is_empty = false;
+        expects = match piece.token {
+            Token::Open(close) if expects.a_value() && closes.len() < DEEPEST => {
+                closes.push(close);
+                if close == '}' {
+                    Expects::KeyOrClose
+                } else {
+                    Expects::ValueOrClose
+                }
+            }
+            Token::Close(close) if expects.can_close() && closes.pop() == Some(close) => {
+                Expects::after_a_value(&closes)
+            }
+            Token::Comma if matches!(expects, Expects::CommaOrClose | Expects::ColonOrNext) => {
+                if closes.last() == Some(&'}') {
+                    Expects::Key
+                } else {
+                    Expects::Value
+                }
+            }
+            Token::Colon if matches!(expects, Expects::Colon | Expects::ColonOrNext) => {
+                Expects::Value
+            }
+            Token::Value(first) => {
+                let mut is_alone = true;
+                let mut has_a_variable = first.starts_with("{{");
+                while let Some(Piece {
+                    token: Token::Value(next),
+                    ..
+                }) =
+                    rest.next_if(|next| next.is_glued && matches!(next.token, Token::Value(_)))
+                {
+                    is_alone = false;
+                    has_a_variable |= next.starts_with("{{");
+                }
+                let is_whole = has_a_variable || (is_alone && is_literal(first));
+                if expects.a_value() && is_whole {
+                    Expects::after_a_value(&closes)
+                } else if expects.a_key() && has_a_variable {
+                    Expects::ColonOrNext
+                } else if expects.a_key() && is_whole && first.starts_with('"') {
+                    Expects::Colon
+                } else {
+                    return Some(piece.at);
+                }
+            }
+            _ => return Some(piece.at),
+        };
+    }
+    (!is_empty && expects != Expects::Nothing).then_some(end)
+}
+
+fn written(pieces: &[Piece], newline: &'static str) -> Writer {
+    let mut writer = Writer {
+        newline,
+        text: String::new(),
+        closes: Vec::new(),
+    };
     let mut gap = Gap::None;
     let mut before = None;
     for piece in pieces {
@@ -186,9 +337,7 @@ fn written(pieces: &[Piece]) -> Result<Writer, usize> {
                 Gap::Line
             }
             Token::Close(close) => {
-                if writer.closes.pop() != Some(close) {
-                    return Err(piece.at);
-                }
+                writer.closes.pop();
                 let gap = match (before, gap) {
                     (Some(Token::Open(_)), _) => Gap::None,
                     (_, Gap::LineForced) => Gap::LineForced,
@@ -225,7 +374,7 @@ fn written(pieces: &[Piece]) -> Result<Writer, usize> {
         };
         before = Some(piece.token);
     }
-    Ok(writer)
+    writer
 }
 
 fn only_forced(gap: Gap) -> Gap {
@@ -245,6 +394,13 @@ fn before_a_comment(piece: &Piece, gap: Gap) -> Gap {
 }
 
 pub fn formatted_json(text: &str) -> Result<String, JsonBreak> {
+    match text.strip_prefix('\u{feff}') {
+        Some(rest) => formatted(rest).map(|formatted| format!("\u{feff}{formatted}")),
+        None => formatted(text),
+    }
+}
+
+fn formatted(text: &str) -> Result<String, JsonBreak> {
     let broken = |at: usize| JsonBreak {
         line: text[..at].matches('\n').count() + 1,
     };
@@ -252,12 +408,13 @@ pub fn formatted_json(text: &str) -> Result<String, JsonBreak> {
     if let Some(at) = broken_at {
         return Err(broken(at));
     }
-    let mut writer = written(&pieces).map_err(broken)?;
-    if !writer.closes.is_empty() {
-        return Err(broken(text.trim_end().len()));
+    if let Some(at) = first_misplaced(&pieces, text.trim_end().len()) {
+        return Err(broken(at));
     }
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut writer = written(&pieces, newline);
     if text.ends_with('\n') && !writer.text.is_empty() {
-        writer.text.push('\n');
+        writer.text.push_str(newline);
     }
     Ok(writer.text)
 }

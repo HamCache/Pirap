@@ -257,6 +257,7 @@ impl CodeText {
     fn heard_a_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.wrap(self.wants_wrap && self.can_wrap(cx), window, cx);
         self.read_variables(cx);
+        self.check_the_limit_of_find(cx);
         self.marked.set(None);
         self.problems.clear();
         self.leaves_with_tab = false;
@@ -368,8 +369,18 @@ impl CodeText {
         true
     }
 
+    pub(super) fn heard_an_escape(&mut self, cx: &App) {
+        if !self.state.read(cx).completion_menu_state().open {
+            self.leaves_with_tab = true;
+        }
+    }
+
     pub fn variables(&self, cx: &App) -> Vec<Range<usize>> {
         self.variable_paint.get_ranges(cx)
+    }
+
+    pub fn colored_around_variables(&self, cx: &App) -> Vec<Range<usize>> {
+        self.kind_paint.get_ranges(cx)
     }
 
     pub fn editor(&self) -> &Entity<EditorState> {
@@ -412,6 +423,7 @@ impl CodeText {
             self.state.update(cx, |state, cx| {
                 state.set_highlighter(language.grammar(), cx)
             });
+            self.read_variables(cx);
             cx.notify();
         }
     }
