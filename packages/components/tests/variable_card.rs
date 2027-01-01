@@ -1080,6 +1080,31 @@ fn a_pasted_line_end_is_not_part_of_the_value(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_click_outside_does_not_write_over_a_change_from_elsewhere(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.enter();
+    page.type_over("mine");
+    let mut content = usual();
+    content.environment.value = Some(plain("theirs"));
+    page.show(content.clone());
+    page.write("!");
+    page.heard();
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.says("dev.yaml changed elsewhere"));
+    page.click("variable-card-save");
+    assert_eq!(
+        page.asked_to_save(),
+        [(Environment, "mine!".to_owned(), None)]
+    );
+    page.tell(CardOutcome::ChangedElsewhere, content);
+    page.write("?");
+    page.click_outside();
+    assert!(page.asked_to_save().is_empty());
+    assert!(page.is_open());
+}
+
+#[gpui_kit::test]
 fn a_failed_undo_names_the_file_that_was_not_undone(cx: &mut TestAppContext) {
     let mut page = page(cx, usual());
     page.enter();

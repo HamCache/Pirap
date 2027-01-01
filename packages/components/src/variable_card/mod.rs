@@ -258,8 +258,9 @@ impl VariableCard {
 
     pub fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(opened) = &self.opened else { return };
-        match opened.step {
+        match &opened.step {
             Step::Saving(_) | Step::Asking { .. } => {}
+            Step::Typing(Note::ChangedElsewhere(_)) if opened.is_changed(cx) => {}
             Step::Typing(_) if opened.is_changed(cx) => {
                 self.save(cx);
                 if let Some(opened) = &mut self.opened {
@@ -288,7 +289,9 @@ impl VariableCard {
         if let Some(opened) = &mut self.opened
             && !matches!(opened.step, Step::Saving(_))
         {
-            opened.step = Step::Typing(Note::None);
+            if !matches!(opened.step, Step::Typing(Note::ChangedElsewhere(_))) {
+                opened.step = Step::Typing(Note::None);
+            }
             opened.waiting.clear();
             opened.is_leaving = false;
         }
