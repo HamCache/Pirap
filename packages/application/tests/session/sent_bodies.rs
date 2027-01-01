@@ -195,7 +195,7 @@ fn a_body_that_names_the_wrong_charset_shows_no_secret() {
     let turned = |text: &str| text.encode_utf16().flat_map(u16::to_be_bytes).collect();
     let utf_16 = "text/plain; charset=utf-16";
     let latin = "text/plain; charset=iso-8859-1";
-    let cases: [(&'static str, Vec<u8>, Option<&str>); 6] = [
+    let cases: [(&'static str, Vec<u8>, Option<&str>); 8] = [
         (utf_16, b"say blue-horse-7".to_vec(), Some("say ***")),
         (latin, "say bl\u{e5}-h\u{e4}st-7".into(), Some("say ***")),
         (
@@ -208,6 +208,16 @@ fn a_body_that_names_the_wrong_charset_shows_no_secret() {
             latin,
             b"caf\xe9 blue-horse-7".to_vec(),
             Some("caf\u{e9} ***"),
+        ),
+        (
+            latin,
+            [b"caf\xe9 ", "bl\u{e5}-h\u{e4}st-7".as_bytes()].concat(),
+            Some("caf\u{fffd} ***"),
+        ),
+        (
+            latin,
+            [b"caf\xe9 blue-horse-7 ", "bl\u{e5}-h\u{e4}st-7".as_bytes()].concat(),
+            None,
         ),
         (utf_16, b"a\0b\0".to_vec(), Some("ab")),
     ];

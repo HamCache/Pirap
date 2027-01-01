@@ -192,6 +192,15 @@ impl Hiding<'_> {
             || !self.privacy.finder.parts_in_a_body(text).is_empty()
     }
 
+    fn hides_every_secret_in_utf_8(&self, latin_1: &str) -> bool {
+        let hidden = self.used.redact(latin_1);
+        let hidden = self.privacy.known.redact(hidden.as_str());
+        let letters = hidden.as_str().chars();
+        let bytes: Vec<u8> = letters.filter_map(|one| u8::try_from(one).ok()).collect();
+        let as_utf_8 = String::from_utf8_lossy(&bytes);
+        !self.used.finds_a_secret_in(&as_utf_8) && !self.privacy.known.finds_a_secret_in(&as_utf_8)
+    }
+
     fn text_that_fits(&self, content_type: &str, body: &[u8]) -> Option<String> {
         let named = text_of(content_type, body)?;
         let other_order: Option<fn([u8; 2]) -> u16> =
@@ -203,11 +212,15 @@ impl Hiding<'_> {
             };
         let most_kept = MOST_KEPT.saturating_add(self.margin());
         let start = &body[..body.len().min(most_kept.saturating_mul(2))];
-        let is_found_as_named =
-            self.finds_a_secret_in(&named[..named.floor_char_boundary(most_kept)]);
+        let start_as_named = &named[..named.floor_char_boundary(most_kept)];
+        let is_found_as_named = self.finds_a_secret_in(start_as_named);
         let is_found_as_utf_8 = self.finds_a_secret_in(&String::from_utf8_lossy(start));
         if is_found_as_utf_8 && (is_utf_8(start) || !is_found_as_named) {
             return (!body.contains(&0)).then(|| String::from_utf8_lossy(body).into_owned());
+        }
+        let is_latin_1 = other_order.is_none();
+        if is_found_as_utf_8 && is_latin_1 && !self.hides_every_secret_in_utf_8(start_as_named) {
+            return None;
         }
         let is_found_turned =
             || other_order.is_some_and(|unit| self.finds_a_secret_in(&utf_16(start, unit)));
