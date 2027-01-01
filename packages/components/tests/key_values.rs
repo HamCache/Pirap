@@ -492,3 +492,22 @@ fn an_undo_in_the_text_form_brings_descriptions_back_while_rows_are_given_back(
     page.click("params-switch");
     assert_eq!(page.shown(), before);
 }
+
+#[gpui_kit::test]
+fn the_text_form_of_a_table_comes_back_when_it_is_pasted_into_a_table(cx: &mut TestAppContext) {
+    let rows = vec![
+        row("a", "x\ty", ""),
+        row("b\tc", "2", ""),
+        off(row("d", "3", "")),
+    ];
+    let mut page = page(cx, rows);
+    let before = page.shown();
+    page.click("params-switch");
+    page.click("params-text");
+    page.press("cmd-a");
+    page.press("cmd-c");
+    page.click("params-switch");
+    page.click("key-3");
+    page.press("cmd-v");
+    assert_eq!(page.shown()[3..], before);
+}

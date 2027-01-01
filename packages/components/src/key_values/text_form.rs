@@ -31,7 +31,7 @@ fn is_plain_value(text: &str) -> bool {
 
 fn is_plain_key(text: &str) -> bool {
     is_one_trimmed_line(text)
-        && !text.contains(':')
+        && !text.contains([':', '\t'])
         && !text.starts_with(OFF)
         && !text.starts_with('"')
 }
@@ -195,23 +195,43 @@ pub(super) fn with_text(rows: &[KeyValue], text: &str) -> Read {
     }
 }
 
+fn is_written_as_text(first_cell: &str, line: &str) -> bool {
+    let first_cell = first_cell.trim();
+    first_cell.contains(": ")
+        || first_cell.ends_with(':')
+        || quoted_key(line.trim().trim_start_matches(OFF).trim_start()).is_some()
+}
+
+fn row_of_a_line(line: &str) -> KeyValue {
+    let line = read_line(line);
+    KeyValue {
+        is_on: line.is_on,
+        ..KeyValue::new(line.key, line.value)
+    }
+}
+
+fn row_of_a_sheet(key: &str, cells: &str) -> KeyValue {
+    let (value, about) = cells.split_once('\t').unwrap_or((cells, ""));
+    let key = key.trim();
+    let (is_on, key) = match key.strip_prefix(OFF) {
+        Some(rest) => (false, rest.trim_start()),
+        None => (true, key),
+    };
+    KeyValue {
+        is_on,
+        description: about.trim().to_owned(),
+        ..KeyValue::new(key, value.trim())
+    }
+}
+
 pub(super) fn pasted(text: &str) -> Vec<KeyValue> {
     let lines = text.lines().filter(|line| !line.trim().is_empty());
     lines
-        .map(|line| {
-            let mut cells = line.split('\t');
-            let (key, value) = (cells.next().unwrap_or_default(), cells.next());
-            let Some(value) = value else {
-                let line = read_line(line);
-                return KeyValue {
-                    is_on: line.is_on,
-                    ..KeyValue::new(line.key, line.value)
-                };
-            };
-            KeyValue {
-                description: cells.next().unwrap_or_default().trim().to_owned(),
-                ..KeyValue::new(key.trim(), value.trim())
+        .map(|line| match line.split_once('\t') {
+            Some((first, cells)) if !is_written_as_text(first, line) => {
+                row_of_a_sheet(first, cells)
             }
+            Some(_) | None => row_of_a_line(line),
         })
         .collect()
 }
@@ -344,6 +364,29 @@ mod tests {
                 KeyValue {
                     description: "What to find".to_owned(),
                     ..KeyValue::new("q", "{{term}}")
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_tab_makes_a_sheet_of_cells_only_when_the_line_is_not_written_as_text() {
+        assert_eq!(
+            pasted("Accept:\tapplication/json\nk: a\tb\n:authority\ta.test\n\"a: b\": c\td"),
+            [
+                KeyValue::new("Accept", "application/json"),
+                KeyValue::new("k", "a\tb"),
+                KeyValue::new(":authority", "a.test"),
+                KeyValue::new("a: b", "c\td"),
+            ]
+        );
+        assert_eq!(
+            pasted("//X\t1\na\t1\tabout\tfourth"),
+            [
+                off(KeyValue::new("X", "1")),
+                KeyValue {
+                    description: "about\tfourth".to_owned(),
+                    ..KeyValue::new("a", "1")
                 }
             ]
         );
