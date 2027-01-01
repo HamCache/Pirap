@@ -1,3 +1,4 @@
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -120,9 +121,13 @@ impl Reached {
         let has_foreign_answers = lock(&self.answers_of).iter().any(|from| *from != to);
         let is_asked =
             self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies || has_foreign_answers;
-        is_asked.then(|| Carried::Script {
+        is_asked.then(|| self.carried())
+    }
+
+    fn carried(&self) -> Carried {
+        Carried::Script {
             document: self.document.clone(),
-        })
+        }
     }
 }
 
@@ -308,23 +313,51 @@ impl<'a> Scripting<'a> {
     }
 
     pub fn carry_what_scripts_reached(&self, prepared: &mut Prepared) -> Result<(), SendProblem> {
-        if !self.reached.is_anything_private() {
+        let is_asked_already = (prepared.deliveries.iter())
+            .any(|delivery| matches!(delivery.what, Carried::Script { .. }));
+        let mut homes = prepared.homes_of_script_values.iter();
+        let takes_a_hidden_secret =
+            !is_asked_already && homes.any(|home| self.may_hide_a_secret(home));
+        if !takes_a_hidden_secret && !self.reached.is_anything_private() {
             return Ok(());
         }
         let order = &mut prepared.order;
         let to = Address::of(&order.url)?;
+        let carried = if takes_a_hidden_secret {
+            Some(self.reached.carried())
+        } else {
+            self.reached.carried_to(&to, &order.settings)
+        };
         prepared.deliveries.append(&mut deliveries_to(
             &to,
             &order.settings,
-            self.reached
-                .carried_to(&to, &order.settings)
-                .into_iter()
-                .collect(),
+            carried.into_iter().collect(),
             prepared.environment.as_ref(),
         ));
         order.is_payload_private = true;
         order.private_headers = order.headers.iter().map(|(name, _)| name.clone()).collect();
         Ok(())
+    }
+
+    fn may_hide_a_secret(&self, home: &DocPath) -> bool {
+        let collection = &self.reached.document;
+        let with_the_vault = self.session.collections_with_the_vault();
+        if with_the_vault.map_or(true, |allowed| allowed.contains(collection)) {
+            return true;
+        }
+        let outlives_the_environment = home.kind() != DocKind::Environment;
+        let could_be_read = |path: &DocPath| {
+            collection.holds(path)
+                || path == collection
+                || (path.kind() == DocKind::Environment && outlives_the_environment)
+        };
+        let state = self.session.state();
+        let open = state.documents.keys().chain(state.drafts.keys());
+        let mut readable = open.filter(|path| could_be_read(path));
+        readable.any(|path| {
+            let sheet = state.sheet(path);
+            sheet.is_some_and(|sheet| Level::of(path, sheet).has_a_secret())
+        })
     }
 
     fn check_stop(&self) -> Result<(), SendProblem> {
@@ -464,9 +497,18 @@ impl<'a> Scripting<'a> {
             Some(level) => level.set_by_a_script(name),
             None => self.set_for_this_run.get(name).cloned(),
         };
+        let hides_a_secret =
+            LazyCell::new(|| level.is_some_and(|level| self.may_hide_a_secret(&level.path)));
         let values = values.into_iter().filter_map(|(name, value)| {
             let text = match value {
-                ResolvedValue::Plain(text) => text,
+                ResolvedValue::Plain(text) => {
+                    if level.is_some_and(|level| level.locals.contains_key(&name))
+                        && *hides_a_secret
+                    {
+                        self.reached.a_secret();
+                    }
+                    text
+                }
                 ResolvedValue::Secret(secret) => {
                     self.reached.a_secret();
                     secret.expose().to_owned()

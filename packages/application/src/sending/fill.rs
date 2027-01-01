@@ -34,6 +34,7 @@ pub(super) struct Filling<'a> {
     filled_bytes: usize,
     trouble: Option<SendProblem>,
     pub missing: BTreeSet<Missing>,
+    pub homes_of_script_values: BTreeSet<DocPath>,
 }
 
 fn values(level: &Level) -> LevelValues<'_> {
@@ -41,6 +42,14 @@ fn values(level: &Level) -> LevelValues<'_> {
         variables: &level.variables,
         locals: &level.locals,
         secrets: &level.secrets,
+    }
+}
+
+impl Level {
+    pub(crate) fn has_a_secret(&self) -> bool {
+        let values = values(self).all();
+        let mut values = values.values();
+        values.any(|value| matches!(value, ResolvedValue::Secret(_)))
     }
 }
 
@@ -82,6 +91,7 @@ impl<'a> Filling<'a> {
             filled_bytes: 0,
             trouble: None,
             missing: BTreeSet::new(),
+            homes_of_script_values: BTreeSet::new(),
         }
     }
 
@@ -122,6 +132,22 @@ impl<'a> Filling<'a> {
         level.map(|level| &level.path)
     }
 
+    fn note_a_script_value(&mut self, level: LevelName, into: &mut Filled) {
+        let Some(home) = self.home(level).cloned() else {
+            return;
+        };
+        self.homes_of_script_values.insert(home);
+        let on_screen = self.on_screen;
+        let mut in_sight = (on_screen.environment.iter())
+            .chain(&on_screen.groups)
+            .chain(&on_screen.globals);
+        if in_sight.any(Level::has_a_secret) {
+            into.carried.insert(Carried::Script {
+                document: on_screen.holder_of_the_scripts().clone(),
+            });
+        }
+    }
+
     pub fn fill(&mut self, text: &str, into: &mut Filled) -> String {
         self.expand(text, &mut Vec::new(), into)
     }
@@ -142,7 +168,12 @@ impl<'a> Filling<'a> {
         if inside.contains(name) {
             return self.miss(name, WhyMissing::RefersToItself);
         }
-        let Some(Resolved { value, level, .. }) = self.scope.resolve(name) else {
+        let Some(Resolved {
+            value,
+            level,
+            source,
+        }) = self.scope.resolve(name)
+        else {
             let dynamic = DynamicVariable::named(name.as_str());
             return match dynamic {
                 Some(variable) if self.may_go_on(0, inside.len()) => {
@@ -163,6 +194,9 @@ impl<'a> Filling<'a> {
         }
         match value {
             ResolvedValue::Plain(text) => {
+                if source.is_a_script() {
+                    self.note_a_script_value(level, into);
+                }
                 inside.push(name.clone());
                 let text = self.expand(&text, inside, into);
                 inside.pop();

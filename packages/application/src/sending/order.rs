@@ -31,6 +31,7 @@ pub(crate) struct Prepared {
     pub deliveries: BTreeSet<Delivery>,
     pub to_the_proxy: BTreeSet<Delivery>,
     pub secrets: Vec<SecretValue>,
+    pub homes_of_script_values: BTreeSet<DocPath>,
     pub uses_cookies: bool,
 }
 
@@ -107,6 +108,7 @@ pub(crate) fn prepare(
         &mut of_the_proxy,
         &mut files,
     );
+    let homes_of_script_values = std::mem::take(&mut filling.homes_of_script_values);
     filling.finish()?;
     let (credentials, login) = auth?;
     let payload = payload?;
@@ -150,6 +152,7 @@ pub(crate) fn prepare(
         deliveries,
         to_the_proxy,
         secrets,
+        homes_of_script_values,
         uses_cookies: request.settings.use_cookies,
     })
 }
@@ -266,7 +269,9 @@ fn headers(
     for row in &request.headers {
         let mut filled = Filled::default();
         for (name, value) in rows(std::slice::from_ref(row), filling, &mut filled) {
-            let is_private = !filled.secrets.is_empty() || finder.looks_secret(Some(&name), &value);
+            let is_private = !filled.secrets.is_empty()
+                || !filled.carried.is_empty()
+                || finder.looks_secret(Some(&name), &value);
             if is_private && !private.contains(&name) {
                 private.push(name.clone());
             }
