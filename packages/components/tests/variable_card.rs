@@ -12,8 +12,8 @@ use gpui_kit::{
 use pirap_components::{
     CardAnswer, CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide,
     CardSlot, CardStanding, CardValue, CodeEditor, CodeLanguage, CodeText, CopiedSecret, KeyValue,
-    KeyValueColumns, KeyValues, KnownNames, NoCollection, VariableCard, VariableField,
-    VariableText,
+    KeyValueColumns, KeyValues, KnownNames, NoCollection, VariableCard, VariableEvent,
+    VariableField, VariableText,
 };
 use pirap_domain::{DocPath, Level, SecretValue, ValueSource, VarName};
 
@@ -1037,6 +1037,24 @@ fn a_reader_hears_how_to_open_the_card(cx: &mut TestAppContext) {
         .update(|window, _| window.find("variable-card-hint").value().map(str::to_owned));
     assert_eq!(
         hint.as_deref(),
+        Some("base_url. Press Option and Return to edit its value.")
+    );
+}
+
+#[gpui_kit::test]
+fn a_hint_stays_when_another_text_has_nothing_to_say(cx: &mut TestAppContext) {
+    let mut page = page(cx, usual());
+    page.change(|screen, window, cx| {
+        screen.url.update(cx, |url, cx| url.focus(window, cx));
+    });
+    page.press("cmd-left");
+    page.change(|screen, _, cx| {
+        screen
+            .body
+            .update(cx, |_, cx| cx.emit(VariableEvent::Reached(None)));
+    });
+    assert_eq!(
+        page.text_of("variable-card-hint").as_deref(),
         Some("base_url. Press Option and Return to edit its value.")
     );
 }

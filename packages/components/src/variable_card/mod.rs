@@ -6,7 +6,9 @@ mod view;
 
 use std::collections::VecDeque;
 
-use gpui_kit::{App, Context, EventEmitter, FocusHandle, SharedString, Subscription, Task, Window};
+use gpui_kit::{
+    App, Context, EntityId, EventEmitter, FocusHandle, SharedString, Subscription, Task, Window,
+};
 use pirap_domain::SecretValue;
 
 pub use data::{
@@ -95,7 +97,7 @@ impl Opened {
 pub struct VariableCard {
     opened: Option<Opened>,
     pointed: Option<Spot>,
-    reached: Option<SharedString>,
+    reached: Option<(EntityId, SharedString)>,
     is_mouse_on_the_card: bool,
     timer: Option<Task<()>>,
     frame: FocusHandle,

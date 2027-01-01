@@ -137,7 +137,13 @@ impl VariableCard {
                 self.enter(Spot::of(text, place, cx), window, cx);
             }
             VariableEvent::Reached(place) => {
-                self.reached = place.as_ref().map(|place| place.name.to_string().into());
+                let teller = text.entity_id();
+                match place {
+                    Some(place) => self.reached = Some((teller, place.name.to_string().into())),
+                    None => {
+                        self.reached.take_if(|(reached, _)| *reached == teller);
+                    }
+                }
                 cx.notify();
             }
             VariableEvent::Changed => self.heard_a_change(window, cx),

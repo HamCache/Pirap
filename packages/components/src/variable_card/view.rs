@@ -673,8 +673,8 @@ impl VariableCard {
 
 impl Render for VariableCard {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let hint = self.reached.clone().filter(|_| self.opened.is_none());
-        let hint = hint.map(|name| {
+        let reached = self.reached.as_ref().filter(|_| self.opened.is_none());
+        let hint = reached.map(|(_, name)| {
             let name = name.to_string();
             Msg::CardOpenHint { name }.text(cx)
         });
