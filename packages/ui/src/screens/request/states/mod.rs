@@ -375,7 +375,7 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
             group: "Orders".into(),
         }),
         "changes" => asking(changes()),
-        "tree-menu" | "tree-rename" => create(),
+        "tree-menu" | "tree-rename" | "tree-drag" | "tree-into" | "tree-nodrop" => create(),
         "tree-move" => choosing_a_place(),
         "tree-moved" => moved_in_the_tree(),
         "tree-delete" => asking(Question::DeleteFromTree {

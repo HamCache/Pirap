@@ -1,6 +1,6 @@
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::session::{
-    MoveUndo, Place, Step, TreeError, TreeItem, TreeKind, WorkspaceSession,
+    MoveUndo, Moved, Place, Step, TreeError, TreeItem, TreeKind, WorkspaceSession,
 };
 use pirap_domain::{Actor, DocPath};
 use pirap_text::Msg;
@@ -142,7 +142,7 @@ impl Desk {
                 self.choose_where_to_move(Some(path), window, cx)
             }
             TreeCommand::LeaveTheMove => self.choose_where_to_move(None, window, cx),
-            TreeCommand::Move { item, into } => self.move_in_the_tree(item, into, window, cx),
+            TreeCommand::Move { item, place } => self.move_in_the_tree(item, place, window, cx),
             TreeCommand::Step { item, step } => self.step_in_the_tree(item, step, window, cx),
             TreeCommand::UndoMove => self.undo_the_move(window, cx),
             TreeCommand::ForgetTheNote => {
@@ -206,7 +206,7 @@ impl Desk {
     fn move_in_the_tree(
         &mut self,
         item: DocPath,
-        into: DocPath,
+        place: Place,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -214,24 +214,21 @@ impl Desk {
             return;
         };
         let name = name_of(session, &item);
-        let group = name_of(session, &into);
+        let words = match &place.into {
+            Some(into) if item.enclosing_group().as_ref() != Some(into) => {
+                let group = name_of(session, into);
+                Msg::TreeMoved { name, group }
+            }
+            _ => Msg::TreeStepped { name },
+        };
         if let Some(open) = &mut self.open {
             open.request.tree.moving = None;
         }
         self.change_the_tree(
             window,
             cx,
-            move |session| {
-                let place = Place::at_the_end_of(&into);
-                session.move_in_tree(&item, &place, &Actor::User)
-            },
-            |desk, moved, _, _| {
-                if let Some(open) = &mut desk.open {
-                    let words = Msg::TreeMoved { name, group };
-                    open.request.tree.say(words, moved.undo);
-                    open.request.tree.land_on(moved.path);
-                }
-            },
+            move |session| session.move_in_tree(&item, &place, &Actor::User),
+            |desk, moved, _, _| desk.say_the_move(words, moved),
         );
     }
 
@@ -250,14 +247,15 @@ impl Desk {
             window,
             cx,
             move |session| session.step_in_tree(&item, step, &Actor::User),
-            |desk, moved, _, _| {
-                let undo = moved.undo;
-                if let (Some(open), Some(undo)) = (&mut desk.open, undo) {
-                    open.request.tree.say(Msg::TreeStepped { name }, Some(undo));
-                    open.request.tree.land_on(moved.path);
-                }
-            },
+            |desk, moved, _, _| desk.say_the_move(Msg::TreeStepped { name }, moved),
         );
+    }
+
+    fn say_the_move(&mut self, words: Msg, moved: Moved) {
+        if let (Some(open), Some(undo)) = (&mut self.open, moved.undo) {
+            open.request.tree.say(words, Some(undo));
+            open.request.tree.land_on(moved.path);
+        }
     }
 
     fn undo_the_move(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -3,7 +3,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Bounds, Context, FocusHandle, Pixels, Point, SharedString, Size, Window, div, px,
 };
-use pirap_application::session::{TreeItem, TreeKind};
+use pirap_application::session::{Place, TreeItem, TreeKind};
 use pirap_components::{ContextMenu, MenuEvent, MenuItem, MenuTone, PopupSide, Press};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
@@ -346,7 +346,9 @@ impl RequestScreen {
                         };
                         let item = item.clone();
                         screen.close_tree_menu(window, cx);
-                        screen.send(RequestCommand::Tree(TreeCommand::Move { item, into }), cx);
+                        let place = Place::at_the_end_of(&into);
+                        let command = TreeCommand::Move { item, place };
+                        screen.send(RequestCommand::Tree(command), cx);
                     }
                 });
             },
@@ -403,6 +405,12 @@ impl RequestScreen {
 }
 
 #[cfg(any(feature = "dev", debug_assertions))]
+fn receipt_beside(request: &DocPath) -> Option<DocPath> {
+    let stem = "receipt".parse().ok()?;
+    request.enclosing_group()?.request_in(&stem).ok()
+}
+
+#[cfg(any(feature = "dev", debug_assertions))]
 impl RequestScreen {
     pub(in crate::screens::request) fn preview_the_tree(
         &mut self,
@@ -416,6 +424,21 @@ impl RequestScreen {
                 self.start_naming_in_the_tree(NameFor::Rename(of), None, window, cx);
             }
             "tree-menu" => self.open_tree_menu_by_key(of, window, cx),
+            "tree-drag" => {
+                if let Some(receipt) = receipt_beside(&of) {
+                    self.preview_the_drag(receipt, 3, 0.2);
+                }
+            }
+            "tree-into" => self.preview_the_drag(of, 8, 0.5),
+            "tree-nodrop" => {
+                let folder = of.enclosing_group().and_then(|group| {
+                    let stem = "realtime".parse().ok()?;
+                    group.folder_in(&stem).ok()
+                });
+                if let Some(folder) = folder {
+                    self.preview_the_drag(folder, 7, 0.5);
+                }
+            }
             "tree-move" => {
                 self.open_tree_menu_by_key(of, window, cx);
                 if let Some(menu) = &mut self.tree.menu {

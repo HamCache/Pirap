@@ -1,7 +1,9 @@
+mod drag;
 mod menu;
 mod naming;
 mod note;
 
+use std::cell::Cell;
 use std::ops::Range;
 
 use gpui_kit::base::ElementExt as _;
@@ -45,6 +47,8 @@ pub(super) struct TreeUi {
     landing: FocusHandle,
     lands_on: Option<DocPath>,
     landed_number: u64,
+    drag: Option<drag::Drag>,
+    rows_built: Cell<usize>,
 }
 
 impl TreeUi {
@@ -59,12 +63,15 @@ impl TreeUi {
             landing: cx.focus_handle(),
             lands_on: None,
             landed_number: 0,
+            drag: None,
+            rows_built: Cell::new(0),
         }
     }
 
     pub(super) fn leave(&mut self) {
         self.menu = None;
         self.naming = None;
+        self.drag = None;
     }
 }
 
@@ -166,6 +173,11 @@ impl RequestScreen {
             self.commit_typed(cx);
         }
         self.outbox.send(Command::Request(command), cx);
+    }
+
+    #[cfg(any(feature = "dev", debug_assertions))]
+    pub fn rows_built(&self) -> usize {
+        self.tree.rows_built.get()
     }
 
     pub fn is_naming(&self) -> bool {
@@ -322,6 +334,8 @@ impl RequestScreen {
 
     pub fn sidebar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         self.head_for_the_landing();
+        self.forget_a_finished_drag(cx);
+        self.tree.rows_built.set(0);
         let total = self.lines();
         self.side_reach.follow(total, &self.side_scroll, window, cx);
         let start = match &self.naming {
@@ -347,14 +361,19 @@ impl RequestScreen {
             .gap(px(6.))
             .h_full()
             .child(start)
-            .child(list)
+            .child(
+                self.takes_a_drag(div().flex().flex_col().flex_1().min_h_0(), cx)
+                    .child(list),
+            )
             .children(self.problem_of_the_naming(cx))
             .children(self.note_of_the_tree(cx))
             .children(self.tree_menu(cx))
+            .children(self.label_of_the_drag(cx))
             .into_any_element()
     }
 
     fn line(&self, line: Line, cx: &mut Context<Self>) -> AnyElement {
+        self.tree.rows_built.set(self.tree.rows_built.get() + 1);
         let tokens = tokens(cx);
         let head = |heading: Div| {
             div()
@@ -525,8 +544,16 @@ impl RequestScreen {
                     .then(|| Icon::Warning.sized(15.).text_color(tokens.amber)),
             ),
         );
-        div()
-            .id(("tree-row", index))
+        let marks = self.marks_of_the_drag(index, cx);
+        let is_dragged = self.is_dragged(&item.path);
+        let row_frame = div().id(("tree-row", index));
+        let row_frame = if self.tree.naming.is_none() {
+            self.can_be_dragged(row_frame, &item.path, cx)
+        } else {
+            row_frame
+        };
+        row_frame
+            .when(is_dragged, |row| row.opacity(0.45))
             .relative()
             .group("tree-row")
             .when(is_landing, |row| {
@@ -585,6 +612,7 @@ impl RequestScreen {
             .child(div().when(renaming, |row| row.opacity(0.)).child(row))
             .children(guides)
             .child(more)
+            .children(marks)
             .children(renaming.then(|| {
                 div()
                     .absolute()
