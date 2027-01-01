@@ -139,6 +139,39 @@ fn the_server_side_of_a_stopped_request_sees_the_stop(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_key_stops_a_send_that_has_just_begun(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_both(&shop, cx);
+    app.press("cmd-enter");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    app.press("cmd-.");
+    assert_eq!(app.label("send"), "Send");
+    assert!(app.says("Stopped"));
+    wait(&mut app, "the stop arrives", |_| server.saw_a_stop(LIST));
+}
+
+#[gpui_kit::test]
+fn a_send_that_breaks_gives_the_tab_back(cx: &mut TestAppContext) {
+    let mut shop = shop(&SlowServer::default());
+    shop.fakes.sender = Arc::new(FakeSender::new(|order, _| {
+        assert!(order.url != LIST, "this fake breaks at {LIST}");
+        Ok(answer_to(order, 200, &[], "hello"))
+    }));
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the tab is free", |app| {
+        app.label("send") == "Send"
+    });
+    assert!(app.says("No response yet"));
+    assert!(app.has("toast"), "{:?}", app.texts());
+    later(&shop);
+    app.change_url(CREATE);
+    app.click("send");
+    wait(&mut app, "the next answer", |app| app.says("200 OK"));
+}
+
+#[gpui_kit::test]
 fn a_double_click_counts_once_even_after_a_quick_answer(cx: &mut TestAppContext) {
     let mut shop = shop(&SlowServer::default());
     shop.fakes.sender = Arc::new(FakeSender::default());
