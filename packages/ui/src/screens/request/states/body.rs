@@ -67,8 +67,7 @@ pub(super) fn state(name: &str) -> Option<RequestModel> {
         "body-form" => changed(|page| form_of(page, "")),
         "body-form-unready" => changed(|page| {
             form_of(page, "files/receipt.pdf");
-            page.around
-                .unready_files
+            page.unready_files
                 .insert("files/receipt.pdf".to_owned(), UnreadyFile::NotChosen);
         }),
         "body-urlencoded" => changed(|page| {
@@ -83,8 +82,7 @@ pub(super) fn state(name: &str) -> Option<RequestModel> {
         "body-binary" => changed(|page| binary_of(page, "")),
         "body-binary-missing" => changed(|page| {
             binary_of(page, "files/photo.png");
-            page.around
-                .unready_files
+            page.unready_files
                 .insert("files/photo.png".to_owned(), UnreadyFile::Missing);
         }),
         "body-graphql" => changed(graphql_of),

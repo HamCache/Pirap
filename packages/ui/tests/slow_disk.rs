@@ -585,7 +585,7 @@ fn a_key_does_not_wait_for_the_attached_files(cx: &mut TestAppContext) {
     let looks = Looks::at(&shop);
     app.send(Command::Request(RequestCommand::Keep(in_orders("list"))));
     let missing = [("slip.pdf".to_owned(), UnreadyFile::Missing)];
-    assert_eq!(app.page().around.unready_files, missing.clone().into());
+    assert_eq!(app.page().unready_files, missing.clone().into());
     app.change_url("http://shop.test/typed");
     looks.assert_none_is_by_the_window("real_file");
 
@@ -611,12 +611,11 @@ fn a_key_does_not_wait_for_the_attached_files(cx: &mut TestAppContext) {
     app.run_the_window_until("the key is shown", |app| {
         app.page().request.url == "http://shop.test/more"
     });
-    assert_eq!(app.page().around.unready_files, missing.into());
+    assert_eq!(app.page().unready_files, missing.into());
     assert!(before.elapsed() < AT_ONCE, "{:?}", before.elapsed());
     drop(ends);
     app.run_the_window_until("what was found is shown", |app| {
         app.page()
-            .around
             .unready_files
             .values()
             .eq([&UnreadyFile::NotChosen])

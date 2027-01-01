@@ -47,7 +47,7 @@ use pirap_domain::{
     SecretMap, SecretSlot, SecretValue, TabMenu, Timestamp, VarName, WorkspaceRoot, WorkspaceState,
 };
 
-pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile};
+pub use around_request::{AroundRequest, AuthAbove, ScriptsAbove, UnreadyFile, attached_to};
 pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
@@ -61,8 +61,8 @@ pub use dev_log::{
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
 pub use group_settings::{
-    AroundGroup, CertificatePart, GroupCounts, HeaderAbove, NewRequestPresets, Preset, ProxyAbove,
-    RowFiles, SecretOfACollection, SecretPlace,
+    AroundGroup, CertificatePart, GoneRow, GroupCounts, HeaderAbove, NewRequestPresets, Preset,
+    ProxyAbove, RowFiles, SecretOfACollection, SecretPlace,
 };
 pub use header_sets::HeaderSetAt;
 pub use one_variable::{VariableSaved, VariableUndo, VariableUndone, WhyAsk};

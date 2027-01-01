@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundGroup, AroundRequest, CertificatePart, EditPlace, HostQuestion, KeptOfTheBody,
     MovePreview, NewName, PageAccess, Place, RequestItem, RequestMenu, RowFiles, SecretFieldView,
-    SecretOfACollection, Step, TokenView, TreeKind, VariablesText,
+    SecretOfACollection, Step, TokenView, TreeKind, UnreadyFile, VariablesText,
 };
 use pirap_components::RowId;
 use pirap_components::{CardAnswer, CardSide};
@@ -53,6 +54,7 @@ pub struct Page {
     pub place: Option<EditPlace>,
     pub request: Request,
     pub around: AroundRequest,
+    pub unready_files: BTreeMap<String, UnreadyFile>,
     pub secrets: Vec<SecretFieldView>,
     pub reply: Reply,
     pub drawn: Option<DrawnPage>,

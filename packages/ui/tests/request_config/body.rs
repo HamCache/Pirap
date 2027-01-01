@@ -680,7 +680,7 @@ fn an_empty_certificate_path_does_not_take_a_body_file_for_a_certificate(cx: &mu
         },
     ));
     app.settle();
-    assert!(app.page().around.unready_files.is_empty());
+    assert!(app.page().unready_files.is_empty());
 }
 
 const GRAPH: &str = "http://shop.test/graphql";

@@ -94,6 +94,13 @@ pub struct RowFiles {
     pub are_here: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use = "the files of the row are still remembered"]
+pub struct GoneRow {
+    collection: DocPath,
+    row: CertificateId,
+}
+
 fn row_ids(document: &Document) -> BTreeSet<CertificateId> {
     let Document::Collection(group) = document else {
         return BTreeSet::new();
@@ -388,15 +395,40 @@ impl WorkspaceSession {
         collection: &DocPath,
         row: &CertificateId,
     ) -> Result<(), SessionError> {
-        self.change_certificate_rows(collection, |rows| rows.retain(|one| one.id != *row))?;
-        let comes_back_on_discard = self
-            .state()
-            .ready(collection)
-            .is_some_and(|ready| row_ids(&ready.loaded.document).contains(row));
-        if !comes_back_on_discard {
-            self.forget_certificates(collection, &BTreeSet::from([row.clone()]))?;
+        match self.take_out_certificate_row(collection, row)? {
+            Some(gone) => self.forget_the_files_of(&gone),
+            None => Ok(()),
         }
-        Ok(())
+    }
+
+    pub fn take_out_certificate_row(
+        &self,
+        collection: &DocPath,
+        row: &CertificateId,
+    ) -> Result<Option<GoneRow>, SessionError> {
+        self.change_certificate_rows(collection, |rows| rows.retain(|one| one.id != *row))?;
+        let gone = GoneRow {
+            collection: collection.clone(),
+            row: row.clone(),
+        };
+        Ok(Some(gone).filter(|gone| !self.can_come_back(gone)))
+    }
+
+    pub fn forget_the_files_of(&self, gone: &GoneRow) -> Result<(), SessionError> {
+        if self.can_come_back(gone) {
+            return Ok(());
+        }
+        self.forget_certificates(&gone.collection, &BTreeSet::from([gone.row.clone()]))
+    }
+
+    fn can_come_back(&self, gone: &GoneRow) -> bool {
+        let state = self.state();
+        let saved = state.ready(&gone.collection);
+        let saved = saved.map(|ready| row_ids(&ready.loaded.document));
+        let on_screen = state.sheet(&gone.collection);
+        let on_screen = on_screen.map(|sheet| row_ids(sheet.document));
+        let mut kept = [saved, on_screen].into_iter().flatten();
+        kept.any(|rows| rows.contains(&gone.row))
     }
 
     fn forget_certificates(
