@@ -918,3 +918,29 @@ fn the_variables_of_a_query_do_not_offer_its_fields(cx: &mut TestAppContext) {
     let labels = app.labels();
     assert!(!labels.contains(&"owner".to_owned()), "{labels:?}");
 }
+
+#[gpui_kit::test]
+fn a_cleared_content_type_leaves_no_second_one_behind(cx: &mut TestAppContext) {
+    let mut one = request("List", "POST");
+    let noted = HeaderEntry {
+        description: "needed by the gateway".to_owned(),
+        ..HeaderEntry::new("content-type", "c/d")
+    };
+    one.headers = vec![
+        HeaderEntry::new("Content-Type", "a/b"),
+        HeaderEntry::new("X-One", "1"),
+        noted.clone(),
+    ];
+    let shop = shop(one);
+    let mut app = open_body(&shop, cx);
+    app.choose_in("body-kind", URLENCODED, With::Mouse);
+    app.click_label("Content-Type");
+    app.press("cmd-a");
+    app.press("backspace");
+    assert_eq!(app.shown_in("Content-Type"), "");
+    assert_eq!(app.request().headers, [HeaderEntry::new("X-One", "1")]);
+    app.write("e/f");
+    let headers = app.request().headers;
+    let again = HeaderEntry::new("Content-Type", "e/f");
+    assert_eq!(headers, [again, HeaderEntry::new("X-One", "1"), noted]);
+}

@@ -76,26 +76,32 @@ fn typed_content_type(request: &Request) -> String {
     own_content_type(request).map_or_else(String::new, |header| header.value.clone())
 }
 
-type TakenOut = RefCell<Option<(usize, HeaderEntry)>>;
+type TakenOut = RefCell<Vec<(usize, HeaderEntry)>>;
 
 fn with_content_type(typed: &str, request: &Request, cleared: &TakenOut) -> Option<RequestChange> {
+    let is_own = |header: &HeaderEntry| header.enabled && is_content_type(&header.name);
     let mut headers = request.headers.clone();
-    let place = headers
-        .iter()
-        .position(|header| header.enabled && is_content_type(&header.name));
-    match place {
-        Some(place) if typed.is_empty() => {
-            cleared.replace(Some((place, headers.remove(place))));
+    let own = headers.iter_mut().find(|header| is_own(header));
+    match own {
+        Some(_) if typed.is_empty() => {
+            let (own, others): (Vec<_>, Vec<_>) = headers
+                .into_iter()
+                .enumerate()
+                .partition(|(_, header)| is_own(header));
+            cleared.replace(own);
+            headers = others.into_iter().map(|(_, header)| header).collect();
         }
-        Some(place) => typed.clone_into(&mut headers.get_mut(place)?.value),
+        Some(own) => typed.clone_into(&mut own.value),
         None if typed.is_empty() => return None,
         None => {
-            let (place, mut header) = cleared
-                .borrow()
-                .clone()
-                .unwrap_or_else(|| (headers.len(), HeaderEntry::new(CONTENT_TYPE, "")));
-            typed.clone_into(&mut header.value);
-            headers.insert(place.min(headers.len()), header);
+            let mut back = cleared.borrow().clone();
+            if back.is_empty() {
+                back.push((headers.len(), HeaderEntry::new(CONTENT_TYPE, "")));
+            }
+            typed.clone_into(&mut back.first_mut()?.1.value);
+            for (place, header) in back {
+                headers.insert(place.min(headers.len()), header);
+            }
         }
     }
     Some(RequestChange::Headers(headers))
