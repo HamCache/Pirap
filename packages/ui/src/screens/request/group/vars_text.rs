@@ -392,7 +392,6 @@ impl RequestScreen {
                 div()
                     .flex_1()
                     .min_h(px(LOWEST))
-                    .mx(px(16.))
                     .rounded(px(8.))
                     .border_1()
                     .border_color(tokens(cx).line)

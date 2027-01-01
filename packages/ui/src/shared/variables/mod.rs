@@ -13,7 +13,7 @@ use pirap_domain::{DocPath, SecretValue, VarName, WorkspaceRoot};
 use crate::screens::environment::model::{Shown, VariableRow};
 
 pub use cells::{
-    HIDDEN_VALUE, ROW_OF_A_VARIABLE, ShowsVariables, code_text, marked, secret_label,
+    HIDDEN_VALUE, ROW_OF_A_VARIABLE, ShowsVariables, ValueLook, code_text, marked, secret_label,
     this_mac_label,
 };
 pub use editing::{Cell, Editing, EditsVariables, Unfinished};

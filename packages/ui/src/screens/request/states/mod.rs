@@ -416,6 +416,9 @@ pub fn show_a_group(
     shell.request.update(cx, |screen, cx| {
         screen.set(model, window, cx);
         screen.show_group_tab(tab, window, cx);
+        if name.ends_with("vars-text") {
+            screen.show_as_text(window, cx);
+        }
     });
     true
 }

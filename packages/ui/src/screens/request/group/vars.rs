@@ -17,8 +17,8 @@ use crate::screens::request::RequestScreen;
 use crate::screens::request::model::Page;
 use crate::shared::variables::{
     EditsVariables, MenuEntries, OpenMenu, OpensMenus, ROW_OF_A_VARIABLE, ShowsVariables as _,
-    VariableAction, VariableTable, Variables, act_on_a_variable, entries_of_a_row, secret_label,
-    this_mac_label,
+    ValueLook, VariableAction, VariableTable, Variables, act_on_a_variable, entries_of_a_row,
+    secret_label, this_mac_label,
 };
 use crate::shared::{Command, Outbox};
 
@@ -31,8 +31,8 @@ const MORE: usize = 3;
 const COLUMNS: Columns<4> = Columns {
     tracks: [
         Track::Fixed(56.),
-        Track::Share(450.),
-        Track::Share(418.),
+        Track::Share(370.),
+        Track::Share(498.),
         Track::Fixed(30.),
     ],
     padding: 16.,
@@ -194,7 +194,15 @@ impl RequestScreen {
                 environment: covered.environment.clone(),
             };
             chip(message.text(cx), cx)
+                .py_0()
+                .max_w_full()
+                .overflow_hidden()
+                .into_any_element()
         });
+        let look = ValueLook {
+            labels: kind.into_iter().chain(covered).collect(),
+            warns_of_a_missing_value: true,
+        };
         let of = row.name.clone();
         let name = SharedString::from(row.name.to_string());
         let more = self.more_button(("variable-menu", index), &of, name, false, cx);
@@ -223,9 +231,7 @@ impl RequestScreen {
                     .cell(VALUE)
                     .gap(px(8.))
                     .pr(px(8.))
-                    .child(self.value_cell(document, index, row, cx))
-                    .children(kind)
-                    .children(covered)
+                    .child(self.value_cell(document, index, row, look, cx))
                     .children(Self::save_what_a_script_set(document, index, row, cx)),
             )
             .child(COLUMNS.cell(MORE).child(more))
@@ -241,7 +247,7 @@ impl RequestScreen {
             .border_color(tokens(cx).line)
             .child(COLUMNS.cell(CHECK))
             .child(COLUMNS.cell(KEY).pr(px(12.)).child(name))
-            .child(COLUMNS.cell(VALUE).pr(px(32.)).child(value));
+            .child(COLUMNS.cell(VALUE).pr(px(8.)).child(value));
         Some(row.into_any_element())
     }
 

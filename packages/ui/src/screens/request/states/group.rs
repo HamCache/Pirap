@@ -1,13 +1,16 @@
 use pirap_application::session::{AroundGroup, AuthAbove, GroupCounts, HeaderAbove, TreeItem};
-use pirap_domain::{AuthData, Group, HeaderEntry, VarName};
+use pirap_domain::{AuthData, Group, HeaderEntry, VarName, Variable, VariableValue};
 
 use super::auth::filled;
 use super::{create, draft, item, page, path, tree};
+use crate::dev::states::variable;
+use crate::screens::environment::model::{Shown, Source, VariableKind, VariableRow};
 use crate::screens::request::group::GroupTab;
 use crate::screens::request::model::{GroupPage, Page, RequestModel};
 
 const ORDERS: &str = "collections/orders/collection.yaml";
 const REFUNDS: &str = "collections/orders/refunds/folder.yaml";
+const NOT_ON_THIS_MAC: &str = "refund_pin";
 const ANSWERS_IN_TIME: &str = "pm.test(\"answers within 500 ms\", () => {\n  pm.expect(pm.response.responseTime).to.be.below(500);\n});\npm.test(\"has a request id\", () => {\n  pm.response.to.have.header(\"X-Request-Id\");\n});";
 const HAS_A_REFUND: &str = "pm.test(\"has a refund id\", () => {\n  pm.expect(pm.response.json().refund_id).to.exist;\n});";
 
@@ -38,6 +41,11 @@ fn orders() -> Group {
                 ..header("X-Debug", "1", "Off, not sent")
             },
         ],
+        variables: vec![
+            Variable::plain(variable("base_url"), "http://localhost:3000"),
+            Variable::plain(variable("tenant_id"), "shop-7"),
+            Variable::secret(variable("partner_key")),
+        ],
         ..Group::default()
     };
     ANSWERS_IN_TIME.clone_into(&mut group.scripts.after_response);
@@ -52,6 +60,10 @@ fn refunds() -> Group {
             "customer-request",
             "Why the money goes back",
         )],
+        variables: vec![
+            Variable::plain(variable("refund_reason"), "customer-request"),
+            Variable::secret(variable("refund_pin")),
+        ],
         ..Group::default()
     };
     HAS_A_REFUND.clone_into(&mut group.scripts.after_response);
@@ -60,6 +72,7 @@ fn refunds() -> Group {
 
 fn around_orders() -> AroundGroup {
     AroundGroup {
+        covered_by_the_environment: [variable("base_url")].into(),
         counts: GroupCounts {
             requests: 6,
             folders: 1,
@@ -89,6 +102,26 @@ fn around_refunds() -> AroundGroup {
     }
 }
 
+fn row(variable: &Variable) -> VariableRow {
+    let (value, kind) = match &variable.value {
+        VariableValue::Plain(text) => (Shown::Plain(text.clone().into()), VariableKind::Normal),
+        VariableValue::Secret if variable.name.as_str() == NOT_ON_THIS_MAC => {
+            (Shown::Missing, VariableKind::Secret)
+        }
+        VariableValue::Secret => (Shown::Hidden, VariableKind::Secret),
+    };
+    VariableRow {
+        name: variable.name.clone(),
+        value,
+        kind,
+        source: Source::Typed,
+        is_from_script: false,
+        is_in_the_file: true,
+        is_edited: false,
+        is_off: !variable.enabled,
+    }
+}
+
 fn put(page: &mut Page, group: Group, around: AroundGroup) {
     page.request.url.clear();
     page.request.params.clear();
@@ -104,10 +137,10 @@ fn put(page: &mut Page, group: Group, around: AroundGroup) {
     );
     page.group = Some(Box::new(GroupPage {
         certificate_files: Vec::new(),
+        rows: group.variables.iter().map(row).collect(),
         group,
         around,
         secrets: Vec::new(),
-        rows: Vec::new(),
         as_text: None,
     }));
     if page.request.auth.is_some() {
@@ -149,9 +182,11 @@ fn of_refunds() -> RequestModel {
 pub(super) fn state(name: &str) -> Option<(RequestModel, GroupTab)> {
     Some(match name {
         "headers" => (of_orders(), GroupTab::Headers),
+        "vars" | "vars-text" => (of_orders(), GroupTab::Vars),
         "auth" => (of_orders(), GroupTab::Auth),
         "script" => (of_orders(), GroupTab::Script),
         "folder-headers" => (of_refunds(), GroupTab::Headers),
+        "folder-vars" | "folder-vars-text" => (of_refunds(), GroupTab::Vars),
         "folder-auth" => (of_refunds(), GroupTab::Auth),
         "folder-script" => (of_refunds(), GroupTab::Script),
         _ => return None,
