@@ -1,10 +1,9 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, div, px};
 use pirap_components::{ButtonKind, Modal, ModalKind, code, rich, words};
-use pirap_domain::{Carried, Delivery, Destination, DocPath, Speaks, Through};
+use pirap_domain::{Carried, Delivery, Destination, Speaks, Through};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
@@ -40,11 +39,14 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
     }
 }
 
-fn file_behind_a_link(what: &Carried) -> Option<&str> {
+fn file_elsewhere(what: &Carried) -> Option<&str> {
     match what {
-        Carried::Certificate { file, written, .. } | Carried::Attached { file, written, .. } => {
-            (!Path::new(file).ends_with(written)).then_some(file)
+        Carried::Certificate {
+            file, is_elsewhere, ..
         }
+        | Carried::Attached {
+            file, is_elsewhere, ..
+        } => is_elsewhere.then_some(file),
         Carried::Secret { .. } | Carried::Script { .. } | Carried::Cookies => None,
     }
 }
@@ -52,7 +54,7 @@ fn file_behind_a_link(what: &Carried) -> Option<&str> {
 fn warnings(delivery: &Delivery) -> Vec<Msg> {
     let to = &delivery.to;
     let mut said = Vec::new();
-    if let Some(file) = file_behind_a_link(&delivery.what) {
+    if let Some(file) = file_elsewhere(&delivery.what) {
         said.push(Msg::RequestHostLeadsTo {
             file: file.to_owned(),
         });
@@ -117,7 +119,7 @@ fn title_of(deliveries: &[Delivery], cx: &App) -> Msg {
 impl RequestScreen {
     pub(super) fn new_host(
         &self,
-        path: &DocPath,
+        question: u64,
         name: &SharedString,
         deliveries: &[Delivery],
         asking: &Asking,
@@ -163,7 +165,7 @@ impl RequestScreen {
         });
         let rows: Vec<_> = rows.collect();
         let answer = |is_agreed| RequestCommand::AnswerNewHost {
-            path: path.clone(),
+            question,
             is_agreed,
         };
         let about = Msg::RequestHostAbout {

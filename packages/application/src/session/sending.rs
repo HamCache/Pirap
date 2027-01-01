@@ -334,7 +334,14 @@ impl WorkspaceSession {
     ) -> Result<Prepared, SendProblem> {
         let finder = self.state().finder.clone();
         let find_file = |purpose, file: &str| self.chosen_file(purpose, file);
-        prepare(on_screen, &finder, &find_file, around)
+        let mut prepared = prepare(on_screen, &finder, &find_file, around)?;
+        let deliveries = std::mem::take(&mut prepared.deliveries).into_iter();
+        let seen_from_here = deliveries.map(|delivery| Delivery {
+            what: delivery.what.seen_from(&self.folder),
+            ..delivery
+        });
+        prepared.deliveries = seen_from_here.collect();
+        Ok(prepared)
     }
 
     pub(super) fn chosen_file(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {

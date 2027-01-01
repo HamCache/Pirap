@@ -369,9 +369,12 @@ fn a_field_that_was_open_during_a_switch_ends_on_the_branch_it_was_typed_on() {
             request.method = method.to_owned();
         })
     };
+    let method_at_the_place = || session.request_at(&place).unwrap().method;
     lab.switch_git_to("other");
+    assert_eq!(method_at_the_place(), "POST");
     assert_eq!(put(TOKEN), Ok(Landed::OnTheBranchItCameFrom));
     assert_eq!(use_method("PUT"), Ok(Landed::OnTheBranchItCameFrom));
+    assert_eq!(method_at_the_place(), "PUT");
     let unknown = field("auth/other");
     assert_eq!(
         session.set_secret_field_at(&place, &unknown, SecretValue::new("a")),
@@ -389,7 +392,9 @@ fn a_field_that_was_open_during_a_switch_ends_on_the_branch_it_was_typed_on() {
     assert_eq!(token(&session).as_deref(), Some(TOKEN));
     assert_eq!(session.request(&create()).unwrap().method, "PUT");
     assert_eq!(put(""), Ok(Landed::OnTheShownBranch));
+    assert_eq!(method_at_the_place(), "PUT");
     assert_eq!(use_method("POST"), Ok(Landed::OnTheShownBranch));
+    assert_eq!(method_at_the_place(), "POST");
     assert_eq!(states(&session)[0].1, FieldState::Empty);
     assert!(session.document(&create()).unwrap().summary.draft.is_none());
 }

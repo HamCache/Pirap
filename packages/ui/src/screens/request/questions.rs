@@ -336,10 +336,11 @@ impl RequestScreen {
             }
             Question::SaveTo { name, groups, .. } => self.save_to(&name, &groups, asking, cx)?,
             Question::NewHost {
-                path,
+                question,
                 name,
                 deliveries,
-            } => self.new_host(&path, &name, &deliveries, asking, cx),
+                ..
+            } => self.new_host(question, &name, &deliveries, asking, cx),
             Question::Guard(guard) => self.guard(&guard, asking, cx),
             Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
             Question::HeaderSetName { of, .. } => self.header_set_name(of, asking, cx)?,

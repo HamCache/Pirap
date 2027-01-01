@@ -125,7 +125,8 @@
     },
     "callback": {
       "received": "Pirap has the answer. You can close this tab.",
-      "nothing": "Pirap got no answer from the login page. Close this tab, go back to Pirap and log in again."
+      "nothing": "Pirap got no answer from the login page. Close this tab, go back to Pirap and log in again.",
+      "another": "This answer does not belong to the login that Pirap is waiting for. Close this tab and finish the login on the page that Pirap opened last."
     },
     "soon": {
       "title": "{menu} is not available yet",

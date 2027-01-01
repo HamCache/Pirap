@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -21,17 +22,45 @@ pub enum Carried {
         file: String,
         #[serde(skip)]
         written: String,
+        #[serde(skip)]
+        is_elsewhere: bool,
     },
     Attached {
         document: DocPath,
         file: String,
         #[serde(skip)]
         written: String,
+        #[serde(skip)]
+        is_elsewhere: bool,
     },
     Script {
         document: DocPath,
     },
     Cookies,
+}
+
+impl Carried {
+    pub fn seen_from(mut self, folder: &Path) -> Self {
+        match &mut self {
+            Self::Certificate {
+                file,
+                written,
+                is_elsewhere,
+                ..
+            }
+            | Self::Attached {
+                file,
+                written,
+                is_elsewhere,
+                ..
+            } => {
+                let written = Path::new(written);
+                *is_elsewhere = written.is_absolute() || folder.join(written) != Path::new(file);
+            }
+            Self::Secret { .. } | Self::Script { .. } | Self::Cookies => {}
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -213,6 +242,7 @@ mod tests {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
                     written: "variables/token".to_owned(),
+                    is_elsewhere: false,
                 },
                 ..first.clone()
             },
@@ -221,6 +251,7 @@ mod tests {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
                     written: "variables/token".to_owned(),
+                    is_elsewhere: false,
                 },
                 ..first.clone()
             },
@@ -299,6 +330,7 @@ mod tests {
                     document: orders.clone(),
                     file: "client.pem".to_owned(),
                     written: "a link to it".to_owned(),
+                    is_elsewhere: true,
                 },
                 to(Through::TheProxyOfThisComputer),
             ),
@@ -307,6 +339,7 @@ mod tests {
                     document: orders.clone(),
                     file: "photo.png".to_owned(),
                     written: "a link to it".to_owned(),
+                    is_elsewhere: true,
                 },
                 to(proxy),
             ),

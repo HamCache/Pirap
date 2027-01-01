@@ -130,23 +130,19 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.session() else {
-            return;
-        };
-        let root = session.root().as_path();
-        let request = self.shell.read(cx).request.read(cx);
-        let request = request.model.page.as_ref().map(|page| &page.request);
-        let purpose = purpose_of(&wanted, request, root);
         let asked = place.clone();
         self.in_background(
             window,
             cx,
             move |session| {
+                let request = session.request_at(&place);
+                let root = session.root().as_path();
+                let purpose = purpose_of(&wanted, request.as_ref(), root);
                 let written = session.choose_file(purpose, &file)?;
                 if !matches!(wanted, FilePlace::Row(_)) {
                     session.edit_document_at(&place, |document| {
                         if let Document::Request(request) = document {
-                            put(&wanted, &written, session.root().as_path(), request);
+                            put(&wanted, &written, root, request);
                         }
                     })?;
                 }

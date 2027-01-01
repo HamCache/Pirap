@@ -66,6 +66,7 @@ impl Files<'_> {
             document: self.document.clone(),
             file: real.to_string_lossy().into_owned(),
             written: file.to_owned(),
+            is_elsewhere: false,
         });
         real
     }
@@ -501,6 +502,7 @@ fn certificates(
         document: on_screen.own.path.clone(),
         file: real.to_string_lossy().into_owned(),
         written: written.clone(),
+        is_elsewhere: false,
     })
 }
 
