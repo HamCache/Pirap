@@ -13,6 +13,7 @@ mod labels;
 mod one_variable;
 mod packages;
 mod place;
+mod pressed;
 mod records;
 mod reopened;
 mod request_menu;
@@ -211,6 +212,7 @@ pub struct WorkspaceSession {
     folder: PathBuf,
     notify: NoticeSink,
     disk_work: Mutex<()>,
+    pressed: pressed::Pressed,
     logins: Logins,
     schemas: Schemas,
     search_index: search::SearchIndex,
@@ -676,6 +678,7 @@ impl WorkspaceSession {
             folder,
             notify,
             disk_work: Mutex::new(()),
+            pressed: pressed::Pressed::default(),
             logins: Logins::default(),
             schemas: Schemas::default(),
             search_index: search::SearchIndex::default(),
@@ -776,17 +779,9 @@ impl WorkspaceSession {
         &self,
         task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
     ) -> Result<T, E> {
-        let asked_on = self.current_branch();
-        self.work_on(&asked_on, task)
-    }
-
-    fn work_on<T, E: From<SessionError>>(
-        &self,
-        asked_on: &BranchKey,
-        task: impl FnOnce(&mut Vec<Notice>) -> Result<T, E>,
-    ) -> Result<T, E> {
+        let asked_on = self.branch_of_the_press();
         self.work(|notices| {
-            if self.is_still_on(asked_on) {
+            if self.is_still_on(&asked_on) {
                 task(notices)
             } else {
                 Err(SessionError::BranchMoved.into())

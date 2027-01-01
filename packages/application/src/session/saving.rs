@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use pirap_domain::history::Change;
 use pirap_domain::{
-    Actor, BranchKey, ContentHash, DocKind, DocPath, Document, Draft, Event, Globals, RedactedText,
-    SecretMap, SecretSlot, SecretValue, VarName, Variable, VariableValue,
+    Actor, ContentHash, DocKind, DocPath, Document, Draft, Event, Globals, RedactedText, SecretMap,
+    SecretSlot, SecretValue, VarName, Variable, VariableValue,
 };
 
 use super::{
@@ -91,17 +91,7 @@ impl WorkspaceSession {
         answers: &Answers,
         actor: &Actor,
     ) -> Result<SaveOutcome, SessionError> {
-        self.save_on(&self.current_branch(), path, answers, actor)
-    }
-
-    pub fn save_on(
-        &self,
-        asked_on: &BranchKey,
-        path: &DocPath,
-        answers: &Answers,
-        actor: &Actor,
-    ) -> Result<SaveOutcome, SessionError> {
-        self.work_on(asked_on, |notices| {
+        self.work_on_this_branch(|notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }
@@ -165,16 +155,7 @@ impl WorkspaceSession {
         path: &DocPath,
         answers: &Answers,
     ) -> Result<MoveOutcome, SessionError> {
-        self.move_out_of_the_draft_on(&self.current_branch(), path, answers)
-    }
-
-    pub fn move_out_of_the_draft_on(
-        &self,
-        asked_on: &BranchKey,
-        path: &DocPath,
-        answers: &Answers,
-    ) -> Result<MoveOutcome, SessionError> {
-        self.work_on(asked_on, |notices| {
+        self.work_on_this_branch(|notices| {
             if self.follow_git(notices) {
                 return Err(SessionError::BranchMoved);
             }

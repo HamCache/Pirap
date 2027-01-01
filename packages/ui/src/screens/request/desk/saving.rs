@@ -70,15 +70,8 @@ impl Saving {
         }
     }
 
-    fn work(
-        &self,
-        session: &WorkspaceSession,
-        asked_on: &BranchKey,
-    ) -> Result<(SaveOutcome, DocPath), SessionError> {
+    fn work(&self, session: &WorkspaceSession) -> Result<(SaveOutcome, DocPath), SessionError> {
         if let Some(change) = &self.header_sets {
-            if !session.is_still_on(asked_on) {
-                return Err(SessionError::BranchMoved);
-            }
             let outcome = self.change_header_sets(session, change)?;
             return Ok((outcome, self.path.clone()));
         }
@@ -86,13 +79,12 @@ impl Saving {
             Some((group, name)) => {
                 let (path, answers) = (&self.path, &self.answers);
                 let actor = &Actor::User;
-                let saved =
-                    session.save_new_request_on(asked_on, path, group, name, answers, actor);
+                let saved = session.save_new_request(path, group, name, answers, actor);
                 let (outcome, target) = saved?;
                 Ok((outcome, target.unwrap_or_else(|| path.clone())))
             }
             None => {
-                let outcome = session.save_on(asked_on, &self.path, &self.answers, &Actor::User)?;
+                let outcome = session.save(&self.path, &self.answers, &Actor::User)?;
                 Ok((outcome, self.path.clone()))
             }
         }
@@ -195,6 +187,11 @@ impl Desk {
         self.open.as_ref().map_or(0, |open| open.request.edits)
     }
 
+    fn is_still_on(&self, asked_on: Option<&BranchKey>) -> bool {
+        let open = self.open.as_ref().zip(asked_on);
+        open.is_some_and(|(open, asked_on)| open.session.is_still_on(asked_on))
+    }
+
     fn is_busy_since(&self, edits: u64, window: &Window, cx: &Context<Self>) -> bool {
         let shell = self.shell.read(cx);
         if self.edits_of_requests() == edits {
@@ -267,6 +264,7 @@ impl Desk {
         cx: &mut Context<Self>,
     ) {
         let open = self.open.as_ref();
+        let asked_on = open.map(|open| open.branch.clone());
         let closes = open.is_some_and(|open| {
             matches!(
                 &open.request.asked,
@@ -284,7 +282,11 @@ impl Desk {
                 window,
                 cx,
                 move |session| session.create_collection(&collection, &Actor::User),
-                |desk, created, window, cx| match created {
+                move |desk, created, window, cx| match created {
+                    Ok(_) if !desk.is_still_on(asked_on.as_ref()) => {
+                        desk.complain(&SessionError::BranchMoved, cx);
+                        desk.show_requests(window, cx);
+                    }
                     Ok(group) => desk.save_with_answers(saving(group), window, cx),
                     Err(error) => {
                         desk.complain_about_the_tree(error, cx);
@@ -307,11 +309,11 @@ impl Desk {
         open.request.to_fix = None;
         let edits = open.request.edits;
         let branch = open.branch.clone();
-        let (work, asked_on) = (saving.clone(), branch.clone());
+        let work = saving.clone();
         self.in_background(
             window,
             cx,
-            move |session| work.work(session, &asked_on),
+            move |session| work.work(session),
             move |desk, saved, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;
@@ -450,7 +452,6 @@ impl Desk {
             return;
         };
         let session = open.session.clone();
-        let branch = open.branch.clone();
         let path = guarding.saving.path.clone();
         let fields = guarding.fields(&session, &path);
         let places: Vec<Option<Spot>> = (fields.iter().enumerate())
@@ -487,12 +488,12 @@ impl Desk {
             }
         });
         let edits = self.edits_of_requests();
-        let (moving, asked_on) = (path.clone(), branch);
+        let moving = path.clone();
         self.show_requests(window, cx);
         self.in_background(
             window,
             cx,
-            move |session| session.move_out_of_the_draft_on(&asked_on, &moving, &answers),
+            move |session| session.move_out_of_the_draft(&moving, &answers),
             move |desk, moved, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;

@@ -323,7 +323,11 @@ impl WorkspaceSession {
     }
 
     fn write_token(&self, holder: &DocPath, set: SecretMap) -> Result<(), SessionError> {
+        let asked_on = self.branch_of_the_press();
         self.work_on_private_files(|notices| {
+            if !self.is_still_on(&asked_on) {
+                return Err(SessionError::BranchMoved);
+            }
             let slots = TokenSlot::ALL.map(SecretSlot::oauth2);
             let (is_only_a_draft, was_ever_saved) = {
                 let state = self.state();

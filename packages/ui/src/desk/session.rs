@@ -158,7 +158,8 @@ impl Desk {
         };
         let session = open.session.clone();
         let asked = session.clone();
-        let working = cx.background_spawn(async move { work(&session) });
+        let branch = open.branch.clone();
+        let working = cx.background_spawn(async move { session.pressed_on(&branch, work) });
         cx.spawn_in(window, async move |desk, cx| {
             let done = working.await;
             let _ = desk.update_in(cx, |desk, window, cx| {

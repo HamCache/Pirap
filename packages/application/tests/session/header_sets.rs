@@ -228,3 +228,23 @@ fn a_folder_without_workspace_yaml_gets_one_with_its_first_set() {
     assert!(is_saved(&outcome), "{outcome:?}");
     assert_eq!(saved_sets(&lab), [json_set()]);
 }
+
+#[test]
+fn a_change_pressed_on_another_branch_leaves_the_sets_alone() {
+    let lab = lab_with(vec![json_set()]);
+    let session = lab.open();
+    let pressed_on = session.current_branch();
+    lab.switch_git_to("feature");
+    let (answers, actor) = (Answers::default(), Actor::User);
+    let changed = session.pressed_on(&pressed_on, |session| {
+        [
+            save(session, "Second", vec![header("Accept", "text/plain")]),
+            session.rename_header_set(&at(0, "JSON API"), "Other", &answers, &actor),
+            session.delete_header_set(&at(0, "JSON API"), &answers, &actor),
+        ]
+    });
+    for refused in changed {
+        assert_eq!(refused, Err(SessionError::BranchMoved));
+    }
+    assert_eq!(saved_sets(&lab), [json_set()]);
+}

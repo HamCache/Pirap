@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use gpui_kit::{Context, Window};
 use pirap_application::session::{UnreadyFile, WorkspaceSession, attached_to};
@@ -109,7 +110,10 @@ impl Desk {
         self.in_background(
             window,
             cx,
-            move |session| wanted.look(session),
+            move |session| {
+                let look = AssertUnwindSafe(|| wanted.look(session));
+                catch_unwind(look).unwrap_or_default()
+            },
             |desk, found, window, cx| {
                 let Some(open) = &mut desk.open else {
                     return;
