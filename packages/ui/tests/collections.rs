@@ -556,3 +556,41 @@ fn a_delete_that_fails_leaves_the_send_of_its_tab_running(cx: &mut TestAppContex
     app.click("send");
     app.close();
 }
+
+#[gpui_kit::test]
+fn a_delete_leaves_the_tab_that_has_a_draft_with_its_text(cx: &mut TestAppContext) {
+    const TYPED: &str = "http://shop.test/typed-and-not-saved";
+    in_each_way(cx, |shop, app, by| {
+        for name in ["Events", "List", "Create"] {
+            let row = app.row(name);
+            app.click_twice(("request", row));
+            app.change_url(&format!("{TYPED}/{name}"));
+        }
+        let kept = format!("{TYPED}/Create");
+        app.wait_until("the drafts are kept", |app| {
+            app.settle();
+            [EVENTS, LIST, CREATE]
+                .iter()
+                .all(|file| shop.has_draft("main", &path(file)))
+        });
+        let on_disk = shop.workspace.documents.load(&path(CREATE));
+
+        for (name, place) in [("Realtime", 4), ("List", 5)] {
+            pick(app, name, by, ("tree-delete", place));
+            confirm_delete(app, by);
+            app.wait_until("the item is gone", |app| !has_row(app, name));
+        }
+
+        let tabs = app.tabs();
+        assert_eq!(tabs.len(), 1, "{by:?}: {tabs:?}");
+        assert!(tabs[0].contains("Create"), "{by:?}: {tabs:?}");
+        assert_eq!(app.shown_url(), kept, "{by:?}");
+        assert!(app.page().item.draft.is_some(), "{by:?}");
+        assert!(shop.has_draft("main", &path(CREATE)), "{by:?}");
+        for gone in [EVENTS, LIST] {
+            assert!(!shop.has_draft("main", &path(gone)), "{by:?}: {gone}");
+        }
+        let after = shop.workspace.documents.load(&path(CREATE));
+        assert_eq!(after, on_disk, "{by:?}: the file is as it was");
+    });
+}

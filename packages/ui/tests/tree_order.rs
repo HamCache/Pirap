@@ -2,14 +2,14 @@ mod common;
 
 use std::time::Duration;
 
-use common::Opened;
-use common::requests::{document, open_requests, path, request};
+use common::requests::{document, enter, open_requests, path, request};
 use common::shop::{Shop, dev, dev_document};
+use common::{Opened, open_as_saved};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
-use pirap_domain::{Document, Group, VarName, Variable, VariableValue};
+use pirap_domain::{DocPath, Document, Group, VarName, Variable, VariableValue};
 
 const ORDERS: &str = "collections/orders/collection.yaml";
 const REALTIME: &str = "collections/orders/realtime/folder.yaml";
@@ -571,4 +571,157 @@ fn an_undo_that_is_refused_says_why_and_the_focus_goes_to_the_row(cx: &mut TestA
     assert!(has_focus(&mut app, "List"), "{:?}", app.texts());
     assert!(url_of(&shop, "collections/users/list.yaml").is_some());
     app.close();
+}
+
+const MOVE_TO_IN_THE_MENU: usize = 3;
+
+fn every_file(shop: &Shop) -> Vec<(DocPath, Document)> {
+    let documents = &shop.workspace.documents;
+    let mut files = documents.list().expect("the files are listed").documents;
+    files.sort();
+    let read = |file: DocPath| {
+        let loaded = documents.load(&file).expect("the document is there");
+        (file, loaded.document)
+    };
+    files.into_iter().map(read).collect()
+}
+
+fn move_with_the_keys(app: &mut Opened<'_>, name: &str, destination: &str) {
+    tab_to_row(app, name);
+    app.press("shift-f10");
+    for _ in 0..MOVE_TO_IN_THE_MENU {
+        app.press("down");
+    }
+    app.press("enter");
+    assert!(app.has("destination-1"), "{:?}", app.labels());
+    assert!(app.label("destination-1").contains(destination));
+    app.press("enter");
+}
+
+#[gpui_kit::test]
+fn move_to_by_keyboard_gives_the_same_files_as_the_drag(cx: &mut TestAppContext) {
+    let with_the_keys = shop();
+    let mut app = opened(&with_the_keys, cx);
+    move_with_the_keys(&mut app, "List", "Realtime");
+    let moved = ["Orders", "Create", "Realtime", "Events", "List", "Cancel"];
+    wait_for_rows(&mut app, &moved);
+    assert!(app.says("Moved \"List\" to \"Realtime\""));
+    app.close();
+
+    let with_the_mouse = shop();
+    let mut app = opened(&with_the_mouse, cx);
+    let to = drag(&mut app, "List", "Events", 0.8);
+    release(&mut app, to);
+    wait_for_rows(&mut app, &moved);
+    app.close();
+
+    let onto_a_closed_folder = shop();
+    let mut app = open_requests(&onto_a_closed_folder, cx);
+    app.click_arrow("Orders");
+    let to = drag(&mut app, "List", "Realtime", 0.5);
+    release(&mut app, to);
+    app.wait_until("the move is said", |app| {
+        app.says("Moved \"List\" to \"Realtime\"")
+    });
+    app.close();
+
+    let files = every_file(&with_the_keys);
+    assert_eq!(files, every_file(&with_the_mouse));
+    assert_eq!(files, every_file(&onto_a_closed_folder));
+    assert_eq!(
+        order_of(&with_the_keys, REALTIME),
+        ["events.yaml", "list.yaml"]
+    );
+}
+
+fn below_every_row(app: &mut Opened<'_>, last: &str) -> Point<Pixels> {
+    middle(app, last, 3.)
+}
+
+fn above_every_row(app: &mut Opened<'_>, first: &str) -> Point<Pixels> {
+    middle(app, first, -0.4)
+}
+
+fn drop_at(app: &mut Opened<'_>, name: &str, place: Point<Pixels>) {
+    pick_up(app, name);
+    move_to(app, place);
+    release(app, place);
+}
+
+#[gpui_kit::test]
+fn a_drop_at_the_root_takes_no_item_out_of_its_collection(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = opened(&shop, cx);
+    let as_it_was = every_file(&shop);
+    let as_shown = rows(&mut app);
+
+    for (name, is_below) in [("Cancel", true), ("List", false)] {
+        let place = if is_below {
+            below_every_row(&mut app, "Cancel")
+        } else {
+            above_every_row(&mut app, "Orders")
+        };
+        drop_at(&mut app, name, place);
+        assert_eq!(every_file(&shop), as_it_was, "{name}");
+        assert_eq!(rows(&mut app), as_shown, "{name}");
+        assert!(!app.has("tree-undo"), "{name}: nothing was moved");
+    }
+
+    let place = below_every_row(&mut app, "Cancel");
+    drop_at(&mut app, "Realtime", place);
+    wait_for_rows(
+        &mut app,
+        &["Orders", "List", "Create", "Cancel", "Realtime", "Events"],
+    );
+    let files = |files: Vec<(DocPath, Document)>| -> Vec<DocPath> {
+        files.into_iter().map(|(file, _)| file).collect()
+    };
+    assert_eq!(files(every_file(&shop)), files(as_it_was));
+    app.close();
+}
+
+#[gpui_kit::test]
+fn the_order_is_the_same_after_the_app_is_closed_and_opened(cx: &mut TestAppContext) {
+    let shop = shop();
+    let users = Document::Collection(group("Users", &[]));
+    (shop.workspace.documents).edit_outside(path(USERS), users);
+    let mut app = opened(&shop, cx);
+
+    let to = drag(&mut app, "Cancel", "List", 0.2);
+    release(&mut app, to);
+    wait_for_rows(
+        &mut app,
+        &[
+            "Orders", "Cancel", "List", "Create", "Realtime", "Events", "Users",
+        ],
+    );
+    let to = drag(&mut app, "Create", "Events", 0.8);
+    release(&mut app, to);
+    wait_for_rows(
+        &mut app,
+        &[
+            "Orders", "Cancel", "List", "Realtime", "Events", "Create", "Users",
+        ],
+    );
+    let to = drag(&mut app, "Users", "Orders", 0.2);
+    release(&mut app, to);
+    let arranged = [
+        "Users", "Orders", "Cancel", "List", "Realtime", "Events", "Create",
+    ];
+    wait_for_rows(&mut app, &arranged);
+    app.close();
+
+    let mut again = enter(&shop, open_as_saved(&shop.fakes, cx));
+    for (group, inside) in [("Orders", "List"), ("Realtime", "Events")] {
+        if !rows(&mut again).contains(&inside.to_owned()) {
+            again.click_arrow(group);
+        }
+    }
+    assert_eq!(rows(&mut again), arranged);
+    assert_eq!(
+        order_of(&shop, ORDERS),
+        ["cancel.yaml", "list.yaml", "realtime"]
+    );
+    assert_eq!(order_of(&shop, REALTIME), ["events.yaml", "create.yaml"]);
+    again.close();
 }
