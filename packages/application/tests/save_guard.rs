@@ -338,3 +338,84 @@ fn a_finding_gives_its_place_and_not_its_text() {
     );
     assert!(!format!("{:?}", findings).contains("demo-1"));
 }
+
+fn request(text: &str) -> Document {
+    read(DocKind::Request, text)
+}
+
+fn moved(document: &Document) -> (String, Vec<(String, String)>) {
+    let home = Home {
+        is_this_document: false,
+        ..Home::here()
+    };
+    let passed = home
+        .pass(document, Answer::KeepSecret)
+        .expect("every value can move");
+    let values = passed.for_the_home.iter();
+    let values = values.map(|(name, value)| (name.to_string(), value.expose().to_owned()));
+    (written(passed.document.get()), values.collect())
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let pairs = pairs.iter();
+    pairs
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_variable_inside_a_credential_stays_outside_the_secret_value() {
+    let (text, values) = moved(&request(
+        r#"{"headers":[{"name":"X-Api-Key","value":"made-up-{{region}}-key"}]}"#,
+    ));
+    assert!(
+        text.contains(r#""value":"{{x_api_key}}{{region}}{{x_api_key_2}}""#),
+        "{text}"
+    );
+    assert_eq!(
+        values,
+        pairs(&[("x_api_key", "made-up-"), ("x_api_key_2", "-key")])
+    );
+}
+
+#[test]
+fn a_credential_in_a_body_is_named_after_its_own_label() {
+    let (text, values) = moved(&request(
+        r#"{"body":{"kind":"raw","text":"{\"partner_key\": \"made-up-partner-1\", \"password\": \"made-up-word-2\"}"}}"#,
+    ));
+    assert!(text.contains(r#"\"{{partner_key}}\""#), "{text}");
+    assert_eq!(
+        values,
+        pairs(&[
+            ("partner_key", "made-up-partner-1"),
+            ("password", "made-up-word-2")
+        ])
+    );
+}
+
+#[test]
+fn more_fields_of_a_token_are_asked_about_for_what_they_hold() {
+    let finder = finder();
+    let with = |fields: &str| {
+        request(&format!(
+            r#"{{"auth":{{"type":"oauth2","more_token_fields":"{fields}"}}}}"#
+        ))
+    };
+    let plain = with("audience=blue-horse-7\\nresource=orders");
+    assert!(SaveGuard::new(&finder).inspect(&plain).is_empty());
+    let (text, values) = moved(&with(
+        "audience=blue-horse-7\\nclient_secret=made-up-client-1",
+    ));
+    assert!(
+        text.contains(r"audience=blue-horse-7\nclient_secret={{client_secret}}"),
+        "{text}"
+    );
+    assert_eq!(values, pairs(&[("client_secret", "made-up-client-1")]));
+}
+
+#[test]
+fn the_kind_of_token_openid_connect_sends_is_not_a_credential() {
+    let finder = finder();
+    let login = request(r#"{"auth":{"type":"openid_connect","token":"access_token"}}"#);
+    assert!(SaveGuard::new(&finder).inspect(&login).is_empty());
+}

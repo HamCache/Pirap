@@ -9,12 +9,13 @@ use pirap_domain::{
     Variable, VariableValue,
 };
 
-use pirap_domain::template::is_only_a_placeholder;
+use pirap_domain::template::{is_only_a_placeholder, placeholders};
 
-use crate::document_fields::{
-    FieldKind, FieldPlace, TextField, text_fields, variable_name_from, with_changed_text,
-};
+use self::naming::name_of_a_part;
+use crate::document_fields::{FieldKind, FieldPlace, TextField, text_fields, with_changed_text};
 use crate::secret_finder::SecretFinder;
+
+mod naming;
 
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
@@ -563,13 +564,20 @@ impl<'a> Moves<'a> {
     }
 
     fn text_without(&mut self, finding: &Finding) -> String {
-        let wanted = variable_name_from(finding.field.hint.as_deref().unwrap_or_default());
-        let mut text = finding.field.text.clone();
-        for part in finding.parts.iter().rev() {
-            let name = self.name_for(&wanted, &SecretValue::new(&text[part.clone()]));
-            text.replace_range(part.clone(), &format!("{{{{{name}}}}}"));
+        let text = &finding.field.text;
+        let mut changed = String::with_capacity(text.len());
+        let mut done = 0;
+        for part in &finding.parts {
+            let wanted = name_of_a_part(&finding.field, part.start);
+            for piece in pieces_beside_variables(text, part) {
+                let name = self.name_for(&wanted, &SecretValue::new(&text[piece.clone()]));
+                changed.push_str(&text[done..piece.start]);
+                changed.push_str(&format!("{{{{{name}}}}}"));
+                done = piece.end;
+            }
         }
-        text
+        changed.push_str(&text[done..]);
+        changed
     }
 
     fn name_for(&mut self, wanted: &VarName, value: &SecretValue) -> VarName {
@@ -600,6 +608,20 @@ impl<'a> Moves<'a> {
         let stored = self.home.secrets.get(&SecretSlot::variable(name));
         !self.home.names_in_use.contains(name) && self.values.get(name).or(stored) == Some(value)
     }
+}
+
+fn pieces_beside_variables(text: &str, part: &Range<usize>) -> Vec<Range<usize>> {
+    let mut pieces = Vec::new();
+    let mut start = part.start;
+    for variable in placeholders(&text[part.clone()]) {
+        pieces.push(start..part.start + variable.range.start);
+        start = part.start + variable.range.end;
+    }
+    pieces.push(start..part.end);
+    let has_letters = |piece: &Range<usize>| text[piece.clone()].contains(char::is_alphanumeric);
+    let some_have_letters = pieces.iter().any(has_letters);
+    pieces.retain(|piece| !piece.is_empty() && (has_letters(piece) || !some_have_letters));
+    pieces
 }
 
 #[cfg(test)]
