@@ -38,6 +38,7 @@ pub struct DocPath {
 
 const WORKSPACE: &str = "workspace.yaml";
 const GLOBALS: &str = "globals.yaml";
+const CERTIFICATES: &str = "certificates";
 const COLLECTIONS: &str = "collections";
 const ENVIRONMENTS: &str = "environments";
 const FLOWS: &str = "flows";
@@ -202,6 +203,11 @@ impl DocPath {
         format!("{}{LOCAL}", self.without_extension())
     }
 
+    pub fn certificates_file(&self) -> Option<String> {
+        let (group, _) = self.text.rsplit_once('/')?;
+        (self.kind == DocKind::Collection).then(|| format!("{group}/{CERTIFICATES}{LOCAL}"))
+    }
+
     pub fn from_any_file(path: &str) -> Result<Self, PathError> {
         [SECRET, LOCAL]
             .iter()
@@ -247,25 +253,29 @@ impl FromStr for DocPath {
 }
 
 fn kind_at(root: &str, directories: &[FileStem], stem: &FileStem) -> Result<DocKind, PathError> {
-    let reserved = |names: [(&str, Option<DocKind>); 2], other: DocKind| {
+    let reserved = |names: &[(&str, Option<DocKind>)], other: DocKind| {
         let key = stem.clash_key();
-        match names.into_iter().find(|(name, _)| *name == key) {
-            Some((name, Some(kind))) if name == stem.as_str() => Ok(kind),
+        match names.iter().find(|(name, _)| *name == key) {
+            Some((name, Some(kind))) if *name == stem.as_str() => Ok(*kind),
             Some(_) => Err(PathError::ReservedStem(stem.clone())),
             None => Ok(other),
         }
     };
     match (root, directories) {
         (COLLECTIONS, [_]) => reserved(
-            [("collection", Some(DocKind::Collection)), ("folder", None)],
+            &[
+                ("collection", Some(DocKind::Collection)),
+                ("folder", None),
+                (CERTIFICATES, None),
+            ],
             DocKind::Request,
         ),
         (COLLECTIONS, [_, _, ..]) => reserved(
-            [("folder", Some(DocKind::Folder)), ("collection", None)],
+            &[("folder", Some(DocKind::Folder)), ("collection", None)],
             DocKind::Request,
         ),
         (FLOWS, [_]) => reserved(
-            [
+            &[
                 ("flow", Some(DocKind::Flow)),
                 ("layout", Some(DocKind::Layout)),
             ],
@@ -379,6 +389,17 @@ mod tests {
             let refunds = orders.folder_in(&stem("refunds")).unwrap();
             assert_eq!(refunds.request_in(&stem(name)), reserved);
         }
+        for name in ["certificates", "Certificates"] {
+            let reserved = Err(PathError::ReservedStem(stem(name)));
+            assert_eq!(orders.request_in(&stem(name)), reserved);
+            let refunds = orders.folder_in(&stem("refunds")).unwrap();
+            assert!(refunds.request_in(&stem(name)).is_ok());
+        }
+        let paths = "collections/orders/certificates.local";
+        assert_eq!(orders.certificates_file().as_deref(), Some(paths));
+        let refunds = orders.folder_in(&stem("refunds")).unwrap();
+        assert_eq!(refunds.certificates_file(), None);
+        assert!(DocPath::from_any_file(paths).is_err());
     }
 
     #[test]

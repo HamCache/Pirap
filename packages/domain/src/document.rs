@@ -5,7 +5,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::doc_path::{DocKind, DocPath};
 use crate::format::FormatVersion;
-use crate::request::Request;
+use crate::request::{ProxyChoice, Request};
+use crate::text::text_value;
 use crate::variable::{ImportKind, Variable};
 
 pub type Extra = IndexMap<String, serde_json::Value>;
@@ -65,6 +66,36 @@ impl Document {
             path.file_stem()
         } else {
             name
+        }
+    }
+
+    pub fn group(&self) -> Option<&Group> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => Some(group),
+            Self::Workspace(_) | Self::Globals(_) | Self::Request(_) | Self::Environment(_) => None,
+        }
+    }
+
+    pub fn group_mut(&mut self) -> Option<&mut Group> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => Some(group),
+            Self::Workspace(_) | Self::Globals(_) | Self::Request(_) | Self::Environment(_) => None,
+        }
+    }
+
+    pub fn proxy(&self) -> Option<&ProxyChoice> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => Some(&group.proxy),
+            Self::Request(request) => Some(&request.settings.proxy),
+            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => None,
+        }
+    }
+
+    pub fn proxy_mut(&mut self) -> Option<&mut ProxyChoice> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => Some(&mut group.proxy),
+            Self::Request(request) => Some(&mut request.settings.proxy),
+            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => None,
         }
     }
 
@@ -219,16 +250,106 @@ pub struct Globals {
 pub struct Group {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub docs: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auth: Option<AuthData>,
     #[serde(default, skip_serializing_if = "Scripts::is_empty")]
     pub scripts: Scripts,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<HeaderEntry>,
+    #[serde(default, skip_serializing_if = "Presets::is_empty")]
+    pub presets: Presets,
+    #[serde(default, skip_serializing_if = "ProxyChoice::is_inherited")]
+    pub proxy: ProxyChoice,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub client_certificates: Vec<CertificateRow>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variables: Vec<Variable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Presets {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<RequestKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Presets {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestKind {
+    #[default]
+    Http,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CertificateRow {
+    pub id: CertificateId,
+    pub host: String,
+    #[serde(default = "enabled", skip_serializing_if = "Clone::clone")]
+    pub enabled: bool,
+    pub kind: CertificateKind,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub passphrase: String,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl CertificateRow {
+    pub fn new(id: CertificateId, kind: CertificateKind) -> Self {
+        Self {
+            id,
+            host: String::new(),
+            enabled: true,
+            kind,
+            passphrase: String::new(),
+            extra: Extra::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertificateKind {
+    Pem,
+    Pfx,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("the id of a client certificate has only letters a to z, digits, - and _")]
+pub struct CertificateIdError;
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct CertificateId(String);
+
+text_value!(CertificateId, CertificateIdError);
+
+impl CertificateId {
+    pub fn parse(raw: &str) -> Result<Self, CertificateIdError> {
+        let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+        if raw.is_empty() || !raw.bytes().all(is_plain) {
+            return Err(CertificateIdError);
+        }
+        Ok(Self(raw.to_owned()))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -367,6 +488,50 @@ mod tests {
             ),
         ] {
             assert_eq!(reread(kind, text), text);
+        }
+    }
+
+    const GROUP_WITH_EVERY_FIELD: &str = r#"{"pirap":1,"name":"Orders","version":"1.10","docs":"How to *pay*","headers":[{"name":"X-Tenant","value":"{{tenant}}"},{"name":"Accept","value":"*/*","enabled":false,"new":1}],"presets":{"kind":"http","method":"POST","url":"{{base_url}}/","new":1},"proxy":{"custom":{"url":"http://p.test:3128","username":"ann","password":"{{pass}}","bypass":["localhost"]}},"client_certificates":[{"id":"c1","host":"*.partner.test","kind":"pem"},{"id":"c2","host":"pay.test:8443","enabled":false,"kind":"pfx","passphrase":"{{pass}}","new":1}],"variables":[{"name":"a","value":""}],"order":["a.yaml"],"new":2}"#;
+
+    #[test]
+    fn a_group_keeps_what_its_requests_take_from_it() {
+        for kind in [DocKind::Collection, DocKind::Folder] {
+            assert_eq!(reread(kind, GROUP_WITH_EVERY_FIELD), GROUP_WITH_EVERY_FIELD);
+        }
+        let mut read = serde_json::Deserializer::from_str(GROUP_WITH_EVERY_FIELD);
+        let document = Document::read_file(DocKind::Collection, &mut read).unwrap();
+        let group = document.group().unwrap();
+        assert_eq!(group.version, "1.10");
+        assert_eq!(group.docs, "How to *pay*");
+        assert!(group.headers[0].enabled && !group.headers[1].enabled);
+        assert_eq!(group.presets.kind, Some(RequestKind::Http));
+        assert_eq!(group.presets.method.as_deref(), Some("POST"));
+        assert_eq!(group.proxy.server().unwrap().username, "ann");
+        let [first, second] = group.client_certificates.as_slice() else {
+            panic!("two certificates");
+        };
+        assert_eq!((first.kind, first.enabled), (CertificateKind::Pem, true));
+        assert_eq!((second.kind, second.enabled), (CertificateKind::Pfx, false));
+        assert!(group.extra.contains_key("new"));
+    }
+
+    #[test]
+    fn a_group_written_by_an_older_app_gets_no_new_line() {
+        let text = r#"{"pirap":1,"name":"Orders","auth":{"type":"none"},"variables":[{"name":"a","value":"1"}]}"#;
+        for kind in [DocKind::Collection, DocKind::Folder] {
+            assert_eq!(reread(kind, text), text);
+        }
+        assert_eq!(Group::default().proxy, ProxyChoice::Inherit);
+    }
+
+    #[test]
+    fn a_certificate_of_a_group_has_no_place_for_a_path() {
+        let row = CertificateRow::new(CertificateId::parse("c1").unwrap(), CertificateKind::Pem);
+        let written = serde_json::to_value(&row).unwrap();
+        let fields: Vec<&String> = written.as_object().unwrap().keys().collect();
+        assert_eq!(fields, ["id", "host", "kind"]);
+        for id in ["", "a/b", "a b", "ก", "../x"] {
+            assert!(CertificateId::parse(id).is_err(), "{id:?}");
         }
     }
 

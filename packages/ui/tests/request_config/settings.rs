@@ -381,7 +381,7 @@ fn an_own_proxy_comes_back_after_another_choice(cx: &mut TestAppContext) {
 fn url_of(app: &mut Opened<'_>) -> String {
     match app.request().settings.proxy {
         ProxyChoice::Custom(server) => server.url,
-        ProxyChoice::System | ProxyChoice::Off => panic!("an own proxy"),
+        ProxyChoice::Inherit | ProxyChoice::System | ProxyChoice::Off => panic!("an own proxy"),
     }
 }
 

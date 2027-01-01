@@ -428,7 +428,7 @@ fn settings(
     files: &mut Files<'_>,
 ) -> SendSettings {
     let proxy = match &written.proxy {
-        ProxyChoice::System => Proxy::System,
+        ProxyChoice::Inherit | ProxyChoice::System => Proxy::System,
         ProxyChoice::Off => Proxy::Off,
         ProxyChoice::Custom(server) => Proxy::Custom {
             url: with_scheme(&filling.fill(&server.url, of_the_proxy)),

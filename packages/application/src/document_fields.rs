@@ -70,13 +70,13 @@ enum Step {
 
 pub fn text_fields(document: &Document) -> Vec<TextField> {
     let body = body_of(document);
-    let is_a_request = document.kind() == DocKind::Request;
+    let kind = document.kind();
     let mut leaves = Vec::new();
     collect_text(&body, &mut Vec::new(), &mut leaves);
     let earlier = earlier_variables_of_each_name(&body);
     leaves
         .into_iter()
-        .map(|leaf| describe(&body, &earlier, is_a_request, leaf))
+        .map(|leaf| describe(&body, &earlier, kind, leaf))
         .collect()
 }
 
@@ -250,7 +250,7 @@ fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<Leaf>) {
     }
 }
 
-fn describe(body: &Value, earlier: &[usize], is_a_request: bool, leaf: Leaf) -> TextField {
+fn describe(body: &Value, earlier: &[usize], document: DocKind, leaf: Leaf) -> TextField {
     let Leaf {
         steps,
         text,
@@ -272,11 +272,19 @@ fn describe(body: &Value, earlier: &[usize], is_a_request: bool, leaf: Leaf) -> 
     let beside = |key: &str| text_beside(body, steps, key);
     let named_beside = || (field == "value").then(|| beside("name").or_else(|| beside("key")));
     let hint = named_beside().flatten().unwrap_or_else(|| field.clone());
-    let in_a_request = is_a_request
-        .then(|| describe_in_a_request(&names, &hint))
-        .flatten();
+    let known_by_its_document = match document {
+        DocKind::Request => describe_in_a_request(&names, &hint),
+        DocKind::Collection | DocKind::Folder => describe_in_a_group(&names, &hint),
+        DocKind::Workspace
+        | DocKind::Globals
+        | DocKind::Environment
+        | DocKind::Flow
+        | DocKind::Layout
+        | DocKind::Nft
+        | DocKind::LoadTest => None,
+    };
     let (place, kind, hint) = match names[..] {
-        _ if let Some(described) = in_a_request => described,
+        _ if let Some(described) = known_by_its_document => described,
         ["variables", _, "value"] => (
             FieldPlace::Variable(hint.clone()),
             FieldKind::VariableValue,
@@ -371,6 +379,34 @@ fn describe_in_a_request(
     Some((place, FieldKind::AcceptsVariables, hint.map(str::to_owned)))
 }
 
+fn describe_in_a_group(
+    names: &[&str],
+    hint: &str,
+) -> Option<(FieldPlace, FieldKind, Option<String>)> {
+    let header = || FieldPlace::Header {
+        set: String::new(),
+        header: hint.to_owned(),
+    };
+    let other = || FieldPlace::Other {
+        field: hint.to_owned(),
+    };
+    let accepts = FieldKind::AcceptsVariables;
+    let (place, kind, hint) = match names {
+        ["headers", _, "value"] => (header(), accepts, Some(hint)),
+        ["headers", _, "name"] => (header(), accepts, None),
+        ["presets", "url"]
+        | ["proxy", "custom", "url" | "username" | "password"]
+        | ["proxy", "custom", "bypass", _]
+        | ["client_certificates", _, "passphrase"] => (other(), accepts, Some(hint)),
+        ["proxy"] | ["presets", "kind" | "method"] | ["client_certificates", _, "id" | "kind"] => {
+            (other(), FieldKind::Choice, None)
+        }
+        ["version"] | ["client_certificates", _, "host"] => (other(), FieldKind::Prose, None),
+        _ => return None,
+    };
+    Some((place, kind, hint.map(str::to_owned)))
+}
+
 fn earlier_variables_of_each_name(body: &Value) -> Vec<usize> {
     let variables = body.get("variables").and_then(Value::as_array);
     let mut seen: HashMap<&str, usize> = HashMap::new();
@@ -444,6 +480,51 @@ mod tests {
         let changed = with_other_names(&Document::Request(Box::new(request)), &renames);
         let scripts = changed.scripts().unwrap();
         scripts.before_request.clone()
+    }
+
+    #[test]
+    fn the_fields_of_a_group_say_where_a_variable_can_stand() {
+        let text = r#"{"version":"2","headers":[{"name":"X-Tenant","value":"shop"}],
+            "presets":{"kind":"http","method":"POST","url":"u"},
+            "proxy":{"custom":{"url":"p","username":"ann","bypass":["b"]}},
+            "client_certificates":[{"id":"c1","host":"h","kind":"pem","passphrase":"{{pass}}"}]}"#;
+        let document = Document::Collection(serde_json::from_str(text).unwrap());
+        let fields = text_fields(&document);
+        let of = |kind: FieldKind| -> Vec<&str> {
+            let fields = fields.iter().filter(|field| field.kind == kind);
+            fields.map(|field| field.pointer.as_str()).collect()
+        };
+        assert_eq!(
+            of(FieldKind::AcceptsVariables),
+            [
+                "/headers/0/name",
+                "/headers/0/value",
+                "/presets/url",
+                "/proxy/custom/url",
+                "/proxy/custom/username",
+                "/proxy/custom/bypass/0",
+                "/client_certificates/0/passphrase",
+            ]
+        );
+        assert_eq!(
+            of(FieldKind::Choice),
+            [
+                "/presets/kind",
+                "/presets/method",
+                "/client_certificates/0/id",
+                "/client_certificates/0/kind",
+            ]
+        );
+        assert_eq!(
+            of(FieldKind::Prose),
+            ["/version", "/client_certificates/0/host"]
+        );
+        let header = fields
+            .iter()
+            .find(|field| field.pointer == "/headers/0/value");
+        assert_eq!(header.unwrap().hint.as_deref(), Some("X-Tenant"));
+        let off = Document::Folder(serde_json::from_str(r#"{"proxy":"off"}"#).unwrap());
+        assert_eq!(text_fields(&off)[0].kind, FieldKind::Choice);
     }
 
     #[test]

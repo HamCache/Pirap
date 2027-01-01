@@ -24,7 +24,7 @@ enum Way {
 
 fn way_of(proxy: &ProxyChoice) -> Way {
     match proxy {
-        ProxyChoice::System => Way::System,
+        ProxyChoice::Inherit | ProxyChoice::System => Way::System,
         ProxyChoice::Off => Way::Off,
         ProxyChoice::Custom(_) => Way::Custom,
     }
@@ -39,14 +39,14 @@ pub(super) struct ProxyFields {
 fn server_of(settings: &RequestSettings) -> Option<&ProxyServer> {
     match &settings.proxy {
         ProxyChoice::Custom(server) => Some(server),
-        ProxyChoice::System | ProxyChoice::Off => None,
+        ProxyChoice::Inherit | ProxyChoice::System | ProxyChoice::Off => None,
     }
 }
 
 fn server_mut(settings: &mut RequestSettings) -> Option<&mut ProxyServer> {
     match &mut settings.proxy {
         ProxyChoice::Custom(server) => Some(server),
-        ProxyChoice::System | ProxyChoice::Off => None,
+        ProxyChoice::Inherit | ProxyChoice::System | ProxyChoice::Off => None,
     }
 }
 
@@ -290,7 +290,7 @@ impl RequestScreen {
             tab.left_behind_proxy = Some(server.clone());
         }
         let next = match way {
-            Way::System => ProxyChoice::System,
+            Way::System => ProxyChoice::Inherit,
             Way::Off => ProxyChoice::Off,
             Way::Custom => ProxyChoice::Custom(tab.left_behind_proxy.clone().unwrap_or_default()),
         };
