@@ -185,3 +185,18 @@ fn stop_ends_an_open_question() {
     );
     assert!(host.lines().is_empty());
 }
+
+#[test]
+fn an_answer_that_comes_as_stop_is_pressed_does_not_reach_the_script() {
+    let stop = StopSwitch::default();
+    let pressed = stop.clone();
+    let mut host = Host::silent();
+    host.vault = Box::new(move |_, _| {
+        pressed.stop();
+        Ok(Some(SecretValue::new("x")))
+    });
+    let order = order("await pm.vault.get('key');\nconsole.log('after');");
+    let outcome = QuickJs.run(&order, &host, &stop);
+    assert_eq!(fault(outcome), Some((ScriptFault::Stopped, Some(1))));
+    assert!(host.lines().is_empty());
+}
