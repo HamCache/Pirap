@@ -73,19 +73,26 @@ fn utf_16(bytes: &[u8], unit: impl Fn([u8; 2]) -> u16) -> String {
         .collect()
 }
 
+fn charset_in_use(content_type: &str, body: &[u8]) -> Option<String> {
+    match body {
+        [0xff, 0xfe, ..] => Some("utf-16le".to_owned()),
+        [0xfe, 0xff, ..] => Some("utf-16be".to_owned()),
+        [0xef, 0xbb, 0xbf, ..] => None,
+        _ => charset_of(content_type),
+    }
+}
+
+fn is_utf_8(start: &[u8]) -> bool {
+    std::str::from_utf8(start).map_or_else(|error| error.error_len().is_none(), |_| true)
+}
+
 fn text_of(content_type: &str, body: &[u8]) -> Option<String> {
     let media_type = content_type.split(';').next().unwrap_or_default();
     let media_type = media_type.trim().to_ascii_lowercase();
     if is_a_picture(&media_type) {
         return None;
     }
-    let charset = match body {
-        [0xff, 0xfe, ..] => Some("utf-16le".to_owned()),
-        [0xfe, 0xff, ..] => Some("utf-16be".to_owned()),
-        [0xef, 0xbb, 0xbf, ..] => None,
-        _ => charset_of(content_type),
-    };
-    let text = match charset.as_deref() {
+    let text = match charset_in_use(content_type, body).as_deref() {
         Some("utf-16le" | "utf-16") => utf_16(body, u16::from_le_bytes),
         Some("utf-16be") => utf_16(body, u16::from_be_bytes),
         _ if body.contains(&0) => return None,
@@ -179,11 +186,40 @@ impl Hiding<'_> {
         }
     }
 
+    fn finds_a_secret_in(&self, text: &str) -> bool {
+        self.used.finds_a_secret_in(text)
+            || self.privacy.known.finds_a_secret_in(text)
+            || !self.privacy.finder.parts_in_a_body(text).is_empty()
+    }
+
+    fn text_that_fits(&self, content_type: &str, body: &[u8]) -> Option<String> {
+        let named = text_of(content_type, body)?;
+        let other_order: Option<fn([u8; 2]) -> u16> =
+            match charset_in_use(content_type, body).as_deref() {
+                Some("utf-16le" | "utf-16") => Some(u16::from_be_bytes),
+                Some("utf-16be") => Some(u16::from_le_bytes),
+                Some("iso-8859-1" | "latin1") => None,
+                _ => return Some(named),
+            };
+        let most_kept = MOST_KEPT.saturating_add(self.margin());
+        let start = &body[..body.len().min(most_kept.saturating_mul(2))];
+        let is_found_as_named =
+            self.finds_a_secret_in(&named[..named.floor_char_boundary(most_kept)]);
+        let is_found_as_utf_8 = self.finds_a_secret_in(&String::from_utf8_lossy(start));
+        if is_found_as_utf_8 && (is_utf_8(start) || !is_found_as_named) {
+            return (!body.contains(&0)).then(|| String::from_utf8_lossy(body).into_owned());
+        }
+        let is_found_turned =
+            || other_order.is_some_and(|unit| self.finds_a_secret_in(&utf_16(start, unit)));
+        (is_found_as_named || !is_found_turned()).then_some(named)
+    }
+
     fn bytes(&self, content_type: &str, bytes: &[u8], is_graphql: bool) -> Option<KeptBody> {
         if bytes.is_empty() {
             return None;
         }
-        let start = text_of(content_type, bytes).map(|text| self.start_of(None, &text));
+        let text = self.text_that_fits(content_type, bytes);
+        let start = text.map(|text| self.start_of(None, &text));
         let is_cut = start.as_ref().is_some_and(|start| start.is_cut);
         let content = match start {
             None => KeptContent::Binary,
