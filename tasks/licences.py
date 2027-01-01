@@ -133,6 +133,14 @@ def licences_in(text: str) -> set[str]:
     }
 
 
+def licence_of_file(path: Path) -> str:
+    text = read_text(path)
+    runs = word_runs(text)
+    found = sorted(licences_in(text))
+    known = set().union(*(STANDARD_RUNS[licence] for licence in found))
+    return " AND ".join(found) if len(known & runs) >= SHARE_THAT_IDENTIFIES * len(runs) else ""
+
+
 def standard_notice(licence: str, holders: str) -> Notice:
     text = COPYRIGHT_TEMPLATE.sub(lambda _: f"Copyright (c) {holders}", STANDARD[licence])
     return Notice(f"standard text of {licence}", text)
@@ -189,13 +197,16 @@ def crate_source(metadata: dict) -> str:
 
 
 def crate_package(metadata: dict) -> Package:
+    folder = Path(metadata["manifest_path"]).parent
+    declared_file = metadata["license_file"]
+    licence = metadata["license"] or (licence_of_file(folder / declared_file) if declared_file else "")
     return Package(
         name=metadata["name"],
         version=metadata["version"],
-        licence=metadata["license"] or "",
+        licence=licence,
         authors=", ".join(metadata["authors"]),
         source=crate_source(metadata),
-        notices=shipped_notices(Path(metadata["manifest_path"]).parent, metadata["license_file"]),
+        notices=shipped_notices(folder, declared_file),
     )
 
 
