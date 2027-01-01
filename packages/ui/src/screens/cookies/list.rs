@@ -5,8 +5,8 @@ use pirap_application::session::{
     CookieGroup, CookieList, CookiePlace, CookieScope, DeletedCookies,
 };
 use pirap_components::{
-    Button, ButtonKind, Columns, Field, IconButton, ModalFocus, Named as _, Press, Track, chip,
-    code, words,
+    Button, ButtonKind, Columns, Field, IconButton, ModalFocus, Named as _, Press, Track, code,
+    words,
 };
 use pirap_domain::Cookie;
 use pirap_icons::Icon;
@@ -257,11 +257,25 @@ impl CookiePanel {
                 COLUMNS
                     .cell(4)
                     .gap(px(5.))
-                    .children(flags.into_iter().flatten().map(|flag| chip(flag, cx))),
+                    .children(flags.into_iter().flatten().map(|name| flag(name, cx))),
             )
             .child(COLUMNS.cell(5).gap(px(4.)).child(edit).child(delete))
             .into_any_element()
     }
+}
+
+fn flag(name: &'static str, cx: &App) -> Div {
+    let tokens = tokens(cx);
+    div()
+        .flex_none()
+        .px(px(7.))
+        .py(px(1.))
+        .rounded_full()
+        .border_1()
+        .border_color(tokens.line)
+        .text_size(px(11.))
+        .text_color(tokens.muted)
+        .child(words(name))
 }
 
 fn cell(

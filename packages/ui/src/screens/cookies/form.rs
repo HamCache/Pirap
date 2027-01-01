@@ -52,6 +52,7 @@ impl CookiePanel {
             cx,
         );
         let flags = labelled(Msg::CookiesFlags.text(cx), cx)
+            .items_start()
             .child(secure)
             .child(subdomains)
             .children(
