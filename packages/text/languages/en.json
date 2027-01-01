@@ -1605,7 +1605,7 @@
       "page_is_offline": "This page is not connected to the internet",
       "page_of_a_script": "Page that the script made",
       "no_page": "No page to show yet",
-      "no_page_about": "A page appears here when the Post-response script calls `pm.visualizer.set` and you send the request again",
+      "no_page_about": "A page appears after the Post-response script calls `pm.visualizer.set` and you send the request again",
       "insert_example": "Insert an example into the script",
       "template": "Template",
       "template_wrong_at": "The template has a mistake on line {line}",
