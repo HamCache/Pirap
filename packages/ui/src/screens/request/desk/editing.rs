@@ -58,6 +58,20 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.open.is_none() {
+            return;
+        }
+        self.put_in_the_draft(place, change, cx);
+        self.show_requests(window, cx);
+        self.flush(window, cx);
+    }
+
+    pub(crate) fn put_in_the_draft(
+        &mut self,
+        place: &EditPlace,
+        change: RequestChange,
+        cx: &mut Context<Self>,
+    ) {
         let Some(open) = &self.open else {
             return;
         };
@@ -76,7 +90,5 @@ impl Desk {
         if let Err(error) = landed {
             self.complain(&error, cx);
         }
-        self.show_requests(window, cx);
-        self.flush(window, cx);
     }
 }

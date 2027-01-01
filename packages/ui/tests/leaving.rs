@@ -291,19 +291,23 @@ fn reveal_by_rolling(app: &mut Opened<'_>, id: &'static str) {
     panic!("{id} is never seen");
 }
 
+fn type_a_proxy_url(app: &mut Opened<'_>) {
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("request-section-5");
+    reveal_by_rolling(app, "config-proxy");
+    app.pick("config-proxy", 3);
+    reveal_by_rolling(app, "config-proxy-url");
+    app.click("config-proxy-url");
+    app.write(PROXY_URL);
+}
+
 #[gpui_kit::test]
 fn a_proxy_url_typed_and_not_left_is_kept_when_the_app_is_left(cx: &mut TestAppContext) {
     for leave in LEAVES {
         let shop = shop_with([(in_orders("list"), request("List", "GET"))]);
         let mut app = open_requests(&shop, cx);
-        app.click_row("Orders");
-        app.click_row("List");
-        app.click("request-section-5");
-        reveal_by_rolling(&mut app, "config-proxy");
-        app.pick("config-proxy", 3);
-        reveal_by_rolling(&mut app, "config-proxy-url");
-        app.click("config-proxy-url");
-        app.write(PROXY_URL);
+        type_a_proxy_url(&mut app);
         leave(&mut app);
         app.cx.run_until_parked();
         let documents = &shop.workspace.documents;
@@ -350,4 +354,16 @@ fn a_proxy_url_of_a_group_typed_and_not_left_is_kept_when_the_app_is_left(cx: &m
             assert!(draft.contains(PROXY_URL), "{name}: {draft}");
         }
     }
+}
+
+#[gpui_kit::test]
+fn a_proxy_url_typed_and_not_left_is_kept_when_the_app_ends_at_once(cx: &mut TestAppContext) {
+    let shop = shop_with([(in_orders("list"), request("List", "GET"))]);
+    let mut app = open_requests(&shop, cx);
+    type_a_proxy_url(&mut app);
+    (app.desk.clone()).update(app.cx, |desk, cx| desk.finish(cx));
+    let documents = &shop.workspace.documents;
+    let draft = documents.load_draft(&head("main").branch, &in_orders("list"));
+    let draft = format!("{:?}", draft.expect("the drafts can be read"));
+    assert!(draft.contains(PROXY_URL), "{draft}");
 }
