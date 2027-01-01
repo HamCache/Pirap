@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use pirap_application::ports::StoreError;
-use pirap_application::session::{Place, SessionError, TreeError};
+use pirap_application::session::{Place, TreeError};
 use pirap_application::testing::FakeSender;
 use pirap_domain::{Actor, Document, SecretSlot, SecretValue, TabMenu};
 
@@ -41,15 +40,8 @@ fn an_undo_is_refused_while_the_moved_folder_holds_a_newer_request() {
         std::slice::from_ref(&new)
     );
 
-    move_to(&session, &new, &Place::before(&get()));
-    let undone = session.undo_move(&undo, &Actor::User);
-    assert!(matches!(
-        undone,
-        Ok(_)
-            | Err(TreeError::Session(SessionError::Store(
-                StoreError::Conflict { .. }
-            )))
-    ));
+    session.delete_in_tree(&new, &Actor::User).unwrap();
+    assert_eq!(session.undo_move(&undo, &Actor::User), Ok(returns()));
 }
 
 #[test]

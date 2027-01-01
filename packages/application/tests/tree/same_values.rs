@@ -161,8 +161,12 @@ fn values_that_grow_without_end_do_not_hang_a_move() {
     let lab = shop();
     let session = lab.open();
     received(&session, &refund());
-    let doubled =
-        (0..40).map(|n| format!(r#"{{"name":"v{n}","value":"{{{{v{0}}}}}{{{{v{0}}}}}"}}"#, n + 1));
+    let doubled = (0..40).map(|n| {
+        format!(
+            r#"{{"name":"v{n}","value":"{{{{v{0}}}}}{{{{v{0}}}}}"}}"#,
+            n + 1
+        )
+    });
     let last = r#"{"name":"v40","value":"x"}"#.to_owned();
     let all: Vec<String> = doubled.chain([last]).collect();
     returns_with(&lab, &all.join(","));
