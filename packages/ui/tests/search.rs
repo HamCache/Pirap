@@ -112,6 +112,10 @@ fn nothing_is_listed_before_anything_was_opened_or_typed(cx: &mut TestAppContext
     assert_eq!(rows(&mut app), Vec::<String>::new());
     assert!(!app.says("Recently opened"));
     assert!(!app.says("No request or environment matches"));
+    app.press("escape");
+    app.click("search");
+    assert!(app.has(FIELD));
+    assert_eq!(rows(&mut app), Vec::<String>::new());
 }
 
 #[gpui_kit::test]
@@ -149,6 +153,10 @@ fn the_arrows_move_the_choice_and_go_around(cx: &mut TestAppContext) {
     app.press("up");
     assert_eq!(selected(&mut app), [1]);
     assert!(app.is_focused(FIELD));
+    assert_eq!(app.label(("found", 1_usize)), "POST Create, Orders");
+    app.click(("found", 1_usize));
+    assert!(!app.has(FIELD));
+    assert_eq!(app.tabs(), ["POST Create, preview*"]);
 }
 
 #[gpui_kit::test]
@@ -238,6 +246,11 @@ fn another_menu_closes_the_list(cx: &mut TestAppContext) {
     assert!(app.has(FIELD));
     app.press("cmd-4");
     assert_ne!(app.menu(), Menu::Request);
+    assert!(!app.has(FIELD));
+    app.click("search");
+    assert!(app.has(FIELD));
+    app.click(("menu", Menu::Request as usize));
+    assert_eq!(app.menu(), Menu::Request);
     assert!(!app.has(FIELD));
 }
 
