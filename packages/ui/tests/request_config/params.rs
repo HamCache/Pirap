@@ -1,4 +1,4 @@
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px, size};
 use pirap_domain::HeaderEntry;
 
 use crate::common::Opened;
@@ -129,4 +129,16 @@ fn a_variable_of_the_path_is_filled_by_keyboard(cx: &mut TestAppContext) {
     app.replace("7");
     let rows = app.request().path_variables;
     assert_eq!((rows[0].name.as_str(), rows[0].value.as_str()), ("id", "7"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_never_leads_out_of_sight_in_the_variables_of_the_path(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_list(&shop, cx);
+    app.change_url("http://shop.test/:a/:b/:c/:d/:e/:f/:g/:h/:i/:j?size=1");
+    app.cx.simulate_resize(size(px(1280.), px(420.)));
+    app.settle();
+    assert!(!app.is_inside("params", "path-value-j"));
+    app.keyboard_shows("params", "tab", &["path-value-f", "path-about-j"]);
+    app.keyboard_shows("params", "shift-tab", &["path-value-a"]);
 }

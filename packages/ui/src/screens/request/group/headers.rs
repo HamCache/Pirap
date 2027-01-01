@@ -60,8 +60,6 @@ impl Tab for Headers {
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
         const PLACE_OF_THE_TABLE: usize = 1;
-        self.revealed
-            .reveal(&self.own.table, PLACE_OF_THE_TABLE, window, cx);
         let about = match GroupKind::of(&shown.page.item.path) {
             Some(GroupKind::Folder) => Msg::GroupHeadersOfAFolder,
             Some(GroupKind::Collection) | None => Msg::GroupHeadersOfACollection,
@@ -70,6 +68,14 @@ impl Tab for Headers {
         let group = shown.page.group.as_ref();
         let above = group.map(|group| from_above(&group.around.headers_above));
         let above = above.into_iter().flatten();
+        let mut rows = vec![
+            about_the_tab(&about, cx).into_any_element(),
+            table.into_any_element(),
+            foot(self.own.switch(cx)).into_any_element(),
+        ];
+        rows.extend(above.map(|message| line_below(&message, cx).into_any_element()));
+        let table = (&self.own.table, PLACE_OF_THE_TABLE);
+        let rows = self.revealed.around(table, rows, window, cx);
         div()
             .id("group-headers-tab")
             .size_full()
@@ -77,10 +83,7 @@ impl Tab for Headers {
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.revealed.scroll)
-            .child(about_the_tab(&about, cx))
-            .child(div().flex_none().child(table))
-            .child(foot(self.own.switch(cx)))
-            .children(above.map(|message| line_below(&message, cx)))
+            .children(rows)
             .into_any_element()
     }
 }

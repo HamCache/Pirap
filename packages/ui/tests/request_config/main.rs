@@ -91,6 +91,22 @@ impl Opened<'_> {
         self.settle();
     }
 
+    fn is_inside(&mut self, pane: &'static str, id: &'static str) -> bool {
+        let (pane, one) = (self.find(pane).bounds(), self.find(id).bounds());
+        one.top() >= pane.top() && one.bottom() <= pane.bottom()
+    }
+
+    fn keyboard_shows(&mut self, pane: &'static str, key: &str, ids: &[&'static str]) {
+        for id in ids {
+            let is_reached = (0..200).any(|_| {
+                self.press(key);
+                self.has(*id) && self.is_focused(*id)
+            });
+            assert!(is_reached, "{key} never reaches {id}");
+            assert!(self.is_inside(pane, id), "{id} is out of sight");
+        }
+    }
+
     fn one_slow_press_hides(&mut self, eye: &'static str, label: &str, secret: &str) {
         assert_eq!(self.shown_in(label), secret);
         assert_eq!(self.label(eye), format!("Hide {label}"));

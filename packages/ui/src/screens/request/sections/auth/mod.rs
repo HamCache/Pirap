@@ -16,7 +16,7 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use self::fields::{Choosing, Entry, Field, block_of, text_of, with_entry, write};
-use super::{Shown, Tab, dot_when};
+use super::{Followed, Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::group::{GroupKind, hint};
 use crate::screens::request::inputs::{CodeBox, TextBox};
@@ -31,6 +31,7 @@ pub(super) struct Auth {
     blocks: HashMap<&'static str, CodeBox>,
     left_behind: HashMap<AuthKind, AuthData>,
     is_advanced_open: bool,
+    followed: Followed,
 }
 
 fn kind_of(page: &Page) -> Option<AuthKind> {
@@ -86,34 +87,32 @@ impl Tab for Auth {
     ) -> AnyElement {
         self.keep_to_the_kind_of(shown.page);
         let body = match &shown.page.request.auth {
-            None if has_nothing_above(shown.page) => sentence(Msg::GroupAuthNone, cx),
+            None if has_nothing_above(shown.page) => vec![sentence(Msg::GroupAuthNone, cx)],
             None => {
                 let token = oauth::token_row(shown.page, cx);
-                inherited(shown.page, cx).when_some(token, |body, token| {
+                let inherited = inherited(shown.page, cx).when_some(token, |body, token| {
                     body.child(div().mt(px(12.)).child(token))
-                })
+                });
+                vec![inherited]
             }
             Some(data) => match AuthKind::of(data) {
                 Ok(AuthKind::None) if shown.page.group.is_some() => {
-                    sentence(Msg::GroupAuthNone, cx)
+                    vec![sentence(Msg::GroupAuthNone, cx)]
                 }
-                Ok(AuthKind::None) => sentence(Msg::AuthNoneSent, cx),
+                Ok(AuthKind::None) => vec![sentence(Msg::AuthNoneSent, cx)],
                 Ok(kind) => self.form(kind, &mut shown, window, cx),
                 Err(_) => {
                     let kind = data.text(AuthKind::FIELD).unwrap_or_default();
-                    sentence(Msg::AuthUnknown { kind }, cx)
+                    vec![sentence(Msg::AuthUnknown { kind }, cx)]
                 }
             },
         };
-        div()
-            .id("auth")
-            .size_full()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll()
-            .child(kind_choice(shown.page, cx))
-            .child(body)
-            .children(users_of_this_login(shown.page).map(|message| hint(&message, cx)))
+        let users = users_of_this_login(shown.page);
+        let users = users.map(|message| hint(&message, cx).into_any_element());
+        let rows = [kind_choice(shown.page, cx)].into_iter().chain(body);
+        let rows = rows.map(IntoElement::into_any_element).chain(users);
+        self.followed
+            .around_as("auth", rows.collect(), window, cx)
             .into_any_element()
     }
 }
@@ -283,7 +282,7 @@ impl Auth {
         shown: &mut Shown<'_>,
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
-    ) -> Div {
+    ) -> Vec<Div> {
         let form = oauth::of(kind, &shown.page.request, cx)
             .unwrap_or_else(|| kinds::of(kind, &shown.page.request, cx));
         let last_secret = form
@@ -313,13 +312,16 @@ impl Auth {
                 }
             }
         }
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(12.))
-            .p(px(16.))
-            .children(rows)
+        let last = rows.len().saturating_sub(1);
+        let rows = rows.into_iter().enumerate();
+        rows.map(|(place, row)| {
+            div()
+                .px(px(16.))
+                .pt(px(if place == 0 { 16. } else { 12. }))
+                .when(place == last, |row| row.pb(px(16.)))
+                .child(row)
+        })
+        .collect()
     }
 
     fn advanced_head(&self, cx: &mut Context<RequestScreen>) -> AnyElement {

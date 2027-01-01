@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::{TestAppContext, px, size};
 use pirap_application::ports::DocumentStore as _;
 use pirap_application::testing::{FakeSender, answer_to};
 use pirap_domain::request::Request;
@@ -343,6 +343,23 @@ fn the_keyboard_reaching_a_low_header_or_param_scrolls_to_it(cx: &mut TestAppCon
         let height = app.cx.update(|window, _| window.viewport_size().height);
         assert!(row.bottom() <= height, "{panel}: {row:?} under {height:?}");
     }
+}
+
+#[gpui_kit::test]
+fn the_keyboard_never_leads_out_of_sight_in_the_added_headers(cx: &mut TestAppContext) {
+    let many = |index| HeaderEntry::new(format!("X-{index}"), "v");
+    let shop = shop(Request {
+        headers: (1..=8).map(many).collect(),
+        ..request("List", "GET")
+    });
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    app.click("show-added");
+    app.cx.simulate_resize(size(px(1280.), px(420.)));
+    app.settle();
+    assert!(!app.is_inside("headers", "send-Accept"));
+    app.keyboard_shows("headers", "tab", &["send-Accept"]);
+    app.keyboard_shows("headers", "shift-tab", &["show-added"]);
 }
 
 fn shop_that_answers(request: Request) -> Shop {

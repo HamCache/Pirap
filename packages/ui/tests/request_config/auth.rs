@@ -481,6 +481,21 @@ fn an_edgegrid_login_is_filled_by_mouse_and_by_keyboard(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn the_keyboard_never_leads_out_of_sight_in_auth(cx: &mut TestAppContext) {
+    let shop = shop(request("List", "GET"));
+    let mut app = open_list(&shop, cx);
+    app.section(AUTH);
+    app.turn("auth-kind", HAWK, By::Mouse);
+    app.cx.simulate_resize(size(px(1280.), px(420.)));
+    app.settle();
+    assert!(!app.is_inside("auth", "auth-advanced"));
+    app.keyboard_shows("auth", "tab", &["auth-advanced"]);
+    app.press("space");
+    app.keyboard_shows("auth", "tab", &["auth-timestamp"]);
+    app.keyboard_shows("auth", "shift-tab", &["auth-advanced", "auth-kind"]);
+}
+
+#[gpui_kit::test]
 fn a_number_field_takes_only_a_number_or_a_variable(cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));
     let mut app = open_list(&shop, cx);

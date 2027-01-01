@@ -1,3 +1,4 @@
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window, div, px};
 use pirap_components::{Columns, Mark, Track, VariableField, code, rich};
@@ -140,7 +141,6 @@ impl Tab for Params {
         window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
-        self.revealed.reveal(&self.query.table, 1, window, cx);
         let (line, muted) = (tokens(cx).line, tokens(cx).muted);
         let query = self.query.element(Msg::ParamsQuery, shown.names, cx);
         let cell =
@@ -174,19 +174,30 @@ impl Tab for Params {
         let path: Vec<_> = path.collect();
         let titles = [Msg::TableKey, Msg::TableValue, Msg::TableAbout].map(|name| name.text(cx));
         let path = if path.is_empty() {
-            div()
+            let nothing = div()
                 .px(px(16.))
                 .text_color(muted)
-                .child(rich(&Msg::ParamsPathNone, cx))
+                .child(rich(&Msg::ParamsPathNone, cx));
+            vec![nothing.into_any_element()]
         } else {
-            div()
-                .child(
-                    VARIABLES
-                        .header(titles, NAMES, cx)
-                        .bg(gpui_kit::transparent_black()),
-                )
-                .children(path)
+            let header = VARIABLES
+                .header(titles, NAMES, cx)
+                .bg(gpui_kit::transparent_black());
+            let rows = path.into_iter().map(IntoElement::into_any_element);
+            [header.into_any_element()]
+                .into_iter()
+                .chain(rows)
+                .collect()
         };
+        let mut rows = vec![
+            head(Msg::ParamsQuery.text(cx), self.query.switch(cx)).into_any_element(),
+            query.into_any_element(),
+            head(Msg::ParamsPath.text(cx), []).into_any_element(),
+        ];
+        rows.extend(path);
+        let rows = self
+            .revealed
+            .around((&self.query.table, 1), rows, window, cx);
         div()
             .id("params")
             .size_full()
@@ -194,10 +205,9 @@ impl Tab for Params {
             .flex_col()
             .overflow_y_scroll()
             .track_scroll(&self.revealed.scroll)
-            .child(head(Msg::ParamsQuery.text(cx), self.query.switch(cx)))
-            .child(div().flex_none().child(query))
-            .child(head(Msg::ParamsPath.text(cx), []))
-            .child(path.flex_none().pb(px(16.)))
+            .children(rows)
+            .child(div().flex_none().h(px(16.)))
+            .test_support()
             .into_any_element()
     }
 }
