@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use futures_channel::oneshot;
 use gpui_kit::{Context, Window};
-use pirap_application::ports::{Consent, SendError, StopSwitch};
+use pirap_application::ports::{Consent, SendError, StopSwitch, VaultQuestion};
 use pirap_application::session::WorkspaceSession;
 use pirap_application::{LoginProblem, SendPorts, SendProblem};
 use pirap_components::Toast;
@@ -27,20 +27,25 @@ const LOOKS_AT_THE_STOP: Duration = Duration::from_millis(50);
 
 pub(super) type TabKey = (BranchKey, DocPath);
 
+pub(super) enum About {
+    Hosts(Vec<Delivery>),
+    Vault(Box<VaultQuestion>),
+}
+
 struct Asked {
     question: u64,
-    deliveries: Vec<Delivery>,
+    about: About,
     answer: Sender<bool>,
 }
 
 struct AskTheUser(UnboundedSender<Asked>);
 
-impl Consent for AskTheUser {
-    fn may_deliver(&self, new: &[Delivery], stop: &StopSwitch) -> bool {
+impl AskTheUser {
+    fn ask(&self, about: About, stop: &StopSwitch) -> bool {
         let (answer, answered) = channel();
         let asked = Asked {
             question: SENDS.fetch_add(1, Ordering::Relaxed),
-            deliveries: new.to_vec(),
+            about,
             answer,
         };
         if self.0.unbounded_send(asked).is_err() {
@@ -53,6 +58,16 @@ impl Consent for AskTheUser {
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return false,
             }
         }
+    }
+}
+
+impl Consent for AskTheUser {
+    fn may_deliver(&self, new: &[Delivery], stop: &StopSwitch) -> bool {
+        self.ask(About::Hosts(new.to_vec()), stop)
+    }
+
+    fn may_use_the_vault(&self, question: &VaultQuestion, stop: &StopSwitch) -> bool {
+        self.ask(About::Vault(Box::new(question.clone())), stop)
     }
 }
 
@@ -235,15 +250,15 @@ impl RequestDesk {
         }
     }
 
-    pub(super) fn asked_about_a_host(
+    pub(super) fn first_question(
         &self,
         session: &WorkspaceSession,
         branch: &BranchKey,
-    ) -> Option<(u64, &DocPath, &[Delivery])> {
+    ) -> Option<(u64, &DocPath, &About)> {
         let asked = [&self.sends, &self.tokens, &self.schemas].into_iter();
         let first = asked.filter_map(|runs| runs.question(session, branch));
         let (_, path, asked) = first.min_by_key(|(id, _, _)| *id)?;
-        Some((asked.question, path, asked.deliveries.as_slice()))
+        Some((asked.question, path, &asked.about))
     }
 }
 
@@ -468,7 +483,7 @@ impl Desk {
         }
     }
 
-    pub(super) fn answer_new_host(
+    pub(super) fn answer_the_send(
         &mut self,
         question: u64,
         is_agreed: bool,
@@ -477,16 +492,16 @@ impl Desk {
     ) {
         let now = self.backend.clock.now();
         if let Some(open) = &mut self.open {
-            let asked = open.request.asked_about_a_host(&open.session, &open.branch);
+            let asked = open.request.first_question(&open.session, &open.branch);
             let asked = asked.filter(|(asked_now, _, _)| *asked_now == question);
             let Some((_, path, _)) = asked else {
                 return;
             };
             let key = (open.branch.clone(), path.clone());
-            if is_agreed && !open.request.hosts.can_be_approved(now) {
+            if is_agreed && !open.request.held.can_be_approved(now) {
                 return;
             }
-            open.request.hosts.answered(now);
+            open.request.held.answered(now);
             let first = open.request.first_asking(&key);
             if let Some(asked) = first.and_then(|(_, running)| running.asked.take()) {
                 let _ = asked.answer.send(is_agreed);

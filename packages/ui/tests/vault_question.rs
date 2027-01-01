@@ -1,0 +1,216 @@
+#![expect(clippy::unwrap_used, reason = "a failed step of a test should stop it")]
+
+mod common;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use common::Opened;
+use common::requests::{enter, in_orders, request, shop_with};
+use common::shop::Shop;
+use gpui_kit::TestAppContext;
+use pirap_application::ports::{
+    AppStore, DocumentStore, ScriptError, ScriptFault, VaultCall, VaultRefusal, VaultUse,
+};
+use pirap_application::testing::{FakeScripts, outcome_of};
+use pirap_domain::{LanguageCode, SecretValue, Settings};
+
+fn shop(before: bool, wanted: VaultUse) -> Shop {
+    let mut create = request("Create order", "POST");
+    let script = "await pm.vault.get(\"signing_key\")".to_owned();
+    if before {
+        create.scripts.before_request = script;
+    } else {
+        create.scripts.after_response = script;
+    }
+    let mut shop = shop_with([(in_orders("create"), create)]);
+    shop.fakes.scripts = Arc::new(FakeScripts::new(move |order, host, stop| {
+        let mut outcome = outcome_of(order);
+        let call = VaultCall {
+            name: "signing_key".to_owned(),
+            wanted: wanted.clone(),
+            line: Some(2),
+        };
+        outcome.error = host
+            .use_the_vault(&call, stop)
+            .err()
+            .map(|refusal| ScriptError {
+                fault: match refusal {
+                    VaultRefusal::NotAllowed => ScriptFault::VaultNotAllowed,
+                    VaultRefusal::Stopped => ScriptFault::Stopped,
+                    VaultRefusal::Failed(why) => ScriptFault::Thrown(why),
+                },
+                line: Some(2),
+                column: None,
+            });
+        outcome
+    }));
+    shop.workspace
+        .documents
+        .change_vault(&|values| {
+            values.insert("signing_key".to_owned(), SecretValue::new("made-up-key"));
+        })
+        .unwrap();
+    shop
+}
+
+fn open_the_request<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let settings = Settings {
+        language: LanguageCode::parse(language).unwrap(),
+        ..Settings::default()
+    };
+    let app = common::open(&shop.fakes, settings, cx);
+    app.cx.executor().allow_parking();
+    let mut app = enter(shop, app);
+    app.click_row("Orders");
+    let row = app.row("Create order");
+    app.click(("request", row));
+    app
+}
+
+fn wait(app: &mut Opened<'_>, what: &str, is_so: impl Fn(&mut Opened<'_>) -> bool) {
+    let started = Instant::now();
+    loop {
+        app.settle();
+        if is_so(app) {
+            return;
+        }
+        let is_late = started.elapsed() > Duration::from_secs(20);
+        assert!(!is_late, "{what}: {:?}", app.texts());
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn sent(shop: &Shop) -> usize {
+    shop.fakes.sender.orders().len()
+}
+
+fn allowed(shop: &Shop) -> usize {
+    let store = &shop.fakes.app;
+    store.collections_with_the_vault(&shop.root).unwrap().len()
+}
+
+fn approve_the_host_and_send(app: &mut Opened<'_>, shop: &Shop) {
+    wait(app, "the host is asked for", |app| app.has("approve-host"));
+    shop.fakes.clock.advance_millis(1000);
+    app.click("approve-host");
+    wait(app, "the request is sent", |_| sent(shop) == 1);
+}
+
+fn ask(app: &mut Opened<'_>, shop: &Shop) {
+    app.click("send");
+    wait(app, "the vault is asked for", |app| app.has("allow-vault"));
+    shop.fakes.clock.advance_millis(1000);
+}
+
+#[gpui_kit::test]
+fn the_question_says_who_wants_what_and_allowing_it_sends(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "en", cx);
+    ask(&mut app, &shop);
+    for words in [
+        "Let the scripts of Orders use the vault?",
+        "The vault keeps the secrets of this workspace, on this computer only",
+        "Collection",
+        "Orders",
+        "Script",
+        "Create order, Pre-request line 2",
+        "Wants to",
+        "Read",
+        "signing_key",
+        "Every script in Orders can read, write and delete every value in the vault. \
+         Pirap does not ask again.",
+        "The script stops at this line and the request is not sent. Pirap asks again next time.",
+        "Only you can answer. AI cannot answer for you.",
+        "Waiting for your answer",
+        "The request has not been sent",
+    ] {
+        assert!(app.says(words), "{words}: {:?}", app.texts());
+    }
+    assert_eq!(app.label("allow-vault"), "Allow Orders");
+    assert_eq!(app.label("refuse-vault"), "Do not allow");
+    assert!(app.is_focused("refuse-vault"), "the safe button has focus");
+    assert_eq!(sent(&shop), 0);
+
+    app.click("allow-vault");
+    approve_the_host_and_send(&mut app, &shop);
+    assert!(!app.has("allow-vault"));
+    assert_eq!(allowed(&shop), 1);
+}
+
+#[gpui_kit::test]
+fn the_question_is_asked_in_thai(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Delete);
+    let mut app = open_the_request(&shop, "th", cx);
+    ask(&mut app, &shop);
+    for words in [
+        "ให้ script ของ Orders ใช้ vault ไหม?",
+        "vault คือที่เก็บค่าลับของ workspace นี้ อยู่ในเครื่องนี้เท่านั้น",
+        "Create order, Pre-request บรรทัด 2",
+        "ต้องการ",
+        "ลบค่า",
+        "script หยุดที่บรรทัดนี้ และ request ไม่ถูกส่ง ครั้งหน้าพิราบถามใหม่",
+        "มีแต่คุณที่ตอบได้ AI ตอบแทนไม่ได้",
+        "รอคุณตอบ",
+        "request ยังไม่ถูกส่ง",
+    ] {
+        assert!(app.says(words), "{words}: {:?}", app.texts());
+    }
+    assert_eq!(app.label("allow-vault"), "อนุญาต Orders");
+    assert_eq!(app.label("refuse-vault"), "ไม่อนุญาต");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_allows_and_refuses(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "en", cx);
+    ask(&mut app, &shop);
+    app.press("enter");
+    wait(&mut app, "the script ends", |app| !app.says("Sending"));
+    assert!(!app.has("allow-vault"));
+    assert_eq!((sent(&shop), allowed(&shop)), (0, 0));
+
+    shop.fakes.clock.advance_millis(1000);
+    ask(&mut app, &shop);
+    app.press("shift-tab");
+    assert!(app.is_focused("allow-vault"));
+    app.press("enter");
+    approve_the_host_and_send(&mut app, &shop);
+    assert_eq!(allowed(&shop), 1);
+}
+
+#[gpui_kit::test]
+fn escape_answers_nothing_and_stop_is_no(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "en", cx);
+    ask(&mut app, &shop);
+    app.press("escape");
+    assert!(app.has("allow-vault"));
+    app.press("cmd-.");
+    assert!(!app.has("allow-vault"));
+    assert!(app.says("Stopped"));
+    wait(&mut app, "the script ends", |_| {
+        shop.fakes.scripts.ran().len() == 1
+    });
+    assert_eq!((sent(&shop), allowed(&shop)), (0, 0));
+}
+
+#[gpui_kit::test]
+fn a_question_after_the_answer_says_the_old_value_stays(cx: &mut TestAppContext) {
+    let write = VaultUse::Write(SecretValue::new("made-up-new"));
+    let shop = shop(false, write);
+    let mut app = open_the_request(&shop, "en", cx);
+    ask(&mut app, &shop);
+    for words in [
+        "Create order, Post-response line 2",
+        "Replace",
+        "The script stops at this line and the old value stays. Pirap asks again next time.",
+    ] {
+        assert!(app.says(words), "{words}: {:?}", app.texts());
+    }
+    assert!(!app.says("Waiting for your answer"));
+    assert_eq!(sent(&shop), 1);
+    app.click("refuse-vault");
+    wait(&mut app, "the answer is shown", |app| app.says("200 OK"));
+    assert_eq!(allowed(&shop), 0);
+}

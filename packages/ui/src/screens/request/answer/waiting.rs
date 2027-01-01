@@ -110,6 +110,14 @@ impl RequestScreen {
             .into_any_element()
     }
 
+    pub(super) fn waiting(cx: &App) -> AnyElement {
+        centred(cx)
+            .child(Icon::History.sized(28.).text_color(tokens(cx).amber))
+            .child(title(Msg::RequestVaultWaiting.text(cx), cx))
+            .child(words(Msg::RequestVaultWaitingAbout.text(cx)))
+            .into_any_element()
+    }
+
     pub(super) fn stopped(&self, page: &Page, cx: &mut Context<Self>) -> AnyElement {
         let from = page.around.host.as_ref();
         let from = from.map(|host| Msg::RequestStoppedHost { host: host.clone() });

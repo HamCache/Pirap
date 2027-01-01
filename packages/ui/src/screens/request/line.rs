@@ -1,6 +1,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, Window, div, px};
 use pirap_components::{Choice, Dropdown, Press, VariableField, words};
+use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
@@ -34,12 +35,19 @@ impl RequestScreen {
         }
     }
 
-    pub fn is_asking_about_a_host(&self) -> bool {
-        matches!(self.model.question, Some(Question::NewHost { .. }))
+    pub fn is_asking_for_a_send(&self) -> bool {
+        self.asking_send().is_some()
+    }
+
+    fn asking_send(&self) -> Option<&DocPath> {
+        match &self.model.question {
+            Some(Question::NewHost { path, .. } | Question::Vault { path, .. }) => Some(path),
+            _ => None,
+        }
     }
 
     pub fn stop_now(&self, cx: &mut Context<Self>) {
-        if let Some(Question::NewHost { path, .. }) = &self.model.question {
+        if let Some(path) = self.asking_send() {
             self.send(RequestCommand::StopAsking(path.clone()), cx);
             return;
         }

@@ -536,7 +536,7 @@ impl Render for Shell {
                 shell.in_the_requests(cx, |requests, cx| requests.send_now(cx));
             }))
             .on_action(cx.listener(|shell, _: &StopRequest, _, cx| {
-                if shell.request.read(cx).is_asking_about_a_host() {
+                if shell.request.read(cx).is_asking_for_a_send() {
                     shell
                         .request
                         .update(cx, |requests, cx| requests.stop_now(cx));
