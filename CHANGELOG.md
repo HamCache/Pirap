@@ -15,6 +15,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A bar at the bottom of the window with the branch, a button that opens Pirap on GitHub in your browser, and the version. Select the version to open Settings.
 - Your own order of the menus on the left: drag a menu, press ⌥↑ or ⌥↓, or right-click it. ⌘1 to ⌘8 and the View menu follow your order, and Pirap keeps it on this Mac for every workspace.
 - The Request tab of History: each request that was sent, with its status, time, size and tests, and why one was stopped or not sent. Secrets are hidden.
+- Search your requests and environments with ⌘K or the search box of the top bar. It lists what you opened last before you type, marks what matches, and never searches or shows a secret value.
 
 ### Changed
 
