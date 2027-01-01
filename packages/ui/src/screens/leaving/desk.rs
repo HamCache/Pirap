@@ -56,7 +56,7 @@ impl Desk {
             return;
         }
         self.give_up_the_goal(cx);
-        if self.has_written_everything(cx) {
+        if self.has_written_everything(window, cx) {
             self.move_in(arrival, window, cx);
             return;
         }
@@ -69,8 +69,16 @@ impl Desk {
         self.write_and_go(goal, window, cx);
     }
 
-    fn has_written_everything(&mut self, cx: &mut Context<Self>) -> bool {
+    fn keep_what_was_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.keep_the_last_edit(cx);
+        let typed = self.shell.read(cx).request.read(cx).typed_and_not_left(cx);
+        if let Some((place, change)) = typed {
+            self.edit_request(&place, change, window, cx);
+        }
+    }
+
+    fn has_written_everything(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.keep_what_was_typed(window, cx);
         let open = self.open.as_ref();
         open.is_none_or(|open| open.session.is_at_rest())
     }
@@ -121,7 +129,7 @@ impl Desk {
         let Some(goal) = self.departure.goal.take() else {
             return;
         };
-        self.keep_the_last_edit(cx);
+        self.keep_what_was_typed(window, cx);
         let mut loses = None;
         if let Some(open) = &self.open
             && open.session.has_unwritten_drafts()
@@ -181,7 +189,7 @@ impl Desk {
             return false;
         }
         self.give_up_the_goal(cx);
-        if self.has_written_everything(cx) {
+        if self.has_written_everything(window, cx) {
             return self.has_nothing_to_ask(None, None, None, window, cx);
         }
         if let Some(open) = &self.open {

@@ -25,7 +25,7 @@ fn put(change: RequestChange, request: &mut Request) {
 }
 
 impl Desk {
-    pub(super) fn edit_request(
+    pub(crate) fn edit_request(
         &mut self,
         place: &EditPlace,
         change: RequestChange,

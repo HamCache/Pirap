@@ -2,10 +2,12 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::shop::{SHOP, Shop, dev, dev_document, pairs};
+use common::requests::{in_orders, open_requests, request, shop_with};
+use common::shop::{SHOP, Shop, dev, dev_document, head, pairs};
 use common::{Fakes, Opened, open, root};
-use gpui_kit::TestAppContext;
-use pirap_application::ports::StoreError;
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{ScrollDelta, TestAppContext, point, px};
+use pirap_application::ports::{DocumentStore as _, StoreError};
 use pirap_application::testing::{MemoryDocuments, MemoryGit, MemoryWorkspace};
 use pirap_domain::{SecretValue, Settings};
 use pirap_ui::dev::states::{self, variable};
@@ -255,4 +257,56 @@ fn a_folder_left_by_staying_is_in_the_list(cx: &mut TestAppContext) {
     let saved: Vec<_> = saved.into_iter().map(|recent| recent.root).collect();
     assert_eq!(saved[0], root("/work/blog"));
     assert_eq!(shown, saved);
+}
+
+const PROXY_URL: &str = "http://127.0.0.1:8080";
+const LEAVES: [fn(&mut Opened<'_>); 3] = [
+    |app| app.cx.simulate_keystrokes("cmd-q"),
+    |app| app.cx.simulate_keystrokes("shift-cmd-w"),
+    |app| {
+        app.cx.simulate_close();
+    },
+];
+
+fn reveal_by_rolling(app: &mut Opened<'_>, id: &'static str) {
+    for _ in 0..40 {
+        let is_seen = app.cx.update(|window, _| {
+            let panel = window.find("request-settings").bounds();
+            window.try_find(id).is_some_and(|found| {
+                let bounds = found.bounds();
+                bounds.top() >= panel.top() && bounds.bottom() <= panel.bottom()
+            })
+        });
+        if is_seen {
+            return;
+        }
+        app.cx.update(|window, cx| {
+            let delta = ScrollDelta::Pixels(point(px(0.), px(-120.)));
+            window.scroll("request-settings", delta, cx);
+        });
+        app.settle();
+    }
+    panic!("{id} is never seen");
+}
+
+#[gpui_kit::test]
+fn a_proxy_url_typed_and_not_left_is_kept_when_the_app_is_left(cx: &mut TestAppContext) {
+    for leave in LEAVES {
+        let shop = shop_with([(in_orders("list"), request("List", "GET"))]);
+        let mut app = open_requests(&shop, cx);
+        app.click_row("Orders");
+        app.click_row("List");
+        app.click("request-section-5");
+        reveal_by_rolling(&mut app, "config-proxy");
+        app.pick("config-proxy", 2);
+        reveal_by_rolling(&mut app, "config-proxy-url");
+        app.click("config-proxy-url");
+        app.write(PROXY_URL);
+        leave(&mut app);
+        app.cx.run_until_parked();
+        let documents = &shop.workspace.documents;
+        let draft = documents.load_draft(&head("main").branch, &in_orders("list"));
+        let draft = format!("{:?}", draft.expect("the drafts can be read"));
+        assert!(draft.contains(PROXY_URL), "{draft}");
+    }
 }
