@@ -18,7 +18,7 @@ use crate::screens::request::model::Page;
 use crate::shared::variables::{
     EditsVariables, MenuEntries, OpenMenu, OpensMenus, ROW_OF_A_VARIABLE, ShowsVariables as _,
     ValueLook, VariableAction, VariableTable, Variables, act_on_a_variable, entries_of_a_row,
-    secret_label, this_mac_label,
+    secret_label, this_mac_label, with_space_after,
 };
 use crate::shared::{Command, Outbox};
 
@@ -227,12 +227,12 @@ impl RequestScreen {
             )
             .child(COLUMNS.cell(KEY).child(self.name_cell(index, row, cx)))
             .child(
-                COLUMNS
-                    .cell(VALUE)
-                    .gap(px(8.))
-                    .pr(px(8.))
-                    .child(self.value_cell(document, index, row, look, cx))
-                    .children(Self::save_what_a_script_set(document, index, row, cx)),
+                COLUMNS.cell(VALUE).child(
+                    with_space_after(8.)
+                        .gap(px(8.))
+                        .child(self.value_cell(document, index, row, look, cx))
+                        .children(Self::save_what_a_script_set(document, index, row, cx)),
+                ),
             )
             .child(COLUMNS.cell(MORE).child(more))
             .into_any_element()
@@ -246,8 +246,8 @@ impl RequestScreen {
             .border_b_1()
             .border_color(tokens(cx).line)
             .child(COLUMNS.cell(CHECK))
-            .child(COLUMNS.cell(KEY).pr(px(12.)).child(name))
-            .child(COLUMNS.cell(VALUE).pr(px(8.)).child(value));
+            .child(COLUMNS.cell(KEY).child(with_space_after(12.).child(name)))
+            .child(COLUMNS.cell(VALUE).child(with_space_after(8.).child(value)));
         Some(row.into_any_element())
     }
 

@@ -971,6 +971,9 @@ fn a_value_and_its_labels_fit_in_the_smallest_window(cx: &mut TestAppContext) {
         app.show_tab(tab, By::Mouse);
         app.send(Command::UseEnvironment(Some(dev())));
         app.wait_until("the page knows the environment", |app| app.shows(covered));
+        let header = app.place_of_text("Value").left();
+        let value = app.place_of_text("http://localhost:3000").left();
+        assert!((header - value).abs() < px(2.), "{header:?} {value:?}");
         for (row, value, label) in [
             (BASE_URL, "http://localhost:3000", covered),
             (TOKEN, "••••••••••••", secret),

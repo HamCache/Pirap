@@ -3,8 +3,8 @@ use std::ops::Range;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, FontWeight, ListSizingBehavior, Rgba, Role, SharedString,
-    div, px, uniform_list,
+    AnyElement, App, Context, Div, ElementId, FontWeight, ListSizingBehavior, Rgba, Role,
+    SharedString, div, px, uniform_list,
 };
 use pirap_components::{Button, Field, IconButton, Named as _, Press, TextArea, code, dot, words};
 use pirap_domain::DocPath;
@@ -43,6 +43,10 @@ fn value_field(
 pub struct ValueLook {
     pub labels: Vec<AnyElement>,
     pub warns_of_a_missing_value: bool,
+}
+
+pub fn with_space_after(space: f32) -> Div {
+    div().flex().flex_1().items_center().min_w_0().pr(px(space))
 }
 
 fn text_to_read(text: SharedString, row: &VariableRow, cx: &App) -> AnyElement {

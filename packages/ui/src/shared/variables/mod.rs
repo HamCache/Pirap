@@ -14,7 +14,7 @@ use crate::screens::environment::model::{Shown, VariableRow};
 
 pub use cells::{
     HIDDEN_VALUE, ROW_OF_A_VARIABLE, ShowsVariables, ValueLook, code_text, marked, secret_label,
-    this_mac_label,
+    this_mac_label, with_space_after,
 };
 pub use editing::{Cell, Editing, EditsVariables, Unfinished};
 pub use menu::{

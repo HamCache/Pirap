@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use common::shop::{Shop, dev as dev_file, env_file, pairs, staging, values};
 use common::{Fakes, Opened, open};
-use gpui_kit::{ElementId, TestAppContext};
+use gpui_kit::{ElementId, TestAppContext, px, size};
 use pirap_application::session::NewName;
 use pirap_domain::history::ExportFormat;
 use pirap_domain::{ImportKind, SecretValue, Settings};
@@ -517,6 +517,22 @@ fn a_long_list_draws_only_what_is_seen(cx: &mut TestAppContext) {
     let add = app.find("add-variable").bounds();
     let window = app.cx.update(|window, _| window.viewport_size());
     assert!(add.bottom() < window.height, "{add:?}");
+}
+
+#[gpui_kit::test]
+fn the_values_start_where_their_header_starts(cx: &mut TestAppContext) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.cx.simulate_resize(size(px(900.), px(624.)));
+    app.settle();
+    let starts = app.cx.update(|window, _| {
+        let shown = gpui_kit::base::test_support::texts(window);
+        ["Value", "http://localhost:3000"].map(|wanted| {
+            let found = shown.iter().find(|text| text.text() == wanted);
+            found.expect("the text is shown").bounds().left()
+        })
+    });
+    assert!((starts[0] - starts[1]).abs() < px(2.), "{starts:?}");
 }
 
 #[gpui_kit::test]
