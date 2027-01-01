@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use super::certificate_rows::{FilesHere, certificate_by_host};
 use super::credentials::{self, Login};
-use super::fill::{Around, Filled, Filling};
+use super::fill::{Around, Filled, Filling, ValuesOfScripts};
 use super::{FileUse, LoginProblem, Missing, OnScreen, SendProblem};
 use crate::ports::{
     Certificate, Credentials, Part, PartContent, Payload, Proxy, SendOrder, SendSettings,
@@ -32,7 +32,6 @@ pub(crate) struct Prepared {
     pub deliveries: BTreeSet<Delivery>,
     pub to_the_proxy: BTreeSet<Delivery>,
     pub secrets: Vec<SecretValue>,
-    pub homes_of_script_values: BTreeSet<DocPath>,
     pub uses_cookies: bool,
 }
 
@@ -112,7 +111,7 @@ pub(crate) fn prepare(
         Some(_) => None,
         None => certificate_by_host(on_screen, &url, here, &mut filling, &mut of_the_proxy),
     };
-    let homes_of_script_values = std::mem::take(&mut filling.homes_of_script_values);
+    filling.note_what_this_run_reached(&mut of_the_proxy);
     filling.finish()?;
     let (credentials, login) = auth?;
     let payload = payload?;
@@ -128,9 +127,9 @@ pub(crate) fn prepare(
         !(of_the_payload.secrets.is_empty() && of_the_payload.carried.is_empty());
     filled.carried.append(&mut of_the_payload.carried);
     filled.secrets.append(&mut of_the_payload.secrets);
-    filled
-        .carried
-        .extend(login.as_ref().map(|login| login.carried()));
+    if let Some(login) = &login {
+        filled.carried.append(&mut login.carried_with_a_token());
+    }
     filled
         .carried
         .extend(certificates(on_screen, request, &settings));
@@ -160,7 +159,6 @@ pub(crate) fn prepare(
         deliveries,
         to_the_proxy,
         secrets,
-        homes_of_script_values,
         uses_cookies: request.settings.use_cookies,
     })
 }
@@ -191,6 +189,7 @@ pub(crate) fn prepare_login(
         &mut of_the_proxy,
         &mut files,
     );
+    filling.note_what_this_run_reached(&mut of_the_proxy);
     filling.finish()?;
     let (_, Some(mut login)) = auth? else {
         return Err(LoginProblem::NoLogin.into());
@@ -347,11 +346,24 @@ pub(crate) fn last_of_each_name(rows: &[HeaderEntry]) -> Vec<&HeaderEntry> {
     last
 }
 
+struct NobodyIsAsked;
+
+impl ValuesOfScripts for NobodyIsAsked {
+    fn may_hide_a_secret(&self, _: &DocPath, _: &DocPath) -> bool {
+        true
+    }
+
+    fn reached_something_private(&self) -> bool {
+        true
+    }
+}
+
 pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {
     let Document::Request(request) = &on_screen.document else {
         return None;
     };
     let around = Around {
+        scripts: &NobodyIsAsked,
         stop: &StopSwitch::default(),
         now: Timestamp::from_millis(0),
         random: None,

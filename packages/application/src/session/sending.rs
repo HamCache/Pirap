@@ -295,7 +295,8 @@ impl WorkspaceSession {
         let ran = scripting.run_before_the_request();
         told.is_worth_an_entry = ran.is_err();
         ran?;
-        let mut prepared = self.prepare_to_send(&scripting.on_screen, scripting.around())?;
+        let mut prepared =
+            self.prepare_to_send(&scripting.on_screen, scripting.around(scripting.stop))?;
         scripting.carry_what_scripts_reached(&mut prepared)?;
         told.see(&prepared.order, &scripting.on_screen.document);
         told.used.append(&mut prepared.secrets);
@@ -367,11 +368,12 @@ impl WorkspaceSession {
     }
 
     pub(super) fn around<'a>(
-        &self,
+        &'a self,
         ports: Option<&'a SendPorts>,
         stop: &'a StopSwitch,
     ) -> Around<'a> {
         Around {
+            scripts: self,
             stop,
             now: self.app.clock.now(),
             random: ports.map(|ports| &*ports.random),

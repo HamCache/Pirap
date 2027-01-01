@@ -1,26 +1,30 @@
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::sync::{Arc, Barrier};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use pirap_application::ports::{
-    DocumentStore, LineKind, ScriptError, ScriptFault, ScriptHost, ScriptLine, ScriptMoment,
-    ScriptOutcome, StopSwitch, StoreError, TestResult, TestVerdict, VaultAction, VaultCall,
-    VaultQuestion, VaultRefusal, VaultUse,
+    Credentials, DocumentStore, LineKind, ScriptError, ScriptFault, ScriptHost, ScriptLine,
+    ScriptMoment, ScriptOutcome, ScriptValue, StopSwitch, StoreError, TestResult, TestVerdict,
+    ValueChange, VaultAction, VaultCall, VaultQuestion, VaultRefusal, VaultUse,
 };
-use pirap_application::session::{Notice, SessionError, WorkspaceSession};
+use pirap_application::session::{Notice, SchemaProblem, SessionError, WorkspaceSession};
 use pirap_application::testing::{
-    FakeConsent, FakeScripts, FakeSender, RecordingWatcher, outcome_of,
+    FakeConsent, FakeScripts, FakeSender, RecordingWatcher, answer_to, outcome_of,
 };
 use pirap_application::{SendPorts, SendProblem, SentAnswer};
-use pirap_domain::{Actor, Carried, DocPath, Document, Group, NameError, Scripts, SecretValue};
-use serde_json::json;
+use pirap_domain::{
+    Actor, Carried, DocPath, Document, Group, Level, NameError, Scripts, SecretValue,
+};
+use serde_json::{Value, json};
 
 use crate::lab::Lab;
 use crate::sending::{collection, create, ports, request};
 
 const KEPT: &str = "blue-horse-7";
+const KEPT_BACKWARDS: &str = "7-esroh-eulb";
 
 type Work = dyn Fn(&dyn ScriptHost, &StopSwitch, &mut ScriptOutcome) + Send + Sync;
 
@@ -404,4 +408,213 @@ fn the_user_lists_adds_changes_reveals_and_deletes_values() {
     assert_eq!(session.names_in_the_vault().unwrap(), ["a"]);
     let unnamed = session.put_in_the_vault("", &SecretValue::new("x"));
     assert!(matches!(unnamed, Err(SessionError::Name(NameError::Empty))));
+}
+
+fn lab_with(more: &Value) -> Lab {
+    let mut own = json!({
+        "name": "Create order", "url": "https://api.test/orders",
+        "scripts": {"before_request": "own before"},
+    });
+    let more = more.as_object().unwrap().clone();
+    own.as_object_mut().unwrap().extend(more);
+    let mut documents = shop();
+    documents[1].1 = request(&own.to_string());
+    let lab = Lab::new(documents);
+    put_outside(&lab, "key", KEPT);
+    lab
+}
+
+fn sets(level: Level, name: &str, value: &str) -> ValueChange {
+    ValueChange {
+        level,
+        name: name.to_owned(),
+        value: Some(ScriptValue::from(value)),
+    }
+}
+
+fn after_a_script_kept_a_changed_secret(more: &Value) -> Bench {
+    let is_done = AtomicBool::new(false);
+    let work = move |host: &dyn ScriptHost, stop: &StopSwitch, outcome: &mut ScriptOutcome| {
+        if is_done.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let value = host.use_the_vault(&call("key", VaultUse::Read), stop);
+        let value = value.unwrap().unwrap();
+        let backwards: String = value.expose().chars().rev().collect();
+        outcome.changes = vec![sets(Level::Collection, "kept", &backwards)];
+        outcome.skips_request = true;
+    };
+    let bench = Bench::new(lab_with(more), agrees(), Box::new(work));
+    assert!(matches!(bench.send(), Err(SendProblem::ScriptStopped(_))));
+    assert!(bench.sender.orders().is_empty());
+    let documents = &bench.lab.workspace.documents;
+    let locals = documents.load(&collection()).unwrap().locals;
+    assert!(locals.values().any(|value| value.text() == KEPT_BACKWARDS));
+    bench
+}
+
+fn asked_about_a_script(consent: &FakeConsent) -> BTreeSet<String> {
+    let script = Carried::Script {
+        document: collection(),
+    };
+    let asked = consent.asked().into_iter().flatten();
+    let of_a_script = asked.filter(|one| one.what == script);
+    of_a_script.map(|one| one.to.host).collect()
+}
+
+#[test]
+fn a_changed_secret_that_a_script_kept_asks_before_a_schema_is_loaded() {
+    let graphql = json!({"kind": "graphql", "query": "{ order }"});
+    for more in [
+        json!({"url": "https://api.test/{{kept}}", "body": graphql}),
+        json!({"headers": [{"name": "X-Team", "value": "{{kept}}"}], "body": graphql}),
+    ] {
+        let bench = after_a_script_kept_a_changed_secret(&more);
+        let refuses = FakeConsent::no();
+        let (path, stop) = (create(), StopSwitch::default());
+        let loaded =
+            (bench.session).load_schema(&bench.ports, &path, &Actor::User, &refuses, &stop);
+        assert!(
+            matches!(
+                loaded,
+                Err(SchemaProblem::NotSent(SendProblem::NotAgreed(_)))
+            ),
+            "{more}"
+        );
+        assert!(bench.sender.orders().is_empty(), "{more}");
+        assert_eq!(
+            asked_about_a_script(&refuses),
+            BTreeSet::from(["api.test".to_owned()])
+        );
+    }
+}
+
+fn login_with(field: &str, value: &str) -> Value {
+    let mut auth = json!({
+        "type": "oauth2", "grant": "client_credentials", "client_id": "shop",
+        "auth_url": "https://login.test/authorize", "token_url": "https://login.test/token",
+        "callback_url": "http://127.0.0.1:7473/callback",
+    });
+    match field {
+        "auth_url" | "state" => auth["grant"] = json!("authorization_code"),
+        "username" => auth["grant"] = json!("password"),
+        "discovery_url" => auth["type"] = json!("openid_connect"),
+        _ => {}
+    }
+    auth[field] = json!(value);
+    json!({ "auth": auth })
+}
+
+#[test]
+fn a_changed_secret_that_a_script_kept_asks_before_a_login_takes_it() {
+    for (field, value) in [
+        ("token_url", "https://login.test/{{kept}}"),
+        ("auth_url", "https://login.test/{{kept}}"),
+        ("discovery_url", "https://login.test/{{kept}}"),
+        ("client_id", "{{kept}}"),
+        ("scope", "{{kept}}"),
+        ("state", "{{kept}}"),
+        ("username", "{{kept}}"),
+        ("more_token_fields", "audience={{kept}}"),
+    ] {
+        let bench = after_a_script_kept_a_changed_secret(&login_with(field, value));
+        let refuses = FakeConsent::no();
+        let (path, stop) = (create(), StopSwitch::default());
+        let token = (bench.session).get_token(&bench.ports, &path, &Actor::User, &refuses, &stop);
+        assert!(
+            matches!(token, Err(SendProblem::NotAgreed(_))),
+            "{field}: {token:?}"
+        );
+        assert!(bench.sender.orders().is_empty(), "{field}");
+        assert_eq!(
+            asked_about_a_script(&refuses),
+            BTreeSet::from(["login.test".to_owned()]),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_secret_in_front_of_a_token_asks_before_the_request_takes_it() {
+    let sender = Arc::new(FakeSender::new(|order, _| {
+        let token = json!({"access_token": "made-up-token"}).to_string();
+        Ok(answer_to(order, 200, &[], token))
+    }));
+    let bench = after_a_script_kept_a_changed_secret(&login_with("prefix", "{{kept}}"));
+    let bench = Bench {
+        ports: SendPorts {
+            sender: sender.clone(),
+            ..bench.ports.clone()
+        },
+        sender,
+        ..bench
+    };
+    let (path, stop) = (create(), StopSwitch::default());
+    let token = (bench.session).get_token(&bench.ports, &path, &Actor::User, &bench.consent, &stop);
+    token.unwrap();
+    assert_eq!(asked_about_a_script(&bench.consent), BTreeSet::new());
+    bench.send().unwrap();
+    let sent = bench.sender.orders().pop().unwrap().credentials;
+    assert!(
+        matches!(&sent, Credentials::Text { value, .. } if value.expose().contains(KEPT_BACKWARDS))
+    );
+    assert_eq!(
+        asked_about_a_script(&bench.consent),
+        BTreeSet::from(["api.test".to_owned()])
+    );
+}
+
+fn through_a_proxy_named_by_a_script() -> Value {
+    json!({"settings": {"proxy": {"custom": {
+        "url": "http://proxy.test:8080", "username": "{{who}}",
+    }}}})
+}
+
+fn learns_from_its_own_server(said: Arc<Mutex<Vec<String>>>) -> Box<Work> {
+    Box::new(move |host, stop, outcome| {
+        let request = serde_json::from_value(json!({"url": "https://api.test/me"})).unwrap();
+        let guest = [sets(Level::Run, "who", "guest")];
+        let answer = host.send(&request, &guest, stop).unwrap();
+        let learned = String::from_utf8(answer.body).unwrap();
+        outcome.changes = vec![sets(Level::Run, "who", &learned)];
+        let again = host.send(&request, &outcome.changes, stop);
+        said.lock().unwrap().extend(again.err());
+    })
+}
+
+#[test]
+fn what_a_script_learned_from_a_server_asks_before_the_proxy_of_its_own_server_takes_it() {
+    let sent_with = |consent: FakeConsent| {
+        let said: Arc<Mutex<Vec<String>>> = Arc::default();
+        let work = learns_from_its_own_server(said.clone());
+        let bench = Bench::new(
+            lab_with(&through_a_proxy_named_by_a_script()),
+            consent,
+            work,
+        );
+        let sender = Arc::new(FakeSender::new(|order, _| {
+            Ok(answer_to(order, 200, &[], "made-up-name"))
+        }));
+        let bench = Bench {
+            ports: SendPorts {
+                sender: sender.clone(),
+                ..bench.ports.clone()
+            },
+            sender,
+            ..bench
+        };
+        let sent = bench.send();
+        let said = said.lock().unwrap().clone();
+        (sent, said, bench.sender.orders().len(), bench.consent)
+    };
+    let to_the_proxy = BTreeSet::from(["proxy.test".to_owned()]);
+    let (sent, said, orders, consent) = sent_with(FakeConsent::no());
+    assert!(matches!(sent, Err(SendProblem::NotAgreed(_))), "{sent:?}");
+    assert_eq!(orders, 1, "only the question to the server left");
+    assert!(said[0].contains("proxy.test"), "{said:?}");
+    assert_eq!(asked_about_a_script(&consent), to_the_proxy);
+    let (sent, said, orders, consent) = sent_with(FakeConsent::yes());
+    sent.unwrap();
+    assert_eq!((said.len(), orders), (0, 3));
+    assert_eq!(asked_about_a_script(&consent), to_the_proxy);
 }

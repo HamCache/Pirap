@@ -29,7 +29,7 @@ use crate::privacy::Privacy;
 use crate::save_guard::Answers;
 use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
-    StoppedByScript, WhyStopped, deliveries_to, prepare, stays_with_its_server,
+    StoppedByScript, ValuesOfScripts, WhyStopped, deliveries_to, prepare, stays_with_its_server,
 };
 use crate::variables::names_set_secretly_by_scripts;
 
@@ -243,6 +243,45 @@ impl SecretHider for SecretsOfTheSend {
     }
 }
 
+impl ValuesOfScripts for WorkspaceSession {
+    fn may_hide_a_secret(&self, collection: &DocPath, home: &DocPath) -> bool {
+        let is_of_the_collection = |path: &DocPath| collection.holds(path) || path == collection;
+        let is_shared = !is_of_the_collection(home);
+        let with_the_vault = self.collections_with_the_vault();
+        if with_the_vault.map_or(true, |allowed| {
+            allowed.contains(collection) || (is_shared && !allowed.is_empty())
+        }) {
+            return true;
+        }
+        let could_be_read = |path: &DocPath| match path.kind() {
+            DocKind::Environment => home.kind() != DocKind::Environment,
+            DocKind::Collection | DocKind::Folder => is_shared || is_of_the_collection(path),
+            _ => false,
+        };
+        let state = self.state();
+        let open = state.documents.keys().chain(state.drafts.keys());
+        let mut readable = open.filter(|path| could_be_read(path));
+        readable.any(|path| {
+            let sheet = state.sheet(path);
+            sheet.is_some_and(|sheet| Level::of(path, sheet).has_a_secret())
+        })
+    }
+
+    fn reached_something_private(&self) -> bool {
+        true
+    }
+}
+
+impl ValuesOfScripts for Scripting<'_> {
+    fn may_hide_a_secret(&self, collection: &DocPath, home: &DocPath) -> bool {
+        self.session.may_hide_a_secret(collection, home)
+    }
+
+    fn reached_something_private(&self) -> bool {
+        self.reached.is_anything_private()
+    }
+}
+
 impl<'a> Scripting<'a> {
     pub fn new(
         session: &'a WorkspaceSession,
@@ -271,8 +310,11 @@ impl<'a> Scripting<'a> {
         }
     }
 
-    pub fn around(&self) -> Around<'a> {
-        self.session.around(Some(self.ports), self.stop)
+    pub fn around<'b>(&'b self, stop: &'b StopSwitch) -> Around<'b> {
+        Around {
+            scripts: self,
+            ..self.session.around(Some(self.ports), stop)
+        }
     }
 
     pub fn secrets(&self) -> Vec<SecretValue> {
@@ -343,21 +385,12 @@ impl<'a> Scripting<'a> {
     }
 
     pub fn carry_what_scripts_reached(&self, prepared: &mut Prepared) -> Result<(), SendProblem> {
-        let is_asked_already = (prepared.deliveries.iter())
-            .any(|delivery| matches!(delivery.what, Carried::Script { .. }));
-        let mut homes = prepared.homes_of_script_values.iter();
-        let takes_a_hidden_secret =
-            !is_asked_already && homes.any(|home| self.may_hide_a_secret(home));
-        if !takes_a_hidden_secret && !self.reached.is_anything_private() {
+        if !self.reached.is_anything_private() {
             return Ok(());
         }
         let order = &mut prepared.order;
         let to = Address::of(&order.url)?;
-        let carried = if takes_a_hidden_secret {
-            Some(self.reached.carried())
-        } else {
-            self.reached.carried_to(&to, &order.settings)
-        };
+        let carried = self.reached.carried_to(&to, &order.settings);
         prepared.deliveries.append(&mut deliveries_to(
             &to,
             &order.settings,
@@ -367,30 +400,6 @@ impl<'a> Scripting<'a> {
         order.is_payload_private = true;
         order.private_headers = order.headers.iter().map(|(name, _)| name.clone()).collect();
         Ok(())
-    }
-
-    fn may_hide_a_secret(&self, home: &DocPath) -> bool {
-        let collection = &self.reached.document;
-        let is_of_the_collection = |path: &DocPath| collection.holds(path) || path == collection;
-        let is_shared = !is_of_the_collection(home);
-        let with_the_vault = self.session.collections_with_the_vault();
-        if with_the_vault.map_or(true, |allowed| {
-            allowed.contains(collection) || (is_shared && !allowed.is_empty())
-        }) {
-            return true;
-        }
-        let could_be_read = |path: &DocPath| match path.kind() {
-            DocKind::Environment => home.kind() != DocKind::Environment,
-            DocKind::Collection | DocKind::Folder => is_shared || is_of_the_collection(path),
-            _ => false,
-        };
-        let state = self.session.state();
-        let open = state.documents.keys().chain(state.drafts.keys());
-        let mut readable = open.filter(|path| could_be_read(path));
-        readable.any(|path| {
-            let sheet = state.sheet(path);
-            sheet.is_some_and(|sheet| Level::of(path, sheet).has_a_secret())
-        })
     }
 
     fn check_stop(&self) -> Result<(), SendProblem> {
@@ -531,8 +540,9 @@ impl<'a> Scripting<'a> {
             Some(level) => level.set_by_a_script(name),
             None => self.set_for_this_run.get(name).cloned(),
         };
-        let hides_a_secret =
-            LazyCell::new(|| level.is_some_and(|level| self.may_hide_a_secret(&level.path)));
+        let hides_a_secret = LazyCell::new(|| {
+            level.is_some_and(|level| self.may_hide_a_secret(&self.reached.document, &level.path))
+        });
         let values = values.into_iter().filter_map(|(name, value)| {
             let text = match value {
                 ResolvedValue::Plain(text) => {
@@ -594,7 +604,7 @@ impl<'a> Scripting<'a> {
         }
         on_screen.own.token = SecretMap::new();
         let finder = self.session.state().finder.clone();
-        let around = self.session.around(Some(self.ports), stop);
+        let around = self.around(stop);
         let mut prepared = prepare(&on_screen, &finder, &OnlyRows(self.session), around)?;
         self.carry_what_scripts_reached(&mut prepared)?;
         add_cookies(&self.jar, &mut prepared)?;

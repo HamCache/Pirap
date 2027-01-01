@@ -63,8 +63,10 @@ impl Login {
         }
     }
 
-    pub fn carried(&self) -> Carried {
-        self.kept_token(self.token_slot())
+    pub fn carried_with_a_token(&self) -> BTreeSet<Carried> {
+        let mut carried = self.carried_by(&["prefix"]);
+        carried.insert(self.kept_token(self.token_slot()));
+        carried
     }
 }
 
