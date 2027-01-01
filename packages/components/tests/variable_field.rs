@@ -354,3 +354,31 @@ fn an_edit_keeps_the_line_breaks_and_tabs_and_shows_them(cx: &mut TestAppContext
     let cut = page.cx.read_from_clipboard().and_then(|clip| clip.text());
     assert_eq!(cut.as_deref(), Some("one\r\ntwo\t{{base_url}}!"));
 }
+
+#[gpui_kit::test]
+fn the_same_text_with_a_break_keeps_the_caret_and_the_undo(cx: &mut TestAppContext) {
+    let mut page = page(cx, "");
+    let set = |page: &mut Page<'_, Form>| {
+        page.change(|form, window, cx| {
+            form.url
+                .update(cx, |url, cx| url.set_text("a\nbcd", window, cx));
+        });
+    };
+    set(&mut page);
+    page.focus();
+    page.press("cmd-left");
+    page.press("right");
+    page.write("x");
+    page.press("cmd-z");
+    page.write("y");
+    let edited = page.text();
+    page.change(|form, window, cx| {
+        form.url
+            .update(cx, |url, cx| url.set_text(edited.clone(), window, cx));
+    });
+    page.write("z");
+    assert_eq!(page.text(), "ayz\nbcd");
+    page.press("cmd-z");
+    page.press("cmd-z");
+    assert_eq!(page.text(), "a\nbcd");
+}
