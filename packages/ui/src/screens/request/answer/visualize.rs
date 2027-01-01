@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FocusHandle, Role, Task, Window, div, px};
 use pirap_application::DrawnByScript;
@@ -123,8 +124,12 @@ fn excerpt(
         div()
             .flex()
             .gap(px(12.))
-            .px(px(12.))
-            .when(line.is_wrong, |row| row.bg(tokens.amber_bg))
+            .pl(px(9.))
+            .pr(px(12.))
+            .border_l_3()
+            .when(line.is_wrong, |row| {
+                row.bg(tokens.amber_bg).border_color(tokens.amber)
+            })
             .child(
                 code(digits(line.number))
                     .flex_none()
@@ -132,11 +137,18 @@ fn excerpt(
                     .text_right()
                     .text_color(tokens.muted),
             )
-            .child(code(line.text.to_owned()).flex_1().min_w_0().truncate())
+            .child(
+                code(line.text.to_owned())
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .when(line.is_wrong, |text| text.text_color(tokens.accent)),
+            )
     });
     let label = Msg::RequestTemplate.text(cx);
     let block = div()
         .id("template-lines")
+        .test_support()
         .role(Role::Group)
         .named(label)
         .w_full()
@@ -145,6 +157,7 @@ fn excerpt(
         .rounded(px(8.))
         .border_1()
         .border_color(tokens.line)
+        .overflow_hidden()
         .bg(tokens.sunk)
         .text_left()
         .text_size(px(12.5))
@@ -192,6 +205,7 @@ fn warned(name: Msg, cx: &App) -> AnyElement {
     let name = name.text(cx);
     div()
         .id("no-page-title")
+        .test_support()
         .role(Role::Alert)
         .named(name.clone())
         .child(title(name, cx))
@@ -228,7 +242,7 @@ fn wrong_template(
         ))
     });
     let content = centred(cx)
-        .child(Icon::Warning.sized(28.).text_color(tokens(cx).amber))
+        .child(Icon::Warning.sized(28.).text_color(tokens(cx).red))
         .child(warned(title_of(&problem.fault), cx))
         .child(about(&problem.fault, cx))
         .children(elsewhere.map(|said| words(said.text(cx)).max_w(px(WIDEST))))
@@ -279,7 +293,7 @@ fn lock_bar(cx: &App) -> AnyElement {
         .border_b_1()
         .border_color(tokens.line)
         .text_color(tokens.muted)
-        .child(Icon::Lock.sized(16.))
+        .child(Icon::Lock.sized(16.).text_color(tokens.muted))
         .child(words(Msg::RequestPageIsOffline.text(cx)).flex_1().min_w_0())
         .into_any_element()
 }
@@ -299,6 +313,7 @@ impl PageOnScreen {
             Self::Open { draw, stop, .. } => Some(
                 div()
                     .id("script-page")
+                    .test_support()
                     .role(Role::Document)
                     .named(Msg::RequestPageOfAScript.text(cx))
                     .track_focus(stop)
