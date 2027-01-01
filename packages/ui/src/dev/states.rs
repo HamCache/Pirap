@@ -119,6 +119,8 @@ pub const STATES: &[&str] = &[
     "dev-network",
     "dev-net-detail",
     "dev-net-empty",
+    "dev-performance",
+    "dev-performance-unknown",
     "req-tree-menu",
     "req-tree-move",
     "req-tree-across",

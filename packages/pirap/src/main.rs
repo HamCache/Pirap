@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use pirap_application::{App, AppPorts};
 use pirap_codec::EnvironmentCodec;
-use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, UserFiles};
+use pirap_store::{AppFolder, FileOptions, FolderWorkspaces, SystemUsage, UserFiles};
 use pirap_ui::desk::Backend;
 
 use launch::{Call, USAGE};
@@ -40,6 +40,7 @@ fn backend(folder: PathBuf) -> Backend {
         clock,
         clipboard: Arc::new(MacClipboard),
         browser: sending.browser.clone(),
+        usage: Arc::new(SystemUsage::default()),
         sending,
         settings_file: folder.join(SETTINGS_FILE),
         licences: std::env::current_exe()
