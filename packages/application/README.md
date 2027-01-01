@@ -9,7 +9,7 @@ What Pirap can do, as use cases, and the ports that the adapters implement. It d
 - `save` takes the hash that was read. `None` means a new file. When the file changed, the answer is `Conflict` with the hash on disk; pass that hash to overwrite after the user chose. The file is compared again right before the rename, so only an edit between that look and the rename is lost.
 - `save` takes changes to secrets, not the whole map. Write `set` before the YAML and `remove` after it, so a crash loses nothing.
 - `save` takes a `Cleared<Document>`, which only `SaveGuard::pass` makes. `save_guard::clear` is for tests and exists only with the `testing` feature.
-- `save_undoable` saves a document and clears script values in one step: all files change, or none. It refuses a read-only file with `Permission`. `undo` brings every file back byte for byte. When someone else added a value to a private file since, it takes back only what the save changed. When the YAML or the same value changed since, it fails with `Conflict` and writes nothing.
+- `save_undoable` saves a document and clears script values in one step: all files change, or none. It refuses a read-only file with `Permission`. `undo` brings every file back byte for byte, and leaves a private file alone that the save did not change. When someone else added a value to a private file since, it takes back only what the save changed. When the YAML or the same value changed since, it fails with `Conflict` and writes nothing.
 - `save` refuses a read-only YAML file with `Permission` before it writes anything. It writes no YAML when only a secret changed, so that save goes on. `check_writable` gives the same answer: ask it before a save that first writes something else, such as a value moved to the globals.
 - `NotPrivate`, in `StoreError` and `HistoryError`, refuses a write of private values to `file` before anything changes. `file` starts at the workspace, so the user can pass it to `git rm --cached` when git tracks it.
 - `confirmed_sources` holds the import sources this user agreed to read on this computer, as a hash of `ImportSource::key`. Read or watch no other source.
@@ -42,12 +42,11 @@ These calls only touch memory, so the UI thread can make them. `is_at_rest` tell
 
 | To do | How |
 | --- | --- |
-| Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. A finding with `copy_of` holds a copy of a labelled secret, and names the variable that has the value. |
-| Make a request | `create_request` makes a draft at `unsaved/request.yaml` with a tab. No file exists until `save_new_request` puts it in a Collection or a folder. The tab and the secrets move along. |
-| Make a Collection | `create_collection`. |
+| Save | `save(path, &Answers::default(), actor)`. `NeedsAnswer` holds the findings. Ask, then save again with `Answers`. Cancel means do nothing: the draft stays. An MCP client is never asked: what it added is labelled or moved. A finding with `copy_of` holds a copy of a labelled secret, and names the variable that has the value. A finding with `secret_in` is a plain value whose name is secret in that other document. |
+| Make a request | `start_request` makes a draft at `unsaved/request.yaml` with a tab. No file exists until `save_new_request` puts it in a Collection or a folder. The tab and the secrets move along. |
 | Draw the Request menu | `request_menu` gives the drafts, the tree and the tabs of the branch on screen. The tree follows the `order` lists. What is not in a list comes after, by name. |
 | Edit one variable from a card | `variable_card`, then `save_variable` with the `place` of the slot. See below. |
-| Edit variables as text | `variables_as_text`, then `edit_variables_as_text` once with the whole text. It changes the draft. |
+| Edit variables as text | `variables_as_text`, then `edit_variables_as_text` once with the whole text. It changes the draft. A name that is new in the document and secret anywhere in the workspace is labelled at once, here and in `edit_variable`. |
 | Settle a conflict | `keep_mine`, then `save`; or `discard_draft` to take the file. |
 | Close a tab with a draft | Ask first. Discard is `discard_draft`, keep is `close_tab` alone. |
 | Import | `preview_import`, then `import` with the chosen rows. The rows go into the draft. `groups` has one entry per service of a Compose file: ask again with the title the user picks. Show `warnings` and `gone`. |

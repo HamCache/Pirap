@@ -86,6 +86,7 @@ pub const STATES: &[&str] = &[
     "env-found-open",
     "env-leak",
     "env-leak-copy",
+    "env-leak-name",
     "env-moved",
     "env-asis",
     "env-empty",

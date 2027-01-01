@@ -636,7 +636,9 @@
       "as_is": "บันทึกตามเดิม",
       "label_and_save": "ติดป้ายลับและบันทึก",
       "about_copy": "ค่านี้ซ้ำกับค่าลับ ถ้าบันทึกตามเดิม ค่าจะอยู่ใน `{file}` และทุกคนที่เห็น repo จะอ่านได้",
-      "same_as": "ซ้ำกับ `{variable}` ใน `{environment}`"
+      "same_as": "ซ้ำกับ `{variable}` ใน `{environment}`",
+      "about_name": "ชื่อนี้เป็นค่าลับในที่อื่น ถ้าบันทึกตามเดิม ค่าจะอยู่ใน `{file}` และทุกคนที่เห็น repo จะอ่านได้",
+      "secret_in": "เป็นค่าลับใน `{document}`"
     },
     "export": {
       "title": "Export {name}",

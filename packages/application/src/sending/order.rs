@@ -6,7 +6,9 @@ use pirap_domain::json_text::without_comments;
 use pirap_domain::request::{
     Body, ClientCertificate, FormValue, GraphQl, ProxyChoice, RawLanguage, Request, RequestSettings,
 };
-use pirap_domain::url_text::{self, UrlPart, parts_of, path_value, with_params, with_scheme};
+use pirap_domain::url_text::{
+    self, UrlPart, cut_by_the_fragment, parts_of, path_value, with_params, with_scheme,
+};
 use pirap_domain::{
     Address, Carried, Delivery, Destination, DocPath, Document, HeaderEntry, SecretSlot,
     SecretValue, Through, Timestamp,
@@ -317,7 +319,15 @@ fn url_of(request: &Request, filling: &mut Filling<'_>, into: &mut Filled) -> St
         }
     }
     let params = rows(&request.params, filling, into);
-    with_params(&with_scheme(&url), &params, encodes)
+    let url = with_scheme(&url);
+    let cut = into.secrets.iter();
+    let cut = cut.filter_map(|secret| cut_by_the_fragment(&url, secret.expose()));
+    let pieces: Vec<SecretValue> = cut
+        .flat_map(|(before, after)| [before, after])
+        .map(SecretValue::new)
+        .collect();
+    into.secrets.extend(pieces);
+    with_params(&url, &params, encodes)
 }
 
 fn payload(

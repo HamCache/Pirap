@@ -9,6 +9,8 @@ use pirap_domain::{
     Variable, VariableValue,
 };
 
+use pirap_domain::template::is_only_a_placeholder;
+
 use crate::document_fields::{
     FieldKind, FieldPlace, TextField, text_fields, variable_name_from, with_changed_text,
 };
@@ -66,6 +68,7 @@ pub struct LabelledSecrets {
     holders: BTreeMap<String, SecretHolder>,
     known: Arc<Redactor>,
     long_enough: OnceCell<Redactor>,
+    names_of_others: BTreeMap<VarName, DocPath>,
 }
 
 impl LabelledSecrets {
@@ -87,6 +90,14 @@ impl LabelledSecrets {
             holders,
             known,
             long_enough: OnceCell::new(),
+            names_of_others: BTreeMap::new(),
+        }
+    }
+
+    pub fn with_names_of_others(self, names_of_others: BTreeMap<VarName, DocPath>) -> Self {
+        Self {
+            names_of_others,
+            ..self
         }
     }
 
@@ -228,6 +239,7 @@ pub struct Finding {
     pub remedy: Remedy,
     pub line: usize,
     pub copy_of: Option<SecretHolder>,
+    pub secret_in: Option<DocPath>,
     field: TextField,
     parts: Vec<Range<usize>>,
 }
@@ -381,6 +393,11 @@ impl<'a> SaveGuard<'a> {
                     parts.extend(copies);
                     parts = merged(parts);
                 }
+                let secret_in = self.where_its_name_is_secret(&field);
+                if secret_in.is_some() && parts.is_empty() {
+                    let whole = 0..field.text.len();
+                    parts.push(whole);
+                }
                 let first = parts.first()?;
                 Some(Finding {
                     id: FindingId {
@@ -397,11 +414,23 @@ impl<'a> SaveGuard<'a> {
                     },
                     line: field.text[..first.start].matches('\n').count() + 1,
                     copy_of: holder.cloned(),
+                    secret_in,
                     field,
                     parts,
                 })
             })
             .collect()
+    }
+
+    fn where_its_name_is_secret(self, field: &TextField) -> Option<DocPath> {
+        let name = field.variable_with_a_value()?;
+        let document = self.labelled?.names_of_others.get(&name)?;
+        let is_answered = self.finder.is_not_secret(&field.text)
+            || self
+                .finder
+                .was_marked_not_secret(name.as_str(), &field.text);
+        let has_nothing_to_hide = is_only_a_placeholder(&field.text) || is_answered;
+        (!has_nothing_to_hide).then(|| document.clone())
     }
 
     pub fn answer_without_asking(self, document: &Document, saved: Option<&Document>) -> Answers {

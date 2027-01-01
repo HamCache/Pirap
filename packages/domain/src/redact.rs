@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::ops::Range;
@@ -65,22 +64,21 @@ impl Redactor {
     const SHORTEST_FOUND_ENCODED: usize = 2;
 
     pub fn new<'a>(secrets: impl IntoIterator<Item = &'a SecretValue>) -> Self {
-        let mut secrets: BTreeSet<Cow<'_, str>> = secrets
+        let texts: BTreeSet<&str> = secrets
             .into_iter()
             .map(SecretValue::expose)
             .flat_map(|secret| std::iter::once(secret).chain(lines_that_are_secret_alone(secret)))
             .filter(|secret| !secret.is_empty())
-            .map(Cow::from)
             .collect();
-        let in_urls = secrets.iter().flat_map(|one| forms_of_an_encoded_text(one));
+        let in_urls = texts.iter().flat_map(|one| forms_of_an_encoded_text(one));
         let in_urls = in_urls.filter(|form| form.len() >= Self::SHORTEST_FOUND_ENCODED);
-        let in_urls: Vec<_> = in_urls.map(Cow::from).collect();
-        secrets.extend(in_urls);
+        let as_they_are = texts.iter().map(|text| text.as_bytes().to_vec());
+        let secrets: BTreeSet<Vec<u8>> = as_they_are.chain(in_urls).collect();
         let needles = |shortest: usize| {
             secrets
                 .iter()
                 .filter(|secret| secret.len() >= shortest)
-                .map(|secret| secret.as_bytes().to_vec())
+                .cloned()
                 .collect()
         };
         Self {
@@ -135,6 +133,7 @@ impl Redactor {
                 spans.extend(twice.in_the_source(self.spans_in(&twice.bytes)));
             }
         }
+        spans.retain(|(start, end)| text.is_char_boundary(*start) && text.is_char_boundary(*end));
         spans
     }
 
@@ -476,6 +475,20 @@ mod tests {
         let secret = "sv=2024%2D01&sig=Zm9v YmFy%3D";
         assert_eq!(redact(&[secret], read_again), "http://a.test/?k=***");
         assert_eq!(redact(&["%41"], "A test of %41"), "A test of ***");
+    }
+
+    #[test]
+    fn a_secret_with_escapes_of_other_bytes_is_hidden_after_the_rest_is_encoded() {
+        for (secret, sent) in [
+            ("ab%FFcd ef\"gh", "ab%FFcd%20ef%22gh"),
+            ("%C3%28 left-half", "%C3%28%20left-half"),
+            ("ab%ffcd ef%zz", "ab%ffcd%20ef%25zz"),
+        ] {
+            let referer = format!("http://a.test/{sent}?k=v");
+            assert_eq!(redact(&[secret], &referer), "http://a.test/***?k=v");
+            assert_eq!(redact(&[secret], &format!("ก {secret} ก")), "ก *** ก");
+        }
+        assert_eq!(redact(&["%E0%B8 x", "%B8%81"], "กข % x"), "กข % x");
     }
 
     #[test]

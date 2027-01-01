@@ -86,7 +86,7 @@ impl WorkspaceSession {
             let answers = match actor {
                 Actor::Mcp { .. } => {
                     let finder = self.state().finder.clone();
-                    let labelled = self.labelled_secrets(path, open.sheet(before.as_deref()));
+                    let labelled = self.secrets_beside(path, open.sheet(before.as_deref()));
                     let saved = before.as_ref().map(|ready| &ready.loaded.document);
                     SaveGuard::new(&finder)
                         .with_labelled(&labelled)
@@ -144,7 +144,7 @@ impl WorkspaceSession {
             stored: ready.as_ref().map(|ready| &ready.loaded),
             typed_over_scripts: &job.typed_over_scripts,
         };
-        let labelled = self.labelled_secrets(&job.path, sheet);
+        let labelled = self.secrets_beside(&job.path, sheet);
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         let home_path = variable_home(&job.path);
         let is_this_document = home_path == job.path;
@@ -283,6 +283,12 @@ impl WorkspaceSession {
         let sources = self.state().secret_sources();
         let secrets = sources.labelled(Some((path, saving)));
         LabelledSecrets::new(&privacy.finder, privacy.known, secrets)
+    }
+
+    pub(super) fn secrets_beside(&self, path: &DocPath, saving: Sheet<'_>) -> LabelledSecrets {
+        let elsewhere = self.privacy().secret_names.outside(path);
+        self.labelled_secrets(path, saving)
+            .with_names_of_others(elsewhere)
     }
 
     fn add_secrets_to(
@@ -566,7 +572,7 @@ fn events_of_a_save(
     let mut events: Vec<Event> = differences
         .iter()
         .map(|difference| {
-            let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+            let hide = |value| privacy.hide_value(&difference.name, value);
             Event::VariableChanged {
                 document: document.clone(),
                 name: privacy.hide_name(&difference.name),
@@ -592,7 +598,7 @@ pub(super) fn variable_changes(
     differences_in_the_file(before, after)
         .into_iter()
         .map(|difference| {
-            let hide = |value| privacy.hide_value(difference.name.as_str(), value);
+            let hide = |value| privacy.hide_value(&difference.name, value);
             Change {
                 field: privacy.hide(None, difference.name.as_str()),
                 from: difference.from.map(hide),

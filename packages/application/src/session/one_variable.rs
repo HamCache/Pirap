@@ -244,7 +244,7 @@ impl WorkspaceSession {
         typed: &Typed<'_>,
     ) -> Vec<Finding> {
         let finder = self.state().finder.clone();
-        let labelled = self.labelled_secrets(&open.draft.path, open.sheet(before));
+        let labelled = self.secrets_beside(&open.draft.path, open.sheet(before));
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         let mut findings = guard.inspect(&open.draft.document);
         findings.retain(|finding| {
@@ -262,7 +262,7 @@ impl WorkspaceSession {
         answers: Answers,
     ) -> Result<Passed, SessionError> {
         let finder = self.state().finder.clone();
-        let labelled = self.labelled_secrets(&open.draft.path, open.sheet(before));
+        let labelled = self.secrets_beside(&open.draft.path, open.sheet(before));
         let guard = SaveGuard::new(&finder).with_labelled(&labelled);
         let answers = match before {
             Some(before) => answers.keeping_what_is_saved(guard, &before.loaded.document),
@@ -356,7 +356,7 @@ impl WorkspaceSession {
                 if is_secret {
                     RedactedText::hidden()
                 } else {
-                    privacy.hide_value(name.as_str(), value)
+                    privacy.hide_value(name, value)
                 }
             };
             Event::VariableChanged {
@@ -408,6 +408,10 @@ impl State {
                 put_variable(variables, name, in_the_file.unwrap_or_default());
             }
         });
+        let is_the_file = |open| self.is_the_file(open, after.as_deref());
+        if self.drafts.get(path).is_some_and(is_the_file) {
+            self.drop_draft(path);
+        }
         true
     }
 }

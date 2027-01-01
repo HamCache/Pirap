@@ -11,6 +11,7 @@ use super::{Entry, OpenDraft, ReadyDocument, State, cookies, secret_texts};
 use crate::document_fields::variable_name_from;
 use crate::draft_secrets::labelled_name;
 use crate::ports::{DraftSecrets, PrivateValues};
+use crate::privacy::SecretNames;
 use crate::save_guard::SecretHolder;
 use crate::secret_fields::typed_in;
 use crate::secret_finder::SecretFinder;
@@ -108,16 +109,19 @@ impl SecretSources {
         found
     }
 
-    pub(super) fn documents_where_it_is_secret(&self, name: &VarName) -> BTreeSet<DocPath> {
+    pub(super) fn names(&self) -> SecretNames {
         let labels = self.labels(None).into_iter();
-        let labelled = labels.filter(|label| label.variable == *name);
-        let labelled = labelled.map(|label| label.document.clone());
-        let slot = SecretSlot::variable(name);
-        let ready = self.ready.iter();
-        let kept = ready.filter(|(_, ready)| ready.loaded.secrets.contains_key(&slot));
-        labelled
-            .chain(kept.map(|(document, _)| document.clone()))
-            .collect()
+        let labelled = labels.map(|label| (label.variable, label.document.clone()));
+        let kept = self.ready.iter().flat_map(|(document, ready)| {
+            let names = ready.loaded.secrets.keys();
+            let names = names.filter_map(SecretSlot::as_variable);
+            names.map(|name| (name, document.clone()))
+        });
+        labelled.chain(kept).collect()
+    }
+
+    pub(super) fn documents_where_it_is_secret(&self, name: &VarName) -> BTreeSet<DocPath> {
+        self.names().documents_with(name)
     }
 
     pub(super) fn secrets(&self, finder: &SecretFinder) -> Vec<SecretValue> {

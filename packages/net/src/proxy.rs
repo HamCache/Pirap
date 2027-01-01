@@ -121,7 +121,7 @@ pub fn route(
                 return Ok(Route::Direct);
             }
             let system = system();
-            let is_simple = !target.host.contains(['.', ':']);
+            let is_simple = !without_the_final_dot(&target.host).contains(['.', ':']);
             if is_left_out(&system.exceptions, target)
                 || (system.leaves_out_simple_names && is_simple)
             {
@@ -178,7 +178,7 @@ fn matches(pattern: &str, target: &Target) -> bool {
     if port.is_some_and(|port| port != target.port) {
         return false;
     }
-    let pattern = pattern.trim_start_matches('[').trim_end_matches(']');
+    let pattern = without_the_final_dot(pattern.trim_start_matches('[').trim_end_matches(']'));
     if let Some(ending) = pattern.strip_prefix('.') {
         return host == ending || host.ends_with(pattern);
     }
@@ -452,6 +452,7 @@ mod tests {
             "http://printer.local/",
             "http://169.254.7.7/",
             "http://intranet/",
+            "http://intranet./",
             "http://localhost:3000/",
             "http://localhost.:3000/",
             "http://printer.local./",
@@ -477,6 +478,28 @@ mod tests {
         assert!(!is_out("10.0.0.0/8", "http://11.9.8.7/"));
         assert!(is_out("fd00::/8", "http://[fd12::1]/"));
         assert!(is_out("[::1]:80", "http://[::1]/"));
+    }
+
+    #[test]
+    fn a_final_dot_changes_no_name_on_either_side() {
+        let is_out = |pattern: &str, url: &str| is_left_out(&[pattern.to_owned()], &target(url));
+        for pattern in [
+            "a.test.",
+            "a.test.:81",
+            "A.Test.",
+            "*.test.",
+            ".test.",
+            "*.",
+        ] {
+            for url in ["http://a.test:81/", "http://a.test.:81/"] {
+                assert!(is_out(pattern, url), "{pattern} {url}");
+            }
+        }
+        assert!(!is_out("a.test.", "http://b.a.test/"));
+        assert!(!is_out(".", "http://a.test/"));
+        for url in ["http://localhost/", "http://localhost./"] {
+            assert!(is_out("localhost.", url), "{url}");
+        }
     }
 
     #[test]

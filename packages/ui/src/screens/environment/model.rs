@@ -214,6 +214,7 @@ pub struct GuardedValue {
     pub value: SecretValue,
     pub can_be_labelled: bool,
     pub copy_of: Option<Original>,
+    pub secret_in: Option<SharedString>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

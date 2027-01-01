@@ -25,6 +25,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Save no longer replaces a YAML file that is read-only. It says that it has no permission, and your changes stay in the draft.
 - A secret without a value that you rename to the name of a deleted secret no longer takes the value that another branch keeps under that name. It stays without a value, and the change stays in the draft, until you type one.
 - A menu of a variable or an environment closes when a question opens over it.
+- A variable that you add or rename is labelled as secret when another environment has a secret with that name. Before, it was saved in plain text when the value did not look like a credential. When such a name already has a plain value, Pirap asks before it saves.
 
 ## [0.1.1] - 2026-12-31
 

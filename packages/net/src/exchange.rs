@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::h2::RecvStream;
-use ::h2::client::ResponseFuture;
 use bytes::Bytes;
 use pirap_application::ports::SendError;
 use tokio::io::WriteHalf;
@@ -106,7 +105,7 @@ enum Receiving {
 }
 
 enum Stream {
-    Asked(ResponseFuture),
+    Asked(h2::Question),
     Answering(RecvStream),
 }
 
@@ -185,7 +184,7 @@ impl Exchange {
                 };
                 Ok(Self {
                     sending,
-                    receiving: Receiving::Two(Stream::Asked(asked.answer), lent),
+                    receiving: Receiving::Two(Stream::Asked(asked.question), lent),
                     tally,
                     has_the_right_length,
                     started,
@@ -213,18 +212,20 @@ impl Exchange {
                     Failure::new(fault.into(), reached)
                 }),
                 Receiving::Two(stream, lent) => {
-                    let Stream::Asked(answer) = stream else {
+                    let Stream::Asked(question) = stream else {
                         return Err(Failure::new(SendError::ConnectionLost, Reached::Yes));
                     };
                     let (head, body) =
-                        h2::head(lent.connection(), answer).await.map_err(|fault| {
-                            let reached = if fault.error == SendError::ConnectionLost {
-                                Reached::Maybe
-                            } else {
-                                Reached::Yes
-                            };
-                            Failure::over_http_2(fault, reached)
-                        })?;
+                        h2::head(lent.connection(), question)
+                            .await
+                            .map_err(|fault| {
+                                let reached = if fault.error == SendError::ConnectionLost {
+                                    Reached::Maybe
+                                } else {
+                                    Reached::Yes
+                                };
+                                Failure::over_http_2(fault, reached)
+                            })?;
                     *stream = Stream::Answering(body);
                     Ok(head)
                 }

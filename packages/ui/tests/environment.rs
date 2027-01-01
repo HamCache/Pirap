@@ -838,6 +838,15 @@ fn a_save_that_git_could_take_keeps_the_draft_and_says_what_to_do(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn the_question_says_where_the_name_is_secret(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("env-leak-name");
+    assert!(app.says("Secret in staging"), "{:?}", app.texts());
+    app.show("env-leak");
+    assert!(!app.says("Secret in staging"));
+}
+
+#[gpui_kit::test]
 fn an_answer_about_one_value_is_not_kept_for_another(cx: &mut TestAppContext) {
     let mut app = open(&Fakes::default(), Settings::default(), cx);
     app.show("env-leak");

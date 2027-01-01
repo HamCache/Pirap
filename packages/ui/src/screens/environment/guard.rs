@@ -12,6 +12,17 @@ use super::table::HIDDEN_VALUE;
 use crate::screens::environment::model::{GuardedValue, Kept};
 use crate::shared::{Command, document_name};
 
+fn why_it_is_asked(guarded: &GuardedValue) -> Option<Msg> {
+    let same = guarded.copy_of.as_ref().map(|original| Msg::GuardSameAs {
+        variable: original.variable.to_string(),
+        environment: original.environment.to_string(),
+    });
+    same.or_else(|| {
+        let document = guarded.secret_in.as_ref()?.to_string();
+        Some(Msg::GuardSecretIn { document })
+    })
+}
+
 impl EnvironmentScreen {
     fn guarded(
         &self,
@@ -109,13 +120,11 @@ impl EnvironmentScreen {
                                 )
                                 .child(fate),
                         )
-                        .children(guarded.copy_of.as_ref().map(|original| {
-                            let same = Msg::GuardSameAs {
-                                variable: original.variable.to_string(),
-                                environment: original.environment.to_string(),
-                            };
-                            rich(&same, cx).text_size(px(12.)).text_color(tokens.muted)
-                        })),
+                        .children(
+                            why_it_is_asked(guarded).map(|why| {
+                                rich(&why, cx).text_size(px(12.)).text_color(tokens.muted)
+                            }),
+                        ),
                 )
                 .child(
                     Check::new(
@@ -150,6 +159,8 @@ impl EnvironmentScreen {
         let file = format!("{stem}.yaml");
         let about = if model.values.iter().all(|value| value.copy_of.is_some()) {
             Msg::GuardAboutCopy { file }
+        } else if model.values.iter().all(|value| value.secret_in.is_some()) {
+            Msg::GuardAboutName { file }
         } else {
             Msg::GuardAbout { file }
         };
