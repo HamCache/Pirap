@@ -1154,3 +1154,66 @@ fn a_token_file_that_kept_the_end_of_the_id_token_is_still_read() {
     let sent = sent_token(&session, &silent()).unwrap();
     assert_eq!(sent, format!("Bearer {}", id_token_for(600)));
 }
+
+fn kept_tokens(lab: &Lab) -> [Option<String>; 3] {
+    [
+        "oauth2/access_token",
+        "oauth2/refresh_token",
+        "oauth2/id_token",
+    ]
+    .map(|slot| stored(lab, slot))
+}
+
+fn texts<const N: usize>(values: [&str; N]) -> [Option<String>; N] {
+    values.map(|value| Some(value.to_owned()).filter(|value| !value.is_empty()))
+}
+
+const RENEWED_WITHOUT_AN_ID_TOKEN: &str =
+    r#"{ "access_token": "access-2", "refresh_token": "refresh-2", "expires_in": 60 }"#;
+
+fn renewed_after(
+    chosen: &str,
+    millis: i64,
+    answer: &str,
+) -> (Result<String, SendProblem>, [Option<String>; 3]) {
+    let lab = openid_with_a_password(chosen);
+    let session = lab.open();
+    get_both_tokens(&session);
+    lab.clock.advance_millis(millis);
+    let answer = serde_json::from_str(answer).unwrap();
+    let renewing = answering_the_grant("refresh_token", answer);
+    (sent_token(&session, &renewing), kept_tokens(&lab))
+}
+
+#[test]
+fn a_renewal_without_an_id_token_keeps_the_tokens_it_did_bring() {
+    let no_token = Err(SendProblem::Login(LoginProblem::NoToken { status: 200 }));
+    let (sent, kept) = renewed_after("id_token", 700_000, RENEWED_WITHOUT_AN_ID_TOKEN);
+    assert_eq!(sent, no_token);
+    assert_eq!(kept, texts(["access-2", "refresh-2", ""]));
+}
+
+#[test]
+fn a_renewal_without_an_id_token_keeps_the_old_one_only_while_it_runs() {
+    let id = id_token_for(600);
+    let (sent, kept) = renewed_after("id_token", 595_000, RENEWED_WITHOUT_AN_ID_TOKEN);
+    assert_eq!(sent, Ok(format!("Bearer {id}")));
+    assert_eq!(kept, texts(["access-2", "refresh-2", &id]));
+    for (millis, id) in [(60_000, id.as_str()), (600_000, "")] {
+        let (sent, kept) = renewed_after("access_token", millis, RENEWED_WITHOUT_AN_ID_TOKEN);
+        assert_eq!(sent, Ok("Bearer access-2".to_owned()));
+        assert_eq!(kept, texts(["access-2", "refresh-2", id]));
+    }
+}
+
+#[test]
+fn a_renewal_never_sends_a_token_that_is_over_and_an_empty_answer_changes_nothing() {
+    let no_token = Err(SendProblem::Login(LoginProblem::NoToken { status: 200 }));
+    let only_refresh = r#"{ "refresh_token": "refresh-2" }"#;
+    let (sent, kept) = renewed_after("access_token", 60_000, only_refresh);
+    assert_eq!(sent, no_token);
+    assert_eq!(kept, texts(["", "refresh-2", &id_token_for(600)]));
+    let (sent, kept) = renewed_after("id_token", 700_000, "{}");
+    assert_eq!(sent, no_token);
+    assert_eq!(kept, texts(["access-1", "refresh-1", &id_token_for(600)]));
+}

@@ -84,6 +84,35 @@ struct Tokens {
     refresh: Option<String>,
     id: Option<String>,
     expires_at: Option<Timestamp>,
+    status: u16,
+}
+
+impl Tokens {
+    fn chosen_by(&self, login: &Login) -> Result<&str, LoginProblem> {
+        let chosen = match login.token_slot() {
+            TokenSlot::Id => &self.id,
+            _ => &self.access,
+        };
+        let status = self.status;
+        chosen.as_deref().ok_or(LoginProblem::NoToken { status })
+    }
+
+    fn is_empty(&self) -> bool {
+        self.access.is_none() && self.refresh.is_none() && self.id.is_none()
+    }
+
+    fn keep_what_still_runs(&mut self, before: &SecretMap, now: Timestamp) {
+        let running = |slot| {
+            let is_running = end_of(before, slot).is_none_or(|end| end > now);
+            let token = kept(before, slot).filter(|_| is_running);
+            token.map(str::to_owned)
+        };
+        if self.access.is_none() {
+            self.access = running(TokenSlot::Access);
+            self.expires_at = end_of(before, TokenSlot::Access);
+        }
+        self.id = self.id.take().or_else(|| running(TokenSlot::Id));
+    }
 }
 
 pub(super) struct Asking<'a> {
@@ -260,13 +289,9 @@ impl WorkspaceSession {
             Some(refresh) => asking.refresh(refresh, &now_kept)?,
             None => asking.ask()?,
         };
-        let token = match login.token_slot() {
-            TokenSlot::Id => tokens.id.clone(),
-            _ => tokens.access.clone(),
-        };
+        let token = tokens.chosen_by(login).map(SecretValue::new);
         self.keep_token(login, tokens)?;
-        let token = token.ok_or(LoginProblem::NoToken { status: 200 })?;
-        Ok(SecretValue::new(token))
+        Ok(token?)
     }
 
     fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<SecretMap, SessionError> {
@@ -327,6 +352,12 @@ impl WorkspaceSession {
 
 impl Asking<'_> {
     fn ask(&self) -> Result<Tokens, SendProblem> {
+        let tokens = self.ask_as_granted()?;
+        tokens.chosen_by(self.login)?;
+        Ok(tokens)
+    }
+
+    fn ask_as_granted(&self) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         if login.client_id.is_empty() {
             return Err(LoginProblem::NotFilled("client_id").into());
@@ -559,10 +590,12 @@ impl Asking<'_> {
         });
         let fields = vec![("refresh_token".to_owned(), refresh.to_owned())];
         let mut tokens = self.exchange(&endpoints, "refresh_token", fields, None, carried)?;
-        tokens.refresh.get_or_insert_with(|| refresh.to_owned());
-        if tokens.id.is_none() && self.login.token_slot() == TokenSlot::Access {
-            tokens.id = kept(before, TokenSlot::Id).map(str::to_owned);
+        if tokens.is_empty() {
+            let status = tokens.status;
+            return Err(LoginProblem::NoToken { status }.into());
         }
+        tokens.refresh.get_or_insert_with(|| refresh.to_owned());
+        tokens.keep_what_still_runs(before, self.session.app.clock.now());
         Ok(tokens)
     }
 
@@ -694,14 +727,8 @@ impl Asking<'_> {
                 .and_then(whole_number)
                 .and_then(after)
                 .map(Timestamp::from_millis),
+            status,
         };
-        let wanted = match self.login.token_slot() {
-            TokenSlot::Id => &tokens.id,
-            _ => &tokens.access,
-        };
-        if wanted.is_none() {
-            return Err(LoginProblem::NoToken { status });
-        }
         if let (Some(id), true) = (&tokens.id, self.is_openid()) {
             self.check_id_token(id, endpoints, nonce)?;
         }
