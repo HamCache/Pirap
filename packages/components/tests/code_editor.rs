@@ -493,3 +493,30 @@ fn another_language_colours_the_json_around_variables_anew(cx: &mut TestAppConte
     page.code(|text, _, cx| text.set_language(CodeLanguage::Json, cx));
     assert_eq!(colored(&mut page), as_json);
 }
+
+#[gpui_kit::test]
+fn escape_that_closes_the_suggestions_does_not_let_tab_leave(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::JavaScript, "");
+    page.code(|text, _, cx| {
+        text.suggest(
+            |_, caret, _| Suggestions {
+                replaces: 0..caret,
+                items: vec![Suggestion {
+                    label: "pm.response".into(),
+                    kind: "".into(),
+                    about: "".into(),
+                    insert: "pm.response".into(),
+                }],
+            },
+            cx,
+        );
+    });
+    page.write("p");
+    page.press("escape");
+    page.press("tab");
+    assert!(page.is_in_the_editor());
+    assert_eq!(page.text(), "p  ");
+    page.press("escape");
+    page.press("tab");
+    assert!(!page.is_in_the_editor(), "with no list, escape arms it");
+}

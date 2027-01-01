@@ -368,6 +368,12 @@ impl CodeText {
         true
     }
 
+    pub(super) fn heard_an_escape(&mut self, cx: &App) {
+        if !self.state.read(cx).completion_menu_state().open {
+            self.leaves_with_tab = true;
+        }
+    }
+
     pub fn variables(&self, cx: &App) -> Vec<Range<usize>> {
         self.variable_paint.get_ranges(cx)
     }
