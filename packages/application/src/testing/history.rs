@@ -218,6 +218,7 @@ impl HistoryStore for MemoryHistory {
                     remaining: report.remaining,
                     freed_bytes: report.freed_bytes,
                 },
+                bodies: None,
             });
         }
         Ok(report)

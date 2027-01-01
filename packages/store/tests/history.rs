@@ -100,6 +100,7 @@ fn entry(number: u128, at: i64) -> HistoryEntry {
     HistoryEntry {
         stamp: stamp(number, at),
         event: changed("a", "b"),
+        bodies: None,
     }
 }
 
@@ -190,6 +191,7 @@ fn switching_the_environment_is_told_in_full() {
                 to: Some(text("two")),
             }],
         },
+        bodies: None,
     };
     append(&history, entry.clone());
     let read = all(&open(folder.path()).history).pop().unwrap();
@@ -225,6 +227,7 @@ fn an_entry_over_one_megabyte_is_cut_and_marked() {
         HistoryEntry {
             stamp: stamp(1, NOW),
             event: changed(&large, "short"),
+            bodies: None,
         },
     );
     let line = lines(folder.path()).pop().unwrap();
@@ -260,6 +263,7 @@ fn an_entry_of_very_many_changes_is_cut_too() {
         HistoryEntry {
             stamp: stamp(1, NOW),
             event,
+            bodies: None,
         },
     );
     let line = lines(folder.path()).pop().unwrap();
@@ -297,7 +301,14 @@ fn pages_filters_and_counts_agree() {
             },
             ..stamp(number, at)
         };
-        append(&history, HistoryEntry { stamp, event });
+        append(
+            &history,
+            HistoryEntry {
+                stamp,
+                event,
+                bodies: None,
+            },
+        );
     }
     assert!(files_ending(folder.path(), "jsonl").len() > 4);
     let history = open(folder.path()).history;
@@ -386,6 +397,7 @@ fn a_search_finds_text_and_never_a_hidden_value() {
             HistoryEntry {
                 stamp: stamp(u128::try_from(number).unwrap(), NOW),
                 event: changed("from", value),
+                bodies: None,
             },
         );
     }
@@ -455,6 +467,7 @@ fn entries_over_the_size_limit_go_oldest_first() {
             HistoryEntry {
                 stamp: stamp(number, NOW + i64::try_from(number % 7).unwrap()),
                 event: changed(&large, ""),
+                bodies: None,
             },
         );
     }
@@ -739,6 +752,7 @@ fn a_segment_that_was_rewritten_elsewhere_is_read_again() {
     let of_size = |number: u128, at: i64, bytes: usize| HistoryEntry {
         stamp: stamp(number, at),
         event: changed(&"x".repeat(bytes), ""),
+        bodies: None,
     };
     let after_the_prune = HistoryFilter {
         since: Some(Timestamp::from_millis(NOW + 5)),
@@ -778,7 +792,14 @@ fn the_record_of_a_prune_fits_under_the_limit_too() {
         for number in first..first + count {
             let event = Event::Deleted { document: dev() };
             let stamp = stamp(number, NOW);
-            append(&history, HistoryEntry { stamp, event });
+            append(
+                &history,
+                HistoryEntry {
+                    stamp,
+                    event,
+                    bodies: None,
+                },
+            );
         }
         let record = stamp(first + count, NOW);
         let report = history.prune(limits(90, 1), record).unwrap();
@@ -895,6 +916,7 @@ fn large_events_that_wait_are_capped_by_size() {
         history.append(HistoryEntry {
             stamp: stamp(number, NOW),
             event: changed("", &text),
+            bodies: None,
         })
     };
     let last = (0..60).map(waiting).last().unwrap();

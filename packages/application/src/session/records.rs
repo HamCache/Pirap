@@ -39,6 +39,7 @@ impl WorkspaceSession {
         let entry = HistoryEntry {
             event: event(&privacy),
             stamp: self.stamp(actor.clone()),
+            bodies: None,
         };
         self.append_now(entry, notices);
     }

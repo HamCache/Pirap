@@ -20,6 +20,7 @@ pub mod graphql;
 pub mod hash;
 pub mod history;
 pub mod json_text;
+pub mod kept_body;
 pub mod labels;
 pub mod lookup;
 pub mod menu_order;
@@ -66,6 +67,7 @@ pub use history::{
     Actor, ClientName, EntryId, Event, EventStamp, HistoryEntry, HistoryFilter, HistoryMenu,
     LoggedEntry, LoggedEvent, StoredEntry,
 };
+pub use kept_body::{KeptBodies, KeptBody, KeptContent, KeptRow, KeptValue, StoredBodies};
 pub use labels::{LabelledNames, LabelsOfBranches};
 pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunValue, ValueSource};
 pub use menu_order::{MenuOrder, RailMenu, SavedMenuOrder};

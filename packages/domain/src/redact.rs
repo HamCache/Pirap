@@ -24,6 +24,35 @@ impl RedactedText {
     pub fn cut_to_bytes(&self, limit: usize) -> Self {
         Self(cut_to_bytes(&self.0, limit).to_owned())
     }
+
+    pub(crate) fn json_bytes(&self) -> usize {
+        self.0.chars().map(json_bytes_of).sum()
+    }
+
+    pub(crate) fn cut_to_json_bytes(&self, limit: usize) -> Self {
+        let mut bytes = 0;
+        let end = self.0.char_indices().find(|(_, letter)| {
+            bytes += json_bytes_of(*letter);
+            bytes > limit
+        });
+        let Some((end, _)) = end else {
+            return self.clone();
+        };
+        let (kept, rest) = self.0.split_at(end);
+        let stars_ahead = rest.bytes().take_while(|byte| *byte == b'*').count();
+        let is_inside_the_stars =
+            |before: &usize| kept.ends_with(&HIDDEN[..*before]) && before + stars_ahead >= 3;
+        let stars = (1..HIDDEN.len()).rev().find(is_inside_the_stars);
+        Self(kept[..end - stars.unwrap_or(0)].to_owned())
+    }
+}
+
+fn json_bytes_of(letter: char) -> usize {
+    match letter {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        '\0'..='\u{1f}' => 6,
+        other => other.len_utf8(),
+    }
 }
 
 impl fmt::Display for RedactedText {

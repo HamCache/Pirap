@@ -237,7 +237,14 @@ impl WorkspaceSession {
                 let mut stamp = self.stamp(actor.clone());
                 stamp.branch = told.head.branch.clone();
                 stamp.commit.clone_from(&told.head.commit);
-                self.append_now(HistoryEntry { stamp, event }, notices);
+                self.append_now(
+                    HistoryEntry {
+                        stamp,
+                        event,
+                        bodies: None,
+                    },
+                    notices,
+                );
             }
         });
         match result {

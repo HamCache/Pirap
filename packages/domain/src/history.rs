@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::doc_path::{DocKind, DocPath};
 use crate::git::{BranchKey, CommitId};
+use crate::kept_body::KeptBodies;
 use crate::name::{NameError, VarName};
 use crate::redact::{RawText, RedactedText, Redactor};
 use crate::secret::SecretSlot;
@@ -484,6 +485,7 @@ pub struct EventStamp {
 pub struct HistoryEntry {
     pub stamp: EventStamp,
     pub event: Event,
+    pub bodies: Option<KeptBodies>,
 }
 
 #[derive(Serialize)]
@@ -492,6 +494,8 @@ struct EntryFields {
     stamp: EventStamp,
     menu: HistoryMenu,
     event: Event,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bodies: Option<KeptBodies>,
 }
 
 impl From<HistoryEntry> for EntryFields {
@@ -500,6 +504,7 @@ impl From<HistoryEntry> for EntryFields {
             menu: entry.event.menu(),
             stamp: entry.stamp,
             event: entry.event,
+            bodies: entry.bodies,
         }
     }
 }
@@ -509,6 +514,7 @@ impl HistoryEntry {
         Self {
             stamp: self.stamp,
             event: self.event.map_text(|text| text.cut_to_bytes(limit)),
+            bodies: self.bodies,
         }
     }
 }
@@ -716,6 +722,7 @@ mod tests {
             let entry = HistoryEntry {
                 stamp: stamp(),
                 event: event.clone(),
+                bodies: None,
             };
             let line = serde_json::to_string(&entry).unwrap();
             let read: StoredEntry = serde_json::from_str(&line).unwrap();
@@ -765,6 +772,7 @@ mod tests {
                 from: Some(text("old hunter2")),
                 to: None,
             },
+            bodies: None,
         };
         let line = serde_json::to_string(&entry).unwrap();
         let stored: StoredEntry = serde_json::from_str(&line).unwrap();
@@ -779,6 +787,7 @@ mod tests {
             let entry = HistoryEntry {
                 stamp: stamp(),
                 event,
+                bodies: None,
             };
             let _ = entry.with_text_cut_to(0).event.map_text(|text| {
                 assert_eq!(text.as_str(), "");

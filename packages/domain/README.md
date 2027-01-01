@@ -25,6 +25,7 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `BranchKey` | `directory_name()` is the folder under `drafts/`. A very long name becomes a hash, so read the branch from the `Draft` inside. |
 | `Actor` | Who did it. `Pirap` is the app itself, for the automatic pruning. |
 | `HistoryEntry`, `StoredEntry` | Write the first, read the second. `StoredEntry::redact` is the only way to its text. |
+| `KeptBodies`, `StoredBodies` | The bodies of a request in History, beside the event and never in it, so that a list, a search, MCP and an export do not carry them. `cut_to_json_bytes` cuts them after the secrets are hidden, the answer before the request. |
 | `secret_guess::guess` | Gives the exact parts of a value that look secret, and why. `guess_in_text` is for text that has no name. `guess_in_file` is for the text of a whole file: it also takes the names in it, such as `password: value`, and leaves a hash or an id alone when its name says so. |
 | `env_file` | What an import read, how it differs from an Environment (`import_rows`, `source_changes`), and what an export writes (`export_rows`). |
 | `Redactor` | The only maker of `RedactedText`. Give it every secret of the workspace. A secret with `%` in it is also found as `with_params` and `path_value` write it, and as a server reads it (`forms_of_an_encoded_text`). A new way to write a value in a URL belongs in that function. |

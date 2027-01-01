@@ -154,6 +154,7 @@ fn entry(ids: &CountingIds, clock: &ManualClock) -> HistoryEntry {
     HistoryEntry {
         stamp: stamp(ids, clock),
         event: Event::Deleted { document: dev() },
+        bodies: None,
     }
 }
 

@@ -204,6 +204,7 @@ impl Fixture {
                     commit: None,
                 },
                 event: switched(number),
+                bodies: None,
             });
             assert_eq!(written, Ok(Appended::Written));
         }
