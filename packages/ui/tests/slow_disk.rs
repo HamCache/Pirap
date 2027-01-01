@@ -3,6 +3,7 @@ mod common;
 use std::backtrace::Backtrace;
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -778,4 +779,18 @@ fn a_delete_of_an_environment_that_a_branch_switch_overtakes_changes_nothing(
     cx: &mut TestAppContext,
 ) {
     assert_dev_is_left_alone(cx, Command::DeleteEnvironment(dev()));
+}
+
+#[gpui_kit::test]
+fn files_are_looked_at_again_after_a_look_that_broke(cx: &mut TestAppContext) {
+    let shop = shop_with([(in_orders("list"), with_a_file())]);
+    let mut app = open_requests(&shop, cx);
+    let breaks = AtomicBool::new(true);
+    shop.fakes.files.before_each_look(move || {
+        assert!(!breaks.swap(false, Ordering::SeqCst), "the look breaks");
+    });
+    app.send(Command::Request(RequestCommand::Keep(in_orders("list"))));
+    app.change_url("http://shop.test/typed");
+    let missing = [("slip.pdf".to_owned(), UnreadyFile::Missing)];
+    assert_eq!(app.page().unready_files, missing.into());
 }
