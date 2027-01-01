@@ -313,6 +313,13 @@ fn a_shortcut_of_the_app_waits_while_the_text_has_the_focus(cx: &mut TestAppCont
         "the text is not shown"
     );
     assert_eq!(of_the_app(&mut page), 1);
+    let before = page.text();
+    page.press("cmd-i");
+    assert_eq!(
+        page.text(),
+        before,
+        "nothing edits a text that is not shown"
+    );
 }
 
 #[gpui_kit::test]
