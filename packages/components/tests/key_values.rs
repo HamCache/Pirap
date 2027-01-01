@@ -409,6 +409,16 @@ fn words_typed_while_a_file_was_being_chosen_can_be_returned_to(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
+fn the_kind_of_a_row_in_a_disabled_table_stays(cx: &mut TestAppContext) {
+    let mut page = a_form(cx);
+    page.table(|table, _, cx| table.set_disabled(true, cx));
+    page.click("kind-0");
+    page.press("down");
+    page.press("enter");
+    assert_eq!(page.rows()[0].value, RowValue::Text("typed".to_owned()));
+}
+
+#[gpui_kit::test]
 fn the_keyboard_goes_to_the_text_form_and_back(cx: &mut TestAppContext) {
     let mut page = page(cx, two_rows());
     for _ in 0..20 {
