@@ -426,7 +426,7 @@ impl WorkspaceSession {
             }
             gone
         };
-        if gone.is_empty() {
+        if gone.is_empty() || self.is_on_another_branch(collection) {
             return Ok(());
         }
         self.forget_certificates(collection, &gone)
