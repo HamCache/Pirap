@@ -130,7 +130,6 @@ fn open(path_of: &str, groups: &[&'static str], group: Group, around: AroundGrou
     let mut model = create();
     model.menu.tree = tree_with_refunds();
     model.menu.tabs.insert(0, shown.clone());
-    model.menu.drafts.insert(0, shown.clone());
     model.menu.active = Some(shown.path);
     model.page = Some(shown_page);
     model
