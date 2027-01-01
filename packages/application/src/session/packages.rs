@@ -1,10 +1,10 @@
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::request::{Request, RequestSettings};
 use pirap_domain::{
-    Actor, Address, Document, LockedPackage, MOST_PACKAGE_BYTES, PackageChecksum, PackageId,
-    PackageLock, PackageName, PackageOffers, PlannedPackage, Registry, plan_packages,
+    Actor, Address, Delivery, Document, LockedPackage, MOST_PACKAGE_BYTES, PackageChecksum,
+    PackageId, PackageLock, PackageName, PackageOffers, PlannedPackage, Registry, plan_packages,
 };
 
 use super::group_settings::OnlyRows;
@@ -14,7 +14,8 @@ use super::{SessionError, WorkspaceSession};
 use crate::ports::{
     AppStoreError, Download, LoadedPackage, LoadedPackages, PackageCall, PackageFiles,
     PackageProgress, PackageQuestion, PackageRefusal, PackageStore, PackageToDownload, ScriptEvent,
-    ScriptPlace, SecretHider, SendOrder, StopSwitch, StoreError, UnpackError, WhyNoPackage,
+    ScriptPlace, SecretHider, SendOrder, SendSettings, StopSwitch, StoreError, UnpackError,
+    WhyNoPackage,
 };
 use crate::sending::{SendProblem, deliveries_to, prepare};
 
@@ -51,6 +52,13 @@ fn may_be_asked_for(package: &PackageName) -> &'static [Registry] {
     match package.registry() {
         Registry::Npm => &[Registry::Npm],
         Registry::Jsr => &[Registry::Jsr, Registry::Npm],
+    }
+}
+
+fn refusal_of(wanted: &PackageId, problem: &SendProblem) -> PackageRefusal {
+    match problem {
+        SendProblem::NotAgreed(_) => PackageRefusal::Declined(wanted.clone()),
+        problem => PackageRefusal::Failed(problem.to_string()),
     }
 }
 
@@ -165,6 +173,7 @@ impl Getting<'_> {
         allowance: &Allowance,
         tell: impl Fn(u64) + Send + Sync + 'static,
     ) -> Result<Vec<u8>, PackageRefusal> {
+        self.ask_about_a_registry_that_is_new(name.registry())?;
         let order = SendOrder {
             url,
             ..self.to_a_registry.clone()
@@ -187,6 +196,20 @@ impl Getting<'_> {
             Ok(answer) => Err(not_here(WhyNoPackage::Status(answer.status))),
             Err(error) => Err(not_here(error.into())),
         }
+    }
+
+    fn ask_about_a_registry_that_is_new(&self, registry: Registry) -> Result<(), PackageRefusal> {
+        if may_be_asked_for(&self.wanted.name).contains(&registry) {
+            return Ok(());
+        }
+        let settings = &self.to_a_registry.settings;
+        let deliveries = self.scripting.deliveries_to_a_registry(registry, settings);
+        let agreed = deliveries.and_then(|deliveries| {
+            let gate = self.scripting.gate;
+            gate.pass_while_others_wait(&deliveries, self.stop)
+        });
+        check_stop(self.stop)?;
+        agreed.map_err(|problem| refusal_of(&self.wanted, &problem))
     }
 
     fn offers_of(&self, name: &PackageName) -> Result<PackageOffers, PackageRefusal> {
@@ -493,6 +516,18 @@ impl Scripting<'_> {
         }))
     }
 
+    fn deliveries_to_a_registry(
+        &self,
+        registry: Registry,
+        settings: &SendSettings,
+    ) -> Result<BTreeSet<Delivery>, SendProblem> {
+        let to = Address::of(self.ports.packages.registries.address(registry))?;
+        let carried = self.reached().carried_to(&to, settings);
+        let carried = carried.into_iter().collect();
+        let environment = self.on_screen.environment.as_ref().map(|level| &level.path);
+        Ok(deliveries_to(&to, settings, carried, environment))
+    }
+
     fn order_to_a_registry(
         &self,
         wanted: &PackageId,
@@ -517,23 +552,16 @@ impl Scripting<'_> {
             level.group.headers.clear();
             level.group.client_certificates.clear();
         }
-        let refusal_of = |problem| match problem {
-            SendProblem::NotAgreed(_) => PackageRefusal::Declined(wanted.clone()),
-            problem => PackageRefusal::Failed(problem.to_string()),
-        };
+        let refusal_of = |problem| refusal_of(wanted, &problem);
         let finder = self.session.state().finder.clone();
         let around = self.around(stop);
         let prepared = prepare(&on_screen, &finder, &OnlyRows(self.session), around);
         let prepared = prepared.map_err(refusal_of)?;
         let settings = for_a_login(&prepared.order.settings);
-        let environment = prepared.environment.as_ref();
         let mut deliveries = prepared.to_the_proxy;
         for registry in may_be_asked_for(&wanted.name) {
-            let to = Address::of(registries.address(*registry));
-            let to = to.map_err(|problem| refusal_of(problem.into()))?;
-            let carried = self.reached().carried_to(&to, &settings);
-            let carried = carried.into_iter().collect();
-            deliveries.append(&mut deliveries_to(&to, &settings, carried, environment));
+            let to_it = self.deliveries_to_a_registry(*registry, &settings);
+            deliveries.append(&mut to_it.map_err(refusal_of)?);
         }
         let agreed = self.gate.pass(&deliveries, stop);
         check_stop(stop)?;

@@ -8,7 +8,7 @@ use pirap_domain::request::Request;
 use pirap_domain::{
     Address, BranchKey, Carried, DocKind, DocPath, Document, Globals, Level as LevelName,
     LevelValues, LocalValue, Reach, RedactedText, Redactor, ResolvedValue, RunValue, SecretMap,
-    SecretSlot, SecretValue, VarName,
+    SecretSlot, SecretValue, ServerOrigin, VarName,
 };
 
 use super::consent::Gate;
@@ -30,8 +30,7 @@ use crate::privacy::Privacy;
 use crate::save_guard::Answers;
 use crate::sending::{
     Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
-    StoppedByScript, ValuesOfScripts, WhyStopped, address_of, deliveries_to, prepare,
-    stays_with_its_server,
+    StoppedByScript, ValuesOfScripts, WhyStopped, deliveries_to, prepare, stays_with_its_server,
 };
 use crate::variables::names_set_secretly_by_scripts;
 
@@ -56,30 +55,13 @@ pub(super) struct Scripting<'a> {
     pub(super) report: Mutex<ScriptReport>,
 }
 
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Origin {
-    is_tls: bool,
-    host: String,
-    port: u16,
-}
-
-impl Origin {
-    pub fn of(address: &Address) -> Self {
-        Self {
-            is_tls: address.is_tls,
-            host: address.host.clone(),
-            port: address.port,
-        }
-    }
-}
-
 #[derive(Debug)]
 pub(super) struct Reached {
     document: DocPath,
     a_secret: AtomicBool,
     an_unknown_value: AtomicBool,
-    answers_of: Mutex<BTreeSet<Origin>>,
-    cookies_of: Mutex<BTreeSet<Origin>>,
+    answers_of: Mutex<BTreeSet<ServerOrigin>>,
+    cookies_of: Mutex<BTreeSet<ServerOrigin>>,
 }
 
 impl Reached {
@@ -101,26 +83,29 @@ impl Reached {
         self.an_unknown_value.store(true, Ordering::Relaxed);
     }
 
-    fn of_a_value_for(&self, own: Option<&Address>) -> Reach {
+    fn of_a_value(&self) -> Reach {
         let answers_of = lock(&self.answers_of);
-        let own = own.map(Origin::of);
-        let has_foreign_answers = answers_of.iter().any(|from| Some(from) != own.as_ref());
-        if self.a_secret.load(Ordering::Relaxed)
-            || !lock(&self.cookies_of).is_empty()
-            || has_foreign_answers
-        {
+        let has_an_older_value = self.an_unknown_value.load(Ordering::Relaxed);
+        let has_a_secret = self.a_secret.load(Ordering::Relaxed);
+        if has_a_secret || !lock(&self.cookies_of).is_empty() {
             Reach::Private
-        } else if answers_of.is_empty() && !self.an_unknown_value.load(Ordering::Relaxed) {
-            Reach::NothingPrivate
+        } else if answers_of.is_empty() {
+            if has_an_older_value {
+                Reach::Unknown
+            } else {
+                Reach::NothingPrivate
+            }
+        } else if has_an_older_value {
+            Reach::Private
         } else {
-            Reach::Unknown
+            Reach::From(answers_of.clone())
         }
     }
 
     fn of_a_value_on_screen(&self) -> Reach {
-        match self.of_a_value_for(None) {
-            Reach::NothingPrivate => Reach::NothingPrivate,
+        match self.of_a_value() {
             Reach::Private | Reach::Unknown => Reach::Unknown,
+            reach @ (Reach::From(_) | Reach::NothingPrivate) => reach,
         }
     }
 
@@ -129,12 +114,16 @@ impl Reached {
         let steps = hops.chain([&answer.sent]).map(|sent| sent.url.as_str());
         let after_the_first = steps.skip(1);
         for url in std::iter::once(asked_at).chain(after_the_first) {
-            match Address::of(url) {
-                Ok(from) => {
-                    lock(&self.answers_of).insert(Origin::of(&from));
-                }
-                Err(_) => self.a_secret(),
+            self.a_word_of(url);
+        }
+    }
+
+    fn a_word_of(&self, url: &str) {
+        match url.parse() {
+            Ok(from) => {
+                lock(&self.answers_of).insert(from);
             }
+            Err(_) => self.a_secret(),
         }
     }
 
@@ -145,7 +134,7 @@ impl Reached {
     }
 
     pub fn carried_to(&self, to: &Address, settings: &SendSettings) -> Option<Carried> {
-        let to = Origin::of(to);
+        let to = ServerOrigin::of(to);
         let stays = stays_with_its_server(settings);
         let has_foreign_cookies = lock(&self.cookies_of)
             .iter()
@@ -157,8 +146,8 @@ impl Reached {
     }
 
     fn is_private_for(&self, to: &Address) -> bool {
-        let to = Origin::of(to);
-        let is_foreign = |origins: &Mutex<BTreeSet<Origin>>| {
+        let to = ServerOrigin::of(to);
+        let is_foreign = |origins: &Mutex<BTreeSet<ServerOrigin>>| {
             let origins = lock(origins);
             origins.iter().any(|from| *from != to)
         };
@@ -188,7 +177,7 @@ impl CookieJar for ScriptJar {
         if !private.is_empty() {
             self.reached.a_secret();
         }
-        lock(&self.reached.cookies_of).insert(Origin::of(&from));
+        lock(&self.reached.cookies_of).insert(ServerOrigin::of(&from));
         Some(cookies)
     }
 
@@ -299,7 +288,7 @@ impl ValuesOfScripts for WorkspaceSession {
     }
 
     fn reached_something_private(&self) -> bool {
-        true
+        false
     }
 }
 
@@ -578,7 +567,7 @@ impl<'a> Scripting<'a> {
             let text = match value {
                 ResolvedValue::Plain(text) => {
                     if let Some(local) = level.and_then(|level| level.locals.get(&name)) {
-                        self.note_a_value_in_reach(local.reach, &hides_a_secret);
+                        self.note_a_value_in_reach(&local.reach, &hides_a_secret);
                     }
                     text
                 }
@@ -597,10 +586,13 @@ impl<'a> Scripting<'a> {
         }
     }
 
-    fn note_a_value_in_reach(&self, reach: Reach, hides_a_secret: &impl Deref<Target = bool>) {
+    fn note_a_value_in_reach(&self, reach: &Reach, hides_a_secret: &impl Deref<Target = bool>) {
         match reach {
             Reach::NothingPrivate => {}
             Reach::Private => self.reached.a_secret(),
+            Reach::From(origins) => {
+                lock(&self.reached.answers_of).extend(origins.iter().cloned());
+            }
             Reach::Unknown if **hides_a_secret => self.reached.a_secret(),
             Reach::Unknown => self.reached.an_unknown_value(),
         }
@@ -658,14 +650,17 @@ impl<'a> Scripting<'a> {
         used.extend(prepared.secrets.iter().cloned());
         let traced = Traced::new(self.session, RequestOrigin::Script, self.path, used);
         let answer = traced.send(self.ports.sender.as_ref(), &prepared.order, stop);
-        let answer = answer.map_err(not_answered)?;
+        let answer = answer.map_err(|error| {
+            self.reached.a_word_of(&prepared.order.url);
+            not_answered(error)
+        })?;
+        self.reached.an_answer(&prepared.order.url, &answer);
         self.learn_the_cookies();
         let size = answer.body.len();
         let before = self.bytes_of_answers.fetch_add(size, Ordering::Relaxed);
         if before.saturating_add(size) > MOST_BYTES_OF_ANSWERS {
             return Err(SendProblem::AnswersTooLarge(MOST_BYTES_OF_ANSWERS));
         }
-        self.reached.an_answer(&prepared.order.url, &answer);
         Ok(answer)
     }
 
@@ -757,8 +752,7 @@ impl<'a> Scripting<'a> {
             let kept_in = self.keep_one(change, &privacy, &mut for_the_disk);
             written.push((name, level, kept_in));
         }
-        let own = address_of(&self.on_screen);
-        for_the_disk.mark(self.reached.of_a_value_for(own.as_ref()));
+        for_the_disk.mark(&self.reached.of_a_value());
         let branch = &self.on_screen.head.branch;
         let not_kept = self.session.keep_script_values(branch, for_the_disk);
         for (name, level, kept_in) in written {
@@ -967,10 +961,10 @@ impl ForTheDisk {
         locals.set.insert(name.clone(), value.into());
     }
 
-    fn mark(&mut self, reach: Reach) {
+    fn mark(&mut self, reach: &Reach) {
         let kept = self.0.values_mut();
         for local in kept.flat_map(|(_, locals)| locals.set.values_mut()) {
-            local.reach = reach;
+            local.reach = reach.clone();
         }
     }
 }

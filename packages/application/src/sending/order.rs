@@ -125,16 +125,22 @@ pub(crate) fn prepare(
     }
     let is_payload_private =
         !(of_the_payload.secrets.is_empty() && of_the_payload.carried.is_empty());
-    filled.carried.append(&mut of_the_payload.carried);
+    filled.carried.add(of_the_payload.carried);
     filled.secrets.append(&mut of_the_payload.secrets);
     if let Some(login) = &login {
-        filled.carried.append(&mut login.carried_with_a_token());
+        filled.carried.add(login.carried_with_a_token());
     }
     filled
         .carried
         .extend(certificates(on_screen, request, &settings));
-    let mut deliveries = deliveries_to(&address, &settings, filled.carried, environment);
-    let to_the_proxy = deliveries_to_the_proxy(of_the_proxy.carried, &settings, environment)?;
+    let mut deliveries = deliveries_to(
+        &address,
+        &settings,
+        filled.carried.to(&address),
+        environment,
+    );
+    let to_the_proxy =
+        deliveries_to_the_proxy(of_the_proxy.carried.to_anyone(), &settings, environment)?;
     deliveries.extend(to_the_proxy.iter().cloned());
     let mut secrets = filled.secrets;
     secrets.extend(of_the_proxy.secrets);
@@ -194,7 +200,8 @@ pub(crate) fn prepare_login(
     let (_, Some(mut login)) = auth? else {
         return Err(LoginProblem::NoLogin.into());
     };
-    let to_the_proxy = deliveries_to_the_proxy(of_the_proxy.carried, &settings, environment)?;
+    let to_the_proxy =
+        deliveries_to_the_proxy(of_the_proxy.carried.to_anyone(), &settings, environment)?;
     login.known.secrets.extend(of_the_proxy.secrets);
     Ok(PreparedLogin {
         login,
@@ -320,7 +327,7 @@ impl Headers {
             }
             self.sent.push((name, value));
         }
-        into.carried.append(&mut filled.carried);
+        into.carried.add(filled.carried);
         into.secrets.append(&mut filled.secrets);
     }
 }
@@ -379,10 +386,6 @@ fn where_it_goes(on_screen: &OnScreen) -> Option<WhereItGoes> {
         address: Address::of(&url).ok()?,
         is_private: !filled.secrets.is_empty(),
     })
-}
-
-pub(crate) fn address_of(on_screen: &OnScreen) -> Option<Address> {
-    where_it_goes(on_screen).map(|found| found.address)
 }
 
 pub(crate) fn host_of(on_screen: &OnScreen) -> Option<String> {

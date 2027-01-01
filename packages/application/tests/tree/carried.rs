@@ -1,7 +1,9 @@
 use pirap_application::VariableEdit;
-use pirap_application::ports::{DocumentStore, SecretChanges};
+use pirap_application::ports::{DocumentStore, LocalChanges, SecretChanges};
 use pirap_application::session::{CarriedVariable, MovePreview, Place};
-use pirap_domain::{Actor, DocPath, Document, SecretMap, SecretSlot, SecretValue};
+use pirap_domain::{
+    Actor, DocPath, Document, LocalValue, Reach, SecretMap, SecretSlot, SecretValue,
+};
 
 use crate::lab::{Lab, dev, environment, name, set, slot};
 use crate::shop::{
@@ -371,4 +373,29 @@ fn an_open_draft_there_learns_the_new_variables_and_stays_a_draft() {
     assert_eq!(view.rows.len(), 2);
     let draft = view.summary.draft.unwrap();
     assert_eq!((draft.changes, draft.conflict), (1, None));
+}
+
+#[test]
+fn a_private_value_keeps_its_mark_where_a_harmless_one_says_the_same() {
+    let lab = shop();
+    for (path, reach) in [(orders(), Reach::Private), (users(), Reach::NothingPrivate)] {
+        let value = LocalValue {
+            value: "from-a-script".into(),
+            reach,
+        };
+        let changes = LocalChanges {
+            set: [(name("x_api_key"), value)].into(),
+            ..LocalChanges::default()
+        };
+        let documents = &lab.workspace.documents;
+        documents.change_locals(&path, changes).unwrap();
+    }
+    let session = lab.open();
+    let place = Place::at_the_end_of(&users());
+    let moved = session.move_in_tree(&create(), &place, &Actor::User);
+    let moved = moved.unwrap();
+    assert!(carried(&moved.told).contains(&pair("x_api_key", "x_api_key_2")));
+    let locals = lab.workspace.documents.load(&users()).unwrap().locals;
+    assert_eq!(locals[&name("x_api_key_2")].reach, Reach::Private);
+    assert_eq!(locals[&name("x_api_key")].reach, Reach::NothingPrivate);
 }

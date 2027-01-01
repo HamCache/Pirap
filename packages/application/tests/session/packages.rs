@@ -926,3 +926,47 @@ fn history_and_events_hold_no_text_of_a_package() {
     assert!(!shown.contains("the code of"));
     assert!(!bench.lab.history_text().contains("the code of"));
 }
+
+fn npm_that_needs_jsr() -> Answers {
+    let of_npm = Offer {
+        needs: json!({"@jsr/std__path": "1.0.0"}),
+        ..offer(NPM, "a")
+    };
+    answers_of([of_npm, offer(JSR, "@jsr/std__path")])
+}
+
+#[test]
+fn a_registry_that_the_question_did_not_name_is_asked_about_before_it_hears_a_name() {
+    let with_a_secret = || {
+        let lab = lab_with(
+            &json!({"name": "Orders", "variables": [{"name": "token", "secret": true}]}),
+            &json!({"url": API, "scripts": {"before_request": "own before"}}),
+        );
+        lab.put_secret(&collection(), "token", KEPT);
+        lab
+    };
+    let only_npm = FakeConsent::new(|new, _| new.iter().all(|one| one.to.host != "npm.jsr.io"));
+    let only_npm = only_npm.on_packages(|_, _| true);
+    let bench = Bench::new(
+        with_a_secret(),
+        npm_that_needs_jsr(),
+        only_npm,
+        "npm:a@1.0.0",
+    );
+    assert_eq!(bench.refusal(), PackageRefusal::Declined(id("npm:a@1.0.0")));
+    assert_eq!(bench.urls(), [format!("{NPM}/a")], "JSR heard nothing");
+    let both = ["npm.jsr.io", "registry.npmjs.org"].map(str::to_owned);
+    assert_eq!(hosts_asked(&bench.consent), BTreeSet::from(both));
+    assert!(bench.kept_nothing());
+
+    let bench = Bench::new(
+        with_a_secret(),
+        npm_that_needs_jsr(),
+        agrees(),
+        "npm:a@1.0.0",
+    );
+    assert_eq!(bench.load().packages.len(), 2);
+    let bench = Bench::new(shop(), npm_that_needs_jsr(), agrees(), "npm:a@1.0.0");
+    assert_eq!(bench.load().packages.len(), 2);
+    assert_eq!(hosts_asked(&bench.consent), BTreeSet::new());
+}

@@ -5,10 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::cookie::is_shared_by_many_sites;
 use pirap_domain::{
-    Address, Carried, Cookie, CookieRefusal, Cookies, DocPath, SecretValue, Timestamp,
+    Address, Carried, Cookie, CookieRefusal, Cookies, DocPath, SecretValue, ServerOrigin, Timestamp,
 };
 
-use super::scripts::Origin;
 use super::{Notice, SessionError, State, WorkspaceSession};
 use crate::lock;
 use crate::ports::{Clock, CookieJar, DocumentStore, StoreError};
@@ -123,7 +122,7 @@ impl WorkspaceCookies {
 #[derive(Debug)]
 struct CookiesOfOneSend {
     inner: Arc<WorkspaceCookies>,
-    agreed: Origin,
+    agreed: ServerOrigin,
     scripts_agreed: BTreeSet<DocPath>,
     is_for_other_origins: bool,
 }
@@ -131,7 +130,7 @@ struct CookiesOfOneSend {
 impl CookieJar for CookiesOfOneSend {
     fn header_for(&self, url: &str) -> Option<SecretValue> {
         let to = Address::of(url).ok()?;
-        let is_agreed = Origin::of(&to) == self.agreed;
+        let is_agreed = ServerOrigin::of(&to) == self.agreed;
         if !is_agreed && !self.is_for_other_origins {
             return None;
         }
@@ -168,7 +167,7 @@ pub(super) fn add_cookies(
     }
     order.cookies = Some(Arc::new(CookiesOfOneSend {
         inner: jar.clone(),
-        agreed: Origin::of(&to),
+        agreed: ServerOrigin::of(&to),
         scripts_agreed: scripts,
         is_for_other_origins: is_safe,
     }));

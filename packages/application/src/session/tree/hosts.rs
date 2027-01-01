@@ -9,9 +9,23 @@ use super::carry::{Holder, Reading};
 use super::plan::Plan;
 use super::surroundings::Surroundings;
 use crate::ports::StopSwitch;
-use crate::sending::{Level, OnScreen, Prepared, deliveries_to, deliveries_to_the_browser};
+use crate::sending::{
+    Around, Level, OnScreen, Prepared, ValuesOfScripts, deliveries_to, deliveries_to_the_browser,
+};
 
 const LONGEST_LOOK: Duration = Duration::from_secs(5);
+
+struct AllThatWasAgreed<'a>(&'a WorkspaceSession);
+
+impl ValuesOfScripts for AllThatWasAgreed<'_> {
+    fn may_hide_a_secret(&self, collection: &DocPath, home: &DocPath) -> bool {
+        self.0.may_hide_a_secret(collection, home)
+    }
+
+    fn reached_something_private(&self) -> bool {
+        true
+    }
+}
 
 impl WorkspaceSession {
     pub(super) fn known_hosts_after(&self, plan: &Plan) -> Vec<Delivery> {
@@ -44,7 +58,11 @@ impl WorkspaceSession {
         let mut deliveries_with = |environment: Option<Level>| {
             on_screen.environment = environment;
             let stop = StopSwitch::default();
-            let prepared = self.prepare_to_send(&on_screen, self.around(None, &stop));
+            let around = Around {
+                scripts: &AllThatWasAgreed(self),
+                ..self.around(None, &stop)
+            };
+            let prepared = self.prepare_to_send(&on_screen, around);
             let prepared = prepared.ok().into_iter();
             prepared
                 .flat_map(|prepared| all_that_may_go_out(&on_screen, prepared))

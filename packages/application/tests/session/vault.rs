@@ -665,12 +665,15 @@ fn after_a_script_kept(lab: Lab, level: Level, learns: Box<Learns>) -> Bench {
 fn keep_it(bench: &Bench) {
     assert!(matches!(bench.send(), Err(SendProblem::ScriptStopped(_))));
     assert!(bench.sender.orders().is_empty());
-    let without_a_script = json!({
+    bench.lab.edit_outside(&create(), without_a_script());
+}
+
+fn without_a_script() -> Document {
+    let request = json!({
         "name": "Create order", "url": "https://api.test/orders",
         "headers": [{"name": "X-Team", "value": LEARNED}],
     });
-    let without_a_script = self::request(&without_a_script.to_string());
-    bench.lab.edit_outside(&create(), without_a_script);
+    self::request(&request.to_string())
 }
 
 fn from_the_vault(host: &dyn ScriptHost, stop: &StopSwitch) -> String {
@@ -855,11 +858,8 @@ fn a_value_of_an_older_version_gives_no_clean_mark_to_what_a_script_makes_of_it(
 }
 
 #[test]
-fn an_answer_of_another_server_marks_what_a_script_keeps_and_one_of_its_own_does_not() {
-    for (url, reach) in [
-        ("https://api.test/names", Reach::Unknown),
-        ("https://other.test/names", Reach::Private),
-    ] {
+fn what_a_script_keeps_is_marked_with_the_servers_whose_answers_it_had() {
+    for url in ["https://api.test/names", "https://other.test/names"] {
         let lab = lab_that_sends_what_was_kept(Vec::new());
         let documents = lab.workspace.documents.clone();
         let is_done = AtomicBool::new(false);
@@ -872,6 +872,99 @@ fn an_answer_of_another_server_marks_what_a_script_keeps_and_one_of_its_own_does
         });
         Bench::new(lab, FakeConsent::yes(), work).send().unwrap();
         let locals = documents.load(&collection()).unwrap().locals;
-        assert_eq!(locals[&name("kept")].reach, reach, "{url}");
+        let from = Reach::From([url.parse().unwrap()].into());
+        assert_eq!(locals[&name("kept")].reach, from, "{url}");
+    }
+}
+
+#[test]
+fn a_harmless_value_of_a_script_goes_to_a_proxy_unasked_when_a_token_or_a_schema_is_wanted() {
+    let with_a_proxy = |more: Value| {
+        let mut all = through_a_proxy_named_by_a_script();
+        let more = more.as_object().unwrap().clone();
+        all.as_object_mut().unwrap().extend(more);
+        let bench = Bench::new(lab_with(&all), FakeConsent::no(), reads());
+        for (reach, hosts) in [
+            (Reach::NothingPrivate, vec![]),
+            (Reach::Private, vec!["proxy.test".to_owned()]),
+        ] {
+            let guest = LocalValue {
+                value: "guest".into(),
+                reach,
+            };
+            put_a_local(&bench.lab, "who", guest);
+            let refuses = FakeConsent::no();
+            let (path, stop) = (create(), StopSwitch::default());
+            let session = bench.lab.open();
+            if all.get("auth").is_some() {
+                let _ = session.get_token(&bench.ports, &path, &Actor::User, &refuses, &stop);
+            } else {
+                let _ = session.load_schema(&bench.ports, &path, &Actor::User, &refuses, &stop);
+            }
+            let hosts: BTreeSet<String> = hosts.into_iter().collect();
+            assert_eq!(asked_about_a_script(&refuses), hosts, "{all}");
+        }
+    };
+    with_a_proxy(json!({"body": {"kind": "graphql", "query": "{ order }"}}));
+    with_a_proxy(login_with("scope", "orders"));
+}
+
+fn put_a_local(lab: &Lab, variable: &str, value: LocalValue) {
+    let changes = LocalChanges {
+        set: [(name(variable), value)].into(),
+        ..LocalChanges::default()
+    };
+    let documents = &lab.workspace.documents;
+    documents.change_locals(&collection(), changes).unwrap();
+}
+
+fn answers_of(urls: &[&str]) -> Reach {
+    Reach::From(urls.iter().map(|url| url.parse().unwrap()).collect())
+}
+
+#[test]
+fn a_value_of_an_answer_goes_unasked_only_to_the_one_server_it_came_from() {
+    for (reach, is_asked) in [
+        (answers_of(&["https://api.test/me"]), false),
+        (answers_of(&["http://api.test/me"]), true),
+        (answers_of(&["https://api.test:8443"]), true),
+        (
+            answers_of(&["https://api.test", "https://other.test"]),
+            true,
+        ),
+    ] {
+        let lab = lab_that_sends_what_was_kept(Vec::new());
+        let of_an_answer = LocalValue {
+            value: "desk 3".into(),
+            reach,
+        };
+        put_a_local(&lab, "kept", of_an_answer);
+        let bench = Bench::new(lab, FakeConsent::no(), reads());
+        bench.lab.edit_outside(&create(), without_a_script());
+        if is_asked {
+            assert_eq!(hosts_refused(&bench, &create()), only_the_request());
+        } else {
+            sends_without_a_question(&bench);
+        }
+    }
+}
+
+#[test]
+fn a_value_of_an_answer_gives_its_mark_to_what_a_script_makes_of_it() {
+    let mine = || answers_of(&["https://api.test"]);
+    for (older, reach) in [(None, mine()), (Some(Reach::Unknown), Reach::Private)] {
+        let lab = lab_that_sends_what_was_kept(Vec::new());
+        let value = |reach| LocalValue {
+            value: "1".into(),
+            reach,
+        };
+        put_a_local(&lab, "first", value(mine()));
+        if let Some(older) = older {
+            put_a_local(&lab, "older", value(older));
+        }
+        let documents = lab.workspace.documents.clone();
+        after_a_script_kept(lab, Level::Collection, Box::new(|_, _| "2".to_owned()));
+        let locals = documents.load(&collection()).unwrap().locals;
+        assert_eq!(locals[&name("kept")].reach, reach);
     }
 }

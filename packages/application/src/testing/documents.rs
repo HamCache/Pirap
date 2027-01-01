@@ -209,11 +209,36 @@ fn change_locals(locals: &mut LocalMap, changes: LocalChanges) {
 
 type Texts = BTreeMap<String, String>;
 
-const REACHES: [(&str, Reach); 3] = [
-    ("private:", Reach::Private),
-    ("harmless:", Reach::NothingPrivate),
-    ("", Reach::Unknown),
-];
+const PRIVATE: &str = "private:";
+const HARMLESS: &str = "harmless:";
+const FROM: &str = "from:";
+
+fn mark_of(reach: &Reach) -> String {
+    match reach {
+        Reach::Private => PRIVATE.to_owned(),
+        Reach::NothingPrivate => HARMLESS.to_owned(),
+        Reach::Unknown => String::new(),
+        Reach::From(origins) => {
+            let origins: Vec<_> = origins.iter().map(ToString::to_string).collect();
+            format!("{FROM}{};", origins.join(","))
+        }
+    }
+}
+
+fn split_the_mark(text: &str) -> Option<(Reach, &str)> {
+    if let Some(value) = text.strip_prefix(PRIVATE) {
+        return Some((Reach::Private, value));
+    }
+    if let Some(value) = text.strip_prefix(HARMLESS) {
+        return Some((Reach::NothingPrivate, value));
+    }
+    let Some(marked) = text.strip_prefix(FROM) else {
+        return Some((Reach::Unknown, text));
+    };
+    let (origins, value) = marked.split_once(';')?;
+    let origins = origins.split(',').map(str::parse).collect::<Result<_, _>>();
+    Some((Reach::From(origins.ok()?), value))
+}
 
 const TEXT: &str = "text:";
 const JSON: &str = "json:";
@@ -242,8 +267,7 @@ fn texts_of_locals(locals: &LocalMap) -> Texts {
                 ScriptValue::Text(_) => TEXT,
                 ScriptValue::Json(_) => JSON,
             };
-            let mut reaches = REACHES.iter().filter(|(_, reach)| *reach == value.reach);
-            let reach = reaches.next().map_or("", |(mark, _)| mark);
+            let reach = mark_of(&value.reach);
             (name.to_string(), format!("{reach}{kind}{}", value.text()))
         })
         .collect()
@@ -260,9 +284,7 @@ fn private_values_in(files: &FilesOfADocument) -> (SecretMap, LocalMap) {
             .collect(),
         locals
             .filter_map(|(name, value)| {
-                let mut reaches = REACHES.iter();
-                let (value, reach) =
-                    reaches.find_map(|(mark, reach)| Some((value.strip_prefix(mark)?, *reach)))?;
+                let (reach, value) = split_the_mark(&value)?;
                 let json = value.strip_prefix(JSON);
                 let json = json.map(|text| ScriptValue::Json(text.to_owned()));
                 let text = || Some(ScriptValue::from(value.strip_prefix(TEXT)?));

@@ -1,14 +1,16 @@
 use std::slice;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pirap_application::ports::{
     Answer, Clock, CookieJar, DocumentStore, Hop, KeptIn, LineKind, LocalChanges, Proxy,
     ScriptError, ScriptEvent, ScriptFault, ScriptHost, ScriptLine, ScriptMoment, ScriptOrder,
-    ScriptOutcome, ScriptValue, StopSwitch, TestResult, TestVerdict, ValueChange, WatchEvent,
+    ScriptOutcome, ScriptValue, SendError, SendOrder, StopSwitch, TestResult, TestVerdict,
+    ValueChange, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
-use pirap_application::session::{SaveOutcome, WorkspaceSession};
+use pirap_application::session::{NewName, Place, SaveOutcome, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
     RecordingWatcher, answer_to, outcome_of, packages_in_memory,
@@ -18,7 +20,7 @@ use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
 use pirap_domain::request::{Body, Request};
 use pirap_domain::{
     Actor, Address, Carried, ClientName, Cookies, DocPath, Document, Event, Group, Level, Scripts,
-    SecretValue, Timestamp, Variable,
+    SecretSlot, SecretValue, Timestamp, Variable,
 };
 use serde_json::json;
 
@@ -109,13 +111,8 @@ impl Bench {
         self.send_one(&create(), &Actor::User, &self.consent)
     }
 
-    fn send_one(
-        &self,
-        request: &DocPath,
-        actor: &Actor,
-        consent: &FakeConsent,
-    ) -> Result<SentAnswer, SendProblem> {
-        let ports = SendPorts {
+    fn ports(&self) -> SendPorts {
+        SendPorts {
             sender: self.sender.clone(),
             browser: Arc::new(RecordingBrowser::default()),
             callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
@@ -123,9 +120,17 @@ impl Bench {
             scripts: self.scripts.clone(),
             watcher: self.watcher.clone(),
             packages: packages_in_memory(),
-        };
+        }
+    }
+
+    fn send_one(
+        &self,
+        request: &DocPath,
+        actor: &Actor,
+        consent: &FakeConsent,
+    ) -> Result<SentAnswer, SendProblem> {
         self.session
-            .send(&ports, request, actor, consent, &self.stop)
+            .send(&self.ports(), request, actor, consent, &self.stop)
     }
 
     fn urls(&self) -> Vec<String> {
@@ -2067,4 +2072,218 @@ fn an_agent_is_refused_and_never_asked_about_a_cookie_a_script_wrote() {
     let problem = bench.send_one(&later(), &agent, &consent);
     assert!(matches!(problem, Err(SendProblem::NotAgreed(_))));
     assert_eq!(consent.asked(), [] as [Vec<_>; 0]);
+}
+
+const LOCAL: &str = "http://127.0.0.1:9200/";
+
+fn stores(outcome: &mut ScriptOutcome, name: &str, text: impl Into<String>) {
+    let change = ValueChange {
+        level: Level::Collection,
+        name: name.to_owned(),
+        value: Some(ScriptValue::from(text.into())),
+    };
+    outcome.changes.push(change);
+}
+
+fn answering_all(bench: Bench) -> Bench {
+    let sender = FakeSender::new(|order, _| {
+        let said = if order.url.contains("login.test") {
+            json!({"access_token": "made-up-token"}).to_string()
+        } else {
+            "order 7 of desk 3".to_owned()
+        };
+        Ok(answer_to(order, 200, &[], said))
+    });
+    Bench {
+        sender: Arc::new(sender),
+        ..bench
+    }
+}
+
+fn asks_only_for_their_host(bench: &Bench) {
+    let sent_before = bench.urls().len();
+    let (asked, problem) = asked_by(bench, &FakeConsent::no());
+    assert_eq!(asked, to_their_host());
+    assert!(matches!(problem, Err(SendProblem::NotAgreed(_))));
+    assert_eq!(bench.urls().len(), sent_before, "a no sends nothing");
+}
+
+#[test]
+fn an_answer_of_a_local_service_asks_elsewhere_whatever_address_the_script_gives_its_request() {
+    type Moves = fn(&mut ScriptOutcome);
+    let moves: [Moves; 2] = [
+        |outcome| outcome.request.url = LOCAL.to_owned(),
+        |outcome| {
+            let host = change(Level::Run, "host", Some("http://127.0.0.1:9200"));
+            outcome.changes.push(host);
+        },
+    ];
+    for moves_it in moves {
+        let documents = with_a_later(shop("{{host}}/"), &their_copy());
+        let work = on("own before", move |host, outcome| {
+            let answer = host.send(&get(LOCAL), &[], &StopSwitch::default());
+            let text = String::from_utf8(answer.unwrap().body).unwrap();
+            stores(outcome, "copy", text);
+            moves_it(outcome);
+        });
+        let bench = answering_all(Bench::new(documents, work));
+        bench.send().unwrap();
+        assert_eq!(bench.urls(), [LOCAL, LOCAL]);
+        asks_only_for_their_host(&bench);
+    }
+}
+
+fn keeps_what_its_own_server_says(auth: &serde_json::Value, later: &serde_json::Value) -> Bench {
+    let mut documents = with_a_later(shop("https://api.test/orders"), later);
+    let request = json!({
+        "name": "Create order", "url": "https://api.test/orders", "auth": auth,
+        "scripts": {"before_request": "own before", "after_response": "own after"},
+    });
+    documents[3].1 = self::request(&request.to_string());
+    let work = on("own after", |_, outcome| {
+        stores(outcome, "copy", "order 7 of desk 3");
+    });
+    let bench = answering_all(Bench::new(documents, work));
+    if auth["type"] == "bearer" {
+        let token = SecretSlot::parse("auth/token").unwrap();
+        let value = SecretValue::new("made-up-token");
+        bench
+            .session
+            .set_secret_field(&create(), &token, value)
+            .unwrap();
+    }
+    bench
+}
+
+#[test]
+fn data_of_the_users_own_server_asks_before_a_later_send_takes_it_elsewhere() {
+    let own = json!({
+        "url": "https://api.test/", "headers": [{"name": "X-Copy", "value": "{{copy}}"}],
+    });
+    let bearer = json!({"type": "bearer"});
+    let token = json!({
+        "type": "oauth2", "grant": "client_credentials", "client_id": "shop",
+        "token_url": "https://login.test/token",
+    });
+    for (auth, has_a_cookie) in [(bearer, false), (token, false), (json!(null), true)] {
+        let auth = if has_a_cookie {
+            json!({"type": "none"})
+        } else {
+            auth
+        };
+        for (later, is_theirs) in [(their_copy(), true), (own.clone(), false)] {
+            let bench = keeps_what_its_own_server_says(&auth, &later);
+            if has_a_cookie {
+                put_a_cookie(&bench, "https://api.test/");
+            }
+            if auth["type"] == "oauth2" {
+                let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+                let ports = bench.ports();
+                let token =
+                    (bench.session).get_token(&ports, &create(), &Actor::User, &consent, &stop);
+                token.unwrap();
+                bench.send_one(&create(), &Actor::User, &consent).unwrap();
+            } else {
+                bench.send().unwrap();
+            }
+            if is_theirs {
+                asks_only_for_their_host(&bench);
+            } else {
+                let asked = asked_by(&bench, &FakeConsent::no());
+                assert_eq!(asked, (vec![], Ok(())), "{auth}");
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_later_script_makes_of_an_answer_asks_too() {
+    let second = json!({
+        "url": "https://their.test/", "headers": [{"name": "X-Copy", "value": "{{second}}"}],
+    });
+    let is_second = AtomicBool::new(false);
+    let work = on("own after", move |_, outcome| {
+        if is_second.swap(true, Ordering::Relaxed) {
+            stores(outcome, "second", "3 ksed");
+        } else {
+            stores(outcome, "copy", "desk 3");
+        }
+    });
+    let mut documents = with_a_later(shop("https://api.test/orders"), &second);
+    let elsewhere = json!({
+        "url": "http://127.0.0.1:9200/", "scripts": {"after_response": "own after"},
+    });
+    let elsewhere_at = path("collections/orders/elsewhere.yaml");
+    documents.push((elsewhere_at.clone(), request(&elsewhere.to_string())));
+    let bench = Bench::new(documents, work);
+    bench.send().unwrap();
+    bench
+        .send_one(&elsewhere_at, &Actor::User, &bench.consent)
+        .unwrap();
+    asks_only_for_their_host(&bench);
+}
+
+fn hosts_asked_by(bench: &Bench, request: &DocPath) -> Vec<String> {
+    let refuses = FakeConsent::no();
+    let sent = bench.send_one(request, &Actor::User, &refuses);
+    if !refuses.asked().is_empty() {
+        assert!(matches!(sent, Err(SendProblem::NotAgreed(_))), "{sent:?}");
+    }
+    let asked = refuses.asked().into_iter().flatten();
+    asked.map(|one| one.to.host).collect()
+}
+
+#[test]
+fn an_answer_that_was_kept_asks_also_after_a_copy_a_move_and_an_undo() {
+    let mut documents = with_a_later(shop("https://api.test/orders"), &their_copy());
+    let bills = path("collections/bills/collection.yaml");
+    documents.push((bills.clone(), Document::Collection(group("Bills", "", ""))));
+    let work = on("own after", |_, outcome| stores(outcome, "copy", "desk 3"));
+    let bench = Bench::new(documents, work);
+    bench.send().unwrap();
+    let theirs = ["their.test"];
+    assert_eq!(hosts_asked_by(&bench, &later()), theirs);
+
+    let session = &bench.session;
+    let copy = NewName::parse("Copy").unwrap();
+    let copied = session.duplicate_in_tree(&collection(), &copy, None, &Actor::User);
+    let copied = copied.unwrap().path;
+    let in_the_copy = copied.as_str().replace("collection.yaml", "later.yaml");
+    assert_eq!(hosts_asked_by(&bench, &path(&in_the_copy)), theirs);
+
+    let moved = session.move_in_tree(&later(), &Place::at_the_end_of(&bills), &Actor::User);
+    let moved = moved.unwrap();
+    assert_eq!(hosts_asked_by(&bench, &moved.path), theirs);
+    let back = session.undo_move(&moved.undo.unwrap(), &Actor::User);
+    assert_eq!(hosts_asked_by(&bench, &back.unwrap()), theirs);
+}
+
+#[test]
+fn a_server_that_gave_a_script_no_answer_counts_as_one_it_heard() {
+    let refused = |order: &SendOrder| SendError::NotConnected {
+        address: order.url.clone(),
+        kind: std::io::ErrorKind::ConnectionRefused,
+    };
+    for is_too_large in [false, true] {
+        let work = on("own before", |host, _| {
+            for url in ["https://api.test/", LOCAL] {
+                let _ = host.send(&get(url), &[], &StopSwitch::default());
+            }
+        });
+        let bench = Bench {
+            sender: Arc::new(FakeSender::new(move |order, _| {
+                if !is_too_large && order.url == LOCAL {
+                    return Err(refused(order));
+                }
+                Ok(answer_to(order, 200, &[], vec![0; 40 * 1024 * 1024]))
+            })),
+            ..Bench::new(shop("https://api.test/"), work)
+        };
+        bench.send().unwrap();
+        let asked = asked(&bench);
+        assert!(
+            asked.contains(&("api.test".to_owned(), a_script())),
+            "{is_too_large}: {asked:?}"
+        );
+    }
 }
