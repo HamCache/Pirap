@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -5,8 +6,9 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{SignatureHelpNext, SignatureHelpPrevious, Textarea};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, Focusable as _, KeyDownEvent,
-    ListSizingBehavior, Role, SharedString, Stateful, Window, div, px, uniform_list,
+    AnyElement, App, AvailableSpace, ContentMask, Context, Div, ElementId, Entity, Focusable as _,
+    KeyDownEvent, ListSizingBehavior, Role, SharedString, Stateful, Window, canvas, div, point, px,
+    size, uniform_list,
 };
 use pirap_icons::Icon;
 use pirap_text::{Msg, without_word_ends};
@@ -25,6 +27,7 @@ const RIGHT: f32 = 5.;
 const FORM_AT_LEAST: f32 = 640.;
 const TEXT_AT_LEAST: f32 = 84.;
 const LINE: f32 = 21.;
+const FAR_ABOVE: f32 = -10_000.;
 
 const CHECK: Track = Track::Fixed(26.);
 const DELETE: Track = Track::Fixed(24.);
@@ -310,13 +313,55 @@ impl KeyValues {
         Some(line.into_any_element())
     }
 
+    fn focused_row(&self, window: &Window, cx: &App) -> Option<usize> {
+        self.rows.iter().position(|row| {
+            let mut texts = row.cells.iter().flat_map(|cells| &cells.texts);
+            texts.any(|text| text.read(cx).focus_handle(cx).is_focused(window))
+        })
+    }
+
+    fn keep_typing_alive(
+        &self,
+        drawn: Rc<Cell<Range<usize>>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let index = self.focused_row(window, cx)?;
+        let table = cx.entity();
+        let keeper = canvas(
+            move |bounds, window, cx| {
+                if drawn.take().contains(&index) {
+                    return None;
+                }
+                let mut row = table.update(cx, |table, cx| table.row(index, window, cx))?;
+                let out_of_sight = point(bounds.left(), px(FAR_ABOVE));
+                let space = size(
+                    AvailableSpace::Definite(bounds.size.width),
+                    AvailableSpace::Definite(px(ROW)),
+                );
+                row.prepaint_as_root(out_of_sight, space, window, cx);
+                Some(row)
+            },
+            |_, row, window, cx| {
+                if let Some(mut row) = row {
+                    let nowhere = Some(ContentMask::default());
+                    window.with_content_mask(nowhere, |window| row.paint(window, cx));
+                }
+            },
+        );
+        Some(keeper.absolute().top_0().left_0().w_full().h(px(0.)))
+    }
+
     fn table(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         self.reach.follow(self.rows.len(), &self.scroll, window, cx);
         let (table, reach) = (cx.entity(), self.reach.clone());
+        let drawn = Rc::new(Cell::new(0..0));
+        let keeper = self.keep_typing_alive(drawn.clone(), window, cx);
         let list = uniform_list(
             "rows",
             self.rows.len(),
             move |range: Range<usize>, window, cx| {
+                drawn.set(range.clone());
                 reach.rows(range, cx, |index, cx| {
                     table.update(cx, |table, cx| table.row(index, window, cx))
                 })
@@ -331,13 +376,15 @@ impl KeyValues {
             KeyValueColumns::KeyAndValue | KeyValueColumns::WithDescription => 0.,
         };
         let rows = div()
+            .relative()
             .flex()
             .flex_col()
             .w_full()
             .min_w(px(at_least))
             .min_h_0()
             .child(self.header(cx))
-            .child(list);
+            .child(list)
+            .children(keeper);
         div()
             .id(self.id.clone())
             .test_support()

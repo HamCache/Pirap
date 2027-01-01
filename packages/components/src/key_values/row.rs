@@ -125,6 +125,10 @@ impl KeyValues {
                 let Some(row) = self.row_mut(id) else { return };
                 row.write(column, typed);
                 self.grow();
+                if let Some(index) = self.index_of(id) {
+                    self.scroll
+                        .scroll_to_item(index, gpui_kit::ScrollStrategy::Nearest);
+                }
                 self.changed(cx);
             }
             VariableEvent::EnterPressed { with_command } => {

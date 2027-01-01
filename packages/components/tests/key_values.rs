@@ -555,3 +555,26 @@ fn a_row_that_is_emptied_is_no_row_and_a_given_empty_one_stays(cx: &mut TestAppC
     assert_eq!(page.keys(), ["z", "", "c"]);
     assert_eq!(origins, [None, Some(0), Some(1)]);
 }
+
+#[gpui_kit::test]
+fn typing_in_a_row_that_was_scrolled_away_is_kept_and_shows_the_row(cx: &mut TestAppContext) {
+    let rows = (0..500)
+        .map(|at| row(&format!("key{at}"), "v", ""))
+        .collect();
+    let mut page = page(cx, rows);
+    page.click("key-0");
+    page.press("end");
+    page.write("a");
+    page.cx.update(|window, cx| {
+        window.scroll("params", ScrollDelta::Pixels(point(px(0.), px(-900.))), cx);
+    });
+    page.settle();
+    assert!(page.is_shown("key-30"), "the table is scrolled");
+    page.cx.simulate_input("b");
+    page.settle();
+    assert_eq!(page.keys()[0], "key0ab");
+    assert!(page.is_shown("key-0") && !page.is_shown("key-30"));
+    page.write("c");
+    assert_eq!(page.keys()[0], "key0abc");
+    assert_eq!(page.focused().as_deref(), Some("Key, row 1"));
+}
