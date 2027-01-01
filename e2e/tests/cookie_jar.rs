@@ -39,7 +39,6 @@ const CSRF: &str = "a7Kq2";
 
 #[derive(Debug, Clone)]
 struct Received {
-    path: String,
     cookie: String,
 }
 
@@ -110,7 +109,7 @@ fn serve(mut stream: TcpStream, received: &Mutex<Vec<Received>>) {
         received
             .lock()
             .expect("no request panicked")
-            .push(Received { path, cookie });
+            .push(Received { cookie });
         let answer = format!("HTTP/1.1 200 OK\r\n{lines}Content-Length: 2\r\n\r\nok");
         if stream.write_all(answer.as_bytes()).is_err() {
             return;
@@ -260,10 +259,11 @@ fn history(session: &WorkspaceSession) -> Vec<(String, u16)> {
     let entries = page.newest_first.iter().rev();
     entries
         .filter_map(|entry| match &entry.event {
-            LoggedEvent::Known(Event::RequestSent { url, result, .. }) => match result {
-                SendResult::Answered { status, .. } => Some((url.as_str().to_owned(), *status)),
-                _ => None,
-            },
+            LoggedEvent::Known(Event::RequestSent {
+                url,
+                result: SendResult::Answered { status, .. },
+                ..
+            }) => Some((url.as_str().to_owned(), *status)),
             _ => None,
         })
         .collect()
