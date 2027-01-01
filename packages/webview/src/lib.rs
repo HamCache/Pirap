@@ -32,4 +32,6 @@ pub enum WhyClosed {
     NoRules,
     #[error("the window cannot show a page")]
     NoPlace,
+    #[error("the process of the page ended")]
+    ProcessEnded,
 }

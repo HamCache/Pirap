@@ -55,6 +55,6 @@ fn for_the_tab(event: pirap_webview::PageEvent) -> Option<PageEvent> {
 fn why(closed: WhyClosed) -> WhyNoPage {
     match closed {
         WhyClosed::NoSwitch(_) | WhyClosed::NoRules => WhyNoPage::CannotBeLocked,
-        WhyClosed::NoPlace => WhyNoPage::NoPlace,
+        WhyClosed::NoPlace | WhyClosed::ProcessEnded => WhyNoPage::NoPlace,
     }
 }

@@ -16,7 +16,7 @@ use pirap_application::session::{PageAccess, WorkspaceSession};
 use pirap_application::testing::FakeConsent;
 use pirap_domain::Actor;
 use pirap_webview::testing::{OpenPage, UnshownWindow, run_until, stay_unseen};
-use pirap_webview::{LockedPage, PageEvent, PageView};
+use pirap_webview::{LockedPage, PageEvent, PageView, WhyClosed};
 
 use support::shop::{real_ports, request, send};
 use support::{TestFolder, open, start, write};
@@ -28,7 +28,7 @@ const DRAW_LIMIT: Duration = Duration::from_secs(20);
 const PROBE_LIMIT: Duration = Duration::from_secs(20);
 const TIME_TO_STILL_GET_OUT: Duration = Duration::from_secs(3);
 
-const TESTS: [(&str, fn()); 5] = [
+const TESTS: [(&str, fn()); 6] = [
     (
         "the_example_page_of_postman_is_drawn_from_the_answer",
         the_example_page_of_postman_is_drawn_from_the_answer,
@@ -48,6 +48,10 @@ const TESTS: [(&str, fn()); 5] = [
     (
         "the_menu_of_a_page_has_nothing_that_leads_out",
         the_menu_of_a_page_has_nothing_that_leads_out,
+    ),
+    (
+        "a_page_whose_process_ends_is_told_as_closed",
+        a_page_whose_process_ends_is_told_as_closed,
     ),
 ];
 
@@ -204,6 +208,16 @@ fn the_menu_of_a_page_has_nothing_that_leads_out() {
         "an item of a later WebKit",
     ]);
     assert_eq!(left, ["WKMenuItemIdentifierCopy"]);
+}
+
+fn a_page_whose_process_ends_is_told_as_closed() {
+    let desk = Desk::that_drew("<p>hi</p>", THE_ANSWER_ITSELF);
+    let shown = desk.show();
+    let ended = PageEvent::Closed(WhyClosed::ProcessEnded);
+    assert!(!shown.events.borrow().contains(&ended));
+    assert!(shown.view.end_its_process());
+    let is_told = || shown.events.borrow().contains(&ended);
+    assert!(run_until(DRAW_LIMIT, is_told), "{:?}", shown.events);
 }
 
 struct Desk {
