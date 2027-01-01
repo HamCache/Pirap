@@ -201,8 +201,9 @@ impl RequestScreen {
 
     pub(super) fn show_part(&mut self, part: AnswerPart, cx: &mut Context<Self>) {
         if let Some(page) = &self.model.page {
+            let before = self.part(page);
             self.answer_part.insert(page.item.path.clone(), part);
-            self.ask_for_the_page(cx);
+            self.turn_to_the_page(before, cx);
             cx.notify();
         }
     }

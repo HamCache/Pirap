@@ -195,6 +195,7 @@ impl RequestScreen {
             | Question::NewHost { .. }
             | Question::Vault { .. }
             | Question::Packages { .. }
+            | Question::PageHost { .. }
             | Question::Changes { .. }
             | Question::HeaderSetName { .. }
             | Question::DeleteHeaderSet { .. }
@@ -511,6 +512,11 @@ impl RequestScreen {
                 deliveries,
                 ..
             } => self.new_host(question, &name, &deliveries, asking, cx),
+            Question::PageHost {
+                question,
+                name,
+                asked,
+            } => self.page_question(question, name, &asked, asking, cx),
             Question::Guard(guard) => self.guard(&guard, asking, cx),
             Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
             Question::HeaderSetName { of, .. } => self.header_set_name(of, asking, cx)?,

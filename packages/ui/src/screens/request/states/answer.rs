@@ -286,7 +286,7 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
         "answer-headers" => AnswerPart::Headers,
         "answer-cookies" => AnswerPart::Cookies,
         "answer-tests" => AnswerPart::Tests,
-        "viz" | "vizempty" | "vizerr" => AnswerPart::Visualize,
+        "viz" | "vizempty" | "vizerr" | "vizhost" | "vizblock" | "vizon" => AnswerPart::Visualize,
         _ => AnswerPart::Body,
     };
     let model = match name {
@@ -337,7 +337,9 @@ pub(super) fn state(name: &str, now: Instant) -> Option<(RequestModel, AnswerPar
             }
             model
         }
-        "viz" | "vizempty" | "vizerr" => super::visualize::state(name)?,
+        "viz" | "vizempty" | "vizerr" | "vizhost" | "vizblock" | "vizon" => {
+            super::visualize::state(name)?
+        }
         _ => super::packages::state(name, sending(now))?,
     };
     Some((model, part))

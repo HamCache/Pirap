@@ -11,10 +11,11 @@ use common::requests::{document, enter, in_orders, path, request, shop_with};
 use common::server::SlowServer;
 use common::shop::{Shop, dev};
 use common::{Opened, open_as_saved};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, ElementId, Modifiers, Pixels, TestAppContext, px, size};
 use pirap_application::ports::{
-    AppStore as _, DocumentStore as _, PageAnswer, PageHost, PageScript, ScriptMoment,
-    TemplateFault, Visual, VisualPage, VisualProblem,
+    AppStore as _, AppStoreError, DocumentStore as _, PageAnswer, PageHost, PageScript,
+    ScriptMoment, TemplateFault, Visual, VisualPage, VisualProblem,
 };
 use pirap_application::testing::{FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_components::Toast;
@@ -28,6 +29,9 @@ const VISUALIZE: &str = "answer-parts-4";
 const BODY: &str = "answer-parts-0";
 const PAGE: &str = "script-page";
 const CDN: &str = "https://cdn.example.test";
+const ALLOW: &str = "allow-page-host";
+const REFUSE: &str = "refuse-page-host";
+const CHANGE: (&str, usize) = ("page-hosts", 0);
 const URL_OF_LIST: &str = "http://shop.test/List";
 const SCRIPT: &str = "const order = pm.response.json();
 const page = `
@@ -137,7 +141,50 @@ fn with_the_page<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) ->
     app
 }
 
+fn with_the_question<'a>(shop: &Shop, language: &str, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = with_the_page(shop, language, cx);
+    app.comes("the question", |app| app.has(ALLOW));
+    app
+}
+
+fn kept(shop: &Shop) -> Vec<(String, bool)> {
+    let answers = shop.fakes.app.page_answers(&shop.root).unwrap();
+    let mut kept: Vec<_> = answers
+        .into_iter()
+        .map(|answer| (answer.host.origin().to_owned(), answer.is_allowed))
+        .collect();
+    kept.sort();
+    kept
+}
+
+fn last_reaches(shop: &Shop) -> bool {
+    let opened = shop.fakes.pages.opened();
+    let cdn = PageHost::of(CDN).unwrap();
+    opened.last().unwrap().allowed.contains(&cdn)
+}
+
 impl Opened<'_> {
+    fn answer(&mut self, shop: &Shop, id: impl Into<ElementId>, by_keyboard: bool) {
+        let id = id.into();
+        shop.fakes.clock.advance_millis(1000);
+        if !by_keyboard {
+            return self.click(id);
+        }
+        for _ in 0..100 {
+            if self.is_focused(id.clone()) {
+                return self.press("enter");
+            }
+            self.press("tab");
+        }
+        panic!("Tab does not reach {id}: {:?}", self.labels());
+    }
+
+    fn opens_create_beside_it(&mut self) {
+        let row = self.row("List");
+        self.click_twice(("request", row));
+        self.click_row("Create");
+    }
+
     fn comes(&mut self, what: &str, is_so: impl Fn(&mut Self) -> bool) {
         let started = Instant::now();
         loop {
@@ -228,11 +275,407 @@ fn the_page_of_a_script_is_shown_to_the_mouse_and_the_keyboard(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
-fn a_host_that_waits_for_an_answer_stays_blocked(cx: &mut TestAppContext) {
-    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+fn tab_goes_past_the_page_both_ways(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(order_page()));
     let mut app = with_the_page(&shop, "en", cx);
-    assert!(shop.fakes.pages.opened()[0].allowed.is_empty());
-    assert!(app.says("This page is not connected to the internet"));
+    for key in ["tab", "shift-tab"] {
+        app.tab_to(PAGE);
+        app.press(key);
+        assert!(!app.is_focused(PAGE), "{key} stays on the page");
+    }
+}
+
+#[gpui_kit::test]
+fn a_host_that_waits_for_an_answer_stays_blocked(cx: &mut TestAppContext) {
+    for (language, words, allow, refuse) in [
+        (
+            "en",
+            [
+                "Let this page connect to cdn.example.test?",
+                "The page in the Visualize tab of List asks for a file from this host",
+                "/chart.js",
+                "A script that runs in this page",
+                "The page can load files from this host, and can send the data of the answer to \
+                 it. Pirap asks again when the template changes.",
+                "The page still shows, without the parts that need this file",
+                "This page cannot read your files, variables or secrets",
+                "This page is waiting for your answer",
+            ],
+            "Allow this host",
+            "Do not allow",
+        ),
+        (
+            "th",
+            [
+                "ให้หน้านี้ต่อ cdn.example.test ไหม?",
+                "หน้าในแท็บ Visualize ของ List ขอไฟล์จาก host นี้",
+                "/chart.js",
+                "script ที่จะรันในหน้านี้",
+                "หน้านี้รับไฟล์จาก host นี้ได้ และส่งข้อมูลในคำตอบไปที่ host นี้ได้ \
+                 พิราบถามใหม่เมื่อ template เปลี่ยน",
+                "หน้านี้ยังแสดง แต่ส่วนที่ต้องใช้ไฟล์นี้จะไม่ขึ้น",
+                "หน้านี้อ่านไฟล์ในเครื่อง ตัวแปร และค่าลับไม่ได้",
+                "หน้านี้กำลังรอคุณตอบ",
+            ],
+            "อนุญาต host นี้",
+            "ไม่อนุญาต",
+        ),
+    ] {
+        let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+        let mut app = with_the_question(&shop, language, cx);
+        for said in words {
+            assert!(app.says(said), "{said}: {:?}", app.texts());
+        }
+        assert_eq!(app.label(ALLOW), allow);
+        assert_eq!(app.label(REFUSE), refuse);
+        assert!(app.is_focused(REFUSE), "the safe answer has the focus");
+        app.press("escape");
+        assert!(app.has(ALLOW), "Escape is no answer");
+        assert!(shop.fakes.pages.opened()[0].allowed.is_empty());
+        assert!(kept(&shop).is_empty());
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_no_keeps_the_page_without_the_host_until_the_user_chooses_again(cx: &mut TestAppContext) {
+    for (language, blocked, again, only) in [
+        (
+            "en",
+            "This page is not connected to cdn.example.test and parts of it may be missing",
+            "Choose again",
+            "This page can only connect to cdn.example.test",
+        ),
+        (
+            "th",
+            "หน้านี้ไม่ได้ต่อ cdn.example.test บางส่วนอาจไม่ขึ้น",
+            "เลือกใหม่",
+            "หน้านี้ต่อได้เฉพาะ cdn.example.test",
+        ),
+    ] {
+        for by_keyboard in [false, true] {
+            let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+            let mut app = with_the_question(&shop, language, cx);
+            app.answer(&shop, REFUSE, by_keyboard);
+            app.comes("the no", |app| app.says(blocked));
+            app.comes("the no is kept", |_| {
+                kept(&shop) == [(CDN.to_owned(), false)]
+            });
+            assert!(app.has(FAKE_PAGE) && !app.has(ALLOW));
+            let opened = shop.fakes.pages.opened();
+            assert!(opened.iter().all(|page| page.allowed.is_empty()));
+
+            assert_eq!(app.label(CHANGE), again);
+            app.answer(&shop, CHANGE, by_keyboard);
+            app.comes("the question again", |app| app.has(ALLOW));
+            app.answer(&shop, ALLOW, by_keyboard);
+            app.comes("the yes", |app| app.says(only));
+            app.comes("the page with the host", |_| last_reaches(&shop));
+            assert!(!app.says(blocked), "{:?}", app.texts());
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_yes_opens_the_page_with_the_host_until_the_user_stops_it(cx: &mut TestAppContext) {
+    for (language, only, stop, blocked) in [
+        (
+            "en",
+            "This page can only connect to cdn.example.test",
+            "Stop allowing",
+            "This page is not connected to cdn.example.test and parts of it may be missing",
+        ),
+        (
+            "th",
+            "หน้านี้ต่อได้เฉพาะ cdn.example.test",
+            "เลิกอนุญาต",
+            "หน้านี้ไม่ได้ต่อ cdn.example.test บางส่วนอาจไม่ขึ้น",
+        ),
+    ] {
+        for by_keyboard in [false, true] {
+            let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+            let mut app = with_the_question(&shop, language, cx);
+            app.answer(&shop, ALLOW, by_keyboard);
+            app.comes("the page with the host", |_| last_reaches(&shop));
+            assert!(app.says(only), "{:?}", app.texts());
+            assert_eq!(kept(&shop), [(CDN.to_owned(), true)]);
+            assert!(shop.fakes.pages.opened()[1].document.contains(CDN));
+            assert_eq!(shop.fakes.pages.alive(), 1);
+
+            assert_eq!(app.label(CHANGE), stop);
+            app.answer(&shop, CHANGE, by_keyboard);
+            app.comes("the page without it", |_| !last_reaches(&shop));
+            assert!(app.says(blocked), "{:?}", app.texts());
+            assert_eq!(shop.fakes.pages.opened().len(), 3);
+            assert_eq!(shop.fakes.pages.alive(), 1);
+            assert_eq!(kept(&shop), [(CDN.to_owned(), false)]);
+            assert!(!app.has(ALLOW));
+            assert!(!by_keyboard || app.is_focused(CHANGE));
+            app.close();
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_changed_template_is_asked_about_again(cx: &mut TestAppContext) {
+    let (shop, drawing) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let mut app = with_the_question(&shop, "en", cx);
+    app.answer(&shop, ALLOW, false);
+    app.comes("the page with the host", |_| last_reaches(&shop));
+
+    shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    app.comes("the same template again", |_| {
+        shop.fakes.pages.opened().len() == 3
+    });
+    assert!(last_reaches(&shop) && !app.has(ALLOW));
+
+    drawing.is_now(Some(page(&format!(
+        "<p>New</p><script src=\"{CDN}/chart.js\"></script>"
+    ))));
+    shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    app.comes("the question", |app| app.has(ALLOW));
+    assert!(!last_reaches(&shop));
+    assert_eq!(kept(&shop), []);
+}
+
+#[gpui_kit::test]
+fn a_second_request_asks_for_itself(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let mut create = request("Create", "POST");
+    SCRIPT.clone_into(&mut create.scripts.after_response);
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(in_orders("create"), document(create));
+    let mut app = with_the_question(&shop, "en", cx);
+    app.answer(&shop, ALLOW, false);
+    app.comes("the page with the host", |_| last_reaches(&shop));
+    app.opens_create_beside_it();
+    shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    app.comes("the answer", |app| app.has(VISUALIZE));
+    assert!(!app.has(ALLOW));
+    app.click(VISUALIZE);
+    app.comes("the question", |app| app.has(ALLOW));
+    assert!(app.says("The page in the Visualize tab of Create asks for a file from this host"));
+    assert!(!last_reaches(&shop));
+    app.answer(&shop, REFUSE, false);
+    app.comes("both answers are kept", |_| kept(&shop).len() == 2);
+
+    app.click_row("List");
+    app.comes("the first page", |app| app.has(FAKE_PAGE));
+    assert!(app.says("This page can only connect to cdn.example.test"));
+    assert!(!app.has(ALLOW));
+    assert_eq!(shop.fakes.pages.opened().len(), 3);
+}
+
+#[gpui_kit::test]
+fn nobody_is_asked_about_a_page_that_is_not_looked_at(cx: &mut TestAppContext) {
+    type Step = fn(&mut Opened<'_>);
+    let places: [(&str, Step, Step); 4] = [
+        (
+            "another request",
+            |app| app.opens_create_beside_it(),
+            |app| app.click_row("List"),
+        ),
+        (
+            "another menu",
+            |app| app.click(("menu", Menu::Environment as usize)),
+            |app| app.click(("menu", Menu::Request as usize)),
+        ),
+        (
+            "the chooser",
+            |app| app.send(Command::InspectFolder("/work/shop".into())),
+            |app| app.click("leave-folder"),
+        ),
+        (
+            "another window of the app",
+            |app| {
+                let branches = (app.shell).read_with(app.cx, |shell, _| shell.branches.clone());
+                app.cx.update(|window, cx| {
+                    branches.update(cx, |branches, cx| branches.open(window, cx));
+                });
+                app.settle();
+                assert!(app.has("branch-panel"));
+            },
+            |app| {
+                assert!(app.has("branch-panel"), "it was closed for the question");
+                app.click("close-branches");
+            },
+        ),
+    ];
+    for (place, leave, come_back) in places {
+        let (mut shop, drawing) = shop_that_draws(Some(order_page()));
+        let server = SlowServer::default();
+        shop.fakes.sender = server.sender();
+        server.answer(URL_OF_LIST, 200, "{}");
+        let mut app = with_the_page(&shop, "en", cx);
+        drawing.is_now(Some(page_that_asks_the_cdn()));
+        shop.fakes.clock.advance_millis(1000);
+        app.click("send");
+        app.comes("the second send", |_| server.got().len() == 2);
+        leave(&mut app);
+        server.answer(URL_OF_LIST, 200, "{}");
+        app.comes("the script ran", |_| shop.fakes.scripts.ran().len() == 2);
+        app.settle();
+        assert!(!app.has(ALLOW), "{place}");
+        come_back(&mut app);
+        app.comes(place, |app| app.has(ALLOW));
+        assert!(!last_reaches(&shop), "{place}");
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn nobody_is_asked_while_another_part_of_the_answer_is_shown(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let mut app = answered(&shop, "en", cx);
+    app.settle();
+    assert!(!app.has(ALLOW), "the body is shown");
+    assert!(shop.fakes.pages.opened().is_empty());
+    app.cx.update(|window, cx| {
+        window.click(VISUALIZE, cx);
+        window.render_frame(cx);
+        window.click(BODY, cx);
+    });
+    app.comes("the page is read", |app| {
+        app.has(BODY) && !app.has(FAKE_PAGE)
+    });
+    for _ in 0..20 {
+        app.settle();
+        assert!(!app.has(ALLOW), "the user went back to the body");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    app.click(VISUALIZE);
+    app.comes("the question", |app| app.has(ALLOW));
+}
+
+#[gpui_kit::test]
+fn two_hosts_are_asked_about_one_at_a_time_and_not_too_fast(cx: &mut TestAppContext) {
+    let fonts = "https://fonts.example.test";
+    let (shop, _) = shop_that_draws(Some(page(&format!(
+        "<script src=\"{CDN}/chart.js\"></script><img src=\"{fonts}/a.png\">"
+    ))));
+    let mut app = with_the_question(&shop, "en", cx);
+    assert!(app.says("Let this page connect to cdn.example.test?"));
+    app.answer(&shop, ALLOW, false);
+    app.comes("the second question", |app| {
+        app.says("Let this page connect to fonts.example.test?")
+    });
+    assert!(app.says("An image of this page"), "{:?}", app.texts());
+    assert!(app.is_focused(REFUSE));
+    app.click(ALLOW);
+    assert!(app.has(ALLOW), "a double click answers one question");
+    assert_eq!(kept(&shop).len(), 1);
+    app.answer(&shop, REFUSE, false);
+    app.comes("both answers", |app| {
+        app.says("This page can only connect to cdn.example.test")
+            && app.says(
+                "This page is not connected to fonts.example.test and parts of it may be missing",
+            )
+    });
+    app.comes("both are kept", |_| {
+        kept(&shop) == [(CDN.to_owned(), true), (fonts.to_owned(), false)]
+    });
+    let last = shop.fakes.pages.opened().pop().unwrap();
+    assert_eq!(last.allowed, [PageHost::of(CDN).unwrap()].into());
+}
+
+#[gpui_kit::test]
+fn a_host_that_a_page_builds_while_it_runs_is_named_without_a_button(cx: &mut TestAppContext) {
+    for (language, said) in LANGUAGES.into_iter().zip([
+        "This page is not connected to late.example.test and parts of it may be missing",
+        "หน้านี้ไม่ได้ต่อ late.example.test บางส่วนอาจไม่ขึ้น",
+    ]) {
+        let (shop, _) = shop_that_draws(Some(order_page()));
+        let mut app = with_the_page(&shop, language, cx);
+        let late = PageHost::of("https://late.example.test").unwrap();
+        for _ in 0..2 {
+            shop.fakes.pages.tell(PageEvent::Blocked(late.clone()));
+        }
+        app.comes("the name of the host", |app| app.says(said));
+        assert!(!app.has(CHANGE) && !app.has(ALLOW) && app.has(FAKE_PAGE));
+        assert_eq!(shop.fakes.pages.opened().len(), 1);
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn a_refused_host_that_the_page_still_tries_is_named_once(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let mut app = with_the_question(&shop, "en", cx);
+    let cdn = PageHost::of(CDN).unwrap();
+    shop.fakes.pages.tell(PageEvent::Blocked(cdn));
+    app.answer(&shop, REFUSE, false);
+    app.comes("the no", |app| app.has(CHANGE));
+    let bars = app.texts();
+    let bars = bars.iter().filter(|text| text.contains("not connected"));
+    assert_eq!(bars.count(), 1);
+}
+
+#[gpui_kit::test]
+fn many_hosts_do_not_push_the_page_away(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(order_page()));
+    let mut app = with_the_page(&shop, "en", cx);
+    app.is_small();
+    for number in 1..=200 {
+        let host = PageHost::of(&format!("https://h{number}.example.test")).unwrap();
+        shop.fakes.pages.tell(PageEvent::Blocked(host));
+    }
+    app.comes("the names", |app| {
+        let texts = app.texts();
+        let mut texts = texts.iter();
+        texts.any(|text| text.contains("h1.example.test, h2.example.test, h3.example.test and"))
+    });
+    assert!(app.bounds(PAGE).size.height > px(40.));
+}
+
+#[gpui_kit::test]
+fn stopping_a_host_reaches_the_other_pages_of_the_same_script(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let documents = &shop.workspace.documents;
+    let collection = path("collections/orders/collection.yaml");
+    let loaded = documents.load(&collection).unwrap().document;
+    let mut group = loaded.group().unwrap().clone();
+    SCRIPT.clone_into(&mut group.scripts.after_response);
+    documents.edit_outside(collection, Document::Collection(group));
+    let mut list = request("List", "GET");
+    list.scripts.after_response.clear();
+    documents.edit_outside(in_orders("list"), document(list));
+    let mut app = with_the_question(&shop, "en", cx);
+    app.answer(&shop, ALLOW, false);
+    app.comes("the page with the host", |_| last_reaches(&shop));
+    app.opens_create_beside_it();
+    shop.fakes.clock.advance_millis(1000);
+    app.click("send");
+    app.comes("the answer", |app| app.has(VISUALIZE));
+    app.click(VISUALIZE);
+    app.comes("the second page", |_| shop.fakes.pages.alive() == 2);
+    assert!(last_reaches(&shop) && !app.has(ALLOW));
+
+    app.answer(&shop, CHANGE, false);
+    app.comes("the page without the host", |app| {
+        app.has(FAKE_PAGE) && !last_reaches(&shop)
+    });
+    assert_eq!(shop.fakes.pages.alive(), 1, "the hidden page is stopped");
+    app.click_row("List");
+    app.comes("the first page", |app| app.has(FAKE_PAGE));
+    assert!(!last_reaches(&shop));
+    assert!(app.has(CHANGE) && !app.has(ALLOW));
+}
+
+#[gpui_kit::test]
+fn an_answer_that_cannot_be_kept_is_told_and_holds_for_this_page(cx: &mut TestAppContext) {
+    let (shop, _) = shop_that_draws(Some(page_that_asks_the_cdn()));
+    let mut app = with_the_question(&shop, "en", cx);
+    shop.fakes.app.refuse_answers(Some(AppStoreError::DiskFull));
+    app.answer(&shop, REFUSE, false);
+    app.comes("the trouble", |app| app.has("toast"));
+    assert!(!app.has(ALLOW), "the question does not come back");
+    assert!(app.has(CHANGE) && app.has(FAKE_PAGE));
+    assert!(!last_reaches(&shop));
+    assert_eq!(kept(&shop), []);
 }
 
 #[gpui_kit::test]
