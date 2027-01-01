@@ -52,7 +52,7 @@ impl State {
             None => None,
         };
         Ok(OnScreen {
-            moves_seen: self.moves_followed.len(),
+            moves_seen: self.moves.count(),
             head: self.head.clone(),
             document,
             own,

@@ -1,12 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use pirap_domain::{
     BranchKey, ContentHash, DocPath, Document, SecretValue, Variable, WorkspaceState,
 };
 
-use super::super::{LoadedEntry, Notice, OpenDraft, State, WorkspaceSession};
+use super::super::{EditPlace, LoadedEntry, Notice, OpenDraft, State, WorkspaceSession};
 use super::plan::{Regrouped, Relocation, order_in};
 use crate::document_fields::{with_other_names, with_other_names_in};
+
+const MOST_MOVES: usize = 4096;
 
 type Hashes = BTreeMap<DocPath, ContentHash>;
 
@@ -24,30 +26,116 @@ impl MovedItem {
 }
 
 #[derive(Debug, Clone)]
-pub(in crate::session) struct Departure {
+struct Departure {
     branch: BranchKey,
     from: DocPath,
     to: Option<DocPath>,
+    with_other_names: BTreeSet<DocPath>,
+}
+
+impl Departure {
+    fn takes_along(&self, path: &DocPath) -> bool {
+        *path == self.from || self.from.holds(path)
+    }
+
+    fn for_the_window(&self) -> Option<MovedItem> {
+        let to = self.to.clone().filter(|_| !self.from.is_unsaved())?;
+        Some(MovedItem {
+            branch: self.branch.clone(),
+            from: self.from.clone(),
+            to,
+        })
+    }
+}
+
+#[derive(Default)]
+pub(in crate::session) struct Moves {
+    kept: VecDeque<Departure>,
+    dropped: usize,
+    told: usize,
+}
+
+impl Moves {
+    pub(in crate::session) fn count(&self) -> usize {
+        self.dropped + self.kept.len()
+    }
+
+    fn add(&mut self, departure: Departure) {
+        if self.kept.len() == MOST_MOVES {
+            let oldest = MOST_MOVES / 2;
+            self.kept.drain(..oldest);
+            self.dropped += oldest;
+        }
+        self.kept.push_back(departure);
+    }
+
+    fn untold(&self) -> impl Iterator<Item = MovedItem> {
+        let heard = self.told.saturating_sub(self.dropped);
+        let untold = self.kept.iter().skip(heard);
+        untold.filter_map(Departure::for_the_window)
+    }
+
+    fn take_the_untold(&mut self) -> Vec<MovedItem> {
+        let untold = self.untold().collect();
+        self.told = self.count();
+        untold
+    }
+
+    fn seen_at(&self, branch: &BranchKey, path: &DocPath) -> usize {
+        let last = self
+            .kept
+            .iter()
+            .rposition(|one| one.branch == *branch && one.takes_along(path));
+        self.dropped + last.map_or(0, |last| last + 1)
+    }
+
+    fn follow(
+        &self,
+        branch: &BranchKey,
+        path: &DocPath,
+        moves_seen: usize,
+        can_follow: impl Fn(&Departure, &DocPath) -> bool,
+    ) -> Option<DocPath> {
+        let seen = moves_seen.checked_sub(self.dropped)?;
+        let later = self.kept.iter().skip(seen);
+        let mut here = later.filter(|one| one.branch == *branch);
+        here.try_fold(path.clone(), |path, one| {
+            if !one.takes_along(&path) {
+                return Some(path);
+            }
+            let to = one.to.as_ref().filter(|_| can_follow(one, &path))?;
+            path.moved_with(&one.from, to)
+        })
+    }
 }
 
 impl State {
+    pub(in crate::session) fn edit_place(&self, path: &DocPath) -> EditPlace {
+        let branch = self.head.branch.clone();
+        let moves_seen = self.moves.seen_at(&branch, path);
+        EditPlace::new(branch, path.clone(), self.ready(path).cloned(), moves_seen)
+    }
+
+    pub(in crate::session) fn path_now(&self, place: &EditPlace) -> Option<DocPath> {
+        let keeps_its_names =
+            |one: &Departure, path: &DocPath| !one.with_other_names.contains(path);
+        let branch = &self.head.branch;
+        self.moves
+            .follow(branch, place.path(), place.moves_seen(), keeps_its_names)
+    }
+
     pub(in crate::session) fn follow_to(&mut self, from: &DocPath, to: Option<&DocPath>) {
-        self.moves_followed.push(Departure {
+        self.moves.add(Departure {
             branch: self.head.branch.clone(),
             from: from.clone(),
             to: to.cloned(),
+            with_other_names: BTreeSet::new(),
         });
     }
 
     fn place_now(&self, logged: &DocPath, moves_seen: usize) -> Option<DocPath> {
-        let later = self.moves_followed.iter().skip(moves_seen);
-        let mut here = later.filter(|one| one.branch == self.head.branch);
-        let now = here.try_fold(logged.clone(), |path, one| {
-            if path != one.from && !one.from.holds(&path) {
-                return Some(path);
-            }
-            path.moved_with(&one.from, one.to.as_ref()?)
-        })?;
+        let branch = &self.head.branch;
+        let now = self.moves.follow(branch, logged, moves_seen, |_, _| true)?;
         self.knows(&now).then_some(now)
     }
 
@@ -105,11 +193,11 @@ impl State {
 
     fn remember_the_move(&mut self, relocation: &Relocation) {
         if !relocation.is_only_the_order() {
-            self.follow_to(&relocation.item, Some(&relocation.to));
-            self.moves_to_tell.push(MovedItem {
+            self.moves.add(Departure {
                 branch: self.head.branch.clone(),
                 from: relocation.item.clone(),
-                to: relocation.to.clone(),
+                to: Some(relocation.to.clone()),
+                with_other_names: relocation.renames.keys().cloned().collect(),
             });
         }
     }
@@ -225,11 +313,11 @@ impl WorkspaceSession {
     }
 
     pub fn take_the_moves(&self) -> Vec<MovedItem> {
-        std::mem::take(&mut self.state().moves_to_tell)
+        self.state().moves.take_the_untold()
     }
 
     pub fn has_moves_to_tell(&self) -> bool {
-        !self.state().moves_to_tell.is_empty()
+        self.state().moves.untold().next().is_some()
     }
 
     fn forget_drafts_that_moved(&self, left: &[DocPath], relocation: &Relocation) {

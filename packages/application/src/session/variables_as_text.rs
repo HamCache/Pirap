@@ -44,11 +44,7 @@ impl WorkspaceSession {
         let state = self.state();
         let variables = state.sheet(path)?.document.variables().to_vec();
         Some(VariablesText {
-            place: EditPlace::new(
-                state.head.branch.clone(),
-                path.clone(),
-                state.ready(path).cloned(),
-            ),
+            place: state.edit_place(path),
             text: variable_text::write(&variables),
             variables,
         })

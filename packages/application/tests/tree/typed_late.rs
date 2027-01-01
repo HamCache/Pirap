@@ -104,3 +104,61 @@ fn a_letter_for_a_deleted_request_stays_out_of_the_one_that_was_there_before() {
     assert_eq!(late, Err(SessionError::NotOpen(get())));
     assert_ne!(url_of(&session, &moved), "http://a.test/late");
 }
+
+#[test]
+fn a_letter_for_a_moved_request_stays_out_of_the_one_that_took_its_new_place() {
+    let lab = shop();
+    let session = lab.open();
+    let place = place_of(&session, &get());
+    let moved = move_to(&session, &get(), &Place::at_the_end_of(&orders()));
+    session.delete_in_tree(&moved, &Actor::User).unwrap();
+    let json = r#"{"name":"Another","url":"http://a.test/another"}"#;
+    lab.edit_outside(&moved, crate::shop::request(json));
+    let late = type_url(&session, &place, "http://a.test/late");
+    assert_eq!(late, Err(SessionError::NotOpen(get())));
+    assert_eq!(url_of(&session, &moved), "http://a.test/another");
+}
+
+#[test]
+fn a_letter_follows_a_first_save_and_the_move_after_it() {
+    let lab = shop();
+    let session = lab.open();
+    let new = session.start_request();
+    let place = place_of(&session, &new);
+    type_url(&session, &place, "http://a.test/n").unwrap();
+    let saved = save_first(&session, &new);
+    let moved = move_to(&session, &saved, &Place::at_the_end_of(&returns()));
+    type_url(&session, &place, "http://a.test/ne").unwrap();
+    assert_eq!(url_of(&session, &moved), "http://a.test/ne");
+}
+
+#[test]
+fn a_letter_for_a_saved_request_stays_out_of_the_next_new_one() {
+    let lab = shop();
+    let session = lab.open();
+    let first = session.start_request();
+    let place = place_of(&session, &first);
+    let saved = save_first(&session, &first);
+    let second = session.start_request();
+    assert_eq!(second, first);
+    assert_ne!(place_of(&session, &second), place);
+    type_url(&session, &place, "http://a.test/first").unwrap();
+    assert_eq!(url_of(&session, &saved), "http://a.test/first");
+    assert_eq!(url_of(&session, &second), "");
+}
+
+#[test]
+fn the_window_hears_of_each_move_once_and_not_of_a_first_save() {
+    let lab = shop();
+    let session = lab.open();
+    let new = session.start_request();
+    let saved = save_first(&session, &new);
+    assert!(!session.has_moves_to_tell());
+    let moved = move_to(&session, &saved, &Place::at_the_end_of(&returns()));
+    assert!(session.has_moves_to_tell());
+    let told = session.take_the_moves();
+    let targets: Vec<_> = told.iter().map(|one| one.target_of(&saved)).collect();
+    assert_eq!(targets, [Some(moved)]);
+    assert!(!session.has_moves_to_tell());
+    assert!(session.take_the_moves().is_empty());
+}
