@@ -2,8 +2,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use futures_channel::mpsc::{UnboundedSender, unbounded};
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Window, div, px};
+use gpui_kit::{App, MouseButton, Window, div, px};
 use pirap_ui::desk::pages::{OpenedPage, PageEvent, PageToOpen, PageViews, WhyNoPage};
 
 pub const FAKE_PAGE: &str = "fake-page";
@@ -14,6 +15,7 @@ pub struct FakePages {
     tell: RefCell<Option<UnboundedSender<PageEvent>>>,
     refusal: Cell<Option<WhyNoPage>>,
     on_screen: Rc<()>,
+    pressed: Rc<Cell<usize>>,
 }
 
 impl FakePages {
@@ -26,6 +28,14 @@ impl FakePages {
 
     pub fn opened(&self) -> Vec<PageToOpen> {
         self.opened.borrow().clone()
+    }
+
+    pub fn obeys(&self) {
+        self.refusal.set(None);
+    }
+
+    pub fn pressed(&self) -> usize {
+        self.pressed.get()
     }
 
     pub fn alive(&self) -> usize {
@@ -54,15 +64,21 @@ impl PageViews for FakePages {
         let words = words_of(&page.document);
         self.opened.borrow_mut().push(page);
         let alive = self.on_screen.clone();
+        let pressed = self.pressed.clone();
         let focus = cx.focus_handle();
         let draws = focus.clone();
         Ok(OpenedPage {
             draw: Box::new(move || {
                 let _alive = &alive;
+                let pressed = pressed.clone();
                 div()
                     .id(FAKE_PAGE)
+                    .test_support()
                     .track_focus(&draws)
                     .occlude()
+                    .on_mouse_down(MouseButton::Left, move |_, _, _| {
+                        pressed.set(pressed.get() + 1);
+                    })
                     .size_full()
                     .overflow_hidden()
                     .px(px(20.))
