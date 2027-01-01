@@ -258,3 +258,41 @@ fn a_credential_in_the_chosen_rows_is_asked_about_before_it_is_saved(cx: &mut Te
     );
     assert!(saved.contains("{{"), "{saved}");
 }
+
+#[gpui_kit::test]
+fn the_second_of_two_sets_of_one_name_is_the_one_renamed_and_deleted(cx: &mut TestAppContext) {
+    let shop = shop(with_sets());
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    app.pick("header-sets", 0);
+    app.replace("Team");
+    app.click("save-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team"]);
+    let workspace = shop.workspace.documents.load(&DocPath::workspace());
+    let Document::Workspace(mut workspace) = workspace.expect("workspace.yaml").document else {
+        panic!("workspace.yaml is not a workspace");
+    };
+    let mut second = workspace.header_sets[0].clone();
+    second.headers = vec![HeaderEntry::new("X-Second", "2")];
+    workspace.header_sets.push(second);
+    shop.edit_outside(&DocPath::workspace(), Document::Workspace(workspace));
+    app.settle();
+
+    app.click("manage-header-sets");
+    app.click("rename-set-1");
+    app.replace("Other");
+    app.click("save-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team", "Other: X-Second"]);
+
+    let workspace = shop.workspace.documents.load(&DocPath::workspace());
+    let Document::Workspace(mut workspace) = workspace.expect("workspace.yaml").document else {
+        panic!("workspace.yaml is not a workspace");
+    };
+    workspace.header_sets[1].name = "Team".to_owned();
+    shop.edit_outside(&DocPath::workspace(), Document::Workspace(workspace));
+    app.settle();
+    app.click("manage-header-sets");
+    app.click("delete-set-1");
+    app.click("confirm-delete-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team"]);
+}

@@ -1,4 +1,5 @@
 use pirap_application::ports::{AddedHeader, AddedState, AddedValue};
+use pirap_application::session::HeaderSetAt;
 use pirap_domain::{AuthData, DocPath, HeaderEntry, HeaderSet};
 
 use super::changed;
@@ -14,7 +15,10 @@ pub(super) fn state(name: &str) -> Option<RequestModel> {
         "set-name" => asking(|path| Question::HeaderSetName { path, of: None }),
         "set-delete" => asking(|path| Question::DeleteHeaderSet {
             path,
-            name: "JSON API".into(),
+            set: HeaderSetAt {
+                position: 0,
+                name: "JSON API".into(),
+            },
         }),
         "header-sets" => changed(|page| {
             typed(page);

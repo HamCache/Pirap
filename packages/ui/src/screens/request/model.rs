@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
+use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundRequest, EditPlace, NewName, RequestItem, RequestMenu, SecretFieldView, TokenView,
 };
@@ -83,11 +84,11 @@ pub enum Question {
     },
     HeaderSetName {
         path: DocPath,
-        of: Option<SharedString>,
+        of: Option<HeaderSetAt>,
     },
     DeleteHeaderSet {
         path: DocPath,
-        name: SharedString,
+        set: HeaderSetAt,
     },
 }
 
@@ -180,11 +181,11 @@ pub enum RequestCommand {
     LeaveQuestion,
     AskHeaderSetName {
         path: DocPath,
-        of: Option<String>,
+        of: Option<HeaderSetAt>,
     },
     AskToDeleteHeaderSet {
         path: DocPath,
-        name: String,
+        set: HeaderSetAt,
     },
     ChangeHeaderSets {
         path: DocPath,
@@ -195,8 +196,8 @@ pub enum RequestCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeaderSetChange {
     Add(String),
-    Rename { from: String, to: String },
-    Delete(String),
+    Rename { from: HeaderSetAt, to: String },
+    Delete(HeaderSetAt),
 }
 
 pub fn chosen_for_a_set(headers: &[HeaderEntry]) -> Vec<HeaderEntry> {

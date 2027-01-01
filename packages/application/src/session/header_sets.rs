@@ -8,6 +8,12 @@ use super::{Notice, ReadyDocument, SessionError, WorkspaceSession};
 use crate::save_guard::{Answers, SaveGuard};
 use crate::variables::Sheet;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderSetAt {
+    pub position: usize,
+    pub name: String,
+}
+
 impl WorkspaceSession {
     pub fn save_header_set(
         &self,
@@ -29,13 +35,13 @@ impl WorkspaceSession {
 
     pub fn replace_header_set(
         &self,
-        name: &str,
+        at: &HeaderSetAt,
         headers: Vec<HeaderEntry>,
         answers: &Answers,
         actor: &Actor,
     ) -> Result<SaveOutcome, SessionError> {
         self.change_header_sets(answers, actor, |sets| {
-            let position = position_of(sets, name)?;
+            let position = position_of(sets, at)?;
             let set = &mut sets[position];
             set.headers = keeping_unknown_fields(headers, &set.headers);
             Ok(())
@@ -44,13 +50,13 @@ impl WorkspaceSession {
 
     pub fn rename_header_set(
         &self,
-        name: &str,
+        at: &HeaderSetAt,
         new_name: &str,
         answers: &Answers,
         actor: &Actor,
     ) -> Result<SaveOutcome, SessionError> {
         self.change_header_sets(answers, actor, |sets| {
-            let renamed = position_of(sets, name)?;
+            let renamed = position_of(sets, at)?;
             sets[renamed].name = free_name(sets, new_name, Some(renamed))?;
             Ok(())
         })
@@ -58,12 +64,12 @@ impl WorkspaceSession {
 
     pub fn delete_header_set(
         &self,
-        name: &str,
+        at: &HeaderSetAt,
         answers: &Answers,
         actor: &Actor,
     ) -> Result<SaveOutcome, SessionError> {
         self.change_header_sets(answers, actor, |sets| {
-            sets.remove(position_of(sets, name)?);
+            sets.remove(position_of(sets, at)?);
             Ok(())
         })
     }
@@ -180,9 +186,10 @@ fn free_name(
     Ok(name.to_owned())
 }
 
-fn position_of(sets: &[HeaderSet], name: &str) -> Result<usize, SessionError> {
-    sets.iter()
-        .position(|set| set.name == name)
+fn position_of(sets: &[HeaderSet], at: &HeaderSetAt) -> Result<usize, SessionError> {
+    let found = sets.get(at.position).filter(|set| set.name == at.name);
+    found
+        .map(|_| at.position)
         .ok_or(SessionError::NoSuchHeaderSet)
 }
 
