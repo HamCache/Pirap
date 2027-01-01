@@ -21,6 +21,7 @@ use pirap_themes::tokens;
 use super::sent::SentRequest;
 use super::{Entry, HistoryScreen, Mood};
 use crate::screens::request::method::ink;
+use crate::screens::request::model::RequestCommand;
 use crate::screens::request::outcome::Got;
 use crate::screens::request::{AnswerBody, HoldsBody};
 use crate::shared::Command;
@@ -424,7 +425,12 @@ impl Whole {
             .into_any_element()
     }
 
-    fn draw(&mut self, window: &mut Window, cx: &mut Context<HistoryScreen>) -> Option<AnyElement> {
+    fn draw(
+        &mut self,
+        newtab: Button,
+        window: &mut Window,
+        cx: &mut Context<HistoryScreen>,
+    ) -> Option<AnyElement> {
         let entry = Arc::clone(&self.entry);
         let sent = SentRequest::of(&entry.event)?;
         let bytes = match (self.part, sent.result) {
@@ -450,13 +456,15 @@ impl Whole {
             .flex()
             .flex_none()
             .items_center()
+            .gap(px(12.))
             .min_h(px(57.))
             .px(px(20.))
             .py(px(12.))
             .border_t_1()
             .border_color(tokens(cx).line)
             .text_color(tokens(cx).muted)
-            .child(rich(&Msg::HistoryWholeSecrets, cx));
+            .child(rich(&Msg::HistoryWholeSecrets, cx).flex_1().min_w_0())
+            .child(newtab);
         let title = sent.title().text(cx);
         let frame = ModalFrame::new("history-whole", title, ModalKind::Form, &self.focus)
             .flex_col()
@@ -537,7 +545,8 @@ impl HistoryScreen {
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {
-        if self.whole.take().is_some() {
+        let was_opening = self.opening.take().is_some();
+        if self.whole.take().is_some() || was_opening {
             cx.notify();
         }
     }
@@ -614,15 +623,53 @@ impl HistoryScreen {
         }
     }
 
-    pub(super) fn whole_button(&self, entry: &Entry, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn whole_buttons(&self, entry: &Entry, cx: &Context<Self>) -> Option<AnyElement> {
         SentRequest::of(&entry.event)?;
+        let newtab = self.newtab_button("history-newtab", entry, cx).w_full();
         let entry = Arc::clone(entry);
         let button = Button::new("history-whole-open", Msg::HistoryWhole.text(cx))
             .w_full()
             .on_click(cx.listener(move |screen, _, window, cx| {
                 screen.open_whole(&entry, window, cx);
             }));
-        Some(div().mt(px(12.)).child(button).into_any_element())
+        let buttons = div().flex().flex_col().gap(px(8.)).mt(px(12.));
+        Some(buttons.child(button).child(newtab).into_any_element())
+    }
+
+    fn newtab_button(&self, id: &'static str, entry: &Entry, cx: &Context<Self>) -> Button {
+        let is_opening = self.opening == Some(entry.stamp.id);
+        let label = if is_opening {
+            Msg::HistoryNewtabOpening
+        } else {
+            Msg::HistoryNewtab
+        };
+        let entry = Arc::clone(entry);
+        Button::new(id, label.text(cx))
+            .primary()
+            .disabled(self.opening.is_some())
+            .working(is_opening)
+            .on_click(cx.listener(move |screen, _, _, cx| screen.open_in_a_tab(&entry, cx)))
+    }
+
+    fn open_in_a_tab(&mut self, entry: &Entry, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
+        }
+        self.opening = Some(entry.stamp.id);
+        let reopen = RequestCommand::Reopen(Arc::clone(entry));
+        self.outbox.send(Command::Request(reopen), cx);
+        cx.notify();
+    }
+
+    pub(crate) fn entry_reopened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.opening = None;
+        self.close_whole(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn entry_not_reopened(&mut self, cx: &mut Context<Self>) {
+        self.opening = None;
+        cx.notify();
     }
 
     pub(super) fn whole_window(
@@ -630,6 +677,8 @@ impl HistoryScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.whole.as_mut()?.draw(window, cx)
+        let entry = Arc::clone(&self.whole.as_ref()?.entry);
+        let newtab = self.newtab_button("history-whole-newtab", &entry, cx);
+        self.whole.as_mut()?.draw(newtab, window, cx)
     }
 }

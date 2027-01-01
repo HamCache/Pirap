@@ -6,6 +6,7 @@ mod files;
 mod graphql_schema;
 mod guarded;
 mod hosts;
+mod reopening;
 mod saving;
 mod secrets;
 mod sending;
@@ -57,6 +58,7 @@ pub(crate) struct RequestDesk {
     cards_opened: u64,
     is_making_an_example: bool,
     files: certificates::FilesOfRows,
+    reopened: reopening::ReopenedTabs,
 }
 
 enum Asked {
@@ -216,7 +218,7 @@ impl RequestDesk {
             })
         });
         RequestModel {
-            notice: page.as_ref().and_then(|page| self.notice(page)),
+            notice: page.as_ref().and_then(|page| self.notice(page, branch)),
             question: self
                 .question(session)
                 .or_else(|| self.question_of_a_send(session, branch)),
@@ -258,7 +260,7 @@ impl RequestDesk {
         })
     }
 
-    fn notice(&self, page: &Page) -> Option<RequestNotice> {
+    fn notice(&self, page: &Page, branch: &BranchKey) -> Option<RequestNotice> {
         let draft = page.item.draft.as_ref();
         match draft.and_then(|draft| draft.conflict) {
             _ if draft.is_some() && page.broken.is_some() => Some(RequestNotice::BrokenOutside),
@@ -267,7 +269,11 @@ impl RequestDesk {
             None if draft.is_some() => {
                 let to_fix = self.to_fix.as_ref();
                 let to_fix = to_fix.filter(|(path, _)| *path == page.item.path);
-                to_fix.map(|(_, to_fix)| RequestNotice::ToFix(to_fix.clone()))
+                let to_fix = to_fix.map(|(_, to_fix)| RequestNotice::ToFix(to_fix.clone()));
+                to_fix.or_else(|| {
+                    let key = (branch.clone(), page.item.path.clone());
+                    self.reopened.line(&key).map(RequestNotice::Reopened)
+                })
             }
             None => {
                 let saved = self.saved.as_ref();
@@ -300,10 +306,12 @@ impl RequestDesk {
             },
             Asked::SaveTo { path, .. } => {
                 let groups = group_choices(session);
+                let key = (session.current_branch(), path.clone());
+                let home = self.reopened.home_among(&groups, &key);
                 Question::SaveTo {
                     path: path.clone(),
                     name,
-                    first: groups.first().map(|group| group.path.clone()),
+                    first: home.or(groups.first()).map(|group| group.path.clone()),
                     groups,
                 }
             }
@@ -337,6 +345,7 @@ impl Desk {
         let sender = &*self.backend.sending.sender;
         let requests = &mut open.request;
         requests.forget_deleted_requests(&open.session, &open.branch);
+        (requests.reopened).forget_the_gone(&open.session, &open.branch);
         let model = open.request.model(&open.session, &open.branch, sender);
         let shown = match &model.question {
             Some(
@@ -427,6 +436,10 @@ impl Desk {
                     session.start_request();
                 };
                 self.change_requests(create, window, cx);
+            }
+            RequestCommand::Reopen(entry) => self.reopen_request(entry, window, cx),
+            RequestCommand::CloseReopenedLine(path) => {
+                self.close_the_reopened_line(&path, window, cx);
             }
             RequestCommand::CreateCollection(name) => self.in_background(
                 window,
@@ -648,6 +661,7 @@ impl Desk {
     fn discard_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
         if path.is_unsaved() {
             self.forget_the_send(&path);
+            self.forget_the_reopened(&path);
         }
         self.in_background(
             window,

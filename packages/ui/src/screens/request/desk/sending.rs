@@ -290,6 +290,7 @@ impl RequestDesk {
         for runs in [&mut self.sends, &mut self.tokens, &mut self.schemas] {
             runs.follow(from, to);
         }
+        self.reopened.follow(from, to);
     }
 
     fn runs(&mut self, work: Work) -> &mut Sends {
@@ -344,7 +345,7 @@ impl RequestDesk {
 }
 
 impl Desk {
-    fn key_of_request(&self, path: &DocPath) -> Option<TabKey> {
+    pub(super) fn key_of_request(&self, path: &DocPath) -> Option<TabKey> {
         let open = self.open.as_ref()?;
         Some((open.branch.clone(), path.clone()))
     }

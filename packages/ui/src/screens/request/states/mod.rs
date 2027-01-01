@@ -17,11 +17,11 @@ use std::time::Instant;
 
 use gpui_kit::{Context, Window};
 use pirap_application::session::{
-    AroundRequest, CarriedVariable, Conflict, DraftView, MovePreview, RequestItem, RequestMenu,
-    TreeItem, TreeKind,
+    AroundRequest, CarriedVariable, Conflict, DraftView, KeptOfTheBody, MovePreview, RequestItem,
+    RequestMenu, TreeItem, TreeKind,
 };
 use pirap_components::Toast;
-use pirap_domain::request::Request;
+use pirap_domain::request::{Body, RawLanguage, Request};
 use pirap_domain::{DocPath, HeaderEntry, Timestamp, VarName};
 use pirap_text::Msg;
 
@@ -232,6 +232,37 @@ fn new_one() -> RequestModel {
     model
 }
 
+fn reopened(body: KeptOfTheBody) -> RequestModel {
+    let mut model = create();
+    let shown = item(path("unsaved/request-2.yaml"), "", "POST", draft(1));
+    let mut page = page(shown.clone(), &[]);
+    page.request.url = "http://localhost:3000/orders".to_owned();
+    page.request.params.clear();
+    page.request.headers = vec![
+        HeaderEntry {
+            enabled: false,
+            ..HeaderEntry::new("Authorization", "")
+        },
+        HeaderEntry::new("Content-Type", "application/json"),
+        HeaderEntry::new("X-Request-Source", "checkout"),
+    ];
+    page.request.body = match body {
+        KeptOfTheBody::Whole | KeptOfTheBody::FirstPart => Body::Raw {
+            language: RawLanguage::Json,
+            text: r#"{ "items": [{ "sku": "tee-black-m", "qty": 2 }] }"#.to_owned(),
+            extra: Default::default(),
+        },
+        KeptOfTheBody::Nothing => Body::default(),
+    };
+    model.menu.drafts.insert(0, shown.clone());
+    model.menu.tabs = vec![shown.clone()];
+    model.menu.active = Some(shown.path);
+    model.menu.preview = None;
+    model.page = Some(page);
+    model.notice = Some(RequestNotice::Reopened(body));
+    model
+}
+
 fn conflict() -> RequestModel {
     let mut model = create();
     let of_a_conflict = DraftView {
@@ -396,7 +427,14 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         model
     };
     let mut open = None;
+    let mut from_history = |body| {
+        open = Some(Place::Request(Section::Headers));
+        reopened(body)
+    };
     let model = match name {
+        "reopened" => from_history(KeptOfTheBody::Whole),
+        "reopened-cut" => from_history(KeptOfTheBody::FirstPart),
+        "reopened-nobody" => from_history(KeptOfTheBody::Nothing),
         "tabs" | "naming" => create(),
         "new" => new_one(),
         "empty" => empty(),
