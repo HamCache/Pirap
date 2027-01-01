@@ -219,7 +219,8 @@ impl Desk {
             TreeError::NotInTheTree(path) => SessionError::NotOpen(path),
             TreeError::IntoItself
             | TreeError::OutsideACollection
-            | TreeError::CollectionInsideAnother => SessionError::NotOpen(DocPath::workspace()),
+            | TreeError::CollectionInsideAnother
+            | TreeError::TooManyVariables => SessionError::NotOpen(DocPath::workspace()),
         };
         self.complain(&error, cx);
     }

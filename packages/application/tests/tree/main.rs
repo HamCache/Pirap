@@ -15,6 +15,8 @@ mod lab;
 #[cfg(test)]
 mod moving;
 #[cfg(test)]
+mod same_values;
+#[cfg(test)]
 mod shop;
 #[cfg(test)]
 mod showing;

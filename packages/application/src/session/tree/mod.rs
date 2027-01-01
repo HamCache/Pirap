@@ -1,10 +1,12 @@
 mod carry;
+mod comparing;
 mod edits;
 mod follow;
 mod hosts;
 mod moves;
 mod names;
 mod plan;
+mod surroundings;
 mod view;
 
 use pirap_domain::{DocKind, DocPath, NameError, VarName};
@@ -29,6 +31,8 @@ pub enum TreeError {
     OutsideACollection,
     #[error("a Collection is not inside another item")]
     CollectionInsideAnother,
+    #[error("the variables refer to each other too many times to follow them all")]
+    TooManyVariables,
 }
 
 impl From<StoreError> for TreeError {
@@ -94,6 +98,7 @@ pub struct MovePreview {
     pub decided_by_another_environment: Vec<VarName>,
     pub with_an_unsaved_value: Vec<VarName>,
     pub with_another_value_there: Vec<VarName>,
+    pub with_a_value_only_there: Vec<VarName>,
     pub auth: Option<InheritedAuth>,
     pub scripts_that_stop: Vec<DocPath>,
     pub scripts_that_start: Vec<DocPath>,
