@@ -9,7 +9,9 @@ use pirap_domain::{
 
 use super::super::environments::set_title;
 use super::super::{Entry, NewName, ReadyDocument, SessionError, State};
-use super::carry::{Addition, Carrying, Holder, Reading, Surroundings};
+use super::carry::{Addition, Carrying, Holder, Reading, names_reached};
+use super::comparing::Effort;
+use super::surroundings::{NestedNames, Surroundings};
 use super::{InheritedAuth, MovePreview, Place, TreeError, check_goes_into, check_is_in_the_tree};
 use crate::document_fields::{Renames, with_other_names, with_other_names_in};
 use crate::ports::{AsRead, ManyChanges, NewContent, NewText, PrivateFiles, PrivateValues};
@@ -53,6 +55,7 @@ pub(super) struct Groups {
     after: BTreeMap<DocPath, Document>,
     secrets: BTreeMap<DocPath, SecretMap>,
     locals: BTreeMap<DocPath, LocalMap>,
+    beside: BTreeMap<DocPath, PrivateValues>,
 }
 
 impl Groups {
@@ -68,6 +71,10 @@ impl Groups {
                 Some(Entry::Broken(error)) => return Err(error.clone().into()),
                 None => None,
             };
+            if let Some(left) = state.values_without_a_document.get(path) {
+                let left = left.clone()?;
+                self.beside.insert(path.clone(), left.as_ref().clone());
+            }
             let document = ready
                 .as_ref()
                 .map_or_else(|| new_group(path), |ready| ready.loaded.document.clone());
@@ -153,6 +160,7 @@ impl Groups {
             after,
             mut secrets,
             mut locals,
+            mut beside,
         } = self;
         let mut regrouped = BTreeMap::new();
         for (path, document) in after {
@@ -165,6 +173,8 @@ impl Groups {
                 text: written(document.clone(), finder)?,
                 secrets: secrets.remove(&path).unwrap_or_default(),
                 locals: locals.remove(&path).unwrap_or_default(),
+                as_open_as: None,
+                beside: beside.remove(&path).unwrap_or_default(),
             });
             let change = Regrouped {
                 before: ready.map(|ready| ready.loaded.document.clone()),
@@ -350,6 +360,7 @@ impl State {
         order_changed: Option<(usize, usize)>,
     ) -> Result<Plan, TreeError> {
         let mut told = MovePreview::default();
+        let mut effort = Effort::default();
         let mut renames = BTreeMap::new();
         let mut holders = BTreeMap::new();
         let documents = if to == item {
@@ -361,11 +372,13 @@ impl State {
         if let (Some(old), Some(new)) = (&old, &new)
             && old != new
         {
-            let uses = self.outside_names(task, item, &documents)?;
-            let used = uses.values().flatten().cloned().collect();
-            let mut carrying = self.carrying(old, new, &used)?;
-            renames = settle_all(&mut carrying, &uses, &mut told);
-            self.tell_of_names_used_deeper(&documents, &renames, &mut told);
+            let through_environments = self.names_nested_in_environments(&mut effort)?;
+            let uses = self.outside_names(task, item, &documents, &through_environments);
+            let used = uses.values().flat_map(|uses| &uses.names).cloned();
+            let (used, through) = (used.collect(), &through_environments);
+            let declared = self.names_declared_inside(task, &documents);
+            let mut carrying = self.carrying((old, new), &used, through, declared, &mut effort)?;
+            renames = settle_all(&mut carrying, &uses, &mut effort, &mut told)?;
             holders = std::mem::take(&mut carrying.holders);
             let home = std::iter::once(new.clone()).chain(new.groups_around());
             let home = home.last().unwrap_or_else(|| new.clone());
@@ -390,6 +403,15 @@ impl State {
             changes
                 .writes
                 .push(self.content(task, &relocation, path, &ready)?);
+        }
+        if old != new {
+            self.tell_what_differs_after(
+                &relocation,
+                &documents,
+                (&changes, readings_for(task)),
+                &mut effort,
+                &mut told,
+            )?;
         }
         Ok(Plan {
             relocation,
@@ -443,7 +465,19 @@ impl State {
             },
             secrets: secrets.collect(),
             locals: locals.collect(),
+            as_open_as: Some(path.clone()),
+            beside: PrivateValues::default(),
         })
+    }
+
+    fn names_declared_inside(&self, task: Task<'_>, documents: &[DocPath]) -> BTreeSet<VarName> {
+        let readings = readings_for(task).iter();
+        let levels = readings.flat_map(|reading| {
+            let groups = documents.iter();
+            let groups = groups.filter(|path| path.kind() != DocKind::Request);
+            groups.filter_map(|path| Some(Level::of(path, self.sheet_of(path, *reading)?)))
+        });
+        Surroundings::of(levels.collect(), None).declared()
     }
 
     fn outside_names(
@@ -451,54 +485,49 @@ impl State {
         task: Task<'_>,
         item: &DocPath,
         documents: &[DocPath],
-    ) -> Result<BTreeMap<DocPath, BTreeSet<VarName>>, TreeError> {
-        let readings: &[Reading] = match task {
-            Task::Move => &[Reading::TheFiles, Reading::TheScreen],
-            Task::Copy(_) => &[Reading::TheFiles],
-        };
+        through_environments: &NestedNames,
+    ) -> BTreeMap<DocPath, Uses> {
+        let readings = readings_for(task);
         let drafts = self.drafts.keys().filter(|path| item.holds(path));
         let drafts = drafts.filter(|_| task == Task::Move);
         let all: BTreeSet<&DocPath> = documents.iter().chain(drafts).collect();
+        let mut groups_inside: BTreeMap<Vec<DocPath>, Arc<Vec<Surroundings>>> = BTreeMap::new();
         let mut uses = BTreeMap::new();
         for path in all {
             let own = (path.kind() != DocKind::Request).then(|| path.clone());
             let around = own.into_iter().chain(path.groups_around());
-            let inside: Vec<DocPath> = around
+            let around: Vec<DocPath> = around
                 .filter(|group| group == item || item.holds(group))
                 .collect();
+            let inside = groups_inside.entry(around.clone()).or_insert_with(|| {
+                let inside = readings.iter().map(|reading| {
+                    let levels = around.iter().filter_map(|group| {
+                        Some(Level::of(group, self.sheet_of(group, *reading)?))
+                    });
+                    Surroundings::of(levels.collect(), None)
+                });
+                Arc::new(inside.collect())
+            });
             let mut outside = BTreeSet::new();
-            for reading in readings {
-                let levels = inside
-                    .iter()
-                    .filter_map(|group| Some(Level::of(group, self.sheet_of(group, *reading)?)));
-                let inner = Surroundings::of_levels(levels.collect());
-                let (mut names, _) = self.names_used_in(path, *reading);
-                names.extend(self.names_used_through_environments(&names));
-                names.retain(|name| !inner.has(name));
-                outside.extend(names);
+            let of_this = self.readings_that_differ(path, readings).iter();
+            let used: Vec<BTreeSet<VarName>> = of_this
+                .map(|reading| {
+                    let (mut names, _) = self.names_used_in(path, *reading);
+                    names.extend(names_reached(&names, through_environments));
+                    names
+                })
+                .collect();
+            for (reading, inner) in inside.iter().enumerate() {
+                let names = used.get(reading).or(used.first()).into_iter().flatten();
+                outside.extend(names.filter(|name| !inner.has(name)).cloned());
             }
-            uses.insert(path.clone(), outside);
+            let uses_of_this = Uses {
+                names: outside,
+                inside: inside.clone(),
+            };
+            uses.insert(path.clone(), uses_of_this);
         }
-        Ok(uses)
-    }
-
-    fn tell_of_names_used_deeper(
-        &self,
-        documents: &[DocPath],
-        renames: &BTreeMap<DocPath, Renames>,
-        told: &mut MovePreview,
-    ) {
-        for (group, renames) in renames {
-            for deeper in documents.iter().filter(|path| group.holds(path)) {
-                let declared = self.ready(deeper).into_iter();
-                let declared = declared.flat_map(|ready| ready.loaded.document.variables());
-                for variable in declared.filter(|one| renames.contains_key(&one.name)) {
-                    if !told.with_another_value_there.contains(&variable.name) {
-                        told.with_another_value_there.push(variable.name.clone());
-                    }
-                }
-            }
-        }
+        uses
     }
 
     fn tell_what_is_inherited(
@@ -563,23 +592,41 @@ fn private_values(
     }
 }
 
+struct Uses {
+    names: BTreeSet<VarName>,
+    inside: Arc<Vec<Surroundings>>,
+}
+
+pub(super) fn readings_for(task: Task<'_>) -> &'static [Reading] {
+    match task {
+        Task::Move => &[Reading::TheFiles, Reading::TheScreen],
+        Task::Copy(_) => &[Reading::TheFiles],
+    }
+}
+
 fn settle_all(
     carrying: &mut Carrying<'_>,
-    uses: &BTreeMap<DocPath, BTreeSet<VarName>>,
+    uses: &BTreeMap<DocPath, Uses>,
+    effort: &mut Effort,
     told: &mut MovePreview,
-) -> BTreeMap<DocPath, Renames> {
+) -> Result<BTreeMap<DocPath, Renames>, TreeError> {
     let mut all = BTreeMap::new();
-    for (path, names) in uses {
-        let renames: Renames = names
-            .iter()
-            .map(|name| (name.clone(), carrying.settle(name, told)))
-            .filter(|(old, new)| old != new)
-            .collect();
+    for (path, Uses { names, inside }) in uses {
+        let in_the_files = inside.first();
+        let inside =
+            carrying.inside(|name| in_the_files.is_some_and(|in_the_files| in_the_files.has(name)));
+        let mut renames = Renames::new();
+        for name in names {
+            let new = carrying.settle(inside, name, effort, told)?;
+            if new != *name {
+                renames.insert(name.clone(), new);
+            }
+        }
         if !renames.is_empty() {
             all.insert(path.clone(), renames);
         }
     }
-    all
+    Ok(all)
 }
 
 pub(super) fn with_removals(

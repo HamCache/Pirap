@@ -1,0 +1,149 @@
+use std::sync::Arc;
+
+use pirap_application::session::{Place, TreeError};
+use pirap_application::testing::FakeSender;
+use pirap_domain::{Actor, Document, SecretSlot, SecretValue, TabMenu};
+
+use crate::lab::{name, slot};
+use crate::shop::{
+    create, folder, get, list, move_to, new_name, path, received, refund, request, returns,
+    send_with, shop, shown, users,
+};
+
+fn with_url(url: &str) -> impl FnOnce(&mut Document) {
+    move |document| {
+        if let Document::Request(request) = document {
+            request.url = url.to_owned();
+        }
+    }
+}
+
+#[test]
+fn an_undo_is_refused_while_the_moved_folder_holds_a_newer_request() {
+    let lab = shop();
+    let session = lab.open();
+    let place = Place::at_the_end_of(&users());
+    let moved = session.move_in_tree(&returns(), &place, &Actor::User);
+    let moved = moved.unwrap();
+    let undo = moved.undo.unwrap();
+    let new = session.create_request(&moved.path, &new_name("Fresh"), &Actor::User);
+    let new = new.unwrap();
+    session.open_tab(TabMenu::Request, &new);
+    session
+        .edit_document(&new, with_url("http://typed.test"))
+        .unwrap();
+    let refused = session.undo_move(&undo, &Actor::User);
+    assert_eq!(refused, Err(TreeError::AddedSince(new.clone())));
+    assert_eq!(session.request(&new).unwrap().url, "http://typed.test");
+    assert_eq!(
+        session.overview().tabs[&TabMenu::Request].tabs,
+        std::slice::from_ref(&new)
+    );
+
+    session.delete_in_tree(&new, &Actor::User).unwrap();
+    assert_eq!(session.undo_move(&undo, &Actor::User), Ok(returns()));
+}
+
+#[test]
+fn an_undo_is_refused_when_another_request_uses_a_variable_that_came_along() {
+    for saves in [true, false] {
+        let lab = shop();
+        let session = lab.open();
+        let place = Place::at_the_end_of(&users());
+        let moved = session.move_in_tree(&create(), &place, &Actor::User);
+        let undo = moved.unwrap().undo.unwrap();
+        let uses = with_url("http://a.test/{{x_api_key_2}}");
+        session.edit_document(&get(), uses).unwrap();
+        if saves {
+            let answers = Default::default();
+            let _ = session.save(&get(), &answers, &Actor::User).unwrap();
+        }
+        let before = received(&session, &get());
+        let refused = session.undo_move(&undo, &Actor::User);
+        assert_eq!(refused, Err(TreeError::UsedSince(name("x_api_key_2"))));
+        assert_eq!(received(&session, &get()), before);
+        let again = with_url("http://a.test");
+        session.edit_document(&get(), again).unwrap();
+        if saves {
+            let answers = Default::default();
+            let _ = session.save(&get(), &answers, &Actor::User).unwrap();
+        }
+        assert_eq!(session.undo_move(&undo, &Actor::User), Ok(create()));
+    }
+}
+
+#[test]
+fn a_name_that_was_used_there_before_the_move_does_not_stop_the_undo() {
+    let lab = shop();
+    lab.edit_outside(&get(), request(r#"{"url":"http://a.test/{{domain}}"}"#));
+    let session = lab.open();
+    let place = Place::at_the_end_of(&users());
+    let moved = session.move_in_tree(&create(), &place, &Actor::User);
+    let undo = moved.unwrap().undo.unwrap();
+    assert_eq!(session.undo_move(&undo, &Actor::User), Ok(create()));
+}
+
+#[test]
+fn what_the_move_agreed_to_is_taken_back_with_it() {
+    let lab = shop();
+    let session = lab.open();
+    received(&session, &create());
+    let known = || lab.ports.store.known_deliveries(&lab.root).unwrap();
+    let before = known();
+    let place = Place::at_the_end_of(&users());
+    let moved = session.move_in_tree(&create(), &place, &Actor::User);
+    assert!(known().len() > before.len());
+    let undo = moved.unwrap().undo.unwrap();
+    session.undo_move(&undo, &Actor::User).unwrap();
+    assert_eq!(known(), before);
+    let sender = Arc::new(FakeSender::default());
+    assert_eq!(send_with(&session, &sender, &create()), []);
+}
+
+#[test]
+fn private_values_stay_while_the_last_commit_has_the_document_at_its_old_place() {
+    let lab = shop();
+    for path in [list(), refund()] {
+        lab.put_secret(&path, "kept", "red-horse-8");
+    }
+    lab.workspace.git.put_in_the_last_commit(list());
+    let session = lab.open();
+    for path in [list(), refund()] {
+        move_to(&session, &path, &Place::at_the_end_of(&users()));
+    }
+    let documents = &lab.workspace.documents;
+    let kept = documents.kept_secrets(&list()).unwrap();
+    assert_eq!(kept[&slot("kept")].expose(), "red-horse-8");
+    assert_eq!(documents.kept_secrets(&refund()), None);
+
+    lab.workspace.git.put_in_the_last_commit(create());
+    lab.put_secret(&create(), "kept", "red-horse-8");
+    session.refresh();
+    session.delete_in_tree(&create(), &Actor::User).unwrap();
+    assert_eq!(documents.kept_secrets(&create()), None);
+}
+
+#[test]
+fn an_item_moves_into_a_folder_that_has_only_its_private_values() {
+    let lab = shop();
+    let bare = path("collections/users/bare/folder.yaml");
+    lab.edit_outside(
+        &path("collections/users/bare/one.yaml"),
+        request(r#"{"url":"http://a.test"}"#),
+    );
+    lab.edit_outside(&bare, folder("{}"));
+    lab.put_secret(&bare, "left", "red-horse-8");
+    let token = SecretSlot::parse("variables/left").unwrap();
+    let values = pirap_domain::SecretMap::from([(token, SecretValue::new("red-horse-8"))]);
+    lab.workspace.documents.leave_only_private_values(&bare);
+    let session = lab.open();
+    let place = Place::at_the_end_of(&bare);
+    let moved = session.move_in_tree(&list(), &place, &Actor::User);
+    let undo = moved.unwrap().undo.unwrap();
+    assert_eq!(lab.on_disk(&bare).unwrap().1, values);
+    session.undo_move(&undo, &Actor::User).unwrap();
+    assert!(lab.on_disk(&bare).is_err());
+    let documents = &lab.workspace.documents;
+    assert_eq!(documents.kept_secrets(&bare), Some(values));
+    assert!(shown(&session).contains(&"  GET List".to_owned()));
+}

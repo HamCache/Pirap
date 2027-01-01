@@ -1,5 +1,6 @@
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use gix::bstr::ByteSlice;
 use gix::{ObjectId, Tree};
@@ -22,46 +23,58 @@ fn names_in(file: &Path) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn collect_below(
-    tree: &Tree<'_>,
-    folder: &Path,
+struct Wanted<'tree, 'name> {
+    trees: Vec<Tree<'tree>>,
+    files: Vec<(usize, &'name [String])>,
+}
+
+pub(super) fn which_are_there(
+    trees: Vec<Tree<'_>>,
+    files: &[PathBuf],
     part: Part,
-    found: &mut HashSet<String>,
-) -> Result<(), GitError> {
-    let mut here = vec![tree.clone()];
-    for wanted in names_in(folder) {
-        let mut below = Vec::new();
-        for tree in &here {
+) -> Result<BTreeSet<usize>, GitError> {
+    let names: Vec<Vec<String>> = files.iter().map(|file| names_in(file)).collect();
+    let all = names.iter().map(Vec::as_slice).enumerate();
+    let mut waiting = vec![Wanted {
+        trees,
+        files: all.collect(),
+    }];
+    let mut found = BTreeSet::new();
+    while let Some(Wanted { trees, files }) = waiting.pop() {
+        let mut by_name: HashMap<&str, Vec<(usize, &[String])>> = HashMap::new();
+        for (file, names) in files {
+            if let Some((name, below)) = names.split_first() {
+                by_name.entry(name).or_default().push((file, below));
+            }
+        }
+        let mut folders: HashMap<&str, BTreeMap<ObjectId, Tree<'_>>> = HashMap::new();
+        for tree in &trees {
             for entry in tree.iter() {
                 let entry = entry.map_err(unreadable(part))?;
-                if entry.mode().is_tree() && spelling(entry.filename()) == wanted {
-                    below.push(entry.object().map_err(unreadable(part))?.into_tree());
+                let spelled = spelling(entry.filename());
+                let Some((name, files)) = by_name.get_key_value(spelled.as_str()) else {
+                    continue;
+                };
+                if entry.mode().is_tree() {
+                    let below = folders.entry(name).or_default();
+                    if let Entry::Vacant(place) = below.entry(entry.object_id()) {
+                        place.insert(entry.object().map_err(unreadable(part))?.into_tree());
+                    }
+                } else {
+                    let here = files.iter().filter(|(_, below)| below.is_empty());
+                    found.extend(here.map(|(file, _)| *file));
                 }
             }
         }
-        here = below;
-    }
-    here.iter()
-        .try_for_each(|tree| collect_files(tree, "", part, found))
-}
-
-fn collect_files(
-    tree: &Tree<'_>,
-    above: &str,
-    part: Part,
-    found: &mut HashSet<String>,
-) -> Result<(), GitError> {
-    for entry in tree.iter() {
-        let entry = entry.map_err(unreadable(part))?;
-        let path = format!("{above}{}", spelling(entry.filename()));
-        if entry.mode().is_tree() {
-            let folder = entry.object().map_err(unreadable(part))?.into_tree();
-            collect_files(&folder, &format!("{path}/"), part, found)?;
-        } else {
-            found.insert(path);
+        for (name, trees) in folders {
+            let files = by_name.remove(name).unwrap_or_default();
+            waiting.push(Wanted {
+                trees: trees.into_values().collect(),
+                files,
+            });
         }
     }
-    Ok(())
+    Ok(found)
 }
 
 fn find_spelled(
@@ -69,21 +82,29 @@ fn find_spelled(
     names: &[String],
     part: Part,
 ) -> Result<Option<ObjectId>, GitError> {
-    let Some((name, below)) = names.split_first() else {
+    let Some((file, folders)) = names.split_last() else {
         return Ok(None);
     };
-    for entry in tree.iter() {
-        let entry = entry.map_err(unreadable(part))?;
-        if spelling(entry.filename()) != *name {
-            continue;
+    let mut trees = vec![tree.clone()];
+    for folder in folders {
+        let mut seen = HashSet::new();
+        let mut below = Vec::new();
+        for tree in &trees {
+            for entry in tree.iter() {
+                let entry = entry.map_err(unreadable(part))?;
+                let is_wanted = entry.mode().is_tree() && spelling(entry.filename()) == *folder;
+                if is_wanted && seen.insert(entry.object_id()) {
+                    below.push(entry.object().map_err(unreadable(part))?.into_tree());
+                }
+            }
         }
-        if below.is_empty() {
-            return Ok(Some(entry.object_id()));
-        }
-        if entry.mode().is_tree() {
-            let folder = entry.object().map_err(unreadable(part))?.into_tree();
-            if let Some(found) = find_spelled(&folder, below, part)? {
-                return Ok(Some(found));
+        trees = below;
+    }
+    for tree in &trees {
+        for entry in tree.iter() {
+            let entry = entry.map_err(unreadable(part))?;
+            if spelling(entry.filename()) == *file {
+                return Ok(Some(entry.object_id()));
             }
         }
     }

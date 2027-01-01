@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
 use pirap_application::ports::{
-    AsRead, FilesBefore, ManyChanges, NewContent, NewText, PrivateFiles, SharedFilesBefore,
-    StoreError,
+    AsRead, FilesBefore, ManyChanges, NewContent, NewText, PrivateFiles, PrivateValues,
+    SharedFilesBefore, StoreError,
 };
 use pirap_domain::{ContentHash, DocPath, Document};
 
+use crate::disk::At;
 use crate::documents::ClearedFile;
 use crate::folder::{LockName, WorkspaceFolder};
 use crate::format::{Formats, unreadable};
@@ -23,6 +26,9 @@ impl FilesBefore for ChangedFiles {
     fn put_back(&self) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
         let back: Vec<FileChange> = self.changes.iter().map(FileChange::reversed).collect();
+        for one in back.iter().filter(|one| !one.is_needed()) {
+            one.check_it_is_as_before(&self.folder)?;
+        }
         many_files::change(&self.folder, &back)
     }
 }
@@ -52,7 +58,10 @@ pub(crate) fn change(
     many_files::change(folder, &files)?;
     Ok(Arc::new(ChangedFiles {
         folder: folder.clone(),
-        changes: files.into_iter().filter(FileChange::is_needed).collect(),
+        changes: files
+            .into_iter()
+            .filter(|one| one.is_needed() || one.before.is_none())
+            .collect(),
     }))
 }
 
@@ -87,19 +96,24 @@ impl<'a> Plan<'a> {
         let path = &new.path;
         let (secret_file, local_file) = (path.secret_file(), path.local_file());
         let before = self.as_read.get(path).cloned();
+        let is_new = before.is_none();
         let secret_before = self.folder.read_private(&secret_file)?;
         let local_before = self.folder.read_private(&local_file)?;
-        if before.is_none() {
+        let mut secrets = sidecar::load_secrets(self.folder, &secret_file)?;
+        let mut locals = sidecar::load_locals(self.folder, &local_file)?;
+        if is_new {
+            let PrivateValues {
+                secrets: known_secrets,
+                locals: known_locals,
+            } = &new.beside;
             let is_free = self.folder.read(path.as_str())?.is_none()
-                && secret_before.is_none()
-                && local_before.is_none();
+                && (secret_before.is_none() || !known_secrets.is_empty())
+                && (local_before.is_none() || !known_locals.is_empty())
+                && (&secrets, &locals) == (known_secrets, known_locals);
             if !is_free {
                 return Err(conflict(self.folder, path));
             }
         }
-
-        let mut secrets = sidecar::load_secrets(self.folder, &secret_file)?;
-        let mut locals = sidecar::load_locals(self.folder, &local_file)?;
         let is_another_secret = new
             .secrets
             .iter()
@@ -116,14 +130,28 @@ impl<'a> Plan<'a> {
             secrets.extend(new.secrets.clone());
             let text = sidecar::secret_text(&secret_file, &secrets)?;
             self.put(path, secret_file, secret_before, Some(text.into_bytes()));
+        } else if is_new {
+            self.put(path, secret_file, secret_before.clone(), secret_before);
         }
         if new.locals.keys().any(|name| !locals.contains_key(name)) {
             locals.extend(new.locals.clone());
             let text = sidecar::local_text(&local_file, &locals)?;
             self.put(path, local_file, local_before, Some(text.into_bytes()));
+        } else if is_new {
+            self.put(path, local_file, local_before.clone(), local_before);
         }
         let text = self.text_of(new, before.as_deref())?;
-        self.put(path, path.to_string(), before, Some(text));
+        let permissions = new
+            .as_open_as
+            .as_ref()
+            .map(|other| self.permissions_of(other));
+        self.files.push(FileChange {
+            document: path.clone(),
+            file: path.to_string(),
+            before,
+            after: Some(text),
+            permissions: permissions.transpose()?,
+        });
         Ok(())
     }
 
@@ -158,7 +186,13 @@ impl<'a> Plan<'a> {
     fn remove(&mut self, path: &DocPath, private: PrivateFiles) -> Result<(), StoreError> {
         let before = self.as_read.get(path).cloned();
         let before = before.ok_or_else(|| conflict(self.folder, path))?;
-        self.put(path, path.to_string(), Some(before), None);
+        self.files.push(FileChange {
+            document: path.clone(),
+            file: path.to_string(),
+            before: Some(before),
+            after: None,
+            permissions: Some(self.permissions_of(path)?),
+        });
         if private == PrivateFiles::Remove {
             for file in [path.secret_file(), path.local_file()] {
                 let before = self.folder.read_private(&file)?;
@@ -180,6 +214,13 @@ impl<'a> Plan<'a> {
             file,
             before,
             after,
+            permissions: None,
         });
+    }
+
+    fn permissions_of(&self, path: &DocPath) -> Result<Permissions, StoreError> {
+        let file = self.folder.locate(path.as_str())?;
+        let permissions = fs::metadata(&file).at(&file)?.permissions();
+        Ok(Permissions::from_mode(permissions.mode() & 0o777))
     }
 }

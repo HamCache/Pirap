@@ -96,21 +96,32 @@ impl GitReader for RepositoryReader {
     }
 
     fn is_on_another_branch(&self, document: &DocPath) -> Result<bool, GitError> {
-        repository::open(&self.root)?.map_or(Ok(false), |repository| {
-            let file = Path::new(PIRAP).join(document.as_str());
-            refs::is_on_another_branch(&repository, &self.root, &file)
-        })
+        let found = self.on_other_branches(std::slice::from_ref(document))?;
+        Ok(!found.is_empty())
     }
 
     fn on_other_branches(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError> {
         let Some(repository) = repository::open(&self.root)? else {
             return Ok(BTreeSet::new());
         };
-        let files = refs::files_of_other_branches(&repository, &self.root, Path::new(PIRAP))?;
-        let is_there = |document: &&DocPath| {
-            files.contains(&privacy::spelling(document.as_str().as_bytes().as_bstr()))
+        let files = files_of(documents);
+        let found = refs::files_on_other_branches(&repository, &self.root, &files)?;
+        Ok(found
+            .into_iter()
+            .map(|one| documents[one].clone())
+            .collect())
+    }
+
+    fn in_the_last_commit(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError> {
+        let Some(repository) = repository::open(&self.root)? else {
+            return Ok(BTreeSet::new());
         };
-        Ok(documents.iter().filter(is_there).cloned().collect())
+        let files = files_of(documents);
+        let found = refs::files_in_the_last_commit(&repository, &self.root, &files)?;
+        Ok(found
+            .into_iter()
+            .map(|one| documents[one].clone())
+            .collect())
     }
 
     fn has_uncommitted_ignore_line(&self) -> Result<bool, GitError> {
@@ -118,6 +129,11 @@ impl GitReader for RepositoryReader {
             ignore_lines::any_uncommitted(&repository, &self.root, &(self.ignore_lines)())
         })
     }
+}
+
+fn files_of(documents: &[DocPath]) -> Vec<PathBuf> {
+    let files = documents.iter().map(DocPath::as_str);
+    files.map(|file| Path::new(PIRAP).join(file)).collect()
 }
 
 fn start_graph(repository: &Repository, earlier: Option<Graph>) -> Result<Graph, GitError> {

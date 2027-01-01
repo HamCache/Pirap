@@ -99,6 +99,15 @@ impl AppFolder {
         name: &str,
         value: ContentHash,
     ) -> Result<(), AppStoreError> {
+        self.change_answers(workspace, name, |values| values.insert(value))
+    }
+
+    fn change_answers(
+        &self,
+        workspace: &WorkspaceRoot,
+        name: &str,
+        change: impl FnOnce(&mut BTreeSet<ContentHash>) -> bool,
+    ) -> Result<(), AppStoreError> {
         let _alone = self.lock()?;
         let file = self.answers_file(workspace, name);
         let before = if_present(fs::read(&file)).in_app(&file)?;
@@ -116,7 +125,7 @@ impl AppFolder {
             }
             None => BTreeSet::new(),
         };
-        if !values.insert(value) {
+        if !change(&mut values) {
             return Ok(());
         }
         if let Some(folder) = file.parent() {
@@ -292,6 +301,14 @@ impl AppStore for AppFolder {
         delivery: ContentHash,
     ) -> Result<(), AppStoreError> {
         self.remember_answer(workspace, DELIVERIES, delivery)
+    }
+
+    fn forget_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError> {
+        self.change_answers(workspace, DELIVERIES, |known| known.remove(&delivery))
     }
 
     fn chosen_files(

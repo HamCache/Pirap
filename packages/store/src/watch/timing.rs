@@ -34,7 +34,7 @@ impl Pending {
     pub(super) fn observe(&mut self, now: Instant, activity: GitActivity) {
         match activity {
             GitActivity::Idle => {}
-            GitActivity::BetweenSteps => self.calm_since = now,
+            GitActivity::BetweenSteps | GitActivity::InAStep => self.calm_since = now,
             GitActivity::Writing => {
                 self.calm_since = now;
                 self.last_change = now;
@@ -51,7 +51,7 @@ impl Pending {
             GitActivity::BetweenSteps => {
                 quiet >= QUIET_BETWEEN_STEPS || waited >= LONGEST_WAIT_FOR_GIT
             }
-            GitActivity::Writing => waited >= LONGEST_WAIT_FOR_GIT,
+            GitActivity::InAStep | GitActivity::Writing => waited >= LONGEST_WAIT_FOR_GIT,
         }
     }
 }
@@ -103,8 +103,10 @@ mod tests {
         let pending = Pending::starting(start);
         assert!(!pending.is_due(at(499), GitActivity::BetweenSteps));
         assert!(pending.is_due(at(500), GitActivity::BetweenSteps));
-        assert!(!pending.is_due(at(29_999), GitActivity::Writing));
-        assert!(pending.is_due(at(30_000), GitActivity::Writing));
+        for working in [GitActivity::InAStep, GitActivity::Writing] {
+            assert!(!pending.is_due(at(29_999), working));
+            assert!(pending.is_due(at(30_000), working));
+        }
     }
 
     #[test]

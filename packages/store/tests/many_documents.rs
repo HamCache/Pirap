@@ -16,11 +16,13 @@ use files::{
 };
 use pirap_application::ports::{
     AsRead, DocumentStore, ManyChanges, NewContent, NewText, PrivateFiles, PrivateValues,
-    StoreError,
+    SecretChanges, StoreError,
 };
 use pirap_application::save_guard;
+use pirap_application::testing::MemoryDocuments;
 use pirap_domain::{DocPath, Document, Group, LocalMap, SecretMap, SecretValue, VarName};
 use pirap_store::{Disk, RealDisk};
+use tempfile::TempDir;
 
 const REQUEST: &str = "pirap: 1\n# by hand\nmethod: POST\nurl: 'http://a.test'\n";
 const USERS: &str = "pirap: 1\nname: Users # ours\norder:\n- list.yaml\n";
@@ -77,12 +79,16 @@ fn a_move(documents: &dyn DocumentStore, private: PrivateFiles) -> ManyChanges {
                 text: NewText::Written(Box::new(cleared)),
                 secrets: SecretMap::from([(token(), SecretValue::new("carried"))]),
                 locals: LocalMap::new(),
+                as_open_as: None,
+                beside: PrivateValues::default(),
             },
             NewContent {
                 path: moved(),
                 text: NewText::CopyOf(create()),
                 secrets: source.private.secrets.clone(),
                 locals: source.private.locals.clone(),
+                as_open_as: Some(create()),
+                beside: PrivateValues::default(),
             },
         ],
         as_read: vec![source, as_read(documents, &users())],
@@ -156,6 +162,78 @@ fn an_undo_after_another_change_is_refused_and_overwrites_nothing() {
         );
         assert_eq!(snapshot(folder.path()), before, "{changed}");
     }
+}
+
+#[test]
+fn a_private_file_that_appeared_at_the_new_place_stops_the_undo() {
+    for file in [moved().secret_file(), moved().local_file()] {
+        let folder = temporary();
+        fill(folder.path());
+        let pirap = folder.path().join("pirap");
+        for private in [create().secret_file(), create().local_file()] {
+            fs::remove_file(pirap.join(private)).unwrap();
+        }
+        let documents = open(folder.path()).documents;
+        let changes = a_move(&documents, PrivateFiles::Remove);
+        let undo = documents.change_many(changes).unwrap();
+        write(&pirap.join(&file), "pirap: 1\n");
+        let before = snapshot(folder.path());
+        let refused = undo.put_back();
+        assert!(
+            matches!(refused, Err(StoreError::Conflict { .. })),
+            "{file}"
+        );
+        assert_eq!(snapshot(folder.path()), before, "{file}");
+    }
+}
+
+#[test]
+fn a_moved_document_stays_as_open_as_the_user_set_it() {
+    let folder = temporary();
+    fill(folder.path());
+    let pirap = folder.path().join("pirap");
+    let (old, new) = (pirap.join(create().as_str()), pirap.join(moved().as_str()));
+    fs::set_permissions(&old, Permissions::from_mode(0o640)).unwrap();
+    let documents = open(folder.path()).documents;
+    let changes = a_move(&documents, PrivateFiles::Remove);
+    let undo = documents.change_many(changes).unwrap();
+    assert_eq!(files::mode(&new), 0o640);
+    undo.put_back().unwrap();
+    assert_eq!(files::mode(&old), 0o640);
+}
+
+#[derive(Debug)]
+struct EditedBeforeTheFailure {
+    file: PathBuf,
+}
+
+impl Disk for EditedBeforeTheFailure {
+    fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        RealDisk.write_all(file, bytes)
+    }
+
+    fn sync_folder(&self, folder: &Path) -> io::Result<()> {
+        if folder.ends_with("users/deep") && self.file.exists() {
+            fs::write(&self.file, THEIRS)?;
+            return Err(ErrorKind::Other.into());
+        }
+        RealDisk.sync_folder(folder)
+    }
+}
+
+#[test]
+fn an_edit_of_a_file_that_was_just_written_is_kept_when_the_rest_goes_back() {
+    let folder = temporary();
+    fill(folder.path());
+    let file = folder.path().join("pirap").join(moved().as_str());
+    let disk = Arc::new(EditedBeforeTheFailure { file: file.clone() });
+    let documents = open_on(folder.path(), disk).documents;
+    let changes = a_move(&documents, PrivateFiles::Remove);
+    let before = snapshot(folder.path());
+    assert!(documents.change_many(changes).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), THEIRS);
+    fs::remove_file(&file).unwrap();
+    assert_eq!(snapshot(folder.path()), before);
 }
 
 #[test]
@@ -268,7 +346,11 @@ fn an_edit_in_the_middle_of_the_work_is_kept_and_everything_goes_back() {
 
 #[test]
 fn a_folder_that_cannot_be_written_or_synced_leaves_every_file_as_it_was() {
-    for read_only in ["collections/orders/new", "collections/users"] {
+    let in_a_closed_folder = [
+        ("collections/orders/new", create().as_str().to_owned()),
+        ("collections/users", "collections/users/deep".to_owned()),
+    ];
+    for (read_only, named) in in_a_closed_folder {
         let folder = temporary();
         fill(folder.path());
         let documents = open(folder.path()).documents;
@@ -278,10 +360,10 @@ fn a_folder_that_cannot_be_written_or_synced_leaves_every_file_as_it_was() {
         fs::set_permissions(&closed, Permissions::from_mode(0o555)).unwrap();
         let refused = documents.change_many(changes).map(|_| ());
         fs::set_permissions(&closed, Permissions::from_mode(0o755)).unwrap();
-        assert!(
-            matches!(refused, Err(StoreError::Permission(_))),
-            "{refused:?}"
-        );
+        let Err(StoreError::Permission(file)) = refused else {
+            panic!("{refused:?}");
+        };
+        assert!(file.ends_with(&named), "{file:?}");
         assert_eq!(snapshot(folder.path()), before, "{read_only}");
     }
     let folder = temporary();
@@ -339,4 +421,81 @@ fn every_document_that_another_branch_has_is_found_at_once() {
         let is_there = reader.is_on_another_branch(document).unwrap();
         assert_eq!(is_there, found.contains(document), "{document}");
     }
+}
+
+fn both_kinds_of_documents() -> Vec<(&'static str, Option<TempDir>, Arc<dyn DocumentStore>)> {
+    let request = Document::Request(Box::default());
+    let group = Document::Collection(Group {
+        order: vec!["list.yaml".to_owned()],
+        ..Group::default()
+    });
+    let in_memory = MemoryDocuments::with([(create(), request), (users(), group)]);
+    let folder = temporary();
+    let pirap = folder.path().join("pirap");
+    write(&pirap.join(create().as_str()), REQUEST);
+    write(&pirap.join(users().as_str()), USERS);
+    let on_disk = open(folder.path()).documents;
+    vec![
+        ("in memory", None, Arc::new(in_memory)),
+        ("on disk", Some(folder), Arc::new(on_disk)),
+    ]
+}
+
+fn save_a_token(documents: &dyn DocumentStore, path: &DocPath) {
+    let changes = SecretChanges {
+        set: SecretMap::from([(token(), SecretValue::new("typed-later"))]),
+        ..SecretChanges::default()
+    };
+    documents.change_secrets(path, changes).unwrap();
+}
+
+#[test]
+fn a_token_saved_after_a_move_is_never_left_without_its_document() {
+    for (kind, _folder, documents) in both_kinds_of_documents() {
+        let mut changes = a_move(&*documents, PrivateFiles::Remove);
+        changes.writes[0].secrets = SecretMap::new();
+        let undo = documents.change_many(changes).unwrap();
+        save_a_token(&*documents, &users());
+        save_a_token(&*documents, &moved());
+        let refused = undo.put_back();
+        assert!(
+            matches!(&refused, Err(StoreError::Conflict { path, .. }) if *path == moved()),
+            "{kind}: {refused:?}"
+        );
+        let kept = documents.load(&moved()).unwrap().secrets;
+        assert_eq!(kept[&token()].expose(), "typed-later", "{kind}");
+        assert!(documents.load(&create()).is_err(), "{kind}");
+    }
+}
+
+#[test]
+fn a_secret_saved_beside_a_group_that_only_got_an_order_stays_after_the_undo() {
+    for (kind, _folder, documents) in both_kinds_of_documents() {
+        let before = documents.load(&users()).unwrap().document;
+        let mut changes = a_move(&*documents, PrivateFiles::Remove);
+        changes.writes[0].secrets = SecretMap::new();
+        let undo = documents.change_many(changes).unwrap();
+        save_a_token(&*documents, &users());
+        assert_eq!(undo.put_back(), Ok(()), "{kind}");
+        let loaded = documents.load(&users()).unwrap();
+        assert_eq!(loaded.document, before, "{kind}");
+        assert_eq!(loaded.secrets[&token()].expose(), "typed-later", "{kind}");
+        assert!(documents.load(&create()).is_ok(), "{kind}");
+    }
+}
+
+#[test]
+fn a_document_that_the_last_commit_has_is_found() {
+    use pirap_application::ports::GitReader;
+    let folder = temporary();
+    new_repository(folder.path());
+    fill(folder.path());
+    let reader = open(folder.path()).git;
+    let asked = [create(), moved()];
+    assert_eq!(reader.in_the_last_commit(&asked).unwrap(), BTreeSet::new());
+    git(folder.path(), &["add", "-A"]);
+    git(folder.path(), &["commit", "--quiet", "-m", "all"]);
+    fs::remove_file(folder.path().join("pirap").join(create().as_str())).unwrap();
+    let found = reader.in_the_last_commit(&asked).unwrap();
+    assert_eq!(found, BTreeSet::from([create()]));
 }

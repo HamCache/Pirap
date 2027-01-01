@@ -95,6 +95,12 @@ pub trait AppStore: Send + Sync {
         delivery: ContentHash,
     ) -> Result<(), AppStoreError>;
 
+    fn forget_delivery(
+        &self,
+        workspace: &WorkspaceRoot,
+        delivery: ContentHash,
+    ) -> Result<(), AppStoreError>;
+
     fn chosen_files(
         &self,
         workspace: &WorkspaceRoot,

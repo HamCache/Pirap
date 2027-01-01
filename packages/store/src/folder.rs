@@ -269,9 +269,10 @@ impl WorkspaceFolder {
         relative: &str,
         content: Option<&[u8]>,
         (from, to): (&Path, &Path),
+        target: &Path,
     ) -> Result<(), StoreError> {
         self.own_writes
-            .record(relative, content, || fs::rename(from, to).at(to))
+            .record(relative, content, || fs::rename(from, to).at(target))
     }
 
     pub(crate) fn remove(&self, relative: &str) -> Result<(), StoreError> {

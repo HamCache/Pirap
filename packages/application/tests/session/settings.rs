@@ -65,6 +65,10 @@ impl AppStore for BrokenThenGood {
         Ok(BTreeSet::new())
     }
 
+    fn forget_delivery(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
+        unreachable!("no test of the settings moves an item");
+    }
+
     fn remember_delivery(&self, _: &WorkspaceRoot, _: ContentHash) -> Result<(), AppStoreError> {
         Ok(())
     }

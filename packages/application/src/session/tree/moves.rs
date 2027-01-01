@@ -2,13 +2,18 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use pirap_domain::history::Change;
-use pirap_domain::{Actor, BranchKey, DocPath, Document, Event, RedactedText, SecretMap};
+use pirap_domain::{
+    Actor, BranchKey, ContentHash, Delivery, DocKind, DocPath, Document, Event, RedactedText,
+    SecretMap, VarName,
+};
 
 use super::super::saving::variable_changes;
-use super::super::{Notice, SessionError, WorkspaceSession};
-use super::plan::{Plan, Relocation, Task, with_removals};
+use super::super::{Notice, SessionError, State, WorkspaceSession};
+use super::carry::{Reading, names_in_values};
+use super::plan::{Plan, Relocation, Task, readings_for, with_removals};
 use super::{MovePreview, Place, Step, TreeError};
-use crate::ports::{ManyChanges, SharedFilesBefore, StoreError};
+use crate::document_fields::names_used;
+use crate::ports::{GitError, ManyChanges, SharedFilesBefore, StoreError};
 use crate::privacy::Privacy;
 use crate::variables::{NOTHING_TYPED_OVER, Sheet};
 
@@ -19,6 +24,26 @@ pub struct MoveUndo {
     relocation: Relocation,
     documents: Vec<DocPath>,
     order_changed: Option<(usize, usize)>,
+    brought: Brought,
+    agreed: Vec<ContentHash>,
+}
+
+#[derive(Clone, Default)]
+struct Brought {
+    into: Option<DocPath>,
+    names: BTreeSet<VarName>,
+    used_before: BTreeSet<VarName>,
+}
+
+impl Brought {
+    fn with(told: &MovePreview) -> Self {
+        let new = told.carried.iter().filter(|one| one.is_new_there);
+        Self {
+            into: told.into.clone(),
+            names: new.map(|one| one.to.clone()).collect(),
+            used_before: BTreeSet::new(),
+        }
+    }
 }
 
 impl fmt::Debug for MoveUndo {
@@ -104,6 +129,8 @@ impl WorkspaceSession {
             });
         };
         let known_hosts = self.known_hosts_after(&plan);
+        let mut brought = Brought::with(&plan.told);
+        brought.used_before = self.state().used_by_others(&brought, &plan.documents);
         let Plan {
             relocation,
             documents,
@@ -112,11 +139,12 @@ impl WorkspaceSession {
             order_changed,
             ..
         } = plan;
-        let stay = self.git.on_other_branches(&documents);
+        let stay = self.still_in_git(&documents);
         let stay = stay.unwrap_or_else(|_| documents.iter().cloned().collect());
         let changes = with_removals(changes, &documents, &stay);
         let files = self.change_many(changes, notices)?;
         self.follow_relocation(&relocation, &documents, notices);
+        let agreed = self.not_known_yet(&known_hosts);
         self.remember_deliveries(&known_hosts, notices);
         let undo = MoveUndo {
             files,
@@ -124,6 +152,8 @@ impl WorkspaceSession {
             relocation,
             documents,
             order_changed,
+            brought,
+            agreed,
         };
         self.record_move(&undo, actor, notices);
         Ok(Moved {
@@ -146,6 +176,7 @@ impl WorkspaceSession {
             let documents = undo.documents.iter();
             let moved = documents.filter_map(|path| undo.relocation.target_of(path));
             let moved: Vec<DocPath> = moved.collect();
+            self.state().check_nothing_came_since(undo, &moved)?;
             if let Err(error) = undo.files.put_back() {
                 let groups = undo.relocation.groups.keys();
                 let touched = moved.iter().chain(&undo.documents).chain(groups);
@@ -159,9 +190,32 @@ impl WorkspaceSession {
                 ..undo.clone()
             };
             self.follow_relocation(&back.relocation, &back.documents, notices);
+            self.forget_deliveries(&undo.agreed, notices);
             self.record_move(&back, actor, notices);
             Ok(undo.relocation.item.clone())
         })
+    }
+
+    fn still_in_git(&self, documents: &[DocPath]) -> Result<BTreeSet<DocPath>, GitError> {
+        let mut found = self.git.on_other_branches(documents)?;
+        found.extend(self.git.in_the_last_commit(documents)?);
+        Ok(found)
+    }
+
+    fn not_known_yet(&self, deliveries: &[Delivery]) -> Vec<ContentHash> {
+        let known = self.app.store.known_deliveries(&self.root);
+        let known = known.unwrap_or_default();
+        let keys = deliveries.iter().map(Delivery::key);
+        keys.filter(|key| !known.contains(key)).collect()
+    }
+
+    fn forget_deliveries(&self, keys: &[ContentHash], notices: &mut Vec<Notice>) {
+        let store = &self.app.store;
+        let mut keys = keys.iter();
+        let forgotten = keys.try_for_each(|key| store.forget_delivery(&self.root, *key));
+        if let Err(error) = forgotten {
+            notices.push(Notice::Trouble(error.into()));
+        }
     }
 
     pub(super) fn change_many(
@@ -226,6 +280,69 @@ impl WorkspaceSession {
             };
             self.record_now(actor, event, notices);
         }
+    }
+}
+
+impl State {
+    fn check_nothing_came_since(
+        &self,
+        undo: &MoveUndo,
+        moved: &[DocPath],
+    ) -> Result<(), TreeError> {
+        let there = &undo.relocation.to;
+        if !undo.relocation.is_only_the_order() {
+            let inside = self.documents.keys().filter(|path| there.holds(path));
+            let known: BTreeSet<&DocPath> = moved.iter().collect();
+            if let Some(new) = inside.into_iter().find(|path| !known.contains(path)) {
+                return Err(TreeError::AddedSince(new.clone()));
+            }
+        }
+        let used = self.used_by_others(&undo.brought, moved);
+        let mut used_since = used.difference(&undo.brought.used_before);
+        used_since
+            .next()
+            .map_or(Ok(()), |name| Err(TreeError::UsedSince(name.clone())))
+    }
+
+    fn used_by_others(&self, brought: &Brought, moved: &[DocPath]) -> BTreeSet<VarName> {
+        let Some(home) = brought.into.as_ref().filter(|_| !brought.names.is_empty()) else {
+            return BTreeSet::new();
+        };
+        let moved: BTreeSet<&DocPath> = moved.iter().collect();
+        let all: BTreeSet<&DocPath> = self.documents.keys().chain(self.drafts.keys()).collect();
+        let others = all.into_iter().filter(|path| {
+            let is_around = matches!(path.kind(), DocKind::Environment | DocKind::Globals);
+            (is_around || *path == home || home.holds(path)) && !moved.contains(path)
+        });
+        let mut used = BTreeSet::new();
+        for path in others {
+            for reading in self.readings_that_differ(path, readings_for(Task::Move)) {
+                used.extend(self.names_used_without(path, &brought.names, *reading));
+            }
+        }
+        used.retain(|name| brought.names.contains(name));
+        used
+    }
+
+    fn names_used_without(
+        &self,
+        path: &DocPath,
+        variables: &BTreeSet<VarName>,
+        reading: Reading,
+    ) -> BTreeSet<VarName> {
+        let Some(sheet) = self.sheet_of(path, reading) else {
+            return BTreeSet::new();
+        };
+        let mut document = sheet.document.clone();
+        if let Some(all) = document.variables_mut() {
+            all.retain(|one| !variables.contains(&one.name));
+        }
+        let mut names = names_in_values(Sheet {
+            document: &document,
+            ..sheet
+        });
+        names.extend(names_used(&document).names);
+        names
     }
 }
 

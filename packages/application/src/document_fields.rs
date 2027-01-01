@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
 use pirap_domain::script_names::names_in_a_script;
@@ -72,9 +73,10 @@ pub fn text_fields(document: &Document) -> Vec<TextField> {
     let is_a_request = document.kind() == DocKind::Request;
     let mut leaves = Vec::new();
     collect_text(&body, &mut Vec::new(), &mut leaves);
+    let earlier = earlier_variables_of_each_name(&body);
     leaves
         .into_iter()
-        .map(|leaf| describe(&body, is_a_request, leaf))
+        .map(|leaf| describe(&body, &earlier, is_a_request, leaf))
         .collect()
 }
 
@@ -155,15 +157,22 @@ fn names_between_braces(text: &str) -> Vec<(Range<usize>, VarName)> {
 }
 
 fn replaced(text: &str, names: Vec<(Range<usize>, VarName)>, renames: &Renames) -> Option<String> {
-    let mut changed = text.to_owned();
-    let mut is_changed = false;
-    for (range, name) in names.into_iter().rev() {
-        if let Some(new) = renames.get(&name) {
-            changed.replace_range(range, new.as_str());
-            is_changed = true;
+    let mut renamed: Vec<(Range<usize>, &VarName)> = names
+        .into_iter()
+        .filter_map(|(range, name)| Some((range, renames.get(&name)?)))
+        .collect();
+    renamed.sort_by_key(|(range, _)| (range.start, Reverse(range.end)));
+    let mut changed = String::with_capacity(text.len());
+    let mut done = 0;
+    for (range, new) in renamed {
+        if range.start >= done {
+            changed.push_str(&text[done..range.start]);
+            changed.push_str(new.as_str());
+            done = range.end;
         }
     }
-    is_changed.then_some(changed)
+    changed.push_str(&text[done..]);
+    (done > 0).then_some(changed)
 }
 
 pub fn with_changed_text(
@@ -241,7 +250,7 @@ fn collect_text(value: &Value, steps: &mut Vec<Step>, leaves: &mut Vec<Leaf>) {
     }
 }
 
-fn describe(body: &Value, is_a_request: bool, leaf: Leaf) -> TextField {
+fn describe(body: &Value, earlier: &[usize], is_a_request: bool, leaf: Leaf) -> TextField {
     let Leaf {
         steps,
         text,
@@ -302,9 +311,9 @@ fn describe(body: &Value, is_a_request: bool, leaf: Leaf) -> TextField {
         }
         _ => (FieldPlace::Other { field }, FieldKind::Prose, Some(hint)),
     };
-    let earlier_of_this_name = match (&place, kind) {
-        (FieldPlace::Variable(name), FieldKind::VariableValue) => {
-            earlier_variables_named(body, steps, name)
+    let earlier_of_this_name = match (kind, steps) {
+        (FieldKind::VariableValue, [_, Step::Index(index), ..]) => {
+            earlier.get(*index).copied().unwrap_or_default()
         }
         _ => 0,
     };
@@ -362,18 +371,20 @@ fn describe_in_a_request(
     Some((place, FieldKind::AcceptsVariables, hint.map(str::to_owned)))
 }
 
-fn earlier_variables_named(body: &Value, steps: &[Step], name: &str) -> usize {
-    let [_, Step::Index(index), ..] = steps else {
-        return 0;
-    };
+fn earlier_variables_of_each_name(body: &Value) -> Vec<usize> {
     let variables = body.get("variables").and_then(Value::as_array);
-    variables.map_or(0, |variables| {
-        variables
-            .iter()
-            .take(*index)
-            .filter(|variable| variable.get("name").and_then(Value::as_str) == Some(name))
-            .count()
-    })
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let names = variables
+        .into_iter()
+        .flatten()
+        .map(|variable| variable.get("name").and_then(Value::as_str));
+    names
+        .map(|name| {
+            let seen = seen.entry(name.unwrap_or_default()).or_default();
+            *seen += 1;
+            *seen - 1
+        })
+        .collect()
 }
 
 fn text_beside(body: &Value, steps: &[Step], key: &str) -> Option<String> {
@@ -413,4 +424,40 @@ pub fn variable_name_from(hint: &str) -> VarName {
     VarName::parse(&name)
         .or_else(|_| VarName::parse("secret"))
         .expect("the word secret is a variable name")
+}
+
+#[cfg(test)]
+mod tests {
+    use pirap_domain::request::Request;
+
+    use super::*;
+
+    fn name(text: &str) -> VarName {
+        VarName::parse(text).unwrap()
+    }
+
+    fn renamed(script: &str, renames: &[(&str, &str)]) -> String {
+        let mut request = Request::default();
+        request.scripts.before_request = script.to_owned();
+        let renames = renames.iter();
+        let renames = renames.map(|(old, new)| (name(old), name(new))).collect();
+        let changed = with_other_names(&Document::Request(Box::new(request)), &renames);
+        let scripts = changed.scripts().unwrap();
+        scripts.before_request.clone()
+    }
+
+    #[test]
+    fn a_name_written_inside_another_name_is_replaced_once() {
+        let script = "{{pm.variables.get('x')ก}} + pm.variables.get('x')";
+        let whole = "pm.variables.get('x')ก";
+        let both = [("x", "a_longer_name"), (whole, "y")];
+        assert_eq!(
+            renamed(script, &both),
+            "{{y}} + pm.variables.get('a_longer_name')"
+        );
+        assert_eq!(
+            renamed(script, &both[..1]),
+            "{{pm.variables.get('a_longer_name')ก}} + pm.variables.get('a_longer_name')"
+        );
+    }
 }

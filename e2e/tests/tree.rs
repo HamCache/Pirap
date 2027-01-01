@@ -155,7 +155,7 @@ fn a_new_order_changes_only_the_order_and_the_files_that_are_not_ours_stay() {
         .unwrap();
     let expected = ORDERS.replace(
         "order: [list.yaml, returns] # typed by hand\n",
-        "order:\n- list.yaml\n- create.yaml\n- returns\n",
+        "order: # typed by hand\n- list.yaml\n- create.yaml\n- returns\n",
     );
     assert_eq!(shop.text(&orders()), expected);
     assert_eq!(shop.text(&create()), CREATE);

@@ -2,139 +2,22 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::template::placeholders;
 use pirap_domain::{
-    DocKind, DocPath, LevelValues, LookupScope, ResolvedValue, ScriptValue, SecretSlot,
-    SecretValue, VarName, Variable, VariableValue,
+    DocKind, DocPath, ResolvedValue, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName,
+    Variable,
 };
-use pirap_domain::{Level as LevelName, SecretMap};
 
 use super::super::{Entry, ReadyDocument, State};
+use super::comparing::Effort;
+use super::surroundings::{Found, Indexed, NestedNames, Surroundings};
 use super::{CarriedVariable, MovePreview, TreeError};
-use crate::document_fields::{Renames, names_used, with_other_names_in};
-use crate::sending::{Level, secret_script_value};
+use crate::document_fields::{Renames, names_used};
+use crate::sending::Level;
 use crate::variables::{Sheet, names_set_secretly_by_scripts};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reading {
     TheFiles,
     TheScreen,
-}
-
-#[derive(Default)]
-pub(super) struct Surroundings {
-    groups: Vec<Level>,
-    globals: Option<Level>,
-}
-
-#[derive(Clone)]
-struct Found {
-    home: DocPath,
-    value: ResolvedValue,
-    variable: Option<Variable>,
-    secret: Option<SecretValue>,
-    local: Option<ScriptValue>,
-    secret_from_a_script: Option<ScriptValue>,
-}
-
-fn values(level: &Level) -> LevelValues<'_> {
-    LevelValues {
-        variables: &level.variables,
-        locals: &level.locals,
-        secrets: &level.secrets,
-    }
-}
-
-impl Surroundings {
-    pub fn of_levels(groups: Vec<Level>) -> Self {
-        Self {
-            groups,
-            globals: None,
-        }
-    }
-
-    fn find(&self, name: &VarName) -> Option<Found> {
-        let (collections, folders): (Vec<_>, Vec<_>) =
-            (self.groups.iter()).partition(|level| level.path.kind() == DocKind::Collection);
-        let scope = LookupScope {
-            folders_innermost_first: folders.iter().copied().map(values).collect(),
-            collection: collections.first().copied().map(values),
-            global: self.globals.as_ref().map(values),
-            ..LookupScope::default()
-        };
-        let resolved = scope.resolve(name)?;
-        let level = match resolved.level {
-            LevelName::Folder { depth } => *folders.get(depth)?,
-            LevelName::Collection => *collections.first()?,
-            LevelName::Global => self.globals.as_ref()?,
-            LevelName::Run | LevelName::Environment | LevelName::Flow => return None,
-        };
-        let named = level.variables.iter().filter(|one| one.name == *name);
-        Some(Found {
-            home: level.path.clone(),
-            value: resolved.value,
-            variable: named.rev().find(|one| one.enabled).cloned(),
-            secret: level.secrets.get(&SecretSlot::variable(name)).cloned(),
-            local: level.locals.get(name).cloned(),
-            secret_from_a_script: secret_script_value(&level.secrets, name),
-        })
-    }
-
-    pub fn has(&self, name: &VarName) -> bool {
-        self.find(name).is_some()
-    }
-}
-
-impl Found {
-    fn names(&self) -> BTreeSet<VarName> {
-        let written = self.variable.as_ref().map(|variable| &variable.value);
-        let written = match written {
-            Some(VariableValue::Plain(text)) => Some(text.as_str()),
-            Some(VariableValue::Secret) | None => None,
-        };
-        let is_secret = !matches!(self.value, ResolvedValue::Plain(_));
-        let from_a_script = self.local.as_ref().filter(|_| !is_secret);
-        let from_a_script = from_a_script.map(ScriptValue::text);
-        let texts = written.into_iter().chain(from_a_script);
-        let names = texts.flat_map(placeholders).map(|one| one.name);
-        names.collect()
-    }
-
-    fn renamed(mut self, renames: &Renames) -> Self {
-        let change = |text: &mut String| {
-            if let Some(changed) = with_other_names_in(text, renames) {
-                *text = changed;
-            }
-        };
-        if let ResolvedValue::Plain(text) = &mut self.value {
-            change(text);
-            self.local = self.local.map(|local| {
-                let changed = with_other_names_in(local.text(), renames);
-                changed.map_or_else(|| local.clone(), |text| local.with_text(text))
-            });
-        }
-        let variable = self.variable.as_mut().map(|variable| &mut variable.value);
-        if let Some(VariableValue::Plain(text)) = variable {
-            change(text);
-        }
-        self
-    }
-
-    fn is_secret(&self) -> bool {
-        let variable = self.variable.as_ref();
-        variable.is_some_and(Variable::is_secret) || self.secret_from_a_script.is_some()
-    }
-
-    fn says_the_same_as(&self, other: &Self) -> bool {
-        use ResolvedValue::{Plain, Secret};
-        match (&self.value, &other.value) {
-            (Plain(one), Plain(other)) => one == other,
-            (Secret(one), Secret(other)) => one == other,
-            (Plain(plain), Secret(secret)) | (Secret(secret), Plain(plain)) => {
-                plain == secret.expose() && placeholders(plain).is_empty()
-            }
-            (ResolvedValue::SecretNotOnThisComputer, _)
-            | (_, ResolvedValue::SecretNotOnThisComputer) => false,
-        }
-    }
 }
 
 pub(super) struct Addition {
@@ -158,25 +41,93 @@ pub(super) struct Carrying<'a> {
     names_of_environments: BTreeSet<VarName>,
     taken: BTreeSet<VarName>,
     fixed: BTreeSet<VarName>,
-    settled: BTreeMap<VarName, VarName>,
+    declared_inside: BTreeSet<VarName>,
+    nested: NestedNames,
+    decided_inside: Vec<BTreeSet<VarName>>,
+    settled: BTreeMap<(Inside, VarName), VarName>,
+    given: BTreeMap<VarName, Vec<(Found, VarName)>>,
+    added: BTreeSet<VarName>,
     pub additions: Vec<Addition>,
     pub holders: BTreeMap<Holder, Holder>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Inside(usize);
+
+enum Visit {
+    Arrive(VarName),
+    Leave(VarName),
+}
+
+pub(super) fn tell(list: &mut Vec<VarName>, name: &VarName) {
+    if !list.contains(name) {
+        list.push(name.clone());
+    }
+}
+
 impl Carrying<'_> {
-    pub fn settle(&mut self, name: &VarName, told: &mut MovePreview) -> VarName {
-        if let Some(settled) = self.settled.get(name) {
-            return settled.clone();
-        }
-        self.settled.insert(name.clone(), name.clone());
-        let new = self.new_name_for(name, told);
-        let new = new.unwrap_or_else(|| name.clone());
-        self.settled.insert(name.clone(), new.clone());
-        new
+    pub fn inside(&mut self, decides: impl Fn(&VarName) -> bool) -> Inside {
+        let nested: BTreeSet<&VarName> = self.nested.values().flatten().collect();
+        let decided = nested.into_iter().filter(|name| decides(name));
+        let decided: BTreeSet<VarName> = decided.cloned().collect();
+        let known = self.decided_inside.iter().position(|one| *one == decided);
+        Inside(known.unwrap_or_else(|| {
+            self.decided_inside.push(decided);
+            self.decided_inside.len() - 1
+        }))
     }
 
-    fn new_name_for(&mut self, name: &VarName, told: &mut MovePreview) -> Option<VarName> {
+    pub fn settle(
+        &mut self,
+        inside: Inside,
+        name: &VarName,
+        effort: &mut Effort,
+        told: &mut MovePreview,
+    ) -> Result<VarName, TreeError> {
+        let mut ahead = vec![Visit::Arrive(name.clone())];
+        while let Some(visit) = ahead.pop() {
+            match visit {
+                Visit::Arrive(name) => {
+                    let key = (inside, name.clone());
+                    if self.settled.contains_key(&key) {
+                        continue;
+                    }
+                    self.settled.insert(key, name.clone());
+                    let nested = self.nested_outside(inside, &name);
+                    ahead.push(Visit::Leave(name));
+                    ahead.extend(nested.into_iter().rev().map(Visit::Arrive));
+                }
+                Visit::Leave(name) => {
+                    if let Some(new) = self.new_name_for(inside, &name, effort, told)? {
+                        self.settled.insert((inside, name), new);
+                    }
+                }
+            }
+        }
+        Ok(self.settled_name(inside, name))
+    }
+
+    fn settled_name(&self, inside: Inside, name: &VarName) -> VarName {
+        let settled = self.settled.get(&(inside, name.clone()));
+        settled.unwrap_or(name).clone()
+    }
+
+    fn nested_outside(&self, inside: Inside, name: &VarName) -> Vec<VarName> {
+        let decided = &self.decided_inside[inside.0];
+        let nested = self.nested.get(name).into_iter().flatten();
+        let outside = nested.filter(|nested| !decided.contains(*nested));
+        outside.cloned().collect()
+    }
+
+    fn new_name_for(
+        &mut self,
+        inside: Inside,
+        name: &VarName,
+        effort: &mut Effort,
+        told: &mut MovePreview,
+    ) -> Result<Option<VarName>, TreeError> {
         let saved = self.from.find(name);
+        effort.spend(saved.as_ref().map_or(0, Found::bytes))?;
         let on_screen = self.from_on_screen.find(name);
         let is_unsaved = match (&saved, &on_screen) {
             (Some(saved), Some(on_screen)) => saved.value != on_screen.value,
@@ -184,55 +135,75 @@ impl Carrying<'_> {
             (Some(_), None) | (None, Some(_)) => true,
         };
         if is_unsaved {
-            told.with_an_unsaved_value.push(name.clone());
+            tell(&mut told.with_an_unsaved_value, name);
         }
-        let found = saved?;
-        let nested = found.names().into_iter();
+        let Some(found) = saved else {
+            return Ok(None);
+        };
+        let nested = self.nested_outside(inside, name).into_iter();
         let renames: Renames = nested
-            .map(|nested| (nested.clone(), self.settle(&nested, told)))
+            .map(|nested| (nested.clone(), self.settled_name(inside, &nested)))
             .filter(|(old, new)| old != new)
             .collect();
         let found = found.renamed(&renames);
         if renames.is_empty() && self.is_in_the_same_document(name, &found) {
-            return None;
+            return Ok(None);
         }
         if self.is_there(name, &found) {
             self.hold(name, &found, name);
-            return None;
+            return Ok(None);
+        }
+        let mut given = self.given.get(name).into_iter().flatten();
+        if let Some((_, new)) = given.find(|(one, _)| *one == found) {
+            return Ok(Some(new.clone()));
         }
         if self.is_free(name, &found) {
             self.add(name, name.clone(), found, told);
-            return None;
+            return Ok(None);
         }
         if self.fixed.contains(name) {
-            told.with_another_value_there.push(name.clone());
-            return None;
+            tell(&mut told.with_another_value_there, name);
+            return Ok(None);
         }
         let environment = self.active_environment.as_ref();
         if environment.is_some_and(|environment| environment.has(name)) {
-            told.decided_by_the_environment.push(name.clone());
-            return None;
+            tell(&mut told.decided_by_the_environment, name);
+            return Ok(None);
         }
-        let new = name.numbered().find(|new| {
-            self.is_there(new, &found) && !self.names_of_environments.contains(new)
-                || !self.taken.contains(new)
-        })?;
+        let mut numbered = name.numbered();
+        let new = loop {
+            let Some(new) = numbered.next() else {
+                return Ok(None);
+            };
+            if !self.taken.contains(&new) {
+                break new;
+            }
+            effort.spend(found.bytes())?;
+            let is_shadowed =
+                self.names_of_environments.contains(&new) || self.declared_inside.contains(&new);
+            if !is_shadowed && self.is_there(&new, &found) {
+                break new;
+            }
+        };
         if self.names_of_environments.contains(name) {
-            told.decided_by_another_environment.push(name.clone());
+            tell(&mut told.decided_by_another_environment, name);
         }
         if self.is_there(&new, &found) {
             self.hold(name, &found, &new);
-            told.carried.push(CarriedVariable {
+            let carried = CarriedVariable {
                 from: name.clone(),
                 to: new.clone(),
                 is_new_there: false,
                 is_secret: found.is_secret(),
                 is_on_this_computer: true,
-            });
+            };
+            if !told.carried.contains(&carried) {
+                told.carried.push(carried);
+            }
         } else {
             self.add(name, new.clone(), found, told);
         }
-        Some(new)
+        Ok(Some(new))
     }
 
     fn is_in_the_same_document(&self, name: &VarName, found: &Found) -> bool {
@@ -250,12 +221,11 @@ impl Carrying<'_> {
     }
 
     fn is_free(&self, name: &VarName, found: &Found) -> bool {
-        if self.to.has(name) || self.to_on_screen.has(name) {
+        if self.added.contains(name) || self.to.has(name) || self.to_on_screen.has(name) {
             return false;
         }
-        let levels = self.to.groups.iter().chain(&self.to_on_screen.groups);
-        let mut at_home = levels.filter(|level| level.path == self.home);
-        if at_home.any(|level| level.variables.iter().any(|one| one.name == *name)) {
+        let mut there = [&self.to, &self.to_on_screen].into_iter();
+        if there.any(|there| there.declares_in(&self.home, name)) {
             return false;
         }
         let Some(home) = self.home_in_the_file else {
@@ -282,9 +252,12 @@ impl Carrying<'_> {
             is_secret: found.is_secret(),
             is_on_this_computer: found.value != ResolvedValue::SecretNotOnThisComputer,
         });
+        let given = self.given.entry(name.clone()).or_default();
+        given.push((found.clone(), new.clone()));
         let old = (found.home, name.clone());
         self.holders.insert(old, (self.home.clone(), new.clone()));
         self.taken.insert(new.clone());
+        self.added.insert(new.clone());
         self.additions.push(Addition {
             variable: found.variable.map(|variable| Variable {
                 name: new.clone(),
@@ -296,6 +269,16 @@ impl Carrying<'_> {
             secret_from_a_script: found.secret_from_a_script,
         });
     }
+}
+
+pub(super) fn names_reached(used: &BTreeSet<VarName>, nested: &NestedNames) -> BTreeSet<VarName> {
+    let mut reached = BTreeSet::new();
+    let mut waiting: Vec<&VarName> = used.iter().collect();
+    while let Some(name) = waiting.pop() {
+        let names = nested.get(name).into_iter().flatten();
+        waiting.extend(names.filter(|name| reached.insert((*name).clone())));
+    }
+    reached
 }
 
 pub(super) fn names_in_values(sheet: Sheet<'_>) -> BTreeSet<VarName> {
@@ -314,7 +297,23 @@ impl State {
         }
     }
 
-    fn level_of(&self, path: &DocPath, reading: Reading) -> Result<Option<Level>, TreeError> {
+    pub(super) fn readings_that_differ<'a>(
+        &self,
+        path: &DocPath,
+        readings: &'a [Reading],
+    ) -> &'a [Reading] {
+        if self.drafts.contains_key(path) {
+            readings
+        } else {
+            &readings[..readings.len().min(1)]
+        }
+    }
+
+    pub(super) fn level_of(
+        &self,
+        path: &DocPath,
+        reading: Reading,
+    ) -> Result<Option<Level>, TreeError> {
         if let Some(Entry::Broken(error)) = self.documents.get(path) {
             return Err(error.clone().into());
         }
@@ -322,23 +321,27 @@ impl State {
         Ok(sheet.map(|sheet| Level::of(path, sheet)))
     }
 
-    fn surroundings(&self, group: &DocPath, reading: Reading) -> Result<Surroundings, TreeError> {
+    pub(super) fn surroundings(
+        &self,
+        group: &DocPath,
+        reading: Reading,
+    ) -> Result<Surroundings, TreeError> {
         let around = std::iter::once(group.clone()).chain(group.groups_around());
         let mut groups = Vec::new();
         for group in around {
             groups.extend(self.level_of(&group, reading)?);
         }
-        Ok(Surroundings {
-            groups,
-            globals: self.level_of(&DocPath::globals(), reading)?,
-        })
+        let globals = self.level_of(&DocPath::globals(), reading)?;
+        Ok(Surroundings::of(groups, globals.map(Indexed::from)))
     }
 
     pub(super) fn carrying(
         &self,
-        from: &DocPath,
-        to: &DocPath,
+        (from, to): (&DocPath, &DocPath),
         used: &BTreeSet<VarName>,
+        through_environments: &NestedNames,
+        declared_inside: BTreeSet<VarName>,
+        effort: &mut Effort,
     ) -> Result<Carrying<'_>, TreeError> {
         let home = std::iter::once(to.clone())
             .chain(to.groups_around())
@@ -355,21 +358,24 @@ impl State {
         });
         let mut taken = self.variable_names_in_use();
         taken.extend(used.iter().cloned());
+        let from_the_files = self.surroundings(from, Reading::TheFiles)?;
         Ok(Carrying {
-            from: self.surroundings(from, Reading::TheFiles)?,
+            nested: from_the_files.names_behind(used, effort)?,
+            from: from_the_files,
             from_on_screen: self.surroundings(from, Reading::TheScreen)?,
             to: self.surroundings(to, Reading::TheFiles)?,
             to_on_screen: self.surroundings(to, Reading::TheScreen)?,
             home_in_the_file: self.ready(&home).map(AsRef::as_ref),
             home,
-            active_environment: active.map(|level| Surroundings {
-                groups: Vec::new(),
-                globals: Some(level),
-            }),
+            active_environment: active.map(Surroundings::of_an_environment),
             names_of_environments: names_of_environments.collect(),
             taken,
-            fixed: self.names_used_through_environments(used),
+            fixed: names_reached(used, through_environments),
+            declared_inside,
+            decided_inside: Vec::new(),
             settled: BTreeMap::new(),
+            given: BTreeMap::new(),
+            added: BTreeSet::new(),
             additions: Vec::new(),
             holders: BTreeMap::new(),
         })
@@ -386,29 +392,21 @@ impl State {
             .collect()
     }
 
-    pub(super) fn names_used_through_environments(
+    pub(super) fn names_nested_in_environments(
         &self,
-        used: &BTreeSet<VarName>,
-    ) -> BTreeSet<VarName> {
-        let environments = self.environments().into_iter();
-        let environments: Vec<Surroundings> = environments
-            .map(|(_, level)| Surroundings {
-                groups: Vec::new(),
-                globals: Some(level),
-            })
-            .collect();
-        let mut through = BTreeSet::new();
-        let mut waiting: Vec<VarName> = used.iter().cloned().collect();
-        while let Some(name) = waiting.pop() {
-            let found = environments.iter().filter_map(|one| one.find(&name));
-            let nested: BTreeSet<VarName> = found.flat_map(|found| found.names()).collect();
-            for name in nested {
-                if through.insert(name.clone()) {
-                    waiting.push(name);
-                }
+        effort: &mut Effort,
+    ) -> Result<NestedNames, TreeError> {
+        let mut nested = NestedNames::new();
+        for (_, level) in self.environments() {
+            let environment = Surroundings::of_an_environment(level);
+            for name in environment.declared() {
+                let found = environment.find(&name);
+                effort.spend(found.as_ref().map_or(0, Found::bytes))?;
+                let names = found.map(|found| found.names()).unwrap_or_default();
+                nested.entry(name).or_default().extend(names);
             }
         }
-        through
+        Ok(nested)
     }
 
     pub(super) fn names_used_in(

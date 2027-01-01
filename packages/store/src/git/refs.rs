@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use gix::bstr::ByteSlice;
@@ -106,43 +106,39 @@ pub(super) fn branches(repository: &Repository) -> Result<Vec<BranchInfo>, GitEr
     Ok(branches)
 }
 
-pub(super) fn is_on_another_branch(
+pub(super) fn files_on_other_branches(
     repository: &Repository,
     root: &Path,
-    file: &Path,
-) -> Result<bool, GitError> {
-    let Some((file, trees)) = trees_of_other_branches(repository, root, file)? else {
-        return Ok(false);
+    files: &[PathBuf],
+) -> Result<BTreeSet<usize>, GitError> {
+    let Some(folder) = folder_in_the_worktree(repository, root)? else {
+        return Ok(BTreeSet::new());
     };
-    for tree in trees {
-        if tree::find(&tree, &file, Part::References)?.is_some() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    let files: Vec<PathBuf> = files.iter().map(|file| folder.join(file)).collect();
+    let trees = trees_of_other_branches(repository)?;
+    tree::which_are_there(trees, &files, Part::References)
 }
 
-pub(super) fn files_of_other_branches(
+pub(super) fn files_in_the_last_commit(
     repository: &Repository,
     root: &Path,
-    folder: &Path,
-) -> Result<HashSet<String>, GitError> {
-    let mut found = HashSet::new();
-    if let Some((folder, trees)) = trees_of_other_branches(repository, root, folder)? {
-        for tree in trees {
-            tree::collect_below(&tree, &folder, Part::References, &mut found)?;
-        }
-    }
-    Ok(found)
+    files: &[PathBuf],
+) -> Result<BTreeSet<usize>, GitError> {
+    let (Some(folder), Some(commit)) = (
+        folder_in_the_worktree(repository, root)?,
+        head_commit(repository)?,
+    ) else {
+        return Ok(BTreeSet::new());
+    };
+    let files: Vec<PathBuf> = files.iter().map(|file| folder.join(file)).collect();
+    let tree = tree_of(repository, commit)?;
+    tree::which_are_there(vec![tree], &files, Part::References)
 }
 
-type FileAndTrees<'a> = (PathBuf, Vec<Tree<'a>>);
-
-fn trees_of_other_branches<'a>(
-    repository: &'a Repository,
+fn folder_in_the_worktree(
+    repository: &Repository,
     root: &Path,
-    file: &Path,
-) -> Result<Option<FileAndTrees<'a>>, GitError> {
+) -> Result<Option<PathBuf>, GitError> {
     let Some(worktree) = repository.workdir() else {
         return Ok(None);
     };
@@ -150,10 +146,21 @@ fn trees_of_other_branches<'a>(
         .canonicalize()
         .map_err(unreadable(Part::References))?;
     let root = root.canonicalize().map_err(unreadable(Part::References))?;
-    let file = root
+    let folder = root
         .strip_prefix(&worktree)
+        .map_err(unreadable(Part::References))?;
+    Ok(Some(folder.to_owned()))
+}
+
+fn tree_of(repository: &Repository, commit: ObjectId) -> Result<Tree<'_>, GitError> {
+    repository
+        .find_commit(commit)
         .map_err(unreadable(Part::References))?
-        .join(file);
+        .tree()
+        .map_err(unreadable(Part::References))
+}
+
+fn trees_of_other_branches(repository: &Repository) -> Result<Vec<Tree<'_>>, GitError> {
     let own = head(repository)?.branch;
     let mut tips = HashSet::new();
     let platform = repository
@@ -173,14 +180,9 @@ fn trees_of_other_branches<'a>(
             tips.insert(tip.detach());
         }
     }
-    let trees = tips.into_iter().map(|tip| {
-        repository
-            .find_commit(tip)
-            .map_err(unreadable(Part::References))?
-            .tree()
-            .map_err(unreadable(Part::References))
-    });
-    Ok(Some((file, trees.collect::<Result<_, _>>()?)))
+    tips.into_iter()
+        .map(|tip| tree_of(repository, tip))
+        .collect()
 }
 
 pub(super) struct RefSnapshot {

@@ -24,6 +24,8 @@ pub struct NewContent {
     pub text: NewText,
     pub secrets: SecretMap,
     pub locals: LocalMap,
+    pub as_open_as: Option<DocPath>,
+    pub beside: PrivateValues,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
