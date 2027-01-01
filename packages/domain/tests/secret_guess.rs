@@ -829,3 +829,31 @@ fn ordinary_lines_of_a_file_are_not_taken_for_secrets() {
         assert_eq!(found_in_file(&text), [""; 0], "{text:?}");
     }
 }
+
+#[test]
+fn a_secret_in_an_xml_element_is_found_by_the_name_of_the_element() {
+    let found = |text: &str| -> Vec<String> {
+        let parts = guess_in_text(text).into_iter();
+        parts.map(|part| text[part.range].to_owned()).collect()
+    };
+    for (text, secret) in [
+        ("<a><password>made-up-1</password></a>", "made-up-1"),
+        (
+            "<x:ApiKey kind=\"b\">\n  made-up-2\n</x:ApiKey>",
+            "made-up-2",
+        ),
+        ("<password><![CDATA[made-up<3]]></password>", "made-up<3"),
+    ] {
+        assert_eq!(found(text), [secret], "{text}");
+    }
+    for text in [
+        "<password>{{password}}</password>",
+        "<password></password>",
+        "<password>true</password>",
+        "<user>ann</user>",
+        "<password><a>made-up-1</a></password>",
+        "1 > 2 </password>",
+    ] {
+        assert!(found(text).is_empty(), "{text}");
+    }
+}

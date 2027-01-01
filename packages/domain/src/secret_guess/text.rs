@@ -119,6 +119,7 @@ pub(super) fn find(text: &str) -> Vec<SecretPart> {
     url_passwords(text, &mut parts);
     named_pairs(text, &mut parts);
     named_members(text, &mut parts);
+    named_elements(text, &mut parts);
     let mut ignored = public_blocks;
     ignored.extend(templates(text));
     ignored.sort_unstable_by_key(|range| range.start);
@@ -578,6 +579,59 @@ fn named_members(text: &str, parts: &mut Vec<SecretPart>) {
             });
         }
     }
+}
+
+fn named_elements(text: &str, parts: &mut Vec<SecretPart>) {
+    let mut from = 0;
+    while let Some(end) = text[from..].find("</").map(|at| from + at) {
+        let start = std::mem::replace(&mut from, end + 2);
+        let length = length_while(&text[from..], |c| {
+            is_word_character(c) || matches!(c, ':' | '.')
+        });
+        let name = &text[from..from + length];
+        let own_name = name.rsplit_once(':').map_or(name, |(_, own)| own);
+        let is_closed = text[from + length..].starts_with('>');
+        if !is_closed || name::hint(own_name) != NameHint::Secret {
+            continue;
+        }
+        let Some(value) = value_of_an_element(&text[start..end], name) else {
+            continue;
+        };
+        let value = start + value.start..start + value.end;
+        if !is_harmless(&text[value.clone()])
+            && let Some(range) = literal_part(text, value)
+        {
+            parts.push(SecretPart {
+                range,
+                reason: SecretReason::Name,
+            });
+        }
+    }
+}
+
+fn value_of_an_element(before_the_end: &str, name: &str) -> Option<Range<usize>> {
+    const RAW: &str = "<![CDATA[";
+
+    let raw = before_the_end.trim_end().strip_suffix("]]>");
+    let raw = raw.and_then(|inside| Some((inside.rfind(RAW)?, inside.len())));
+    let (after_the_tag, value) = match raw {
+        Some((start, end)) => (start, start + RAW.len()..end),
+        None => {
+            let start = before_the_end.rfind('>')? + 1;
+            (start, start..before_the_end.len())
+        }
+    };
+    let tag = before_the_end[..after_the_tag]
+        .trim_end()
+        .strip_suffix('>')?;
+    let inside = &tag[tag.rfind('<')? + 1..];
+    let is_its_start = inside
+        .strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
+    let text = &before_the_end[value.clone()];
+    let start = value.start + text.len() - text.trim_start().len();
+    let end = start + text.trim().len();
+    is_its_start.then_some(start..end)
 }
 
 fn member_name(before_the_colon: &str) -> (&str, bool) {
