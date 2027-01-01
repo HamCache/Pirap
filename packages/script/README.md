@@ -65,7 +65,7 @@ QuickJS has no `Intl`. `src/js/intl.js` has `DateTimeFormat`, `NumberFormat`, `C
 - `{{name}}` of a variable that holds an object or a list becomes its JSON. Newman writes `[object Object]`.
 - `Intl` is there. The sandbox of Newman has only the `toLocale…String` methods.
 - `Buffer` is not there. `typeof Buffer` is `'undefined'`, and a script that uses it ends with `NotSupported`.
-- A value that is no text, such as a number or a list, keeps its type between the scripts of one send. `undefined`, `NaN` and a function become `null` and a date becomes text, the same as in Newman. A `BigInt`, on which Newman breaks, becomes text.
+- A value that is no text, such as a number or a list, keeps its type: a change says if the value is text or JSON, and the caller gives it back that way. `undefined`, `NaN` and a function become `null` and a date becomes text, the same as in Newman. A `BigInt`, on which Newman breaks, becomes text.
 
 ## Tests
 

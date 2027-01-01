@@ -8,7 +8,7 @@ use pirap_domain::history::ActorFilter;
 use pirap_domain::{BranchKey, EntryId, HistoryMenu, Settings, Timestamp};
 use pirap_ui::dev::states::branch_name;
 use pirap_ui::screens::history::model::{HistoryModel, HistoryTrouble, Period};
-use pirap_ui::screens::history::states::history;
+use pirap_ui::screens::history::states::{history, requests};
 use pirap_ui::shared::{Command, Menu};
 
 fn set(app: &mut Opened<'_>, model: HistoryModel) {
@@ -308,6 +308,71 @@ fn history_that_git_could_take_is_said_until_an_entry_is_written(cx: &mut TestAp
     app.pick("environment", 0);
     assert!(!app.has("git-could-take-it"));
     assert_eq!(entries(&mut app), 2);
+}
+
+#[gpui_kit::test]
+fn a_sent_request_says_what_happened(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("hist-list");
+    set(&mut app, requests());
+    let says_all = |app: &mut Opened<'_>, texts: &[&str]| {
+        for text in texts {
+            assert!(app.says(text), "{text}: {:?}", app.texts());
+        }
+    };
+    let first = app.label(("entry", 0_usize));
+    assert_eq!(first, "14:33:20, You, Sent POST Create order");
+    let columns = ["Result / From", "Time / To", "201 Created", "84 ms"];
+    says_all(&mut app, &columns);
+    let detail = [
+        "201 Created in 84 ms",
+        "48 B sent, 1.3 KB received",
+        "2 of 2 passed",
+        "http://localhost:3000/orders",
+        "Bearer ***",
+    ];
+    says_all(&mut app, &detail);
+    let others: [(usize, &[&str]); 6] = [
+        (2, &["422 Unprocessable Entity in 19 ms", "1 of 2 passed"]),
+        (3, &["Stopped after 6.2 s"]),
+        (
+            4,
+            &[
+                "No response after 3 ms",
+                "localhost:3000 refused the connection",
+            ],
+        ),
+        (
+            5,
+            &[
+                "Script stopped at line 3",
+                "Orders",
+                "TypeError: token is not defined",
+            ],
+        ),
+        (6, &["Host not allowed", "collect.example.test:443"]),
+        (7, &["Skipped by a script"]),
+    ];
+    for (index, texts) in others {
+        app.click(("entry", index));
+        says_all(&mut app, texts);
+    }
+    let not_sent = app.label(("entry", 7_usize));
+    assert_eq!(not_sent, "14:17:09, You, Not sent: POST Create order");
+}
+
+#[gpui_kit::test]
+fn a_workspace_that_has_sent_nothing_says_so(cx: &mut TestAppContext) {
+    let mut app = open(&Fakes::default(), Settings::default(), cx);
+    app.show("hist-request-empty");
+    assert!(app.says("No history yet"), "{:?}", app.texts());
+    let model = HistoryModel {
+        entries: Vec::new(),
+        period: Period::Today,
+        ..requests()
+    };
+    set(&mut app, model);
+    assert!(app.says("Nothing matches the filters"));
 }
 
 #[gpui_kit::test]

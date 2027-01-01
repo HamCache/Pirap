@@ -2,12 +2,14 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pirap_domain::{Address, SecretValue};
+use pirap_domain::{Address, DocPath, SecretValue};
 
-use super::lock;
+use super::{RecordingBrowser, lock};
+use crate::SendPorts;
 use crate::ports::{
-    Answer, CallbackError, CallbackListener, Payload, Randomness, SendError, SendOrder, Sender,
-    Sent, StopSwitch, Timings, WaitingCallback,
+    Answer, CallbackError, CallbackListener, Payload, Randomness, ScriptEvent, ScriptHost,
+    ScriptOrder, ScriptOutcome, ScriptRunner, ScriptWatcher, SendError, SendOrder, Sender, Sent,
+    StopSwitch, Timings, WaitingCallback,
 };
 
 type Respond = dyn Fn(&SendOrder, &StopSwitch) -> Result<Answer, SendError> + Send + Sync;
@@ -143,6 +145,81 @@ impl CallbackListener for FakeCallbacks {
     fn listen(&self, callback: &Address) -> Result<Box<dyn WaitingCallback>, CallbackError> {
         lock(&self.listened).push(callback.clone());
         Ok(Box::new(FakeWait(self.wait.clone())))
+    }
+}
+
+type Work = dyn Fn(&ScriptOrder, &dyn ScriptHost, &StopSwitch) -> ScriptOutcome + Send + Sync;
+
+pub struct FakeScripts {
+    work: Box<Work>,
+    ran: Mutex<Vec<ScriptOrder>>,
+}
+
+impl Default for FakeScripts {
+    fn default() -> Self {
+        Self::new(|order, _, _| outcome_of(order))
+    }
+}
+
+pub fn outcome_of(order: &ScriptOrder) -> ScriptOutcome {
+    ScriptOutcome {
+        request: order.request.clone(),
+        changes: Vec::new(),
+        tests: Vec::new(),
+        next: None,
+        skips_request: false,
+        error: None,
+    }
+}
+
+impl FakeScripts {
+    pub fn new(
+        work: impl Fn(&ScriptOrder, &dyn ScriptHost, &StopSwitch) -> ScriptOutcome
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self {
+            work: Box::new(work),
+            ran: Mutex::default(),
+        }
+    }
+
+    pub fn ran(&self) -> Vec<ScriptOrder> {
+        lock(&self.ran).clone()
+    }
+}
+
+impl ScriptRunner for FakeScripts {
+    fn run(&self, order: &ScriptOrder, host: &dyn ScriptHost, stop: &StopSwitch) -> ScriptOutcome {
+        lock(&self.ran).push(order.clone());
+        (self.work)(order, host, stop)
+    }
+}
+
+#[derive(Default)]
+pub struct RecordingWatcher(Mutex<Vec<ScriptEvent>>);
+
+impl RecordingWatcher {
+    pub fn events(&self) -> Vec<ScriptEvent> {
+        lock(&self.0).clone()
+    }
+}
+
+impl ScriptWatcher for RecordingWatcher {
+    fn saw(&self, _: &DocPath, event: &ScriptEvent) {
+        lock(&self.0).push(event.clone());
+    }
+}
+
+pub fn send_ports() -> SendPorts {
+    SendPorts {
+        sender: Arc::new(FakeSender::default()),
+        browser: Arc::new(RecordingBrowser::default()),
+        callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
+        random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     }
 }
 

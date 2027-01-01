@@ -557,6 +557,26 @@ fn typing_over_a_script_clears_only_the_value_of_that_place() {
 }
 
 #[test]
+fn typing_over_a_secret_of_a_script_clears_it_and_the_undo_brings_it_back() {
+    let lab = shop();
+    lab.put_secret_of_a_script(&dev(), "base_url", "made-up-secret");
+    let session = opened(&lab);
+    let before = files(&lab);
+    let shown = card(&session, "base_url");
+    assert_eq!(shown.environment.standing, Standing::Overridden);
+    let in_use = shown.in_use.unwrap();
+    assert_eq!(in_use.source, ValueSource::SecretFromScript);
+    assert_eq!(Some(in_use.value), HIDDEN);
+    for typed in ["new", "d"] {
+        let undoing = saved(save(&session, "base_url", typed));
+        assert!(loaded(&lab, &dev()).unwrap().secrets.is_empty());
+        assert_eq!(chosen(&session, "base_url").standing, Standing::InUse);
+        assert_eq!(undo(&session, &undoing), VariableUndone::Undone);
+        assert_eq!(files(&lab), before);
+    }
+}
+
+#[test]
 fn an_open_draft_is_neither_saved_nor_lost_nor_in_conflict() {
     let lab = shop();
     let session = opened(&lab);
@@ -626,13 +646,17 @@ fn a_draft_of_the_same_variable_is_shown_and_keeps_the_card_from_saving() {
 
 #[test]
 fn a_draft_that_only_covers_a_script_value_changes_the_variable_too() {
-    let lab = shop();
-    lab.put_local(&dev(), "base_url", "from-a-script");
-    let session = opened(&lab);
-    session.edit_variable(&dev(), set("base_url", "d")).unwrap();
-    let here = chosen(&session, "base_url");
-    assert_eq!(here.draft, DraftBeside::OfThisVariable);
-    assert_eq!(save(&session, "base_url", "new"), VariableSaved::IsInADraft);
+    let put_values: [fn(&Lab, &DocPath, &str, &str); 2] =
+        [Lab::put_local, Lab::put_secret_of_a_script];
+    for put_value in put_values {
+        let lab = shop();
+        put_value(&lab, &dev(), "base_url", "from-a-script");
+        let session = opened(&lab);
+        session.edit_variable(&dev(), set("base_url", "d")).unwrap();
+        let here = chosen(&session, "base_url");
+        assert_eq!(here.draft, DraftBeside::OfThisVariable);
+        assert_eq!(save(&session, "base_url", "new"), VariableSaved::IsInADraft);
+    }
 }
 
 #[test]

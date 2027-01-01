@@ -3,8 +3,8 @@ use std::sync::Arc;
 use pirap_application::SendPorts;
 use pirap_application::ports::{Credentials, SendOrder, StopSwitch};
 use pirap_application::session::{NewName, Place, TreeItem, TreeKind, WorkspaceSession};
-use pirap_application::testing::{CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser};
-use pirap_domain::{Actor, DocPath, Document};
+use pirap_application::testing::{FakeConsent, FakeSender, send_ports};
+use pirap_domain::{Actor, Delivery, DocPath, Document};
 
 use crate::lab::{Lab, dev, environment};
 
@@ -123,14 +123,7 @@ pub fn move_to(session: &WorkspaceSession, item: &DocPath, place: &Place) -> Doc
 
 pub fn received(session: &WorkspaceSession, request: &DocPath) -> String {
     let sender = Arc::new(FakeSender::default());
-    let ports = SendPorts {
-        sender: sender.clone(),
-        browser: Arc::new(RecordingBrowser::default()),
-        callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
-        random: Arc::new(CountingBytes::default()),
-    };
-    let stop = StopSwitch::default();
-    session.send(&ports, request, &Actor::User, &stop).unwrap();
+    send_with(session, &sender, request);
     let order = sender.orders().pop().unwrap();
     let credentials = match &order.credentials {
         Credentials::Text { value, .. } => value.expose().to_owned(),
@@ -143,4 +136,39 @@ pub fn received(session: &WorkspaceSession, request: &DocPath) -> String {
         ..
     } = &order;
     format!("{method} {url} {headers:?} {credentials}")
+}
+
+pub fn asked_about(session: &WorkspaceSession, request: &DocPath) -> Vec<Delivery> {
+    send_with(session, &Arc::default(), request)
+}
+
+fn ports_with(sender: &Arc<FakeSender>) -> SendPorts {
+    SendPorts {
+        sender: sender.clone(),
+        ..send_ports()
+    }
+}
+
+pub fn log_in(
+    session: &WorkspaceSession,
+    sender: &Arc<FakeSender>,
+    request: &DocPath,
+) -> Vec<Delivery> {
+    let ports = ports_with(sender);
+    let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+    let token = session.get_token(&ports, request, &Actor::User, &consent, &stop);
+    assert!(token.unwrap().is_there);
+    consent.asked().concat()
+}
+
+pub fn send_with(
+    session: &WorkspaceSession,
+    sender: &Arc<FakeSender>,
+    request: &DocPath,
+) -> Vec<Delivery> {
+    let ports = ports_with(sender);
+    let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+    let sent = session.send(&ports, request, &Actor::User, &consent, &stop);
+    sent.unwrap();
+    consent.asked().concat()
 }

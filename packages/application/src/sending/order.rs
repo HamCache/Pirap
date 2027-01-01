@@ -9,12 +9,12 @@ use pirap_domain::request::{
 use pirap_domain::url_text::{self, UrlPart, parts_of, path_value, with_params, with_scheme};
 use pirap_domain::{
     Address, Carried, Delivery, Destination, DocPath, Document, HeaderEntry, SecretSlot,
-    SecretValue, Through, TokenSlot,
+    SecretValue, Through,
 };
 use serde_json::Value;
 
 use super::credentials::{self, Login};
-use super::fill::{Filled, Filling};
+use super::fill::{Around, Filled, Filling};
 use super::{FileUse, LoginProblem, Missing, OnScreen, SendProblem};
 use crate::ports::{
     Certificate, Credentials, Part, PartContent, Payload, Proxy, SendOrder, SendSettings,
@@ -24,16 +24,25 @@ use crate::secret_finder::SecretFinder;
 pub(crate) struct Prepared {
     pub order: SendOrder,
     pub login: Option<Box<Login>>,
+    pub environment: Option<DocPath>,
     pub deliveries: BTreeSet<Delivery>,
-    pub of_the_login: BTreeSet<Delivery>,
+    pub to_the_proxy: BTreeSet<Delivery>,
     pub secrets: Vec<SecretValue>,
     pub uses_cookies: bool,
+}
+
+pub(crate) struct PreparedLogin {
+    pub login: Box<Login>,
+    pub settings: SendSettings,
+    pub environment: Option<DocPath>,
+    pub to_the_proxy: BTreeSet<Delivery>,
 }
 
 type FindFile<'a> = &'a dyn Fn(FileUse, &str) -> Result<PathBuf, SendProblem>;
 
 struct Files<'a> {
     find: FindFile<'a>,
+    document: &'a DocPath,
     problem: Option<SendProblem>,
 }
 
@@ -47,26 +56,37 @@ impl Files<'_> {
             }
         }
     }
+
+    fn body(&mut self, file: &str, into: &mut Filled) -> PathBuf {
+        into.carried.insert(Carried::Attached {
+            document: self.document.clone(),
+            file: file.to_owned(),
+        });
+        self.real(FileUse::Body, file)
+    }
 }
 
 pub(crate) fn prepare(
     on_screen: &OnScreen,
     finder: &SecretFinder,
     find_file: FindFile<'_>,
+    around: Around<'_>,
 ) -> Result<Prepared, SendProblem> {
     let Document::Request(request) = &on_screen.document else {
         return Err(SendProblem::NotARequest(on_screen.own.path.clone()));
     };
-    let mut filling = Filling::new(on_screen);
+    let mut filling = Filling::new(on_screen, around);
     let mut filled = Filled::default();
+    let mut of_the_payload = Filled::default();
     let mut of_the_proxy = Filled::default();
     let mut files = Files {
         find: find_file,
+        document: &on_screen.own.path,
         problem: None,
     };
     let url = url_of(request, &mut filling, &mut filled);
     let (headers, private_headers) = headers(request, finder, &mut filling, &mut filled);
-    let payload = payload(request, &mut filling, &mut filled, &mut files);
+    let payload = payload(request, &mut filling, &mut of_the_payload, &mut files);
     let environment = on_screen.environment.as_ref().map(|level| &level.path);
     let auth = match on_screen.auth() {
         Some((holder, data)) => {
@@ -81,30 +101,29 @@ pub(crate) fn prepare(
         &mut of_the_proxy,
         &mut files,
     );
-    check_missing(filling)?;
+    filling.finish()?;
     let (credentials, login) = auth?;
     let payload = payload?;
     let address = Address::of(&url)?;
     if let Some(problem) = files.problem {
         return Err(problem);
     }
+    let is_payload_private =
+        !(of_the_payload.secrets.is_empty() && of_the_payload.carried.is_empty());
+    filled.carried.append(&mut of_the_payload.carried);
+    filled.secrets.append(&mut of_the_payload.secrets);
     filled
         .carried
         .extend(login.as_ref().map(|login| login.carried()));
     filled.carried.extend(certificates(on_screen, request));
-    let to = Destination::new(&address, settings.verify_tls, through(&settings.proxy));
-    let mut deliveries = deliver(filled.carried, &to, environment);
-    if let Some(to) = proxy_address(&settings.proxy)? {
-        let to = Destination::new(&to, settings.verify_tls, Through::NoProxy);
-        deliveries.append(&mut deliver(of_the_proxy.carried, &to, environment));
-    }
+    let mut deliveries = deliveries_to(&address, &settings, filled.carried, environment);
+    let to_the_proxy = deliveries_to_the_proxy(of_the_proxy.carried, &settings, environment)?;
+    deliveries.extend(to_the_proxy.iter().cloned());
     let mut secrets = filled.secrets;
     secrets.extend(of_the_proxy.secrets);
-    let of_the_login = login.as_ref().map(|login| {
+    if let Some(login) = &login {
         secrets.extend(login.known.secrets.iter().cloned());
-        login_deliveries(login, &settings, environment)
-    });
-    let of_the_login = of_the_login.unwrap_or_default();
+    }
     Ok(Prepared {
         order: SendOrder {
             method: request.method.trim().to_owned(),
@@ -114,12 +133,14 @@ pub(crate) fn prepare(
             added_headers_off: request.added_headers_off.clone(),
             credentials,
             payload,
+            is_payload_private,
             settings,
             cookies: None,
         },
         login,
+        environment: environment.cloned(),
         deliveries,
-        of_the_login,
+        to_the_proxy,
         secrets,
         uses_cookies: request.settings.use_cookies,
     })
@@ -127,8 +148,9 @@ pub(crate) fn prepare(
 
 pub(crate) fn prepare_login(
     on_screen: &OnScreen,
-) -> Result<(Box<Login>, SendSettings, BTreeSet<Delivery>), SendProblem> {
-    let mut filling = Filling::new(on_screen);
+    around: Around<'_>,
+) -> Result<PreparedLogin, SendProblem> {
+    let mut filling = Filling::new(on_screen, around);
     let environment = on_screen.environment.as_ref().map(|level| &level.path);
     let (holder, data) = on_screen.auth().ok_or(LoginProblem::NoLogin)?;
     let (mut ignored, mut of_the_proxy) = (Filled::default(), Filled::default());
@@ -140,6 +162,7 @@ pub(crate) fn prepare_login(
     };
     let mut files = Files {
         find: &|_, _| Ok(PathBuf::new()),
+        document: &on_screen.own.path,
         problem: None,
     };
     let settings = settings(
@@ -149,17 +172,18 @@ pub(crate) fn prepare_login(
         &mut of_the_proxy,
         &mut files,
     );
-    check_missing(filling)?;
+    filling.finish()?;
     let (_, Some(mut login)) = auth? else {
         return Err(LoginProblem::NoLogin.into());
     };
-    let mut deliveries = login_deliveries(&login, &settings, environment);
-    if let Some(to) = proxy_address(&settings.proxy)? {
-        let to = Destination::new(&to, settings.verify_tls, Through::NoProxy);
-        deliveries.append(&mut deliver(of_the_proxy.carried, &to, environment));
-    }
+    let to_the_proxy = deliveries_to_the_proxy(of_the_proxy.carried, &settings, environment)?;
     login.known.secrets.extend(of_the_proxy.secrets);
-    Ok((login, settings, deliveries))
+    Ok(PreparedLogin {
+        login,
+        settings,
+        environment: environment.cloned(),
+        to_the_proxy,
+    })
 }
 
 fn deliver(
@@ -175,43 +199,37 @@ fn deliver(
     deliveries.collect()
 }
 
-fn login_deliveries(
-    login: &Login,
+pub(crate) fn deliveries_to(
+    address: &Address,
     settings: &SendSettings,
+    carried: BTreeSet<Carried>,
     environment: Option<&DocPath>,
 ) -> BTreeSet<Delivery> {
-    let mut carried = login.known.carried.clone();
-    let refresh = SecretSlot::oauth2(TokenSlot::Refresh);
-    if login.kept.contains_key(&refresh) {
-        carried.insert(Carried::Secret {
-            document: login.holder.clone(),
-            slot: refresh,
-        });
-    }
-    let addresses = login_urls(login).into_iter();
-    let addresses = addresses.filter_map(|url| Address::of(&url).ok());
-    addresses
-        .flat_map(|address| {
-            let to = Destination::new(&address, settings.verify_tls, through(&settings.proxy));
-            deliver(carried.clone(), &to, environment)
-        })
-        .collect()
+    let sends_auth_on = settings.follow_redirects && settings.send_auth_to_other_hosts;
+    let to = Destination::new(address, settings.verify_tls, through(&settings.proxy))
+        .that_sends_auth_on(sends_auth_on);
+    deliver(carried, &to, environment)
 }
 
-fn check_missing(filling: Filling<'_>) -> Result<(), SendProblem> {
-    if filling.missing.is_empty() {
-        Ok(())
-    } else {
-        Err(SendProblem::Missing(filling.missing.into_iter().collect()))
-    }
+pub(crate) fn deliveries_to_the_browser(
+    address: &Address,
+    carried: BTreeSet<Carried>,
+    environment: Option<&DocPath>,
+) -> BTreeSet<Delivery> {
+    let to = Destination::new(address, true, Through::TheProxyOfThisComputer);
+    deliver(carried, &to, environment)
 }
 
-fn login_urls(login: &Login) -> Vec<String> {
-    let oauth2 = &login.oauth2;
-    let first = login.discovery_url.as_ref().unwrap_or(&oauth2.token_url);
-    let urls = [first, &oauth2.token_url, &oauth2.refresh_url];
-    let given = urls.into_iter().filter(|url| !url.is_empty());
-    given.map(|url| with_scheme(url)).collect()
+fn deliveries_to_the_proxy(
+    carried: BTreeSet<Carried>,
+    settings: &SendSettings,
+    environment: Option<&DocPath>,
+) -> Result<BTreeSet<Delivery>, SendProblem> {
+    let Some(address) = proxy_address(&settings.proxy)? else {
+        return Ok(BTreeSet::new());
+    };
+    let to = Destination::new(&address, settings.verify_tls, Through::NoProxy);
+    Ok(deliver(carried, &to, environment))
 }
 
 fn rows(
@@ -317,11 +335,9 @@ fn payload(
         }
         Body::Urlencoded { rows: fields, .. } => Payload::Form(rows(fields, filling, into)),
         Body::Binary { file, .. } if file.is_empty() => Payload::Empty,
-        Body::Binary { file, .. } => Payload::Attached(files.real(FileUse::Body, file)),
+        Body::Binary { file, .. } => Payload::Attached(files.body(file, into)),
         Body::FormData { rows, .. } => {
-            let used = rows
-                .iter()
-                .filter(|row| row.enabled && !row.name.trim().is_empty());
+            let used = rows.iter().filter(|row| row.is_sent());
             let parts = used.map(|row| {
                 let content_type = filling.fill(row.content_type.trim(), into);
                 Part {
@@ -329,9 +345,7 @@ fn payload(
                     content_type: (!content_type.is_empty()).then_some(content_type),
                     content: match &row.value {
                         FormValue::Value(text) => PartContent::Text(filling.fill(text, into)),
-                        FormValue::Attached(file) => {
-                            PartContent::Attached(files.real(FileUse::Body, file))
-                        }
+                        FormValue::Attached(file) => PartContent::Attached(files.body(file, into)),
                     },
                 }
             });
@@ -455,10 +469,18 @@ fn through(proxy: &Proxy) -> Through {
         Proxy::System => Through::TheProxyOfThisComputer,
         Proxy::Off => Through::NoProxy,
         Proxy::Custom { url, bypass, .. } => Through::Proxy {
-            url: url.clone(),
+            server: origin_of_the_proxy(url),
             bypass: bypass.clone(),
         },
     }
+}
+
+fn origin_of_the_proxy(url: &str) -> String {
+    let (scheme, place) = url.split_once("://").unwrap_or(("http", url));
+    let end = place.find(['/', '?', '#']).unwrap_or(place.len());
+    let place = &place[..end];
+    let host = place.rsplit_once('@').map_or(place, |(_, host)| host);
+    format!("{scheme}://{host}")
 }
 
 fn proxy_address(proxy: &Proxy) -> Result<Option<Address>, SendProblem> {

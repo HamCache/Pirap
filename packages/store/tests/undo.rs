@@ -89,10 +89,7 @@ fn an_undone_save_brings_back_every_byte() {
     let loaded = documents.load(&dev()).unwrap();
     assert_eq!(loaded.document, environment("b"));
     assert_eq!(loaded.secrets[&token()].expose(), "new");
-    assert_eq!(
-        loaded.locals,
-        LocalMap::from([(name("other"), "y".to_owned())])
-    );
+    assert_eq!(loaded.locals, LocalMap::from([(name("other"), "y".into())]));
     assert!(!format!("{saved:?}").contains("new"));
     documents.undo(&saved).unwrap();
     assert_eq!(snapshot(&environments(folder.path())), before);
@@ -204,7 +201,7 @@ fn an_undo_keeps_what_others_put_in_the_private_files() {
     };
     documents.change_secrets(&dev(), secrets).unwrap();
     let locals = LocalChanges {
-        set: LocalMap::from([(name("theirs"), "l".to_owned())]),
+        set: LocalMap::from([(name("theirs"), "l".into())]),
         ..LocalChanges::default()
     };
     documents.change_locals(&dev(), locals).unwrap();
@@ -214,8 +211,8 @@ fn an_undo_keeps_what_others_put_in_the_private_files() {
     assert_eq!(loaded.secrets[&token()].expose(), "old");
     assert_eq!(loaded.secrets[&theirs].expose(), "t");
     assert_eq!(loaded.secrets.len(), 3);
-    assert_eq!(loaded.locals[&name("base_url")], "script");
-    assert_eq!(loaded.locals[&name("theirs")], "l");
+    assert_eq!(loaded.locals[&name("base_url")].text(), "script");
+    assert_eq!(loaded.locals[&name("theirs")].text(), "l");
 }
 
 #[test]
@@ -234,7 +231,7 @@ fn an_undo_never_overwrites_a_newer_value() {
         },
         |documents, _| {
             let changes = LocalChanges {
-                set: LocalMap::from([(name("base_url"), "theirs".to_owned())]),
+                set: LocalMap::from([(name("base_url"), "theirs".into())]),
                 ..LocalChanges::default()
             };
             documents.change_locals(&dev(), changes).unwrap();

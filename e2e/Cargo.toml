@@ -16,6 +16,8 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 pirap-application = { workspace = true, features = ["testing"] }
 pirap-codec.workspace = true
 pirap-domain.workspace = true
+pirap-net.workspace = true
+pirap-script.workspace = true
 pirap-store.workspace = true
 pirap-text.workspace = true
 pirap-ui.workspace = true

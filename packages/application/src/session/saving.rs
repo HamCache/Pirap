@@ -17,7 +17,9 @@ use crate::save_guard::{
     Answers, Finding, LabelledSecrets, Passed, Refusal, SaveGuard, VariableHome, variable_home,
 };
 use crate::secret_fields::{is_cleared, keep_apart};
-use crate::variables::{NOTHING_TYPED_OVER, Sheet, differences_in_the_file};
+use crate::variables::{
+    NOTHING_TYPED_OVER, Sheet, differences_in_the_file, names_set_secretly_by_scripts,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -178,10 +180,15 @@ impl WorkspaceSession {
         let mut locals = sheet.local_changes();
         let removes_a_value = !(secrets.remove.is_empty() && locals.remove.is_empty());
         if removes_a_value && self.is_on_another_branch(&job.path) {
-            let removed = std::mem::take(&mut secrets.remove).into_iter();
-            let emptied = removed.filter(|slot| is_cleared(slot, sheet.edited));
-            let emptied = emptied.map(|slot| (slot, SecretValue::new("")));
-            secrets.set.extend(emptied);
+            let removed = std::mem::take(&mut secrets.remove);
+            for slot in removed {
+                let from_a_script = slot.as_set_by_a_script();
+                if from_a_script.is_some_and(|name| sheet.has_a_new_value(&name)) {
+                    secrets.remove.insert(slot);
+                } else if is_cleared(&slot, sheet.edited) {
+                    secrets.set.insert(slot, SecretValue::new(""));
+                }
+            }
             locals.remove.retain(|name| sheet.has_a_new_value(name));
         }
         let request = SaveRequest {
@@ -562,7 +569,7 @@ fn events_of_a_save(
             let hide = |value| privacy.hide_value(difference.name.as_str(), value);
             Event::VariableChanged {
                 document: document.clone(),
-                name: privacy.hide_name(difference.name),
+                name: privacy.hide_name(&difference.name),
                 from: difference.from.map(hide),
                 to: difference.to.map(hide),
             }
@@ -699,6 +706,7 @@ impl State {
                 continue;
             };
             names.extend(ready.loaded.locals.keys().cloned());
+            names.extend(names_set_secretly_by_scripts(&ready.loaded.secrets));
             if path != home {
                 let secret_names = ready.loaded.secrets.keys();
                 names.extend(secret_names.filter_map(SecretSlot::as_variable));

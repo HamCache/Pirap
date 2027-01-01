@@ -74,6 +74,7 @@ impl Debug for SendOrder {
             added_headers_off,
             credentials,
             payload,
+            is_payload_private,
             settings,
             cookies,
         } = self;
@@ -85,6 +86,7 @@ impl Debug for SendOrder {
             .field("added_headers_off", added_headers_off)
             .field("credentials", &format_args!("{}", kind(credentials)))
             .field("payload", payload)
+            .field("is_payload_private", is_payload_private)
             .field("settings", settings)
             .field("has_cookies", &cookies.is_some())
             .finish()

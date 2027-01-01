@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_application::ports::{FileReaders, StoreError};
-use pirap_domain::{FormatVersion, LocalMap, SecretMap, SecretSlot, SecretValue, VarName};
+use pirap_domain::{
+    FormatVersion, LocalMap, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::folder::WorkspaceFolder;
@@ -23,13 +25,17 @@ struct ReadSecretFile {
 #[derive(Serialize)]
 struct LocalFile<'a> {
     pirap: FormatVersion,
-    values: &'a LocalMap,
+    values: BTreeMap<&'a VarName, &'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    json: Vec<&'a VarName>,
 }
 
 #[derive(Deserialize)]
 struct ReadLocalFile {
     #[serde(default)]
-    values: LocalMap,
+    values: BTreeMap<VarName, String>,
+    #[serde(default)]
+    json: BTreeSet<VarName>,
 }
 
 pub(crate) fn refuse_newer(folder: &WorkspaceFolder, file: &str) -> Result<(), StoreError> {
@@ -139,7 +145,22 @@ pub(crate) fn locals_in(file: &str, bytes: Option<&[u8]>) -> Result<LocalMap, St
     };
     let read: ReadLocalFile =
         yaml::read(current_text(file, bytes)?).map_err(|error| unreadable(file, error))?;
-    Ok(read.values)
+    let json = read.json;
+    let value = |(name, text)| {
+        let value = if json.contains(&name) {
+            ScriptValue::Json(text)
+        } else {
+            ScriptValue::Text(text)
+        };
+        (name, value)
+    };
+    Ok(read.values.into_iter().map(value).collect())
+}
+
+fn names_of_json(locals: &LocalMap) -> Vec<&VarName> {
+    let is_json = |value: &ScriptValue| matches!(value, ScriptValue::Json(_));
+    let json = locals.iter().filter(|(_, value)| is_json(value));
+    json.map(|(name, _)| name).collect()
 }
 
 pub(crate) fn bytes_of_locals(
@@ -171,7 +192,11 @@ pub(crate) fn change_locals(
 pub(crate) fn local_text(file: &str, values: &LocalMap) -> Result<String, StoreError> {
     yaml::write(&LocalFile {
         pirap: FormatVersion::CURRENT,
-        values,
+        values: values
+            .iter()
+            .map(|(name, value)| (name, value.text()))
+            .collect(),
+        json: names_of_json(values),
     })
     .map_err(|error| unreadable(file, error))
 }

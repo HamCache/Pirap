@@ -1,10 +1,16 @@
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use pirap_application::FileUse;
 use pirap_application::session::{Notice, Place};
-use pirap_domain::{Actor, DocPath, Document, SecretSlot, SecretValue, TabMenu};
+use pirap_application::testing::{FakeSender, answer_to};
+use pirap_domain::{Actor, Carried, Delivery, DocPath, Document, SecretSlot, SecretValue, TabMenu};
 
 use crate::lab::{dev, name, set, slot};
 use crate::shop::{
-    SECRET, collection, create, get, list, move_to, orders, path, received, refund, request,
-    returns, shop, users,
+    SECRET, asked_about, collection, create, get, list, log_in, move_to, orders, path, received,
+    refund, request, returns, send_with, shop, users,
 };
 
 fn put_a_url(document: &mut Document) {
@@ -121,12 +127,12 @@ fn a_known_host_stays_known_and_a_new_one_stays_new() {
     received(&session, &create());
     let place = Place::at_the_end_of(&users());
     let moved = move_to(&session, &create(), &place);
-    assert_eq!(session.new_deliveries(&moved).unwrap(), []);
+    assert_eq!(asked_about(&session, &moved), []);
 
     let lab = shop();
     let session = lab.open();
     let moved = move_to(&session, &create(), &place);
-    let new = session.new_deliveries(&moved).unwrap();
+    let new = asked_about(&session, &moved);
     assert_eq!(new.len(), 1, "nothing was sent there yet");
     drop(lab);
 }
@@ -140,7 +146,7 @@ fn a_known_host_of_a_secret_with_a_new_name_stays_known() {
     let session = lab.open();
     received(&session, &create());
     let moved = move_to(&session, &create(), &Place::at_the_end_of(&users()));
-    assert_eq!(session.new_deliveries(&moved).unwrap(), []);
+    assert_eq!(asked_about(&session, &moved), []);
     session
         .edit_document(&moved, |document| {
             *document = request(
@@ -149,8 +155,64 @@ fn a_known_host_of_a_secret_with_a_new_name_stays_known() {
             );
         })
         .unwrap();
-    let new = session.new_deliveries(&moved).unwrap();
+    let new = asked_about(&session, &moved);
     assert_eq!(new.len(), 1, "the secret of Users never went there");
+}
+
+#[test]
+fn what_the_user_agreed_to_for_a_login_and_a_file_stays_agreed_after_a_move() {
+    let lab = shop();
+    lab.edit_outside(
+        &list(),
+        request(
+            r#"{"name":"List","method":"POST","url":"http://a.test",
+                "auth":{"type":"oauth2","grant":"client_credentials","client_id":"shop",
+                    "token_url":"http://login.test/token","client_secret":"{{login}}"},
+                "body":{"kind":"binary","file":"/data/report.pdf"}}"#,
+        ),
+    );
+    lab.files.put("/data/report.pdf", "x");
+    let session = lab.open();
+    let report = Path::new("/data/report.pdf");
+    session.choose_file(FileUse::Body, report).unwrap();
+    let sender = Arc::new(FakeSender::new(|order, _| {
+        let token = r#"{"access_token":"green-horse-9","token_type":"bearer"}"#;
+        Ok(answer_to(order, 200, &[], token))
+    }));
+    let hosts = |asked: Vec<Delivery>| -> BTreeSet<String> {
+        asked.into_iter().map(|one| one.to.host).collect()
+    };
+    let asked = log_in(&session, &sender, &list());
+    assert_eq!(hosts(asked), ["login.test".to_owned()].into());
+    let asked = send_with(&session, &sender, &list());
+    assert_eq!(asked.len(), 2, "the token and the file: {asked:?}");
+    assert_eq!(hosts(asked), ["a.test".to_owned()].into());
+
+    let moved = move_to(&session, &list(), &Place::at_the_end_of(&users()));
+    let before = sender.orders().len();
+    assert_eq!(log_in(&session, &sender, &moved), []);
+    assert_eq!(send_with(&session, &sender, &moved), []);
+    assert_eq!(sender.orders().len(), before + 2);
+}
+
+#[test]
+fn a_script_is_asked_about_again_only_in_another_collection() {
+    let lab = shop();
+    for path in [orders(), users()] {
+        let with_a_script = r#"{"name":"A","variables":[{"name":"login","secret":true}],
+            "scripts":{"before_request":"1"}}"#;
+        lab.edit_outside(&path, collection(with_a_script));
+        lab.put_secret(&path, "login", SECRET);
+    }
+    let session = lab.open();
+    assert_eq!(asked_about(&session, &refund()).len(), 1);
+    let moved = move_to(&session, &refund(), &Place::at_the_end_of(&orders()));
+    assert_eq!(asked_about(&session, &moved), []);
+    let moved = move_to(&session, &moved, &Place::at_the_end_of(&users()));
+    let asked = asked_about(&session, &moved);
+    let script = Carried::Script { document: users() };
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].what, script, "other scripts reach other secrets");
 }
 
 #[test]

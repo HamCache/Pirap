@@ -11,6 +11,7 @@ pub mod delivery;
 pub mod doc_path;
 pub mod document;
 pub mod draft;
+pub mod dynamic;
 pub mod env_file;
 pub mod format;
 pub mod git;
@@ -26,6 +27,7 @@ pub mod pkce;
 pub mod redact;
 pub mod request;
 pub mod script_names;
+mod script_value;
 pub mod secret;
 pub mod secret_guess;
 pub mod settings;
@@ -50,6 +52,7 @@ pub use document::{
     Scripts, Workspace,
 };
 pub use draft::Draft;
+pub use dynamic::DynamicVariable;
 pub use format::FormatVersion;
 pub use git::{BranchInfo, BranchKey, BranchName, CommitId, CommitInfo, Head, RefLabel};
 pub use hash::{ContentHash, ContentHasher};
@@ -62,7 +65,8 @@ pub use lookup::{Level, LevelValues, LookupScope, Resolved, ResolvedValue, RunVa
 pub use menu_order::{MenuOrder, RailMenu, SavedMenuOrder};
 pub use name::{FileStem, NameError, VarName, clash_key};
 pub use redact::{RawText, RedactedText, Redactor};
-pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot};
+pub use script_value::ScriptValue;
+pub use secret::{LocalMap, SecretMap, SecretSlot, SecretValue, TokenSlot, secret_set_by_a_script};
 pub use secret_field::SecretField;
 pub use settings::{
     FilesLayout, HistoryLimits, LanguageCode, LimitError, RecentWorkspace, Settings, SidebarWidth,

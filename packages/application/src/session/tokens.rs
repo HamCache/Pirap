@@ -2,20 +2,27 @@ use std::collections::BTreeSet;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+use pirap_domain::request::AuthKind;
 use pirap_domain::request::OAuth2Grant;
 use pirap_domain::url_text::{form_encoded, pairs_in, with_params};
 use pirap_domain::{
-    Actor, DocPath, SecretMap, SecretSlot, SecretValue, Timestamp, TokenSlot, base64url, pkce,
+    Actor, Address, Carried, Delivery, DocPath, SecretMap, SecretSlot, SecretValue, Timestamp,
+    TokenSlot, base64url, pkce,
 };
 use serde_json::{Map, Value};
 
+use super::consent::Gate;
+use super::scripts::Reached;
 use super::{SessionError, WorkspaceSession};
 use crate::lock;
 use crate::ports::{
-    Answer, CallbackError, Credentials, Payload, SecretChanges, SendError, SendOrder, SendSettings,
-    StopSwitch,
+    Answer, CallbackError, Consent, Credentials, Payload, SecretChanges, SendError, SendOrder,
+    SendSettings, StopSwitch,
 };
-use crate::sending::{Login, LoginProblem, SendPorts, SendProblem, prepare_login, usable};
+use crate::sending::{
+    Login, LoginProblem, PreparedLogin, SendPorts, SendProblem, deliveries_to,
+    deliveries_to_the_browser, prepare_login, usable,
+};
 
 const SOONER_BY_MILLIS: i64 = 10_000;
 const LOOK_AGAIN_AFTER: Duration = Duration::from_millis(25);
@@ -79,12 +86,16 @@ struct Tokens {
     expires_at: Option<Timestamp>,
 }
 
-struct Asking<'a> {
-    session: &'a WorkspaceSession,
-    ports: &'a SendPorts,
-    login: &'a Login,
-    settings: SendSettings,
-    stop: &'a StopSwitch,
+pub(super) struct Asking<'a> {
+    pub session: &'a WorkspaceSession,
+    pub ports: &'a SendPorts,
+    pub login: &'a Login,
+    pub settings: SendSettings,
+    pub environment: Option<&'a DocPath>,
+    pub to_the_proxy: &'a BTreeSet<Delivery>,
+    pub gate: &'a Gate<'a>,
+    pub reached: Option<&'a Reached>,
+    pub stop: &'a StopSwitch,
 }
 
 fn kept(tokens: &SecretMap, slot: TokenSlot) -> Option<&str> {
@@ -101,11 +112,34 @@ fn is_for(login: &Login, tokens: &SecretMap) -> bool {
     kept(tokens, TokenSlot::MadeFor) == Some(login.made_for.to_string().as_str())
 }
 
+fn usable_token(login: &Login, tokens: &SecretMap, now: Timestamp) -> Option<SecretValue> {
+    let token = kept(tokens, login.token_slot())?;
+    let is_good = is_for(login, tokens) && !is_over(tokens, now);
+    is_good.then(|| SecretValue::new(token))
+}
+
+fn view_of(login: &Login, tokens: &SecretMap) -> TokenView {
+    TokenView {
+        holder: login.holder.clone(),
+        is_there: kept(tokens, login.token_slot()).is_some(),
+        is_for_this_login: is_for(login, tokens),
+        expires_at: end_of(tokens),
+        can_refresh: kept(tokens, TokenSlot::Refresh).is_some(),
+    }
+}
+
+fn needs_no_user(login: &Login) -> bool {
+    matches!(
+        login.oauth2.grant,
+        OAuth2Grant::ClientCredentials | OAuth2Grant::Password
+    )
+}
+
 fn is_over(tokens: &SecretMap, now: Timestamp) -> bool {
     end_of(tokens).is_some_and(|end| end.as_millis() - SOONER_BY_MILLIS <= now.as_millis())
 }
 
-fn for_a_login(settings: &SendSettings) -> SendSettings {
+pub(super) fn for_a_login(settings: &SendSettings) -> SendSettings {
     SendSettings {
         follow_redirects: false,
         client_certificate: None,
@@ -116,14 +150,9 @@ fn for_a_login(settings: &SendSettings) -> SendSettings {
 impl WorkspaceSession {
     pub fn token(&self, path: &DocPath) -> Result<TokenView, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
-        let (login, ..) = prepare_login(&on_screen)?;
-        Ok(TokenView {
-            is_there: kept(&login.kept, login.token_slot()).is_some(),
-            is_for_this_login: is_for(&login, &login.kept),
-            expires_at: end_of(&login.kept),
-            can_refresh: kept(&login.kept, TokenSlot::Refresh).is_some(),
-            holder: login.holder,
-        })
+        let PreparedLogin { login, .. } =
+            prepare_login(&on_screen, self.around(None, &StopSwitch::default()))?;
+        Ok(view_of(&login, &login.kept))
     }
 
     pub fn get_token(
@@ -131,78 +160,97 @@ impl WorkspaceSession {
         ports: &SendPorts,
         path: &DocPath,
         actor: &Actor,
+        consent: &dyn Consent,
         stop: &StopSwitch,
     ) -> Result<TokenView, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
-        let (login, settings, deliveries) = prepare_login(&on_screen)?;
+        let gate = Gate::new(self, consent, actor, on_screen.head.branch.clone());
+        let PreparedLogin {
+            login,
+            settings,
+            environment,
+            to_the_proxy,
+        } = prepare_login(&on_screen, self.around(Some(ports), stop))?;
         let _one_at_a_time = self.logins.start(&login.holder, stop)?;
         let asking = Asking {
             session: self,
             ports,
             login: &login,
             settings: for_a_login(&settings),
+            environment: environment.as_ref(),
+            to_the_proxy: &to_the_proxy,
+            gate: &gate,
+            reached: None,
             stop,
         };
         let tokens = asking.ask()?;
-        if *actor == Actor::User {
-            self.work_on_private_files(|notices| self.remember_deliveries(&deliveries, notices));
-        }
-        self.keep_token(&login, tokens)?;
-        self.token(path)
+        let kept = self.keep_token(&login, tokens)?;
+        Ok(view_of(&login, &kept))
     }
 
     pub fn forget_token(&self, path: &DocPath) -> Result<(), SendProblem> {
         let on_screen = self.state().on_screen(path)?;
-        let (login, ..) = prepare_login(&on_screen)?;
-        Ok(self.write_token(&login.holder, SecretMap::new())?)
+        let (holder, data) = on_screen.auth().ok_or(LoginProblem::NoLogin)?;
+        match AuthKind::of(data)? {
+            AuthKind::OAuth2 | AuthKind::OpenIdConnect => {
+                Ok(self.write_token(&holder.path, SecretMap::new())?)
+            }
+            AuthKind::None
+            | AuthKind::Bearer
+            | AuthKind::Basic
+            | AuthKind::ApiKey
+            | AuthKind::Jwt
+            | AuthKind::Digest
+            | AuthKind::OAuth1
+            | AuthKind::AwsSignature
+            | AuthKind::Ntlm
+            | AuthKind::Hawk
+            | AuthKind::EdgeGrid => Err(LoginProblem::NoLogin.into()),
+        }
     }
 
-    pub(super) fn token_for(
+    pub(super) fn token_at_hand(&self, login: &Login) -> Result<Option<SecretValue>, LoginProblem> {
+        self.usable_or_renewable(login, &login.kept)
+    }
+
+    fn usable_or_renewable(
         &self,
-        ports: &SendPorts,
-        path: &DocPath,
         login: &Login,
-        settings: &SendSettings,
-        stop: &StopSwitch,
-    ) -> Result<(SecretValue, bool), SendProblem> {
-        let usable_token = |tokens: &SecretMap| {
-            let token = kept(tokens, login.token_slot())?;
-            let is_good = is_for(login, tokens) && !is_over(tokens, self.app.clock.now());
-            is_good.then(|| SecretValue::new(token))
-        };
-        if let Some(token) = usable_token(&login.kept) {
-            return Ok((token, false));
+        tokens: &SecretMap,
+    ) -> Result<Option<SecretValue>, LoginProblem> {
+        let token = usable_token(login, tokens, self.app.clock.now());
+        if token.is_some() {
+            return Ok(token);
         }
-        if !is_for(login, &login.kept) || kept(&login.kept, login.token_slot()).is_none() {
-            return Err(LoginProblem::NeedsToken.into());
+        if !is_for(login, tokens) || kept(tokens, login.token_slot()).is_none() {
+            return Err(LoginProblem::NeedsToken);
         }
-        if !login.oauth2.refreshes_itself {
-            return Err(LoginProblem::TokenIsOver.into());
+        let can_be_renewed = kept(tokens, TokenSlot::Refresh).is_some() || needs_no_user(login);
+        if login.oauth2.refreshes_itself && can_be_renewed {
+            Ok(None)
+        } else {
+            Err(LoginProblem::TokenIsOver)
         }
-        let _one_at_a_time = self.logins.start(&login.holder, stop)?;
+    }
+
+    pub(super) fn renewed_token(
+        &self,
+        path: &DocPath,
+        asking: &Asking<'_>,
+    ) -> Result<SecretValue, SendProblem> {
+        let login = asking.login;
+        let _one_at_a_time = self.logins.start(&login.holder, asking.stop)?;
         let now_kept = match self.state().on_screen(path) {
             Ok(on_screen) => on_screen.auth().map(|(holder, _)| holder.token.clone()),
             Err(_) => None,
         };
         let now_kept = now_kept.unwrap_or_else(|| login.kept.clone());
-        if let Some(token) = usable_token(&now_kept) {
-            return Ok((token, false));
+        if let Some(token) = self.usable_or_renewable(login, &now_kept)? {
+            return Ok(token);
         }
-        let asking = Asking {
-            session: self,
-            ports,
-            login,
-            settings: for_a_login(settings),
-            stop,
-        };
-        let needs_no_user = matches!(
-            login.oauth2.grant,
-            OAuth2Grant::ClientCredentials | OAuth2Grant::Password
-        );
         let tokens = match kept(&now_kept, TokenSlot::Refresh) {
             Some(refresh) => asking.refresh(refresh, &now_kept)?,
-            None if needs_no_user => asking.ask()?,
-            None => return Err(LoginProblem::TokenIsOver.into()),
+            None => asking.ask()?,
         };
         let token = match login.token_slot() {
             TokenSlot::Id => tokens.id.clone(),
@@ -210,10 +258,10 @@ impl WorkspaceSession {
         };
         self.keep_token(login, tokens)?;
         let token = token.ok_or(LoginProblem::NoToken { status: 200 })?;
-        Ok((SecretValue::new(token), true))
+        Ok(SecretValue::new(token))
     }
 
-    fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<(), SessionError> {
+    fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<SecretMap, SessionError> {
         let end = tokens.expires_at.map(|end| end.as_millis().to_string());
         let values = [
             (TokenSlot::Access, tokens.access),
@@ -226,19 +274,31 @@ impl WorkspaceSession {
             let value = value.filter(|value| !value.is_empty())?;
             Some((SecretSlot::oauth2(slot), SecretValue::new(value)))
         });
-        self.write_token(&login.holder, given.collect())
+        let given: SecretMap = given.collect();
+        self.write_token(&login.holder, given.clone())?;
+        Ok(given)
     }
 
     fn write_token(&self, holder: &DocPath, set: SecretMap) -> Result<(), SessionError> {
         self.work_on_private_files(|notices| {
             let slots = TokenSlot::ALL.map(SecretSlot::oauth2);
-            let is_on_disk = self.state().ready(holder).is_some();
-            if !is_on_disk {
+            let (is_only_a_draft, was_ever_saved) = {
+                let state = self.state();
+                let draft = state.drafts.get(holder);
+                (
+                    draft.is_some() && !state.documents.contains_key(holder),
+                    draft.is_none_or(|open| open.draft.base.is_some()),
+                )
+            };
+            if is_only_a_draft {
                 self.state().change_draft(holder, |open| {
                     open.edited.retain(|slot, _| !slots.contains(slot));
-                    open.edited.extend(set);
+                    open.edited.extend(set.clone());
                 });
-                return self.write_what_waits(notices);
+                self.write_what_waits(notices)?;
+                if !was_ever_saved {
+                    return Ok(());
+                }
             }
             let remove = slots.iter().filter(|slot| !set.contains_key(*slot));
             let changes = SecretChanges {
@@ -246,9 +306,11 @@ impl WorkspaceSession {
                 set,
             };
             self.documents.change_secrets(holder, changes)?;
-            self.state().change_draft(holder, |open| {
-                open.edited.retain(|slot, _| !slots.contains(slot));
-            });
+            if !is_only_a_draft {
+                self.state().change_draft(holder, |open| {
+                    open.edited.retain(|slot, _| !slots.contains(slot));
+                });
+            }
             self.reload(std::slice::from_ref(holder), notices);
             Ok(())
         })
@@ -256,15 +318,22 @@ impl WorkspaceSession {
 }
 
 impl Asking<'_> {
-    fn ask(&self) -> Result<Tokens, LoginProblem> {
+    fn ask(&self) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         if login.client_id.is_empty() {
-            return Err(LoginProblem::NotFilled("client_id"));
+            return Err(LoginProblem::NotFilled("client_id").into());
         }
         let endpoints = self.endpoints()?;
         match login.grant {
             OAuth2Grant::ClientCredentials => {
-                self.exchange(&endpoints, "client_credentials", self.scope(), None)
+                let carried = self.login.carried_by(&["token_url", "scope"]);
+                self.exchange(
+                    &endpoints,
+                    "client_credentials",
+                    self.scope(),
+                    None,
+                    carried,
+                )
             }
             OAuth2Grant::Password => {
                 let mut fields = vec![
@@ -272,12 +341,28 @@ impl Asking<'_> {
                     ("password".to_owned(), login.password.expose().to_owned()),
                 ];
                 fields.extend(self.scope());
-                self.exchange(&endpoints, "password", fields, None)
+                let carried = ["token_url", "scope", "username", "password"];
+                let carried = self.login.carried_by(&carried);
+                self.exchange(&endpoints, "password", fields, None, carried)
             }
             OAuth2Grant::AuthorizationCodeWithPkce
             | OAuth2Grant::AuthorizationCode
             | OAuth2Grant::Implicit => self.ask_in_the_browser(&endpoints),
         }
+    }
+
+    fn agree(&self, to: &Address, mut carried: BTreeSet<Carried>) -> Result<(), SendProblem> {
+        carried.extend(self.reached.and_then(|reached| reached.carried_to(to)));
+        let mut deliveries = deliveries_to(to, &self.settings, carried, self.environment);
+        deliveries.extend(self.to_the_proxy.iter().cloned());
+        self.pass(&deliveries)
+    }
+
+    fn pass(&self, deliveries: &BTreeSet<Delivery>) -> Result<(), SendProblem> {
+        self.gate.pass(deliveries, self.stop).map_err(|problem| {
+            let was_stopped = self.check_stop().err();
+            was_stopped.map_or(problem, SendProblem::from)
+        })
     }
 
     fn is_openid(&self) -> bool {
@@ -300,7 +385,7 @@ impl Asking<'_> {
         base64url::encode(&self.ports.random.bytes())
     }
 
-    fn endpoints(&self) -> Result<Endpoints, LoginProblem> {
+    fn endpoints(&self) -> Result<Endpoints, SendProblem> {
         let login = &self.login.oauth2;
         let mut endpoints = Endpoints {
             auth_url: login.auth_url.clone(),
@@ -311,9 +396,10 @@ impl Asking<'_> {
             return Ok(endpoints);
         };
         if discovery.trim().is_empty() {
-            return Err(LoginProblem::NotFilled("discovery_url"));
+            return Err(LoginProblem::NotFilled("discovery_url").into());
         }
         let (url, address) = usable(discovery)?;
+        self.agree(&address, self.login.carried_by(&["discovery_url"]))?;
         let order = self.order("GET", url.clone(), Credentials::None, Payload::Empty);
         let answer = self.send(&order)?;
         let found = json_object(&answer).filter(|_| answer.status == 200);
@@ -321,7 +407,7 @@ impl Asking<'_> {
         let text = |field: &str| found.get(field).and_then(Value::as_str);
         let issuer = text("issuer").ok_or(LoginProblem::BadDiscovery)?;
         if format!("{}{WELL_KNOWN}", issuer.trim_end_matches('/')) != url {
-            return Err(LoginProblem::WrongIssuer);
+            return Err(LoginProblem::WrongIssuer.into());
         }
         let endpoint = |field: &str| {
             let found = text(field).unwrap_or_default();
@@ -341,28 +427,28 @@ impl Asking<'_> {
         Ok(endpoints)
     }
 
-    fn ask_in_the_browser(&self, endpoints: &Endpoints) -> Result<Tokens, LoginProblem> {
+    fn ask_in_the_browser(&self, endpoints: &Endpoints) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         if endpoints.auth_url.is_empty() {
-            return Err(LoginProblem::NotFilled("auth_url"));
+            return Err(LoginProblem::NotFilled("auth_url").into());
         }
         let is_implicit = login.grant == OAuth2Grant::Implicit;
         if !is_implicit && endpoints.token_url.is_empty() {
-            return Err(LoginProblem::NotFilled("token_url"));
+            return Err(LoginProblem::NotFilled("token_url").into());
         }
         if login.callback_url.is_empty() {
-            return Err(LoginProblem::NotFilled("callback_url"));
+            return Err(LoginProblem::NotFilled("callback_url").into());
         }
         let (callback_url, callback) =
             usable(&login.callback_url).map_err(|_| LoginProblem::BadCallback)?;
         if callback.is_tls || !callback.is_on_this_computer() {
-            return Err(LoginProblem::BadCallback);
+            return Err(LoginProblem::BadCallback.into());
         }
-        let (auth_url, _) = usable(&endpoints.auth_url)?;
+        let (auth_url, address) = usable(&endpoints.auth_url)?;
         let state = if login.state.is_empty() {
             self.random_text()
         } else {
-            login.state.clone()
+            format!("{}.{}", login.state, self.random_text())
         };
         let verifier = (login.grant == OAuth2Grant::AuthorizationCodeWithPkce)
             .then(|| pkce::verifier(&self.ports.random.bytes()));
@@ -395,6 +481,13 @@ impl Asking<'_> {
             .chain(self.scope())
             .map(|(name, value)| (name, form_encoded(&value)))
             .collect();
+        let on_the_page = ["auth_url", "client_id", "callback_url", "scope", "state"];
+        let carried = self.login.carried_by(&on_the_page);
+        self.pass(&deliveries_to_the_browser(
+            &address,
+            carried,
+            self.environment,
+        ))?;
         let waiting = self
             .ports
             .callbacks
@@ -403,7 +496,8 @@ impl Asking<'_> {
         self.check_stop()?;
         self.ports
             .browser
-            .open_page(&with_params(&auth_url, &encoded, false))?;
+            .open_page(&with_params(&auth_url, &encoded, false))
+            .map_err(LoginProblem::from)?;
         let answered = waiting.wait(self.stop).map_err(from_callback)?;
         self.check_stop()?;
         let answered: Map<String, Value> = answered
@@ -412,15 +506,15 @@ impl Asking<'_> {
             .collect();
         let text = |field: &str| answered.get(field).and_then(Value::as_str);
         if text("state") != Some(state.as_str()) {
-            return Err(LoginProblem::WrongState);
+            return Err(LoginProblem::WrongState.into());
         }
         let is_another = |issuer: &String| text("iss").is_some_and(|other| other != issuer);
         if endpoints.issuer.as_ref().is_some_and(is_another) {
-            return Err(LoginProblem::WrongIssuer);
+            return Err(LoginProblem::WrongIssuer.into());
         }
         self.check_refusal(&answered)?;
         if is_implicit {
-            return self.read_tokens(&answered, 200, endpoints, nonce.as_deref());
+            return Ok(self.read_tokens(&answered, 200, endpoints, nonce.as_deref())?);
         }
         let code = text("code").ok_or(LoginProblem::NoToken { status: 200 })?;
         let mut fields = vec![
@@ -428,10 +522,12 @@ impl Asking<'_> {
             ("redirect_uri".to_owned(), callback_url),
         ];
         fields.extend(verifier.map(|verifier| ("code_verifier".to_owned(), verifier)));
-        self.exchange(endpoints, "authorization_code", fields, nonce.as_deref())
+        let carried = self.login.carried_by(&["token_url", "callback_url"]);
+        let nonce = nonce.as_deref();
+        self.exchange(endpoints, "authorization_code", fields, nonce, carried)
     }
 
-    fn refresh(&self, refresh: &str, before: &SecretMap) -> Result<Tokens, LoginProblem> {
+    fn refresh(&self, refresh: &str, before: &SecretMap) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         let endpoints = if login.refresh_url.is_empty() {
             self.endpoints()?
@@ -442,8 +538,16 @@ impl Asking<'_> {
                 issuer: None,
             }
         };
+        let mut carried = self.login.carried_by(&["refresh_url"]);
+        if login.refresh_url.is_empty() {
+            carried.append(&mut self.login.carried_by(&["token_url"]));
+        }
+        carried.insert(Carried::Secret {
+            document: self.login.holder.clone(),
+            slot: SecretSlot::oauth2(TokenSlot::Refresh),
+        });
         let fields = vec![("refresh_token".to_owned(), refresh.to_owned())];
-        let mut tokens = self.exchange(&endpoints, "refresh_token", fields, None)?;
+        let mut tokens = self.exchange(&endpoints, "refresh_token", fields, None, carried)?;
         tokens.refresh.get_or_insert_with(|| refresh.to_owned());
         if tokens.id.is_none() && self.login.token_slot() == TokenSlot::Access {
             tokens.id = kept(before, TokenSlot::Id).map(str::to_owned);
@@ -457,12 +561,16 @@ impl Asking<'_> {
         grant: &str,
         fields: Vec<(String, String)>,
         nonce: Option<&str>,
-    ) -> Result<Tokens, LoginProblem> {
+        mut carried: BTreeSet<Carried>,
+    ) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         if endpoints.token_url.is_empty() {
-            return Err(LoginProblem::NotFilled("token_url"));
+            return Err(LoginProblem::NotFilled("token_url").into());
         }
-        let (url, _) = usable(&endpoints.token_url)?;
+        let (url, address) = usable(&endpoints.token_url)?;
+        let of_every_grant = ["client_id", "client_secret", "more_token_fields"];
+        carried.append(&mut self.login.carried_by(&of_every_grant));
+        self.agree(&address, carried)?;
         let secret = login.client_secret.expose();
         let mut form = vec![("grant_type".to_owned(), grant.to_owned())];
         form.extend(fields);
@@ -487,9 +595,10 @@ impl Asking<'_> {
         if !(200..300).contains(&answer.status) {
             return Err(LoginProblem::NoToken {
                 status: answer.status,
-            });
+            }
+            .into());
         }
-        self.read_tokens(&read, answer.status, endpoints, nonce)
+        Ok(self.read_tokens(&read, answer.status, endpoints, nonce)?)
     }
 
     fn order(
@@ -507,6 +616,7 @@ impl Asking<'_> {
             added_headers_off: Vec::new(),
             credentials,
             payload,
+            is_payload_private: true,
             settings: self.settings.clone(),
             cookies: None,
         }
@@ -535,8 +645,12 @@ impl Asking<'_> {
         let text = |field: &str| {
             let text = answered.get(field).and_then(Value::as_str);
             let text = text.unwrap_or_default();
-            let hidden = self.session.hidden(text, &self.login.known.secrets);
-            hidden.chars().take(MOST_CHARACTERS).collect::<String>()
+            let hidden = self.session.hide_used(text, &self.login.known.secrets);
+            hidden
+                .as_str()
+                .chars()
+                .take(MOST_CHARACTERS)
+                .collect::<String>()
         };
         match answered.get("error") {
             None | Some(Value::Null) => Ok(()),

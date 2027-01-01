@@ -21,6 +21,7 @@ pub struct SendOrder {
     pub added_headers_off: Vec<String>,
     pub credentials: Credentials,
     pub payload: Payload,
+    pub is_payload_private: bool,
     pub settings: SendSettings,
     pub cookies: Option<Arc<dyn CookieJar>>,
 }
@@ -199,6 +200,11 @@ pub enum SendError {
     BadCredentials(String),
     #[error("more than {0} redirects")]
     TooManyRedirects(u32),
+    #[error(
+        "the redirect to {host} would take a private body to another host, \
+         and send_auth_to_other_hosts is off"
+    )]
+    PrivatePayloadKept { host: String },
     #[error("the answer is not valid HTTP: {0}")]
     BadAnswer(String),
     #[error("the server closed the connection")]

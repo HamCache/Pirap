@@ -9,7 +9,7 @@ The rules of Pirap: types and pure functions, with no screen, network or disk co
 | `DocPath` | A checked path under `pirap/`. Its place decides the `DocKind`. `secret_file()` and `local_file()` name the files beside it, and `from_any_file()` goes back. |
 | `Document` | Use `read_file` and `write_file` for YAML: they handle the `pirap: 1` line. The serde derive is for drafts. Unknown fields stay in `extra`. |
 | `Variable` | `Plain` or `Secret`. A file that has a value beside `secret: true` does not load. |
-| `SecretMap`, `LocalMap` | The contents of `*.secret` and `*.local`. `SecretValue` prints `***`; only `expose()` gives the value. |
+| `SecretMap`, `LocalMap` | The contents of `*.secret` and `*.local`. `SecretValue` prints `***`; only `expose()` gives the value. A `ScriptValue` in `LocalMap` says if a script set text or JSON; `text()` is what `{{name}}` gives. |
 | `Request` | What a `<request>.yaml` holds. `Auth::read` makes the typed form of an `AuthData`. |
 | `Document::secret_fields` | The fields of Auth, the proxy and the client certificate that must not stay in YAML, with the slot each has in `*.secret`. A text that is only `{{name}}` may stay. |
 | `tree_order` | The `order` list of a workspace, Collection or folder. A request is listed as `create.yaml`, a folder or Collection by its folder name. Reading never fails: an unknown or repeated name is passed over, and what is not listed comes last by name. |

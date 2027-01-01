@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use pirap_domain::{
     BranchKey, ContentHash, Cookies, DocPath, Document, Draft, FormatVersion, LabelsOfBranches,
-    LocalMap, SecretMap, SecretSlot, SecretValue, VarName, WorkspaceState,
+    LocalMap, ScriptValue, SecretMap, SecretSlot, SecretValue, VarName, WorkspaceState,
 };
 
 use super::lock;
@@ -187,6 +187,9 @@ fn change_locals(locals: &mut LocalMap, changes: LocalChanges) {
 
 type Texts = BTreeMap<String, String>;
 
+const TEXT: &str = "text:";
+const JSON: &str = "json:";
+
 fn to_json(values: Texts) -> Option<Vec<u8>> {
     (!values.is_empty()).then(|| serde_json::json!(values).to_string().into_bytes())
 }
@@ -206,7 +209,13 @@ fn texts_of_secrets(secrets: &SecretMap) -> Texts {
 fn texts_of_locals(locals: &LocalMap) -> Texts {
     let locals = locals.iter();
     locals
-        .map(|(name, value)| (name.to_string(), value.clone()))
+        .map(|(name, value)| {
+            let kind = match value {
+                ScriptValue::Text(_) => TEXT,
+                ScriptValue::Json(_) => JSON,
+            };
+            (name.to_string(), format!("{kind}{}", value.text()))
+        })
         .collect()
 }
 
@@ -220,7 +229,12 @@ fn private_values_in(files: &FilesOfADocument) -> (SecretMap, LocalMap) {
             })
             .collect(),
         locals
-            .filter_map(|(name, value)| Some((VarName::parse(&name).ok()?, value)))
+            .filter_map(|(name, value)| {
+                let json = value.strip_prefix(JSON);
+                let json = json.map(|text| ScriptValue::Json(text.to_owned()));
+                let text = || Some(ScriptValue::from(value.strip_prefix(TEXT)?));
+                Some((VarName::parse(&name).ok()?, json.or_else(text)?))
+            })
             .collect(),
     )
 }
@@ -247,6 +261,16 @@ impl Inner {
     fn check_drafts(&mut self) -> Result<(), StoreError> {
         self.take_failure()?;
         self.refuses_drafts.clone().map_or(Ok(()), Err)
+    }
+
+    fn private_values(&mut self, path: &DocPath) -> (&mut SecretMap, &mut LocalMap) {
+        match self.documents.get_mut(path) {
+            Some(loaded) => (&mut loaded.secrets, &mut loaded.locals),
+            None => {
+                let (secrets, locals) = self.kept.entry(path.clone()).or_default();
+                (secrets, locals)
+            }
+        }
     }
 
     fn existing(&mut self, path: &DocPath) -> Result<&mut LoadedDocument, StoreError> {
@@ -517,7 +541,7 @@ impl DocumentStore for MemoryDocuments {
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
-        change_secrets(&mut inner.existing(path)?.secrets, changes);
+        change_secrets(inner.private_values(path).0, changes);
         Ok(())
     }
 
@@ -527,7 +551,7 @@ impl DocumentStore for MemoryDocuments {
         if let Some(error) = &inner.refuses_local_changes {
             return Err(error.clone());
         }
-        change_locals(&mut inner.existing(path)?.locals, changes);
+        change_locals(inner.private_values(path).1, changes);
         Ok(())
     }
 

@@ -1,22 +1,33 @@
+mod as_sent;
 mod credentials;
 mod fill;
 mod order;
+mod report;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pirap_domain::request::AuthError;
 use pirap_domain::{
-    AddressError, AuthData, BranchKey, ContentHash, DocPath, Document, Head, LocalMap, SecretMap,
-    SecretSlot, VarName, Variable,
+    AddressError, AuthData, BranchKey, ContentHash, Delivery, DocKind, DocPath, Document, Head,
+    LocalMap, RunValue, ScriptValue, Scripts, SecretMap, SecretSlot, SecretValue, VarName,
+    Variable, secret_set_by_a_script,
 };
 
+pub(crate) use as_sent::as_sent;
 pub(crate) use credentials::{Login, with_token};
-pub(crate) use order::{Prepared, prepare, prepare_login, usable};
+pub(crate) use fill::Around;
+pub(crate) use order::{
+    Prepared, PreparedLogin, deliveries_to, deliveries_to_the_browser, prepare, prepare_login,
+    usable,
+};
+
+pub use report::{ScriptProblem, ScriptReport, StoppedByScript, WhyStopped};
 
 use crate::ports::{
     Answer, BrowserError, BrowserOpener, CallbackError, CallbackListener, ExternalFileError,
-    Randomness, SendError, Sender,
+    Randomness, ScriptRunner, ScriptWatcher, SendError, Sender,
 };
 use crate::session::SessionError;
 use crate::variables::Sheet;
@@ -27,12 +38,15 @@ pub struct SendPorts {
     pub browser: Arc<dyn BrowserOpener>,
     pub callbacks: Arc<dyn CallbackListener>,
     pub random: Arc<dyn Randomness>,
+    pub scripts: Arc<dyn ScriptRunner>,
+    pub watcher: Arc<dyn ScriptWatcher>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SentAnswer {
     pub branch: BranchKey,
     pub answer: Answer,
+    pub scripts: ScriptReport,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -63,6 +77,8 @@ pub enum SendProblem {
     BadProxy,
     #[error(transparent)]
     BadAuth(#[from] AuthError),
+    #[error("the variables fill each other until the request is too large")]
+    ValuesGrowTooLarge,
     #[error("the variables of GraphQL are not a JSON object")]
     BadGraphQlVariables,
     #[error("nobody chose {0:?} on this computer")]
@@ -71,8 +87,21 @@ pub enum SendProblem {
     ExternalFile(#[from] ExternalFileError),
     #[error(transparent)]
     Login(#[from] LoginProblem),
+    #[error("nobody agreed to send private values to {:?}", hosts_of(.0))]
+    NotAgreed(Vec<Delivery>),
+    #[error("the answers of pm.sendRequest are larger than {0} bytes together")]
+    AnswersTooLarge(usize),
+    #[error("{0}")]
+    ScriptStopped(Box<StoppedByScript>),
     #[error("{error}")]
     NotAnswered { branch: BranchKey, error: SendError },
+}
+
+pub(crate) fn hosts_of(deliveries: &[Delivery]) -> BTreeSet<String> {
+    let hosts = deliveries.iter();
+    hosts
+        .map(|delivery| format!("{}:{}", delivery.to.host, delivery.to.port))
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -128,8 +157,11 @@ impl FileUse {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Level {
     pub path: DocPath,
+    pub title: String,
+    pub scripts: Scripts,
     pub variables: Vec<Variable>,
     pub locals: LocalMap,
     pub secrets: SecretMap,
@@ -140,11 +172,15 @@ pub(crate) struct Level {
 
 impl Level {
     pub fn of(path: &DocPath, sheet: Sheet<'_>) -> Self {
+        let mut secrets = sheet.secrets_in_use();
+        secrets.extend(sheet.secrets_from_scripts_in_use());
         Self {
             path: path.clone(),
+            title: sheet.document.title(path).to_owned(),
+            scripts: sheet.document.scripts().cloned().unwrap_or_default(),
             variables: sheet.document.variables().to_vec(),
             locals: sheet.locals_in_use(),
-            secrets: sheet.secrets_in_use(),
+            secrets,
             auth: sheet.document.auth().cloned(),
             fields: sheet.field_secrets_in_use(),
             token: sheet.token(),
@@ -152,6 +188,61 @@ impl Level {
     }
 }
 
+impl Level {
+    pub fn empty(path: DocPath) -> Self {
+        Self {
+            title: path.file_stem().to_owned(),
+            path,
+            scripts: Scripts::default(),
+            variables: Vec::new(),
+            locals: LocalMap::new(),
+            secrets: SecretMap::new(),
+            auth: None,
+            fields: SecretMap::new(),
+            token: SecretMap::new(),
+        }
+    }
+
+    pub fn set_by_a_script(&self, name: &VarName) -> Option<ScriptValue> {
+        let secret = secret_script_value(&self.secrets, name);
+        secret.or_else(|| self.locals.get(name).cloned())
+    }
+
+    pub fn set_plain(&mut self, name: &VarName, value: ScriptValue) {
+        self.forget_what_a_script_set(name);
+        self.locals.insert(name.clone(), value);
+    }
+
+    pub fn set_secret(&mut self, name: &VarName, value: &ScriptValue) {
+        self.forget_what_a_script_set(name);
+        let slot = SecretSlot::for_a_script_value(name, value);
+        self.secrets.insert(slot, SecretValue::new(value.text()));
+    }
+
+    fn forget_what_a_script_set(&mut self, name: &VarName) {
+        for slot in SecretSlot::all_set_by_a_script(name) {
+            self.secrets.remove(&slot);
+        }
+        self.locals.remove(name);
+    }
+
+    pub fn forget(&mut self, name: &VarName) {
+        self.forget_what_a_script_set(name);
+        self.variables.retain(|variable| variable.name != *name);
+    }
+}
+
+pub(crate) fn secret_script_value(secrets: &SecretMap, name: &VarName) -> Option<ScriptValue> {
+    let (slot, value) = secret_set_by_a_script(secrets, name)?;
+    let text = value.expose().to_owned();
+    Some(if slot.is_json() {
+        ScriptValue::Json(text)
+    } else {
+        ScriptValue::Text(text)
+    })
+}
+
+#[derive(Clone)]
 pub(crate) struct OnScreen {
     pub head: Head,
     pub document: Document,
@@ -159,9 +250,20 @@ pub(crate) struct OnScreen {
     pub environment: Option<Level>,
     pub groups: Vec<Level>,
     pub globals: Option<Level>,
+    pub run: BTreeMap<VarName, RunValue>,
 }
 
 impl OnScreen {
+    pub fn holder_of_the_scripts(&self) -> &DocPath {
+        let collection = self.collection().map(|level| &level.path);
+        collection.unwrap_or(&self.own.path)
+    }
+
+    pub fn collection(&self) -> Option<&Level> {
+        let mut groups = self.groups.iter();
+        groups.find(|level| level.path.kind() == DocKind::Collection)
+    }
+
     pub fn auth(&self) -> Option<(&Level, &AuthData)> {
         let mut levels = std::iter::once(&self.own).chain(&self.groups);
         levels.find_map(|level| Some((level, level.auth.as_ref()?)))

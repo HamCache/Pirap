@@ -16,13 +16,17 @@ dev = ["pirap-ui/dev"]
 perf = ["pirap-ui/perf", "dep:rustix", "dep:serde_json"]
 
 [dependencies]
+getrandom.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
 pirap-application.workspace = true
 pirap-codec.workspace = true
 pirap-domain.workspace = true
+pirap-net.workspace = true
+pirap-script.workspace = true
 pirap-store.workspace = true
+pirap-text.workspace = true
 pirap-ui.workspace = true
 rustix = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

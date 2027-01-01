@@ -144,12 +144,11 @@ impl FileDocuments {
         bytes.is_ok_and(|bytes| bytes.is_some_and(|bytes| ContentHash::of(&bytes) == *hash))
     }
 
-    fn check_exists(&self, path: &DocPath) -> Result<(), StoreError> {
-        let bytes = self
-            .folder
-            .read(path.as_str())?
-            .ok_or_else(|| not_found(path))?;
-        self.formats.refuse_newer(path.as_str(), &bytes)
+    fn refuse_newer_document(&self, path: &DocPath) -> Result<(), StoreError> {
+        match self.folder.read(path.as_str())? {
+            Some(bytes) => self.formats.refuse_newer(path.as_str(), &bytes),
+            None => Ok(()),
+        }
     }
 
     fn walk(&self, folder: &str, listing: &mut Listing) -> Result<(), StoreError> {
@@ -353,7 +352,7 @@ impl DocumentStore for FileDocuments {
 
     fn change_secrets(&self, path: &DocPath, changes: SecretChanges) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        self.check_exists(path)?;
+        self.refuse_newer_document(path)?;
         let file = path.secret_file();
         sidecar::add_secrets(&self.folder, &file, &changes.set)?;
         sidecar::remove_secrets(&self.folder, &file, &changes.remove)
@@ -361,7 +360,7 @@ impl DocumentStore for FileDocuments {
 
     fn change_locals(&self, path: &DocPath, changes: LocalChanges) -> Result<(), StoreError> {
         let _alone = self.folder.lock(LockName::Documents)?;
-        self.check_exists(path)?;
+        self.refuse_newer_document(path)?;
         sidecar::change_locals(
             &self.folder,
             &path.local_file(),

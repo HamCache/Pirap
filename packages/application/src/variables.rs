@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use pirap_domain::{
-    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, SecretField, SecretMap,
-    SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
+    ContentHash, Document, ImportSource, LocalMap, NameError, Origin, ScriptValue, SecretField,
+    SecretMap, SecretSlot, SecretValue, TextProblem, VarName, Variable, VariableValue,
+    secret_set_by_a_script,
 };
 
 use crate::ports::{LoadedDocument, LocalChanges, SecretChanges};
@@ -89,7 +91,7 @@ impl<'a> SeenValue<'a> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Difference<'a> {
-    pub name: &'a VarName,
+    pub name: Cow<'a, VarName>,
     pub from: Option<SeenValue<'a>>,
     pub to: Option<SeenValue<'a>>,
 }
@@ -173,11 +175,19 @@ impl<'a> Sheet<'a> {
             .collect()
     }
 
+    pub fn secrets_from_scripts_in_use(self) -> SecretMap {
+        let in_use = |(slot, value): (&SecretSlot, &SecretValue)| {
+            self.script_text(&slot.as_set_by_a_script()?)?;
+            Some((slot.clone(), value.clone()))
+        };
+        self.stored_secrets().iter().filter_map(in_use).collect()
+    }
+
     pub fn secrets_labelled_elsewhere(self) -> impl Iterator<Item = (VarName, SecretValue)> + 'a {
         let kept = self.stored_secrets().iter();
         kept.filter_map(move |(slot, value)| {
             let variable = slot.as_variable()?;
-            let is_covered = self.script_value(&variable).is_some();
+            let is_covered = self.script_text(&variable).is_some();
             let here = self.effective(&variable).map(|here| self.seen(here));
             let is_seen_here = here
                 .and_then(SeenValue::text)
@@ -187,8 +197,11 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn locals_in_use(self) -> LocalMap {
-        let in_use = |name: &VarName| Some((name.clone(), self.script_value(name)?.to_owned()));
-        self.locals().keys().filter_map(in_use).collect()
+        let in_use = |(name, _): &(&VarName, &ScriptValue)| self.script_text(name).is_some();
+        let in_use = self.locals().iter().filter(in_use);
+        in_use
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
     }
 
     pub fn has_a_new_value(self, name: &VarName) -> bool {
@@ -211,9 +224,10 @@ impl<'a> Sheet<'a> {
     }
 
     pub fn script_value_in_effect(self, name: &VarName) -> Option<SeenValue<'a>> {
-        let text = self.script_value(name)?;
+        let text = self.script_text(name)?;
         let is_labelled = self.effective(name).is_some_and(Variable::is_secret);
-        Some(if is_labelled {
+        let is_set_secretly = secret_set_by_a_script(self.stored_secrets(), name).is_some();
+        Some(if is_labelled || is_set_secretly {
             SeenValue::Secret(Some(text))
         } else {
             SeenValue::Plain(text)
@@ -225,7 +239,7 @@ impl<'a> Sheet<'a> {
             SeenValue::Secret(text) => text.map(SecretValue::new),
             SeenValue::Plain(_) => None,
         };
-        let is_on = self.effective(name).is_some_and(|v| v.enabled);
+        let is_on = self.effective(name).is_none_or(|v| v.enabled);
         let from_script = is_on.then(from_script).flatten();
         from_script.or_else(|| self.secret(name).cloned())
     }
@@ -234,8 +248,12 @@ impl<'a> Sheet<'a> {
         effective_index(self.variables(), name).map(|index| &self.variables()[index])
     }
 
-    pub fn script_value(self, name: &VarName) -> Option<&'a str> {
-        let local = self.locals().get(name)?;
+    fn kept_by_a_script(self, name: &VarName) -> Option<&'a str> {
+        self.stored.and_then(|stored| script_text_in(stored, name))
+    }
+
+    pub fn script_text(self, name: &VarName) -> Option<&'a str> {
+        let local = self.kept_by_a_script(name)?;
         if self.typed_over_scripts.contains(name) {
             return None;
         }
@@ -293,10 +311,18 @@ impl<'a> Sheet<'a> {
             let declared = self.variables().iter().chain(self.stored_variables());
             declared.into_iter().any(|variable| variable.name == *name)
         };
-        self.locals()
-            .iter()
-            .filter(|(name, _)| !is_declared(name) && !self.typed_over_scripts.contains(*name))
-            .map(|(name, text)| (name.clone(), RowValue::FromScript(text.clone())))
+        self.names_from_scripts()
+            .into_iter()
+            .filter(|name| !is_declared(name))
+            .filter_map(|name| {
+                let value = match self.script_value_in_effect(&name)? {
+                    SeenValue::Plain(text) => RowValue::FromScript(text.to_owned()),
+                    SeenValue::Secret(text) => RowValue::Secret {
+                        is_on_this_computer: text.is_some(),
+                    },
+                };
+                Some((name, value))
+            })
             .map(|(name, value)| VariableRow {
                 looks_secret: value.looks_secret(&name, finder),
                 name,
@@ -311,12 +337,17 @@ impl<'a> Sheet<'a> {
             .collect()
     }
 
-    pub fn values(self) -> BTreeMap<&'a VarName, SeenValue<'a>> {
+    fn names_from_scripts(self) -> BTreeSet<VarName> {
+        let secret = names_set_secretly_by_scripts(self.stored_secrets());
+        self.locals().keys().cloned().chain(secret).collect()
+    }
+
+    pub fn values(self) -> BTreeMap<Cow<'a, VarName>, SeenValue<'a>> {
         let is_on = |name: &VarName| self.effective(name).is_none_or(|variable| variable.enabled);
-        let script_values = self
-            .locals()
-            .keys()
-            .filter_map(|name| Some((name, self.script_value_in_effect(name)?)));
+        let script_values = self.names_from_scripts().into_iter().filter_map(|name| {
+            let value = self.script_value_in_effect(&name)?;
+            Some((Cow::Owned(name), value))
+        });
         self.values_in_the_file()
             .into_iter()
             .chain(script_values)
@@ -324,12 +355,12 @@ impl<'a> Sheet<'a> {
             .collect()
     }
 
-    pub fn values_in_the_file(self) -> BTreeMap<&'a VarName, SeenValue<'a>> {
+    pub fn values_in_the_file(self) -> BTreeMap<Cow<'a, VarName>, SeenValue<'a>> {
         self.variables()
             .iter()
             .filter_map(|variable| {
                 let effective = self.effective(&variable.name)?;
-                Some((&effective.name, self.seen(effective)))
+                Some((Cow::Borrowed(&effective.name), self.seen(effective)))
             })
             .collect()
     }
@@ -351,11 +382,11 @@ impl<'a> Sheet<'a> {
 
     fn forgets_a_script_value(self) -> bool {
         let mut typed_over = self.typed_over_scripts.iter();
-        typed_over.any(|name| self.locals().contains_key(name))
+        typed_over.any(|name| self.kept_by_a_script(name).is_some())
     }
 
     fn keeps_a_script_value(self, variable: &Variable) -> bool {
-        let local = self.locals().get(&variable.name).map(String::as_str);
+        let local = self.kept_by_a_script(&variable.name);
         local.is_some() && self.seen(variable).text() == local
     }
 
@@ -408,6 +439,11 @@ impl<'a> Sheet<'a> {
             let is_stored = self.stored_secrets().contains_key(slot);
             is_stored && !in_use.contains(slot) && !set.contains_key(slot)
         });
+        let not_shown = self.stored_secrets().keys().filter(|slot| {
+            let from_a_script = slot.as_set_by_a_script();
+            from_a_script.is_some_and(|name| self.script_text(&name).is_none())
+        });
+        remove.extend(not_shown.cloned());
         SecretChanges { set, remove }
     }
 
@@ -429,7 +465,7 @@ impl<'a> Sheet<'a> {
         let shown_as_script_values: BTreeSet<&VarName> = self
             .locals()
             .keys()
-            .filter(|name| self.script_value(name).is_some())
+            .filter(|name| self.script_text(name).is_some())
             .collect();
         LocalChanges {
             set: LocalMap::new(),
@@ -441,6 +477,16 @@ impl<'a> Sheet<'a> {
                 .collect(),
         }
     }
+}
+
+pub fn names_set_secretly_by_scripts(secrets: &SecretMap) -> impl Iterator<Item = VarName> {
+    secrets.keys().filter_map(SecretSlot::as_set_by_a_script)
+}
+
+pub fn script_text_in<'a>(stored: &'a LoadedDocument, name: &VarName) -> Option<&'a str> {
+    let secret = secret_set_by_a_script(&stored.secrets, name);
+    let secret = secret.map(|(_, value)| value.expose());
+    secret.or_else(|| stored.locals.get(name).map(ScriptValue::text))
 }
 
 fn without_a_value(name: &VarName) -> SecretSlot {
@@ -527,16 +573,16 @@ pub fn differences_in_effect<'a>(
 }
 
 fn compare<'a>(
-    before: BTreeMap<&'a VarName, SeenValue<'a>>,
-    after: BTreeMap<&'a VarName, SeenValue<'a>>,
+    before: BTreeMap<Cow<'a, VarName>, SeenValue<'a>>,
+    after: BTreeMap<Cow<'a, VarName>, SeenValue<'a>>,
 ) -> Vec<Difference<'a>> {
-    let names: BTreeSet<&VarName> = before.keys().chain(after.keys()).copied().collect();
+    let names: BTreeSet<Cow<'a, VarName>> = before.keys().chain(after.keys()).cloned().collect();
     names
         .into_iter()
         .map(|name| Difference {
+            from: before.get(&name).copied(),
+            to: after.get(&name).copied(),
             name,
-            from: before.get(name).copied(),
-            to: after.get(name).copied(),
         })
         .filter(|difference| difference.from != difference.to)
         .collect()
@@ -547,7 +593,7 @@ pub fn type_over_a_script(
     stored: Option<&LoadedDocument>,
     name: &VarName,
 ) {
-    if stored.is_some_and(|stored| stored.locals.contains_key(name)) {
+    if stored.is_some_and(|stored| script_text_in(stored, name).is_some()) {
         typed_over_scripts.insert(name.clone());
     }
 }
@@ -630,15 +676,19 @@ pub fn edit(
             }
         }
         VariableEdit::KeepScriptValue(name) => {
-            let local = stored.and_then(|stored| stored.locals.get(&name));
+            let local = stored.and_then(|stored| script_text_in(stored, &name));
+            let is_set_secretly = secret_set_by_a_script(in_the_file, &name).is_some();
             let declared = effective_index(variables, &name);
             let value = match (local, declared) {
-                (Some(text), Some(index)) if variables[index].is_secret() => {
+                (Some(text), declared)
+                    if is_set_secretly
+                        || declared.is_some_and(|index| variables[index].is_secret()) =>
+                {
                     let slot = SecretSlot::variable(&name);
-                    edited.insert(slot, SecretValue::new(text.clone()));
+                    edited.insert(slot, SecretValue::new(text));
                     VariableValue::Secret
                 }
-                (Some(text), _) => VariableValue::Plain(text.clone()),
+                (Some(text), _) => VariableValue::Plain(text.to_owned()),
                 (None, _) => return Err(EditError::NoSuchVariable(name)),
             };
             match declared {

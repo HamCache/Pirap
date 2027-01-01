@@ -179,8 +179,8 @@ fn each_name_is_exported_once_with_the_value_in_use() {
         Variable::secret(name("labelled")),
     ];
     let locals = LocalMap::from([
-        (name("off"), "local".to_owned()),
-        (name("labelled"), "local".to_owned()),
+        (name("off"), "local".into()),
+        (name("labelled"), "local".into()),
     ]);
     let rows = exported(&variables, &locals, &secrets(&[("labelled", "s")]));
     let shown: Vec<_> = rows
@@ -204,6 +204,23 @@ fn each_name_is_exported_once_with_the_value_in_use() {
             ("labelled", "local", Sensitivity::Secret, true, true),
         ]
     );
+}
+
+#[test]
+fn a_secret_that_a_script_set_is_exported_as_a_secret() {
+    let variables = [Variable::plain(name("session"), "from-the-file")];
+    let by_a_script = |text: &str| SecretSlot::set_by_a_script(&name(text));
+    let secrets = SecretMap::from([
+        (by_a_script("session"), SecretValue::new("blue")),
+        (by_a_script("login"), SecretValue::new("horse")),
+    ]);
+    let rows = exported(&variables, &LocalMap::new(), &secrets);
+    for (row, value) in rows.iter().zip(["blue", "horse"]) {
+        assert_eq!(row.sensitivity, Sensitivity::Secret);
+        assert_eq!(row.text_in_file(SecretsInExport::LeaveEmpty), "");
+        assert_eq!(row.text_in_file(SecretsInExport::Write), value);
+    }
+    assert_eq!(rows.len(), 2);
 }
 
 #[test]

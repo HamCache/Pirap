@@ -1,5 +1,6 @@
 mod app;
 mod changes;
+mod consent;
 mod documents;
 mod environment_files;
 mod git;
@@ -10,6 +11,7 @@ mod script;
 mod send;
 mod system;
 mod watch;
+mod watching;
 mod workspaces;
 
 pub use app::{AppStore, AppStoreError, SettingsProblem, SettingsUpdate};
@@ -17,6 +19,7 @@ pub use changes::{
     ChangesError, CommitContent, CommitSource, CommittedFile, FileContent, GitChanges, NewCommit,
     PrivateFile, StopSwitch, SwitchRefusal,
 };
+pub use consent::Consent;
 pub use documents::{
     DiscardedDraft, DocumentStore, DraftSecrets, DraftSummary, ExposedFile, FilesOfADocument,
     KeptDraft, Listing, LoadedDocument, LoadedDraft, LocalChanges, NotPrivate, PrivateFiles,
@@ -32,10 +35,11 @@ pub use login::{CallbackError, CallbackListener, Randomness, WaitingCallback};
 pub use many_documents::{
     AsRead, FilesBefore, ManyChanges, NewContent, NewText, SharedFilesBefore,
 };
+pub use pirap_domain::ScriptValue;
 pub use script::{
     LineKind, NextRequest, ScriptError, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel,
-    ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptValue,
-    SecretHider, TestResult, TestVerdict, ValueChange,
+    ScriptLimits, ScriptLine, ScriptMoment, ScriptOrder, ScriptOutcome, ScriptRunner, SecretHider,
+    TestResult, TestVerdict, ValueChange,
 };
 pub use send::{
     Answer, Certificate, CookieJar, Credentials, Hop, Part, PartContent, Payload, Proxy, SendError,
@@ -45,4 +49,7 @@ pub use system::{
     BrowserError, BrowserOpener, Clock, EditorError, EditorOpener, IdSource, SecretClipboard,
 };
 pub use watch::{WatchError, WatchEvent, WatchHandle, WatchSink, Watcher};
+pub use watching::{
+    ConsoleLine, FinishedTest, KeptIn, ScriptEvent, ScriptPlace, ScriptWatcher, WrittenValue,
+};
 pub use workspaces::{FoundFile, Inspection, OpenWorkspace, Workspaces};

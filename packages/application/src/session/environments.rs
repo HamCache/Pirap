@@ -4,16 +4,18 @@ use std::sync::Arc;
 use pirap_domain::history::Change;
 use pirap_domain::{
     Actor, DocKind, DocPath, Document, Environment, Event, FileStem, NameError, SecretMap,
-    SecretSlot, SecretValue, VarName, clash_key,
+    SecretSlot, SecretValue, VarName, clash_key, secret_set_by_a_script,
 };
 
 use super::saving::{Job, Stopped};
 use super::{Notice, Page, ReadyDocument, SaveOutcome, SessionError, WorkspaceSession};
-use crate::ports::{LocalChanges, PrivateFiles};
+use crate::ports::{LocalChanges, PrivateFiles, SecretChanges};
 use crate::privacy::Privacy;
 use crate::save_guard::{Answers, SaveGuard};
 use crate::tabs;
-use crate::variables::{Sheet, differences_in_effect};
+use crate::variables::{
+    Sheet, differences_in_effect, names_set_secretly_by_scripts, script_text_in,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewName(String);
@@ -241,7 +243,10 @@ impl WorkspaceSession {
         let ready = self.state().expect_ready(path)?;
         Ok(Deletion {
             has_secrets: !ready.loaded.secrets.is_empty(),
-            has_script_values: !ready.loaded.locals.is_empty(),
+            has_script_values: !ready.loaded.locals.is_empty()
+                || names_set_secretly_by_scripts(&ready.loaded.secrets)
+                    .next()
+                    .is_some(),
             keeps_private_files: self.is_on_another_branch(path),
         })
     }
@@ -406,14 +411,23 @@ impl WorkspaceSession {
     ) -> Result<(), SessionError> {
         self.work_on_this_branch(|notices| {
             let ready: Arc<ReadyDocument> = self.state().expect_ready(path)?;
-            let Some(before) = ready.loaded.locals.get(name) else {
+            let Some(before) = script_text_in(&ready.loaded, name) else {
                 return Err(SessionError::NoValue(name.clone()));
             };
-            let changes = LocalChanges {
-                remove: BTreeSet::from([name.clone()]),
-                ..LocalChanges::default()
-            };
-            self.documents.change_locals(path, changes)?;
+            if let Some((slot, _)) = secret_set_by_a_script(&ready.loaded.secrets, name) {
+                let changes = SecretChanges {
+                    remove: BTreeSet::from([slot.clone()]),
+                    ..SecretChanges::default()
+                };
+                self.documents.change_secrets(path, changes)?;
+            }
+            if ready.loaded.locals.contains_key(name) {
+                let changes = LocalChanges {
+                    remove: BTreeSet::from([name.clone()]),
+                    ..LocalChanges::default()
+                };
+                self.documents.change_locals(path, changes)?;
+            }
             let event = {
                 let privacy = self.privacy();
                 Event::VariableChanged {

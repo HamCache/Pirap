@@ -28,6 +28,10 @@ mod requests;
 #[cfg(test)]
 mod saving;
 #[cfg(test)]
+mod script_secrets;
+#[cfg(test)]
+mod scripts;
+#[cfg(test)]
 mod sending;
 #[cfg(test)]
 mod settings;

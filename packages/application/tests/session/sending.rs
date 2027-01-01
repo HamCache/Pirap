@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use pirap_application::ports::{
     Certificate, Credentials, ExternalFileError, Part, PartContent, Payload, Proxy, SendError,
-    SendOrder, StopSwitch, StoreError,
+    SendOrder, StopSwitch, StoreError, WatchEvent,
 };
 use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{
-    CountingBytes, FakeCallbacks, FakeSender, RecordingBrowser, answer_to,
+    CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
+    RecordingWatcher, answer_to,
 };
 use pirap_application::{
     FileUse, Missing, SendPorts, SendProblem, SentAnswer, VariableEdit, WhyMissing,
@@ -24,7 +25,7 @@ use pirap_domain::{
     SecretValue, Variable,
 };
 
-use crate::lab::{Lab, branch, dev, environment, name, set, staging};
+use crate::lab::{DAY, Lab, branch, dev, environment, name, set, staging};
 
 pub fn path(text: &str) -> DocPath {
     text.parse().unwrap()
@@ -63,6 +64,8 @@ pub fn ports(sender: &Arc<FakeSender>) -> SendPorts {
         browser: Arc::new(RecordingBrowser::default()),
         callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
         random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     }
 }
 
@@ -71,7 +74,13 @@ pub fn send_with(
     sender: &Arc<FakeSender>,
 ) -> Result<SentAnswer, SendProblem> {
     let stop = StopSwitch::default();
-    session.send(&ports(sender), &create(), &Actor::User, &stop)
+    session.send(
+        &ports(sender),
+        &create(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    )
 }
 
 fn order_of(session: &WorkspaceSession) -> SendOrder {
@@ -220,6 +229,31 @@ fn the_nearest_level_gives_the_value_and_a_value_may_name_another() {
 }
 
 #[test]
+fn a_dynamic_variable_gets_a_new_value_each_time_unless_a_variable_has_its_name() {
+    let json = r#"{"url":"http://a.test/{{$timestamp}}/{{$guid}}/{{$randomUUID}}/{{mine}}","headers":[{"name":"At","value":"{{$isoTimestamp}}"}]}"#;
+    let lab = Lab::new([
+        (create(), request(json)),
+        (dev(), environment(&[("mine", "x{{$randomInt}}")])),
+    ]);
+    let session = lab.open();
+    use_dev(&session);
+    let order = order_of(&session);
+    let parts: Vec<&str> = order.url.split('/').skip(3).collect();
+    assert_eq!(parts[0], (100 * DAY / 1000).to_string());
+    assert_eq!(parts[1].len(), 36);
+    assert_ne!(parts[1], parts[2]);
+    assert!(parts[3].starts_with('x') && parts[3][1..].parse::<u16>().unwrap() <= 1000);
+    assert_eq!(order.headers[0].1, "1970-04-11T00:00:00.000Z");
+
+    let json = r#"{"url":"http://a.test/{{$randomEmail}}"}"#;
+    let session = Lab::new([(create(), request(json))]).open();
+    let SendProblem::Missing(names) = problem_of(&session) else {
+        panic!("an unknown name is missing");
+    };
+    assert_eq!(names, [missing("$randomEmail", WhyMissing::NoValue)]);
+}
+
+#[test]
 fn every_value_that_is_missing_is_named_and_nothing_is_sent() {
     let json = r#"{
         "url": "http://{{none}}/:id/:gone/:typed/:off", "headers": [{"name":"A","value":"{{secret}} {{loop}}"}],
@@ -298,11 +332,35 @@ fn a_document_that_cannot_be_read_is_told_and_not_skipped() {
         .documents
         .break_document(&collection(), Some(broken.clone()));
     let session = lab.open();
-    let expected = SendProblem::Session(SessionError::Store(broken));
+    let expected = SendProblem::Session(SessionError::Store(broken.clone()));
     assert_eq!(problem_of(&session), expected);
+
+    let own = Lab::new([(create(), request(r#"{"url":"http://a.test/"}"#))]);
+    let session_of_own = own.open();
+    session_of_own
+        .edit_document(&create(), |document| {
+            *document = request(r#"{"url":"http://a.test/typed","auth":{"type":"basic"}}"#);
+        })
+        .unwrap();
+    own.workspace
+        .documents
+        .break_document(&create(), Some(broken));
+    let changed = WatchEvent::DocumentsChanged(vec![create()]);
+    own.workspace.watcher.send(&changed);
+    assert_eq!(
+        problem_of(&session_of_own),
+        expected,
+        "a draft hides nothing"
+    );
     let stop = StopSwitch::default();
     let sender = Arc::new(FakeSender::default());
-    let not_a_request = session.send(&ports(&sender), &staging(), &Actor::User, &stop);
+    let not_a_request = session.send(
+        &ports(&sender),
+        &staging(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    );
     assert_eq!(not_a_request, Err(SendProblem::NotARequest(staging())));
 }
 
@@ -480,6 +538,69 @@ fn headers_whose_value_is_a_secret_are_named_for_a_redirect() {
     assert_eq!(order.headers.len(), 5);
 }
 
+#[test]
+fn a_body_that_holds_a_secret_is_named_for_a_redirect() {
+    let is_private = |body: &str| {
+        let json = format!(
+            r#"{{"url":"a.test","headers":[{{"name":"X","value":"{{{{pin}}}}"}}],"body":{body}}}"#
+        );
+        let mut labelled = environment(&[("through", "{{pin}}"), ("plain", "a")]);
+        let variables = labelled.variables_mut().unwrap();
+        variables.push(Variable::secret(name("pin")));
+        let lab = Lab::new([(create(), request(&json)), (dev(), labelled)]);
+        lab.put_secret(&dev(), "pin", "12");
+        let session = lab.open();
+        use_dev(&session);
+        order_of(&session).is_payload_private
+    };
+    let raw = |text: &str| format!(r#"{{"kind":"raw","language":"text","text":"{text}"}}"#);
+    assert!(is_private(&raw("{{through}}")));
+    assert!(is_private(
+        r#"{"kind":"form_data","rows":[{"name":"a","value":"{{pin}}"}]}"#
+    ));
+    assert!(!is_private(&raw("{{plain}}")));
+    assert!(!is_private(r#"{"kind":"none"}"#));
+}
+
+#[test]
+fn values_that_double_each_other_end_in_a_problem_and_not_in_a_full_memory() {
+    let of = |values: Vec<(String, String)>| {
+        let values: Vec<(&str, &str)> = values
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        let lab = Lab::new([
+            (create(), request(r#"{"url":"http://a.test/{{v0}}"}"#)),
+            (dev(), environment(&values)),
+        ]);
+        let session = lab.open();
+        use_dev(&session);
+        session
+    };
+    let doubled = (0..31).map(|n| {
+        let next = n + 1;
+        (format!("v{n}"), format!("{{{{v{next}}}}}{{{{v{next}}}}}"))
+    });
+    let doubled = doubled.chain([("v31".to_owned(), "x".to_owned())]);
+    let session = of(doubled.collect());
+    assert_eq!(problem_of(&session), SendProblem::ValuesGrowTooLarge);
+    let stop = StopSwitch::default();
+    stop.stop();
+    let ports = ports(&Arc::new(FakeSender::default()));
+    let stopped = session.send(&ports, &create(), &Actor::User, &FakeConsent::yes(), &stop);
+    let error = SendError::Stopped;
+    let branch = branch("main");
+    assert_eq!(stopped, Err(SendProblem::NotAnswered { branch, error }));
+
+    let chain = |length: usize| {
+        let links = (0..length).map(|n| (format!("v{n}"), format!("{{{{v{}}}}}", n + 1)));
+        let end = (format!("v{length}"), "x".to_owned());
+        of(links.chain([end]).collect())
+    };
+    assert_eq!(order_of(&chain(30)).url, "http://a.test/x");
+    assert_eq!(problem_of(&chain(40)), SendProblem::ValuesGrowTooLarge);
+}
+
 const WITH_FILES: &str = r#"{
     "url": "a.test",
     "body": {"kind":"form_data","rows":[
@@ -512,6 +633,7 @@ fn a_file_is_sent_only_after_the_user_chose_it_for_that_use() {
     choose(FileUse::Certificate, keys[1]);
 
     let order = order_of(&lab.open());
+    assert!(order.is_payload_private);
     let part = |name: &str, content_type: Option<&str>, content| Part {
         name: name.to_owned(),
         content_type: content_type.map(str::to_owned),
@@ -636,6 +758,7 @@ fn history_tells_what_was_sent_and_hides_every_secret() {
             body_bytes,
             millis,
             result,
+            tests: None,
         },
     ] = &events[..]
     else {
@@ -720,7 +843,13 @@ fn a_stop_and_an_error_each_leave_an_entry() {
     let sender = Arc::new(FakeSender::default());
     let stop = StopSwitch::default();
     stop.stop();
-    let stopped = session.send(&ports(&sender), &create(), &Actor::User, &stop);
+    let stopped = session.send(
+        &ports(&sender),
+        &create(),
+        &Actor::User,
+        &FakeConsent::yes(),
+        &stop,
+    );
     assert!(matches!(
         stopped,
         Err(SendProblem::NotAnswered {
@@ -763,7 +892,7 @@ fn sends_run_side_by_side_and_leave_the_session_free() {
             let (path, session, ports) = (path.clone(), &session, ports(&sender));
             scope.spawn(move || {
                 let stop = StopSwitch::default();
-                session.send(&ports, &path, &Actor::User, &stop)
+                session.send(&ports, &path, &Actor::User, &FakeConsent::yes(), &stop)
             })
         });
         let wait = || both.recv_timeout(Duration::from_secs(10)).unwrap();

@@ -990,6 +990,47 @@ mod redirects {
     }
 
     #[test]
+    fn a_private_body_goes_to_another_origin_only_when_the_settings_say_so() {
+        let ask = |status: &'static str, change: fn(&mut SendOrder)| {
+            let other = Arc::new(Server::start(|_| ok("other")));
+            let place = other.url("/to");
+            let server = redirecting(status, move || place.clone());
+            let mut order = text_order("POST", server.url("/from"), "made-up");
+            order.is_payload_private = true;
+            change(&mut order);
+            let result = send(&http(), &order).map(|answer| answer.status);
+            let bodies: Vec<String> = other.seen().iter().map(|seen| seen.text()).collect();
+            (result, bodies, other.address.to_string())
+        };
+        type Change = fn(&mut SendOrder);
+        let changes: [(&str, Change); 3] = [
+            ("307 Temporary Redirect", |_| {}),
+            ("308 Permanent Redirect", |_| {}),
+            ("302 Found", |order| order.settings.keep_method = true),
+        ];
+        for (status, change) in changes {
+            let (result, bodies, host) = ask(status, change);
+            assert_eq!(result, Err(SendError::PrivatePayloadKept { host }));
+            assert!(bodies.is_empty(), "{status}");
+        }
+        let sent = |body: &str| (Ok(200), vec![body.to_owned()]);
+        let (result, bodies, _) = ask("302 Found", |_| {});
+        assert_eq!((result, bodies), sent(""), "a GET has no body to protect");
+        let (result, bodies, _) = ask("307 Temporary Redirect", |order| {
+            order.settings.send_auth_to_other_hosts = true;
+        });
+        assert_eq!((result, bodies), sent("made-up"));
+        let (result, bodies, _) = ask("307 Temporary Redirect", |order| {
+            order.is_payload_private = false;
+        });
+        assert_eq!((result, bodies), sent("made-up"));
+
+        let server = redirecting("307 Temporary Redirect", || "/to".to_owned());
+        let (_, _, body) = posted(&server, |order| order.is_payload_private = true);
+        assert_eq!(body, "hello", "the same origin gets it again");
+    }
+
+    #[test]
     fn a_typed_header_that_carries_a_secret_stays_at_home_too() {
         for sends_on in [false, true] {
             let other = Arc::new(Server::start(|_| ok("other")));

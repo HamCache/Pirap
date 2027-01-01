@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestEventExt as _;
-use pirap_application::testing::{ManualClock, RecordingBrowser, RecordingClipboard};
+use pirap_application::testing::{ManualClock, RecordingBrowser, RecordingClipboard, send_ports};
 use pirap_domain::{BranchKey, Timestamp, WorkspaceRoot};
 use pirap_ui::desk::Backend;
 use pirap_ui::screens::git::model::GitPlace;
@@ -70,6 +70,7 @@ impl Repository {
             clock: Arc::new(ManualClock::at(Timestamp::from_millis(NOW))),
             clipboard: Arc::new(RecordingClipboard::default()),
             browser: Arc::new(RecordingBrowser::default()),
+            sending: send_ports(),
             settings_file: self.app.join("settings.yaml"),
             licences: None,
             version: "0.1.0".into(),

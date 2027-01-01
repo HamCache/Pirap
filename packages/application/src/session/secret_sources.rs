@@ -71,7 +71,7 @@ impl SecretSources {
         for label in self.labels(saving) {
             let locals = self.locals_of(label.document);
             let from_a_script = locals.and_then(|locals| locals.get(&label.variable));
-            let from_a_script = from_a_script.map(SecretValue::new);
+            let from_a_script = from_a_script.map(|value| SecretValue::new(value.text()));
             let holder = holder(label.document, label.variable);
             let values = label.value.into_iter().chain(from_a_script);
             found.extend(values.map(|value| (value, holder.clone())));
@@ -81,10 +81,12 @@ impl SecretSources {
                 .field_secrets_in_use()
                 .into_iter()
                 .chain(sheet.token())
-                .chain(typed_in(sheet.document));
+                .chain(typed_in(sheet.document))
+                .chain(sheet.secrets_from_scripts_in_use());
             let secret = in_use.filter(|(slot, _)| slot.holds_a_secret());
             found.extend(secret.map(|(slot, value)| {
-                let name = variable_name_from(slot.as_str());
+                let from_a_script = slot.as_set_by_a_script();
+                let name = from_a_script.unwrap_or_else(|| variable_name_from(slot.as_str()));
                 (value, holder(document, name))
             }));
         }
@@ -131,7 +133,7 @@ impl SecretSources {
             kept.cloned().chain(typed)
         });
         let without_a_document = self.without_a_document.values().flat_map(|private| {
-            let guessed = secret_script_values(&private.locals, finder);
+            let guessed = secret_script_values(&private.locals, &private.secrets, finder);
             let kept = values_that_are_secret(&private.secrets);
             kept.cloned().chain(guessed)
         });
@@ -239,12 +241,25 @@ fn values_that_are_secret(secrets: &SecretMap) -> impl Iterator<Item = &SecretVa
     secret.map(|(_, value)| value)
 }
 
-pub(super) fn secret_script_values(locals: &LocalMap, finder: &SecretFinder) -> Vec<SecretValue> {
-    let parts = |(name, text): (&VarName, &String)| {
-        let parts = finder.parts(Some(name.as_str()), text).into_iter();
-        parts
-            .map(|part| SecretValue::new(&text[part]))
-            .collect::<Vec<_>>()
-    };
-    locals.iter().flat_map(parts).collect()
+pub(super) fn secret_parts_of(
+    name: &VarName,
+    text: &str,
+    finder: &SecretFinder,
+) -> Vec<SecretValue> {
+    let parts = finder.parts(Some(name.as_str()), text).into_iter();
+    parts.map(|part| SecretValue::new(&text[part])).collect()
+}
+
+pub(super) fn secret_script_values(
+    locals: &LocalMap,
+    secrets: &SecretMap,
+    finder: &SecretFinder,
+) -> Vec<SecretValue> {
+    let plain = locals.iter();
+    let plain = plain.flat_map(|(name, value)| secret_parts_of(name, value.text(), finder));
+    let secret = secrets.iter().filter_map(|(slot, value)| {
+        let name = slot.as_set_by_a_script()?;
+        Some(secret_parts_of(&name, value.expose(), finder))
+    });
+    plain.chain(secret.flatten()).collect()
 }

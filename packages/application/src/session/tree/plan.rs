@@ -125,9 +125,13 @@ impl Groups {
         for addition in additions {
             let slot = SecretSlot::variable(&addition.name);
             let secret = addition.secret.map(|secret| (slot, secret));
-            let local = addition.local.map(|local| (addition.name, local));
+            let local = addition.local.map(|local| (addition.name.clone(), local));
             let secrets = self.secrets.entry(home.clone()).or_default();
             secrets.extend(secret);
+            secrets.extend(addition.secret_from_a_script.map(|value| {
+                let slot = SecretSlot::for_a_script_value(&addition.name, &value);
+                (slot, SecretValue::new(value.text()))
+            }));
             let locals = self.locals.entry(home.clone()).or_default();
             locals.extend(local);
             variables.extend(addition.variable);
@@ -426,9 +430,9 @@ impl State {
             let changed = changed.flatten().map(SecretValue::new);
             (slot, changed.unwrap_or(value))
         });
-        let locals = locals.into_iter().map(|(name, text)| {
-            let changed = renamed(&text);
-            (name, changed.unwrap_or(text))
+        let locals = locals.into_iter().map(|(name, value)| {
+            let changed = renamed(value.text()).map(|text| value.with_text(text));
+            (name, changed.unwrap_or(value))
         });
         Ok(NewContent {
             path: to,
@@ -553,6 +557,7 @@ fn private_values(
         Task::Copy(_) => {
             let mut secrets = sheet.secrets_in_use();
             secrets.extend(sheet.field_secrets_in_use());
+            secrets.extend(sheet.secrets_from_scripts_in_use());
             (secrets, sheet.locals_in_use())
         }
     }

@@ -19,6 +19,7 @@ use pirap_application::ports::{AppStore as _, EditorError};
 use pirap_application::testing::{
     CountingIds, LineCodec, ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit,
     MemoryWorkspace, MemoryWorkspaces, RecordingBrowser, RecordingClipboard, RecordingEditor,
+    send_ports,
 };
 use pirap_application::{App as Pirap, AppPorts};
 use pirap_domain::{Settings, Timestamp, WorkspaceRoot};
@@ -109,6 +110,7 @@ impl Fakes {
             clock: self.clock.clone(),
             clipboard: self.clipboard.clone(),
             browser: self.browser.clone(),
+            sending: send_ports(),
             settings_file: PathBuf::from("/data/settings.yaml"),
             licences: None,
             version: env!("CARGO_PKG_VERSION").into(),

@@ -110,17 +110,18 @@ struct OneLevel {
 impl OneLevel {
     fn of(path: &DocPath, sheet: Sheet<'_>, name: &VarName) -> Self {
         let variables = sheet.document.variables().iter();
-        let local = sheet.script_value(name).map(str::to_owned);
-        let secret = sheet.secret(name).cloned();
+        let written = sheet.secret(name).cloned();
+        let written = written.map(|value| (SecretSlot::variable(name), value));
+        let mut locals = sheet.locals_in_use();
+        let mut from_scripts = sheet.secrets_from_scripts_in_use();
+        locals.retain(|other, _| other == name);
+        from_scripts.retain(|slot, _| slot.as_set_by_a_script().as_ref() == Some(name));
         Self {
             path: path.clone(),
             title: sheet.document.title(path).to_owned(),
             variables: variables.filter(|v| v.name == *name).cloned().collect(),
-            locals: local.map(|text| (name.clone(), text)).into_iter().collect(),
-            secrets: secret
-                .map(|value| (SecretSlot::variable(name), value))
-                .into_iter()
-                .collect(),
+            locals,
+            secrets: from_scripts.into_iter().chain(written).collect(),
         }
     }
 
@@ -208,8 +209,7 @@ impl State {
         let written = sheet.and_then(|sheet| sheet.written(name));
         let is_in_use = in_use.is_some_and(|in_use| {
             let holder = in_use.holder.as_ref();
-            in_use.source != ValueSource::LocalFile
-                && holder.is_some_and(|holder| holder.document == *path)
+            !in_use.source.is_a_script() && holder.is_some_and(|holder| holder.document == *path)
         });
         let standing = match written {
             None => Standing::Empty,

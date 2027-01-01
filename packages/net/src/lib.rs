@@ -2,6 +2,7 @@
 
 mod auth;
 mod body;
+mod callback;
 mod connect;
 mod decode;
 mod exchange;
@@ -18,6 +19,7 @@ mod url;
 mod watch;
 mod wire;
 
+pub use crate::callback::{CallbackWords, Callbacks};
 pub use crate::headers::{AddedHeader, AddedState, AddedValue, added_headers};
 pub use crate::http::Http;
 pub use crate::proxy::SystemProxies;

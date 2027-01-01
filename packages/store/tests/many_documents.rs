@@ -110,7 +110,10 @@ fn a_moved_document_takes_its_private_files_and_comes_back_byte_for_byte() {
     );
     let loaded = documents.load(&moved()).unwrap();
     assert_eq!(loaded.secrets[&token()].expose(), "hunter2");
-    assert_eq!(loaded.locals[&VarName::parse("order_id").unwrap()], "7");
+    assert_eq!(
+        loaded.locals[&VarName::parse("order_id").unwrap()].text(),
+        "7"
+    );
     assert_eq!(
         fs::read_to_string(pirap.join(users().as_str())).unwrap(),
         "pirap: 1\nname: Users # ours\norder:\n- deep\n- list.yaml\n"

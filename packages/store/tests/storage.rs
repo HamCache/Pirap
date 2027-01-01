@@ -25,9 +25,9 @@ use pirap_application::ports::{
 };
 use pirap_application::save_guard;
 use pirap_domain::{
-    ContentHash, Document, Draft, FormatVersion, Globals, ImportKind, SecretMap, SecretValue,
-    Settings, TabMenu, TabSet, Theme, Timestamp, VarName, VariableValue, WorkspaceRoot,
-    WorkspaceState,
+    ContentHash, Document, Draft, FormatVersion, Globals, ImportKind, ScriptValue, SecretMap,
+    SecretValue, Settings, TabMenu, TabSet, Theme, Timestamp, VarName, VariableValue,
+    WorkspaceRoot, WorkspaceState,
 };
 use pirap_store::{AppFolder, Disk, FileOptions, FolderWorkspaces, RealDisk, WorkspaceFiles};
 
@@ -106,7 +106,7 @@ fn a_document_comes_back_with_its_secrets_and_local_values() {
         .change_locals(
             &dev(),
             LocalChanges {
-                set: [(order_id.clone(), "007".to_owned())].into(),
+                set: [(order_id.clone(), "007".into())].into(),
                 ..LocalChanges::default()
             },
         )
@@ -115,7 +115,7 @@ fn a_document_comes_back_with_its_secrets_and_local_values() {
     let loaded = open(folder.path()).documents.load(&dev()).unwrap();
     assert_eq!(loaded.document, environment("http://localhost"));
     assert_eq!(loaded.secrets, secret("hunter2"));
-    assert_eq!(loaded.locals[&order_id], "007");
+    assert_eq!(loaded.locals[&order_id].text(), "007");
 
     let environments = folder.path().join("pirap/environments");
     let yaml = fs::read_to_string(environments.join("dev.yaml")).unwrap();
@@ -127,6 +127,41 @@ fn a_document_comes_back_with_its_secrets_and_local_values() {
     assert_eq!(mode(&environments.join("dev.secret")), 0o600);
     assert_eq!(mode(&environments.join("dev.local")), 0o600);
     assert_eq!(files_in(&folder.path().join("pirap/.state/tmp")), 0);
+}
+
+#[test]
+fn a_local_value_that_is_json_is_named_beside_the_values_and_every_value_is_text() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    documents.save(save("a", None)).unwrap();
+    let [count, code] = ["count", "code"].map(|name| VarName::parse(name).unwrap());
+    let set = |name: &VarName, value: ScriptValue| {
+        let changes = LocalChanges {
+            set: [(name.clone(), value)].into(),
+            ..LocalChanges::default()
+        };
+        documents.change_locals(&dev(), changes).unwrap();
+    };
+    let file = folder.path().join("pirap/environments/dev.local");
+    let text = || fs::read_to_string(&file).unwrap();
+    let count_on_disk = || documents.load(&dev()).unwrap().locals[&count].clone();
+
+    set(&code, ScriptValue::Text("007".to_owned()));
+    let only_text = "pirap: 1\nvalues:\n  code: \"007\"\n";
+    assert_eq!(text(), only_text);
+    set(&count, ScriptValue::Json("5".to_owned()));
+    assert_eq!(
+        text(),
+        "pirap: 1\nvalues:\n  code: \"007\"\n  count: \"5\"\njson:\n- count\n"
+    );
+    assert_eq!(count_on_disk(), ScriptValue::Json("5".to_owned()));
+    set(&count, ScriptValue::Text("5".to_owned()));
+    assert_eq!(count_on_disk(), ScriptValue::Text("5".to_owned()));
+    assert!(!text().contains("json"));
+
+    fs::write(&file, format!("{only_text}json:\n- gone\n")).unwrap();
+    let locals = documents.load(&dev()).unwrap().locals;
+    assert_eq!(locals, [(code, "007".into())].into());
 }
 
 #[test]
@@ -491,7 +526,7 @@ fn fill_private_places(workspace: &Path) {
     let files = open(workspace);
     let _ = files.documents.save(save_with_secret("a", "hunter2", None));
     let locals = LocalChanges {
-        set: [(VarName::parse("x").unwrap(), "local".to_owned())].into(),
+        set: [(VarName::parse("x").unwrap(), "local".into())].into(),
         ..LocalChanges::default()
     };
     let _ = files.documents.change_locals(&dev(), locals);
@@ -1157,10 +1192,16 @@ fn secrets_change_without_touching_the_yaml() {
         set: SecretMap::from([(token(), SecretValue::new("s"))]),
         ..SecretChanges::default()
     };
-    assert!(matches!(
-        documents.change_secrets(&dev(), changes()),
-        Err(StoreError::NotFound(_))
-    ));
+    let order_id = VarName::parse("order_id").unwrap();
+    let locals = || LocalChanges {
+        set: [(order_id.clone(), "1".into())].into(),
+        ..LocalChanges::default()
+    };
+    documents.change_secrets(&dev(), changes()).unwrap();
+    documents.change_locals(&dev(), locals()).unwrap();
+    let kept = documents.load_private_values(&dev()).unwrap();
+    assert_eq!(kept.secrets, secret("s"), "another branch has the document");
+    assert_eq!(kept.locals[&order_id].text(), "1");
     let hash = documents.save(save("a", None)).unwrap();
     documents.change_secrets(&dev(), changes()).unwrap();
     let loaded = documents.load(&dev()).unwrap();
@@ -1188,7 +1229,7 @@ fn a_save_of_pirap_is_silent_and_an_outside_edit_is_not() {
         .save(save_with_secret("b", "s", Some(first)))
         .unwrap();
     let locals = LocalChanges {
-        set: [(VarName::parse("x").unwrap(), "1".to_owned())].into(),
+        set: [(VarName::parse("x").unwrap(), "1".into())].into(),
         ..LocalChanges::default()
     };
     documents.change_locals(&dev(), locals).unwrap();

@@ -1,21 +1,24 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use pirap_domain::history::{HeaderLine, SendResult};
+use pirap_domain::history::{HeaderLine, NotSentBecause, SendResult, TestCount};
+use pirap_domain::request::Request;
 use pirap_domain::{
-    Actor, Delivery, DocPath, Event, Head, HistoryEntry, RedactedText, Redactor, SecretValue,
+    Actor, Delivery, DocPath, Document, Event, Head, HistoryEntry, RedactedText, Redactor,
+    SecretValue,
 };
 
+use super::consent::Gate;
+use super::scripts::Scripting;
+use super::tokens::{Asking, for_a_login};
 use super::{Entry, Notice, SessionError, State, WorkspaceSession};
-use crate::ports::{
-    Answer, CookieJar, ExternalFileError, Payload, SendError, SendOrder, StopSwitch,
-};
+use crate::ports::{Answer, Consent, ExternalFileError, Payload, SendError, SendOrder, StopSwitch};
 use crate::privacy::Privacy;
 use crate::sending::{
-    FileUse, Level, LoginProblem, OnScreen, Prepared, SendPorts, SendProblem, SentAnswer, prepare,
-    with_token,
+    Around, FileUse, Level, LoginProblem, OnScreen, Prepared, SendPorts, SendProblem, SentAnswer,
+    WhyStopped, as_sent, hosts_of, prepare, with_token,
 };
 
 const NEVER_KEPT: [&str; 4] = [
@@ -27,9 +30,7 @@ const NEVER_KEPT: [&str; 4] = [
 
 impl State {
     fn level(&self, path: &DocPath) -> Result<Option<Level>, SessionError> {
-        if let (Some(Entry::Broken(error)), None) =
-            (self.documents.get(path), self.drafts.get(path))
-        {
+        if let Some(Entry::Broken(error)) = self.documents.get(path) {
             return Err(error.clone().into());
         }
         Ok(self.sheet(path).map(|sheet| Level::of(path, sheet)))
@@ -56,27 +57,62 @@ impl State {
             environment,
             groups,
             globals: self.level(&DocPath::globals())?,
+            run: BTreeMap::new(),
         })
     }
 }
 
-struct Told<'a> {
-    head: &'a Head,
-    order: &'a SendOrder,
+struct Told {
+    head: Head,
     environment: Option<DocPath>,
-    used: Redactor,
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    body_bytes: u64,
+    used: Vec<SecretValue>,
     waited: Duration,
+    tests: Option<TestCount>,
+    is_worth_an_entry: bool,
 }
 
-impl Told<'_> {
+impl Told {
+    fn of(on_screen: &OnScreen, request: &Request) -> Self {
+        Self {
+            head: on_screen.head.clone(),
+            environment: on_screen
+                .environment
+                .as_ref()
+                .map(|level| level.path.clone()),
+            method: request.method.trim().to_owned(),
+            url: request.url.clone(),
+            headers: Vec::new(),
+            body_bytes: 0,
+            used: Vec::new(),
+            waited: Duration::ZERO,
+            tests: None,
+            is_worth_an_entry: false,
+        }
+    }
+
+    fn see(&mut self, order: &SendOrder) {
+        self.method.clone_from(&order.method);
+        self.url.clone_from(&order.url);
+        self.headers.clone_from(&order.headers);
+        self.body_bytes = match &order.payload {
+            Payload::Bytes { bytes, .. } => size(bytes.len()),
+            Payload::Empty | Payload::Form(_) | Payload::Multipart(_) | Payload::Attached(_) => 0,
+        };
+        self.is_worth_an_entry = true;
+    }
+
     fn event(
         &self,
         document: &DocPath,
-        result: &Result<Answer, SendProblem>,
+        result: &Result<Arc<Answer>, SendProblem>,
         privacy: &Privacy,
     ) -> Event {
-        let hide =
-            |name: Option<&str>, text: &str| privacy.hide(name, self.used.redact(text).as_str());
+        let used = Redactor::new(&self.used);
+        let hide = |name: Option<&str>, text: &str| privacy.hide(name, used.redact(text).as_str());
         let lines = |headers: &[(String, String)]| {
             let line = |(name, value): &(String, String)| HeaderLine {
                 name: hide(None, name),
@@ -88,20 +124,15 @@ impl Told<'_> {
             };
             headers.iter().map(line).collect::<Vec<_>>()
         };
-        let size = |bytes: usize| u64::try_from(bytes).unwrap_or(u64::MAX);
         let answer = result.as_ref().ok();
-        let typed_bytes = match &self.order.payload {
-            Payload::Bytes { bytes, .. } => size(bytes.len()),
-            Payload::Empty | Payload::Form(_) | Payload::Multipart(_) | Payload::Attached(_) => 0,
-        };
         let took = answer.map_or(self.waited, |answer| answer.timings.total);
         Event::RequestSent {
             document: document.clone(),
             environment: self.environment.clone(),
-            method: hide(None, &self.order.method),
-            url: hide(None, &self.order.url),
-            headers: lines(answer.map_or(&self.order.headers, |answer| &answer.sent.headers)),
-            body_bytes: answer.map_or(typed_bytes, |answer| answer.sent.body_size),
+            method: hide(None, &self.method),
+            url: hide(None, &self.url),
+            headers: lines(answer.map_or(&self.headers, |answer| &answer.sent.headers)),
+            body_bytes: answer.map_or(self.body_bytes, |answer| answer.sent.body_size),
             millis: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
             result: match result {
                 Ok(answer) => SendResult::Answered {
@@ -110,19 +141,47 @@ impl Told<'_> {
                     headers: lines(&answer.headers),
                     body_bytes: answer.body_size,
                 },
-                Err(
-                    SendProblem::Login(LoginProblem::Stopped)
-                    | SendProblem::NotAnswered {
-                        error: SendError::Stopped,
-                        ..
-                    },
-                ) => SendResult::Stopped,
-                Err(problem) => SendResult::Failed {
-                    error: hide(None, &problem.to_string()),
-                },
+                Err(problem) => what_happened(problem, |text| hide(None, text)),
             },
+            tests: self.tests,
         }
     }
+}
+
+fn size(bytes: usize) -> u64 {
+    u64::try_from(bytes).unwrap_or(u64::MAX)
+}
+
+fn what_happened(
+    problem: &SendProblem,
+    hide: impl Fn(&str) -> RedactedText,
+) -> SendResult<RedactedText> {
+    let because = match problem {
+        SendProblem::Login(LoginProblem::Stopped)
+        | SendProblem::NotAnswered {
+            error: SendError::Stopped,
+            ..
+        } => return SendResult::Stopped,
+        SendProblem::NotAgreed(deliveries) => NotSentBecause::NobodyAgreed {
+            hosts: hosts_of(deliveries).iter().map(|host| hide(host)).collect(),
+        },
+        SendProblem::ScriptStopped(stopped) => match &stopped.why {
+            WhyStopped::Failed(error) => NotSentBecause::ScriptFailed {
+                script: hide(&stopped.place.title),
+                line: error.line,
+                error: hide(&error.to_string()),
+            },
+            WhyStopped::SkippedTheRequest => NotSentBecause::ScriptSkippedIt {
+                script: hide(&stopped.place.title),
+            },
+        },
+        problem => {
+            return SendResult::Failed {
+                error: hide(&problem.to_string()),
+            };
+        }
+    };
+    SendResult::NotSent { because }
 }
 
 fn is_refused_before_anything_is_sent(problem: &SendProblem) -> bool {
@@ -140,79 +199,141 @@ impl WorkspaceSession {
         ports: &SendPorts,
         path: &DocPath,
         actor: &Actor,
+        consent: &dyn Consent,
         stop: &StopSwitch,
     ) -> Result<SentAnswer, SendProblem> {
         let on_screen = self.state().on_screen(path)?;
-        let Prepared {
-            mut order,
-            login,
-            mut deliveries,
-            mut of_the_login,
-            mut secrets,
-            uses_cookies,
-        } = self.prepare_to_send(&on_screen)?;
-        let jar = uses_cookies.then(|| self.cookie_jar());
-        order.cookies = jar.clone().map(|jar| jar as Arc<dyn CookieJar>);
+        let Document::Request(request) = &on_screen.document else {
+            return Err(SendProblem::NotARequest(path.clone()));
+        };
+        let branch = on_screen.head.branch.clone();
+        let mut told = Told::of(&on_screen, request);
+        let gate = Gate::new(self, consent, actor, branch.clone());
+        let mut scripting = Scripting::new(self, ports, &gate, path, stop, on_screen);
         let started = self.app.clock.now();
-        let signed = match &login {
-            Some(login) => self
-                .token_for(ports, path, login, &order.settings, stop)
-                .map(|(token, is_new)| {
-                    if is_new {
-                        deliveries.append(&mut of_the_login);
-                    }
-                    order.credentials = with_token(&login.oauth2, &token);
-                    secrets.push(token);
-                }),
-            None => Ok(()),
-        };
-        let not_answered = |error| SendProblem::NotAnswered {
-            branch: on_screen.head.branch.clone(),
-            error,
-        };
-        let result = signed.and_then(|()| {
-            if stop.is_stopped() {
-                return Err(not_answered(SendError::Stopped));
-            }
-            ports.sender.send(&order, stop).map_err(not_answered)
-        });
-        if let Err(problem) = &result
-            && is_refused_before_anything_is_sent(problem)
-        {
-            return Err(problem.clone());
-        }
+        let result = self.send_between_scripts(&mut scripting, &mut told);
         let waited = self.app.clock.now().as_millis() - started.as_millis();
-        let told = Told {
-            head: &on_screen.head,
-            order: &order,
-            environment: on_screen.environment.map(|level| level.path),
-            used: Redactor::new(&secrets),
-            waited: Duration::from_millis(u64::try_from(waited).unwrap_or_default()),
-        };
+        told.waited = Duration::from_millis(u64::try_from(waited).unwrap_or_default());
+        self.work_on_private_files(|notices| self.learn_from(&scripting.jar, notices));
+        told.used.extend_from_slice(scripting.secrets());
+        let report = scripting.report();
+        told.tests = report.count_of_tests();
         self.work_on_private_files(|notices| {
-            if let Some(jar) = &jar {
-                self.learn_from(jar, notices);
+            let is_refused = result
+                .as_ref()
+                .is_err_and(is_refused_before_anything_is_sent);
+            if told.is_worth_an_entry && !is_refused {
+                let event = told.event(path, &result, &self.privacy());
+                let mut stamp = self.stamp(actor.clone());
+                stamp.branch = told.head.branch.clone();
+                stamp.commit.clone_from(&told.head.commit);
+                self.append_now(HistoryEntry { stamp, event }, notices);
             }
-            if result.is_ok() && *actor == Actor::User {
-                self.remember_deliveries(&deliveries, notices);
-            }
-            let event = told.event(path, &result, &self.privacy());
-            let mut stamp = self.stamp(actor.clone());
-            stamp.branch = told.head.branch.clone();
-            stamp.commit.clone_from(&told.head.commit);
-            self.append_now(HistoryEntry { stamp, event }, notices);
         });
-        result.map(|answer| SentAnswer {
-            branch: on_screen.head.branch.clone(),
-            answer,
-        })
+        match result {
+            Ok(answer) => Ok(SentAnswer {
+                branch,
+                answer: Arc::unwrap_or_clone(answer),
+                scripts: report,
+            }),
+            Err(SendProblem::ScriptStopped(mut stopped)) => {
+                stopped.report = report;
+                Err(SendProblem::ScriptStopped(stopped))
+            }
+            Err(problem) => Err(problem),
+        }
     }
 
-    pub(super) fn prepare_to_send(&self, on_screen: &OnScreen) -> Result<Prepared, SendProblem> {
+    fn send_between_scripts(
+        &self,
+        scripting: &mut Scripting<'_>,
+        told: &mut Told,
+    ) -> Result<Arc<Answer>, SendProblem> {
+        let ran = scripting.run_before_the_request();
+        told.is_worth_an_entry = ran.is_err();
+        ran?;
+        let mut prepared = self.prepare_to_send(&scripting.on_screen, scripting.around())?;
+        scripting.carry_what_scripts_reached(&mut prepared)?;
+        told.see(&prepared.order);
+        told.used.append(&mut prepared.secrets);
+        if prepared.uses_cookies {
+            prepared.order.cookies = Some(scripting.jar.clone());
+        }
+        self.sign_when_agreed(scripting, &mut prepared, told)?;
+        scripting.also_hide(&told.used);
+        let not_answered = |error| SendProblem::NotAnswered {
+            branch: told.head.branch.clone(),
+            error,
+        };
+        if scripting.stop.is_stopped() {
+            return Err(not_answered(SendError::Stopped));
+        }
+        let sender = &scripting.ports.sender;
+        let answer = sender.send(&prepared.order, scripting.stop);
+        let answer = Arc::new(answer.map_err(not_answered)?);
+        if let Document::Request(request) = &scripting.on_screen.document {
+            let sent = as_sent(request, &prepared.order);
+            scripting.on_screen.document = Document::Request(Box::new(sent));
+        }
+        scripting.run_after_the_answer(&answer);
+        Ok(answer)
+    }
+
+    fn sign_when_agreed(
+        &self,
+        scripting: &Scripting<'_>,
+        prepared: &mut Prepared,
+        told: &mut Told,
+    ) -> Result<(), SendProblem> {
+        let login = prepared.login.as_deref();
+        let at_hand = login.map(|login| self.token_at_hand(login)).transpose()?;
+        let stop = scripting.stop;
+        scripting.gate.pass(&prepared.deliveries, stop)?;
+        let Some(login) = login else {
+            return Ok(());
+        };
+        let token = match at_hand.flatten() {
+            Some(token) => token,
+            None => {
+                let asking = Asking {
+                    session: self,
+                    ports: scripting.ports,
+                    login,
+                    settings: for_a_login(&prepared.order.settings),
+                    environment: prepared.environment.as_ref(),
+                    to_the_proxy: &prepared.to_the_proxy,
+                    gate: scripting.gate,
+                    reached: Some(scripting.reached()),
+                    stop,
+                };
+                self.renewed_token(scripting.path, &asking)?
+            }
+        };
+        prepared.order.credentials = with_token(&login.oauth2, &token);
+        told.used.push(token);
+        Ok(())
+    }
+
+    pub(super) fn around<'a>(
+        &self,
+        ports: Option<&'a SendPorts>,
+        stop: &'a StopSwitch,
+    ) -> Around<'a> {
+        Around {
+            stop,
+            now: self.app.clock.now(),
+            random: ports.map(|ports| &*ports.random),
+        }
+    }
+
+    pub(super) fn prepare_to_send(
+        &self,
+        on_screen: &OnScreen,
+        around: Around<'_>,
+    ) -> Result<Prepared, SendProblem> {
         let finder = self.state().finder.clone();
-        prepare(on_screen, &finder, &|purpose, file| {
-            self.chosen_file(purpose, file)
-        })
+        let find_file = |purpose, file: &str| self.chosen_file(purpose, file);
+        prepare(on_screen, &finder, &find_file, around)
     }
 
     fn chosen_file(&self, purpose: FileUse, file: &str) -> Result<PathBuf, SendProblem> {
@@ -244,23 +365,7 @@ impl WorkspaceSession {
         Ok(written.to_owned())
     }
 
-    pub fn new_deliveries(&self, path: &DocPath) -> Result<Vec<Delivery>, SendProblem> {
-        let on_screen = self.state().on_screen(path)?;
-        let prepared = self.prepare_to_send(&on_screen)?;
-        let known = self.app.store.known_deliveries(&self.root);
-        let known = known.map_err(SessionError::from)?;
-        let deliveries = prepared.of_the_login.into_iter();
-        let deliveries = deliveries.chain(prepared.deliveries);
-        Ok(deliveries
-            .filter(|delivery| !known.contains(&delivery.key()))
-            .collect())
-    }
-
-    pub(super) fn remember_deliveries(
-        &self,
-        deliveries: &BTreeSet<Delivery>,
-        notices: &mut Vec<Notice>,
-    ) {
+    pub(super) fn remember_deliveries(&self, deliveries: &[Delivery], notices: &mut Vec<Notice>) {
         let store = &self.app.store;
         let remembered = store.known_deliveries(&self.root).and_then(|known| {
             let keys = deliveries.iter().map(Delivery::key);
@@ -272,8 +377,8 @@ impl WorkspaceSession {
         }
     }
 
-    pub(super) fn hidden(&self, text: &str, used: &[SecretValue]) -> String {
+    pub(super) fn hide_used(&self, text: &str, used: &[SecretValue]) -> RedactedText {
         let text = Redactor::new(used).redact(text);
-        self.privacy().hide(None, text.as_str()).to_string()
+        self.privacy().hide(None, text.as_str())
     }
 }

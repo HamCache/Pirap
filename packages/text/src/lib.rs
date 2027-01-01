@@ -9,7 +9,7 @@ use gpui_kit::{App, Global, SharedString};
 use pirap_domain::LanguageCode;
 
 pub use dates::{Moment, TimeZone, set_time_zone};
-pub use numbers::{digits, megabytes};
+pub use numbers::{digits, duration, megabytes, size};
 
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 

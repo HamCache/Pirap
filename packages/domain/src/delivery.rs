@@ -10,6 +10,8 @@ use crate::secret::SecretSlot;
 pub enum Carried {
     Secret { document: DocPath, slot: SecretSlot },
     Certificate { document: DocPath, file: String },
+    Attached { document: DocPath, file: String },
+    Script { document: DocPath },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -17,7 +19,7 @@ pub enum Carried {
 pub enum Through {
     TheProxyOfThisComputer,
     NoProxy,
-    Proxy { url: String, bypass: Vec<String> },
+    Proxy { server: String, bypass: Vec<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -27,6 +29,7 @@ pub struct Destination {
     pub is_tls: bool,
     pub is_certificate_checked: bool,
     pub through: Through,
+    pub sends_auth_to_other_hosts: bool,
 }
 
 impl Destination {
@@ -37,6 +40,14 @@ impl Destination {
             is_tls: address.is_tls,
             is_certificate_checked: address.is_tls && verifies_tls,
             through,
+            sends_auth_to_other_hosts: false,
+        }
+    }
+
+    pub fn that_sends_auth_on(self, sends_auth_to_other_hosts: bool) -> Self {
+        Self {
+            sends_auth_to_other_hosts,
+            ..self
         }
     }
 }
@@ -71,8 +82,8 @@ mod tests {
             Destination::new(&Address::of(url).unwrap(), verifies_tls, through)
         };
         let dev = "environments/dev.yaml";
-        let proxy = |url: &str, bypass: &[&str]| Through::Proxy {
-            url: url.to_owned(),
+        let proxy = |server: &str, bypass: &[&str]| Through::Proxy {
+            server: server.to_owned(),
             bypass: bypass.iter().map(|text| (*text).to_owned()).collect(),
         };
         let first = Delivery {
@@ -98,6 +109,23 @@ mod tests {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
                 },
+                ..first.clone()
+            },
+            Delivery {
+                what: Carried::Attached {
+                    document: dev.parse().unwrap(),
+                    file: "variables/token".to_owned(),
+                },
+                ..first.clone()
+            },
+            Delivery {
+                what: Carried::Script {
+                    document: dev.parse().unwrap(),
+                },
+                ..first.clone()
+            },
+            Delivery {
+                to: first.to.clone().that_sends_auth_on(true),
                 ..first.clone()
             },
         ];

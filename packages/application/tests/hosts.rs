@@ -7,12 +7,12 @@ use std::sync::Arc;
 use pirap_application::ports::{AppStoreError, SendError, StopSwitch};
 use pirap_application::session::WorkspaceSession;
 use pirap_application::testing::{
-    CountingBytes, CountingIds, FakeCallbacks, FakeSender, LineCodec, ManualClock, MemoryApp,
-    MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace, MemoryWorkspaces, RecordingBrowser,
-    RecordingEditor,
+    CountingBytes, CountingIds, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, LineCodec,
+    ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace,
+    MemoryWorkspaces, RecordingBrowser, RecordingEditor, RecordingWatcher,
 };
-use pirap_application::{App, AppPorts, FileUse, SendPorts, VariableEdit};
-use pirap_domain::request::{ClientCertificate, ProxyChoice, ProxyServer, Request};
+use pirap_application::{App, AppPorts, FileUse, SendPorts, SendProblem, VariableEdit};
+use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{
     Actor, BranchKey, Carried, ClientName, DocPath, Document, Environment, Group, Head, SecretSlot,
     SecretValue, Timestamp, VarName, Variable, WorkspaceRoot,
@@ -145,23 +145,41 @@ fn ports(sender: FakeSender) -> SendPorts {
         browser: Arc::new(RecordingBrowser::default()),
         callbacks: Arc::new(FakeCallbacks::new(|_| Ok(Vec::new()))),
         random: Arc::new(CountingBytes::default()),
+        scripts: Arc::new(FakeScripts::default()),
+        watcher: Arc::new(RecordingWatcher::default()),
     }
 }
 
 fn send(session: &WorkspaceSession) {
     let ports = ports(FakeSender::default());
     session
-        .send(&ports, &create(), &Actor::User, &StopSwitch::default())
+        .send(
+            &ports,
+            &create(),
+            &Actor::User,
+            &FakeConsent::yes(),
+            &StopSwitch::default(),
+        )
         .unwrap();
 }
 
 fn new(session: &WorkspaceSession) -> BTreeSet<String> {
-    let deliveries = session.new_deliveries(&create()).unwrap().into_iter();
-    deliveries
+    let consent = FakeConsent::no();
+    let ports = ports(FakeSender::default());
+    let stop = StopSwitch::default();
+    let sent = session.send(&ports, &create(), &Actor::User, &consent, &stop);
+    let asked = consent.asked().concat();
+    match sent {
+        Ok(_) => assert!(asked.is_empty()),
+        Err(problem) => assert_eq!(problem, SendProblem::NotAgreed(asked.clone())),
+    }
+    asked
+        .into_iter()
         .map(|delivery| {
             let what = match delivery.what {
                 Carried::Secret { document, slot } => format!("{document} {slot}"),
-                Carried::Certificate { file, .. } => file,
+                Carried::Certificate { file, .. } | Carried::Attached { file, .. } => file,
+                Carried::Script { document } => format!("{document} script"),
             };
             format!("{what} > {}:{}", delivery.to.host, delivery.to.port)
         })
@@ -291,23 +309,116 @@ fn a_secret_of_the_auth_form_and_a_certificate_have_their_own_hosts() {
     assert_eq!(new(&session), [].into());
 }
 
-#[test]
-fn only_an_answered_send_of_the_user_makes_a_host_known() {
-    let session = Desk::new().open(SHOP);
+fn sent_by(
+    session: &WorkspaceSession,
+    sender: FakeSender,
+    actor: &Actor,
+    consent: &FakeConsent,
+) -> Result<(), SendProblem> {
     let stop = StopSwitch::default();
-    let client = ClientName::parse("Codex").unwrap();
-    let by_ai = session.send(
-        &ports(FakeSender::default()),
-        &create(),
-        &Actor::Mcp { client },
-        &stop,
-    );
-    by_ai.unwrap();
+    let sent = session.send(&ports(sender), &create(), actor, consent, &stop);
+    sent.map(drop)
+}
+
+fn untouched() -> FakeSender {
+    FakeSender::new(|order, _| panic!("{order:?} is not sent"))
+}
+
+#[test]
+fn nothing_is_sent_before_the_user_agrees_and_a_yes_is_kept_when_it_is_given() {
+    let session = Desk::new().open(SHOP);
+    let refused = sent_by(&session, untouched(), &Actor::User, &FakeConsent::no());
+    assert!(matches!(refused, Err(SendProblem::NotAgreed(_))));
     assert_eq!(new(&session), dev_token_to("a.test:80"));
+
     let failing = FakeSender::new(|_, _| Err(SendError::ConnectionLost));
-    let failed = session.send(&ports(failing), &create(), &Actor::User, &stop);
-    failed.unwrap_err();
+    sent_by(&session, failing, &Actor::User, &FakeConsent::yes()).unwrap_err();
+    assert_eq!(new(&session), [].into(), "the token may have arrived");
+}
+
+#[test]
+fn an_actor_who_is_not_the_user_is_never_asked() {
+    let session = Desk::new().open(SHOP);
+    let client = ClientName::parse("Codex").unwrap();
+    let codex = Actor::Mcp { client };
+    let consent = FakeConsent::yes();
+    let refused = sent_by(&session, untouched(), &codex, &consent).unwrap_err();
+    assert!(matches!(refused, SendProblem::NotAgreed(_)), "{refused:?}");
+    assert!(consent.asked().is_empty());
+    send(&session);
+    sent_by(&session, FakeSender::default(), &codex, &consent).unwrap();
+    assert!(consent.asked().is_empty());
+}
+
+#[test]
+fn a_stop_while_the_user_is_asked_ends_the_send_as_a_stop() {
+    let session = Desk::new().open(SHOP);
+    let consent = FakeConsent::new(|_, stop| {
+        stop.stop();
+        false
+    });
+    let stopped = sent_by(&session, untouched(), &Actor::User, &consent);
+    assert!(matches!(
+        stopped,
+        Err(SendProblem::NotAnswered {
+            error: SendError::Stopped,
+            ..
+        })
+    ));
     assert_eq!(new(&session), dev_token_to("a.test:80"));
+}
+
+#[test]
+fn auth_that_may_go_on_to_other_hosts_is_asked_about_again() {
+    let session = Desk::new().open(SHOP);
+    send(&session);
+    change(&session, |request| {
+        request.settings.send_auth_to_other_hosts = true;
+    });
+    let consent = FakeConsent::no();
+    sent_by(&session, untouched(), &Actor::User, &consent).unwrap_err();
+    assert!(consent.asked()[0][0].to.sends_auth_to_other_hosts);
+    change(&session, |request| {
+        request.settings.follow_redirects = false
+    });
+    assert_eq!(new(&session), [].into());
+}
+
+#[test]
+fn a_file_that_is_the_body_has_its_own_hosts() {
+    let desk = Desk::new();
+    let session = desk.open(SHOP);
+    let file = Path::new("/keys/me.pfx");
+    let file = session.choose_file(FileUse::Body, file).unwrap();
+    change(&session, |request| {
+        request.auth = None;
+        request.body = Body::Binary {
+            file,
+            extra: Default::default(),
+        };
+    });
+    assert_eq!(
+        new(&session),
+        ["/keys/me.pfx > a.test:80".to_owned()].into()
+    );
+    send(&session);
+    assert_eq!(new(&session), [].into());
+}
+
+#[test]
+fn the_password_in_the_address_of_a_proxy_is_never_part_of_the_question() {
+    let session = Desk::new().open(SHOP);
+    change(&session, |request| {
+        request.settings.proxy = ProxyChoice::Custom(ProxyServer {
+            url: "http://ann:blue-horse-7@p.test:3128/x".to_owned(),
+            ..ProxyServer::default()
+        });
+    });
+    let consent = FakeConsent::no();
+    sent_by(&session, untouched(), &Actor::User, &consent).unwrap_err();
+    let printed = format!("{:?}", consent.asked());
+    assert!(printed.contains("http://p.test:3128"), "{printed}");
+    assert!(!printed.contains("blue-horse"), "{printed}");
 }
 
 #[test]

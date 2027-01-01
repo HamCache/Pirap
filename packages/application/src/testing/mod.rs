@@ -1,5 +1,6 @@
 mod app;
 mod changes;
+mod consent;
 mod documents;
 mod environment_files;
 mod git;
@@ -13,11 +14,15 @@ use crate::lock;
 
 pub use app::MemoryApp;
 pub use changes::MemoryChanges;
+pub use consent::FakeConsent;
 pub use documents::MemoryDocuments;
 pub use environment_files::{LineCodec, MemoryFiles};
 pub use git::MemoryGit;
 pub use history::MemoryHistory;
-pub use send::{CountingBytes, FakeCallbacks, FakeSender, answer_to};
+pub use send::{
+    CountingBytes, FakeCallbacks, FakeScripts, FakeSender, RecordingWatcher, answer_to, outcome_of,
+    send_ports,
+};
 pub use system::{CountingIds, ManualClock, RecordingBrowser, RecordingClipboard, RecordingEditor};
 pub use watch::ManualWatcher;
 pub use workspaces::{MemoryWorkspace, MemoryWorkspaces};

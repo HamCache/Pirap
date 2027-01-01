@@ -70,6 +70,12 @@ pub struct FormRow {
     pub extra: Extra,
 }
 
+impl FormRow {
+    pub fn is_sent(&self) -> bool {
+        self.enabled && !self.name.trim().is_empty()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum FormValue {
     Value(String),

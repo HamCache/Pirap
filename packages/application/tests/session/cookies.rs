@@ -36,16 +36,23 @@ fn the_value_of_a_cookie_is_hidden_in_history_when_it_is_long_or_looks_secret() 
 
 #[test]
 fn cookies_that_cannot_be_read_stop_a_save_until_they_can() {
-    let lab = Lab::new([(dev(), environment(&[("a", "")]))]);
-    let error = StoreError::NotFound("cookies".into());
-    lab.workspace.documents.refuse_cookies(Some(error.clone()));
-    let session = lab.open();
-    assert_eq!(session.cookies(), Err(SessionError::Store(error.clone())));
-    session.edit_variable(&dev(), set("a", "1")).unwrap();
-    let save = || session.save(&dev(), &Answers::default(), &Actor::User);
-    assert_eq!(save(), Err(SessionError::SecretsUnread(error)));
-    lab.workspace.documents.refuse_cookies(None);
-    assert!(matches!(save(), Ok(SaveOutcome::Saved { .. })));
+    for error in [
+        StoreError::NotFound("cookies".into()),
+        StoreError::Parse {
+            file: "cookies.secret".to_owned(),
+            line: Some(1),
+        },
+    ] {
+        let lab = Lab::new([(dev(), environment(&[("a", "")]))]);
+        lab.workspace.documents.refuse_cookies(Some(error.clone()));
+        let session = lab.open();
+        assert_eq!(session.cookies(), Err(SessionError::Store(error.clone())));
+        session.edit_variable(&dev(), set("a", "1")).unwrap();
+        let save = || session.save(&dev(), &Answers::default(), &Actor::User);
+        assert_eq!(save(), Err(SessionError::SecretsUnread(error)));
+        lab.workspace.documents.refuse_cookies(None);
+        assert!(matches!(save(), Ok(SaveOutcome::Saved { .. })));
+    }
 }
 
 #[test]

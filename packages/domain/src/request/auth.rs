@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::document::AuthData;
 use crate::secret::SecretValue;
 
@@ -172,7 +174,7 @@ pub struct JwtBearer {
     pub query_name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OAuth2 {
     pub grant: OAuth2Grant,
     pub auth_url: String,
@@ -193,11 +195,32 @@ pub struct OAuth2 {
     pub refreshes_itself: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl fmt::Debug for OAuth2 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OAuth2")
+            .field("grant", &self.grant)
+            .field("sends_client_in_body", &self.sends_client_in_body)
+            .field("plain_challenge", &self.plain_challenge)
+            .field("place", &self.place)
+            .field("refreshes_itself", &self.refreshes_itself)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct OpenIdConnect {
     pub discovery_url: String,
     pub token: TokenChoice,
     pub login: OAuth2,
+}
+
+impl fmt::Debug for OpenIdConnect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OpenIdConnect")
+            .field("token", &self.token)
+            .field("login", &self.login)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -489,6 +512,21 @@ fn read_oauth2(fields: &Fields<'_>) -> Result<OAuth2, AuthError> {
 mod tests {
     use super::*;
     use crate::document::Extra;
+
+    #[test]
+    fn a_login_never_prints_what_was_filled_into_it() {
+        let field = |name: &str| match name {
+            "grant" => Some("password".to_owned()),
+            "more_token_fields" => Some("audience=blue-horse-7".to_owned()),
+            "place" | "token" | "refreshes_itself" => None,
+            _ => Some("blue-horse-7".to_owned()),
+        };
+        for kind in [AuthKind::OAuth2, AuthKind::OpenIdConnect] {
+            let printed = format!("{:?}", Auth::read(kind, &field).unwrap());
+            assert!(printed.contains("Password"), "{printed}");
+            assert!(!printed.contains("blue-horse"), "{printed}");
+        }
+    }
 
     #[test]
     fn every_kind_is_read_from_no_fields_and_from_its_key() {

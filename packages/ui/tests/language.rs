@@ -12,7 +12,8 @@ use pirap_ui::screens::branches::states::git;
 
 const OWN_NAMES: [&str; 1] = ["ไทย"];
 
-const SAME_IN_BOTH: [&str; 31] = [
+const SAME_IN_BOTH: [&str; 36] = [
+    "Authorization",
     "Branch",
     "Cargo",
     "Changes",
@@ -27,6 +28,7 @@ const SAME_IN_BOTH: [&str; 31] = [
     "Git",
     "Graph",
     "History",
+    "Host",
     "Import",
     "Licence",
     "Load test",
@@ -35,9 +37,12 @@ const SAME_IN_BOTH: [&str; 31] = [
     "MCP: Claude Code",
     "NFTs",
     "Request",
+    "Script",
     "Service",
     "Service: api",
     "Staged Changes",
+    "Tests",
+    "URL",
     "Workspace",
     "git",
     "git graph",
@@ -45,6 +50,8 @@ const SAME_IN_BOTH: [&str; 31] = [
     "⌥↑",
     "⌥↓",
 ];
+
+const IN_A_SENT_REQUEST: [&str; 2] = ["Orders", "TypeError: token is not defined"];
 
 const IN_GIT: [&str; 18] = [
     "",
@@ -85,7 +92,8 @@ fn is_data(text: &str) -> bool {
         GitView::Ready { commits, .. } => commits.iter().any(|commit| commit.summary == text),
         GitView::Loading | GitView::NoRepository | GitView::Unreadable(_) => false,
     };
-    looks_like_a_value || is_a_name || is_a_commit || IN_GIT.contains(&text)
+    let is_written = IN_GIT.contains(&text) || IN_A_SENT_REQUEST.contains(&text);
+    looks_like_a_value || is_a_name || is_a_commit || is_written
 }
 
 fn speaking(code: &str) -> Settings {

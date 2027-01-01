@@ -73,6 +73,7 @@ pub fn order(method: &str, url: impl Into<String>) -> SendOrder {
         added_headers_off: Vec::new(),
         credentials: Credentials::None,
         payload: Payload::Empty,
+        is_payload_private: false,
         settings: settings(),
         cookies: None,
     }

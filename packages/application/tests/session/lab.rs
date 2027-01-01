@@ -146,10 +146,23 @@ impl Lab {
             .unwrap();
     }
 
+    pub fn put_secret_of_a_script(&self, path: &DocPath, variable: &str, value: &str) {
+        use pirap_application::ports::{DocumentStore, SecretChanges};
+        let slot = SecretSlot::set_by_a_script(&name(variable));
+        let changes = SecretChanges {
+            set: SecretMap::from([(slot, SecretValue::new(value))]),
+            ..SecretChanges::default()
+        };
+        self.workspace
+            .documents
+            .change_secrets(path, changes)
+            .unwrap();
+    }
+
     pub fn put_local(&self, path: &DocPath, variable: &str, value: &str) {
         use pirap_application::ports::{DocumentStore, LocalChanges};
         let changes = LocalChanges {
-            set: [(name(variable), value.to_owned())].into(),
+            set: [(name(variable), value.into())].into(),
             ..LocalChanges::default()
         };
         self.workspace

@@ -98,7 +98,7 @@ fn secrets_and_locals_change_without_touching_the_document() {
         .change_locals(
             &dev(),
             LocalChanges {
-                set: [(name.clone(), "1042".to_owned())].into(),
+                set: [(name.clone(), "1042".into())].into(),
                 ..LocalChanges::default()
             },
         )
@@ -106,7 +106,7 @@ fn secrets_and_locals_change_without_touching_the_document() {
     let hash = store.save(save("b", Some(before.hash))).unwrap();
     let loaded = store.load(&dev()).unwrap();
     assert_eq!(loaded.secrets[&token()], SecretValue::new("s"));
-    assert_eq!(loaded.locals[&name], "1042");
+    assert_eq!(loaded.locals[&name].text(), "1042");
 
     let mut request = save("c", Some(hash));
     request.secrets.remove.insert(token());

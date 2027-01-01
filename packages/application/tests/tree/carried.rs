@@ -1,11 +1,12 @@
 use pirap_application::VariableEdit;
+use pirap_application::ports::{DocumentStore, SecretChanges};
 use pirap_application::session::{CarriedVariable, MovePreview, Place};
 use pirap_domain::{Actor, DocPath, Document, SecretMap, SecretSlot, SecretValue};
 
 use crate::lab::{Lab, dev, environment, name, set, slot};
 use crate::shop::{
-    SECRET, collection, create, folder, get, orders, path, received, refund, request, returns,
-    shop, users,
+    SECRET, collection, create, folder, get, new_name, orders, path, received, refund, request,
+    returns, shop, users,
 };
 
 fn text(document: &Document) -> String {
@@ -122,6 +123,7 @@ fn a_new_name_is_used_nowhere_not_even_in_an_environment_or_a_kept_secret() {
     let lab = shop();
     lab.edit_outside(&dev(), environment(&[("x_api_key_2", "of-dev")]));
     lab.put_secret(&users(), "x_api_key_3", "of-another-branch");
+    lab.put_secret_of_a_script(&returns(), "x_api_key_4", "of-a-script");
     lab.put_secret(&users(), "login", "of-another-branch");
     let session = lab.open();
     let before = received(&session, &create());
@@ -130,7 +132,7 @@ fn a_new_name_is_used_nowhere_not_even_in_an_environment_or_a_kept_secret() {
     let moved = moved.unwrap();
     let names = carried(&moved.told);
     assert!(
-        names.contains(&pair("x_api_key", "x_api_key_4")),
+        names.contains(&pair("x_api_key", "x_api_key_5")),
         "{names:?}"
     );
     assert!(names.contains(&pair("login", "login_2")), "{names:?}");
@@ -141,7 +143,6 @@ fn a_new_name_is_used_nowhere_not_even_in_an_environment_or_a_kept_secret() {
 
 #[test]
 fn a_value_of_a_script_moves_from_local_to_local() {
-    use pirap_application::ports::DocumentStore;
     let lab = shop();
     lab.put_local(&orders(), "x_api_key", "from-a-script");
     lab.put_local(&orders(), "domain", "script.test");
@@ -152,11 +153,51 @@ fn a_value_of_a_script_moves_from_local_to_local() {
     let moved = session.move_in_tree(&create(), &place, &Actor::User);
     assert_eq!(received(&session, &moved.unwrap().path), before);
     let locals = lab.workspace.documents.load(&users()).unwrap().locals;
-    assert_eq!(locals[&name("x_api_key_2")], "from-a-script");
-    assert_eq!(locals[&name("domain")], "script.test");
+    assert_eq!(locals[&name("x_api_key_2")].text(), "from-a-script");
+    assert_eq!(locals[&name("domain")].text(), "script.test");
     for path in [orders(), users()] {
         assert!(!on_disk(&lab, &path).0.contains("from-a-script"));
     }
+}
+
+#[test]
+fn a_secret_that_a_script_set_moves_with_its_type_and_only_to_a_secret_file() {
+    let lab = shop();
+    for (path, value) in [(orders(), "blue-fox-3"), (users(), "red-fox-4")] {
+        lab.put_secret_of_a_script(&path, "x_api_key", value);
+    }
+    lab.edit_outside(
+        &create(),
+        request(r#"{"url":"a.test/{{x_api_key}}/{{pin}}"}"#),
+    );
+    let pin = SecretSlot::parse("script_json/pin").unwrap();
+    let changes = SecretChanges {
+        set: SecretMap::from([(pin.clone(), SecretValue::new("5"))]),
+        ..SecretChanges::default()
+    };
+    let documents = &lab.workspace.documents;
+    documents.change_secrets(&orders(), changes).unwrap();
+    let session = lab.open();
+    let before = received(&session, &create());
+    assert!(before.contains("/blue-fox-3/5"), "{before}");
+    let place = Place::at_the_end_of(&users());
+    let moved = session
+        .move_in_tree(&create(), &place, &Actor::User)
+        .unwrap();
+    assert!(moved.told.carried.iter().all(|one| one.is_secret));
+    assert_eq!(received(&session, &moved.path), before);
+    let (_, secrets) = on_disk(&lab, &users());
+    let of_a_script = |variable: &str| SecretSlot::set_by_a_script(&name(variable));
+    assert_eq!(secrets[&of_a_script("x_api_key_2")].expose(), "blue-fox-3");
+    assert_eq!(secrets[&of_a_script("x_api_key")].expose(), "red-fox-4");
+    assert_eq!(secrets[&pin].expose(), "5");
+    assert!(documents.load(&users()).unwrap().locals.is_empty());
+    nothing_leaks(&lab, "blue-fox-3");
+
+    let copy = new_name("Copy of Orders");
+    let copy = session.duplicate_in_tree(&orders(), &copy, None, &Actor::User);
+    let (_, of_the_copy) = on_disk(&lab, &copy.unwrap().path);
+    assert_eq!(of_the_copy[&pin].expose(), "5");
 }
 
 #[test]

@@ -6440,13 +6440,17 @@ dependencies = [
 name = "pirap"
 version = "0.1.1"
 dependencies = [
+ "getrandom 0.4.4",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "pirap-application",
  "pirap-codec",
  "pirap-domain",
+ "pirap-net",
+ "pirap-script",
  "pirap-store",
+ "pirap-text",
  "pirap-ui",
  "rustix",
  "serde_json",
@@ -6513,6 +6517,8 @@ dependencies = [
  "pirap-application",
  "pirap-codec",
  "pirap-domain",
+ "pirap-net",
+ "pirap-script",
  "pirap-store",
  "pirap-text",
  "pirap-ui",

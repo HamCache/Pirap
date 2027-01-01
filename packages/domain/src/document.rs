@@ -22,6 +22,14 @@ pub enum Document {
 }
 
 impl Document {
+    pub fn scripts(&self) -> Option<&Scripts> {
+        match self {
+            Self::Collection(group) | Self::Folder(group) => Some(&group.scripts),
+            Self::Request(request) => Some(&request.scripts),
+            Self::Workspace(_) | Self::Globals(_) | Self::Environment(_) => None,
+        }
+    }
+
     pub fn is_supported(kind: DocKind) -> bool {
         match kind {
             DocKind::Workspace

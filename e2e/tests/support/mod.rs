@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod shop;
+
 use std::collections::BTreeMap;
 use std::fs::{self, ReadDir};
 use std::io::ErrorKind;

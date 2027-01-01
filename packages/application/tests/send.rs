@@ -50,6 +50,7 @@ fn order(payload: Payload) -> SendOrder {
             password: SecretValue::new(HIDDEN),
         },
         payload,
+        is_payload_private: false,
         settings: SendSettings {
             http: HttpChoice::Automatic,
             timeout: None,

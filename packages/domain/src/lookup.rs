@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::name::VarName;
-use crate::secret::{LocalMap, SecretMap, SecretSlot, SecretValue};
+use crate::secret::{LocalMap, SecretMap, SecretSlot, SecretValue, secret_set_by_a_script};
 use crate::variable::{Variable, VariableValue};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -18,8 +18,18 @@ pub enum Level {
 pub enum ValueSource {
     ThisRun,
     LocalFile,
+    SecretFromScript,
     SecretFile,
     Document,
+}
+
+impl ValueSource {
+    pub fn is_a_script(self) -> bool {
+        match self {
+            Self::LocalFile | Self::SecretFromScript => true,
+            Self::ThisRun | Self::SecretFile | Self::Document => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +107,21 @@ impl LookupScope<'_> {
 }
 
 impl LevelValues<'_> {
+    pub fn all(&self) -> BTreeMap<VarName, ResolvedValue> {
+        let from_scripts = self.secrets.keys();
+        let from_scripts = from_scripts.filter_map(SecretSlot::as_set_by_a_script);
+        let declared = self.variables.iter().map(|variable| variable.name.clone());
+        let names = declared
+            .chain(self.locals.keys().cloned())
+            .chain(from_scripts);
+        names
+            .filter_map(|name| {
+                let (value, _) = self.resolve(&name)?;
+                Some((name, value))
+            })
+            .collect()
+    }
+
     fn resolve(&self, name: &VarName) -> Option<(ResolvedValue, ValueSource)> {
         let declared = self.variables.iter().filter(|v| v.name == *name);
         let enabled = declared.clone().rfind(|variable| variable.enabled);
@@ -104,11 +129,15 @@ impl LevelValues<'_> {
         if is_switched_off {
             return None;
         }
+        if let Some((_, secret)) = secret_set_by_a_script(self.secrets, name) {
+            let value = ResolvedValue::Secret(secret.clone());
+            return Some((value, ValueSource::SecretFromScript));
+        }
         if let Some(local) = self.locals.get(name) {
             let value = if enabled.is_some_and(Variable::is_secret) {
-                ResolvedValue::Secret(SecretValue::new(local))
+                ResolvedValue::Secret(SecretValue::new(local.text()))
             } else {
-                ResolvedValue::Plain(local.clone())
+                ResolvedValue::Plain(local.text().to_owned())
             };
             return Some((value, ValueSource::LocalFile));
         }
@@ -231,7 +260,7 @@ mod tests {
     #[test]
     fn a_local_value_comes_before_the_document_and_only_at_its_level() {
         let mut environment = Values::plain("yaml");
-        environment.locals.insert(token(), "local".to_owned());
+        environment.locals.insert(token(), "local".into());
         assert_eq!(
             resolve_in(&environment),
             plain("local", Level::Environment, ValueSource::LocalFile)
@@ -282,7 +311,7 @@ mod tests {
             variables: vec![Variable::secret(token())],
             ..Values::default()
         };
-        values.locals.insert(token(), "local".to_owned());
+        values.locals.insert(token(), "local".into());
         let expected = Resolved {
             value: ResolvedValue::Secret(SecretValue::new("local")),
             level: Level::Environment,
@@ -296,10 +325,45 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_that_a_script_set_comes_before_the_document_and_stays_secret() {
+        let mut values = Values::plain("yaml");
+        values.locals.insert(token(), "local".into());
+        let slot = SecretSlot::set_by_a_script(&token());
+        values.secrets.insert(slot, SecretValue::new("s"));
+        let secret = ResolvedValue::Secret(SecretValue::new("s"));
+        let expected = Resolved {
+            value: secret.clone(),
+            level: Level::Environment,
+            source: ValueSource::SecretFromScript,
+        };
+        assert_eq!(resolve_in(&values), Some(expected.clone()));
+        values.variables.clear();
+        assert_eq!(resolve_in(&values), Some(expected), "no document names it");
+
+        let order_id = VarName::parse("order_id").unwrap();
+        values.locals.insert(order_id.clone(), "7".into());
+        let host = VarName::parse("host").unwrap();
+        values
+            .variables
+            .push(Variable::plain(host.clone(), "a.test"));
+        values.variables.push(Variable {
+            enabled: false,
+            ..Variable::plain(VarName::parse("off").unwrap(), "1")
+        });
+        let plain = |text: &str| ResolvedValue::Plain(text.to_owned());
+        let all = [
+            (host, plain("a.test")),
+            (order_id, plain("7")),
+            (token(), secret),
+        ];
+        assert_eq!(values.view().all(), all.into());
+    }
+
+    #[test]
     fn a_variable_that_is_switched_off_lets_the_next_level_answer() {
         let mut environment = Values::plain("off");
         environment.variables[0].enabled = false;
-        environment.locals.insert(token(), "local".to_owned());
+        environment.locals.insert(token(), "local".into());
         let global = Values::plain("global");
         let scope = LookupScope {
             environment: Some(environment.view()),

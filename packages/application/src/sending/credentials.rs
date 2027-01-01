@@ -1,18 +1,18 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pirap_domain::request::{Auth, AuthError, AuthKind, OAuth2, OpenIdConnect, Place, TokenChoice};
 use pirap_domain::{
-    AuthData, Carried, ContentHash, DocPath, Redactor, SecretMap, SecretSlot, SecretValue,
+    Address, AuthData, Carried, ContentHash, DocPath, Redactor, SecretMap, SecretSlot, SecretValue,
     TokenSlot,
 };
 
 use super::fill::{Filled, Filling};
-use super::{Level, Missing, SendProblem};
+use super::{Level, Missing, SendProblem, usable};
 use crate::ports::Credentials;
 
 #[derive(Clone)]
 pub(crate) struct LoginSecrets {
-    pub carried: BTreeSet<Carried>,
+    pub by_field: BTreeMap<String, BTreeSet<Carried>>,
     pub secrets: Vec<SecretValue>,
 }
 
@@ -35,11 +35,36 @@ impl Login {
         }
     }
 
-    pub fn carried(&self) -> Carried {
+    pub fn carried_by(&self, fields: &[&str]) -> BTreeSet<Carried> {
+        let carried = fields
+            .iter()
+            .filter_map(|field| self.known.by_field.get(*field));
+        carried.flatten().cloned().collect()
+    }
+
+    pub fn everything_it_carries(&self) -> BTreeSet<Carried> {
+        let of_the_fields = self.known.by_field.values().flatten().cloned();
+        let refreshes = self.kept_token(TokenSlot::Refresh);
+        of_the_fields.chain([refreshes]).collect()
+    }
+
+    pub fn written_addresses(&self) -> Vec<Address> {
+        let Self { oauth2, .. } = self;
+        let written = [&oauth2.auth_url, &oauth2.token_url].into_iter();
+        let written = written.chain(&self.discovery_url);
+        let addresses = written.filter_map(|url| usable(url).ok());
+        addresses.map(|(_, address)| address).collect()
+    }
+
+    fn kept_token(&self, slot: TokenSlot) -> Carried {
         Carried::Secret {
             document: self.holder.clone(),
-            slot: SecretSlot::oauth2(self.token_slot()),
+            slot: SecretSlot::oauth2(slot),
         }
+    }
+
+    pub fn carried(&self) -> Carried {
+        self.kept_token(self.token_slot())
     }
 }
 
@@ -72,21 +97,17 @@ pub(super) fn read(
 ) -> Result<ReadAuth, SendProblem> {
     let kind = AuthKind::of(data)?;
     let is_a_login = matches!(kind, AuthKind::OAuth2 | AuthKind::OpenIdConnect);
-    let mut of_the_login = Filled::default();
-    let known = if is_a_login {
-        &mut of_the_login
-    } else {
-        &mut *into
-    };
+    let mut by_field = BTreeMap::<String, Filled>::new();
     let slots = kind
         .secret_fields()
         .iter()
         .map(|field| (*field, SecretSlot::auth_field(field)));
     let slots: Vec<(&str, SecretSlot)> = slots.collect();
     let mut read = {
-        let shared = std::cell::RefCell::new((filling, known));
+        let shared = std::cell::RefCell::new((filling, &mut by_field));
         let field = |name: &str| {
-            let (filling, known) = &mut *shared.borrow_mut();
+            let (filling, by_field) = &mut *shared.borrow_mut();
+            let known = by_field.entry(name.to_owned()).or_default();
             let written = data.text(name);
             match slots.iter().find(|(field, _)| *field == name) {
                 Some((_, slot)) => {
@@ -102,10 +123,24 @@ pub(super) fn read(
         Auth::read(kind, &field)
     };
     if let Err(AuthError::UnknownChoice { value, .. }) = &mut read {
-        let secrets = of_the_login.secrets.iter().chain(&into.secrets);
+        let of_the_fields = by_field.values().flat_map(|filled| &filled.secrets);
+        let secrets = of_the_fields.chain(&into.secrets);
         *value = Redactor::new(secrets).redact(value).to_string();
     }
     let auth = read?;
+    let mut known = LoginSecrets {
+        by_field: BTreeMap::new(),
+        secrets: Vec::new(),
+    };
+    for (field, filled) in by_field {
+        if is_a_login {
+            known.by_field.insert(field, filled.carried);
+            known.secrets.extend(filled.secrets);
+        } else {
+            into.carried.extend(filled.carried);
+            into.secrets.extend(filled.secrets);
+        }
+    }
     let login = |oauth2: OAuth2, discovery_url: Option<String>, token| {
         let login = Box::new(Login {
             holder: holder.path.clone(),
@@ -114,10 +149,7 @@ pub(super) fn read(
             discovery_url,
             token,
             kept: holder.token.clone(),
-            known: LoginSecrets {
-                carried: of_the_login.carried.clone(),
-                secrets: of_the_login.secrets.clone(),
-            },
+            known: known.clone(),
         });
         (Credentials::None, Some(login))
     };

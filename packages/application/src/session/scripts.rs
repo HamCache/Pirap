@@ -1,0 +1,731 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use pirap_domain::request::Request;
+use pirap_domain::{
+    Address, Carried, DocKind, DocPath, Document, Globals, Level as LevelName, LevelValues,
+    RedactedText, Redactor, ResolvedValue, RunValue, SecretMap, SecretSlot, SecretValue, VarName,
+};
+
+use super::consent::Gate;
+use super::cookies::WorkspaceCookies;
+use super::saving::{Job, Stopped};
+use super::secret_sources::secret_parts_of;
+use super::{Notice, WorkspaceSession};
+use crate::lock;
+use crate::ports::{
+    Answer, ConsoleLine, CookieJar, FinishedTest, KeptIn, LineKind, LocalChanges, ScriptError,
+    ScriptEvent, ScriptFault, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine,
+    ScriptMoment, ScriptOrder, ScriptPlace, ScriptValue, SecretChanges, SecretHider, SendError,
+    StopSwitch, TestResult, TestVerdict, ValueChange, WrittenValue,
+};
+use crate::privacy::Privacy;
+use crate::save_guard::Answers;
+use crate::sending::{
+    Around, Level, OnScreen, Prepared, ScriptProblem, ScriptReport, SendPorts, SendProblem,
+    StoppedByScript, WhyStopped, deliveries_to, prepare,
+};
+
+const MOST_BYTES_OF_A_TEXT: usize = 10 * 1024;
+const MOST_LINES: usize = 1000;
+const MOST_BYTES_OF_ANSWERS: usize = 64 * 1024 * 1024;
+
+pub(super) struct Scripting<'a> {
+    pub session: &'a WorkspaceSession,
+    pub ports: &'a SendPorts,
+    pub gate: &'a Gate<'a>,
+    pub path: &'a DocPath,
+    pub stop: &'a StopSwitch,
+    pub jar: Arc<WorkspaceCookies>,
+    pub on_screen: OnScreen,
+    set_for_this_run: BTreeMap<VarName, ScriptValue>,
+    secrets: Vec<SecretValue>,
+    hider: Arc<SecretsOfTheSend>,
+    reached: Arc<Reached>,
+    bytes_of_answers: AtomicUsize,
+    report: Mutex<ScriptReport>,
+}
+
+#[derive(Debug)]
+pub(super) struct Reached {
+    document: DocPath,
+    a_secret: AtomicBool,
+    cookies_of: Mutex<BTreeSet<String>>,
+}
+
+impl Reached {
+    fn new(document: DocPath) -> Self {
+        Self {
+            document,
+            a_secret: AtomicBool::new(false),
+            cookies_of: Mutex::default(),
+        }
+    }
+
+    fn a_secret(&self) {
+        self.a_secret.store(true, Ordering::Relaxed);
+    }
+
+    fn is_anything_private(&self) -> bool {
+        self.a_secret.load(Ordering::Relaxed) || !lock(&self.cookies_of).is_empty()
+    }
+
+    pub fn carried_to(&self, to: &Address) -> Option<Carried> {
+        let hosts = lock(&self.cookies_of);
+        let has_foreign_cookies = hosts.iter().any(|host| *host != to.host);
+        (self.a_secret.load(Ordering::Relaxed) || has_foreign_cookies).then(|| Carried::Script {
+            document: self.document.clone(),
+        })
+    }
+}
+
+#[derive(Debug)]
+struct ScriptJar {
+    inner: Arc<WorkspaceCookies>,
+    reached: Arc<Reached>,
+}
+
+impl CookieJar for ScriptJar {
+    fn header_for(&self, url: &str) -> Option<SecretValue> {
+        let cookies = self.inner.header_for(url)?;
+        let host = Address::of(url).ok()?.host;
+        lock(&self.reached.cookies_of).insert(host);
+        Some(cookies)
+    }
+
+    fn take(&self, url: &str, set_cookie: &[String]) {
+        self.inner.take(url, set_cookie);
+    }
+}
+
+struct Script {
+    place: ScriptPlace,
+    source: String,
+}
+
+struct Host<'a> {
+    scripting: &'a Scripting<'a>,
+    place: &'a ScriptPlace,
+    jar: Arc<ScriptJar>,
+}
+
+impl ScriptHost for Host<'_> {
+    fn send(&self, request: &Request, stop: &StopSwitch) -> Result<Answer, String> {
+        let scripting = self.scripting;
+        let answer = scripting.send_for_a_script(request, stop);
+        answer.map_err(|problem| scripting.hidden(&problem.to_string()).to_string())
+    }
+
+    fn cookies(&self) -> Option<Arc<dyn CookieJar>> {
+        Some(self.jar.clone())
+    }
+
+    fn secrets(&self) -> Arc<dyn SecretHider> {
+        self.scripting.hider.clone()
+    }
+
+    fn print(&self, line: ScriptLine) {
+        self.scripting.print(self.place, line);
+    }
+}
+
+struct SecretsKnownNow {
+    used: Redactor,
+    privacy: Privacy,
+}
+
+struct SecretsOfTheSend(Mutex<SecretsKnownNow>);
+
+impl SecretHider for SecretsOfTheSend {
+    fn hide(&self, text: String) -> String {
+        let known = lock(&self.0);
+        let text = known.used.redact(&text);
+        known.privacy.hide(None, text.as_str()).to_string()
+    }
+}
+
+impl<'a> Scripting<'a> {
+    pub fn new(
+        session: &'a WorkspaceSession,
+        ports: &'a SendPorts,
+        gate: &'a Gate<'a>,
+        path: &'a DocPath,
+        stop: &'a StopSwitch,
+        on_screen: OnScreen,
+    ) -> Self {
+        let document = on_screen.holder_of_the_scripts().clone();
+        Self {
+            session,
+            ports,
+            gate,
+            path,
+            stop,
+            jar: session.cookie_jar(),
+            on_screen,
+            set_for_this_run: BTreeMap::new(),
+            secrets: Vec::new(),
+            hider: Arc::new(SecretsOfTheSend(Mutex::new(session.secrets_known_now(&[])))),
+            reached: Arc::new(Reached::new(document)),
+            bytes_of_answers: AtomicUsize::new(0),
+            report: Mutex::default(),
+        }
+    }
+
+    pub fn around(&self) -> Around<'a> {
+        self.session.around(Some(self.ports), self.stop)
+    }
+
+    pub fn secrets(&self) -> &[SecretValue] {
+        &self.secrets
+    }
+
+    pub fn also_hide(&mut self, secrets: &[SecretValue]) {
+        self.secrets.extend_from_slice(secrets);
+    }
+
+    pub fn reached(&self) -> &Reached {
+        &self.reached
+    }
+
+    pub fn run_before_the_request(&mut self) -> Result<(), SendProblem> {
+        for script in self.scripts(ScriptMoment::BeforeRequest) {
+            self.check_stop()?;
+            let (error, skips_it) = self.run(&script, None);
+            let why = match error {
+                Some(error) if error.fault == ScriptFault::Stopped => {
+                    return Err(self.stopped_by_the_user());
+                }
+                Some(error) => WhyStopped::Failed(error),
+                None if skips_it => WhyStopped::SkippedTheRequest,
+                None => continue,
+            };
+            return Err(SendProblem::ScriptStopped(Box::new(StoppedByScript {
+                place: script.place,
+                why,
+                report: ScriptReport::default(),
+            })));
+        }
+        Ok(())
+    }
+
+    pub fn run_after_the_answer(&mut self, answer: &Arc<Answer>) {
+        let scripts = self.scripts(ScriptMoment::AfterAnswer);
+        if !scripts.is_empty() {
+            self.learn_the_cookies();
+        }
+        for script in scripts {
+            if self.stop.is_stopped() {
+                return;
+            }
+            let (error, _) = self.run(&script, Some(answer.clone()));
+            if let Some(error) = error {
+                let place = script.place;
+                let problem = ScriptProblem { place, error };
+                lock(&self.report).problems.push(problem);
+            }
+        }
+    }
+
+    pub fn report(&self) -> ScriptReport {
+        let mut report = lock(&self.report).clone();
+        for line in &mut report.console {
+            line.text = self.hidden(line.text.as_str());
+        }
+        for test in &mut report.tests {
+            test.result = self.hidden_test(test.result.clone());
+        }
+        for problem in &mut report.problems {
+            problem.error = self.hidden_error(problem.error.clone());
+        }
+        report
+    }
+
+    pub fn carry_what_scripts_reached(&self, prepared: &mut Prepared) -> Result<(), SendProblem> {
+        if !self.reached.is_anything_private() {
+            return Ok(());
+        }
+        let order = &mut prepared.order;
+        let to = Address::of(&order.url)?;
+        prepared.deliveries.append(&mut deliveries_to(
+            &to,
+            &order.settings,
+            self.reached.carried_to(&to).into_iter().collect(),
+            prepared.environment.as_ref(),
+        ));
+        order.is_payload_private = true;
+        order.private_headers = order.headers.iter().map(|(name, _)| name.clone()).collect();
+        Ok(())
+    }
+
+    fn check_stop(&self) -> Result<(), SendProblem> {
+        if self.stop.is_stopped() {
+            Err(self.stopped_by_the_user())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn stopped_by_the_user(&self) -> SendProblem {
+        SendProblem::NotAnswered {
+            branch: self.on_screen.head.branch.clone(),
+            error: SendError::Stopped,
+        }
+    }
+
+    fn scripts(&self, moment: ScriptMoment) -> Vec<Script> {
+        let Document::Request(request) = &self.on_screen.document else {
+            return Vec::new();
+        };
+        let runs_scripts = request.settings.run_scripts;
+        let outside_in = self.on_screen.groups.iter().rev();
+        let levels = outside_in.chain([&self.on_screen.own]);
+        let scripts = levels.map(|level| Script {
+            source: match moment {
+                ScriptMoment::BeforeRequest => level.scripts.before_request.clone(),
+                ScriptMoment::AfterAnswer => level.scripts.after_response.clone(),
+            },
+            place: ScriptPlace {
+                document: level.path.clone(),
+                title: level.title.clone(),
+                moment,
+            },
+        });
+        scripts
+            .filter(|script| runs_scripts && !script.source.trim().is_empty())
+            .collect()
+    }
+
+    fn run(&mut self, script: &Script, answer: Option<Arc<Answer>>) -> (Option<ScriptError>, bool) {
+        let Document::Request(request) = &self.on_screen.document else {
+            return (None, false);
+        };
+        let order = ScriptOrder {
+            name: script.place.title.clone(),
+            source: script.source.clone(),
+            moment: script.place.moment,
+            request: Request::clone(request),
+            answer,
+            levels_nearest_first: self.levels(),
+            info: self.info(),
+            limits: ScriptLimits::default(),
+        };
+        let host = Host {
+            scripting: self,
+            place: &script.place,
+            jar: Arc::new(ScriptJar {
+                inner: self.jar.clone(),
+                reached: self.reached.clone(),
+            }),
+        };
+        self.tell_the_engine_what_to_hide();
+        let outcome = self.ports.scripts.run(&order, &host, self.stop);
+        if script.place.moment == ScriptMoment::BeforeRequest {
+            self.on_screen.document = Document::Request(Box::new(outcome.request));
+        }
+        self.keep(&script.place, outcome.changes);
+        for result in outcome.tests {
+            self.tell(ScriptEvent::Tested(FinishedTest {
+                place: script.place.clone(),
+                result: self.hidden_test(result),
+            }));
+        }
+        let error = outcome.error.map(|error| self.hidden_error(error));
+        if let Some(error) = error
+            .as_ref()
+            .filter(|one| one.fault != ScriptFault::Stopped)
+        {
+            let line = ScriptLine {
+                kind: LineKind::Error,
+                text: error.to_string(),
+                line: error.line,
+            };
+            self.print(&script.place, line);
+        }
+        (error, outcome.skips_request)
+    }
+
+    fn levels(&self) -> Vec<ScriptLevel> {
+        let on_screen = &self.on_screen;
+        let run = on_screen.run.iter().map(|(name, value)| {
+            let value = match value {
+                RunValue::Plain(text) => ResolvedValue::Plain(text.clone()),
+                RunValue::Secret(secret) => ResolvedValue::Secret(secret.clone()),
+            };
+            (name.clone(), value)
+        });
+        let environment = on_screen.environment.iter();
+        let environment = environment.map(|level| (LevelName::Environment, level));
+        let groups = on_screen.groups.iter().enumerate().map(|(depth, level)| {
+            let is_the_collection =
+                (on_screen.collection()).is_some_and(|collection| collection.path == level.path);
+            let name = if is_the_collection {
+                LevelName::Collection
+            } else {
+                LevelName::Folder { depth }
+            };
+            (name, level)
+        });
+        let global = on_screen.globals.iter();
+        let global = global.map(|level| (LevelName::Global, level));
+        let in_documents = environment
+            .chain(groups)
+            .chain(global)
+            .map(|(name, level)| {
+                let values = LevelValues {
+                    variables: &level.variables,
+                    locals: &level.locals,
+                    secrets: &level.secrets,
+                };
+                (name, values.all(), Some(level))
+            });
+        std::iter::once((LevelName::Run, run.collect(), None))
+            .chain(in_documents)
+            .map(|(name, values, level)| self.level_for_a_script(name, values, level))
+            .collect()
+    }
+
+    fn level_for_a_script(
+        &self,
+        name: LevelName,
+        values: BTreeMap<VarName, ResolvedValue>,
+        level: Option<&Level>,
+    ) -> ScriptLevel {
+        let set_by_a_script = |name: &VarName| match level {
+            Some(level) => level.set_by_a_script(name),
+            None => self.set_for_this_run.get(name).cloned(),
+        };
+        let values = values.into_iter().filter_map(|(name, value)| {
+            let text = match value {
+                ResolvedValue::Plain(text) => text,
+                ResolvedValue::Secret(secret) => {
+                    self.reached.a_secret();
+                    secret.expose().to_owned()
+                }
+                ResolvedValue::SecretNotOnThisComputer => return None,
+            };
+            let typed = set_by_a_script(&name).filter(|typed| typed.text() == text);
+            Some((name.to_string(), typed.unwrap_or(ScriptValue::Text(text))))
+        });
+        ScriptLevel {
+            level: name,
+            values: values.collect(),
+        }
+    }
+
+    fn info(&self) -> ScriptInfo {
+        let on_screen = &self.on_screen;
+        let outside_in = on_screen.groups.iter().rev();
+        let location = outside_in.chain([&on_screen.own]);
+        let environment = on_screen.environment.as_ref();
+        ScriptInfo {
+            request_id: self.path.to_string(),
+            request_name: on_screen.own.title.clone(),
+            environment_name: environment.map(|level| level.title.clone()),
+            location: location.map(|level| level.title.clone()).collect(),
+            iteration: 0,
+            iterations: 1,
+        }
+    }
+
+    fn send_for_a_script(
+        &self,
+        request: &Request,
+        stop: &StopSwitch,
+    ) -> Result<Answer, SendProblem> {
+        let mut request = request.clone();
+        if let Document::Request(own) = &self.on_screen.document {
+            request.settings.proxy = own.settings.proxy.clone();
+            request.settings.verify_tls = own.settings.verify_tls;
+            request.settings.timeout_ms = own.settings.timeout_ms;
+        }
+        let auth = request.auth.clone();
+        let on_screen = OnScreen {
+            document: Document::Request(Box::new(request)),
+            own: Level {
+                auth,
+                token: SecretMap::new(),
+                ..self.on_screen.own.clone()
+            },
+            ..self.on_screen.clone()
+        };
+        let finder = self.session.state().finder.clone();
+        let no_file = |_, file: &str| Err(SendProblem::FileNotChosen(PathBuf::from(file)));
+        let around = self.session.around(Some(self.ports), stop);
+        let mut prepared = prepare(&on_screen, &finder, &no_file, around)?;
+        self.carry_what_scripts_reached(&mut prepared)?;
+        self.gate.pass(&prepared.deliveries, stop)?;
+        prepared.order.cookies = Some(self.jar.clone());
+        let not_answered = |error| SendProblem::NotAnswered {
+            branch: self.on_screen.head.branch.clone(),
+            error,
+        };
+        if stop.is_stopped() {
+            return Err(not_answered(SendError::Stopped));
+        }
+        let answer = self.ports.sender.send(&prepared.order, stop);
+        let answer = answer.map_err(not_answered)?;
+        self.learn_the_cookies();
+        let size = answer.body.len();
+        let before = self.bytes_of_answers.fetch_add(size, Ordering::Relaxed);
+        if before.saturating_add(size) > MOST_BYTES_OF_ANSWERS {
+            return Err(SendProblem::AnswersTooLarge(MOST_BYTES_OF_ANSWERS));
+        }
+        Ok(answer)
+    }
+
+    fn learn_the_cookies(&self) {
+        let session = self.session;
+        session.work_on_private_files(|notices| session.learn_from(&self.jar, notices));
+        self.tell_the_engine_what_to_hide();
+    }
+
+    fn tell_the_engine_what_to_hide(&self) {
+        let known = self.session.secrets_known_now(&self.secrets);
+        *lock(&self.hider.0) = known;
+    }
+
+    fn print(&self, place: &ScriptPlace, line: ScriptLine) {
+        let line = ConsoleLine {
+            at: self.session.app.clock.now(),
+            place: place.clone(),
+            kind: line.kind,
+            text: self.hidden(&line.text),
+            line: line.line,
+        };
+        self.tell(ScriptEvent::Printed(line));
+    }
+
+    fn tell(&self, event: ScriptEvent) {
+        {
+            let mut report = lock(&self.report);
+            match &event {
+                ScriptEvent::Printed(_) if report.console.len() >= MOST_LINES => {
+                    report.lines_left_out += 1;
+                    return;
+                }
+                ScriptEvent::Printed(line) => report.console.push(line.clone()),
+                ScriptEvent::Tested(test) => report.tests.push(test.clone()),
+                ScriptEvent::Wrote(value) => report.written.push(value.clone()),
+            }
+        }
+        self.ports.watcher.saw(self.path, &event);
+    }
+
+    fn hidden(&self, text: &str) -> RedactedText {
+        let hidden = self.session.hide_used(text, &self.secrets);
+        hidden.cut_to_bytes(MOST_BYTES_OF_A_TEXT)
+    }
+
+    fn hidden_test(&self, result: TestResult) -> TestResult {
+        TestResult {
+            name: self.hidden(&result.name).to_string(),
+            verdict: match result.verdict {
+                TestVerdict::Failed { reason, line } => TestVerdict::Failed {
+                    reason: self.hidden(&reason).to_string(),
+                    line,
+                },
+                verdict @ (TestVerdict::Passed | TestVerdict::Skipped) => verdict,
+            },
+        }
+    }
+
+    fn hidden_error(&self, error: ScriptError) -> ScriptError {
+        let hide = |text: String| self.hidden(&text).to_string();
+        ScriptError {
+            fault: match error.fault {
+                ScriptFault::Thrown(text) => ScriptFault::Thrown(hide(text)),
+                ScriptFault::Syntax(text) => ScriptFault::Syntax(hide(text)),
+                ScriptFault::NotSupported(name) => ScriptFault::NotSupported(hide(name)),
+                fault @ (ScriptFault::RanTooLong(_)
+                | ScriptFault::WaitedTooLong(_)
+                | ScriptFault::TooMuchMemory(_)
+                | ScriptFault::Stopped) => fault,
+            },
+            ..error
+        }
+    }
+
+    fn keep(&mut self, place: &ScriptPlace, changes: Vec<ValueChange>) {
+        let mut for_the_disk = ForTheDisk::default();
+        let mut written = Vec::new();
+        for change in changes {
+            let (name, level) = (change.name.clone(), change.level);
+            let kept_in = self.keep_one(change, &mut for_the_disk);
+            written.push((name, level, kept_in));
+        }
+        let not_kept = self.session.keep_script_values(for_the_disk);
+        for (name, level, kept_in) in written {
+            let kept_in = match kept_in {
+                KeptIn::LocalFile(document) | KeptIn::SecretFile(document)
+                    if not_kept.contains(&document) =>
+                {
+                    KeptIn::ThisSend
+                }
+                kept_in => kept_in,
+            };
+            self.tell(ScriptEvent::Wrote(WrittenValue {
+                place: place.clone(),
+                name: self.hidden(&name),
+                level,
+                kept_in,
+            }));
+        }
+    }
+
+    fn keep_one(&mut self, change: ValueChange, for_the_disk: &mut ForTheDisk) -> KeptIn {
+        let Ok(name) = VarName::parse(&change.name) else {
+            return KeptIn::Nowhere;
+        };
+        let value = change.value;
+        let looks_secret = value.as_ref().is_some_and(|value| {
+            let privacy = self.session.privacy();
+            privacy.finds_a_secret_in(Some(name.as_str()), value.text())
+        });
+        let on_screen = &mut self.on_screen;
+        let level = match change.level {
+            LevelName::Run => {
+                let Some(value) = value else {
+                    self.set_for_this_run.remove(&name);
+                    on_screen.run.remove(&name);
+                    return KeptIn::Removed;
+                };
+                let text = value.text().to_owned();
+                self.set_for_this_run.insert(name.clone(), value.clone());
+                let in_this_run = if looks_secret {
+                    RunValue::Secret(SecretValue::new(text))
+                } else {
+                    RunValue::Plain(text)
+                };
+                on_screen.run.insert(name.clone(), in_this_run);
+                if looks_secret {
+                    self.remember_the_secret(&name, &value);
+                }
+                return KeptIn::ThisSend;
+            }
+            LevelName::Environment => on_screen.environment.as_mut(),
+            LevelName::Collection => {
+                let mut groups = on_screen.groups.iter_mut();
+                groups.find(|level| level.path.kind() == DocKind::Collection)
+            }
+            LevelName::Global => {
+                let globals = on_screen
+                    .globals
+                    .get_or_insert_with(|| Level::empty(DocPath::globals()));
+                Some(globals)
+            }
+            LevelName::Flow | LevelName::Folder { .. } => None,
+        };
+        let Some(level) = level else {
+            return KeptIn::Nowhere;
+        };
+        let is_labelled = (level.variables.iter()).any(|one| one.name == name && one.is_secret());
+        let document = level.path.clone();
+        let Some(value) = value else {
+            level.forget(&name);
+            for_the_disk.remove(&document, &name);
+            return KeptIn::Removed;
+        };
+        if is_labelled || looks_secret {
+            level.set_secret(&name, &value);
+            for_the_disk.set_secret(&document, &name, &value);
+            self.remember_the_secret(&name, &value);
+            KeptIn::SecretFile(document)
+        } else {
+            level.set_plain(&name, value.clone());
+            for_the_disk.set_plain(&document, &name, value);
+            KeptIn::LocalFile(document)
+        }
+    }
+
+    fn remember_the_secret(&mut self, name: &VarName, value: &ScriptValue) {
+        let finder = self.session.state().finder.clone();
+        self.secrets.push(SecretValue::new(value.text()));
+        self.secrets
+            .append(&mut secret_parts_of(name, value.text(), &finder));
+        self.reached.a_secret();
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ForTheDisk(BTreeMap<DocPath, (SecretChanges, LocalChanges)>);
+
+impl ForTheDisk {
+    fn of(&mut self, document: &DocPath) -> &mut (SecretChanges, LocalChanges) {
+        self.0.entry(document.clone()).or_default()
+    }
+
+    fn remove(&mut self, document: &DocPath, name: &VarName) {
+        let (secrets, locals) = self.of(document);
+        for slot in SecretSlot::all_set_by_a_script(name) {
+            secrets.set.remove(&slot);
+            secrets.remove.insert(slot);
+        }
+        locals.set.remove(name);
+        locals.remove.insert(name.clone());
+    }
+
+    fn set_secret(&mut self, document: &DocPath, name: &VarName, value: &ScriptValue) {
+        self.remove(document, name);
+        let (secrets, _) = self.of(document);
+        let slot = SecretSlot::for_a_script_value(name, value);
+        secrets.remove.remove(&slot);
+        secrets.set.insert(slot, SecretValue::new(value.text()));
+    }
+
+    fn set_plain(&mut self, document: &DocPath, name: &VarName, value: ScriptValue) {
+        self.remove(document, name);
+        let (_, locals) = self.of(document);
+        locals.remove.remove(name);
+        locals.set.insert(name.clone(), value);
+    }
+}
+
+impl WorkspaceSession {
+    fn secrets_known_now(&self, used: &[SecretValue]) -> SecretsKnownNow {
+        SecretsKnownNow {
+            used: Redactor::new(used),
+            privacy: self.privacy(),
+        }
+    }
+
+    fn keep_script_values(&self, values: ForTheDisk) -> BTreeSet<DocPath> {
+        if values.0.is_empty() {
+            return BTreeSet::new();
+        }
+        self.work_on_private_files(|notices| {
+            let mut not_kept = BTreeSet::new();
+            let mut documents = Vec::new();
+            for (document, (secrets, locals)) in values.0 {
+                self.make_sure_globals_exist(&document, notices);
+                let kept = self.documents.change_secrets(&document, secrets);
+                let kept = kept.and_then(|()| self.documents.change_locals(&document, locals));
+                if let Err(error) = kept {
+                    notices.push(Notice::Trouble(error.into()));
+                    not_kept.insert(document.clone());
+                }
+                documents.push(document);
+            }
+            self.reload(&documents, notices);
+            not_kept
+        })
+    }
+
+    fn make_sure_globals_exist(&self, document: &DocPath, notices: &mut Vec<Notice>) {
+        if *document != DocPath::globals() || self.state().knows(document) {
+            return;
+        }
+        let job = Job {
+            path: document.clone(),
+            document: Document::Globals(Globals::default()),
+            edited: SecretMap::new(),
+            typed_over_scripts: BTreeSet::new(),
+            base: None,
+            answers: Answers::default(),
+        };
+        if let Err(Stopped::Failed(error)) = self.put(job, notices) {
+            notices.push(Notice::Trouble(error));
+        }
+    }
+}

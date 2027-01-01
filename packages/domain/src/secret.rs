@@ -4,6 +4,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::name::VarName;
+use crate::script_value::ScriptValue;
 use crate::text::text_value;
 
 pub const HIDDEN: &str = "***";
@@ -49,6 +50,8 @@ impl SecretSlot {
     const PROXY: &'static str = "proxy";
     const CERTIFICATE: &'static str = "certificate";
     const OAUTH2: &'static str = "oauth2";
+    const SCRIPT: &'static str = "script";
+    const SCRIPT_JSON: &'static str = "script_json";
     const FACTS_ABOUT_A_TOKEN: [&'static str; 2] = ["oauth2/expires_at", "oauth2/made_for"];
 
     pub fn parse(raw: &str) -> Result<Self, SlotError> {
@@ -86,6 +89,32 @@ impl SecretSlot {
         Self(format!("{}/{}", Self::OAUTH2, name.key()))
     }
 
+    pub fn set_by_a_script(name: &VarName) -> Self {
+        Self(format!("{}/{name}", Self::SCRIPT))
+    }
+
+    fn json_set_by_a_script(name: &VarName) -> Self {
+        Self(format!("{}/{name}", Self::SCRIPT_JSON))
+    }
+
+    pub fn for_a_script_value(name: &VarName, value: &ScriptValue) -> Self {
+        match value {
+            ScriptValue::Text(_) => Self::set_by_a_script(name),
+            ScriptValue::Json(_) => Self::json_set_by_a_script(name),
+        }
+    }
+
+    pub fn all_set_by_a_script(name: &VarName) -> [Self; 2] {
+        [
+            Self::set_by_a_script(name),
+            Self::json_set_by_a_script(name),
+        ]
+    }
+
+    pub fn is_json(&self) -> bool {
+        self.area() == Self::SCRIPT_JSON
+    }
+
     fn area(&self) -> &str {
         self.0.split_once('/').map_or("", |(area, _)| area)
     }
@@ -103,8 +132,17 @@ impl SecretSlot {
     }
 
     pub fn as_variable(&self) -> Option<VarName> {
+        self.name_in(Self::VARIABLES)
+    }
+
+    pub fn as_set_by_a_script(&self) -> Option<VarName> {
+        self.name_in(Self::SCRIPT)
+            .or_else(|| self.name_in(Self::SCRIPT_JSON))
+    }
+
+    fn name_in(&self, wanted: &str) -> Option<VarName> {
         let (area, name) = self.0.split_once('/')?;
-        (area == Self::VARIABLES)
+        (area == wanted)
             .then(|| VarName::parse(name).ok())
             .flatten()
     }
@@ -141,7 +179,15 @@ impl TokenSlot {
 
 pub type SecretMap = BTreeMap<SecretSlot, SecretValue>;
 
-pub type LocalMap = BTreeMap<VarName, String>;
+pub type LocalMap = BTreeMap<VarName, ScriptValue>;
+
+pub fn secret_set_by_a_script<'a>(
+    secrets: &'a SecretMap,
+    name: &VarName,
+) -> Option<(&'a SecretSlot, &'a SecretValue)> {
+    let slots = SecretSlot::all_set_by_a_script(name);
+    slots.iter().find_map(|slot| secrets.get_key_value(slot))
+}
 
 #[cfg(test)]
 mod tests {
@@ -168,6 +214,29 @@ mod tests {
         let password = VarName::parse("password").unwrap();
         assert_eq!(SecretSlot::auth(&password).as_str(), "auth/password");
         assert_eq!(SecretSlot::auth(&password).as_variable(), None);
+        let from_a_script = SecretSlot::set_by_a_script(&password);
+        assert_eq!(from_a_script.as_str(), "script/password");
+        assert_eq!(from_a_script.as_variable(), None);
+        assert_eq!(from_a_script.as_set_by_a_script(), Some(password));
+        assert!(from_a_script.holds_a_secret());
+    }
+
+    #[test]
+    fn a_secret_that_a_script_set_says_in_its_slot_if_it_is_json() {
+        let name = VarName::parse("team/token").unwrap();
+        let five = |value: ScriptValue| SecretSlot::for_a_script_value(&name, &value);
+        let text = five(ScriptValue::Text("5".to_owned()));
+        let json = five(ScriptValue::Json("5".to_owned()));
+        assert_eq!(json.as_str(), "script_json/team/token");
+        assert_eq!([text.is_json(), json.is_json()], [false, true]);
+        for slot in [&text, &json] {
+            assert_eq!(slot.as_set_by_a_script(), Some(name.clone()));
+            assert!(slot.holds_a_secret() && !slot.is_of_a_field());
+            let secrets = SecretMap::from([(slot.clone(), SecretValue::new("5"))]);
+            let found = secret_set_by_a_script(&secrets, &name);
+            assert_eq!(found, Some((slot, &SecretValue::new("5"))));
+        }
+        assert_eq!(SecretSlot::all_set_by_a_script(&name), [text, json]);
     }
 
     #[test]

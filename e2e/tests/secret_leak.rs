@@ -6,9 +6,16 @@ use std::time::Duration;
 use pirap_application::VariableEdit;
 use pirap_application::ports::{HistoryQuery, LocalChanges, Workspaces};
 use pirap_application::save_guard::Answer;
-use pirap_domain::{Actor, HistoryFilter, HistoryMenu, WorkspaceRoot};
+use pirap_application::session::WorkspaceSession;
+use pirap_application::testing::FakeConsent;
+use pirap_domain::{
+    Actor, DocPath, HistoryFilter, HistoryMenu, SecretSlot, SecretValue, WorkspaceRoot,
+};
 use pirap_store::FolderWorkspaces;
 
+use support::shop::{
+    COOKIE, LOGIN, ORDER_ID, SESSION, Shop, VISITOR, real_ports, request, send, write_the_requests,
+};
 use support::{
     TestFolder, add, answer, assert_index_is_clean, assert_only_in_secret_files, child_folder,
     commit_all, environment, files_that_hold, git, index_files, name, open, save_now, set, start,
@@ -44,7 +51,7 @@ fn set_local(root: &Path) {
     let root = WorkspaceRoot::new(root).expect("an absolute folder");
     let workspace = FolderWorkspaces::default().open(&root).expect("it opens");
     let changes = LocalChanges {
-        set: [(name("order_id"), LOCAL.to_owned())].into(),
+        set: [(name("order_id"), LOCAL.into())].into(),
         ..LocalChanges::default()
     };
     let changed = workspace
@@ -203,4 +210,146 @@ fn a_secret_stays_until_no_other_branch_has_the_document() {
     let deleted = session.delete_environment(&dev, &Actor::User);
     deleted.expect("the Environment is deleted");
     assert!(!is_kept(TYPED));
+}
+
+const PASSWORD: &str = "blue-horse-walks-7";
+const CLIENT_SECRET: &str = "green-owl-sleeps-9";
+const DOOR: &str = "yellow-door-opens";
+
+fn request_history(session: &WorkspaceSession) -> String {
+    let query = HistoryQuery {
+        menu: HistoryMenu::Request,
+        filter: HistoryFilter::default(),
+        older_than: None,
+        limit: 100.try_into().expect("100 is not zero"),
+    };
+    format!("{:?}", session.history(&query, "").expect("history reads"))
+}
+
+fn write_the_requests_with_auth(root: &Path) {
+    write(
+        root,
+        "pirap/collections/shop/basic.yaml",
+        "pirap: 1\nname: Basic\nurl: '{{base_url}}/open/basic?door={{door}}'\n\
+         auth:\n  type: basic\n  username: ann\n\
+         scripts:\n  after_response: |\n    console.log(pm.response.text());\n",
+    );
+    write(
+        root,
+        "pirap/collections/shop/oauth.yaml",
+        "pirap: 1\nname: OAuth\nurl: '{{base_url}}/open/oauth'\n\
+         auth:\n  type: oauth2\n  grant: client_credentials\n  client_id: shop\n\
+         \u{20} token_url: '{{base_url}}/oauth/token'\n",
+    );
+}
+
+fn type_a_secret(session: &WorkspaceSession, document: &DocPath, slot: &str, value: &str) {
+    let slot: SecretSlot = slot.parse().expect("a valid slot");
+    session
+        .set_secret_field(document, &slot, SecretValue::new(value))
+        .expect("the field takes a secret");
+    save_now(session, document);
+}
+
+#[test]
+fn a_secret_from_a_script_a_login_a_cookie_and_an_auth_field_stays_out_of_git_and_history() {
+    let app_folder = TestFolder::new("app");
+    let folder = TestFolder::new("four-ways");
+    let root = folder.path();
+    repository_with_a_branch_without_pirap(root);
+    let shop = Shop::open();
+    write_the_requests(root, &shop);
+    write_the_requests_with_auth(root);
+    let session = open(&start(app_folder.path()), root);
+    let dev = environment("dev");
+    session
+        .switch_environment(Some(&dev), &Actor::User)
+        .expect("a known Environment");
+    add(&session, &dev, "door", DOOR);
+    save_now(&session, &dev);
+    type_a_secret(&session, &request("basic"), "auth/password", PASSWORD);
+    type_a_secret(
+        &session,
+        &request("oauth"),
+        "auth/client_secret",
+        CLIENT_SECRET,
+    );
+
+    let (ports, consent) = (real_ports(), FakeConsent::yes());
+    let stop = Default::default();
+    session
+        .get_token(&ports, &request("oauth"), &Actor::User, &consent, &stop)
+        .expect("the server gives a token");
+    let mut printed = String::new();
+    for name in [
+        "sign-up",
+        "log-in",
+        "create-order",
+        "get-order",
+        "basic",
+        "oauth",
+    ] {
+        let sent = send(&session, &ports, &request(name), &consent);
+        let sent = sent.unwrap_or_else(|problem| panic!("{name}: {problem}"));
+        assert!(sent.answer.status < 400, "{name}: {}", sent.answer.status);
+        printed += &format!("{:?}", sent.scripts);
+    }
+    let received = shop.received();
+    let oauth = received.last().expect("the last request arrived");
+    assert_eq!(oauth.header("authorization"), format!("Bearer {LOGIN}"));
+    assert!(oauth.header("cookie").contains(COOKIE));
+    session.flush().expect("everything is written");
+
+    let values = [SESSION, VISITOR, LOGIN, COOKIE, PASSWORD, CLIENT_SECRET];
+    let history = request_history(&session);
+    for value in values {
+        assert!(
+            !support::holds(history.as_bytes(), value),
+            "history: {value}"
+        );
+        assert!(
+            !support::holds(printed.as_bytes(), value),
+            "console: {value}"
+        );
+        assert!(!files_that_hold(root, value).is_empty(), "{value} is kept");
+        assert_only_in_secret_files(root, value);
+        assert!(files_that_hold(app_folder.path(), value).is_empty());
+    }
+    let holds = |file: &str, value: &str| {
+        files_that_hold(&root.join("pirap"), value).contains(&root.join("pirap").join(file))
+    };
+    assert!(holds("environments/dev.secret", SESSION));
+    assert!(holds("collections/shop/collection.secret", VISITOR));
+    assert!(holds("globals.secret", VISITOR));
+    assert!(holds("collections/shop/oauth.secret", LOGIN));
+    assert!(holds("cookies.secret", COOKIE));
+    let order_id = ORDER_ID.to_string();
+    assert!(holds("environments/dev.local", &order_id));
+    git(root, &["add", "-A"]);
+    assert_index_is_clean(root, &values);
+    assert_index_is_clean(root, &[&order_id]);
+
+    let keep = VariableEdit::KeepScriptValue(name("order_id"));
+    session.edit_variable(&dev, keep).expect("a script value");
+    save_now(&session, &dev);
+    git(root, &["add", "-A"]);
+    assert_index_is_clean(root, &values);
+    let yaml = git(root, &["show", ":pirap/environments/dev.yaml"]);
+    assert!(support::holds(&yaml, &order_id));
+    commit_all(root, "with every request");
+    check_the_branch_without_pirap(root, &values);
+    session.refresh();
+
+    assert!(request_history(&session).contains(DOOR), "not a secret yet");
+    let label = VariableEdit::LabelSecret(name("door"));
+    session
+        .edit_variable(&dev, label)
+        .expect("a known variable");
+    save_now(&session, &dev);
+    drop(session);
+    let session = open(&start(app_folder.path()), root);
+    let history = request_history(&session);
+    assert!(history.contains("/open/basic?door=***") && !history.contains(DOOR));
+    let written_before = files_that_hold(&root.join("pirap/history"), DOOR);
+    assert_eq!(written_before.len(), 1, "the old entry keeps its text");
 }
