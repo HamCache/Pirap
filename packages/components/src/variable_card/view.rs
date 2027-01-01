@@ -4,7 +4,7 @@ use gpui_kit::{
     AnyElement, App, AvailableSpace, BoxShadow, Context, Div, FontWeight, KeyDownEvent, Role,
     SharedString, Window, black, canvas, deferred, div, px, size,
 };
-use pirap_domain::{DocKind, Level, ValueSource};
+use pirap_domain::{DocKind, DocPath, Level, ValueSource};
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::{LINE_HEIGHT, TEXT_SIZE, code_font, text_font, tokens};
@@ -31,6 +31,10 @@ fn shortened(value: &str) -> String {
         short.push('…');
     }
     short
+}
+
+fn has_a_page(document: &DocPath) -> bool {
+    matches!(document.kind(), DocKind::Environment | DocKind::Globals)
 }
 
 fn side_name(side: CardSide) -> &'static str {
@@ -173,15 +177,12 @@ impl VariableCard {
         let button = if is_from_a_script {
             Some((Msg::CardClear, CardEvent::ClearAsked))
         } else {
-            in_use.holder.as_ref().map(|holder| {
-                let is_folder = holder.document.kind() == DocKind::Folder;
-                let label = if is_folder {
-                    Msg::CardOpenFolder
-                } else {
-                    Msg::CardOpenPage
-                };
-                (label, CardEvent::OpenAsked(holder.document.clone()))
-            })
+            let page = in_use.holder.as_ref();
+            page.filter(|holder| has_a_page(&holder.document))
+                .map(|holder| {
+                    let event = CardEvent::OpenAsked(holder.document.clone());
+                    (Msg::CardOpenPage, event)
+                })
         };
         let button = button.map(|(label, event)| {
             let is_disabled = drawn.is_changed && !is_from_a_script;
@@ -220,9 +221,12 @@ impl VariableCard {
                     }
                     CardSide::Environment => ("variable-card-draft-below", Msg::CardDraftBelow),
                 };
-                let event = CardEvent::OpenAsked(slot.holder.document.clone());
-                let button = self.asks(id, Msg::CardOpenDraft, event, drawn.is_changed, cx);
-                boxed(&title, about, Some(button), cx)
+                let document = &slot.holder.document;
+                let button = has_a_page(document).then(|| {
+                    let event = CardEvent::OpenAsked(document.clone());
+                    self.asks(id, Msg::CardOpenDraft, event, drawn.is_changed, cx)
+                });
+                boxed(&title, about, button, cx)
             })
             .collect()
     }
