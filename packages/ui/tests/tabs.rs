@@ -334,6 +334,7 @@ fn a_credential_moves_to_the_secrets_of_the_collection(cx: &mut TestAppContext) 
     app.click("leave-guard");
     assert!(shop.has_draft("main", &create));
     app.click("save-request");
+    shop.fakes.clock.advance_millis(300);
     app.click("move-and-save");
     assert!(says_start(&mut app, "Saved."));
     let stored = shop.workspace.documents.load(&create).unwrap().document;

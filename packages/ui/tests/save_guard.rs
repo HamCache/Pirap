@@ -3,16 +3,15 @@ mod common;
 use common::requests::{enter, in_orders, open_requests, path, request, shop, shop_with};
 use common::shop::Shop;
 use common::{Opened, open, root};
-use gpui_kit::TestAppContext;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestInput, TestWindowExt as _};
+use gpui_kit::{Bounds, ClipboardItem, ElementInputHandler, TestAppContext};
 use pirap_application::ports::DocumentStore as _;
-
 use pirap_application::session::Place;
 use pirap_domain::{
     DocPath, Document, Group, HeaderEntry, LanguageCode, Settings, VarName, Variable,
 };
 use pirap_ui::screens::request::model::{RequestChange, RequestCommand, TreeCommand};
-use pirap_ui::shared::Command;
+use pirap_ui::shared::{Command, Menu};
 
 const KEY: &str = "made-up-9f8e7d6c5b4a39281706";
 const IN_A_SCRIPT: &str = "made-up-1a2b3c4d5e6f70819203";
@@ -164,6 +163,7 @@ fn a_row_that_is_no_credential_says_what_happens_and_is_remembered(cx: &mut Test
     assert!(app.says("Save as it is, and do not warn about this value again"));
     assert!(!reads(&mut app, "{{x_api_key}}"));
     assert!(!app.has("save-as-it-is"));
+    shop.fakes.clock.advance_millis(300);
     app.click("move-and-save");
     assert!(reads(&mut app, "Remembered as not a credential."));
     assert_eq!(saved_request(&shop).headers[0].value, KEY);
@@ -241,6 +241,7 @@ fn the_first_place_to_fix_is_shown_in_every_workspace(cx: &mut TestAppContext) {
     }
 }
 
+const FIRST_VALUE: &str = "edit-value-0";
 const CREATE_WAITS: &str = "Create is not saved yet. Open it to answer a question first.";
 
 fn start(app: &mut Opened<'_>, command: RequestCommand) {
@@ -327,6 +328,123 @@ fn the_question_of_a_save_waits_while_the_user_types(cx: &mut TestAppContext) {
 
     assert!(app.says(TITLE), "{:?}", app.texts());
     assert!(!app.has("toast"));
+}
+
+fn type_a_value_while_create_is_saved(app: &mut Opened<'_>, text: &str) {
+    start(app, RequestCommand::Save(in_orders("create")));
+    app.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.click(("variable-value", 0_usize), cx);
+    });
+    app.cx.update(|window, cx| window.render_frame(cx));
+    type_before_the_answers(app, text);
+    app.settle();
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert!(app.has(FIRST_VALUE));
+    assert_eq!(app.label("toast"), CREATE_WAITS);
+}
+
+fn show_the_variables_of_orders(app: &mut Opened<'_>) {
+    app.click_row("Orders");
+    let mut tabs = (0..9).map(|place| format!("group-section-{place}"));
+    let vars = tabs.find(|tab| app.has(tab.clone()) && app.label(tab.clone()).starts_with("Vars"));
+    app.click(vars.expect("the page has the tab Vars"));
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_waits_while_the_user_types_a_variable(cx: &mut TestAppContext) {
+    let (shop, _) = with_another_collection();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    show_the_variables_of_orders(&mut app);
+    type_a_value_while_create_is_saved(&mut app, "4");
+    app.write("5");
+    app.press("enter");
+    assert!(app.says("452"), "{:?}", app.texts());
+
+    app.click(("tab", 0_usize));
+
+    assert!(app.says(TITLE), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_waits_while_the_user_types_in_an_environment(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.click(("menu", Menu::Environment as usize));
+    type_a_value_while_create_is_saved(&mut app, "/v2");
+    app.write("/all");
+    app.press("enter");
+    assert!(
+        app.says("/v2/allhttp://localhost:3000"),
+        "{:?}",
+        app.texts()
+    );
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_waits_while_the_user_pastes(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.click(("menu", Menu::Environment as usize));
+    app.click(("variable-value", 0_usize));
+    let copied = ClipboardItem::new_string("/pasted".to_owned());
+    app.cx.write_to_clipboard(copied);
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    app.cx.update(|window, cx| window.press("cmd-v", cx));
+    app.settle();
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert!(app.has(FIRST_VALUE));
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_waits_while_an_input_method_composes(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.press("cmd-k");
+    let search = app.shell.read_with(app.cx, |shell, _| shell.search.clone());
+    let field = search.read_with(app.cx, |search, _| search.field().clone());
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    app.cx.update(|window, cx| {
+        let handler = ElementInputHandler::new(Bounds::default(), field.clone());
+        TestInput::new(handler, window).compose_text(None, "ni", Some(2..2), cx);
+    });
+    app.settle();
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert!(field.read_with(app.cx, |field, _| field.is_composing()));
+    assert_eq!(app.label("toast"), CREATE_WAITS);
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_comes_at_once_to_a_field_nobody_types_in(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.click(("menu", Menu::Environment as usize));
+    app.click(("variable-value", 0_usize));
+    app.write("/v2");
+    app.send(Command::Request(RequestCommand::Save(in_orders("create"))));
+    assert!(app.says(TITLE), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn a_yes_to_move_and_save_counts_only_once_the_question_can_be_read(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.click("save-request");
+    app.click("move-and-save");
+    assert!(app.says(TITLE), "{:?}", app.texts());
+    assert!(saved_request(&shop).headers.is_empty());
+
+    shop.fakes.clock.advance_millis(300);
+    app.click("move-and-save");
+
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert_eq!(saved_request(&shop).headers[0].value, "{{x_api_key}}");
 }
 
 #[gpui_kit::test]

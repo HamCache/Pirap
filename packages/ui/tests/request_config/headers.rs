@@ -252,6 +252,7 @@ fn a_credential_in_the_chosen_rows_is_asked_about_before_it_is_saved(cx: &mut Te
             .load(&DocPath::workspace())
             .is_err()
     );
+    shop.fakes.clock.advance_millis(300);
     app.click("move-and-save");
     sets_become(&mut app, &shop, &["Signed: Authorization"]);
     let saved = shop.workspace.documents.load(&DocPath::workspace());

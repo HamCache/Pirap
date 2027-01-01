@@ -50,6 +50,7 @@ fn a_key_on_the_page_of_a_group_becomes_a_secret_of_that_group(cx: &mut TestAppC
             app.texts()
         );
 
+        shop.fakes.clock.advance_millis(300);
         app.click("move-and-save");
 
         let said = format!("1 value is now a secret variable of {name}");
@@ -73,6 +74,7 @@ fn each_place_to_fix_is_shown_on_the_page_of_the_group(cx: &mut TestAppContext) 
         app.show_tab(AUTH, By::Mouse);
         app.click("save-request");
 
+        shop.fakes.clock.advance_millis(300);
         app.click("move-and-save");
 
         let moved = format!("Moved 1 to secret variables of {name}.");

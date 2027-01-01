@@ -338,7 +338,7 @@ impl Desk {
             return self.carry_out(change, &MovePreview::default(), window, cx);
         }
         let asked = change.clone();
-        let edits = self.edits_of_requests();
+        let typed = self.typed_so_far(cx);
         self.in_background(
             window,
             cx,
@@ -356,7 +356,7 @@ impl Desk {
                 }
                 Ok(told) => {
                     let across = Box::new(Across { change, told });
-                    desk.ask_late(Asked::Across(across), edits, window, cx);
+                    desk.ask_late(Asked::Across(across), typed, window, cx);
                 }
                 Err(error) => desk.refuse_the_change(&change, error, cx),
             },
