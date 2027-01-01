@@ -40,7 +40,7 @@ impl RequestScreen {
 
     pub fn stop_now(&self, cx: &mut Context<Self>) {
         if let Some(Question::NewHost { path, .. }) = &self.model.question {
-            self.send(RequestCommand::Stop(path.clone()), cx);
+            self.send(RequestCommand::StopAsking(path.clone()), cx);
             return;
         }
         let page = self.model.page.as_ref();

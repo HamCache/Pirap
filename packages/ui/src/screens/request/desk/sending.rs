@@ -28,6 +28,7 @@ const LOOKS_AT_THE_STOP: Duration = Duration::from_millis(50);
 pub(super) type TabKey = (BranchKey, DocPath);
 
 struct Asked {
+    question: u64,
     deliveries: Vec<Delivery>,
     answer: Sender<bool>,
 }
@@ -38,6 +39,7 @@ impl Consent for AskTheUser {
     fn may_deliver(&self, new: &[Delivery], stop: &StopSwitch) -> bool {
         let (answer, answered) = channel();
         let asked = Asked {
+            question: SENDS.fetch_add(1, Ordering::Relaxed),
             deliveries: new.to_vec(),
             answer,
         };
@@ -93,11 +95,11 @@ impl Sends {
         self.replies.insert(key, reply);
     }
 
-    fn question(&self, branch: &BranchKey) -> Option<(u64, &DocPath, &[Delivery])> {
+    fn question(&self, branch: &BranchKey) -> Option<(u64, &DocPath, &Asked)> {
         let running = self.running.iter().filter(|((on, _), _)| on == branch);
         let asked = running.filter_map(|((_, path), running)| {
             let asked = running.asked.as_ref()?;
-            Some((running.id, path, asked.deliveries.as_slice()))
+            Some((running.id, path, asked))
         });
         asked.min_by_key(|(id, _, _)| *id)
     }
@@ -117,6 +119,19 @@ impl Sends {
         self.replies.extend(reply.map(|one| (to.clone(), one)));
         let changed = self.changed.remove(from);
         self.changed.extend(changed.map(|one| (to.clone(), one)));
+    }
+
+    pub fn follow(&mut self, from: &BranchKey, to: &BranchKey) {
+        let mut kept: Vec<TabKey> = self.running.keys().cloned().collect();
+        kept.extend(self.replies.keys().cloned());
+        kept.extend(self.changed.keys().cloned());
+        kept.sort();
+        kept.dedup();
+        for (branch, path) in kept {
+            if branch == *from {
+                self.rename(&(branch, path.clone()), &(to.clone(), path));
+            }
+        }
     }
 
     fn key_of(&self, id: u64) -> Option<TabKey> {
@@ -164,6 +179,12 @@ impl RequestDesk {
         }
     }
 
+    pub(crate) fn follow_the_runs(&mut self, from: &BranchKey, to: &BranchKey) {
+        for runs in [&mut self.sends, &mut self.tokens] {
+            runs.follow(from, to);
+        }
+    }
+
     fn runs(&mut self, work: Work) -> &mut Sends {
         match work {
             Work::Send => &mut self.sends,
@@ -171,11 +192,26 @@ impl RequestDesk {
         }
     }
 
-    pub(super) fn asked_about_a_host(&self, branch: &BranchKey) -> Option<(&DocPath, &[Delivery])> {
+    fn first_asking(&mut self, key: &TabKey) -> Option<(Work, &mut Running)> {
+        let runs = [
+            (Work::Send, &mut self.sends),
+            (Work::GetToken, &mut self.tokens),
+        ];
+        let asking = runs.into_iter().filter_map(|(work, runs)| {
+            let running = runs.running.get_mut(key)?;
+            running.asked.is_some().then_some((work, running))
+        });
+        asking.min_by_key(|(_, running)| running.id)
+    }
+
+    pub(super) fn asked_about_a_host(
+        &self,
+        branch: &BranchKey,
+    ) -> Option<(u64, &DocPath, &[Delivery])> {
         let asked = [&self.sends, &self.tokens].into_iter();
         let first = asked.filter_map(|runs| runs.question(branch));
-        let (_, path, deliveries) = first.min_by_key(|(id, _, _)| *id)?;
-        Some((path, deliveries))
+        let (_, path, asked) = first.min_by_key(|(id, _, _)| *id)?;
+        Some((asked.question, path, asked.deliveries.as_slice()))
     }
 }
 
@@ -383,6 +419,23 @@ impl Desk {
         self.show_requests(window, cx);
     }
 
+    pub(super) fn stop_the_asking(
+        &mut self,
+        path: &DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(key) = self.key_of_request(path) else {
+            return;
+        };
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        if let Some((work, _)) = open.request.first_asking(&key) {
+            self.stop_run(work, path, window, cx);
+        }
+    }
+
     pub(super) fn answer_new_host(
         &mut self,
         path: &DocPath,
@@ -393,14 +446,14 @@ impl Desk {
         let Some(key) = self.key_of_request(path) else {
             return;
         };
+        let now = self.backend.clock.now();
         if let Some(open) = &mut self.open {
-            let desk = &mut open.request;
-            let runs = [&mut desk.sends, &mut desk.tokens].into_iter();
-            let asking = runs.filter_map(|runs| runs.running.get_mut(&key));
-            let first = asking
-                .filter(|running| running.asked.is_some())
-                .min_by_key(|running| running.id);
-            if let Some(asked) = first.and_then(|running| running.asked.take()) {
+            if is_agreed && !open.request.hosts.can_be_approved(now) {
+                return;
+            }
+            open.request.hosts.answered(now);
+            let first = open.request.first_asking(&key);
+            if let Some(asked) = first.and_then(|(_, running)| running.asked.take()) {
                 let _ = asked.answer.send(is_agreed);
             }
         }

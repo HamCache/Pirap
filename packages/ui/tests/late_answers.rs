@@ -385,3 +385,35 @@ fn a_late_import_leaves_the_next_one_open(cx: &mut TestAppContext) {
     assert!(app.has("leave-import"));
     assert_eq!(shop.on_disk(&dev()).len(), 3);
 }
+
+#[gpui_kit::test]
+fn a_branch_switch_under_save_and_close_keeps_the_tab_of_the_other_branch(cx: &mut TestAppContext) {
+    use common::requests::{in_orders, open_requests, shop};
+    let shop = shop();
+    let list = in_orders("list");
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let row = app.row("List");
+    app.click_twice(("request", row));
+    shop.switch_git_to("feature");
+    app.settle();
+    let row = app.row("List");
+    app.click_twice(("request", row));
+    shop.switch_git_to("main");
+    app.settle();
+    app.change_url("http://shop.test/mine");
+    app.press("cmd-w");
+    click_before_the_answers(&mut app, "save-and-close");
+    let documents = shop.workspace.documents.clone();
+    let is_written = || {
+        use pirap_application::ports::DocumentStore as _;
+        let stored = documents.load(&list).expect("the request is there").document;
+        matches!(stored, pirap_domain::Document::Request(kept) if kept.url.ends_with("/mine"))
+    };
+    while !is_written() {
+        assert!(app.cx.background_executor.tick(), "nothing writes the file");
+    }
+    shop.switch_git_to("feature");
+    app.settle();
+    assert_eq!(app.tabs(), ["GET List*"]);
+}

@@ -420,3 +420,167 @@ fn an_answer_has_its_headers_cookies_and_tests(cx: &mut TestAppContext) {
     app.click("answer-parts-3");
     assert!(app.says("No tests ran."));
 }
+
+fn start_a_new_request_and_send(app: &mut Opened<'_>, server: &SlowServer) {
+    app.press("cmd-t");
+    app.change_url(LIST);
+    app.click("send");
+    wait(app, "the server gets it", |_| server.got() == [LIST]);
+}
+
+fn discard_and_start_over(app: &mut Opened<'_>) {
+    app.click("discard-request");
+    app.click("confirm-discard");
+    assert!(app.says("No open tabs"));
+    app.press("cmd-t");
+}
+
+#[gpui_kit::test]
+fn discarding_a_new_request_takes_its_answer_with_it(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_requests(&shop, cx);
+    start_a_new_request_and_send(&mut app, &server);
+    server.answer(LIST, 200, "old answer");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    discard_and_start_over(&mut app);
+    assert!(app.says("No response yet"));
+    assert!(!app.says("200 OK"));
+}
+
+#[gpui_kit::test]
+fn discarding_a_new_request_stops_its_send(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    let mut app = open_requests(&shop, cx);
+    start_a_new_request_and_send(&mut app, &server);
+    discard_and_start_over(&mut app);
+    assert_eq!(app.label("send"), "Send");
+    wait(&mut app, "the stop arrives", |_| server.saw_a_stop(LIST));
+}
+
+#[gpui_kit::test]
+fn a_send_and_its_answer_follow_the_branch_that_git_init_names(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = shop(&server);
+    shop.workspace.git.switch_to(common::shop::no_git());
+    let mut app = open_both(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the server gets it", |_| server.got() == [LIST]);
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.label("send"), "Stop");
+    server.answer(LIST, 200, "after git init");
+    wait(&mut app, "the answer", |app| app.says("200 OK"));
+    assert!(!server.saw_a_stop(LIST));
+}
+
+#[gpui_kit::test]
+fn choose_file_of_a_failure_fills_the_certificate_field_that_is_empty(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut one = request("List", "GET");
+    one.url = "https://shop.test/List".to_owned();
+    one.settings.client_certificate = Some(pirap_domain::request::ClientCertificate::Pfx {
+        file: String::new(),
+        passphrase: String::new(),
+        extra: Default::default(),
+    });
+    let mut shop = shop_with([(in_orders("list"), one)]);
+    shop.fakes.sender = server.sender();
+    shop.fakes.files.put("/work/shop/a.pfx", "x");
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    app.click("send");
+    wait(&mut app, "the failure", |app| {
+        app.labels().iter().any(|label| label == "Choose file")
+    });
+    let found = app
+        .cx
+        .update(|window, _| gpui_kit::test::TestQueryExt::elements(window));
+    let button = found.iter().find(|one| one.label() == Some("Choose file"));
+    let place = button.expect("the button").bounds().center();
+    app.cx.simulate_click(place, gpui_kit::Modifiers::default());
+    app.settle();
+    app.cx
+        .simulate_path_prompt_response(|_| Some(vec!["/work/shop/a.pfx".into()]));
+    app.settle();
+    let certificate = app.page().request.settings.client_certificate;
+    let filled = matches!(
+        &certificate,
+        Some(pirap_domain::request::ClientCertificate::Pfx { file, .. }) if file == "a.pfx"
+    );
+    assert!(filled, "{certificate:?}");
+}
+
+fn with_a_token_to_get(server: &SlowServer) -> Shop {
+    let fields = [
+        ("type", "oauth2"),
+        ("grant", "client_credentials"),
+        ("token_url", "http://login.test/token"),
+        ("client_id", "shop"),
+    ];
+    let fields = fields.map(|(key, value)| (key.to_owned(), value.into()));
+    let one = Request {
+        auth: Some(pirap_domain::AuthData(fields.into_iter().collect())),
+        ..request("List", "GET")
+    };
+    let mut shop = shop_with([(in_orders("list"), one)]);
+    shop.fakes.sender = server.sender();
+    let secret = pirap_domain::SecretSlot::auth_field("client_secret");
+    shop.put_secret_in(&in_orders("list"), secret, "made-up");
+    shop
+}
+
+#[gpui_kit::test]
+fn cmd_period_ends_the_question_of_a_token(cx: &mut TestAppContext) {
+    use pirap_ui::screens::request::model::{RequestCommand, TokenCommand};
+    let server = SlowServer::default();
+    let shop = with_a_token_to_get(&server);
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    app.click_row("List");
+    let get = TokenCommand::Get(in_orders("list"));
+    app.send(pirap_ui::shared::Command::Request(RequestCommand::Token(get)));
+    wait(&mut app, "the question", |app| app.has("refuse-host"));
+    later(&shop);
+    app.press("cmd-.");
+    assert!(!app.has("refuse-host"));
+    assert!(server.got().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let secretly = |name: &str| Request {
+        url: format!("http://{}.test/{{{{api_token}}}}", name.to_lowercase()),
+        ..request(name, "GET")
+    };
+    let mut shop = shop_with([
+        (in_orders("list"), secretly("List")),
+        (in_orders("create"), secretly("Create")),
+    ]);
+    shop.fakes.sender = server.sender();
+    let mut app = open_requests(&shop, cx);
+    app.send(pirap_ui::shared::Command::UseEnvironment(Some(dev())));
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+    }
+    let asks = |app: &mut Opened<'_>, host: &str| app.says(&format!("Send api_token to {host}?"));
+    app.click(("tab", 0_usize));
+    app.click("send");
+    wait(&mut app, "the first question", |app| asks(app, "list.test"));
+    later(&shop);
+    app.click("approve-host");
+    app.send(pirap_ui::shared::Command::Request(
+        pirap_ui::screens::request::model::RequestCommand::Send(in_orders("create")),
+    ));
+    wait(&mut app, "the second question", |app| asks(app, "create.test"));
+    app.click("approve-host");
+    assert!(asks(&mut app, "create.test"), "{:?}", app.texts());
+    shop.fakes.clock.advance_millis(300);
+    app.click("approve-host");
+    assert!(!app.has("approve-host"));
+}

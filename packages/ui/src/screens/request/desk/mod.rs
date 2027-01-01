@@ -1,6 +1,7 @@
 mod auth;
 mod editing;
 mod files;
+mod hosts;
 mod saving;
 mod secrets;
 mod sending;
@@ -17,6 +18,7 @@ use crate::desk::{Desk, trouble};
 use crate::screens::request::model::{
     ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
 };
+use hosts::HostQuestions;
 use saving::{Guarding, Saving};
 use sending::{Sends, Work};
 
@@ -26,6 +28,7 @@ pub(crate) struct RequestDesk {
     saved: Option<(DocPath, SavedAs)>,
     sends: Sends,
     tokens: Sends,
+    hosts: HostQuestions,
 }
 
 enum Asked {
@@ -127,7 +130,7 @@ impl RequestDesk {
     }
 
     fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
-        let (path, deliveries) = self.asked_about_a_host(branch)?;
+        let (_, path, deliveries) = self.asked_about_a_host(branch)?;
         Some(Question::NewHost {
             path: path.clone(),
             name: session.request_item(path)?.name.into(),
@@ -196,11 +199,18 @@ impl Desk {
     }
 
     pub(crate) fn show_requests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = &self.open else {
+        let now = self.backend.clock.now();
+        let Some(open) = &mut self.open else {
             return;
         };
         let sender = &*self.backend.sending.sender;
         let model = open.request.model(&open.session, &open.branch, sender);
+        let asked = match &model.question {
+            Some(Question::NewHost { .. }) => open.request.asked_about_a_host(&open.branch),
+            _ => None,
+        };
+        let asked = asked.map(|(question, _, _)| question);
+        open.request.hosts.show(asked, now);
         let shell = self.shell.read(cx);
         let (screen, branches) = (shell.request.clone(), shell.branches.clone());
         if model.question.is_some() {
@@ -319,6 +329,7 @@ impl Desk {
             }
             RequestCommand::Send(path) => self.send_request(path, window, cx),
             RequestCommand::Stop(path) => self.stop_run(Work::Send, &path, window, cx),
+            RequestCommand::StopAsking(path) => self.stop_the_asking(&path, window, cx),
             RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
             RequestCommand::AnswerNewHost { path, is_agreed } => {
@@ -389,6 +400,9 @@ impl Desk {
     }
 
     fn discard_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+        if path.is_unsaved() {
+            self.forget_the_send(&path);
+        }
         self.in_background(
             window,
             cx,
