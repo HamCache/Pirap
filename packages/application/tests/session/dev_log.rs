@@ -9,7 +9,8 @@ use pirap_application::ports::{
     Timings, TripWatch,
 };
 use pirap_application::session::{
-    MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkRow, RequestOrigin, RequestState, WorkspaceSession,
+    ConsoleFilter, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkFilter, NetworkRow, RequestOrigin,
+    RequestState, WorkspaceSession,
 };
 use pirap_application::testing::{FakeConsent, FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_domain::{Actor, DocPath, Document, Timestamp, Variable};
@@ -519,4 +520,90 @@ fn a_secret_learned_later_hides_the_rows_kept_before_it() {
     let rows = session.console();
     assert!(rows[1].is_cut);
     assert!(rows[1].printed.text.as_str().starts_with("xxxx"));
+}
+
+fn noisy() -> SendPorts {
+    let mut ports = running(Box::new(|order, host, _| {
+        if order.source != "before" {
+            return;
+        }
+        for (kind, text) in [
+            (LineKind::Log, "Created Order"),
+            (LineKind::Info, "stock left"),
+            (LineKind::Warn, "order is slow"),
+            (LineKind::Error, "no stock"),
+        ] {
+            host.print(line(kind, text, 1));
+        }
+        let asked = serde_json::from_value(json!({ "url": "http://api.test/rate" })).unwrap();
+        host.send(&asked, &[], &StopSwitch::default()).unwrap();
+    }));
+    ports.sender = Arc::new(FakeSender::new(|order, _| {
+        let status = if order.url.ends_with("rate") {
+            200
+        } else {
+            503
+        };
+        Ok(answer_to(order, status, &[], ""))
+    }));
+    ports
+}
+
+fn texts(session: &WorkspaceSession, filter: ConsoleFilter, search: &str) -> Vec<String> {
+    let rows = session.find_in_console(filter, search);
+    let texts = rows.iter().map(|row| row.printed.text.to_string());
+    texts.collect()
+}
+
+fn urls(session: &WorkspaceSession, filter: NetworkFilter, search: &str) -> Vec<String> {
+    let rows = session.find_in_network(filter, search);
+    let urls = rows.iter().map(|row| row.url.to_string());
+    urls.collect()
+}
+
+#[test]
+fn each_list_is_searched_and_filtered() {
+    let lab = Lab::new(scripted("http://api.test/orders"));
+    let session = opened(&lab);
+    send(&session, &noisy());
+    let all = ConsoleFilter::All;
+    assert_eq!(texts(&session, all, "").len(), 4);
+    assert_eq!(
+        texts(&session, ConsoleFilter::Messages, ""),
+        ["Created Order", "stock left"]
+    );
+    assert_eq!(
+        texts(&session, ConsoleFilter::Warnings, ""),
+        ["order is slow"]
+    );
+    assert_eq!(texts(&session, ConsoleFilter::Errors, ""), ["no stock"]);
+    assert_eq!(texts(&session, all, "STOCK"), ["stock left", "no stock"]);
+    assert_eq!(texts(&session, ConsoleFilter::Errors, "order is"), [""; 0]);
+    let rate = "http://api.test/rate";
+    let orders = "http://api.test/orders";
+    assert_eq!(urls(&session, NetworkFilter::All, ""), [rate, orders]);
+    assert_eq!(urls(&session, NetworkFilter::Errors, ""), [orders]);
+    assert_eq!(urls(&session, NetworkFilter::Scripts, ""), [rate]);
+    assert_eq!(urls(&session, NetworkFilter::All, "503"), [orders]);
+    assert_eq!(urls(&session, NetworkFilter::All, "RATE"), [rate]);
+}
+
+#[test]
+fn each_list_is_cleared_on_its_own_and_another_opening_starts_empty() {
+    let lab = Lab::new(scripted("http://api.test/orders"));
+    let session = opened(&lab);
+    send(&session, &noisy());
+    let revision = session.dev_log_revision();
+    session.clear_console();
+    assert!(session.console().is_empty());
+    assert_eq!(session.network().len(), 2);
+    assert!(session.dev_log_revision() > revision);
+    send(&session, &noisy());
+    session.clear_network();
+    assert!(session.network().is_empty());
+    assert_eq!(session.console().len(), 4);
+    drop(session);
+    let again = opened(&lab);
+    assert!(again.console().is_empty() && again.network().is_empty());
+    assert!(!lab.history_text().contains("stock left"));
 }

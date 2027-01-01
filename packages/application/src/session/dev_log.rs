@@ -9,12 +9,14 @@ use pirap_domain::{DocPath, RedactedText, Redactor, SecretValue, Timestamp};
 use super::WorkspaceSession;
 use crate::lock;
 use crate::ports::{
-    Answer, ConsoleLine, Leg, SendError, SendOrder, Sender, Sent, StopSwitch, Timings, TripWatch,
+    Answer, ConsoleLine, Leg, LineKind, SendError, SendOrder, Sender, Sent, StopSwitch, Timings,
+    TripWatch,
 };
 use crate::privacy::Privacy;
 
 pub const MOST_CONSOLE_ROWS: usize = 5000;
 pub const MOST_NETWORK_ROWS: usize = 1000;
+const FIRST_STATUS_OF_AN_ERROR: u16 = 400;
 const MOST_BYTES_OF_A_TEXT: usize = 10 * 1024;
 const MOST_BYTES_OF_A_CHARACTER: usize = 4;
 const BYTES_KEPT_PAST_THE_CUT: usize = 16 * 1024;
@@ -108,6 +110,71 @@ impl NetworkRow {
         let before = self.connect_time().unwrap_or_default();
         let before = before.saturating_add(timings.first_byte);
         Some(timings.total.saturating_sub(before))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ConsoleFilter {
+    #[default]
+    All,
+    Messages,
+    Warnings,
+    Errors,
+}
+
+impl ConsoleFilter {
+    pub fn lets_through(self, kind: LineKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Messages => matches!(kind, LineKind::Log | LineKind::Info),
+            Self::Warnings => kind == LineKind::Warn,
+            Self::Errors => kind == LineKind::Error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NetworkFilter {
+    #[default]
+    All,
+    Errors,
+    Scripts,
+}
+
+impl NetworkFilter {
+    pub fn lets_through(self, row: &NetworkRow) -> bool {
+        match self {
+            Self::All => true,
+            Self::Errors => match row.state {
+                RequestState::Answered { status, .. } => status >= FIRST_STATUS_OF_AN_ERROR,
+                RequestState::Failed(_) => true,
+                RequestState::UnderWay | RequestState::Stopped => false,
+            },
+            Self::Scripts => row.origin == RequestOrigin::Script,
+        }
+    }
+}
+
+fn holds(text: &str, lowercase: &str) -> bool {
+    lowercase.is_empty() || text.to_lowercase().contains(lowercase)
+}
+
+impl ConsoleRow {
+    fn has(&self, lowercase: &str) -> bool {
+        let printed = &self.printed;
+        holds(printed.text.as_str(), lowercase) || holds(&printed.place.title, lowercase)
+    }
+}
+
+impl NetworkRow {
+    fn has(&self, lowercase: &str) -> bool {
+        let state = match &self.state {
+            RequestState::Answered { status, reason } => format!("{status} {reason}"),
+            RequestState::Failed(why) => why.to_string(),
+            RequestState::UnderWay | RequestState::Stopped => String::new(),
+        };
+        let texts = [self.method.as_str(), self.url.as_str(), state.as_str()];
+        texts.into_iter().any(|text| holds(text, lowercase))
     }
 }
 
@@ -230,6 +297,30 @@ impl WorkspaceSession {
     pub fn follow_dev_log(&self, wake: Wake) {
         *lock(&self.dev_log.wake) = Some(wake);
         self.dev_log.is_unread.store(false, Ordering::Release);
+    }
+
+    pub fn find_in_console(&self, filter: ConsoleFilter, search: &str) -> Vec<Arc<ConsoleRow>> {
+        let search = search.to_lowercase();
+        let mut rows = self.console();
+        rows.retain(|row| filter.lets_through(row.printed.kind) && row.has(&search));
+        rows
+    }
+
+    pub fn find_in_network(&self, filter: NetworkFilter, search: &str) -> Vec<Arc<NetworkRow>> {
+        let search = search.to_lowercase();
+        let mut rows = self.network();
+        rows.retain(|row| filter.lets_through(row) && row.has(&search));
+        rows
+    }
+
+    pub fn clear_console(&self) {
+        lock(&self.dev_log.rows).console.clear();
+        self.dev_log.changed();
+    }
+
+    pub fn clear_network(&self) {
+        lock(&self.dev_log.rows).network.clear();
+        self.dev_log.changed();
     }
 
     pub fn network(&self) -> Vec<Arc<NetworkRow>> {

@@ -47,7 +47,8 @@ pub use changes::{
     ChangedByHook, CommitOutcome, FindingPlace, SecretInCommit, SecretInMessage, SecretsInCommit,
 };
 pub use dev_log::{
-    ConsoleRow, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkRow, RequestOrigin, RequestState, Wake,
+    ConsoleFilter, ConsoleRow, MOST_CONSOLE_ROWS, MOST_NETWORK_ROWS, NetworkFilter, NetworkRow,
+    RequestOrigin, RequestState, Wake,
 };
 pub use environments::{Deletion, NewName};
 pub use graphql_schema::{LoadedSchema, SchemaProblem};
