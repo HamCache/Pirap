@@ -6,7 +6,7 @@ use pirap_domain::request::Request;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use super::{Shown, Tab, count_of};
+use super::{Revealed, Shown, Tab, count_of};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::{EntryTable, TextBox, head};
 use crate::screens::request::model::{Page, RequestChange};
@@ -28,6 +28,7 @@ struct PathVariable {
 pub(super) struct Params {
     query: EntryTable,
     path: Vec<PathVariable>,
+    revealed: Revealed,
 }
 
 fn text_of(name: &str, field: fn(&HeaderEntry) -> &String) -> impl Fn(&Request) -> String + use<> {
@@ -102,6 +103,7 @@ impl Tab for Params {
                 cx,
             ),
             path: path_variables(page, window, cx),
+            revealed: Revealed::default(),
         }
     }
 
@@ -121,9 +123,10 @@ impl Tab for Params {
     fn draw(
         &mut self,
         shown: Shown<'_>,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<RequestScreen>,
     ) -> AnyElement {
+        self.revealed.reveal(&self.query.table, 1, window, cx);
         let (line, muted) = (tokens(cx).line, tokens(cx).muted);
         let query = self.query.element(Msg::ParamsQuery, shown.names, cx);
         let cell =
@@ -176,6 +179,7 @@ impl Tab for Params {
             .flex()
             .flex_col()
             .overflow_y_scroll()
+            .track_scroll(&self.revealed.scroll)
             .child(head(Msg::ParamsQuery.text(cx), self.query.switch(cx)))
             .child(div().flex_none().child(query))
             .child(head(Msg::ParamsPath.text(cx), []))

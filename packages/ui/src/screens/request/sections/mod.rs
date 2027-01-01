@@ -7,9 +7,9 @@ mod script;
 mod settings;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Window, div};
+use gpui_kit::{AnyElement, App, Context, Entity, FocusHandle, ScrollHandle, Window, div};
 use pirap_application::ports::ScriptMoment;
-use pirap_components::{KnownNames, Mark, RowId, TabChoice, TabRow};
+use pirap_components::{KeyValues, KnownNames, Mark, RowId, TabChoice, TabRow};
 use pirap_domain::{DocPath, HeaderEntry};
 use pirap_text::{Msg, digits};
 
@@ -306,5 +306,37 @@ impl RequestScreen {
             .child(tabs)
             .child(div().flex_1().min_h_0().flex().flex_col().children(shown))
             .into_any_element()
+    }
+}
+
+#[derive(Default)]
+struct Revealed {
+    scroll: ScrollHandle,
+    focused: Option<FocusHandle>,
+}
+
+impl Revealed {
+    fn reveal(&mut self, table: &Entity<KeyValues>, item: usize, window: &Window, cx: &App) {
+        let focused = window.focused(cx);
+        if self.focused == focused {
+            return;
+        }
+        self.focused = focused;
+        if !window.last_input_was_keyboard() {
+            return;
+        }
+        let row = table.read(cx).focused_row_span(window, cx);
+        let (Some(row), Some(table)) = (row, self.scroll.bounds_for_item(item)) else {
+            return;
+        };
+        let (view, mut offset) = (self.scroll.bounds(), self.scroll.offset());
+        let top = table.top() + row.start + offset.y;
+        let bottom = table.top() + row.end + offset.y;
+        if top < view.top() {
+            offset.y += view.top() - top;
+        } else if bottom > view.bottom() {
+            offset.y -= bottom - view.bottom();
+        }
+        self.scroll.set_offset(offset);
     }
 }

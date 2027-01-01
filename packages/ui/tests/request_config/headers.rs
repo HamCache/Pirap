@@ -1,4 +1,5 @@
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
 use pirap_domain::{AuthData, DocPath, Document, HeaderEntry};
@@ -307,4 +308,36 @@ fn the_second_of_two_sets_of_one_name_is_the_one_renamed_and_deleted(cx: &mut Te
     app.click("delete-set-1");
     app.click("confirm-delete-header-set");
     sets_become(&mut app, &shop, &["Team: X-Team"]);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaching_a_low_header_or_param_scrolls_to_it(cx: &mut TestAppContext) {
+    let many = |index| HeaderEntry::new(format!("X-{index}"), "v");
+    let first = Request {
+        headers: (1..=40).map(many).collect(),
+        params: (1..=40).map(many).collect(),
+        ..request("List", "GET")
+    };
+    let shop = shop(first);
+    let mut app = open_list(&shop, cx);
+    for (section, panel) in [(HEADERS, "headers"), (crate::PARAMS, "params")] {
+        app.section(section);
+        let label = "Value, row 30";
+        let mut is_there = false;
+        for _ in 0..400 {
+            app.press("tab");
+            let elements = app.cx.update(|window, _| window.elements());
+            let is_the_row = elements
+                .iter()
+                .any(|one| one.label() == Some(label) && one.focused() == Some(true));
+            if is_the_row {
+                is_there = true;
+                break;
+            }
+        }
+        assert!(is_there, "{panel}: the keyboard never reaches {label}");
+        let row = app.labelled(label).bounds();
+        let height = app.cx.update(|window, _| window.viewport_size().height);
+        assert!(row.bottom() <= height, "{panel}: {row:?} under {height:?}");
+    }
 }

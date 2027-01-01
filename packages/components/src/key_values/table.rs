@@ -7,8 +7,8 @@ use gpui_kit::component::input::{SignatureHelpNext, SignatureHelpPrevious, Texta
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, AvailableSpace, ContentMask, Context, Div, ElementId, Entity, Focusable as _,
-    KeyDownEvent, ListSizingBehavior, Role, SharedString, Stateful, Window, canvas, div, point, px,
-    size, uniform_list,
+    KeyDownEvent, ListSizingBehavior, Pixels, Role, SharedString, Stateful, Window, canvas, div,
+    point, px, size, uniform_list,
 };
 use pirap_icons::Icon;
 use pirap_text::{Msg, without_word_ends};
@@ -323,6 +323,12 @@ impl KeyValues {
             let mut texts = row.cells.iter().flat_map(|cells| &cells.texts);
             texts.any(|text| text.read(cx).focus_handle(cx).is_focused(window))
         })
+    }
+
+    pub fn focused_row_span(&self, window: &Window, cx: &App) -> Option<Range<Pixels>> {
+        let row = self.focused_row(window, cx)?;
+        let top = px(HEADER + row as f32 * ROW);
+        Some(top..top + px(ROW))
     }
 
     fn keep_typing_alive(
