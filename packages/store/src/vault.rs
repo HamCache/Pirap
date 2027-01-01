@@ -9,7 +9,6 @@ use crate::format::{current_text, unreadable};
 use crate::yaml;
 
 const FILE: &str = "vault.secret";
-const UNREADABLE_COPY: &str = "vault.unreadable.secret";
 
 #[derive(Serialize, Deserialize)]
 struct VaultFile {
@@ -43,6 +42,10 @@ pub(crate) fn load(folder: &WorkspaceFolder) -> Result<VaultValues, StoreError> 
     bytes.map_or_else(|| Ok(VaultValues::new()), |bytes| parsed(&bytes))
 }
 
+fn unreadable_copy(number: u32) -> String {
+    format!("vault.unreadable-{number}.secret")
+}
+
 pub(crate) fn change(
     folder: &WorkspaceFolder,
     change: &dyn Fn(&mut VaultValues),
@@ -60,7 +63,7 @@ pub(crate) fn change(
         return Ok(values);
     }
     if let Some(bytes) = broken {
-        folder.replace(UNREADABLE_COPY, &bytes, FileReaders::OnlyTheOwner)?;
+        folder.keep_aside(unreadable_copy, &bytes)?;
     }
     if values.is_empty() {
         folder.remove(FILE)?;

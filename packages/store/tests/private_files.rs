@@ -628,9 +628,27 @@ fn a_broken_vault_is_kept_aside_and_its_error_tells_no_value() {
     assert!(matches!(error, StoreError::Parse { .. }));
     assert!(!format!("{error:?} {error}").contains("hunter2"));
     put_in_the_vault(&documents, "key", "new").unwrap();
-    let aside = folder.path().join("pirap/vault.unreadable.secret");
+    let aside = folder.path().join("pirap/vault.unreadable-1.secret");
     assert_eq!(fs::read_to_string(&aside).unwrap(), "values: [hunter2");
     assert_eq!(mode(&aside), 0o600);
+}
+
+#[test]
+fn a_vault_that_breaks_twice_keeps_both_old_texts() {
+    let folder = temporary();
+    let documents = open(folder.path()).documents;
+    let broken = ["values: [first", "values: [second"];
+    for text in broken {
+        write(&folder.path().join(VAULT), text);
+        put_in_the_vault(&documents, "key", "new").unwrap();
+    }
+    let files = fs::read_dir(folder.path().join("pirap")).unwrap();
+    let texts: Vec<String> = files
+        .filter_map(|file| fs::read_to_string(file.unwrap().path()).ok())
+        .collect();
+    for text in broken {
+        assert!(texts.iter().any(|kept| kept == text), "{text} is lost");
+    }
 }
 
 #[test]
