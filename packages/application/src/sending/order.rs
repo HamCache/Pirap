@@ -574,6 +574,7 @@ fn certificates(
     };
     Some(Carried::Certificate {
         document: on_screen.own.path.clone(),
+        row: None,
         file: real.to_string_lossy().into_owned(),
         written: written.clone(),
         is_elsewhere: false,

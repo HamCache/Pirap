@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pirap_application::ports::{AppStoreError, SendError, StopSwitch};
-use pirap_application::session::WorkspaceSession;
+use pirap_application::session::{CertificatePart, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, CountingIds, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, LineCodec,
     ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace,
@@ -14,8 +14,8 @@ use pirap_application::testing::{
 use pirap_application::{App, AppPorts, FileUse, SendPorts, SendProblem, VariableEdit};
 use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{
-    Actor, BranchKey, Carried, ClientName, Delivery, DocPath, Document, Environment, Group, Head,
-    SecretSlot, SecretValue, Through, Timestamp, VarName, Variable, WorkspaceRoot,
+    Actor, BranchKey, Carried, CertificateId, ClientName, Delivery, DocPath, Document, Environment,
+    Group, Head, SecretSlot, SecretValue, Through, Timestamp, VarName, Variable, WorkspaceRoot,
 };
 
 const SHOP: &str = "/work/shop";
@@ -562,4 +562,89 @@ fn a_file_says_when_it_is_not_where_the_workspace_seems_to_have_it() {
             assert_eq!(said, expected, "{written} {real} {purpose:?}");
         }
     }
+}
+
+fn change_group(session: &WorkspaceSession, path: &DocPath, change: impl FnOnce(&mut Group)) {
+    let edit = |document: &mut Document| {
+        let (Document::Collection(group) | Document::Folder(group)) = document else {
+            panic!("a group is open");
+        };
+        change(group);
+    };
+    session.edit_document(path, edit).unwrap();
+}
+
+fn ask_url(session: &WorkspaceSession, url: &str) -> BTreeSet<String> {
+    change(session, |request| {
+        url.clone_into(&mut request.url);
+        request.auth = None;
+    });
+    new(session)
+}
+
+#[test]
+fn a_certificate_of_a_collection_asks_again_for_another_destination_host_or_file() {
+    let desk = Desk::new();
+    desk.files.put("/keys/new.pfx", "x");
+    let session = desk.open(SHOP);
+    let rows = r#"[{"id":"pay","host":"*.test","kind":"pfx"}]"#;
+    change_group(&session, &collection(), |group| {
+        group.client_certificates = serde_json::from_str(rows).unwrap();
+    });
+    let id = CertificateId::parse("pay").unwrap();
+    let choose = |file: &str| {
+        let chosen = Path::new(file);
+        session
+            .choose_certificate_file(&collection(), &id, CertificatePart::Pfx, chosen)
+            .unwrap();
+    };
+    let asks =
+        |file: &str, place: &str| -> BTreeSet<String> { [format!("{file} > {place}")].into() };
+    choose("/keys/me.pfx");
+    let (first, second) = ("https://a.test/orders", "https://b.test/orders");
+    let asked = ask_url(&session, first);
+    assert_eq!(asked, asks("/keys/me.pfx", "a.test:443"));
+    send(&session);
+    assert_eq!(new(&session), [].into());
+
+    let asked = ask_url(&session, second);
+    assert_eq!(asked, asks("/keys/me.pfx", "b.test:443"));
+    assert_eq!(ask_url(&session, first), [].into());
+
+    change_group(&session, &collection(), |group| {
+        "a.test".clone_into(&mut group.client_certificates[0].host);
+    });
+    assert_eq!(new(&session), asks("/keys/me.pfx", "a.test:443"));
+    send(&session);
+
+    choose("/keys/new.pfx");
+    assert_eq!(new(&session), asks("/keys/new.pfx", "a.test:443"));
+}
+
+#[test]
+fn a_header_and_a_proxy_password_of_a_group_ask_before_a_new_host() {
+    let desk = Desk::new();
+    let session = desk.open(SHOP);
+    change_group(&session, &collection(), |group| {
+        let headers = r#"[{"name":"X-Key","value":"{{other}}"}]"#;
+        group.headers = serde_json::from_str(headers).unwrap();
+        group.proxy = ProxyChoice::Custom(ProxyServer {
+            url: "http://p.test:81".to_owned(),
+            username: "ann".to_owned(),
+            ..ProxyServer::default()
+        });
+    });
+    let password = SecretValue::new("made-up-password");
+    session
+        .set_secret_field(&collection(), &SecretSlot::proxy_password(), password)
+        .unwrap();
+    let header = "environments/dev.yaml variables/other > a.test:80".to_owned();
+    let proxy = "collections/orders/collection.yaml proxy/password > p.test:81".to_owned();
+    let url = "http://a.test/orders";
+    assert_eq!(ask_url(&session, url), [header, proxy].into());
+    send(&session);
+    assert_eq!(new(&session), [].into());
+
+    let header = "environments/dev.yaml variables/other > b.test:80".to_owned();
+    assert_eq!(ask_url(&session, "http://b.test/orders"), [header].into());
 }

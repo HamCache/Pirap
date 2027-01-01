@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use pirap_domain::{Carried, CertificateId, CertificateKind, CertificateRow, DocPath, SecretValue};
+use pirap_domain::{
+    Carried, CertificateId, CertificateKind, CertificateOfARow, CertificateRow, DocPath,
+    SecretValue,
+};
 
 use super::{SessionError, WorkspaceSession};
 use crate::ports::{Certificate, CertificateFiles, CertificatePaths, ExternalFileError};
@@ -119,6 +122,10 @@ impl FilesHere for WorkspaceSession {
                 })?;
         let carried = Carried::Certificate {
             document: collection.clone(),
+            row: Some(CertificateOfARow {
+                id: row.id.clone(),
+                host: row.host.trim().to_ascii_lowercase(),
+            }),
             file: main_file(&certificate),
             written,
             is_elsewhere: false,
