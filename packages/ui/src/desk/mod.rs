@@ -596,7 +596,12 @@ impl Desk {
         search.update(cx, |search, cx| search.show_found(found, cx));
     }
 
-    fn reveal_request(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn reveal_request(
+        &mut self,
+        path: DocPath,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(open) = &self.open {
             open.session.show_groups_around(&path);
         }

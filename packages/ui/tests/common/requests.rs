@@ -86,6 +86,11 @@ impl Opened<'_> {
         self.click(("request", row));
     }
 
+    pub fn click_arrow(&mut self, name: &str) {
+        let row = self.row(name);
+        self.click(("row-arrow", row));
+    }
+
     pub fn tabs(&mut self) -> Vec<String> {
         let mut tabs = Vec::new();
         while self.has(("tab", tabs.len())) {

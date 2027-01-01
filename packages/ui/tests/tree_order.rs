@@ -45,8 +45,8 @@ fn shop() -> Shop {
 
 fn opened<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     let mut app = open_requests(shop, cx);
-    app.click_row("Orders");
-    app.click_row("Realtime");
+    app.click_arrow("Orders");
+    app.click_arrow("Realtime");
     app
 }
 
@@ -255,7 +255,7 @@ fn a_drop_into_an_open_folder_moves_the_file(cx: &mut TestAppContext) {
 fn escape_during_a_drag_leaves_the_files_and_the_folders_as_they_were(cx: &mut TestAppContext) {
     let shop = shop();
     let mut app = open_requests(&shop, cx);
-    app.click_row("Orders");
+    app.click_arrow("Orders");
     let closed = ["Orders", "List", "Create", "Realtime", "Cancel"];
     let as_it_was = files_of(&shop);
 

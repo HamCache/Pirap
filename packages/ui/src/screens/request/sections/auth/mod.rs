@@ -12,12 +12,13 @@ use pirap_domain::request::{AuthKind, Request};
 use pirap_domain::template::is_only_a_placeholder;
 use pirap_domain::{AuthData, DocKind, SecretSlot};
 use pirap_icons::Icon;
-use pirap_text::Msg;
+use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use self::fields::{Choosing, Entry, Field, block_of, text_of, with_entry, write};
 use super::{Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
+use crate::screens::request::group::{GroupKind, hint};
 use crate::screens::request::inputs::{CodeBox, TextBox};
 use crate::screens::request::model::{Page, RequestChange};
 
@@ -35,6 +36,10 @@ pub(super) struct Auth {
 fn kind_of(page: &Page) -> Option<AuthKind> {
     let data = page.request.auth.as_ref()?;
     AuthKind::of(data).ok()
+}
+
+fn has_nothing_above(page: &Page) -> bool {
+    GroupKind::of(&page.item.path) == Some(GroupKind::Collection)
 }
 
 fn fresh(kind: AuthKind) -> AuthData {
@@ -81,6 +86,7 @@ impl Tab for Auth {
     ) -> AnyElement {
         self.keep_to_the_kind_of(shown.page);
         let body = match &shown.page.request.auth {
+            None if has_nothing_above(shown.page) => sentence(Msg::GroupAuthNone, cx),
             None => {
                 let token = oauth::token_row(shown.page, cx);
                 inherited(shown.page, cx).when_some(token, |body, token| {
@@ -88,6 +94,9 @@ impl Tab for Auth {
                 })
             }
             Some(data) => match AuthKind::of(data) {
+                Ok(AuthKind::None) if shown.page.group.is_some() => {
+                    sentence(Msg::GroupAuthNone, cx)
+                }
                 Ok(AuthKind::None) => sentence(Msg::AuthNoneSent, cx),
                 Ok(kind) => self.form(kind, &mut shown, window, cx),
                 Err(_) => {
@@ -104,8 +113,20 @@ impl Tab for Auth {
             .overflow_y_scroll()
             .child(kind_choice(shown.page, cx))
             .child(body)
+            .children(users_of_this_login(shown.page).map(|message| hint(&message, cx)))
             .into_any_element()
     }
+}
+
+fn users_of_this_login(page: &Page) -> Option<Msg> {
+    let group = page.group.as_ref()?;
+    let kind = AuthKind::of(page.request.auth.as_ref()?).ok()?;
+    let counts = &group.around.counts;
+    (kind != AuthKind::None).then(|| Msg::GroupAuthUsers {
+        name: page.item.name.clone(),
+        count: digits(counts.requests_with_its_auth as u64),
+        all: digits(counts.requests as u64),
+    })
 }
 
 fn sentence(message: Msg, cx: &App) -> Div {
@@ -125,7 +146,10 @@ fn inherit_choice(page: &Page, cx: &App) -> Choice<Option<AuthKind>> {
         return Choice::new(
             None,
             Msg::AuthInherit.text(cx),
-            Msg::AuthInheritAbout.text(cx),
+            match page.group {
+                Some(_) => Msg::GroupAuthInheritAbout.text(cx),
+                None => Msg::AuthInheritAbout.text(cx),
+            },
         );
     };
     let name = above.title.clone();
@@ -149,10 +173,17 @@ fn given_variable(above: &AuthAbove) -> Option<String> {
 
 fn inherited(page: &Page, cx: &App) -> Div {
     let Some(above) = &page.around.auth_above else {
-        return sentence(Msg::AuthInheritNothing, cx);
+        let nothing = match page.group {
+            Some(_) => Msg::GroupAuthInheritNothing,
+            None => Msg::AuthInheritNothing,
+        };
+        return sentence(nothing, cx);
     };
     let name = above.title.clone();
     let kind = above_kind(above, cx);
+    if page.group.is_some() {
+        return sentence(Msg::GroupAuthInherited { kind, name }, cx);
+    }
     let Some(value) = given_variable(above) else {
         return sentence(Msg::AuthGives { name, kind }, cx);
     };
@@ -171,8 +202,10 @@ fn kind_choice(page: &Page, cx: &mut Context<RequestScreen>) -> Div {
             kinds::about(*kind).text(cx),
         )
     });
-    let choices = [inherit_choice(page, cx)].into_iter().chain(choices);
+    let inherit = (!has_nothing_above(page)).then(|| inherit_choice(page, cx));
+    let choices = inherit.into_iter().chain(choices);
     let selected = match &page.request.auth {
+        None if has_nothing_above(page) => Some(Some(AuthKind::None)),
         None => Some(None),
         Some(data) => AuthKind::of(data).ok().map(Some),
     };
@@ -515,6 +548,7 @@ impl RequestScreen {
         let Some(page) = self.model.page.clone() else {
             return;
         };
+        let picked = picked.filter(|kind| *kind != AuthKind::None || !has_nothing_above(&page));
         let current = page.request.auth.as_ref();
         let current_kind = current.and_then(|data| AuthKind::of(data).ok());
         let is_the_same = match current {

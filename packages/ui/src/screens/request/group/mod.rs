@@ -89,10 +89,8 @@ impl GroupTab {
 
     fn has_a_view(self) -> bool {
         match self {
-            Self::Headers => true,
-            Self::Auth
-            | Self::Script
-            | Self::Overview
+            Self::Headers | Self::Auth | Self::Script => true,
+            Self::Overview
             | Self::Vars
             | Self::Presets
             | Self::Proxy
@@ -147,7 +145,7 @@ impl GroupTabs {
     }
 }
 
-fn hint(message: &Msg, cx: &App) -> AnyElement {
+pub(super) fn hint(message: &Msg, cx: &App) -> AnyElement {
     words(message.text(cx))
         .flex_none()
         .px(px(16.))
