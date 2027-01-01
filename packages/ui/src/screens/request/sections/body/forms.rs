@@ -78,6 +78,16 @@ pub(super) struct FormTable {
 }
 
 impl FormTable {
+    pub fn point_at_description(
+        &self,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) {
+        self.table
+            .update(cx, |table, cx| table.focus_description(row, window, cx));
+    }
+
     pub fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
         let rows = rows_of(&page.request).iter().map(shown).collect();
         let table =

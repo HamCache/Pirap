@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::SharedString;
-use pirap_application::ports::VaultQuestion;
+use pirap_application::ports::{ScriptMoment, VaultQuestion};
 use pirap_application::session::HeaderSetAt;
 use pirap_application::session::{
     AroundRequest, EditPlace, MovePreview, NewName, Place, RequestItem, RequestMenu,
@@ -51,10 +51,12 @@ pub enum RequestNotice {
     DeletedOutside,
     BrokenOutside,
     Saved(SavedAs),
+    ToFix(ToFix),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SavedAs {
+    NotSecret,
     Plainly,
     Moved { count: usize, group: SharedString },
     AsTyped,
@@ -128,13 +130,41 @@ pub struct RequestGuard {
     pub file: SharedString,
     pub group: SharedString,
     pub values: Vec<GuardedField>,
+    pub moves_first: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardedField {
-    pub place: SharedString,
-    pub value: SecretValue,
+    pub kind: Msg,
+    pub name: Msg,
+    pub values: Vec<GuardedValue>,
+    pub lines: Vec<(usize, SharedString)>,
+    pub spot: Option<Spot>,
     pub can_be_moved: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuardedValue {
+    pub secret: SecretValue,
+    pub becomes: Option<SharedString>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spot {
+    Script { moment: ScriptMoment, line: u32 },
+    Docs { line: usize },
+    HeaderNote { row: usize },
+    ParamNote { row: usize },
+    BodyNote { row: usize },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToFix {
+    pub number: u64,
+    pub first: usize,
+    pub moved: usize,
+    pub group: SharedString,
+    pub places: Vec<Option<Spot>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -398,4 +428,6 @@ pub enum SaveInto {
 pub enum GuardAnswer {
     SaveAsItIs,
     Move { not_secret: Vec<usize> },
+    Fix { not_secret: Vec<usize> },
+    Show { not_secret: Vec<usize>, at: usize },
 }

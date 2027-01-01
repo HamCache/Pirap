@@ -88,6 +88,16 @@ impl EntryTable {
             .update(cx, |table, cx| table.set_rows(rows, window, cx));
     }
 
+    pub fn point_at_description(
+        &self,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) {
+        self.table
+            .update(cx, |table, cx| table.focus_description(row, window, cx));
+    }
+
     pub fn element(
         &self,
         label: Msg,

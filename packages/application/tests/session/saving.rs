@@ -2,12 +2,15 @@ use std::sync::Arc;
 
 use pirap_application::VariableEdit;
 use pirap_application::ports::{DocumentStore, NotPrivate, StoreError};
-use pirap_application::save_guard::{Answer, Answers, SecretHolder};
-use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::save_guard::{Answer, Answers, Remedy, SecretHolder};
+use pirap_application::session::{
+    MoveOutcome, NewName, SaveOutcome, SessionError, WorkspaceSession,
+};
 use pirap_application::testing::MemoryApp;
 use pirap_domain::history::ClientName;
+use pirap_domain::request::Request;
 use pirap_domain::{
-    Actor, AuthData, DocPath, Document, Event, Group, HeaderEntry, HeaderSet, SecretValue,
+    Actor, AuthData, DocPath, Document, Event, Group, HeaderEntry, HeaderSet, Scripts, SecretValue,
     Variable, VariableValue, Workspace,
 };
 
@@ -969,4 +972,96 @@ fn typing_during_a_save_keeps_a_script_value_covered_that_cannot_be_removed() {
     assert!(is_saved(&save(&session)));
     let expected = pairs(&[("a", "one"), ("b", "2")]);
     assert_eq!(shown(&session, &dev()), expected);
+}
+
+fn create_order() -> DocPath {
+    "collections/orders/create.yaml".parse().unwrap()
+}
+
+fn request_with(key: &str, script: &str) -> Document {
+    let header = HeaderEntry {
+        name: "X-Api-Key".to_owned(),
+        value: key.to_owned(),
+        enabled: true,
+        description: String::new(),
+        extra: Default::default(),
+    };
+    Document::Request(Box::new(Request {
+        name: "Create".to_owned(),
+        method: "POST".to_owned(),
+        headers: vec![header],
+        scripts: Scripts {
+            before_request: script.to_owned(),
+            ..Scripts::default()
+        },
+        ..Request::default()
+    }))
+}
+
+const SCRIPT: &str = "password = \"made-up-word-2\"";
+
+fn typed_request() -> (Lab, Arc<WorkspaceSession>) {
+    let lab = Lab::new([
+        (orders(), collection_with(Vec::new(), "")),
+        (create_order(), request_with("", "")),
+    ]);
+    let session = lab.open();
+    session
+        .edit_document(&create_order(), |document| {
+            *document = request_with("made-up-key-1", SCRIPT);
+        })
+        .unwrap();
+    (lab, session)
+}
+
+fn move_what_can_move(session: &WorkspaceSession, by_hand: Answer) -> MoveOutcome {
+    let asked = session
+        .save(&create_order(), &Answers::default(), &Actor::User)
+        .unwrap();
+    let SaveOutcome::NeedsAnswer(findings) = asked else {
+        panic!("the guard asks first");
+    };
+    let answers = findings
+        .iter()
+        .fold(Answers::default(), |answers, finding| {
+            let movable = finding.remedy == Remedy::MoveToSecretVariable;
+            answers.with(finding, if movable { Answer::KeepSecret } else { by_hand })
+        });
+    session
+        .move_out_of_the_draft(&create_order(), &answers)
+        .unwrap()
+}
+
+#[test]
+fn what_can_move_leaves_the_draft_and_the_request_stays_unsaved() {
+    let (lab, session) = typed_request();
+    let on_disk = lab.on_disk(&create_order()).unwrap();
+
+    let moved = move_what_can_move(&session, Answer::SaveAsItIs);
+
+    assert_eq!(moved, MoveOutcome::Moved(vec![name("x_api_key")]));
+    assert_eq!(lab.on_disk(&create_order()).unwrap(), on_disk);
+    let (home, secrets) = lab.on_disk(&orders()).unwrap();
+    assert_eq!(home.variables(), [Variable::secret(name("x_api_key"))]);
+    assert_eq!(secrets[&slot("x_api_key")].expose(), "made-up-key-1");
+    let draft = session.request(&create_order()).unwrap();
+    assert_eq!(draft.headers[0].value, "{{x_api_key}}");
+    assert_eq!(draft.scripts.before_request, SCRIPT);
+    let (text, secrets) = lab.draft_on_disk("main", &create_order()).unwrap();
+    let kept: Vec<&str> = secrets.values().map(SecretValue::expose).collect();
+    assert_eq!(kept, [SCRIPT]);
+    assert!(!text.contains("made-up-key-1"), "{text}");
+    assert!(!lab.history_text().contains("made-up-key-1"));
+}
+
+#[test]
+fn a_place_marked_not_a_secret_is_not_asked_about_after_the_move() {
+    let (_lab, session) = typed_request();
+
+    let _ = move_what_can_move(&session, Answer::NotASecret);
+
+    let outcome = session
+        .save(&create_order(), &Answers::default(), &Actor::User)
+        .unwrap();
+    assert!(is_saved(&outcome), "{outcome:?}");
 }

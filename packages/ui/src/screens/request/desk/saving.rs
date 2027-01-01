@@ -1,15 +1,17 @@
 use gpui_kit::{Context, Window};
 use pirap_application::save_guard::{Answer, Answers, Finding, Remedy};
-use pirap_application::session::{NewName, SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::session::{
+    MoveOutcome, NewName, SaveOutcome, SessionError, WorkspaceSession,
+};
 use pirap_components::Toast;
 use pirap_domain::{Actor, DocPath, TabMenu};
 use pirap_text::Msg;
 
 use super::Asked;
+use super::guarded::guarded;
 use crate::desk::Desk;
-use crate::screens::environment::desk::place_name;
 use crate::screens::request::model::{
-    GuardAnswer, GuardedField, HeaderSetChange, RequestGuard, SaveInto, SavedAs, chosen_for_a_set,
+    GuardAnswer, HeaderSetChange, RequestGuard, SaveInto, SavedAs, Spot, ToFix, chosen_for_a_set,
 };
 
 #[derive(Clone)]
@@ -19,6 +21,7 @@ pub(super) struct Saving {
     closes: bool,
     answers: Answers,
     is_as_typed: bool,
+    is_all_not_secret: bool,
     header_sets: Option<HeaderSetChange>,
 }
 
@@ -35,6 +38,7 @@ impl Saving {
             closes,
             answers: Answers::default(),
             is_as_typed: false,
+            is_all_not_secret: false,
             header_sets: None,
         }
     }
@@ -96,32 +100,58 @@ impl Guarding {
         group.or_else(|| self.saving.path.enclosing_group())
     }
 
+    fn moves_first(&self) -> bool {
+        self.saving.into.is_none() && self.saving.header_sets.is_none()
+    }
+
     pub fn model(&self, session: &WorkspaceSession) -> RequestGuard {
-        let field = |finding: &Finding| GuardedField {
-            place: place_name(&finding.place),
-            value: finding.text(),
-            can_be_moved: finding.remedy != Remedy::EditByHand,
-        };
-        let values = self.findings.iter().map(field).collect();
+        let path = self.saving.path.clone();
         if self.saving.header_sets.is_some() {
+            let globals = DocPath::globals();
             return RequestGuard {
-                path: self.saving.path.clone(),
+                path,
                 file: DocPath::workspace().as_str().to_owned().into(),
-                group: session.title_of(&DocPath::globals()).into(),
-                values,
+                group: session.title_of(&globals).into(),
+                values: self.fields(session, &globals),
+                moves_first: false,
             };
         }
         let stem = match &self.saving.into {
             Some((_, name)) => name.as_str().to_owned(),
-            None => self.saving.path.file_stem().to_owned(),
+            None => path.file_stem().to_owned(),
         };
-        let group = self.group().map(|group| collection_of(session, &group));
-        RequestGuard {
-            path: self.saving.path.clone(),
-            file: format!("{stem}.yaml").into(),
-            group: group.unwrap_or_default().into(),
-            values,
+        let group = self.group();
+        let title = group.as_ref().map(|group| collection_of(session, group));
+        let mut home = group.unwrap_or_else(|| path.clone());
+        if self.saving.into.is_some() {
+            while let Some(outer) = home.enclosing_group() {
+                home = outer;
+            }
+        } else {
+            home = path.clone();
         }
+        RequestGuard {
+            values: self.fields(session, &home),
+            path,
+            file: format!("{stem}.yaml").into(),
+            group: title.unwrap_or_default().into(),
+            moves_first: self.moves_first(),
+        }
+    }
+
+    fn fields(
+        &self,
+        session: &WorkspaceSession,
+        home: &DocPath,
+    ) -> Vec<crate::screens::request::model::GuardedField> {
+        let names = session.names_of_the_moves(home, &self.findings);
+        let fields = self.findings.iter().enumerate();
+        fields
+            .map(|(index, finding)| {
+                let names = names.get(index).map(Vec::as_slice);
+                guarded(finding, names.unwrap_or_default())
+            })
+            .collect()
     }
 }
 
@@ -174,6 +204,9 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(open) = &mut self.open {
+            open.request.to_fix = None;
+        }
         let work = saving.clone();
         let branch = self.open.as_ref().map(|open| open.branch.clone());
         self.in_background(
@@ -200,6 +233,7 @@ impl Desk {
                         let group = path.enclosing_group();
                         let saved = match group {
                             _ if saving.is_as_typed => SavedAs::AsTyped,
+                            _ if saving.is_all_not_secret => SavedAs::NotSecret,
                             Some(group) if count > 0 => SavedAs::Moved {
                                 count,
                                 group: collection_of(&open.session, &group).into(),
@@ -263,24 +297,131 @@ impl Desk {
         let Some(Asked::Guard(guarding)) = open.request.asked.take_if(is_this) else {
             return;
         };
+        let (not_secret, at) = match answer {
+            GuardAnswer::SaveAsItIs => {
+                return self.save_anyway(guarding, |_| Answer::SaveAsItIs, true, window, cx);
+            }
+            GuardAnswer::Move { not_secret } => {
+                let given = |index| {
+                    if not_secret.contains(&index) {
+                        Answer::NotASecret
+                    } else {
+                        Answer::KeepSecret
+                    }
+                };
+                return self.save_anyway(guarding, given, false, window, cx);
+            }
+            GuardAnswer::Fix { not_secret } => (not_secret, None),
+            GuardAnswer::Show { not_secret, at } => (not_secret, Some(*at)),
+        };
+        self.fix_by_hand(guarding, not_secret, at, window, cx);
+    }
+
+    fn save_anyway(
+        &mut self,
+        guarding: Guarding,
+        given: impl Fn(usize) -> Answer,
+        is_as_typed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Guarding { saving, findings } = guarding;
-        let answers = findings.iter().enumerate();
-        let answers = answers.fold(saving.answers.clone(), |answers, (index, finding)| {
-            let given = match answer {
-                GuardAnswer::SaveAsItIs => Answer::SaveAsItIs,
-                GuardAnswer::Move { not_secret } if not_secret.contains(&index) => {
-                    Answer::NotASecret
-                }
-                GuardAnswer::Move { .. } => Answer::KeepSecret,
-            };
-            answers.with(finding, given)
-        });
+        let is_all_not_secret = (0..findings.len()).all(|index| given(index) == Answer::NotASecret);
         let saving = Saving {
-            answers,
-            is_as_typed: *answer == GuardAnswer::SaveAsItIs,
+            answers: answered(&saving.answers, &findings, given),
+            is_as_typed,
+            is_all_not_secret,
             ..saving
         };
         self.show_requests(window, cx);
         self.save_with_answers(saving, window, cx);
     }
+
+    fn fix_by_hand(
+        &mut self,
+        guarding: Guarding,
+        not_secret: &[usize],
+        at: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moves = at.is_none() && guarding.moves_first();
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        let session = open.session.clone();
+        let path = guarding.saving.path.clone();
+        let fields = guarding.fields(&session, &path);
+        let places: Vec<Option<Spot>> = (fields.iter().enumerate())
+            .filter(|(index, field)| !field.can_be_moved && !not_secret.contains(index))
+            .map(|(_, field)| field.spot)
+            .collect();
+        if guarding.saving.header_sets.is_some() {
+            self.show_requests(window, cx);
+            return;
+        }
+        open.session.open_tab(TabMenu::Request, &path);
+        open.request.to_fix = None;
+        let group = path.enclosing_group();
+        let to_fix = ToFix {
+            number: open.request.next_fix(),
+            first: at.unwrap_or_default(),
+            moved: 0,
+            group: group
+                .map(|group| collection_of(&session, &group).into())
+                .unwrap_or_default(),
+            places,
+        };
+        if !moves {
+            open.request.to_fix = Some((path, to_fix));
+            self.show_requests(window, cx);
+            return;
+        }
+        let Guarding { saving, findings } = guarding;
+        let answers = answered(&saving.answers, &findings, |index| {
+            if not_secret.contains(&index) {
+                Answer::NotASecret
+            } else if findings[index].remedy == Remedy::EditByHand {
+                Answer::SaveAsItIs
+            } else {
+                Answer::KeepSecret
+            }
+        });
+        let moving = path.clone();
+        self.show_requests(window, cx);
+        self.in_background(
+            window,
+            cx,
+            move |session| session.move_out_of_the_draft(&moving, &answers),
+            move |desk, moved, window, cx| {
+                let Some(open) = &mut desk.open else {
+                    return;
+                };
+                match moved {
+                    Ok(MoveOutcome::Moved(names)) => {
+                        let to_fix = ToFix {
+                            moved: names.len(),
+                            ..to_fix
+                        };
+                        open.request.to_fix = Some((path, to_fix));
+                    }
+                    Ok(MoveOutcome::NeedsAnswer(findings)) => {
+                        let guarding = Guarding { saving, findings };
+                        open.request.asked = Some(Asked::Guard(guarding));
+                    }
+                    Ok(MoveOutcome::Conflict) => {}
+                    Err(error) => desk.tell_not_saved(&error, &path, cx),
+                }
+                desk.show_requests(window, cx);
+                desk.flush(window, cx);
+            },
+        );
+    }
+}
+
+fn answered(before: &Answers, findings: &[Finding], given: impl Fn(usize) -> Answer) -> Answers {
+    let findings = findings.iter().enumerate();
+    findings.fold(before.clone(), |answers, (index, finding)| {
+        answers.with(finding, given(index))
+    })
 }

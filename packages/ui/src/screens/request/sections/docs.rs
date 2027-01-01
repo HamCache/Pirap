@@ -1,12 +1,13 @@
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, Subscription, Window, div, px};
 use pirap_components::{
-    Button, Mark, MarkdownEditor, MarkdownEvent, MarkdownStatus, MarkdownView, rich, words,
+    Button, Mark, MarkdownEditor, MarkdownEvent, MarkdownPanes, MarkdownStatus, MarkdownView, rich,
+    words,
 };
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use super::{Shown, Tab, dot_when};
+use super::{Section, Shown, Tab, dot_when};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::inputs::head;
 use crate::screens::request::model::{Page, RequestChange, RequestCommand};
@@ -33,6 +34,15 @@ fn status_of(page: &Page) -> Option<MarkdownStatus> {
 
 fn open_link(screen: &mut RequestScreen, link: &str, cx: &mut Context<RequestScreen>) {
     screen.send(RequestCommand::OpenLink(link.to_owned()), cx);
+}
+
+impl Docs {
+    pub(super) fn forget_the_mark(&self, cx: &mut gpui_kit::App) {
+        if let Some(editing) = &self.editing {
+            let code = editing.editor.read(cx).code().clone();
+            code.update(cx, |code, cx| code.mark_line(None, cx));
+        }
+    }
 }
 
 impl Tab for Docs {
@@ -64,7 +74,13 @@ impl Tab for Docs {
     ) -> AnyElement {
         let page = shown.page;
         let content = match &self.editing {
-            Some(editing) => editing.editor.clone().into_any_element(),
+            Some(editing) => {
+                let title = Msg::DocsTitle.text(cx);
+                editing
+                    .editor
+                    .update(cx, |editor, cx| editor.set_label(title, cx));
+                editing.editor.clone().into_any_element()
+            }
             None if page.request.docs.trim().is_empty() => nothing_written(cx),
             None => reading(page, cx),
         };
@@ -129,6 +145,38 @@ fn reading(page: &Page, cx: &mut Context<RequestScreen>) -> AnyElement {
 }
 
 impl RequestScreen {
+    pub(super) fn point_at_docs(
+        &mut self,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_section(Section::Docs, window, cx);
+        let Some(page) = &self.model.page else {
+            return;
+        };
+        if let Some(editor) = &mut self.editor {
+            let tab = &mut editor.sections.docs;
+            tab.get_or_insert_with(|| Docs::new(page, window, cx));
+        }
+        if self.docs_tab().is_some_and(|docs| docs.editing.is_none()) {
+            self.edit_docs(window, cx);
+        }
+        let Some(editing) = self.docs_tab().and_then(|docs| docs.editing.as_ref()) else {
+            return;
+        };
+        editing.editor.clone().update(cx, |editor, cx| {
+            if editor.panes() == MarkdownPanes::Result {
+                editor.set_panes(MarkdownPanes::Write, cx);
+            }
+            editor.code().update(cx, |code, cx| {
+                code.jump_to(line, window, cx);
+                code.mark_line(Some(line), cx);
+            });
+            editor.focus(window, cx);
+        });
+    }
+
     fn edit_docs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.model.page.clone() else {
             return;

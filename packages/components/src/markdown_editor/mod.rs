@@ -158,6 +158,14 @@ impl MarkdownEditor {
         self.show_the_result(cx);
     }
 
+    pub fn set_label(&mut self, label: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let label = label.into();
+        if self.label != label {
+            self.label = label;
+            cx.notify();
+        }
+    }
+
     pub fn set_status(&mut self, status: Option<MarkdownStatus>, cx: &mut Context<Self>) {
         if self.status != status {
             self.status = status;

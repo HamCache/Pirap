@@ -4,6 +4,7 @@ mod body;
 mod docs;
 mod example;
 mod headers;
+mod leak;
 mod params;
 mod script;
 mod settings;
@@ -17,14 +18,14 @@ use pirap_application::session::{
 };
 use pirap_components::Toast;
 use pirap_domain::request::Request;
-use pirap_domain::{DocPath, HeaderEntry, SecretValue, Timestamp, VarName};
+use pirap_domain::{DocPath, HeaderEntry, Timestamp, VarName};
 use pirap_text::Msg;
 
 use crate::dev::states::NOW;
 use crate::screens::request::answer::AnswerPart;
 use crate::screens::request::model::{
-    ChangedField, Destination, GroupChoice, GuardedField, MoveNote, Moving, Page, Question,
-    RequestGuard, RequestModel, RequestNotice, SavedAs,
+    ChangedField, Destination, GroupChoice, MoveNote, Moving, Page, Question, RequestModel,
+    RequestNotice, SavedAs,
 };
 use crate::screens::request::outcome::Reply;
 use crate::screens::request::sections::Section;
@@ -236,20 +237,6 @@ fn conflict() -> RequestModel {
     model
 }
 
-fn guard() -> Question {
-    let field = |place: &'static str| GuardedField {
-        place: place.into(),
-        value: SecretValue::new("made-up-4242424242"),
-        can_be_moved: true,
-    };
-    Question::Guard(RequestGuard {
-        path: in_orders("create-order"),
-        file: "create-order.yaml".into(),
-        group: "Orders".into(),
-        values: vec![field("X-Api-Key"), field("partner_key")],
-    })
-}
-
 fn changes() -> Question {
     let row = |field: &'static str, from: &'static str, to: &'static str| ChangedField {
         field: field.into(),
@@ -393,7 +380,13 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         "save-to" => save_to(),
         "no-collections" => RequestModel::default(),
         "example" => example::state(&example_words(cx)),
-        "guard" => asking(guard()),
+        "guard" | "leak" => leak::only_movable(),
+        "leakmix" => leak::mixed(),
+        "leakonly" => leak::only_stuck(),
+        "leakgo" => leak::to_fix(0),
+        "leakdoc" => leak::to_fix(1),
+        "leakdesc" => leak::to_fix(2),
+        "asis" => saved(SavedAs::AsTyped),
         "moved" => saved(SavedAs::Moved {
             count: 2,
             group: "Orders".into(),

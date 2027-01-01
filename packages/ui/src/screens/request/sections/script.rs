@@ -145,6 +145,19 @@ impl Script {
         code.update(cx, |code, cx| code.jump_to(line as usize, window, cx));
     }
 
+    pub(super) fn point_at(&mut self, moment: ScriptMoment, line: u32, cx: &mut App) {
+        let code = self.editor_of(moment).code();
+        code.update(cx, |code, cx| code.mark_line(Some(line as usize), cx));
+    }
+
+    pub(super) fn forget_the_mark(&mut self, cx: &mut App) {
+        for moment in [ScriptMoment::BeforeRequest, ScriptMoment::AfterAnswer] {
+            let code = self.editor_of(moment).code();
+            code.update(cx, |code, cx| code.mark_line(None, cx));
+        }
+        self.fault = None;
+    }
+
     fn insert(&self, snippet: Snippet, window: &mut Window, cx: &mut App) {
         let code = self.editor_of(self.stage).code();
         code.update(cx, |code, cx| {

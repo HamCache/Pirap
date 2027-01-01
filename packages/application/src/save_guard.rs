@@ -260,6 +260,43 @@ impl Finding {
         SecretValue::new(&self.field.text)
     }
 
+    pub fn pointer(&self) -> &str {
+        &self.id.pointer
+    }
+
+    pub fn credentials(&self) -> Vec<SecretValue> {
+        self.texts().map(SecretValue::new).collect()
+    }
+
+    pub fn masked_lines(&self, mask: &str) -> Vec<(usize, String)> {
+        let lines = self.field.text.split_inclusive('\n');
+        let mut start = 0;
+        let mut masked = Vec::new();
+        for (index, line) in lines.enumerate() {
+            let line_start = start;
+            start += line.len();
+            let line = line.trim_end_matches(['\n', '\r']);
+            let end = line_start + line.len();
+            let mut shown = String::new();
+            let mut done = line_start;
+            let mut is_touched = false;
+            for part in &self.parts {
+                if part.start >= end || part.end <= done {
+                    continue;
+                }
+                is_touched = true;
+                shown.push_str(&self.field.text[done..part.start.max(done)]);
+                shown.push_str(mask);
+                done = part.end.min(end);
+            }
+            if is_touched {
+                shown.push_str(&self.field.text[done..end]);
+                masked.push((index + 1, shown));
+            }
+        }
+        masked
+    }
+
     fn texts(&self) -> impl Iterator<Item = &str> {
         self.parts.iter().map(|part| &self.field.text[part.clone()])
     }
@@ -446,6 +483,19 @@ impl<'a> SaveGuard<'a> {
             })
     }
 
+    pub fn names_of_the_moves(findings: &[Finding], home: &VariableHome<'_>) -> Vec<Vec<VarName>> {
+        let mut moves = Moves::new(home);
+        findings
+            .iter()
+            .map(|finding| {
+                if finding.remedy == Remedy::MoveToSecretVariable {
+                    let _ = moves.text_without(finding);
+                }
+                std::mem::take(&mut moves.in_order)
+            })
+            .collect()
+    }
+
     pub fn pass(
         self,
         document: Document,
@@ -552,6 +602,7 @@ struct Moves<'a> {
     home: &'a VariableHome<'a>,
     values: BTreeMap<VarName, SecretValue>,
     names_used: BTreeSet<VarName>,
+    in_order: Vec<VarName>,
 }
 
 impl<'a> Moves<'a> {
@@ -560,6 +611,7 @@ impl<'a> Moves<'a> {
             home,
             values: BTreeMap::new(),
             names_used: BTreeSet::new(),
+            in_order: Vec::new(),
         }
     }
 
@@ -595,6 +647,7 @@ impl<'a> Moves<'a> {
             .expect("numbers never run out before names do");
         self.values.insert(name.clone(), value.clone());
         self.names_used.insert(name.clone());
+        self.in_order.push(name.clone());
         name
     }
 

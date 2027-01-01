@@ -67,7 +67,7 @@ pub use place::{EditPlace, Landed};
 pub use records::{HistoryView, HistoryWaiting};
 pub use request_menu::{RequestItem, RequestMenu};
 pub use requests::{FieldState, SecretFieldView};
-pub use saving::SaveOutcome;
+pub use saving::{MoveOutcome, SaveOutcome};
 pub use search::{Found, FoundKind};
 pub use sources::{
     ChosenRow, ExportPreview, ImportGroup, ImportPreview, ImportSummary, SourceProblem, SourceState,

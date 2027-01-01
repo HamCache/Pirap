@@ -15,7 +15,7 @@ use pirap_text::{Msg, digits};
 
 use super::RequestScreen;
 use super::inputs::Secrets;
-use super::model::{Page, RequestChange, RowIsGone};
+use super::model::{Page, RequestChange, RowIsGone, Spot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Section {
@@ -269,6 +269,54 @@ impl RequestScreen {
             let tab = &mut editor.sections.script;
             tab.get_or_insert_with(|| script::Script::new(page, window, cx))
                 .jump(moment, line, window, cx);
+        }
+    }
+
+    pub(super) fn point_at(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        let (section, row) = match spot {
+            Spot::Script { moment, line } => {
+                self.show_script_line(moment, line, window, cx);
+                if let Some(script) = self.editor.as_mut().and_then(|it| it.sections.script()) {
+                    script.point_at(moment, line, cx);
+                }
+                return;
+            }
+            Spot::Docs { line } => return self.point_at_docs(line, window, cx),
+            Spot::HeaderNote { row } => (Section::Headers, row),
+            Spot::ParamNote { row } => (Section::Params, row),
+            Spot::BodyNote { row } => (Section::Body, row),
+        };
+        self.show_section(section, window, cx);
+        let Some((page, editor)) = self.model.page.as_ref().zip(self.editor.as_mut()) else {
+            return;
+        };
+        let sections = &mut editor.sections;
+        match section {
+            Section::Headers => sections
+                .headers
+                .get_or_insert_with(|| headers::Headers::new(page, window, cx))
+                .point_at(row, window, cx),
+            Section::Params => sections
+                .params
+                .get_or_insert_with(|| params::Params::new(page, window, cx))
+                .point_at(row, window, cx),
+            Section::Body => sections
+                .body
+                .get_or_insert_with(|| body::Body::new(page, window, cx))
+                .point_at(&page.request.body, row, window, cx),
+            Section::Auth | Section::Script | Section::Settings | Section::Docs => {}
+        }
+    }
+
+    pub(super) fn forget_the_mark(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        if let Some(script) = editor.sections.script() {
+            script.forget_the_mark(cx);
+        }
+        if let Some(docs) = &editor.sections.docs {
+            docs.forget_the_mark(cx);
         }
     }
 

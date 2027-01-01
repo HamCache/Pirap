@@ -3,6 +3,7 @@ mod card;
 pub(crate) mod desk;
 mod editor;
 mod files;
+mod fixing;
 mod guard;
 mod header;
 mod header_sets;
@@ -53,6 +54,7 @@ pub struct RequestScreen {
     outbox: Outbox,
     naming: Option<Naming>,
     asking: Option<Asking>,
+    fixing: fixing::Fixing,
     tree: TreeUi,
     tab_focus: HashMap<DocPath, FocusHandle>,
     tab_scroll: ScrollHandle,
@@ -75,6 +77,7 @@ impl RequestScreen {
             outbox,
             naming: None,
             asking: None,
+            fixing: fixing::Fixing::default(),
             tree: TreeUi::new(cx),
             tab_focus: HashMap::new(),
             tab_scroll: ScrollHandle::new(),
@@ -134,6 +137,7 @@ impl RequestScreen {
         if let Some(kept) = kept {
             self.card = kept;
         }
+        self.follow_the_fix(window, cx);
         self.keep_time(window, cx);
         self.keep_the_tree_menu_open(window, cx);
         self.let_the_note_fade(window, cx);

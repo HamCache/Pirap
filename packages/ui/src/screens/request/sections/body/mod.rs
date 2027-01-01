@@ -29,6 +29,20 @@ pub(super) struct Body {
 }
 
 impl Body {
+    pub(super) fn point_at(
+        &mut self,
+        body: &request::Body,
+        row: usize,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) {
+        if matches!(body, request::Body::FormData { .. }) {
+            self.form.point_at_description(row, window, cx);
+        } else {
+            self.urlencoded.point_at_description(row, window, cx);
+        }
+    }
+
     pub fn attach(
         &mut self,
         row: RowId,
