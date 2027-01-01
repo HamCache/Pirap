@@ -309,11 +309,13 @@ impl Desk {
             window,
             cx,
             move |session| {
-                let failed = undos.iter().find(|(_, undo)| {
+                let mut failed = None;
+                for (side, undo) in &undos {
                     let undone = session.undo_variable(undo, &Actor::User);
-                    !matches!(undone, Ok(VariableUndone::Undone))
-                });
-                let failed = failed.map(|(side, _)| *side);
+                    if !matches!(undone, Ok(VariableUndone::Undone)) {
+                        failed.get_or_insert(*side);
+                    }
+                }
                 let documents = undos.iter().map(|(_, undo)| undo.document().clone());
                 (failed, documents.collect::<Vec<_>>())
             },

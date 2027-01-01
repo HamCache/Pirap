@@ -6,14 +6,16 @@ use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
-use pirap_domain::{AuthData, DocPath, Document, Environment, Globals, HeaderEntry, Variable};
+use pirap_domain::{
+    AuthData, DocPath, Document, Environment, Globals, Group, HeaderEntry, Variable,
+};
 use pirap_ui::dev::states::variable;
 use pirap_ui::screens::request::model::RequestCommand;
 use pirap_ui::shared::{Command, Menu};
 
 use common::Opened;
-use common::requests::{in_orders, open_requests, request, shop_with};
-use common::shop::{Shop, dev, staging};
+use common::requests::{in_orders, open_requests, path, request, shop_with};
+use common::shop::{Shop, dev, staging, values};
 
 const VARIABLE: &str = "{{base_url}}";
 const OPENS: Duration = Duration::from_millis(260);
@@ -466,5 +468,37 @@ fn an_undo_after_a_change_elsewhere_says_so_and_keeps_the_other_value(cx: &mut T
         secret(&shop, "api_token").as_deref(),
         Some("made-up-elsewhere")
     );
+    assert!(app.says("Could not undo, because dev.yaml changed elsewhere"));
+}
+
+const COLLECTION: &str = "variable-card-collection";
+
+fn in_both() -> Shop {
+    let shop = one_url(VARIABLE);
+    let orders = Document::Collection(Group {
+        name: "Orders".to_owned(),
+        variables: vec![Variable::plain(
+            variable("base_url"),
+            "http://collection.test",
+        )],
+        ..Group::default()
+    });
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(path("collections/orders/collection.yaml"), orders);
+    shop
+}
+
+#[gpui_kit::test]
+fn the_second_place_is_undone_when_the_first_cannot_be(cx: &mut TestAppContext) {
+    let shop = in_both();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.click(COLLECTION);
+    app.replace("http://new-collection.test");
+    type_over(&mut app, NEW);
+    app.press("enter");
+    shop.edit_outside(&dev(), values(&[("base_url", "http://elsewhere.test")]));
+    app.settle();
+    press_the_button(&mut app, "variable-card-undo");
+    assert_eq!(app.find(COLLECTION).value(), Some("http://collection.test"));
     assert!(app.says("Could not undo, because dev.yaml changed elsewhere"));
 }
