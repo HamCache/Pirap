@@ -108,6 +108,13 @@ impl Page<'_, Form> {
         })
     }
 
+    fn is_said_as_text(&mut self, words: &str) -> bool {
+        self.cx.update(|window, _| {
+            let shown = texts(window);
+            shown.iter().any(|text| text.text() == words)
+        })
+    }
+
     fn label(&mut self, id: &'static str) -> String {
         self.cx
             .update(|window, _| window.find(id).label().unwrap_or_default().to_owned())
@@ -519,4 +526,25 @@ fn escape_that_closes_the_suggestions_does_not_let_tab_leave(cx: &mut TestAppCon
     page.press("escape");
     page.press("tab");
     assert!(!page.is_in_the_editor(), "with no list, escape arms it");
+}
+
+#[gpui_kit::test]
+fn the_limit_of_find_is_checked_after_an_edit(cx: &mut TestAppContext) {
+    let mut page = page(cx, CodeLanguage::Plain, "id");
+    let found = |page: &mut Page<'_, Form>| {
+        page.settle();
+        page.editor(|state| state.search_session().matcher.len())
+    };
+    page.press("cmd-f");
+    page.write("id");
+    page.code(|text, window, cx| text.focus(window, cx));
+    page.press("cmd-a");
+    page.cx
+        .write_to_clipboard(gpui_kit::ClipboardItem::new_string("id ".repeat(20_010)));
+    page.press("cmd-v");
+    assert_eq!(found(&mut page), 0);
+    assert!(page.is_said_as_text("Too many. Type more."));
+    page.press("cmd-a");
+    page.write("id id");
+    assert_eq!(found(&mut page), 2, "fewer are searched again");
 }

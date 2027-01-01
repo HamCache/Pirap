@@ -107,6 +107,15 @@ impl CodeText {
         cx.notify();
     }
 
+    pub(super) fn check_the_limit_of_find(&mut self, cx: &mut Context<Self>) {
+        let Some(find) = &self.find else { return };
+        let query = find.query.read(cx).value();
+        let text = self.state.read(cx).text();
+        if is_crowded(text.chunks(), &query) != find.has_too_many {
+            self.look_for(cx);
+        }
+    }
+
     pub(super) fn forget_what_was_found(&mut self, cx: &mut Context<Self>) {
         if self.find.is_some() {
             self.state

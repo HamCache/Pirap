@@ -257,6 +257,7 @@ impl CodeText {
     fn heard_a_change(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.wrap(self.wants_wrap && self.can_wrap(cx), window, cx);
         self.read_variables(cx);
+        self.check_the_limit_of_find(cx);
         self.marked.set(None);
         self.problems.clear();
         self.leaves_with_tab = false;
