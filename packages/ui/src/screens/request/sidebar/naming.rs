@@ -9,7 +9,7 @@ use pirap_components::Field;
 use pirap_domain::{DocKind, DocPath};
 use pirap_text::Msg;
 
-use super::{STEP, SentName, focus_again};
+use super::{NameBox, STEP, SentName, focus_again};
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{RequestCommand, TreeCommand};
 
@@ -226,16 +226,19 @@ impl RequestScreen {
             Err(_) => Msg::EnvironmentNameInvalid,
             Ok(_) if is_taken => Msg::EnvironmentNameTaken,
             Ok(name) => {
-                if let Some(naming) = self.tree.naming.take() {
-                    focus_again(naming.before.as_ref(), window, cx);
-                    self.tree.sent_name = Some(SentName::InTheTree(naming));
-                }
                 let command = match of {
                     NameFor::NewRequest(into) => TreeCommand::CreateRequest { into, name },
                     NameFor::NewFolder(into) => TreeCommand::CreateFolder { into, name },
                     NameFor::Rename(path) => TreeCommand::Rename { path, name },
                     NameFor::Duplicate(path) => TreeCommand::Duplicate { path, name },
                 };
+                if let Some(naming) = self.tree.naming.take() {
+                    focus_again(naming.before.as_ref(), window, cx);
+                    self.tree.sent_names.push(SentName {
+                        command: command.clone(),
+                        from: NameBox::InTheTree(naming),
+                    });
+                }
                 self.send(RequestCommand::Tree(command), cx);
                 return;
             }

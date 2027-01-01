@@ -40,7 +40,7 @@ enum New {
 pub(super) struct TreeUi {
     menu: Option<menu::OpenTreeMenu>,
     naming: Option<naming::TreeNaming>,
-    sent_name: Option<SentName>,
+    sent_names: Vec<SentName>,
     fading: Option<Task<()>>,
     fading_number: Option<u64>,
     is_note_hovered: bool,
@@ -59,7 +59,7 @@ impl TreeUi {
         Self {
             menu: None,
             naming: None,
-            sent_name: None,
+            sent_names: Vec::new(),
             fading: None,
             fading_number: None,
             is_note_hovered: false,
@@ -81,9 +81,15 @@ impl TreeUi {
     pub(super) fn leave(&mut self) {
         self.menu = None;
         self.naming = None;
-        self.sent_name = None;
+        self.sent_names.clear();
         self.drag = None;
         self.lands_on = None;
+    }
+
+    fn take_the_box_of(&mut self, sent: &TreeCommand) -> Option<NameBox> {
+        let mut names = self.sent_names.iter();
+        let index = names.position(|name| name.command == *sent)?;
+        Some(self.sent_names.remove(index).from)
     }
 
     pub(super) fn follow_the_move(&mut self, moved: &MovedItem) {
@@ -100,7 +106,12 @@ pub(super) struct Naming {
     _typing: Subscription,
 }
 
-enum SentName {
+struct SentName {
+    command: TreeCommand,
+    from: NameBox,
+}
+
+enum NameBox {
     InTheTree(naming::TreeNaming),
     OfACollection(Naming),
 }
@@ -270,26 +281,31 @@ impl RequestScreen {
         cx.notify();
     }
 
-    pub(super) fn name_is_used(&mut self) {
-        self.tree.sent_name = None;
+    pub(super) fn name_is_used(&mut self, sent: &TreeCommand) {
+        self.tree.take_the_box_of(sent);
     }
 
-    pub(super) fn name_is_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(sent) = self.tree.sent_name.take() else {
+    pub(super) fn name_is_refused(
+        &mut self,
+        sent: &TreeCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(from) = self.tree.take_the_box_of(sent) else {
             return;
         };
-        let (input, before) = match &sent {
-            SentName::InTheTree(naming) => naming.input_and_focus_before(),
-            SentName::OfACollection(naming) => (naming.input.clone(), naming.before.clone()),
+        let (input, before) = match &from {
+            NameBox::InTheTree(naming) => naming.input_and_focus_before(),
+            NameBox::OfACollection(naming) => (naming.input.clone(), naming.before.clone()),
         };
-        match sent {
-            SentName::InTheTree(naming) if self.tree.naming.is_none() => {
+        match from {
+            NameBox::InTheTree(naming) if self.tree.naming.is_none() => {
                 self.tree.naming = Some(naming);
             }
-            SentName::OfACollection(naming) if self.naming.is_none() => {
+            NameBox::OfACollection(naming) if self.naming.is_none() => {
                 self.naming = Some(naming);
             }
-            SentName::InTheTree(_) | SentName::OfACollection(_) => return,
+            NameBox::InTheTree(_) | NameBox::OfACollection(_) => return,
         }
         let is_where_it_was = before.is_some_and(|before| before.is_focused(window));
         if is_where_it_was || self.has_the_focus_or_nothing_has(window, cx) {
@@ -311,11 +327,14 @@ impl RequestScreen {
             Err(_) => naming.problem = Some(Msg::EnvironmentNameInvalid),
             Ok(_) if is_taken => naming.problem = Some(Msg::EnvironmentNameTaken),
             Ok(name) => {
+                let command = TreeCommand::CreateCollection(name);
                 if let Some(naming) = self.naming.take() {
                     focus_again(naming.before.as_ref(), window, cx);
-                    self.tree.sent_name = Some(SentName::OfACollection(naming));
+                    self.tree.sent_names.push(SentName {
+                        command: command.clone(),
+                        from: NameBox::OfACollection(naming),
+                    });
                 }
-                let command = TreeCommand::CreateCollection(name);
                 self.send(RequestCommand::Tree(command), cx);
             }
         }

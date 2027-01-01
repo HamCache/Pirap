@@ -794,3 +794,77 @@ fn files_are_looked_at_again_after_a_look_that_broke(cx: &mut TestAppContext) {
     let missing = [("slip.pdf".to_owned(), UnreadyFile::Missing)];
     assert_eq!(app.page().unready_files, missing.into());
 }
+
+fn name_a_folder_at_once(app: &mut Opened<'_>, name: &str) {
+    let row = app.row("Orders");
+    app.cx.update(|window, cx| {
+        window.click(("row-menu", row), cx);
+        window.render_frame(cx);
+        window.click("tree-new-folder", cx);
+        window.render_frame(cx);
+        window.input(name, cx);
+        window.press("enter", cx);
+        window.render_frame(cx);
+    });
+}
+
+fn after_two_names_on_their_way<'a>(
+    refused: &str,
+    cx: &'a mut TestAppContext,
+) -> (Shop, Opened<'a>) {
+    let shop = shop_with_a_list();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let work = workers(&app);
+    let write = SlowWrite::next(&shop);
+    name_a_folder_at_once(&mut app, "First");
+    write.wait_for_its_start(&mut app);
+    name_a_folder_at_once(&mut app, "Second");
+    let documents = shop.workspace.documents.clone();
+    let fail = move || documents.fail_next(StoreError::DiskFull);
+    if refused == "First" {
+        fail();
+    } else {
+        shop.workspace.documents.before_next_write(fail);
+    }
+    write.end();
+    let made = ["First", "Second"]
+        .into_iter()
+        .find(|name| *name != refused);
+    let made = made.expect("one of the two is made");
+    app.run_the_window_until("the other folder is made", |app| has_row(app, made));
+    drop(work);
+    app.settle();
+    (shop, app)
+}
+
+fn has_row(app: &mut Opened<'_>, name: &str) -> bool {
+    let shell = app.shell.clone();
+    shell.read_with(app.cx, |shell, cx| {
+        let menu = &shell.request.read(cx).model.menu;
+        menu.tree.iter().any(|item| item.name == name)
+    })
+}
+
+fn assert_the_refused_name_comes_back(refused: &str, cx: &mut TestAppContext) {
+    let (_shop, mut app) = after_two_names_on_their_way(refused, cx);
+    assert!(app.has("tree-name"), "{:?}", app.texts());
+    assert_eq!(app.find("tree-name").value(), Some(refused));
+    assert!(app.is_focused("tree-name"));
+    assert!(!has_row(&mut app, refused));
+
+    app.press("enter");
+    app.settle_until("the name is used", |app| has_row(app, refused));
+    assert!(!app.has("tree-name"));
+    app.close();
+}
+
+#[gpui_kit::test]
+fn a_refused_name_comes_back_although_another_was_sent_after_it(cx: &mut TestAppContext) {
+    assert_the_refused_name_comes_back("First", cx);
+}
+
+#[gpui_kit::test]
+fn a_refused_name_comes_back_although_one_sent_before_it_was_used(cx: &mut TestAppContext) {
+    assert_the_refused_name_comes_back("Second", cx);
+}

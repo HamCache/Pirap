@@ -181,14 +181,17 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let sent = command.clone();
         match command {
             TreeCommand::CreateCollection(name) => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.create_collection(&name, &Actor::User),
                 |_, _, _, _| {},
             ),
             TreeCommand::CreateRequest { into, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.create_request(&into, &name, &Actor::User),
@@ -197,18 +200,21 @@ impl Desk {
                 },
             ),
             TreeCommand::CreateFolder { into, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.create_folder(&into, &name, &Actor::User),
                 |_, _, _, _| {},
             ),
             TreeCommand::Rename { path, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.rename_in_tree(&path, &name, &Actor::User),
                 |_, (), _, _| {},
             ),
             TreeCommand::Duplicate { path, name } => self.use_the_name(
+                sent,
                 window,
                 cx,
                 move |session| session.duplicate_in_tree(&path, &name, None, &Actor::User),
@@ -275,16 +281,17 @@ impl Desk {
 
     fn use_the_name<T: Send + 'static>(
         &mut self,
+        sent: TreeCommand,
         window: &mut Window,
         cx: &mut Context<Self>,
         change: impl FnOnce(&WorkspaceSession) -> Result<T, TreeError> + Send + 'static,
         then: impl FnOnce(&mut Self, T, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        self.in_background(window, cx, change, |desk, changed, window, cx| {
+        self.in_background(window, cx, change, move |desk, changed, window, cx| {
             let screen = desk.shell.read(cx).request.clone();
             screen.update(cx, |screen, cx| match &changed {
-                Ok(_) => screen.name_is_used(),
-                Err(_) => screen.name_is_refused(window, cx),
+                Ok(_) => screen.name_is_used(&sent),
+                Err(_) => screen.name_is_refused(&sent, window, cx),
             });
             desk.end_the_change(changed, then, window, cx);
         });
