@@ -4,7 +4,9 @@ mod common;
 
 use common::Opened;
 use common::shop::Shop;
-use gpui_kit::{Modifiers, TestAppContext, point, px, size};
+use gpui_kit::{
+    Modifiers, MouseDownEvent, MouseUpEvent, Pixels, Point, TestAppContext, point, px, size,
+};
 use pirap_application::ports::DocumentStore as _;
 use pirap_domain::{Cookie, Cookies, LanguageCode, SameSite, SecretValue, Timestamp};
 use pirap_ui::dev::states::STATES;
@@ -45,13 +47,17 @@ fn shop_with_cookies() -> Shop {
         cookie("shop.test", "theme", "blue-mode", 2),
         cookie("auth.test", "refresh", "made-up-refresh", 3),
     ];
+    put(&shop, &cookies);
+    shop
+}
+
+fn put(shop: &Shop, cookies: &[Cookie]) {
     let put = |jar: &mut Cookies| {
-        for cookie in &cookies {
+        for cookie in cookies {
             jar.put(cookie.clone()).unwrap();
         }
     };
     shop.workspace.documents.change_cookies(&put).unwrap();
-    shop
 }
 
 fn kept(shop: &Shop) -> Vec<String> {
@@ -433,4 +439,67 @@ fn the_link_beside_the_cookie_header_opens_the_window(cx: &mut TestAppContext) {
     assert!(app.has("modal-panel"));
     app.click("cookies-close");
     assert!(app.is_focused("cookies"));
+}
+
+fn second_click(app: &mut Opened<'_>, position: Point<Pixels>) {
+    app.cx.simulate_event(MouseDownEvent {
+        position,
+        click_count: 2,
+        ..MouseDownEvent::default()
+    });
+    app.cx.simulate_event(MouseUpEvent {
+        position,
+        click_count: 2,
+        ..MouseUpEvent::default()
+    });
+    app.settle();
+}
+
+#[gpui_kit::test]
+fn a_double_click_deletes_one_thing_and_each_undo_puts_one_back(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    put(
+        &shop,
+        &[
+            cookie("blog.test", "draft", "made-up-draft", 4),
+            cookie("pay.test", "till", "made-up-till", 5),
+        ],
+    );
+    let all = kept(&shop);
+    let mut app = opened(&shop, cx);
+
+    app.click(("cookie-delete", SECOND));
+    app.click_twice(("cookie-delete-domain", SECOND));
+    let domains = |shop: &Shop| -> Vec<String> {
+        let kept = kept(shop);
+        let domains = kept.iter().filter_map(|text| text.split_once(' '));
+        domains.map(|(domain, _)| domain.to_owned()).collect()
+    };
+    assert_eq!(domains(&shop), ["blog.test", "pay.test", "shop.test"]);
+    app.click_twice(("cookie-delete", FIRST));
+    assert_eq!(domains(&shop), ["blog.test", "pay.test"]);
+
+    for left in [3, 4, 5] {
+        app.click(("cookie-undo", FIRST));
+        assert_eq!(kept(&shop).len(), left);
+    }
+    assert_eq!(kept(&shop), all);
+    assert!(!app.has("cookie-deleted"));
+}
+
+#[gpui_kit::test]
+fn the_second_click_on_save_deletes_nothing(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    let mut app = opened(&shop, cx);
+
+    app.click(("cookie-edit", SECOND));
+    app.click("cookie-save");
+    for id in ["cookie-delete", "cookie-delete-domain"] {
+        let place = app.find((id, FIRST)).bounds().center();
+        second_click(&mut app, place);
+        assert_eq!(kept(&shop), ALL, "{id}");
+    }
+    let place = app.find("cookies-delete-all").bounds().center();
+    second_click(&mut app, place);
+    assert_eq!(kept(&shop), ALL);
 }

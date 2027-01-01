@@ -11,7 +11,8 @@ use std::collections::HashSet;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Entity, FocusHandle, FontWeight, ScrollHandle, Subscription, Window, div, px,
+    ClickEvent, Context, Entity, FocusHandle, FontWeight, ScrollHandle, Subscription, Window, div,
+    px,
 };
 use pirap_application::session::{CookiePlace, CookieScope};
 use pirap_components::{IconButton, ModalFocus, ModalFrame, ModalKind, tip, words};
@@ -160,7 +161,16 @@ impl CookiePanel {
         self.saved(window, cx);
     }
 
-    fn delete(&mut self, scope: CookieScope, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete(
+        &mut self,
+        scope: CookieScope,
+        click: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if click.click_count() > 1 {
+            return;
+        }
         self.outbox.send(Command::DeleteCookies(scope), cx);
         self.focus_the_window(window, cx);
     }

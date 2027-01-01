@@ -71,8 +71,8 @@ impl CookiePanel {
         let delete_all = has_cookies.then(|| {
             Button::new("cookies-delete-all", Msg::CookiesDeleteAll.text(cx))
                 .kind(ButtonKind::Danger)
-                .on_click(cx.listener(|panel, _, window, cx| {
-                    panel.delete(CookieScope::All, window, cx);
+                .on_click(cx.listener(|panel, click, window, cx| {
+                    panel.delete(CookieScope::All, click, window, cx);
                 }))
         });
         div()
@@ -133,8 +133,8 @@ impl CookiePanel {
             format!("{}: {domain}", Msg::CookiesDeleteDomain.text(cx)),
             cx,
         )
-        .on_click(cx.listener(move |panel, _, window, cx| {
-            panel.delete(CookieScope::Domain(gone.clone()), window, cx);
+        .on_click(cx.listener(move |panel, click, window, cx| {
+            panel.delete(CookieScope::Domain(gone.clone()), click, window, cx);
         }));
         let heading = div()
             .flex()
@@ -217,8 +217,8 @@ impl CookiePanel {
             let label = Msg::CookiesDeleteOf { name: name.clone() };
             IconButton::new(("cookie-delete", id), Icon::Trash, label.text(cx))
                 .small()
-                .on_click(cx.listener(move |panel, _, window, cx| {
-                    panel.delete(CookieScope::One(place.clone()), window, cx);
+                .on_click(cx.listener(move |panel, click, window, cx| {
+                    panel.delete(CookieScope::One(place.clone()), click, window, cx);
                 }))
         };
         let expires = match cookie.expires {

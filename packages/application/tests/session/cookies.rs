@@ -357,7 +357,7 @@ fn a_form_that_no_cookie_can_come_from_is_refused_and_changes_nothing() {
 }
 
 #[test]
-fn one_delete_can_be_undone_until_the_next_one_or_the_window_closes() {
+fn a_delete_can_be_undone_until_the_window_closes() {
     let (_lab, session) = three_cookies();
     let all = listed(&session, "");
     let undone = || session.cookie_list().unwrap().deleted;
@@ -398,4 +398,24 @@ fn an_undone_delete_does_not_cover_a_cookie_that_came_after_it() {
     session.undo_cookie_delete().unwrap();
     assert_eq!(listed(&session, "cart"), ["shop.test cart/ newer"]);
     assert_eq!(listed(&session, "").len(), 3);
+}
+
+#[test]
+fn each_undo_puts_back_the_last_delete_that_is_left() {
+    let (_lab, session) = three_cookies();
+    let all = listed(&session, "");
+    for name in ["cart", "refresh"] {
+        let one = CookieScope::One(place(&session, name));
+        session.delete_cookies(&one).unwrap();
+    }
+    assert_eq!(listed(&session, ""), all[..1]);
+
+    let said = || session.cookie_list().unwrap().deleted;
+    assert_eq!(said().unwrap().domain.as_deref(), Some("auth.test"));
+    session.undo_cookie_delete().unwrap();
+    assert_eq!(listed(&session, ""), [all[0].clone(), all[2].clone()]);
+    assert_eq!(said().unwrap().domain.as_deref(), Some("shop.test"));
+    session.undo_cookie_delete().unwrap();
+    assert_eq!(listed(&session, ""), all);
+    assert_eq!(said(), None);
 }

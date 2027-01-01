@@ -386,7 +386,7 @@ impl WorkspaceSession {
             }
         }
         let state = self.state();
-        let deleted = state.cookies_deleted.as_ref().map(|set| DeletedCookies {
+        let deleted = state.cookies_deleted.last().map(|set| DeletedCookies {
             domain: set.domain.clone(),
             count: set.cookies.len(),
         });
@@ -444,7 +444,7 @@ impl WorkspaceSession {
                 CookieScope::Domain(domain) => Some(domain.clone()),
                 CookieScope::All => None,
             };
-            self.state().cookies_deleted = Some(DeletedSet {
+            self.state().cookies_deleted.push(DeletedSet {
                 domain,
                 cookies: removed,
             });
@@ -453,7 +453,7 @@ impl WorkspaceSession {
     }
 
     pub fn undo_cookie_delete(&self) -> Result<(), SessionError> {
-        let Some(deleted) = self.state().cookies_deleted.take() else {
+        let Some(deleted) = self.state().cookies_deleted.pop() else {
             return Ok(());
         };
         let put_back = self.change_cookies(|cookies| {
@@ -465,14 +465,14 @@ impl WorkspaceSession {
             }
         });
         if let Err(error) = put_back {
-            self.state().cookies_deleted = Some(deleted);
+            self.state().cookies_deleted.push(deleted);
             return Err(error);
         }
         Ok(())
     }
 
     pub fn forget_deleted_cookies(&self) {
-        self.state().cookies_deleted = None;
+        self.state().cookies_deleted.clear();
     }
 }
 
