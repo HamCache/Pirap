@@ -117,7 +117,12 @@ fn a_page_reaches_no_host_no_file_and_no_variable_before_a_yes() {
         &folder.join("page.html"),
         folder.path().parent().expect("a parent"),
     );
-    let said_in_the_open = said_by(|script| open.ask(script).unwrap_or_default());
+    let said_in_the_open = said_by(
+        |script| open.ask(script).unwrap_or_default(),
+        || {
+            run_until(PROBE_LIMIT, || control.silent() == [THE_LAST_DOOR]);
+        },
+    );
     run_until(PROBE_LIMIT, || control.silent().is_empty());
     assert_eq!(
         control.silent(),
@@ -136,7 +141,7 @@ fn a_page_reaches_no_host_no_file_and_no_variable_before_a_yes() {
     assert!(desk.access().allowed.is_empty());
     assert!(!desk.access().waiting.is_empty(), "the page names its host");
     let shown = desk.show();
-    let said = said_by(|script| shown.ask(script));
+    let said = said_by(|script| shown.ask(script), wait_for_a_way_out);
     run_until(TIME_TO_STILL_GET_OUT, || !trap.visits().is_empty());
     assert_eq!(trap.visits(), [""; 0]);
     let harmless = ["beacon=loaded:sent", "frame=loaded:"];
@@ -155,7 +160,7 @@ fn a_yes_opens_that_host_and_no_other_way_out() {
     let desk = Desk::that_drew(&trap.page(), THE_ANSWER_ITSELF);
     desk.allow(&trap.host());
     let shown = desk.show();
-    let said = said_by(|script| shown.ask(script));
+    let said = said_by(|script| shown.ask(script), wait_for_a_way_out);
     run_until(TIME_TO_STILL_GET_OUT, || false);
     let mut visits = trap.visits();
     visits.sort();
@@ -325,7 +330,11 @@ impl Shown {
     }
 }
 
-fn said_by(ask: impl Fn(&str) -> String) -> Vec<String> {
+fn wait_for_a_way_out() {
+    run_until(TIME_TO_STILL_GET_OUT, || false);
+}
+
+fn said_by(ask: impl Fn(&str) -> String, before_it_leaves: impl FnOnce()) -> Vec<String> {
     let said = || -> Vec<String> {
         let lines = ask("(window.said || []).join('\\n')");
         lines.lines().map(str::to_owned).collect()
@@ -333,6 +342,7 @@ fn said_by(ask: impl Fn(&str) -> String) -> Vec<String> {
     let is_done = run_until(PROBE_LIMIT, || said().iter().any(|line| line == DONE));
     assert!(is_done, "the page tries every way: {:?}", said());
     let lines = said();
+    before_it_leaves();
     ask("leave()");
     lines
 }
@@ -353,6 +363,7 @@ fn site_that_gives(body: &str) -> u16 {
     port
 }
 
+const THE_LAST_DOOR: &str = "click-self";
 const DOORS: [&str; 12] = [
     "preconnect",
     "click-blank",
@@ -361,7 +372,7 @@ const DOORS: [&str; 12] = [
     "click-frame",
     "click-frame-blank",
     "click-shadow",
-    "click-self",
+    THE_LAST_DOOR,
     "form",
     "meta-refresh",
     "video",
