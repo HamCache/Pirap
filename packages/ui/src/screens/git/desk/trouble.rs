@@ -147,7 +147,7 @@ pub(crate) fn of_git(error: ChangesError) -> CommitTrouble {
         } => {
             return CommitTrouble::HeadMoved {
                 commit: commit.short().to_owned().into(),
-                index: index_is_behind.then(index_behind),
+                index: index_is_behind.then(|| Box::new(index_behind())),
             };
         }
         ChangesError::IndexMoved => problem(Msg::GitIndexMoved, Msg::GitIndexMovedAbout),

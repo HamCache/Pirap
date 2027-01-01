@@ -230,7 +230,7 @@ impl GitScreen {
                 .collect(),
             Some(CommitTrouble::Hook { name, output }) => vec![Self::hook(name, output, cx)],
             Some(CommitTrouble::HeadMoved { commit, index }) => {
-                let behind = index.as_ref();
+                let behind = index.as_deref();
                 let behind = behind.map(|index| problem_band(("git-problem", 0_usize), index, cx));
                 let moved = Self::head_moved(commit, cx);
                 [moved].into_iter().chain(behind).collect()
