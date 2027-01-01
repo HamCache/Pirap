@@ -66,6 +66,10 @@ terminal จะแสดงที่อยู่ให้เปิดในเ�
 
 [axum-autodoc](https://axum-autodoc.hamcache.work/) เป็น Rust crate ที่เผยแพร่แล้ว ใช้สร้างเอกสาร OpenAPI จาก handler ของ axum พิราบจะนำเข้าเอกสารนั้นแล้วเรียก API ได้ตั้งแต่รุ่น 0.3.0 ดู[วิธีใช้คู่กัน](https://pirap.hamcache.work/guide/axum-autodoc)
 
+## สนับสนุน
+
+พิราบเป็นแอปฟรีและ open source เป้าหมายแรกคือค่า Apple Developer Program ปีละ 99 USD เพื่อให้ macOS เปิดพิราบได้โดยไม่ต้องกด **Open Anyway** ช่วยสนับสนุนได้ทาง [GitHub Sponsors](https://github.com/sponsors/jirapat-su)
+
 ## สัญญาอนุญาต
 
 Copyright (c) 2026 Jirapat Sukhonthapong

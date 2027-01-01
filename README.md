@@ -66,6 +66,10 @@ The app is a Cargo workspace in [`packages/`](packages/README.md). `./tasks/chec
 
 [axum-autodoc](https://axum-autodoc.hamcache.work/) is a published Rust crate that writes an OpenAPI document from plain axum handlers. Pirap is planned to import that document and call the API from version 0.3.0. See [Use Pirap with axum-autodoc](https://pirap.hamcache.work/guide/axum-autodoc).
 
+## Sponsor
+
+Pirap is free and open source. The first goal is 99 USD a year for the Apple Developer Program, so that macOS opens Pirap without the **Open Anyway** step. You can help through [GitHub Sponsors](https://github.com/sponsors/jirapat-su).
+
 ## Licence
 
 Copyright (c) 2026 Jirapat Sukhonthapong
