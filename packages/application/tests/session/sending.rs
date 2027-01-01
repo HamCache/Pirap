@@ -980,3 +980,47 @@ fn history_hides_a_secret_that_holds_escapes_and_the_server_gets_it_unchanged() 
     };
     assert_eq!(url.as_str(), "http://a.test/***?k=***");
 }
+
+#[test]
+fn a_secret_that_starts_the_fragment_is_hidden_in_both_pieces() {
+    let path_variable = r#""url":"http://a.test/:id","path_variables":[{"name":"id","value":"{{signed}}"}],"settings":{"encode_url":false}"#;
+    for (url, signed, before, after) in [
+        (
+            r#""url":"http://a.test/{{signed}}""#,
+            "left-7731#sig%3Dright",
+            "left-7731",
+            "#sig%3Dright",
+        ),
+        (r#""url":"http://a.test/{{signed}}""#, "qz#jv", "qz", "#jv"),
+        (path_variable, "left-7731#right", "left-7731", "#right"),
+    ] {
+        let json = format!(r#"{{{url},"params":[{{"name":"k","value":"v"}}]}}"#);
+        let mut labelled = environment(&[]);
+        let variable = Variable::secret(name("signed"));
+        labelled.variables_mut().unwrap().push(variable);
+        let lab = Lab::new([(create(), request(&json)), (dev(), labelled)]);
+        lab.put_secret(&dev(), "signed", signed);
+        let session = lab.open();
+        use_dev(&session);
+        let sender = Arc::new(FakeSender::new(|order, _| {
+            let mut answer = answer_to(order, 200, &[], "");
+            let page = order.url.split('#').next().unwrap().to_owned();
+            answer.sent.headers.push(("Referer".to_owned(), page));
+            Ok(answer)
+        }));
+        let _sent = send_with(&session, &sender).unwrap();
+        assert_eq!(
+            sender.orders()[0].url,
+            format!("http://a.test/{before}?k=v{after}")
+        );
+        let events = sent_events(&lab);
+        let [Event::RequestSent { url, headers, .. }] = &events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!(url.as_str(), "http://a.test/***?k=v***");
+        assert_eq!(headers[0].value.as_str(), "http://a.test/***?k=v");
+        for piece in [before, after] {
+            assert!(!lab.history_text().contains(piece), "{piece}");
+        }
+    }
+}

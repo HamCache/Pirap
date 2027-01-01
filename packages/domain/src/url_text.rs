@@ -122,6 +122,13 @@ pub fn with_params(url: &str, params: &[(String, String)], encodes: bool) -> Str
     whole + fragment
 }
 
+pub fn cut_by_the_fragment<'a>(url: &str, value: &'a str) -> Option<(&'a str, &'a str)> {
+    let cut = value.find('#').filter(|cut| *cut > 0)?;
+    let start = url.find('#')?.checked_sub(cut)?;
+    let is_there = url.get(start..)?.starts_with(value);
+    is_there.then(|| value.split_at(cut))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UrlPart<'a> {
     Text(&'a str),
@@ -216,6 +223,26 @@ mod tests {
             "u?x=1&a&==1=2+3#4&5 ก%2F"
         );
         assert_eq!(with_params("u#f", &[], true), "u#f");
+    }
+
+    #[test]
+    fn a_value_is_cut_only_where_its_hash_starts_the_fragment() {
+        let cut = |url: &str, value| cut_by_the_fragment(url, value);
+        let url = "http://a.test/ab#c#d";
+        assert_eq!(cut(url, "ab#c"), Some(("ab", "#c")));
+        assert_eq!(cut(url, "b#c#d"), Some(("b", "#c#d")));
+        for value in [
+            "ab#x",
+            "#c",
+            "c#d",
+            "ab",
+            "",
+            "far-too-long-http://a.test/ab#c",
+        ] {
+            assert_eq!(cut(url, value), None, "{value}");
+        }
+        assert_eq!(cut("http://a.test/ab%23c", "ab#c"), None);
+        assert_eq!(cut("ก#c", "x#c"), None);
     }
 
     #[test]
