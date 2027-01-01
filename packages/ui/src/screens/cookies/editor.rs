@@ -6,6 +6,7 @@ use pirap_domain::{Cookie, CookieRefusal, SecretValue, Timestamp};
 use pirap_text::{Moment, Msg};
 
 use super::CookiePanel;
+use super::model::FormId;
 
 const LIKE_A_TIME: &str = "2027-01-31 18:00";
 
@@ -24,7 +25,9 @@ pub(super) struct Trouble {
 }
 
 pub(super) struct Editor {
+    pub(super) id: FormId,
     pub(super) before: Option<CookiePlace>,
+    pub(super) saving: Option<CookieForm>,
     pub(super) name: Entity<InputState>,
     pub(super) value: Entity<InputState>,
     pub(super) domain: Entity<InputState>,
@@ -45,6 +48,7 @@ pub(super) enum Start<'a> {
 
 impl Editor {
     pub(super) fn open(
+        id: FormId,
         start: Start<'_>,
         window: &mut Window,
         cx: &mut Context<CookiePanel>,
@@ -90,7 +94,9 @@ impl Editor {
         });
         name.update(cx, |name, cx| name.focus(window, cx));
         Self {
+            id,
             before: cookie.map(CookiePlace::of),
+            saving: None,
             name,
             value,
             domain,
@@ -142,6 +148,7 @@ impl Trouble {
             }
             CookieFormError::Path => (Part::Path, Msg::CookiesPathWrong),
             CookieFormError::AlreadyOver => (Part::Expires, Msg::CookiesExpiryOver),
+            CookieFormError::Gone => (Part::Form, Msg::CookiesGone),
             CookieFormError::Refused(refusal) => (Part::Name, refusal_message(&refusal)),
             CookieFormError::Session(error) => (
                 Part::Form,

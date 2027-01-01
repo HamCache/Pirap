@@ -419,3 +419,19 @@ fn each_undo_puts_back_the_last_delete_that_is_left() {
     assert_eq!(listed(&session, ""), all);
     assert_eq!(said(), None);
 }
+
+#[test]
+fn a_cookie_that_is_gone_is_not_made_again_by_its_form() {
+    let (_lab, session) = three_cookies();
+    let before = place(&session, "cart");
+    let renamed = form("basket", "c1", "shop.test");
+    session.save_cookie(Some(&before), &renamed).unwrap();
+    let kept = session.cookies().unwrap();
+
+    let again = session.save_cookie(Some(&before), &renamed);
+    assert_eq!(again, Err(CookieFormError::Gone));
+    let other = form("wagon", "c1", "shop.test");
+    let late = session.save_cookie(Some(&before), &other);
+    assert_eq!(late, Err(CookieFormError::Gone));
+    assert_eq!(session.cookies().unwrap(), kept);
+}

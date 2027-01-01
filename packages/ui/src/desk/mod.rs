@@ -476,7 +476,11 @@ impl Desk {
                 panel.update(cx, |panel, cx| panel.open(window, cx));
             }
             Command::LoadCookies => self.load_cookies(window, cx),
-            Command::SaveCookie { before, form } => self.save_cookie(before, form, window, cx),
+            Command::SaveCookie {
+                asked_by,
+                before,
+                form,
+            } => self.save_cookie(asked_by, before, form, window, cx),
             Command::DeleteCookies(scope) => self.delete_cookies(scope, window, cx),
             Command::UndoCookieDelete => self.undo_cookie_delete(window, cx),
             Command::ForgetDeletedCookies => self.forget_deleted_cookies(),

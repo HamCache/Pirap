@@ -11,6 +11,7 @@ use pirap_domain::{
     WorkspaceRoot,
 };
 
+use crate::screens::cookies::model::FormId;
 use crate::screens::environment::model::{Edit, Kept};
 use crate::screens::git::model::{FileChoice, FilePath, GitPlace, Side};
 use crate::screens::history::model::{Period, WhoFilter};
@@ -39,6 +40,7 @@ pub enum Command {
     OpenCookies,
     LoadCookies,
     SaveCookie {
+        asked_by: FormId,
         before: Option<CookiePlace>,
         form: CookieForm,
     },

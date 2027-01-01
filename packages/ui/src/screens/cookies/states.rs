@@ -4,6 +4,7 @@ use pirap_domain::{Cookie, SecretValue, Timestamp};
 use pirap_text::Moment;
 
 use crate::screens::cookies::CookiePanel;
+use crate::screens::cookies::editor::Trouble;
 use crate::screens::cookies::model::{CookieModel, CookieView};
 use crate::shell::Shell;
 
@@ -118,7 +119,7 @@ pub(crate) fn show(
                 cookies.fill("session_id", VALUE, domain, window, cx);
                 if name == "error" {
                     let refusal = CookieFormError::SharedDomain(domain.to_owned());
-                    cookies.refused(refusal, cx);
+                    cookies.trouble(Trouble::of(refusal), cx);
                 }
             }
             "edit" => cookies.change(&auth.cookies[0], window, cx),

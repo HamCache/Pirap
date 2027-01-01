@@ -4,6 +4,7 @@ mod common;
 
 use common::Opened;
 use common::shop::Shop;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Modifiers, MouseDownEvent, MouseUpEvent, Pixels, Point, TestAppContext, point, px, size,
 };
@@ -455,6 +456,38 @@ fn second_click(app: &mut Opened<'_>, position: Point<Pixels>) {
     app.settle();
 }
 
+fn click_before_the_answers(app: &mut Opened<'_>, id: &'static str) {
+    app.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    });
+}
+
+fn write_before_the_answers(app: &mut Opened<'_>, text: &str) {
+    app.cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.input(text, cx);
+    });
+}
+
+fn typed_in(app: &mut Opened<'_>, field: &'static str) -> String {
+    app.find(field).value().unwrap_or_default().to_owned()
+}
+
+fn named(shop: &Shop, name: &str) -> Cookie {
+    let cookies = shop.workspace.documents.load_cookies().unwrap();
+    let found = cookies.iter().find(|cookie| cookie.name == name);
+    found.unwrap().clone()
+}
+
+fn open_in(app: &mut Opened<'_>, language: &str) {
+    app.click("cookies-close");
+    app.send(Command::SwitchLanguage(
+        LanguageCode::parse(language).unwrap(),
+    ));
+    app.click("cookies");
+}
+
 #[gpui_kit::test]
 fn a_double_click_deletes_one_thing_and_each_undo_puts_one_back(cx: &mut TestAppContext) {
     let shop = shop_with_cookies();
@@ -502,4 +535,106 @@ fn the_second_click_on_save_deletes_nothing(cx: &mut TestAppContext) {
     let place = app.find("cookies-delete-all").bounds().center();
     second_click(&mut app, place);
     assert_eq!(kept(&shop), ALL);
+}
+
+#[gpui_kit::test]
+fn a_second_save_waits_for_the_first_and_the_flags_stay(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    let scripts_of = "collections/shop/collection.yaml".parse().unwrap();
+    let private = Cookie {
+        private_to_scripts_of: Some(scripts_of),
+        ..named(&shop, "session_id")
+    };
+    put(&shop, std::slice::from_ref(&private));
+    let mut app = opened(&shop, cx);
+
+    app.click(("cookie-edit", FIRST));
+    assert_eq!(typed_in(&mut app, "cookie-name-field"), "session_id");
+    write_in(&mut app, "cookie-name-field", "renamed");
+    let sent = app.sent();
+    click_before_the_answers(&mut app, "cookie-save");
+    click_before_the_answers(&mut app, "cookie-save");
+    app.settle();
+
+    let saves = sent.take().into_iter();
+    let saves = saves.filter(|sent| matches!(sent, Command::SaveCookie { .. }));
+    assert_eq!(saves.count(), 1);
+    assert!(!app.has("cookie-save"), "{:?}", app.texts());
+    let renamed = named(&shop, "renamed");
+    assert!(renamed.is_http_only);
+    assert_eq!(renamed.same_site, private.same_site);
+    assert_eq!(renamed.private_to_scripts_of, private.private_to_scripts_of);
+}
+
+#[gpui_kit::test]
+fn a_late_save_leaves_the_form_that_came_after_it(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    let mut app = opened(&shop, cx);
+
+    for name in ["first", "co.th"] {
+        app.click(("cookie-add-here", FIRST));
+        app.write(name);
+        if name == "co.th" {
+            write_in(&mut app, "cookie-domain-field", name);
+        }
+        click_before_the_answers(&mut app, "cookie-save");
+        click_before_the_answers(&mut app, "cookie-cancel");
+        click_before_the_answers(&mut app, "cookie-add");
+        write_before_the_answers(&mut app, "typed");
+        app.settle();
+
+        assert!(app.has("cookie-save"), "{name}: the late save closed it");
+        assert_eq!(typed_in(&mut app, "cookie-name-field"), "typed");
+        assert!(!app.has("cookie-alert"), "{name}");
+        app.click("cookie-cancel");
+    }
+    assert!(kept(&shop).contains(&"shop.test first=".to_owned()));
+}
+
+#[gpui_kit::test]
+fn text_typed_while_the_form_is_saved_stays_for_the_next_save(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    let mut app = opened(&shop, cx);
+
+    app.click(("cookie-add-here", FIRST));
+    app.write("sid");
+    click_before_the_answers(&mut app, "cookie-save");
+    click_before_the_answers(&mut app, "cookie-name-field");
+    write_before_the_answers(&mut app, "-2");
+    app.settle();
+
+    assert!(app.has("cookie-save"), "the save closed the form");
+    assert_eq!(typed_in(&mut app, "cookie-name-field"), "sid-2");
+    assert!(kept(&shop).contains(&"shop.test sid=".to_owned()));
+    app.click("cookie-save");
+    assert!(!app.has("cookie-save"));
+    let now = kept(&shop);
+    assert!(now.contains(&"shop.test sid-2=".to_owned()), "{now:?}");
+    assert_eq!(now.len(), ALL.len() + 1, "{now:?}");
+}
+
+#[gpui_kit::test]
+fn the_form_says_that_the_cookie_is_gone_and_does_not_make_it_again(cx: &mut TestAppContext) {
+    let shop = shop_with_cookies();
+    let mut app = opened(&shop, cx);
+    let said = [
+        "This cookie is no longer here, so nothing was saved. Press Cancel, then add it again",
+        "ไม่มี cookie นี้แล้ว จึงยังไม่ได้บันทึก กด ยกเลิก แล้วเพิ่มใหม่",
+    ];
+    let session_id = named(&shop, "session_id");
+
+    for (language, gone) in LANGUAGES.into_iter().zip(said) {
+        open_in(&mut app, language);
+        app.click(("cookie-edit", FIRST));
+        let documents = &shop.workspace.documents;
+        documents
+            .change_cookies(&|jar| jar.remove(&session_id))
+            .unwrap();
+        write_in(&mut app, "cookie-name-field", "renamed");
+        app.click("cookie-save");
+        assert_eq!(app.label("cookie-alert"), gone);
+        assert_eq!(kept(&shop), [ALL[0], ALL[2]]);
+        put(&shop, std::slice::from_ref(&session_id));
+        app.click("cookie-cancel");
+    }
 }

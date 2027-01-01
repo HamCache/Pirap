@@ -5,7 +5,7 @@ use pirap_application::session::{
 };
 
 use crate::desk::Desk;
-use crate::screens::cookies::model::{CookieModel, CookieView};
+use crate::screens::cookies::model::{CookieModel, CookieView, FormId};
 
 type Listed = Result<CookieList, SessionError>;
 
@@ -36,6 +36,7 @@ impl Desk {
 
     pub(crate) fn save_cookie(
         &mut self,
+        asked_by: FormId,
         before: Option<CookiePlace>,
         form: CookieForm,
         window: &mut Window,
@@ -45,18 +46,18 @@ impl Desk {
             window,
             cx,
             move |session| {
-                session.save_cookie(before.as_ref(), &form)?;
-                Ok::<_, CookieFormError>(session.cookie_list()?)
+                let place = session.save_cookie(before.as_ref(), &form)?;
+                Ok::<_, CookieFormError>((place, session.cookie_list()))
             },
-            |desk, saved, window, cx| {
+            move |desk, saved, window, cx| {
                 let screen = desk.shell.read(cx).cookies.clone();
                 match saved {
-                    Ok(list) => {
-                        desk.show_cookies(CookieView::Ready(list), cx);
-                        screen.update(cx, |screen, cx| screen.saved(window, cx));
+                    Ok((place, listed)) => {
+                        desk.show_listed(listed, cx);
+                        screen.update(cx, |screen, cx| screen.saved(asked_by, place, window, cx));
                     }
                     Err(refusal) => {
-                        screen.update(cx, |screen, cx| screen.refused(refusal, cx));
+                        screen.update(cx, |screen, cx| screen.refused(asked_by, refusal, cx));
                     }
                 }
             },
@@ -76,14 +77,16 @@ impl Desk {
                 work(session)?;
                 session.cookie_list()
             },
-            |desk, listed: Listed, _, cx| {
-                let view = match listed {
-                    Ok(list) => CookieView::Ready(list),
-                    Err(error) => CookieView::Unreadable(error.to_string().into()),
-                };
-                desk.show_cookies(view, cx);
-            },
+            |desk, listed, _, cx| desk.show_listed(listed, cx),
         );
+    }
+
+    fn show_listed(&mut self, listed: Listed, cx: &mut Context<Self>) {
+        let view = match listed {
+            Ok(list) => CookieView::Ready(list),
+            Err(error) => CookieView::Unreadable(error.to_string().into()),
+        };
+        self.show_cookies(view, cx);
     }
 
     fn show_cookies(&mut self, view: CookieView, cx: &mut Context<Self>) {
