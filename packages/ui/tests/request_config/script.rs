@@ -10,7 +10,7 @@ use pirap_domain::{Document, Group, LanguageCode, Settings, Snippet};
 use crate::common::requests::{document, enter, in_orders, path, request};
 use crate::common::shop::Shop;
 use crate::common::{Opened, open};
-use crate::{SCRIPT, open_list, shop, wait};
+use crate::{SCRIPT, SETTINGS, open_list, shop, wait};
 
 const PRE: usize = 0;
 const POST: usize = 1;
@@ -144,6 +144,7 @@ fn the_switch_turns_the_scripts_of_the_request_off_and_on(cx: &mut TestAppContex
     app.section(SCRIPT);
     app.click("script-run");
     assert!(!app.request().settings.run_scripts);
+    assert_eq!(app.section_name(SETTINGS), "Settings");
     assert!(app.says("Scripts are off for this request, so none of these run"));
     assert!(app.is_focused("script-run"));
     app.press("space");

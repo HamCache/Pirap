@@ -62,7 +62,7 @@ fn whole_count(typed: &str, settings: &mut RequestSettings) -> Result<(), Msg> {
 
 impl Tab for Settings {
     fn mark(page: &Page) -> Mark {
-        dot_when(!page.request.settings.is_default())
+        dot_when(!is_untouched(&page.request.settings))
     }
 
     fn new(page: &Page, window: &mut Window, cx: &mut Context<RequestScreen>) -> Self {
