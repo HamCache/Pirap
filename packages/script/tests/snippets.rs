@@ -72,3 +72,14 @@ fn the_snippet_that_sends_runs_before_the_request_too() {
     assert_eq!(outcome.error, None);
     assert_eq!(host.lines(), ["204"]);
 }
+
+#[test]
+fn the_snippet_that_sends_prints_why_nothing_was_answered() {
+    let code = Snippet::SendRequest.code();
+    for order in [after(code, json_answer(ORDER)), order(code)] {
+        let host = Host::silent();
+        let outcome = run(&order, &host);
+        assert_eq!(outcome.error, None);
+        assert_eq!(host.lines(), ["nothing answers here"]);
+    }
+}
