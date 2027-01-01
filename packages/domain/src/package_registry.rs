@@ -23,7 +23,7 @@ pub enum RegistryError {
     NoChecksum(PackageId),
     #[error("{package} needs {name} from {wanted}, which is not in the registry")]
     OutsideTheRegistry {
-        package: PackageId,
+        package: Box<PackageId>,
         name: String,
         wanted: String,
     },
@@ -156,7 +156,7 @@ fn need(package: &PackageId, called: &str, wanted: &str) -> Result<Need, Registr
             wanted: range.to_owned(),
         })
         .ok_or_else(|| RegistryError::OutsideTheRegistry {
-            package: package.clone(),
+            package: Box::new(package.clone()),
             name: called.to_owned(),
             wanted: wanted.to_owned(),
         })
@@ -490,7 +490,7 @@ mod tests {
             wanted: wanted.to_owned(),
         };
         let outside = |from: &str| RegistryError::OutsideTheRegistry {
-            package: wanted.clone(),
+            package: Box::new(wanted.clone()),
             name: "b".to_owned(),
             wanted: from.to_owned(),
         };
