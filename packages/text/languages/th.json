@@ -1860,6 +1860,7 @@
       "delete_folder_about": "request และร่างในนี้จะถูกลบด้วย กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
       "delete_draft_about": "ร่างที่ยังไม่บันทึกของ request นี้จะหายด้วย กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
       "delete_about": "กู้คืนได้จาก git เฉพาะที่ commit ไว้แล้ว",
+      "waits": "{name} รอคำตอบอยู่ ย้ายหรือทำสำเนาอีกครั้งเพื่อดูคำถาม",
       "into_itself": "ย้ายโฟลเดอร์ไปไว้ในตัวเองไม่ได้",
       "outside_collection": "อยู่ได้ใน Collection เท่านั้น",
       "collection_inside": "Collection อยู่ใน Collection อื่นไม่ได้",

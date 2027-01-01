@@ -167,7 +167,88 @@ fn collection_of(session: &WorkspaceSession, group: &DocPath) -> String {
     above.unwrap_or_else(|| session.title_of(group))
 }
 
+pub(super) struct Waiting {
+    guarding: Guarding,
+    edits: u64,
+}
+
+impl Waiting {
+    fn is_over(&self, session: &WorkspaceSession) -> bool {
+        let saving = &self.guarding.saving;
+        let item = session.request_item(&saving.path);
+        let has_a_draft = item.is_some_and(|item| item.draft.is_some());
+        saving.header_sets.is_none() && !has_a_draft
+    }
+}
+
 impl Desk {
+    pub(super) fn edits_of_requests(&self) -> u64 {
+        self.open.as_ref().map_or(0, |open| open.request.edits)
+    }
+
+    fn is_busy_since(&self, edits: u64, window: &Window, cx: &Context<Self>) -> bool {
+        let shell = self.shell.read(cx);
+        if self.edits_of_requests() == edits {
+            shell.is_choosing() || shell.has_modal(cx)
+        } else {
+            shell.is_busy(window, cx)
+        }
+    }
+
+    pub(super) fn ask_late(
+        &mut self,
+        asked: Asked,
+        edits: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_busy_since(edits, window, cx) {
+            return self.ask_about_request(Some(asked), window, cx);
+        }
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        let name = open.session.title_of(asked.path());
+        match asked {
+            Asked::Guard(guarding) => {
+                open.request.waiting = Some(Waiting { guarding, edits });
+                self.toast(Toast::Problem(Msg::ToastSaveWaits { name }), cx);
+            }
+            Asked::Across(_) => self.toast(Toast::Problem(Msg::TreeWaits { name }), cx),
+            Asked::Close(_)
+            | Asked::Discard(_)
+            | Asked::SaveTo { .. }
+            | Asked::HeaderSetName { .. }
+            | Asked::DeleteHeaderSet { .. }
+            | Asked::Changes { .. }
+            | Asked::DeleteFromTree(_) => {}
+        }
+    }
+
+    pub(super) fn forget_what_waits(&mut self, path: &DocPath) {
+        if let Some(open) = &mut self.open {
+            let is_this = |waiting: &mut Waiting| waiting.guarding.saving.path == *path;
+            let _ = open.request.waiting.take_if(is_this);
+        }
+    }
+
+    pub(super) fn ask_what_waited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let waiting = (self.open.as_ref()).and_then(|open| open.request.waiting.as_ref());
+        let Some(edits) = waiting.map(|waiting| waiting.edits) else {
+            return;
+        };
+        if self.is_busy_since(edits, window, cx) {
+            return;
+        }
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        let waited = open.request.waiting.take();
+        if let Some(waited) = waited.filter(|waiting| !waiting.is_over(&open.session)) {
+            self.ask_about_request(Some(Asked::Guard(waited.guarding)), window, cx);
+        }
+    }
+
     pub(super) fn save_request_to(
         &mut self,
         path: DocPath,
@@ -214,6 +295,7 @@ impl Desk {
         if let Some(open) = &mut self.open {
             open.request.to_fix = None;
         }
+        let edits = self.edits_of_requests();
         let work = saving.clone();
         let branch = self.open.as_ref().map(|open| open.branch.clone());
         self.in_background(
@@ -271,7 +353,7 @@ impl Desk {
                             desk.complain(&SessionError::BranchMoved, cx);
                         } else {
                             let guarding = Guarding { saving, findings };
-                            open.request.asked = Some(Asked::Guard(guarding));
+                            desk.ask_late(Asked::Guard(guarding), edits, window, cx);
                         }
                     }
                     Ok((SaveOutcome::Conflict, _)) if saving.header_sets.is_some() => {
@@ -297,9 +379,14 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let now = self.backend.clock.now();
         let Some(open) = &mut self.open else {
             return;
         };
+        let is_yes = matches!(answer, GuardAnswer::SaveAsItIs);
+        if is_yes && !open.request.held.can_be_approved(now) {
+            return;
+        }
         let is_this = |asked: &mut Asked| matches!(asked, Asked::Guard(_)) && asked.path() == path;
         let Some(Asked::Guard(guarding)) = open.request.asked.take_if(is_this) else {
             return;
@@ -392,6 +479,7 @@ impl Desk {
                 Answer::KeepSecret
             }
         });
+        let edits = self.edits_of_requests();
         let moving = path.clone();
         self.show_requests(window, cx);
         self.in_background(
@@ -412,7 +500,7 @@ impl Desk {
                     }
                     Ok(MoveOutcome::NeedsAnswer(findings)) => {
                         let guarding = Guarding { saving, findings };
-                        open.request.asked = Some(Asked::Guard(guarding));
+                        desk.ask_late(Asked::Guard(guarding), edits, window, cx);
                     }
                     Ok(MoveOutcome::Conflict) => {}
                     Err(error) => desk.tell_not_saved(&error, &path, cx),

@@ -2055,6 +2055,7 @@
       "delete_folder_about": "Its requests and drafts are deleted too. You can restore only what is committed to git.",
       "delete_draft_about": "Its unsaved draft is deleted too. You can restore only what is committed to git.",
       "delete_about": "You can restore only what is committed to git.",
+      "waits": "{name} waits for an answer. Move or copy it again to see the question.",
       "into_itself": "A folder cannot move inside itself",
       "outside_collection": "This can only be inside a collection",
       "collection_inside": "A collection cannot be inside another",

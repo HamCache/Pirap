@@ -1,13 +1,17 @@
 mod common;
 
-use common::requests::{enter, in_orders, open_requests, request, shop, shop_with};
+use common::requests::{enter, in_orders, open_requests, path, request, shop, shop_with};
 use common::shop::Shop;
 use common::{Opened, open, root};
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
 use pirap_application::ports::DocumentStore as _;
 
-use pirap_domain::{Document, HeaderEntry, LanguageCode, Settings};
-use pirap_ui::screens::request::model::RequestChange;
+use pirap_application::session::Place;
+use pirap_domain::{
+    DocPath, Document, Group, HeaderEntry, LanguageCode, Settings, VarName, Variable,
+};
+use pirap_ui::screens::request::model::{RequestChange, RequestCommand, TreeCommand};
 use pirap_ui::shared::Command;
 
 const KEY: &str = "made-up-9f8e7d6c5b4a39281706";
@@ -235,4 +239,169 @@ fn the_first_place_to_fix_is_shown_in_every_workspace(cx: &mut TestAppContext) {
         let note = app.page().request.headers[0].description.clone();
         assert!(note.contains("now "), "the place has the cursor: {note}");
     }
+}
+
+const CREATE_WAITS: &str = "Create is not saved yet. Open it to answer a question first.";
+
+fn start(app: &mut Opened<'_>, command: RequestCommand) {
+    let outbox = app.shell.read_with(app.cx, |shell, _| shell.outbox.clone());
+    app.cx
+        .update(|_, cx| outbox.send(Command::Request(command), cx));
+}
+
+fn type_before_the_answers(app: &mut Opened<'_>, text: &str) {
+    app.cx.update(|window, cx| window.input(text, cx));
+}
+
+fn open_create_beside_a_draft<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_requests(shop, cx);
+    app.click_row("Orders");
+    for name in ["List", "Create"] {
+        let row = app.row(name);
+        app.click_twice(("request", row));
+    }
+    app.click(("tab", 0_usize));
+    app.change_url("http://shop.test/mine");
+    app.click(("tab", 1_usize));
+    type_a_key(&mut app);
+    app
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_waits_for_the_one_on_the_screen(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create_beside_a_draft(&shop, cx);
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    start(&mut app, RequestCommand::Close(in_orders("list")));
+    app.settle();
+    assert!(app.has("discard-and-close"), "{:?}", app.texts());
+    assert!(!app.says(TITLE));
+    assert_eq!(app.label("toast"), CREATE_WAITS);
+
+    app.click("discard-and-close");
+
+    assert!(app.says(TITLE), "{:?}", app.texts());
+    assert!(!app.has("toast"));
+    app.click("save-as-it-is");
+    assert!(app.says(TITLE), "the second click of a double click");
+    shop.fakes.clock.advance_millis(300);
+    app.click("save-as-it-is");
+    assert!(!app.says(TITLE));
+    assert_eq!(saved_request(&shop).headers[0].value, KEY);
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_keeps_the_form_that_is_being_filled(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.press("cmd-t");
+    app.change_url("http://shop.test/refund");
+    let fresh = app.page().item.path;
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    start(&mut app, RequestCommand::Save(fresh));
+    app.settle();
+    app.write("Refund");
+    app.press("enter");
+    assert!(app.says(TITLE), "{:?}", app.texts());
+    assert!(app.tabs().iter().any(|tab| tab.starts_with("GET Refund")));
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_save_waits_while_the_user_types(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.click("url");
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    type_before_the_answers(&mut app, "x");
+    app.settle();
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+    assert!(app.is_focused("url"));
+    assert_eq!(app.label("toast"), CREATE_WAITS);
+    app.write("y");
+    assert!(app.shown_url().contains("xy"), "{}", app.shown_url());
+    assert!(!app.says(TITLE));
+
+    app.click(("tab", 0_usize));
+
+    assert!(app.says(TITLE), "{:?}", app.texts());
+    assert!(!app.has("toast"));
+}
+
+#[gpui_kit::test]
+fn a_new_save_asks_at_once_what_waited(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create(&shop, cx);
+    type_a_key(&mut app);
+    app.click("url");
+    start(&mut app, RequestCommand::Save(in_orders("create")));
+    type_before_the_answers(&mut app, "x");
+    app.settle();
+    assert!(!app.says(TITLE));
+    app.press("cmd-s");
+    assert!(app.says(TITLE), "{:?}", app.texts());
+    app.click("leave-guard");
+    assert!(!app.says(TITLE), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn the_changes_of_a_draft_do_not_take_the_place_of_a_question(cx: &mut TestAppContext) {
+    let shop = shop();
+    let mut app = open_create_beside_a_draft(&shop, cx);
+    start(&mut app, RequestCommand::ShowChanges(in_orders("create")));
+    start(&mut app, RequestCommand::Close(in_orders("list")));
+    app.settle();
+    assert!(app.has("discard-and-close"), "{:?}", app.texts());
+}
+
+fn with_another_collection() -> (Shop, DocPath) {
+    let mut list = request("List", "GET");
+    list.url = "http://shop.test/{{page}}".to_owned();
+    let create = request("Create", "POST");
+    let shop = shop_with([(in_orders("list"), list), (in_orders("create"), create)]);
+    let page = VarName::parse("page").expect("a name");
+    let orders = Group {
+        name: "Orders".to_owned(),
+        variables: vec![Variable::plain(page, "2")],
+        ..Group::default()
+    };
+    let users = Group {
+        name: "Users".to_owned(),
+        ..Group::default()
+    };
+    let into = path("collections/users/collection.yaml");
+    let documents = &shop.workspace.documents;
+    documents.edit_outside(
+        path("collections/orders/collection.yaml"),
+        Document::Collection(orders),
+    );
+    documents.edit_outside(into.clone(), Document::Collection(users));
+    (shop, into)
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_move_does_not_take_the_place_of_another(cx: &mut TestAppContext) {
+    let (shop, users) = with_another_collection();
+    let mut app = open_create(&shop, cx);
+    app.change_url("http://shop.test/mine");
+    let item = in_orders("list");
+    let place = Place::at_the_end_of(&users);
+    let moves = || {
+        RequestCommand::Tree(TreeCommand::Move {
+            item: item.clone(),
+            place: place.clone(),
+        })
+    };
+    start(&mut app, moves());
+    start(&mut app, RequestCommand::Close(in_orders("create")));
+    app.settle();
+    assert!(app.has("discard-and-close"), "{:?}", app.texts());
+    let told = "List waits for an answer. Move or copy it again to see the question.";
+    assert_eq!(app.label("toast"), told);
+    app.click("leave-question");
+    assert!(!app.has("confirm-across"));
+    start(&mut app, moves());
+    app.settle();
+    assert!(app.has("confirm-across"), "{:?}", app.texts());
 }

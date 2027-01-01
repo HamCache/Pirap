@@ -10,6 +10,7 @@ pub(super) enum Shown {
     #[default]
     Nothing,
     AnotherQuestion,
+    TheSaveGuard,
     TheSend(u64),
     ThePage(u64),
 }

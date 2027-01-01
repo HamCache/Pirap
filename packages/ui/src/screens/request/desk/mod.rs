@@ -38,7 +38,7 @@ use crate::screens::request::outcome::Reply;
 use crate::screens::request::sidebar::example_words;
 use card::AskedAbout;
 use hosts::{HostQuestions, Shown};
-use saving::{Guarding, Saving};
+use saving::{Guarding, Saving, Waiting};
 use sending::{About, Sends, Work};
 
 const PACKAGE_LOCK: &str = "pirap/packages.lock.yaml";
@@ -52,6 +52,8 @@ fn number_of_this_time() -> u64 {
 #[derive(Default)]
 pub(crate) struct RequestDesk {
     asked: Option<Asked>,
+    waiting: Option<Waiting>,
+    edits: u64,
     saved: Option<(DocPath, SavedAs)>,
     to_fix: Option<(DocPath, ToFix)>,
     sends: Sends,
@@ -163,6 +165,7 @@ fn surroundings_that_stand_in_for(around: &AroundGroup) -> AroundRequest {
 impl RequestDesk {
     pub fn leave_the_branch(&mut self) {
         self.asked = None;
+        self.waiting = None;
         self.saved = None;
         self.to_fix = None;
         self.visuals.leave();
@@ -368,12 +371,16 @@ impl Desk {
                 | Question::Packages { question, .. },
             ) => Shown::TheSend(*question),
             Some(Question::PageHost { question, .. }) => Shown::ThePage(*question),
+            Some(Question::Guard(_)) => Shown::TheSaveGuard,
             Some(_) => Shown::AnotherQuestion,
             None => Shown::Nothing,
         };
         let rows = certificates::rows_shown(&model);
         open.request.held.show(shown, now);
         let branches = self.shell.read(cx).branches.clone();
+        if matches!(model.question, Some(Question::Guard(_))) {
+            self.withdraw(|message| matches!(message, Msg::ToastSaveWaits { .. }), cx);
+        }
         if model.question.is_some() {
             branches.update(cx, |branches, cx| branches.close(window, cx));
         }
@@ -381,6 +388,7 @@ impl Desk {
         screen.update(cx, |screen, cx| screen.set(model, window, cx));
         self.show_the_card(window, cx);
         self.look_for_certificate_files(rows, window, cx);
+        self.ask_what_waited(window, cx);
     }
 
     fn ask_about_request(
@@ -514,6 +522,9 @@ impl Desk {
                 self.change_requests(open, window, cx);
             }
             RequestCommand::Edit { place, change } => {
+                if let Some(open) = &mut self.open {
+                    open.request.edits += 1;
+                }
                 self.edit_request(&place, change, window, cx);
             }
             RequestCommand::Close(path) => self.close_request(path, window, cx),
@@ -708,6 +719,7 @@ impl Desk {
 
     fn show_request_changes(&mut self, path: DocPath, window: &mut Window, cx: &mut Context<Self>) {
         let asked = path.clone();
+        let edits = self.edits_of_requests();
         self.in_background(
             window,
             cx,
@@ -723,7 +735,7 @@ impl Desk {
                     to: text(change.to),
                 });
                 let rows = rows.collect();
-                desk.ask_about_request(Some(Asked::Changes { path, rows }), window, cx);
+                desk.ask_late(Asked::Changes { path, rows }, edits, window, cx);
             },
         );
     }
@@ -747,6 +759,7 @@ impl Desk {
         if path.is_unsaved() {
             self.ask_about_request(Some(Asked::SaveTo { path, closes }), window, cx);
         } else {
+            self.forget_what_waits(&path);
             self.ask_about_request(None, window, cx);
             self.save_with_answers(Saving::of(path, closes), window, cx);
         }
