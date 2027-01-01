@@ -15,6 +15,8 @@ const SHOWN_FOR: Duration = Duration::from_secs(5);
 const TOAST_LAYER: usize = 3;
 const ABOVE_THE_COMMIT_BAR: f32 = 176.;
 
+type OnTake = Rc<dyn Fn(&mut Window, &mut App)>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Toast {
     Done(Msg),
@@ -26,7 +28,7 @@ pub enum Toast {
 #[derive(Clone)]
 pub struct Offer {
     label: Msg,
-    take: Rc<dyn Fn(&mut Window, &mut App)>,
+    take: OnTake,
 }
 
 impl Offer {
