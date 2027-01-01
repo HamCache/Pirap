@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use gpui_kit::{Context, SharedString, Window};
 use pirap_application::session::{
-    MovePreview, MoveUndo, Moved, NewName, Place, Step, TreeError, TreeItem, TreeKind,
-    WorkspaceSession,
+    MovePreview, MoveUndo, Moved, NewName, Place, SessionError, Step, TreeError, TreeItem,
+    TreeKind, WorkspaceSession,
 };
 use pirap_components::{Offer, Toast};
-use pirap_domain::{Actor, DocPath};
+use pirap_domain::{Actor, BranchKey, DocPath};
 use pirap_text::Msg;
 
 use super::{Asked, number_of_this_time};
@@ -53,6 +53,7 @@ impl Change {
 pub(super) struct Across {
     pub change: Change,
     told: MovePreview,
+    branch: BranchKey,
 }
 
 #[derive(Default)]
@@ -144,6 +145,9 @@ pub(super) fn question_of_a_change(
     session: &WorkspaceSession,
     across: &Across,
 ) -> Option<Question> {
+    if !session.is_still_on(&across.branch) {
+        return None;
+    }
     let tree = session.tree();
     let item = item_in(&tree, across.change.item())?;
     let into = item_in(&tree, across.change.place().into.as_ref()?)?;
@@ -214,9 +218,13 @@ impl Desk {
                 self.ask_about_request(Some(Asked::DeleteFromTree(path)), window, cx);
             }
             TreeCommand::Delete(path) => self.delete_from_the_tree(path, window, cx),
-            TreeCommand::DuplicateInto { item, name, into } => {
-                let place = Place::at_the_end_of(&into);
-                self.move_or_ask(Change::Copy { item, name, place }, window, cx);
+            TreeCommand::DuplicateInto { item, into } => {
+                let session = self.session();
+                let name = session.and_then(|session| session.free_name_for_a_copy(&item, &into));
+                if let Some(name) = name {
+                    let place = Place::at_the_end_of(&into);
+                    self.move_or_ask(Change::Copy { item, name, place }, window, cx);
+                }
             }
             TreeCommand::ConfirmAcross => {
                 let asked = self
@@ -225,7 +233,12 @@ impl Desk {
                     .and_then(|open| open.request.asked.take());
                 if let Some(Asked::Across(across)) = asked {
                     self.ask_about_request(None, window, cx);
-                    self.carry_out(across.change, &across.told, window, cx);
+                    let Across {
+                        change,
+                        told,
+                        branch,
+                    } = *across;
+                    self.move_when_it_is_told(change, branch, Some(told), window, cx);
                 }
             }
             TreeCommand::ChooseWhereToMove(path) => {
@@ -337,6 +350,20 @@ impl Desk {
         if into.is_none_or(|into| collection_of(into) == collection_of(change.item())) {
             return self.carry_out(change, &MovePreview::default(), window, cx);
         }
+        let Some(branch) = self.open.as_ref().map(|open| open.branch.clone()) else {
+            return;
+        };
+        self.move_when_it_is_told(change, branch, None, window, cx);
+    }
+
+    fn move_when_it_is_told(
+        &mut self,
+        change: Change,
+        branch: BranchKey,
+        agreed: Option<MovePreview>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let asked = change.clone();
         let typed = self.typed_so_far(cx);
         self.in_background(
@@ -351,11 +378,18 @@ impl Desk {
                 }
             },
             move |desk, previewed, window, cx| match previewed {
-                Ok(told) if has_nothing_to_tell(&told) => {
+                _ if !desk.is_still_on(Some(&branch)) => {
+                    desk.complain_about_the_tree(SessionError::BranchMoved.into(), cx);
+                }
+                Ok(told) if has_nothing_to_tell(&told) || agreed.as_ref() == Some(&told) => {
                     desk.carry_out(change, &told, window, cx);
                 }
                 Ok(told) => {
-                    let across = Box::new(Across { change, told });
+                    let across = Box::new(Across {
+                        change,
+                        told,
+                        branch,
+                    });
                     desk.ask_late(Asked::Across(across), typed, window, cx);
                 }
                 Err(error) => desk.refuse_the_change(&change, error, cx),
@@ -433,7 +467,6 @@ impl Desk {
                     move |desk, moved, window, cx| {
                         match moved {
                             Ok(moved) => {
-                                desk.take_typed_variables_along(asked.item(), &moved.path, cx);
                                 desk.say_the_move(words, moved);
                             }
                             Err(error) => desk.refuse_the_change(&asked, error, cx),
@@ -479,26 +512,15 @@ impl Desk {
         let Some(session) = self.session() else {
             return;
         };
-        let (name, from) = (name_of(session, &item), item.clone());
+        let name = name_of(session, &item);
         self.change_the_tree(
             window,
             cx,
             move |session| session.step_in_tree(&item, step, &Actor::User),
-            move |desk, moved, _, cx| {
-                desk.take_typed_variables_along(&from, &moved.path, cx);
+            move |desk, moved, _, _| {
                 desk.say_the_move(Msg::TreeStepped { name }, moved);
             },
         );
-    }
-
-    fn take_typed_variables_along(&self, item: &DocPath, to: &DocPath, cx: &mut Context<Self>) {
-        let Some(branch) = self.open.as_ref().map(|open| open.branch.clone()) else {
-            return;
-        };
-        let screen = self.shell.read(cx).request.clone();
-        screen.update(cx, |screen, _| {
-            screen.take_the_variables_along(&branch, item, to);
-        });
     }
 
     fn say_the_move(&mut self, words: Msg, moved: Moved) {
@@ -522,7 +544,6 @@ impl Desk {
             |desk, back, window, cx| {
                 let back = match back {
                     Ok(back) => {
-                        desk.take_typed_variables_along(&moved, &back, cx);
                         if let Some(open) = &mut desk.open {
                             open.request.tree.say(Msg::TreeMovedBack, None);
                         }

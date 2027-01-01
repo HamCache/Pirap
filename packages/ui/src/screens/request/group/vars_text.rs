@@ -4,7 +4,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, FontWeight, SharedString, Subscription, Window, div, px,
 };
-use pirap_application::session::{EditPlace, VariablesText};
+use pirap_application::session::{EditPlace, VariablesText, WorkspaceSession};
 use pirap_components::{
     Button, CodeEditor, CodeEvent, CodeLanguage, CodeProblem, CodeText, Press, Tone, banner, words,
 };
@@ -251,15 +251,12 @@ impl RequestScreen {
 
     pub(in crate::screens::request) fn take_the_variables_along(
         &mut self,
-        branch: &BranchKey,
-        item: &DocPath,
-        to: &DocPath,
+        session: &WorkspaceSession,
     ) {
-        self.variables.follow_a_move(branch, item, to);
+        self.variables.follow_the_moves(session);
         for text in &mut self.texts.here {
             let before = text.before.as_ref();
-            let before = before.filter(|before| before.place().branch() == branch);
-            if let Some(moved) = before.and_then(|before| before.moved_with(item, to)) {
+            if let Some(moved) = before.and_then(|before| before.after_the_moves_of(session)) {
                 text.path = moved.place().path().clone();
                 text.before = Some(moved);
             }

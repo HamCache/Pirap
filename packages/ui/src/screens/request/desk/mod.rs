@@ -363,6 +363,9 @@ impl Desk {
                 screen.update(cx, |screen, _| screen.follow_the_move(&moved));
             }
         }
+        screen.update(cx, |screen, _| {
+            screen.take_the_variables_along(&open.session)
+        });
         requests.forget_deleted_requests(&open.session, &open.branch);
         (requests.reopened).forget_the_gone(&open.session, &open.branch);
         if open.session.current_branch() == open.branch {

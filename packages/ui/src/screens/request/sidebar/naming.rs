@@ -56,7 +56,7 @@ impl TreeNaming {
     }
 }
 
-pub(super) fn free_name(name: &str, taken: &[String]) -> String {
+fn free_name(name: &str, taken: &[String]) -> String {
     let mut numbered = (2..).map(|number| format!("{name} {number}"));
     let free = numbered.find(|wanted| !taken.contains(&wanted.to_lowercase()));
     free.unwrap_or_default()

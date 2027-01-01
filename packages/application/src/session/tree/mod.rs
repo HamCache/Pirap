@@ -15,7 +15,7 @@ use pirap_domain::{DocKind, DocPath, NameError, VarName};
 
 pub use example::ExampleWords;
 pub use follow::MovedItem;
-pub(super) use follow::Moves;
+pub(super) use follow::{Moves, MovesSeen};
 pub(in crate::session) use kept::KeptTree;
 pub use moves::{MoveUndo, Moved};
 pub use view::{TreeItem, TreeKind};

@@ -82,6 +82,10 @@ impl WorkspaceSession {
         self.state().free_name_in_both(item, place.into.as_ref())
     }
 
+    pub fn free_name_for_a_copy(&self, item: &DocPath, into: &DocPath) -> Option<NewName> {
+        self.state().free_name_of_a_copy(item, into)
+    }
+
     pub fn move_in_tree(
         &self,
         item: &DocPath,

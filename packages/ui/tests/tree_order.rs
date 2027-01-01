@@ -541,6 +541,80 @@ fn move_to_and_duplicate_to_reach_another_collection(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_move_asks_again_when_what_goes_along_is_no_longer_what_was_told(cx: &mut TestAppContext) {
+    let shop = two_collections();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    let to = drag(&mut app, "List", "Users", 0.5);
+    release(&mut app, to);
+    app.wait_until("the question is asked", |app| app.has("confirm-across"));
+    assert!(app.says("Variables that go along: page, token"));
+
+    let users = Group {
+        variables: vec![with_value("page", "9")],
+        ..group("Users", &[])
+    };
+    shop.edit_outside(&path(USERS), Document::Collection(users));
+    app.settle();
+    app.click("confirm-across");
+    app.settle();
+    let told = "\"Users\" has another value for page, so the request will use page_2 and send the same value as before";
+    assert!(app.has("confirm-across"), "{:?}", app.texts());
+    assert!(app.says(told), "{:?}", app.texts());
+    assert!(url_of(&shop, LIST).is_some(), "nothing before the answer");
+
+    app.click("confirm-across");
+    app.wait_until("the move is said", |app| app.has("tree-undo"));
+    assert_eq!(
+        url_of(&shop, "collections/users/list.yaml").as_deref(),
+        Some("http://shop.test/{{api_key}}/{{page_2}}/{{token}}")
+    );
+    app.close();
+}
+
+fn pick_users_for_the_list(app: &mut Opened<'_>, item: &'static str) {
+    let row = app.row("List");
+    app.cx
+        .update(|window, cx| window.right_click(("request", row), cx));
+    app.settle();
+    app.click(item);
+    app.cx
+        .update(|window, cx| window.click("destination-1", cx));
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_move_does_not_come_up_on_another_branch(cx: &mut TestAppContext) {
+    for item in ["tree-move-to", "tree-duplicate-to"] {
+        let shop = two_collections();
+        let mut app = open_requests(&shop, cx);
+        app.click_row("Orders");
+        pick_users_for_the_list(&mut app, item);
+        shop.switch_git_to("other");
+        app.settle();
+        assert!(!app.has("confirm-across"), "{item}: {:?}", app.texts());
+        assert!(url_of(&shop, LIST).is_some());
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
+fn the_question_of_a_move_goes_when_the_branch_changes(cx: &mut TestAppContext) {
+    let shop = two_collections();
+    let mut app = open_requests(&shop, cx);
+    app.click_row("Orders");
+    pick_users_for_the_list(&mut app, "tree-move-to");
+    app.settle();
+    assert!(app.has("confirm-across"));
+    shop.switch_git_to("other");
+    app.settle();
+    assert!(!app.has("confirm-across"));
+    shop.switch_git_to("main");
+    app.settle();
+    assert!(!app.has("confirm-across"));
+    app.close();
+}
+
+#[gpui_kit::test]
 fn an_undo_that_is_refused_says_why_and_the_focus_goes_to_the_row(cx: &mut TestAppContext) {
     let shop = two_collections();
     let ping = path("collections/users/ping.yaml");

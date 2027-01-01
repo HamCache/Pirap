@@ -2,14 +2,14 @@ use gpui_kit::base::test_support::texts;
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Bounds, ElementId, Modifiers, Pixels, TestAppContext, px, size};
 use pirap_application::ports::DocumentStore as _;
-use pirap_application::session::NewName;
+use pirap_application::session::{NewName, Place};
 use pirap_domain::{DocPath, Document, Group, SecretValue, Variable, VariableValue};
 use pirap_ui::dev::states::variable;
 use pirap_ui::screens::request::model::{RequestCommand, TreeCommand};
 use pirap_ui::shared::{Command, Menu};
 
 use super::common::requests::{enter, open_requests, path};
-use super::common::shop::{Shop, dev, dev_document, head};
+use super::common::shop::{Shop, dev, dev_document, head, no_git};
 use super::common::{Opened, open_as_saved};
 use super::{By, HEADERS, collection, folder, on_disk, open_in, orders, refund, refunds, shop_of};
 
@@ -975,6 +975,70 @@ fn a_text_that_cannot_be_read_stays_in_a_renamed_folder(cx: &mut TestAppContext)
     app.wait_until("the folder has its new name", |app| {
         app.page().item.name == "Money back"
     });
+    assert_eq!(app.lines(), BROKEN);
+    app.close();
+}
+
+fn shop_of_two_folders_with_one_file_name() -> Shop {
+    let shop = shop_of_three_folders();
+    for (file, name) in [("later", "Later"), ("later/returns", "Money back")] {
+        let file = format!("collections/orders/{file}/folder.yaml");
+        let folder = Group {
+            name: name.to_owned(),
+            variables: variables(),
+            ..Group::default()
+        };
+        let documents = &shop.workspace.documents;
+        documents.edit_outside(path(&file), Document::Folder(folder));
+    }
+    shop
+}
+
+#[gpui_kit::test]
+fn a_text_that_cannot_be_read_stays_with_its_folder_where_another_one_was(cx: &mut TestAppContext) {
+    let shop = shop_of_two_folders_with_one_file_name();
+    let mut app = open_requests(&shop, cx);
+    app.click_arrow("Orders");
+    app.click_arrow("Later");
+    app.click_row("Money back");
+    app.show_tab("Vars", By::Mouse);
+    app.write_the_variables(BROKEN, By::Mouse);
+    let money_back = path("collections/orders/later/returns/folder.yaml");
+    let steps = [
+        (in_returns("folder.yaml"), refunds(), "Returns", "Refunds"),
+        (money_back, orders(), "Money back", "Orders"),
+    ];
+    for (item, into, name, group) in steps {
+        let place = Place::at_the_end_of(&into);
+        let command = TreeCommand::Move { item, place };
+        app.send(Command::Request(RequestCommand::Tree(command)));
+        let said = format!("Moved \"{name}\" to \"{group}\"");
+        app.wait_until("the move is said", |app| app.says(&said));
+    }
+    let now = in_returns("folder.yaml");
+    assert_eq!(app.page().item.path, now);
+    app.show_tab("Vars", By::Mouse);
+    app.go_into_the_text(By::Mouse);
+    app.replace(&AS_TEXT.replace("info", "debug"));
+    app.save(By::Mouse);
+    let first = path("collections/orders/refunds/returns/folder.yaml");
+    for (folder, value) in [(now, "debug"), (first, "info")] {
+        let log = on_disk(&shop, &folder).variables.swap_remove(LOG);
+        assert_eq!(log, Variable::plain(variable("log"), value), "{folder}");
+    }
+    app.close();
+}
+
+#[gpui_kit::test]
+fn a_text_that_cannot_be_read_stays_when_the_folder_becomes_a_repository(cx: &mut TestAppContext) {
+    let shop = shop();
+    shop.workspace.git.switch_to(no_git());
+    let mut app = open_requests(&shop, cx);
+    app.open_vars_of("Refunds");
+    app.write_the_variables(BROKEN, By::Mouse);
+    shop.switch_git_to("main");
+    app.settle();
+    assert!(app.is_shown_as_text());
     assert_eq!(app.lines(), BROKEN);
     app.close();
 }

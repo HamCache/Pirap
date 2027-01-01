@@ -55,6 +55,17 @@ impl State {
         NewName::parse(&numbered.find(is_free)?).ok()
     }
 
+    pub(super) fn free_name_of_a_copy(&self, item: &DocPath, into: &DocPath) -> Option<NewName> {
+        let is_free = |name: &String| {
+            self.check_name_is_free(item.kind(), Some(into), name, None)
+                .is_ok()
+        };
+        let title = self.title_of(item);
+        let numbered = (2_u32..).map(|number| format!("{title} {number}"));
+        let mut names = std::iter::once(title.clone()).chain(numbered);
+        NewName::parse(&names.find(is_free)?).ok()
+    }
+
     pub(in crate::session) fn free_path(
         &self,
         kind: DocKind,

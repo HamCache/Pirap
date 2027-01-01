@@ -17,6 +17,8 @@ mod kept;
 #[allow(dead_code, reason = "the tests of the session use the rest")]
 mod lab;
 #[cfg(test)]
+mod left_secrets;
+#[cfg(test)]
 mod moving;
 #[cfg(test)]
 mod same_values;
