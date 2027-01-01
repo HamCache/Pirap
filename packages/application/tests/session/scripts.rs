@@ -1553,13 +1553,18 @@ fn a_secret_a_script_sets_after_the_typing_is_sent_kept_and_hidden() {
 
 #[test]
 fn a_draft_that_only_covered_a_script_value_ends_when_a_script_sets_a_new_one() {
-    let bench = a_script_sets_the_order("own after", Level::Environment, "42");
-    bench.send().unwrap();
-    let as_in_the_file = set("order", "in-the-file");
-    bench.session.edit_variable(&dev(), as_in_the_file).unwrap();
-    assert_eq!(order_shown(&bench.session, &dev()), "in-the-file");
-    bench.send().unwrap();
-    assert_eq!(order_shown(&bench.session, &dev()), "script:42");
-    let summary = bench.session.document(&dev()).unwrap().summary;
-    assert!(summary.draft.is_none());
+    for (value, expected) in [("42", "script:42"), ("in-the-file", "in-the-file")] {
+        let bench = a_script_sets_the_order("own after", Level::Environment, value);
+        bench.lab.put_local(&dev(), "order", "set-before");
+        bench.session.refresh();
+        assert_eq!(order_shown(&bench.session, &dev()), "script:set-before");
+        let as_in_the_file = set("order", "in-the-file");
+        let session = &bench.session;
+        session.edit_variable(&dev(), as_in_the_file).unwrap();
+        assert_eq!(order_shown(session, &dev()), "in-the-file");
+        bench.send().unwrap();
+        assert_eq!(order_shown(session, &dev()), expected);
+        let summary = session.document(&dev()).unwrap().summary;
+        assert!(summary.draft.is_none(), "{value}");
+    }
 }
