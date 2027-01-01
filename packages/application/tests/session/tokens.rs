@@ -7,7 +7,7 @@ use pirap_application::ports::{
     Answer, BrowserError, CallbackError, Credentials, DocumentStore, Payload, SecretChanges,
     SendError, SendOrder, StopSwitch, StoreError, WatchEvent,
 };
-use pirap_application::session::{TokenView, WorkspaceSession};
+use pirap_application::session::{SessionError, TokenView, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
     RecordingWatcher, answer_to, packages_in_memory,
@@ -1042,6 +1042,20 @@ fn a_token_is_forgotten_while_a_variable_of_the_login_has_no_value() {
     let plain = Lab::new([(create(), request(r#"{"url":"a.test"}"#))]).open();
     let none = SendProblem::Login(LoginProblem::NoLogin);
     assert_eq!(plain.forget_token(&create()), Err(none));
+}
+
+#[test]
+fn a_token_forgotten_on_one_branch_stays_on_another() {
+    let lab = lab(json!({}));
+    let session = lab.open();
+    let once = login(|_| (200, json!({ "access_token": "one" })), no_browser);
+    get(&session, &once).unwrap();
+    let pressed_on = session.current_branch();
+    lab.switch_git_to("feature");
+    let forgotten = session.pressed_on(&pressed_on, |session| session.forget_token(&create()));
+    let moved = SendProblem::Session(SessionError::BranchMoved);
+    assert_eq!(forgotten, Err(moved));
+    assert_eq!(stored(&lab, "oauth2/access_token").unwrap(), "one");
 }
 
 #[test]

@@ -22,8 +22,11 @@ use pirap_application::testing::{
 };
 use pirap_domain::request::{Body, Request};
 use pirap_domain::{BranchName, DocPath, PackageChecksum, PackageId};
+use pirap_text::{Language, Msg};
 use pirap_ui::screens::git::model::GitPlace;
-use pirap_ui::screens::request::model::{CertificateChange, RequestChange, RequestCommand};
+use pirap_ui::screens::request::model::{
+    CertificateChange, RequestChange, RequestCommand, TreeCommand,
+};
 use pirap_ui::shared::{Command, Menu};
 
 const SLOW: Duration = Duration::from_secs(5);
@@ -658,28 +661,121 @@ fn a_key_after_a_refused_package_does_not_wait_for_the_lock(cx: &mut TestAppCont
     looks.assert_none_is_by_the_window("load_package_lock");
 }
 
-#[gpui_kit::test]
-fn a_save_that_a_branch_switch_overtakes_leaves_the_other_draft_alone(cx: &mut TestAppContext) {
+const ON_MAIN: &str = "http://shop.test/on-main";
+const ON_WORK: &str = "http://shop.test/on-work";
+
+fn with_a_draft_on_two_branches<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     let list = in_orders("list");
-    let shop = shop_with([(list.clone(), request("List", "GET"))]);
-    let mut app = open_requests(&shop, cx);
+    let mut app = open_requests(shop, cx);
     app.send(Command::Request(RequestCommand::Keep(list.clone())));
-    app.change_url("http://shop.test/on-main");
+    app.change_url(ON_MAIN);
     shop.switch_git_to("work");
     app.settle();
-    app.send(Command::Request(RequestCommand::Keep(list.clone())));
-    app.change_url("http://shop.test/on-work");
+    app.send(Command::Request(RequestCommand::Keep(list)));
+    app.change_url(ON_WORK);
     shop.switch_git_to("main");
     app.settle();
-    assert_eq!(app.page().request.url, "http://shop.test/on-main");
+    assert_eq!(app.page().request.url, ON_MAIN);
+    app
+}
 
-    let save = RequestCommand::Save(list.clone());
-    send_at_once(&mut app, Command::Request(save));
+fn a_switch_overtakes(shop: &Shop, app: &mut Opened<'_>, command: Command) {
+    send_at_once(app, command);
     shop.switch_git_to("work");
     app.settle();
-    let documents = &shop.workspace.documents;
-    let file = documents.load(&list).expect("the file can be read");
+}
+
+fn assert_says_the_branch_moved(app: &mut Opened<'_>) {
+    let refusal = Msg::ToastBranchMoved.in_language(Language::english());
+    assert!(app.says(&refusal), "{:?}", app.texts());
+}
+
+fn assert_list_is_left_alone(shop: &Shop, app: &mut Opened<'_>) {
+    let file = shop.workspace.documents.load(&in_orders("list"));
+    let file = file.expect("the file can be read");
     assert_eq!(file.document, document(request("List", "GET")));
-    assert_eq!(app.page().request.url, "http://shop.test/on-work");
-    assert!(app.has("toast"), "{:?}", app.texts());
+    assert_eq!(app.page().request.url, ON_WORK);
+    assert_says_the_branch_moved(app);
+    shop.switch_git_to("main");
+    app.settle();
+    assert_eq!(app.page().request.url, ON_MAIN);
+}
+
+fn shop_with_a_list() -> Shop {
+    shop_with([(in_orders("list"), request("List", "GET"))])
+}
+
+#[gpui_kit::test]
+fn a_save_that_a_branch_switch_overtakes_leaves_the_other_draft_alone(cx: &mut TestAppContext) {
+    let shop = shop_with_a_list();
+    let mut app = with_a_draft_on_two_branches(&shop, cx);
+    let save = RequestCommand::Save(in_orders("list"));
+    a_switch_overtakes(&shop, &mut app, Command::Request(save));
+    assert_list_is_left_alone(&shop, &mut app);
+}
+
+#[gpui_kit::test]
+fn a_discard_that_a_branch_switch_overtakes_leaves_the_other_draft_alone(cx: &mut TestAppContext) {
+    let shop = shop_with_a_list();
+    let mut app = with_a_draft_on_two_branches(&shop, cx);
+    let discard = RequestCommand::Discard(in_orders("list"));
+    a_switch_overtakes(&shop, &mut app, Command::Request(discard));
+    assert_list_is_left_alone(&shop, &mut app);
+}
+
+#[gpui_kit::test]
+fn a_delete_that_a_branch_switch_overtakes_leaves_the_other_branch_alone(cx: &mut TestAppContext) {
+    let shop = shop_with_a_list();
+    let mut app = with_a_draft_on_two_branches(&shop, cx);
+    let delete = RequestCommand::Tree(TreeCommand::Delete(in_orders("list")));
+    a_switch_overtakes(&shop, &mut app, Command::Request(delete));
+    assert_list_is_left_alone(&shop, &mut app);
+}
+
+fn assert_dev_is_left_alone(cx: &mut TestAppContext, command: Command) {
+    let shop = Shop::usual();
+    let mut app = shop.open(Menu::Environment, cx);
+    app.click(("variable-value", BASE_URL));
+    app.replace("typed-on-main");
+    shop.switch_git_to("work");
+    app.settle();
+    app.click(("variable-value", BASE_URL));
+    app.replace("typed-on-work");
+    shop.switch_git_to("main");
+    app.settle();
+
+    let documents = shop.workspace.documents.clone();
+    let before = documents.load(&dev()).expect("the file can be read");
+    a_switch_overtakes(&shop, &mut app, command);
+    let after = documents.load(&dev()).expect("the file is still there");
+    assert_eq!(after.document, before.document);
+    for (branch, typed) in [("main", "typed-on-main"), ("work", "typed-on-work")] {
+        let draft = documents.load_draft(&head(branch).branch, &dev());
+        let draft = draft.expect("the drafts can be read");
+        let draft = draft.expect("the draft is kept");
+        let text = format!("{:?}", draft.draft.document);
+        assert!(text.contains(typed), "{branch}: {text}");
+    }
+    assert_says_the_branch_moved(&mut app);
+}
+
+#[gpui_kit::test]
+fn a_save_of_an_environment_that_a_branch_switch_overtakes_changes_nothing(
+    cx: &mut TestAppContext,
+) {
+    assert_dev_is_left_alone(cx, Command::SaveEnvironment(dev()));
+}
+
+#[gpui_kit::test]
+fn a_discard_in_an_environment_that_a_branch_switch_overtakes_changes_nothing(
+    cx: &mut TestAppContext,
+) {
+    assert_dev_is_left_alone(cx, Command::TakeFile(dev()));
+}
+
+#[gpui_kit::test]
+fn a_delete_of_an_environment_that_a_branch_switch_overtakes_changes_nothing(
+    cx: &mut TestAppContext,
+) {
+    assert_dev_is_left_alone(cx, Command::DeleteEnvironment(dev()));
 }
