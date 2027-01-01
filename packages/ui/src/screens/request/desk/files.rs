@@ -11,18 +11,24 @@ use crate::desk::trouble::of_an_export;
 use crate::screens::request::model::{CertificatePart, FilePlace};
 use crate::screens::request::outcome::Got;
 
-fn purpose_of(wanted: &FilePlace, request: Option<&Request>) -> FileUse {
+fn is_the_file(root: &Path, written: &str, file: &Path) -> bool {
+    !written.is_empty() && root.join(written) == root.join(file)
+}
+
+fn purpose_of(wanted: &FilePlace, request: Option<&Request>, root: &Path) -> FileUse {
     match wanted {
         FilePlace::Certificate(_) => FileUse::Certificate,
-        FilePlace::Again(file) if request.is_some_and(|request| is_of_the_login(request, file)) => {
+        FilePlace::Again(file)
+            if request.is_some_and(|request| is_of_the_login(request, root, file)) =>
+        {
             FileUse::Certificate
         }
         FilePlace::Body | FilePlace::Row(_) | FilePlace::Again(_) => FileUse::Body,
     }
 }
 
-fn is_of_the_login(request: &Request, file: &Path) -> bool {
-    let is_this = |written: &String| file.ends_with(written);
+fn is_of_the_login(request: &Request, root: &Path, file: &Path) -> bool {
+    let is_this = |written: &String| is_the_file(root, written, file);
     match &request.settings.client_certificate {
         Some(ClientCertificate::Pem {
             certificate, key, ..
@@ -32,7 +38,7 @@ fn is_of_the_login(request: &Request, file: &Path) -> bool {
     }
 }
 
-fn put(wanted: &FilePlace, written: &str, request: &mut Request) {
+fn put(wanted: &FilePlace, written: &str, root: &Path, request: &mut Request) {
     let set = |file: &mut String| written.clone_into(file);
     match wanted {
         FilePlace::Row(_) => {}
@@ -62,7 +68,7 @@ fn put(wanted: &FilePlace, written: &str, request: &mut Request) {
         }
         FilePlace::Again(old) => {
             let change = |file: &mut String| {
-                if !file.is_empty() && old.ends_with(&*file) {
+                if is_the_file(root, file, old) {
                     set(file);
                 }
             };
@@ -122,9 +128,13 @@ impl Desk {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let root = session.root().as_path();
         let request = self.shell.read(cx).request.read(cx);
         let request = request.model.page.as_ref().map(|page| &page.request);
-        let purpose = purpose_of(&wanted, request);
+        let purpose = purpose_of(&wanted, request, root);
         self.in_background(
             window,
             cx,
@@ -133,7 +143,7 @@ impl Desk {
                 if !matches!(wanted, FilePlace::Row(_)) {
                     session.edit_document_at(&place, |document| {
                         if let Document::Request(request) = document {
-                            put(&wanted, &written, request);
+                            put(&wanted, &written, session.root().as_path(), request);
                         }
                     })?;
                 }

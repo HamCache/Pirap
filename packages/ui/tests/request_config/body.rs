@@ -400,6 +400,36 @@ fn a_file_of_another_mac_is_named_without_its_folders(cx: &mut TestAppContext) {
     assert_eq!(app.form_rows()[0].value, chosen);
 }
 
+#[gpui_kit::test]
+fn choosing_a_file_again_changes_only_the_row_of_that_file(cx: &mut TestAppContext) {
+    let row = |file: &str| FormRow {
+        name: "slip".to_owned(),
+        value: FormValue::Attached(file.to_owned()),
+        content_type: String::new(),
+        enabled: true,
+        description: String::new(),
+        extra: Default::default(),
+    };
+    let shop = shop(with_body(Body::FormData {
+        rows: vec![row("a/report.pdf"), row("report.pdf")],
+        extra: Default::default(),
+    }));
+    file_in(&shop, "a/report.pdf");
+    file_in(&shop, "report.pdf");
+    let other = file_in(&shop, "files/new.pdf");
+    let mut app = open_body(&shop, cx);
+    let said = "a/report.pdf has not been chosen on this Mac";
+    wait(&mut app, "the notice is shown", |app| app.says(said));
+    app.click_label(&format!("Choose file: {said}"));
+    app.pick_the_file(Some(other));
+    let chosen = FormValue::Attached("files/new.pdf".to_owned());
+    wait(&mut app, "the file is in the row", |app| {
+        app.form_rows()[0].value == chosen
+    });
+    let untouched = FormValue::Attached("report.pdf".to_owned());
+    assert_eq!(app.form_rows()[1].value, untouched);
+}
+
 fn a_binary_body_is_chosen_and_said_when_it_disappears(with: With, cx: &mut TestAppContext) {
     let shop = shop(request("List", "GET"));
     let photo = file_in(&shop, "files/photo.png");
