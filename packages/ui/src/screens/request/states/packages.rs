@@ -86,8 +86,20 @@ pub(super) fn state(name: &str, sending: RequestModel) -> Option<RequestModel> {
         ("npm:require-from-string@2.0.2", Some(4_000)),
         ("npm:fast-uri@3.0.3", Some(110_000)),
     ];
+    let many_more = [
+        ("npm:punycode@2.3.1", Some(32_000)),
+        ("npm:uri-js@4.4.1", Some(450_000)),
+        ("npm:tslib@2.8.1", Some(90_000)),
+        ("npm:semver@7.6.3", Some(95_000)),
+        ("npm:yallist@4.0.0", Some(15_000)),
+    ];
     let model = match name {
         "package" => question(sending, "npm:ajv-formats@3.0.1", &many),
+        "package-many" => question(
+            sending,
+            "npm:ajv-formats@3.0.1",
+            &[many, many_more].concat(),
+        ),
         "package-jsr" => question(sending, "jsr:@std/encoding@1.0.5", &[]),
         "package-unsized" => question(
             sending,

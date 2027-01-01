@@ -20,7 +20,7 @@ use pirap_application::session::{
     AroundRequest, CarriedVariable, Conflict, DraftView, KeptOfTheBody, MovePreview, RequestItem,
     RequestMenu, TreeItem, TreeKind,
 };
-use pirap_components::Toast;
+use pirap_components::{Offer, Toast};
 use pirap_domain::request::{Body, RawLanguage, Request};
 use pirap_domain::{DocPath, HeaderEntry, Timestamp, VarName};
 use pirap_text::Msg;
@@ -463,6 +463,7 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         "tree-move" => choosing_a_place(),
         "tree-across" => asking(going_across()),
         "tree-moved" => moved_in_the_tree(),
+        "tree-name-taken" => create(),
         "tree-delete" => asking(Question::DeleteFromTree {
             path: in_orders("create-order"),
             name: "Create order".into(),
@@ -493,6 +494,13 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         }
         screen.preview_the_tree(name, in_orders("create-order"), window, cx);
     });
+    if name == "tree-name-taken" {
+        let label = Msg::TreeMoveAs {
+            name: "Create order 2".to_owned(),
+        };
+        let offer = Toast::Offer(Msg::ToastNameTaken, Offer::new(label, |_, _| {}));
+        shell.toasts.update(cx, |toasts, cx| toasts.show(offer, cx));
+    }
     if name == "example" {
         let made = Msg::ExampleCreated {
             name: "JSONPlaceholder".to_owned(),
