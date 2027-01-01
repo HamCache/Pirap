@@ -411,11 +411,14 @@ impl Page<'_> {
             .min(run_at_the_start(&self.text[piece.end..], '*'));
         let words = &self.text[piece.clone()];
         if stars.are_inside(&self.text[piece.start - around..piece.end + around]) {
-            let range = piece.start - count..piece.end + count;
-            let selected = range.start..range.start + words.len();
+            let outside = count.min(around);
+            let inside = count - outside;
+            let text = words[inside..words.len() - inside].to_owned();
+            let range = piece.start - outside..piece.end + outside;
+            let selected = range.start..range.start + text.len();
             return Edit {
                 range,
-                text: words.to_owned(),
+                text,
                 selected,
             };
         }
@@ -635,6 +638,9 @@ mod tests {
                 ("[**a**\n**b**]", "[a\nb]"),
                 ("[**a**\nb]", "[**a**\n**b**]"),
                 ("[   ]", "**[text]**"),
+                ("x *[*a*]* y", "x [a] y"),
+                ("ก*[*a*]*", "ก[a]"),
+                ("*[*a*]*", "[a]"),
             ],
         );
         check(
@@ -803,9 +809,27 @@ mod tests {
         );
     }
 
+    fn letters(text: &str) -> Vec<char> {
+        let text = text.replace("[x]", "");
+        text.chars().filter(|one| one.is_alphabetic()).collect()
+    }
+
+    fn are_in_order(wanted: &[char], within: &[char]) -> bool {
+        let mut within = within.iter();
+        wanted.iter().all(|one| within.any(|other| other == one))
+    }
+
+    fn marks_of(tool: MarkdownTool) -> &'static [char] {
+        match tool {
+            Bold | Italic => &['*'],
+            Code => &['`', ' '],
+            _ => &[],
+        }
+    }
+
     #[test]
     fn every_tool_works_at_every_place_of_a_text() {
-        let text = "# หัว\r\n\r\n- [x] `ก`\n> *b* **ค**\n\n```\n|a|\n```\r\n";
+        let text = "# หัว\r\n\r\n- [x] `ก`\n> *b* ก**ค**ง *d*\n\n```\n|a|\n```\r\n";
         let places: Vec<usize> = (0..=text.len())
             .filter(|at| text.is_char_boundary(*at))
             .collect();
@@ -816,6 +840,20 @@ mod tests {
                     let mut changed = text.to_owned();
                     changed.replace_range(edit.range, &edit.text);
                     assert!(changed.get(edit.selected.clone()).is_some(), "{tool:?}");
+                    let place = written(text, &(*start..*end));
+                    assert!(
+                        are_in_order(&letters(text), &letters(&changed)),
+                        "{tool:?} on {place:?} gave {changed:?}"
+                    );
+                    let marks = marks_of(tool);
+                    if !marks.is_empty() {
+                        let before = text[..*start].trim_end_matches(marks);
+                        let after = text[*end..].trim_start_matches(marks);
+                        assert!(
+                            changed.starts_with(before) && changed.ends_with(after),
+                            "{tool:?} on {place:?} gave {changed:?}"
+                        );
+                    }
                 }
             }
         }
