@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use pirap_domain::request::{Auth, AuthKind, Body, FormValue, Request};
+use pirap_domain::json_text::without_comments;
+use pirap_domain::request::{Auth, AuthKind, Body, FormValue, RawLanguage, Request};
 use pirap_domain::template::placeholders;
 use pirap_domain::{AuthData, HeaderEntry, SecretValue};
 
@@ -44,22 +46,31 @@ fn credentials(auth: Option<&AuthData>) -> Credentials {
     }
 }
 
+fn text_to_send(language: RawLanguage, text: &str) -> Cow<'_, str> {
+    match language {
+        RawLanguage::Json => without_comments(text).into(),
+        RawLanguage::Text | RawLanguage::Javascript | RawLanguage::Html | RawLanguage::Xml => {
+            text.into()
+        }
+    }
+}
+
 fn payload(body: &Body) -> Payload {
-    let bytes = |content_type: &str, text: &str| match text {
-        "" => Payload::Empty,
-        text => Payload::Bytes {
-            content_type: Some(content_type.to_owned()),
-            bytes: text.as_bytes().to_vec(),
-        },
+    let bytes = |content_type: &str, text: &str| Payload::Bytes {
+        content_type: Some(content_type.to_owned()),
+        bytes: text.as_bytes().to_vec(),
     };
     match body {
         Body::None { .. } => Payload::Empty,
-        Body::Raw { language, text, .. } => bytes(language.content_type(), text),
+        Body::Raw { text, .. } if text.is_empty() => Payload::Empty,
+        Body::Raw { language, text, .. } => {
+            bytes(language.content_type(), &text_to_send(*language, text))
+        }
         Body::GraphQl(_) => bytes("application/json", "{}"),
         Body::Urlencoded { rows, .. } => {
             let sent = rows.iter().filter(|row| goes_out(row));
             Payload::Form(
-                sent.map(|row| (row.name.clone(), row.value.clone()))
+                sent.map(|row| (row.name.trim().to_owned(), row.value.clone()))
                     .collect(),
             )
         }
@@ -68,7 +79,7 @@ fn payload(body: &Body) -> Payload {
         Body::FormData { rows, .. } => {
             let sent = rows.iter().filter(|row| row.is_sent());
             let parts = sent.map(|row| Part {
-                name: row.name.clone(),
+                name: row.name.trim().to_owned(),
                 content_type: None,
                 content: match &row.value {
                     FormValue::Value(text) => PartContent::Text(text.clone()),
@@ -84,7 +95,9 @@ impl Sketch {
     pub fn of(request: &Request, auth: Option<&AuthData>) -> Self {
         let sent = request.headers.iter().filter(|header| goes_out(header));
         let is_size_known = match &request.body {
-            Body::Raw { text, .. } => placeholders(text).is_empty() && !text.contains("//"),
+            Body::Raw { language, text, .. } => {
+                placeholders(&text_to_send(*language, text)).is_empty()
+            }
             Body::Urlencoded { rows, .. } => {
                 let mut sent = rows.iter().filter(|row| goes_out(row));
                 sent.all(|row| {

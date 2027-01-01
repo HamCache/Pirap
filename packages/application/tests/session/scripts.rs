@@ -13,9 +13,9 @@ use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
     RecordingWatcher, answer_to, outcome_of,
 };
-use pirap_application::{SendPorts, SendProblem, SentAnswer, WhyStopped};
+use pirap_application::{SendPorts, SendProblem, SentAnswer, VariableEdit, WhyStopped};
 use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
-use pirap_domain::request::Request;
+use pirap_domain::request::{Body, Request};
 use pirap_domain::{
     Actor, Address, Carried, Cookies, DocPath, Document, Event, Group, Level, Scripts, Timestamp,
     Variable,
@@ -1233,4 +1233,100 @@ fn a_cookie_of_the_answer_is_hidden_in_the_lines_of_the_next_script() {
         panic!("{:?}", bench.watcher.events());
     };
     assert_eq!(printed.text.as_str(), "cart=***");
+}
+
+#[test]
+fn a_secret_of_this_send_stays_a_secret_under_a_harmless_name() {
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![
+            change(Level::Run, "api_token", Some("blue-horse-7")),
+            change(Level::Environment, "note", Some("blue-horse-7")),
+            change(Level::Collection, "hint", Some("see blue-horse-7")),
+            change(Level::Environment, "plain", Some("42")),
+        ];
+    });
+    let bench = Bench::new(shop("http://a.test"), work);
+    let sent = bench.send().unwrap();
+    let (locals, secrets) = bench.private(&dev());
+    assert_eq!(locals, owned([("plain", "42")]));
+    assert_eq!(secrets, owned([("script/note", "blue-horse-7")]));
+    let (locals, secrets) = bench.private(&collection());
+    assert_eq!(locals, []);
+    assert_eq!(secrets, owned([("script/hint", "see blue-horse-7")]));
+    let kept: Vec<_> = sent
+        .scripts
+        .written
+        .iter()
+        .map(|one| &one.kept_in)
+        .collect();
+    let expected = [
+        &KeptIn::ThisSend,
+        &KeptIn::SecretFile(dev()),
+        &KeptIn::SecretFile(collection()),
+        &KeptIn::LocalFile(dev()),
+    ];
+    assert_eq!(kept, expected);
+}
+
+fn owned<const N: usize>(values: [(&str, &str); N]) -> Values {
+    let values = values.into_iter();
+    values
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
+}
+
+#[test]
+fn a_script_after_the_answer_sees_the_graphql_body_as_it_was_sent() {
+    let mut documents = shop("http://a.test");
+    documents[3].1 = request(
+        r#"{"url":"http://a.test","scripts":{"after_response":"own after"},
+            "body":{"kind":"graphql","query":"{ a(b: \"{{host}}\") }","operation":" {{host}} ",
+            "variables":"{ \"n\": 12345678901234567890.10, \"h\": \"{{host}}\" /* x */ }"}}"#,
+    );
+    let bench = Bench::new(documents, nothing());
+    bench.send().unwrap();
+    let ran = bench.scripts.ran();
+    let after = ran.iter().find(|order| order.source == "own after");
+    let Body::GraphQl(body) = &after.unwrap().request.body else {
+        panic!("the body keeps its kind");
+    };
+    assert_eq!(body.query, r#"{ a(b: "api.test") }"#);
+    assert_eq!(
+        body.variables,
+        r#"{ "n": 12345678901234567890.10, "h": "api.test"  }"#
+    );
+    assert_eq!(body.operation, "api.test");
+}
+
+#[test]
+fn a_value_a_script_sets_for_a_variable_that_is_switched_off_is_used() {
+    let mut off = environment(&[("host", "api.test"), ("token_id", "old")]);
+    off.variables_mut().unwrap()[1].enabled = false;
+    let mut documents = shop("http://{{host}}/{{token_id}}");
+    documents[0].1 = off;
+    let work = on("own before", |_, outcome| {
+        outcome.changes = vec![change(Level::Environment, "token_id", Some("42"))];
+    });
+    let bench = Bench::new(documents, work);
+    bench.send().unwrap();
+    bench.send().unwrap();
+    assert_eq!(bench.urls(), ["http://api.test/42"; 2]);
+    assert_eq!(bench.private(&dev()).0, owned([("token_id", "42")]));
+}
+
+#[test]
+fn switching_a_variable_off_after_a_script_set_it_forgets_the_script_value() {
+    let bench = Bench::new(shop("http://{{host}}"), nothing());
+    bench.lab.put_local(&dev(), "host", "script.test");
+    let session = bench.lab.open();
+    let off = VariableEdit::SetEnabled {
+        name: name("host"),
+        enabled: false,
+    };
+    session.edit_variable(&dev(), off).unwrap();
+    let row = session.document(&dev()).unwrap().rows.remove(0);
+    assert!(!row.enabled && !row.is_from_script);
+    let saved = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(matches!(saved, Ok(SaveOutcome::Saved { .. })));
+    assert_eq!(bench.private(&dev()).0, []);
 }

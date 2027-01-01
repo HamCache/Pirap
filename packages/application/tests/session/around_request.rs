@@ -1,5 +1,7 @@
 use pirap_application::VariableEdit;
-use pirap_application::ports::AddedState;
+use pirap_application::ports::{
+    AddedHeader, AddedState, AddedValue, Answer, Payload, SendError, SendOrder, Sender, StopSwitch,
+};
 use pirap_application::session::AroundRequest;
 use pirap_application::testing::FakeSender;
 use pirap_domain::{Document, Group, SecretValue, Variable};
@@ -101,4 +103,48 @@ fn added_headers_follow_what_the_request_types_and_turns_off() {
             ("Accept", AddedState::Replaced),
         ]
     );
+}
+
+struct Measuring;
+
+impl Sender for Measuring {
+    fn added_headers(&self, order: &SendOrder) -> Vec<AddedHeader> {
+        let length = match &order.payload {
+            Payload::Bytes { bytes, .. } => bytes.len(),
+            Payload::Form(rows) => {
+                let rows = rows.iter();
+                rows.map(|(name, value)| name.len() + value.len() + 1).sum()
+            }
+            other => panic!("{other:?}"),
+        };
+        vec![AddedHeader {
+            name: "Content-Length",
+            value: AddedValue::Text(length.to_string()),
+            state: AddedState::Sent,
+        }]
+    }
+
+    fn send(&self, _: &SendOrder, _: &StopSwitch) -> Result<Answer, SendError> {
+        panic!("nothing is sent")
+    }
+}
+
+fn length_of(body: &str) -> AddedValue {
+    let json = format!(r#"{{"method":"POST","url":"http://a.test","body":{body}}}"#);
+    let session = Lab::new([(create(), request(&json))]).open();
+    let around = session.around_request(&Measuring, &create()).unwrap();
+    around.added_headers[0].value.clone()
+}
+
+#[test]
+fn the_length_of_a_body_is_the_length_that_is_sent() {
+    let json = |text: &str| format!(r#"{{"kind":"raw","language":"json","text":"{text}"}}"#);
+    let known = |length: &str| AddedValue::Text(length.to_owned());
+    assert_eq!(length_of(&json("[1] /* one */")), known("4"));
+    assert_eq!(length_of(&json("[1]// {{one}}")), known("3"));
+    assert_eq!(length_of(&json("[{{one}}]")), AddedValue::FoundWhenSent);
+    let text = r#"{"kind":"raw","language":"text","text":"a // b"}"#;
+    assert_eq!(length_of(text), known("6"));
+    let rows = r#"{"kind":"urlencoded","rows":[{"name":" a ","value":"1"}]}"#;
+    assert_eq!(length_of(rows), known("3"));
 }

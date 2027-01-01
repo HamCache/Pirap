@@ -630,8 +630,9 @@ impl<'a> Scripting<'a> {
         privacy: &Privacy,
         for_the_disk: &mut ForTheDisk,
     ) -> KeptIn {
+        let known = Redactor::new(lock(&self.secrets).iter());
         let on_screen = &mut self.on_screen;
-        let placed = put_on_screen(privacy, &self.removed_labels, on_screen, &change);
+        let placed = put_on_screen(privacy, &known, &self.removed_labels, on_screen, &change);
         let Some(Placed {
             name,
             document,
@@ -678,7 +679,9 @@ impl<'a> Scripting<'a> {
         let privacy = self.session.privacy();
         let mut has_new_secrets = false;
         for change in set_so_far {
-            let placed = put_on_screen(&privacy, &self.removed_labels, &mut on_screen, change);
+            let known = Redactor::new(lock(&self.secrets).iter());
+            let labels = &self.removed_labels;
+            let placed = put_on_screen(&privacy, &known, labels, &mut on_screen, change);
             if let (Some(placed), Some(value)) = (placed, &change.value)
                 && placed.is_secret
             {
@@ -714,15 +717,16 @@ struct Placed {
 
 fn put_on_screen(
     privacy: &Privacy,
+    known: &Redactor,
     removed_labels: &BTreeSet<(DocPath, VarName)>,
     on_screen: &mut OnScreen,
     change: &ValueChange,
 ) -> Option<Placed> {
     let name = VarName::parse(&change.name).ok()?;
-    let looks_secret = change
-        .value
-        .as_ref()
-        .is_some_and(|value| privacy.finds_a_secret_in(Some(name.as_str()), value.text()));
+    let looks_secret = change.value.as_ref().is_some_and(|value| {
+        known.finds_a_secret_in(value.text())
+            || privacy.finds_a_secret_in(Some(name.as_str()), value.text())
+    });
     let level = match change.level {
         LevelName::Run => {
             match &change.value {
