@@ -258,10 +258,7 @@ pub(super) fn binary_view(file: &str, page: &Page, cx: &mut Context<RequestScree
     let said = trouble.map(|&trouble| why_not(file, trouble).text(cx));
     let tokens = tokens(cx);
     let (amber, muted) = (tokens.amber, tokens.muted);
-    let wanted = match trouble {
-        Some(_) => Some(PathBuf::from(file)),
-        None => None,
-    };
+    let wanted = trouble.map(|_| PathBuf::from(file));
     div()
         .id("body-binary")
         .size_full()
