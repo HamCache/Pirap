@@ -1,6 +1,6 @@
 mod common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
@@ -17,6 +17,7 @@ use pirap_ui::shared::{Command, Menu};
 
 use common::Opened;
 use common::requests::{in_orders, open_requests, path, request, shop_with};
+use common::server::SlowServer;
 use common::shop::{Shop, dev, staging, values};
 
 const VARIABLE: &str = "{{base_url}}";
@@ -603,4 +604,116 @@ fn the_card_opens_from_the_raw_body_editor(cx: &mut TestAppContext) {
     app.press("cmd-up");
     app.press("alt-enter");
     assert_the_card_shows_the_value(&mut app, "body-raw");
+}
+
+const LOOKS_SECRET: &str = "Bearer made-up-token-55";
+const PIN: &str = "4711";
+
+#[gpui_kit::test]
+fn a_code_said_to_be_none_is_saved_plain_and_not_asked_about_again(cx: &mut TestAppContext) {
+    let shop = one_url(VARIABLE);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(LOOKS_SECRET);
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(OLD));
+    app.click("variable-card-not-secret");
+    app.click("variable-card-as-is");
+    let on_disk = value_on_disk(&shop, "base_url");
+    assert_eq!(on_disk.as_deref(), Some(LOOKS_SECRET));
+    assert_eq!(secret(&shop, "base_url"), None);
+    type_over(&mut app, NEW);
+    app.press("enter");
+    type_over(&mut app, LOOKS_SECRET);
+    app.press("enter");
+    let on_disk = value_on_disk(&shop, "base_url");
+    assert_eq!(on_disk.as_deref(), Some(LOOKS_SECRET));
+    assert!(!app.has("variable-card-as-is"));
+}
+
+#[gpui_kit::test]
+fn a_variable_that_is_not_there_is_added_to_the_environment(cx: &mut TestAppContext) {
+    let shop = one_url("{{fresh}}");
+    let mut app = open_with_the_keyboard(&shop, cx);
+    type_over(&mut app, NEW);
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "fresh").as_deref(), Some(NEW));
+    press_the_button(&mut app, "variable-card-undo");
+    assert_eq!(value_on_disk(&shop, "fresh"), None);
+}
+
+#[gpui_kit::test]
+fn without_an_environment_the_typed_value_goes_to_global(cx: &mut TestAppContext) {
+    let shop = one_url("{{fresh}}");
+    let mut app = at(&shop, None, cx);
+    app.send(Command::UseEnvironment(None));
+    let dev_before = shop.on_disk(&dev());
+    enter_the_card(&mut app);
+    type_over(&mut app, NEW);
+    app.press("enter");
+    let loaded = shop.workspace.documents.load(&DocPath::globals());
+    let Document::Globals(globals) = loaded.expect("globals are written").document else {
+        panic!("globals.yaml holds globals");
+    };
+    assert_eq!(globals.variables, [Variable::plain(variable("fresh"), NEW)]);
+    assert_eq!(shop.on_disk(&dev()), dev_before);
+}
+
+#[gpui_kit::test]
+fn a_value_typed_over_a_script_is_saved_and_the_undo_brings_the_script_back(
+    cx: &mut TestAppContext,
+) {
+    let shop = set_by_a_script();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    type_over(&mut app, NEW);
+    app.press("enter");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(NEW));
+    assert_eq!(locals(&shop), 0);
+    press_the_button(&mut app, "variable-card-undo");
+    assert_eq!(value_on_disk(&shop, "base_url").as_deref(), Some(OLD));
+    assert_eq!(locals(&shop), 1);
+}
+
+#[gpui_kit::test]
+fn a_short_value_of_a_name_that_is_secret_in_another_environment_stays_secret(
+    cx: &mut TestAppContext,
+) {
+    let shop = one_url("{{refund_pin}}");
+    let staging_has_it = Document::Environment(Environment {
+        variables: vec![Variable::secret(variable("refund_pin"))],
+        ..Environment::default()
+    });
+    shop.workspace
+        .documents
+        .edit_outside(staging(), staging_has_it);
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.click(ENVIRONMENT);
+    app.write(PIN);
+    app.press("enter");
+    assert_eq!(secret(&shop, "refund_pin").as_deref(), Some(PIN));
+    let yaml = shop.on_disk(&dev());
+    assert!(yaml.iter().all(|(_, value)| value != PIN), "{yaml:?}");
+    assert!(!shows_anywhere(&mut app, PIN));
+}
+
+#[gpui_kit::test]
+fn the_next_request_sends_the_value_saved_from_the_card(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut shop = one_url(VARIABLE);
+    shop.fakes.sender = server.sender();
+    let mut app = open_with_the_keyboard(&shop, cx);
+    app.replace(NEW);
+    app.press("enter");
+    app.press("escape");
+    app.click("send");
+    let started = Instant::now();
+    while server.got().is_empty() {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            app.texts()
+        );
+        app.settle();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(server.got(), [NEW]);
 }
