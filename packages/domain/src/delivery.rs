@@ -153,4 +153,60 @@ mod tests {
         };
         assert_eq!(same.key(), first.key());
     }
+
+    #[test]
+    fn a_yes_that_was_kept_before_stays_known() {
+        let dev: DocPath = "environments/dev.yaml".parse().unwrap();
+        let orders: DocPath = "collections/orders/collection.yaml".parse().unwrap();
+        let to = |through: Through| {
+            Destination::new(&Address::of("https://a.test/x").unwrap(), true, through)
+        };
+        let kept = |what: Carried, to: Destination| {
+            let environment = Some(dev.clone());
+            let delivery = Delivery {
+                environment,
+                what,
+                to,
+            };
+            delivery.key().to_string()
+        };
+        let proxy = Through::Proxy {
+            server: "http://p:1".to_owned(),
+            bypass: vec!["b.test".to_owned()],
+        };
+        let keys = [
+            kept(
+                Carried::Secret {
+                    document: dev.clone(),
+                    slot: SecretSlot::parse("variables/token").unwrap(),
+                },
+                to(Through::NoProxy),
+            ),
+            kept(
+                Carried::Certificate {
+                    document: orders.clone(),
+                    file: "client.pem".to_owned(),
+                },
+                to(Through::TheProxyOfThisComputer),
+            ),
+            kept(
+                Carried::Attached {
+                    document: orders.clone(),
+                    file: "photo.png".to_owned(),
+                },
+                to(proxy),
+            ),
+            kept(
+                Carried::Script { document: orders },
+                to(Through::NoProxy).that_sends_auth_on(true),
+            ),
+        ];
+        let known = [
+            "055f00f3cf8b893ce841eefe0200d9adcf43ee3912b12e000a4c277d149a5f40",
+            "8d3672e3dfa59e0041a770e790be6f0b5b158658983ed6f3499bd6b402b159f5",
+            "8a57ed0685edfba0e2158437cbe419b67823bddc5e98becaff082ef2bd70d38e",
+            "40bc924ce20ff77d2f1243355a43b6690a2dc4b79fea46037c36efe7054ac166",
+        ];
+        assert_eq!(keys, known);
+    }
 }
