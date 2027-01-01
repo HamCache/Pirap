@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+use std::fs::{self, File, Permissions};
 use std::io;
 use std::panic::resume_unwind;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,7 @@ pub(crate) struct FileChange {
     pub file: String,
     pub before: Option<Vec<u8>>,
     pub after: Option<Vec<u8>>,
+    pub permissions: Option<Permissions>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,7 +65,7 @@ impl FileChange {
         }
     }
 
-    fn check_it_is_as_before(&self, folder: &WorkspaceFolder) -> Result<(), StoreError> {
+    pub fn check_it_is_as_before(&self, folder: &WorkspaceFolder) -> Result<(), StoreError> {
         if folder.read(&self.file)? == self.before {
             Ok(())
         } else {
@@ -150,6 +151,9 @@ impl Staged<'_> {
                 .at(&self.target)
         };
         write(&self.new, after)?;
+        if let (Some(permissions), None) = (&self.change.permissions, &self.change.before) {
+            fs::set_permissions(&self.new, permissions.clone()).at(&self.target)?;
+        }
         let before = self.change.before.as_ref();
         before.map_or(Ok(()), |before| write(&self.old, before))
     }
@@ -211,8 +215,9 @@ impl<'a> Batch<'a> {
             Some(_) => (staged.new.as_path(), staged.target.as_path()),
             None => (staged.target.as_path(), staged.old.as_path()),
         };
+        let after = change.after.as_deref();
         self.folder
-            .rename_as_own(&change.file, change.after.as_deref(), from_and_to)?;
+            .rename_as_own(&change.file, after, from_and_to, &staged.target)?;
         self.done.push(staged);
         Ok(())
     }
@@ -241,10 +246,16 @@ impl<'a> Batch<'a> {
 
     fn undo(&self, staged: &Staged<'_>) {
         let change = staged.change;
+        let is_ours = self.folder.read(&change.file);
+        if !is_ours.is_ok_and(|now| now == change.after) {
+            return;
+        }
         let _ = match &change.before {
             Some(before) => {
                 let back = (staged.old.as_path(), staged.target.as_path());
-                self.folder.rename_as_own(&change.file, Some(before), back)
+                let target = &staged.target;
+                self.folder
+                    .rename_as_own(&change.file, Some(before), back, target)
             }
             None => self.folder.remove(&change.file),
         };
@@ -278,6 +289,7 @@ mod tests {
             file: file.to_owned(),
             before: (!is_written).then(Vec::new),
             after: is_written.then(Vec::new),
+            permissions: None,
         };
         let changes = [
             change("a.local", false),

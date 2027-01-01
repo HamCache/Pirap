@@ -53,6 +53,7 @@ pub(super) struct Groups {
     after: BTreeMap<DocPath, Document>,
     secrets: BTreeMap<DocPath, SecretMap>,
     locals: BTreeMap<DocPath, LocalMap>,
+    beside: BTreeMap<DocPath, PrivateValues>,
 }
 
 impl Groups {
@@ -68,6 +69,10 @@ impl Groups {
                 Some(Entry::Broken(error)) => return Err(error.clone().into()),
                 None => None,
             };
+            if let Some(left) = state.values_without_a_document.get(path) {
+                let left = left.clone()?;
+                self.beside.insert(path.clone(), left.as_ref().clone());
+            }
             let document = ready
                 .as_ref()
                 .map_or_else(|| new_group(path), |ready| ready.loaded.document.clone());
@@ -153,6 +158,7 @@ impl Groups {
             after,
             mut secrets,
             mut locals,
+            mut beside,
         } = self;
         let mut regrouped = BTreeMap::new();
         for (path, document) in after {
@@ -165,6 +171,8 @@ impl Groups {
                 text: written(document.clone(), finder)?,
                 secrets: secrets.remove(&path).unwrap_or_default(),
                 locals: locals.remove(&path).unwrap_or_default(),
+                as_open_as: None,
+                beside: beside.remove(&path).unwrap_or_default(),
             });
             let change = Regrouped {
                 before: ready.map(|ready| ready.loaded.document.clone()),
@@ -443,6 +451,8 @@ impl State {
             },
             secrets: secrets.collect(),
             locals: locals.collect(),
+            as_open_as: Some(path.clone()),
+            beside: PrivateValues::default(),
         })
     }
 

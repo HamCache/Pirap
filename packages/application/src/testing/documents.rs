@@ -68,6 +68,14 @@ impl MemoryDocuments {
         }
     }
 
+    pub fn leave_only_private_values(&self, path: &DocPath) {
+        let mut inner = lock(&self.inner);
+        if let Some(left) = inner.documents.remove(path) {
+            let private = (left.secrets, left.locals);
+            inner.kept.insert(path.clone(), private);
+        }
+    }
+
     pub fn break_document(&self, path: &DocPath, error: Option<StoreError>) {
         set_error(&mut lock(&self.inner).broken, path, error);
     }
@@ -298,6 +306,38 @@ struct Kept {
     private: Option<(SecretMap, LocalMap)>,
 }
 
+impl Kept {
+    fn put_back(self, before: &Self, after: &Self) -> Option<Self> {
+        let (Some(was), Some(became)) = (&before.document, &after.document) else {
+            return (self == *after).then(|| before.clone());
+        };
+        let now = self.document?;
+        let is_untouched = now.hash == became.hash
+            && (was.secrets == became.secrets || now.secrets == became.secrets)
+            && (was.locals == became.locals || now.locals == became.locals);
+        is_untouched.then(|| {
+            let secrets = if was.secrets == became.secrets {
+                now.secrets
+            } else {
+                was.secrets.clone()
+            };
+            let locals = if was.locals == became.locals {
+                now.locals
+            } else {
+                was.locals.clone()
+            };
+            Self {
+                document: Some(LoadedDocument {
+                    secrets,
+                    locals,
+                    ..was.clone()
+                }),
+                private: self.private,
+            }
+        })
+    }
+}
+
 struct MemoryBefore {
     inner: Arc<Mutex<Inner>>,
     files: Vec<(DocPath, Kept, Kept)>,
@@ -307,13 +347,15 @@ impl FilesBefore for MemoryBefore {
     fn put_back(&self) -> Result<(), StoreError> {
         let mut inner = lock(&self.inner);
         inner.take_failure()?;
-        for (path, _, after) in &self.files {
-            if inner.kept_of(path) != *after {
-                return Err(inner.conflict(path));
-            }
+        let mut back = Vec::new();
+        for (path, before, after) in &self.files {
+            let now = inner.kept_of(path);
+            let restored = now.put_back(before, after);
+            let restored = restored.ok_or_else(|| inner.conflict(path))?;
+            back.push((path, restored));
         }
-        for (path, before, _) in &self.files {
-            inner.keep(path, before.clone());
+        for (path, restored) in back {
+            inner.keep(path, restored);
         }
         Ok(())
     }
@@ -358,8 +400,9 @@ impl Inner {
         }
         for new in &changes.writes {
             let was_read = changes.as_read.iter().any(|read| read.path == new.path);
-            let is_there =
-                self.documents.contains_key(&new.path) || self.kept.contains_key(&new.path);
+            let left = self.kept.get(&new.path).cloned().unwrap_or_default();
+            let is_there = self.documents.contains_key(&new.path)
+                || left != (new.beside.secrets.clone(), new.beside.locals.clone());
             if is_there && !was_read {
                 return Err(self.conflict(&new.path));
             }
