@@ -1120,6 +1120,7 @@
       "host_secret": "ค่าลับ",
       "host_certificate": "ใบรับรอง",
       "host_file": "ไฟล์",
+      "host_leads_to": "ชี้ไปที่ {file}",
       "host_script": "Script",
       "host_script_about": "ส่งค่าลับที่อ่านได้",
       "host_cookies": "Cookie",

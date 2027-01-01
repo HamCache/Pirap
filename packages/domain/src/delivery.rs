@@ -8,10 +8,25 @@ use crate::secret::SecretSlot;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Carried {
-    Secret { document: DocPath, slot: SecretSlot },
-    Certificate { document: DocPath, file: String },
-    Attached { document: DocPath, file: String },
-    Script { document: DocPath },
+    Secret {
+        document: DocPath,
+        slot: SecretSlot,
+    },
+    Certificate {
+        document: DocPath,
+        file: String,
+        #[serde(skip)]
+        written: String,
+    },
+    Attached {
+        document: DocPath,
+        file: String,
+        #[serde(skip)]
+        written: String,
+    },
+    Script {
+        document: DocPath,
+    },
     Cookies,
 }
 
@@ -109,6 +124,7 @@ mod tests {
                 what: Carried::Certificate {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
+                    written: "variables/token".to_owned(),
                 },
                 ..first.clone()
             },
@@ -116,6 +132,7 @@ mod tests {
                 what: Carried::Attached {
                     document: dev.parse().unwrap(),
                     file: "variables/token".to_owned(),
+                    written: "variables/token".to_owned(),
                 },
                 ..first.clone()
             },
@@ -191,6 +208,7 @@ mod tests {
                 Carried::Certificate {
                     document: orders.clone(),
                     file: "client.pem".to_owned(),
+                    written: "a link to it".to_owned(),
                 },
                 to(Through::TheProxyOfThisComputer),
             ),
@@ -198,6 +216,7 @@ mod tests {
                 Carried::Attached {
                     document: orders.clone(),
                     file: "photo.png".to_owned(),
+                    written: "a link to it".to_owned(),
                 },
                 to(proxy),
             ),

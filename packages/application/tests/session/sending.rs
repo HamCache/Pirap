@@ -675,6 +675,39 @@ fn a_chosen_name_that_now_leads_to_another_file_is_refused() {
 }
 
 #[test]
+fn a_yes_for_a_file_does_not_hold_for_another_file_behind_the_same_link() {
+    let link = "/work/shop/files/data";
+    let body = r#""body":{"kind":"binary","file":"files/data"}"#;
+    let pfx = r#""settings":{"client_certificate":{"pfx":{"file":"files/data"}}}"#;
+    let pem = r#""settings":{"client_certificate":{"pem":{"certificate":"files/data","key":"files/data"}}}"#;
+    for (purpose, what) in [
+        (FileUse::Body, body),
+        (FileUse::Certificate, pfx),
+        (FileUse::Certificate, pem),
+    ] {
+        let json = format!(r#"{{"url":"http://a.test/",{what}}}"#);
+        let lab = Lab::new([(create(), request(&json))]);
+        let session = lab.open();
+        let files = ["/data/safe", "/data/private"];
+        for file in files {
+            lab.files.put(file, "x");
+            session.choose_file(purpose, Path::new(file)).unwrap();
+        }
+        let asks_with = |target: &str| {
+            lab.files.link(link, target);
+            let consent = FakeConsent::yes();
+            let ports = ports(&Arc::default());
+            let stop = StopSwitch::default();
+            let sent = session.send(&ports, &create(), &Actor::User, &consent, &stop);
+            sent.unwrap();
+            consent.asked().concat().len()
+        };
+        let asked = [files[0], files[0], files[1], files[1]].map(asks_with);
+        assert_eq!(asked, [1, 0, 1, 0], "{what}");
+    }
+}
+
+#[test]
 fn cookies_are_kept_after_the_answer_and_go_with_the_next_request() {
     let lab = Lab::new([(create(), request(r#"{"url":"http://a.test/x"}"#))]);
     let session = lab.open();

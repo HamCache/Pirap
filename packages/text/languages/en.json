@@ -1309,6 +1309,7 @@
       "host_secret": "Secret",
       "host_certificate": "Certificate",
       "host_file": "File",
+      "host_leads_to": "leads to {file}",
       "host_script": "Script",
       "host_script_about": "can send any secret it reads",
       "host_cookies": "Cookies",

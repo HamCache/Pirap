@@ -129,13 +129,23 @@ fn moved_with(delivery: Delivery, plan: &Plan) -> Option<Delivery> {
             let (document, slot) = moved_holder(document, slot, &plan.holders, plan)?;
             Carried::Secret { document, slot }
         }
-        Carried::Certificate { document, file } => Carried::Certificate {
+        Carried::Certificate {
+            document,
+            file,
+            written,
+        } => Carried::Certificate {
             document: plan.relocation.target_of(document)?,
             file: file.clone(),
+            written: written.clone(),
         },
-        Carried::Attached { document, file } => Carried::Attached {
+        Carried::Attached {
+            document,
+            file,
+            written,
+        } => Carried::Attached {
             document: plan.relocation.target_of(document)?,
             file: file.clone(),
+            written: written.clone(),
         },
         Carried::Script { document } => Carried::Script {
             document: plan.relocation.target_of(document)?,

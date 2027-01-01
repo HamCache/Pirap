@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, div, px};
@@ -23,10 +24,10 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
             let slot = slot.to_string();
             (Msg::RequestHostSecret, last_part(&slot).to_owned())
         }
-        Carried::Certificate { file, .. } => {
-            (Msg::RequestHostCertificate, last_part(file).to_owned())
+        Carried::Certificate { written, .. } => {
+            (Msg::RequestHostCertificate, last_part(written).to_owned())
         }
-        Carried::Attached { file, .. } => (Msg::RequestHostFile, last_part(file).to_owned()),
+        Carried::Attached { written, .. } => (Msg::RequestHostFile, last_part(written).to_owned()),
         Carried::Script { document } => {
             let parts = document.as_str().split('/').nth(1);
             let name = parts.unwrap_or(document.file_stem()).to_owned();
@@ -39,9 +40,23 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
     }
 }
 
+fn file_behind_a_link(what: &Carried) -> Option<&str> {
+    match what {
+        Carried::Certificate { file, written, .. } | Carried::Attached { file, written, .. } => {
+            (!Path::new(file).ends_with(written)).then_some(file)
+        }
+        Carried::Secret { .. } | Carried::Script { .. } | Carried::Cookies => None,
+    }
+}
+
 fn warnings(delivery: &Delivery) -> Vec<Msg> {
     let to = &delivery.to;
     let mut said = Vec::new();
+    if let Some(file) = file_behind_a_link(&delivery.what) {
+        said.push(Msg::RequestHostLeadsTo {
+            file: file.to_owned(),
+        });
+    }
     if !to.is_tls {
         said.push(Msg::RequestHostPlain);
     } else if !to.is_certificate_checked {
