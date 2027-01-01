@@ -8,6 +8,7 @@ mod dropdown;
 mod empty;
 mod field;
 mod key_values;
+mod markdown_editor;
 mod markdown_view;
 mod menu;
 mod modal;
@@ -20,6 +21,7 @@ mod text_area;
 mod tip;
 mod toast;
 mod utilities;
+mod variable_card;
 mod variable_field;
 
 pub use badge::{chip, count_badge, dot, menu_badge};
@@ -34,6 +36,9 @@ pub use empty::Notice;
 pub use field::{Check, Field};
 pub use key_values::{
     KeyValue, KeyValueColumns, KeyValues, KeyValuesEvent, RowId, RowValue, text_switch,
+};
+pub use markdown_editor::{
+    MarkdownEditor, MarkdownEvent, MarkdownPanes, MarkdownStatus, MarkdownTool,
 };
 pub use markdown_view::MarkdownView;
 pub use menu::{ContextMenu, MenuEvent, MenuItem, MenuKeys, MenuTone};
@@ -50,4 +55,10 @@ pub use utilities::{
     KeyScroll, LeavePopup, Named, POPUP_CONTEXT, PopupSide, Reach, code, focus_ring, popup, rich,
     rich_on_muted, spoken, styled, words,
 };
-pub use variable_field::{KnownNames, VariableEvent, VariableField, VariablePlace, VariableText};
+pub use variable_card::{
+    CardAnswer, CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSide,
+    CardSlot, CardStanding, CardValue, CopiedSecret, FollowedByACard, NoCollection, VariableCard,
+};
+pub use variable_field::{
+    HoldsVariables, KnownNames, VariableEvent, VariableField, VariablePlace, VariableText,
+};

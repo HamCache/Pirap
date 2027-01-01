@@ -5,13 +5,13 @@ use std::rc::Rc;
 
 use gpui_kit::component::highlighter::{Diagnostic, DiagnosticSeverity};
 use gpui_kit::component::input::{
-    EditorState, InputEvent, LineDecoration, LineDecorationProvider, Position, RopeExt as _,
-    TabSize, TextDecoration, TextDecorationCollection,
+    EditorState, InputEvent, InputHitArea, LineDecoration, LineDecorationProvider, Position,
+    RopeExt as _, TabSize, TextDecoration, TextDecorationCollection,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, SharedString,
-    Subscription, Window,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, Pixels, Point,
+    SharedString, Subscription, Window,
 };
 use pirap_domain::VarName;
 use pirap_domain::template::{Placeholder, placeholders};
@@ -20,8 +20,8 @@ use pirap_themes::{Scheme, Tokens, look, tokens};
 use super::find::Find;
 use super::json::{JsonBreak, JsonKind, formatted_json, kinds_around_variables};
 use super::suggestions::{Suggester, Suggestions};
-use crate::KnownNames;
-use crate::variable_field::variable_style;
+use crate::variable_field::{Attention, place_in, variable_style};
+use crate::{HoldsVariables, KnownNames, VariableEvent, VariablePlace};
 
 const LONGEST_WITH_VARIABLES: usize = 1024 * 1024;
 const LONGEST_WITH_KINDS: usize = 256 * 1024;
@@ -153,10 +153,12 @@ pub struct CodeText {
     is_wrapped: bool,
     pub(super) find: Option<Find>,
     pub(super) leaves_with_tab: bool,
+    attention: Attention,
     _typing: Subscription,
 }
 
 impl EventEmitter<CodeEvent> for CodeText {}
+impl EventEmitter<VariableEvent> for CodeText {}
 
 impl Focusable for CodeText {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -245,6 +247,7 @@ impl CodeText {
             is_wrapped,
             find: None,
             leaves_with_tab: false,
+            attention: Attention::default(),
             _typing: typing,
         };
         text.read_variables(cx);
@@ -258,6 +261,7 @@ impl CodeText {
         self.problems.clear();
         self.leaves_with_tab = false;
         cx.emit(CodeEvent::Changed);
+        cx.emit(VariableEvent::Changed);
         cx.notify();
     }
 
@@ -316,6 +320,54 @@ impl CodeText {
         missing.into_iter().map(VarName::to_string).collect()
     }
 
+    fn variable_at(&self, offset: usize) -> Option<&Placeholder> {
+        let next = (self.variables).partition_point(|variable| variable.range.start <= offset);
+        let variable = self.variables.get(next.checked_sub(1)?)?;
+        (offset <= variable.range.end).then_some(variable)
+    }
+
+    fn under_the_mouse(&self, cx: &App) -> Option<VariablePlace> {
+        let mouse = self.attention.mouse?;
+        let state = self.state.read(cx);
+        let InputHitArea::Text { offset, .. } = state.hit_test(mouse)?.area else {
+            return None;
+        };
+        let place = place_in(state, self.variable_at(offset)?)?;
+        place.bounds.contains(&mouse).then_some(place)
+    }
+
+    fn at_the_caret(&self, window: &Window, cx: &App) -> Option<VariablePlace> {
+        let state = self.state.read(cx);
+        if !state.focus_handle(cx).is_focused(window) || !state.selected_range().is_empty() {
+            return None;
+        }
+        place_in(state, self.variable_at(state.cursor())?)
+    }
+
+    pub(super) fn point(&mut self, mouse: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        self.attention.mouse = mouse;
+        let pointed = self.under_the_mouse(cx);
+        if let Some(event) = self.attention.point(pointed) {
+            cx.emit(event);
+        }
+    }
+
+    pub(super) fn look_again(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.point(self.attention.mouse, cx);
+        let reached = self.at_the_caret(window, cx);
+        if let Some(event) = self.attention.reach(reached) {
+            cx.emit(event);
+        }
+    }
+
+    pub(super) fn enter(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(place) = self.attention.reached.clone() else {
+            return false;
+        };
+        cx.emit(VariableEvent::Entered(place));
+        true
+    }
+
     pub fn variables(&self, cx: &App) -> Vec<Range<usize>> {
         self.variable_paint.get_ranges(cx)
     }
@@ -362,6 +414,17 @@ impl CodeText {
             });
             cx.notify();
         }
+    }
+
+    pub fn set_line_numbers(
+        &mut self,
+        has_line_numbers: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.update(cx, |state, cx| {
+            state.set_line_number(has_line_numbers, window, cx);
+        });
     }
 
     pub fn is_wrapped(&self) -> bool {
@@ -463,5 +526,13 @@ impl CodeText {
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+}
+
+impl HoldsVariables for CodeText {
+    fn place_now(&self, place: &VariablePlace, cx: &App) -> Option<VariablePlace> {
+        let same = self.variable_at(place.range.start)?;
+        let is_same = same.range == place.range && same.name == place.name;
+        is_same.then(|| place_in(self.state.read(cx), same))?
     }
 }

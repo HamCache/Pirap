@@ -4,19 +4,22 @@ use std::sync::Arc;
 use gpui_kit::base::Root;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyView, App, Context, Entity, FontWeight, HeadlessAppContext, Window, div, px, size,
+    AnyView, App, Context, Entity, FontWeight, HeadlessAppContext, KeyUpEvent, Keystroke,
+    PlatformInput, Subscription, Window, div, px, size,
 };
 use pirap_components::{
-    CodeEditor, CodeLanguage, CodeProblem, CodeText, KeyValue, KeyValueColumns, KeyValues,
-    KnownNames, MarkdownView, RowValue, Split, SplitPanes, SplitShares, VariableField,
-    VariableText, text_switch,
+    CardContent, CardEvent, CardHolder, CardInUse, CardOutcome, CardQuestion, CardSlot,
+    CardStanding, CardValue, CodeEditor, CodeLanguage, CodeProblem, CodeText, KeyValue,
+    KeyValueColumns, KeyValues, KnownNames, MarkdownEditor, MarkdownPanes, MarkdownStatus,
+    MarkdownView, NoCollection, RowValue, Split, SplitPanes, SplitShares, VariableCard,
+    VariableField, VariableText, text_switch,
 };
-use pirap_domain::{LanguageCode, Theme, VarName};
+use pirap_domain::{LanguageCode, Level, SecretValue, Theme, ValueSource, VarName};
 use pirap_icons::Assets;
 use pirap_text::{Language, speak};
 use pirap_themes::{Scheme, TEXT_SIZE, text_font, tokens, wear};
 
-const STATES: [&str; 13] = [
+const STATES: [&str; 34] = [
     "params",
     "params-text",
     "form",
@@ -30,6 +33,27 @@ const STATES: [&str; 13] = [
     "graphql",
     "markdown-code",
     "docs",
+    "card",
+    "card-edit",
+    "card-saved",
+    "card-secret",
+    "card-none",
+    "card-script",
+    "card-failed",
+    "card-global",
+    "card-folder",
+    "card-draft",
+    "card-guess",
+    "card-elsewhere",
+    "card-alone",
+    "card-saving",
+    "card-revealed",
+    "card-changed",
+    "card-lines",
+    "editor",
+    "editor-split",
+    "editor-result",
+    "editor-saved",
 ];
 
 fn known() -> KnownNames {
@@ -294,6 +318,270 @@ impl Render for Docs {
     }
 }
 
+const WRITTEN: &str = "# Create order\n\nCreates an order from the cart. ต้อง Login ก่อนส่ง\n\n![Order states](https://images.example.com/order-states.png)\n\n## Answers\n\n| Status | Meaning |\n| --- | --- |\n| `201` | The order is created |\n| `409` | The **Idempotency-Key** repeats |\n\n## Checked on\n\n- [x] dev\n- [ ] staging\n";
+
+fn docs_editor(state: &str, window: &mut Window, cx: &mut App) -> Entity<MarkdownEditor> {
+    cx.new(|cx| {
+        let mut editor = MarkdownEditor::new("docs", "Docs", WRITTEN, window, cx);
+        editor.set_panes(
+            match state {
+                "editor-split" | "editor-saved" => MarkdownPanes::SideBySide,
+                "editor-result" => MarkdownPanes::Result,
+                _ => MarkdownPanes::Write,
+            },
+            cx,
+        );
+        let is_saved = state == "editor-saved";
+        editor.set_status(
+            Some(if is_saved {
+                MarkdownStatus::Saved
+            } else {
+                MarkdownStatus::NotSaved
+            }),
+            cx,
+        );
+        editor.focus(window, cx);
+        editor
+    })
+}
+
+struct Card {
+    state: String,
+    url: Entity<VariableText>,
+    card: Entity<VariableCard>,
+    _hears: [Subscription; 2],
+}
+
+fn holder(path: &str, title: &str) -> CardHolder {
+    CardHolder {
+        document: path.parse().expect("the paths of the gallery are valid"),
+        title: title.to_owned().into(),
+    }
+}
+
+fn slot(holder: CardHolder, value: Option<CardValue>, standing: CardStanding) -> CardSlot {
+    CardSlot {
+        holder,
+        value,
+        standing,
+        is_in_a_draft: false,
+        problem: None,
+    }
+}
+
+fn plain(text: &str) -> Option<CardValue> {
+    Some(CardValue::Plain(text.to_owned().into()))
+}
+
+const SECRET: CardValue = CardValue::Secret {
+    is_on_this_computer: true,
+};
+
+fn used(value: Option<CardValue>, level: Level, holder: CardHolder) -> Option<CardInUse> {
+    value.map(|value| CardInUse {
+        value,
+        level,
+        source: ValueSource::Document,
+        holder: Some(holder),
+    })
+}
+
+fn card_name(state: &str) -> &'static str {
+    match state {
+        "card-secret" | "card-revealed" | "card-lines" => "api_token",
+        "card-none" => "coupon_code",
+        "card-script" => "order_id",
+        "card-folder" => "refund_reason",
+        "card-elsewhere" => "refund_pin",
+        "card-alone" => "shop_id",
+        _ => "base_url",
+    }
+}
+
+fn card_content(state: &str) -> CardContent {
+    use CardStanding::{Empty, InUse, Overridden};
+    let orders = || holder("collections/orders/collection.yaml", "Orders");
+    let dev = || holder("environments/dev.yaml", "dev");
+    let refunds = holder("collections/orders/refunds/folder.yaml", "Refunds");
+    let old = plain("http://localhost:3000");
+    let usual = plain("http://localhost:8080");
+    let mut content = CardContent {
+        name: VarName::parse(card_name(state)).expect("the names of the gallery are valid"),
+        in_use: used(usual.clone(), Level::Environment, dev()),
+        is_secret_somewhere: false,
+        collection: Ok(slot(orders(), old.clone(), Overridden)),
+        environment: slot(dev(), usual, InUse),
+    };
+    match state {
+        "card-secret" | "card-revealed" | "card-lines" => {
+            content.is_secret_somewhere = true;
+            content.in_use = used(Some(SECRET), Level::Environment, dev());
+            content.collection = Ok(slot(orders(), None, Empty));
+            content.environment = slot(dev(), Some(SECRET), InUse);
+        }
+        "card-none" => {
+            content.in_use = None;
+            content.collection = Ok(slot(orders(), None, Empty));
+            content.environment = slot(dev(), None, Empty);
+        }
+        "card-script" => {
+            content.in_use = used(plain("1042"), Level::Environment, dev()).map(|one| CardInUse {
+                source: ValueSource::LocalFile,
+                ..one
+            });
+            content.collection = Ok(slot(orders(), None, Empty));
+            content.environment = slot(dev(), plain("1001"), Overridden);
+        }
+        "card-global" => {
+            content.in_use = used(old.clone(), Level::Collection, orders());
+            content.collection = Ok(slot(orders(), old, InUse));
+            content.environment = slot(holder("globals.yaml", "Global"), None, Empty);
+        }
+        "card-folder" => {
+            let folder = Level::Folder { depth: 0 };
+            content.in_use = used(plain("customer-request"), folder, refunds);
+            content.collection = Ok(slot(orders(), plain("other"), Overridden));
+            content.environment = slot(dev(), None, Empty);
+        }
+        "card-draft" => {
+            content.environment = slot(dev(), plain("http://localhost:9000"), InUse);
+            content.environment.is_in_a_draft = true;
+        }
+        "card-elsewhere" => {
+            content.is_secret_somewhere = true;
+            content.in_use = used(plain("4820"), Level::Environment, dev());
+            content.collection = Ok(slot(orders(), None, Empty));
+            content.environment = slot(dev(), plain("4820"), InUse);
+        }
+        "card-alone" => {
+            content.in_use = used(plain("shop-12"), Level::Environment, dev());
+            content.collection = Err(NoCollection::HeaderSet);
+            content.environment = slot(dev(), plain("shop-12"), InUse);
+        }
+        _ => {}
+    }
+    content
+}
+
+fn card_typing(state: &str) -> Option<(&'static str, bool)> {
+    match state {
+        "card-edit" => Some(("http://localhost:4000", false)),
+        "card-saved" | "card-failed" | "card-saving" | "card-changed" => {
+            Some(("http://localhost:4000", true))
+        }
+        "card-guess" => Some(("https://ci:demo-not-real@api.example.com", true)),
+        "card-elsewhere" => Some(("4821", true)),
+        _ => None,
+    }
+}
+
+impl Card {
+    fn new(state: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let text = format!("{{{{{}}}}}/orders", card_name(state));
+        let url = cx.new(|cx| VariableText::new(text, window, cx));
+        let card = cx.new(VariableCard::new);
+        let follows = VariableCard::follow(&card, &url, window, cx);
+        let hears = cx.subscribe_in(&card, window, |page, card, event, window, cx| {
+            let outcome = page.outcome();
+            card.update(cx, |card, cx| match event {
+                CardEvent::Opened(_) => card.show(card_content(&page.state), window, cx),
+                CardEvent::RevealAsked(side) => {
+                    let value = match page.state.as_str() {
+                        "card-lines" => "made-up-first-line\nmade-up-second-line",
+                        _ => "demo-dev-not-real",
+                    };
+                    card.reveal(*side, &SecretValue::new(value), window, cx);
+                }
+                CardEvent::SaveAsked { .. } => {
+                    if let Some((outcome, content)) = outcome {
+                        card.tell(outcome, content, window, cx);
+                    }
+                }
+                _ => {}
+            });
+        });
+        Self {
+            state: state.to_owned(),
+            url,
+            card,
+            _hears: [follows, hears],
+        }
+    }
+
+    fn outcome(&self) -> Option<(CardOutcome, CardContent)> {
+        let mut content = card_content(&self.state);
+        let outcome = match self.state.as_str() {
+            "card-saved" => {
+                content.environment.value = plain("http://localhost:4000");
+                CardOutcome::Saved
+            }
+            "card-changed" => {
+                content.environment.value = plain("http://localhost:7000");
+                CardOutcome::ChangedElsewhere
+            }
+            "card-failed" => CardOutcome::Failed("dev.yaml is read-only.".into()),
+            "card-guess" => CardOutcome::NeedsAnswer(CardQuestion::LooksSecret { copy_of: None }),
+            "card-elsewhere" => CardOutcome::NeedsAnswer(CardQuestion::SecretElsewhere {
+                title: "staging".into(),
+            }),
+            _ => return None,
+        };
+        Some((outcome, content))
+    }
+}
+
+impl Render for Card {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let known = match self.state.as_str() {
+            "card-none" => KnownNames::from_iter([]),
+            state => [card_content(state).name].into_iter().collect(),
+        };
+        div()
+            .size_full()
+            .px(px(78.))
+            .pt(px(80.))
+            .child(VariableField::new("url", "URL", &self.url).names(&known))
+            .child(self.card.clone())
+    }
+}
+
+fn press(keys: &'static str, window: &mut Window, cx: &mut App) {
+    if let Ok(key) = Keystroke::parse(keys) {
+        window.dispatch_keystroke(key.clone(), cx);
+        window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke: key }), cx);
+    }
+}
+
+fn act(state: &str, step: usize, window: &mut Window, cx: &mut App) {
+    match step {
+        1 => {
+            window.focus_next(cx);
+            press("cmd-left", window, cx);
+        }
+        2 => press("alt-enter", window, cx),
+        3 => {
+            if let Some((text, _)) = card_typing(state) {
+                press("cmd-a", window, cx);
+                for letter in text.chars() {
+                    let key = Keystroke {
+                        key: letter.to_string(),
+                        key_char: Some(letter.to_string()),
+                        ..Keystroke::default()
+                    };
+                    window.dispatch_keystroke(key, cx);
+                }
+            } else if matches!(state, "card-revealed" | "card-lines") {
+                press("tab", window, cx);
+            }
+        }
+        4 if card_typing(state).is_some_and(|(_, is_saved)| is_saved) => {
+            press("enter", window, cx);
+        }
+        4 if matches!(state, "card-revealed" | "card-lines") => press("enter", window, cx),
+        _ => {}
+    }
+}
+
 struct Page {
     content: AnyView,
 }
@@ -313,11 +601,13 @@ impl Render for Page {
 
 fn content(state: &str, window: &mut Window, cx: &mut App) -> AnyView {
     match state {
+        card if card.starts_with("card") => cx.new(|cx| Card::new(card, window, cx)).into(),
         "variables" => cx.new(|cx| Fields::new(window, cx)).into(),
         "code" | "code-find" | "script" | "xml" | "graphql" | "markdown-code" => {
             cx.new(|cx| Code::new(state, window, cx)).into()
         }
         "docs" => cx.new(|_| Docs).into(),
+        editor if editor.starts_with("editor") => docs_editor(editor, window, cx).into(),
         "split" => cx
             .new(|cx| Panes {
                 split: cx.new(|cx| Split::new(SplitShares::default(), cx)),
@@ -359,9 +649,12 @@ fn picture(
             cx.new(|cx| Root::new(page, window, cx))
         })
         .map_err(|error| error.to_string())?;
-    for _ in 0..4 {
+    for step in 0..8 {
         cx.run_until_parked();
         cx.update_window(window.into(), |_, window, cx| {
+            if state.starts_with("card") {
+                act(state, step, window, cx);
+            }
             window.refresh();
             window.draw(cx).clear(cx);
         })

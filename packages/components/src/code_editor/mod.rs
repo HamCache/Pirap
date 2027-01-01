@@ -8,8 +8,8 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Entity, Focusable as _, KeyDownEvent, Role, SharedString, Window, div, px,
-    relative,
+    AnyElement, App, Entity, Focusable as _, KeyDownEvent, MouseMoveEvent, Role, SharedString,
+    Window, canvas, div, px, relative,
 };
 use pirap_icons::Icon;
 use pirap_text::{Msg, without_word_ends};
@@ -19,6 +19,7 @@ pub use json::{JsonBreak, formatted_json};
 pub use suggestions::{Suggestion, Suggestions};
 pub use text::{CodeEvent, CodeLanguage, CodeProblem, CodeText};
 
+use crate::variable_field::{edits_the_variable, resting};
 use crate::{KnownNames, Press, words};
 use find::find_bar;
 
@@ -170,6 +171,18 @@ impl RenderOnce for CodeEditor {
         let tokens = tokens(cx);
         let is_marked =
             self.text.focus_handle(cx).is_focused(window) && window.last_input_was_keyboard();
+        let (moved, left, entered, painted) = (
+            self.text.clone(),
+            self.text.clone(),
+            self.text.clone(),
+            self.text.clone(),
+        );
+        let after_paint = canvas(
+            |_, _, _| {},
+            move |_, (), window, cx| {
+                painted.update(cx, |text, cx| text.look_again(window, cx));
+            },
+        );
         let (on, back, escaped, finding, keys) = (
             self.text.clone(),
             self.text.clone(),
@@ -188,6 +201,20 @@ impl RenderOnce for CodeEditor {
             .capture_action(move |_: &Escape, _, cx| {
                 escaped.update(cx, |text, _| text.leaves_with_tab = true);
             })
+            .capture_key_down(move |event, _, cx| {
+                if edits_the_variable(event) && entered.update(cx, |text, cx| text.enter(cx)) {
+                    cx.stop_propagation();
+                }
+            })
+            .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
+                moved.update(cx, |text, cx| text.point(resting(event), cx));
+            })
+            .on_hover(move |is_inside, _, cx| {
+                if !is_inside {
+                    left.update(cx, |text, cx| text.point(None, cx));
+                }
+            })
+            .relative()
             .flex_1()
             .min_h_0()
             .w_full()
@@ -197,7 +224,8 @@ impl RenderOnce for CodeEditor {
             } else {
                 gpui_kit::transparent_black()
             })
-            .child(self.code(cx));
+            .child(self.code(cx))
+            .child(after_paint.absolute().size_0());
         div()
             .id(self.id.clone())
             .on_action(move |_: &Search, window, cx| {

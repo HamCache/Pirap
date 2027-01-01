@@ -1,17 +1,20 @@
+mod attention;
 mod text;
 
 use gpui_kit::component::input::{Input, MoveDown};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClipboardItem, Entity, Focusable as _, MouseMoveEvent, SharedString, Window, canvas, div,
-    px,
+    App, ClipboardItem, Entity, Focusable as _, KeyDownEvent, MouseMoveEvent, Pixels, Point,
+    SharedString, Window, canvas, div, px,
 };
 use pirap_text::{Msg, without_word_ends};
 use pirap_themes::{CODE_FAMILY, tokens};
 
+pub(crate) use attention::{Attention, place_in};
 pub(crate) use text::variable_style;
-pub use text::{KnownNames, VariableEvent, VariablePlace, VariableText};
+pub use text::{HoldsVariables, KnownNames, VariableEvent, VariablePlace, VariableText};
 
+use crate::field::OnPaste;
 use crate::words;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +24,14 @@ enum Look {
     Bare,
 }
 
-type OnPaste = Box<dyn Fn(&ClipboardItem, &mut Window, &mut App) -> bool>;
+pub(crate) fn edits_the_variable(event: &KeyDownEvent) -> bool {
+    let held = &event.keystroke.modifiers;
+    event.keystroke.key == "enter" && held.alt && held.number_of_modifiers() == 1
+}
+
+pub(crate) fn resting(event: &MouseMoveEvent) -> Option<Point<Pixels>> {
+    event.pressed_button.is_none().then_some(event.position)
+}
 
 #[derive(IntoElement)]
 pub struct VariableField {
@@ -143,7 +153,8 @@ impl RenderOnce for VariableField {
             (false, true) => tokens.accent,
             (false, false) => tokens.line,
         };
-        let (entered, moved, left, painted) = (
+        let (entered, edited, moved, left, painted) = (
+            self.text.clone(),
             self.text.clone(),
             self.text.clone(),
             self.text.clone(),
@@ -179,8 +190,13 @@ impl RenderOnce for VariableField {
                     cx.stop_propagation();
                 }
             })
+            .capture_key_down(move |event, _, cx| {
+                if edits_the_variable(event) && edited.update(cx, |text, cx| text.enter(cx)) {
+                    cx.stop_propagation();
+                }
+            })
             .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
-                moved.update(cx, |text, cx| text.point(Some(event.position), cx));
+                moved.update(cx, |text, cx| text.point(resting(event), cx));
             })
             .on_hover(move |is_inside, _, cx| {
                 if !is_inside {
