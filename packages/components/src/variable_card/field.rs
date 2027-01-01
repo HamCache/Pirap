@@ -135,6 +135,7 @@ pub(super) struct SlotField {
     is_stored_secret: bool,
     is_revealed: bool,
     is_masked: bool,
+    awaits_its_secret: bool,
     pub(super) has_changed_elsewhere: bool,
     _typing: Subscription,
 }
@@ -165,6 +166,7 @@ impl SlotField {
             is_stored_secret: is_secret && slot.value.is_some() && !slot.is_not_on_this_computer(),
             is_revealed: false,
             is_masked: is_secret,
+            awaits_its_secret: false,
             has_changed_elsewhere: false,
             _typing: typing,
         }
@@ -250,13 +252,17 @@ impl SlotField {
         }
     }
 
+    pub(super) fn wait_for_its_secret(&mut self) {
+        self.awaits_its_secret = true;
+    }
+
     pub(super) fn reveal(
         &mut self,
         value: &SecretValue,
         window: &mut Window,
         cx: &mut Context<VariableCard>,
     ) {
-        if !self.is_hidden(cx) {
+        if !std::mem::take(&mut self.awaits_its_secret) || !self.is_hidden(cx) {
             return;
         }
         let was_focused = self.typed.is_focused(window, cx);
@@ -292,6 +298,7 @@ impl SlotField {
     }
 
     pub(super) fn mask_a_secret(&mut self, window: &mut Window, cx: &mut Context<VariableCard>) {
+        self.awaits_its_secret = false;
         if self.is_secret && !self.is_masked {
             self.mask(true, window, cx);
         }

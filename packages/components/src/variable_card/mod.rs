@@ -478,6 +478,7 @@ impl VariableCard {
             return;
         };
         if field.is_hidden(cx) {
+            field.wait_for_its_secret();
             cx.emit(CardEvent::RevealAsked(side));
         } else if field.is_masked() {
             field.mask(false, window, cx);

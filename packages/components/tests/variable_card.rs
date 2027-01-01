@@ -1383,3 +1383,22 @@ fn pasted_lines_are_taken_back_with_undo(cx: &mut TestAppContext) {
         [(Environment, "http://new".to_owned(), None)]
     );
 }
+
+#[gpui_kit::test]
+fn a_secret_that_comes_after_a_click_outside_stays_hidden(cx: &mut TestAppContext) {
+    let mut content = secret();
+    content.collection = Ok(slot(orders(), Some(plain("http://old")), Overridden));
+    let mut page = page(cx, content);
+    page.enter();
+    page.click("variable-card-collection");
+    page.type_over("one");
+    page.click(("variable-card-eye", 1usize));
+    page.click_outside();
+    assert!(page.is_open(), "it waits for the answer of the save");
+    let value = SecretValue::new("made-up-secret");
+    page.change(|screen, window, cx| {
+        let card = screen.card.clone();
+        card.update(cx, |card, cx| card.reveal(Environment, &value, window, cx));
+    });
+    assert!(!page.shows_anywhere("made-up-secret"));
+}
