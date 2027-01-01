@@ -635,7 +635,10 @@ fn the_buttons_of_a_refusal_work_by_mouse_and_by_keyboard(cx: &mut TestAppContex
         wait(&mut app, "the refusal", |app| app.has("open-package-lock"));
         act(&mut app, "open-package-lock");
         let opened = app.cx.opened_path().unwrap();
-        assert_eq!(opened, bench.shop.root.as_path().join("packages.lock.yaml"));
+        assert_eq!(
+            opened,
+            bench.shop.root.as_path().join("pirap/packages.lock.yaml")
+        );
         bench.shop.fakes.clock.advance_millis(1000);
         act(&mut app, "send-again");
         wait(&mut app, "the question again", |app| {

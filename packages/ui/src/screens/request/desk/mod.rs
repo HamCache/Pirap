@@ -35,7 +35,7 @@ use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
 use sending::{About, Sends, Work};
 
-const PACKAGE_LOCK: &str = "packages.lock.yaml";
+const PACKAGE_LOCK: &str = "pirap/packages.lock.yaml";
 
 #[derive(Default)]
 pub(crate) struct RequestDesk {
