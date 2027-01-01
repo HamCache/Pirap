@@ -332,7 +332,7 @@ impl Rail {
         let slot = self.slots[self.order.place_of(menu.of)];
         let place = slot.top_right() + point(px(-14.), px(8.));
         let items = Arrange::ALL.map(|item| MenuItem {
-            id: item.id(),
+            id: item.id().into(),
             title: item.title().text(cx),
             about: None,
             tone: MenuTone::Plain,

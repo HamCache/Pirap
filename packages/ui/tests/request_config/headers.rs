@@ -1,9 +1,11 @@
 use gpui_kit::TestAppContext;
+use pirap_application::ports::DocumentStore as _;
 use pirap_domain::request::Request;
-use pirap_domain::{AuthData, HeaderEntry};
+use pirap_domain::{AuthData, DocPath, Document, HeaderEntry};
 
 use crate::common::Opened;
 use crate::common::requests::{document, in_orders, request};
+use crate::common::shop::Shop;
 use crate::{HEADERS, SETTINGS, open_list, shop};
 
 #[gpui_kit::test]
@@ -107,4 +109,152 @@ fn tab_to(app: &mut Opened<'_>, id: &'static str) {
         app.press("tab");
     }
     panic!("tab does not reach {id}: {:?}", app.labels());
+}
+
+fn with_sets() -> Request {
+    let off = HeaderEntry {
+        enabled: false,
+        ..HeaderEntry::new("X-Off", "no")
+    };
+    Request {
+        headers: vec![HeaderEntry::new("X-Team", "orders"), off],
+        ..request("List", "GET")
+    }
+}
+
+fn set_names(shop: &Shop) -> Vec<String> {
+    let document = shop.workspace.documents.load(&DocPath::workspace());
+    let Document::Workspace(workspace) = document.expect("workspace.yaml").document else {
+        panic!("workspace.yaml is not a workspace");
+    };
+    let sets = workspace.header_sets.into_iter();
+    sets.map(|set| {
+        let names: Vec<String> = set.headers.into_iter().map(|header| header.name).collect();
+        format!("{}: {}", set.name, names.join(" "))
+    })
+    .collect()
+}
+
+fn sets_become(app: &mut Opened<'_>, shop: &Shop, expected: &[&str]) {
+    app.wait_until("the sets on disk", |app| {
+        app.settle();
+        set_names(shop) == expected
+    });
+}
+
+#[gpui_kit::test]
+fn the_chosen_rows_are_saved_as_a_set_used_renamed_and_deleted_by_mouse(cx: &mut TestAppContext) {
+    let shop = shop(with_sets());
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    assert!(!app.has("manage-header-sets"));
+    app.pick("header-sets", 0);
+    app.replace("Team");
+    app.click("save-header-set");
+    sets_become(&mut app, &shop, &["Team: X-Team"]);
+    app.wait_until("the toast", |app| {
+        app.settle();
+        app.says("Saved the set Team.")
+    });
+    assert!(!app.has("modal-panel"));
+
+    app.pick("header-sets", 1);
+    app.replace("Team");
+    app.click("save-header-set");
+    assert!(app.says("Another header set has this name"));
+    app.replace("  ");
+    app.click("save-header-set");
+    assert!(app.says("Give the header set a name"));
+    app.click("leave-question");
+
+    app.pick("header-sets", 0);
+    let headers = app.request().headers;
+    let names: Vec<&str> = headers.iter().map(|header| header.name.as_str()).collect();
+    assert_eq!(names, ["X-Team", "X-Off", "X-Team"]);
+
+    app.click("manage-header-sets");
+    app.click("rename-set-0");
+    app.replace("Orders team");
+    app.click("save-header-set");
+    sets_become(&mut app, &shop, &["Orders team: X-Team"]);
+
+    app.click("manage-header-sets");
+    app.click("delete-set-0");
+    app.click("keep-header-set");
+    assert_eq!(set_names(&shop).len(), 1);
+    app.click("manage-header-sets");
+    app.click("delete-set-0");
+    app.click("confirm-delete-header-set");
+    sets_become(&mut app, &shop, &[]);
+    assert!(!app.has("manage-header-sets"));
+}
+
+#[gpui_kit::test]
+fn a_set_is_saved_renamed_and_deleted_by_keyboard(cx: &mut TestAppContext) {
+    let shop = shop(with_sets());
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    tab_to(&mut app, "header-sets");
+    app.press("enter");
+    app.press("down");
+    app.press("enter");
+    app.replace("Team");
+    app.press("enter");
+    sets_become(&mut app, &shop, &["Team: X-Team"]);
+
+    tab_to(&mut app, "manage-header-sets");
+    app.press("enter");
+    app.press("enter");
+    app.replace("Renamed");
+    app.press("enter");
+    sets_become(&mut app, &shop, &["Renamed: X-Team"]);
+
+    tab_to(&mut app, "manage-header-sets");
+    app.press("enter");
+    app.press("down");
+    app.press("enter");
+    assert!(app.is_focused("keep-header-set"));
+    app.press("enter");
+    assert!(!app.has("modal-panel"));
+    assert_eq!(set_names(&shop).len(), 1);
+    tab_to(&mut app, "manage-header-sets");
+    app.press("enter");
+    app.press("end");
+    app.press("enter");
+    tab_to(&mut app, "confirm-delete-header-set");
+    app.press("enter");
+    sets_become(&mut app, &shop, &[]);
+}
+
+#[gpui_kit::test]
+fn a_credential_in_the_chosen_rows_is_asked_about_before_it_is_saved(cx: &mut TestAppContext) {
+    let credential = "Bearer made-up-8Jq2LxV0pRz7TnW4";
+    let shop = shop(Request {
+        headers: vec![HeaderEntry::new("Authorization", credential)],
+        ..request("List", "GET")
+    });
+    let mut app = open_list(&shop, cx);
+    app.section(HEADERS);
+    app.pick("header-sets", 0);
+    app.replace("Signed");
+    app.click("save-header-set");
+    app.wait_until("the question", |app| {
+        app.settle();
+        app.has("move-and-save")
+    });
+    assert!(
+        shop.workspace
+            .documents
+            .load(&DocPath::workspace())
+            .is_err()
+    );
+    app.click("move-and-save");
+    sets_become(&mut app, &shop, &["Signed: Authorization"]);
+    let saved = shop.workspace.documents.load(&DocPath::workspace());
+    let saved = format!("{:?}", saved.expect("workspace.yaml").document);
+    assert!(
+        !saved.contains("made-up-8Jq2"),
+        "the credential is in the file"
+    );
+    assert!(saved.contains("{{"), "{saved}");
 }

@@ -15,6 +15,7 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use super::RequestScreen;
+use super::header_sets::Naming;
 use super::model::{ChangedField, GroupChoice, Question, RequestCommand, SaveInto};
 
 const CHANGES: Columns<3> = Columns {
@@ -29,6 +30,7 @@ pub(super) struct Asking {
     pub not_secret: HashSet<usize>,
     pub revealed: HashSet<usize>,
     saving: Option<SavingTo>,
+    pub naming: Option<Naming>,
 }
 
 struct SavingTo {
@@ -72,6 +74,12 @@ impl RequestScreen {
             }
             None => ModalFocus::open(window, cx),
         };
+        let naming = match question {
+            Question::HeaderSetName { of, .. } => {
+                Some(self.start_set_naming(of.clone(), window, cx))
+            }
+            _ => None,
+        };
         let saving = match question {
             Question::SaveTo { name, first, .. } => {
                 Some(self.start_saving(name.clone(), first.clone(), window, cx))
@@ -80,13 +88,16 @@ impl RequestScreen {
             | Question::Discard { .. }
             | Question::Guard(_)
             | Question::NewHost { .. }
-            | Question::Changes { .. } => None,
+            | Question::Changes { .. }
+            | Question::HeaderSetName { .. }
+            | Question::DeleteHeaderSet { .. } => None,
         };
         self.asking = Some(Asking {
             focus,
             not_secret: HashSet::new(),
             revealed: HashSet::new(),
             saving,
+            naming,
         });
     }
 
@@ -279,6 +290,10 @@ impl RequestScreen {
             } => self.new_host(&path, &name, &deliveries, asking, cx),
             Question::Guard(guard) => self.guard(&guard, asking, cx),
             Question::Changes { name, rows } => self.changes(&name, &rows, asking, cx),
+            Question::HeaderSetName { of, .. } => self.header_set_name(of, asking, cx)?,
+            Question::DeleteHeaderSet { path, name } => {
+                self.delete_header_set(path, &name, asking, cx)
+            }
         })
     }
 

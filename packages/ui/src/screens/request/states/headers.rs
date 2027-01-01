@@ -1,8 +1,8 @@
 use pirap_application::ports::{AddedHeader, AddedState, AddedValue};
-use pirap_domain::{AuthData, HeaderEntry};
+use pirap_domain::{AuthData, DocPath, HeaderEntry, HeaderSet};
 
 use super::changed;
-use crate::screens::request::model::{Page, RequestModel};
+use crate::screens::request::model::{Page, Question, RequestModel};
 
 pub(super) fn state(name: &str) -> Option<RequestModel> {
     Some(match name {
@@ -11,8 +11,44 @@ pub(super) fn state(name: &str) -> Option<RequestModel> {
             typed(page);
             added(page);
         }),
+        "set-name" => asking(|path| Question::HeaderSetName { path, of: None }),
+        "set-delete" => asking(|path| Question::DeleteHeaderSet {
+            path,
+            name: "JSON API".into(),
+        }),
+        "header-sets" => changed(|page| {
+            typed(page);
+            sets(page);
+        }),
         _ => return None,
     })
+}
+
+fn asking(question: impl FnOnce(DocPath) -> Question) -> RequestModel {
+    let mut model = changed(sets);
+    let path = model.page.as_ref().map(|page| page.item.path.clone());
+    model.question = path.map(question);
+    model
+}
+
+fn sets(page: &mut Page) {
+    let set = |name: &str, headers: &[(&str, &str)]| HeaderSet {
+        name: name.to_owned(),
+        headers: (headers.iter())
+            .map(|(name, value)| HeaderEntry::new(*name, *value))
+            .collect(),
+        extra: Default::default(),
+    };
+    page.around.header_sets = vec![
+        set(
+            "JSON API",
+            &[
+                ("Content-Type", "application/json"),
+                ("Accept", "application/json"),
+            ],
+        ),
+        set("No cache", &[("Cache-Control", "no-cache")]),
+    ];
 }
 
 fn typed(page: &mut Page) {

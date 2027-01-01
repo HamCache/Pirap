@@ -1,4 +1,5 @@
 mod added;
+mod sets;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, FontWeight, Global, Toggled, Window, div, px};
@@ -32,6 +33,7 @@ fn is_previewed(cx: &mut App) -> bool {
 
 pub(super) struct Headers {
     own: EntryTable,
+    sets: sets::Sets,
     shows_added: Entity<bool>,
 }
 
@@ -53,6 +55,7 @@ impl Tab for Headers {
                 page,
                 cx,
             ),
+            sets: sets::Sets::new(cx),
             shows_added,
         }
     }
@@ -94,6 +97,7 @@ impl Tab for Headers {
             .flex_col()
             .overflow_y_scroll()
             .child(head(Msg::HeadersTab.text(cx), actions))
+            .child(self.sets.draw(shown.page, &self.own.table, cx))
             .child(div().flex_none().child(own))
             .children(block)
             .into_any_element()

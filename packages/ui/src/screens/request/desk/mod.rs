@@ -35,6 +35,14 @@ enum Asked {
         closes: bool,
     },
     Guard(Guarding),
+    HeaderSetName {
+        path: DocPath,
+        of: Option<String>,
+    },
+    DeleteHeaderSet {
+        path: DocPath,
+        name: String,
+    },
     Changes {
         path: DocPath,
         rows: Vec<ChangedField>,
@@ -47,7 +55,9 @@ impl Asked {
             Self::Close(path)
             | Self::Discard(path)
             | Self::SaveTo { path, .. }
-            | Self::Changes { path, .. } => path,
+            | Self::Changes { path, .. }
+            | Self::HeaderSetName { path, .. }
+            | Self::DeleteHeaderSet { path, .. } => path,
             Self::Guard(guarding) => guarding.path(),
         }
     }
@@ -160,6 +170,14 @@ impl RequestDesk {
                 }
             }
             Asked::Guard(guarding) => Question::Guard(guarding.model(session)),
+            Asked::HeaderSetName { path, of } => Question::HeaderSetName {
+                path: path.clone(),
+                of: of.clone().map(SharedString::from),
+            },
+            Asked::DeleteHeaderSet { path, name } => Question::DeleteHeaderSet {
+                path: path.clone(),
+                name: name.clone().into(),
+            },
             Asked::Changes { rows, .. } => Question::Changes {
                 name,
                 rows: rows.clone(),
@@ -313,6 +331,17 @@ impl Desk {
             RequestCommand::OpenLink(link) => self.open_page(link, cx),
             RequestCommand::OpenEnvironment => self.open_the_environment(window, cx),
             RequestCommand::LeaveQuestion => self.ask_about_request(None, window, cx),
+            RequestCommand::AskHeaderSetName { path, of } => {
+                self.ask_about_request(Some(Asked::HeaderSetName { path, of }), window, cx);
+            }
+            RequestCommand::AskToDeleteHeaderSet { path, name } => {
+                let asked = Asked::DeleteHeaderSet { path, name };
+                self.ask_about_request(Some(asked), window, cx);
+            }
+            RequestCommand::ChangeHeaderSets { path, change } => {
+                self.ask_about_request(None, window, cx);
+                self.save_with_answers(Saving::of_header_sets(path, change), window, cx);
+            }
         }
     }
 
