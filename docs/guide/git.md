@@ -71,10 +71,9 @@ If the file was deleted, the choices are **Discard my draft** and **Keep my draf
 
 ## Runs and tabs
 
-<Planned :phase="2" />
-
-- Closing a tab that has a draft asks whether to discard it, keep it as a draft or save it.
-- A run that has started finishes with the data it started with, even if you switch branch.
+- Each branch keeps its own open [request](./requests) tabs. They return when you switch back or start Pirap again.
+- Closing a tab that has a draft asks first. **Discard changes** drops the draft, **Keep as draft** leaves it under **Drafts** in the sidebar, and **Save** saves it.
+- A request that is being sent finishes with the data it started with, even if you switch branch. Its response stays with the branch you sent it from.
 
 ## Common questions
 
