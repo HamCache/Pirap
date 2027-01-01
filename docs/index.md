@@ -38,7 +38,7 @@ hero:
 
 <div class="pi-home">
 
-<Shot name="environment" alt="The Environment screen: a list of environments, and the variables of dev with their values, types and sources" caption="The Environment screen, with sample data." />
+<Shot name="request" alt="The Request screen: a tree of collections, the request Create order with its Params tab, and its response with the status 201 Created, a JSON body and a passed test" caption="The Request screen, with sample data." />
 
 <section aria-labelledby="folder">
 

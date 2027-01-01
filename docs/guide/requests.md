@@ -18,7 +18,7 @@ faq:
 
 A request is one saved API call with its settings and scripts. Open as many as you like in tabs, edit each one as a draft, and save it when it is ready.
 
-<Shot name="request" alt="The Request screen with seven tabs: Params, Auth, Headers, Body, Script, Settings and Docs" caption="Design draft of the Request screen." />
+<Shot name="request" alt="The Request screen: a tree of collections, the request Create order with its Params tab, and its response with the status 201 Created, a JSON body and a passed test" caption="The Request screen after a request was sent, with sample data." />
 
 ## Collections
 
@@ -80,6 +80,8 @@ The first time a request sends a secret, a client certificate or a file you chos
 
 **Approve and send** sends the request, and Pirap remembers the answer for that host. **Don't send** sends nothing.
 
+<Shot name="secret-host" alt="A question that names the secret api_token, where it comes from and the host collect.example.net, with the buttons Approve and send and Don't send" caption="The question before a secret goes to a new host, with sample data." />
+
 ## Read the response
 
 The response shows its status, time and size, and has these tabs:
@@ -96,7 +98,7 @@ A body that is too large to show can still be saved to a file. Pirap keeps the f
 
 Point at a <code v-pre>{{variable}}</code> in any field to see its value and where it comes from. You can also put the cursor in the name and press <kbd>⌥</kbd><kbd>↩</kbd>. A variable with no value is shown in red. Secret values stay hidden until you select the eye button.
 
-<Shot name="variable" alt="A card over the base_url variable that shows its current value and where the value comes from" caption="Design draft: the card that opens when you point at a variable." />
+<Shot name="variable" alt="A card under the base_url variable with two values: the one of the collection Orders is overridden, and the one of the environment dev is in use" caption="The card that opens when you point at a variable, with sample data." />
 
 The card has a box for **Collection Vars** and one for the active [environment](./environments). When no environment is active, the second box is **Global**, for values that every collection can use. The card marks which value is **In use** and which is **Overridden**.
 
@@ -112,7 +114,7 @@ The Params tab lists the query parameters in a table. The table and the URL foll
 
 Pick a type, and the form shows its fields.
 
-<Shot name="request-auth" alt="The Auth tab with Bearer Token selected and an access token variable in the Token field" caption="Design draft of the Auth tab." />
+<Shot name="request-auth" alt="The Auth tab with Bearer Token selected, the variable api_token in the Token field and Bearer in the Prefix field" caption="The Auth tab, with sample data." />
 
 | Type | Use it for |
 | --- | --- |
@@ -163,7 +165,7 @@ Code that runs before the request and after the response. See [Scripts](./script
 
 These apply to one request and start at a default you can restore with **Reset to defaults**.
 
-<Shot name="request-settings" alt="The Settings tab with HTTP version, timeout, proxy, cookies and redirect options" caption="Design draft of the Settings tab." />
+<Shot name="request-settings" alt="The Settings tab with the HTTP version, timeout, proxy and cookies under Connection, and four options under Redirect" caption="The Settings tab, with sample data." />
 
 - **Connection:** HTTP version, timeout and saved cookies
 - **Redirect:** whether to follow redirects, how many, and what to keep
@@ -215,6 +217,8 @@ Press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd>, or select **Dev Tools** at the b
 - **Performance** shows the CPU and memory that Pirap itself uses.
 
 Secrets show as `***`. The lists are only in memory, so they are gone when you quit.
+
+<Shot name="dev-network" alt="The Network tab of Dev Tools under a request: five requests with their method, URL, status, what started them, time and size" caption="The Network tab of Dev Tools, with sample data." />
 
 ## Common questions
 

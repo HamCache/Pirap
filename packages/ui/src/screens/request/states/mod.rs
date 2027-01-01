@@ -1,6 +1,7 @@
 mod answer;
 mod auth;
 mod body;
+mod card;
 mod docs;
 mod example;
 mod group;
@@ -442,7 +443,7 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         "reopened" => from_history(KeptOfTheBody::Whole),
         "reopened-cut" => from_history(KeptOfTheBody::FirstPart),
         "reopened-nobody" => from_history(KeptOfTheBody::Nothing),
-        "tabs" | "naming" => create(),
+        "tabs" | "naming" | "card" => create(),
         "new" => new_one(),
         "empty" => empty(),
         "first" => RequestModel::default(),
@@ -504,6 +505,9 @@ pub fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context
         }
         if name == "naming" {
             screen.start_naming(window, cx);
+        }
+        if name == "card" {
+            card::open(window, cx);
         }
         screen.preview_the_tree(name, in_orders("create-order"), window, cx);
     });

@@ -12,11 +12,11 @@ Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in 
 > Version 0.2.0 is the second of seven steps to 1.0. It sends HTTP and GraphQL requests, runs `pm` scripts, and manages environments, secrets and history. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/environment-dark.webp">
-  <img src="docs/public/screens/environment-light.webp" alt="The Environment screen: a list of environments, and the variables of dev with their values, types and sources">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
+  <img src="docs/public/screens/request-light.webp" alt="The Request screen: a tree of collections, the request Create order with its Params tab, and its response with the status 201 Created, a JSON body and a passed test">
 </picture>
 
-*The Environment screen, with sample data.*
+*The Request screen, with sample data.*
 
 ## What works now
 

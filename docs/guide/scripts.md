@@ -27,6 +27,8 @@ Write them in the **Script** tab of a request, a folder or a collection. **Pre-r
 
 If a pre-request script fails or calls `pm.execution.skipRequest()`, the request is not sent. Test results are in the **Tests** tab of the response. What a script prints with `console.log` is in the [Dev Tools](./requests#dev-tools).
 
+<Shot name="script-tests" alt="The Tests tab of a response: one test passed, and one failed with the message expected 59000 to equal 58000 and the button Go to line 6" caption="A passed and a failed test in the Tests tab, with sample data." />
+
 ## What is supported
 
 | Command | Use |

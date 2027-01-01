@@ -12,11 +12,11 @@
 > รุ่น 0.2.0 เป็นก้าวที่สองจากเจ็ดก้าวไปถึง 1.0 ส่ง request แบบ HTTP และ GraphQL รัน `pm` script และจัดการ Environment ค่าลับ และ History ได้ ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/environment-dark.webp">
-  <img src="docs/public/screens/environment-light.webp" alt="หน้า Environment มีรายชื่อ Environment และตัวแปรของ dev พร้อมค่า ชนิด และที่มา">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
+  <img src="docs/public/screens/request-light.webp" alt="หน้า Request มีรายการ Collection แท็บ Params ของ request ชื่อ Create order และ response ที่มีสถานะ 201 Created เนื้อหา JSON และผลทดสอบที่ผ่าน">
 </picture>
 
-*หน้า Environment กับข้อมูลตัวอย่าง*
+*หน้า Request กับข้อมูลตัวอย่าง*
 
 ## ตอนนี้ทำอะไรได้
 
