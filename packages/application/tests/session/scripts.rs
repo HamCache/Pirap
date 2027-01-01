@@ -15,7 +15,7 @@ use pirap_application::testing::{
 };
 use pirap_application::{SendPorts, SendProblem, SentAnswer, WhyStopped};
 use pirap_domain::history::{NotSentBecause, SendResult, TestCount};
-use pirap_domain::request::Request;
+use pirap_domain::request::{Body, Request};
 use pirap_domain::{
     Actor, Address, Carried, Cookies, DocPath, Document, Event, Group, Level, Scripts, Timestamp,
     Variable,
@@ -1273,4 +1273,27 @@ fn owned<const N: usize>(values: [(&str, &str); N]) -> Values {
     values
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect()
+}
+
+#[test]
+fn a_script_after_the_answer_sees_the_graphql_body_as_it_was_sent() {
+    let mut documents = shop("http://a.test");
+    documents[3].1 = request(
+        r#"{"url":"http://a.test","scripts":{"after_response":"own after"},
+            "body":{"kind":"graphql","query":"{ a(b: \"{{host}}\") }","operation":" {{host}} ",
+            "variables":"{ \"n\": 12345678901234567890.10, \"h\": \"{{host}}\" /* x */ }"}}"#,
+    );
+    let bench = Bench::new(documents, nothing());
+    bench.send().unwrap();
+    let ran = bench.scripts.ran();
+    let after = ran.iter().find(|order| order.source == "own after");
+    let Body::GraphQl(body) = &after.unwrap().request.body else {
+        panic!("the body keeps its kind");
+    };
+    assert_eq!(body.query, r#"{ a(b: "api.test") }"#);
+    assert_eq!(
+        body.variables,
+        r#"{ "n": 12345678901234567890.10, "h": "api.test"  }"#
+    );
+    assert_eq!(body.operation, "api.test");
 }

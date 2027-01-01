@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use pirap_domain::HeaderEntry;
-use pirap_domain::request::{Body, FormRow, FormValue, Request};
+use pirap_domain::request::{Body, FormRow, FormValue, GraphQl, Request};
+use serde_json::value::RawValue;
 
 use crate::ports::{PartContent, Payload, SendOrder};
 
@@ -22,6 +25,17 @@ pub(crate) fn as_sent(request: &Request, order: &SendOrder) -> Request {
     }
 }
 
+fn graphql_as_sent(written: &GraphQl, bytes: &[u8]) -> Option<GraphQl> {
+    let sent: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(bytes).ok()?;
+    let text = |field: &str| serde_json::from_str::<String>(sent.get(field)?.get()).ok();
+    Some(GraphQl {
+        query: text("query")?,
+        variables: sent.get("variables")?.get().to_owned(),
+        operation: text("operationName").unwrap_or_default(),
+        ..written.clone()
+    })
+}
+
 fn body_as_sent(written: &Body, payload: &Payload) -> Body {
     match (written, payload) {
         (
@@ -34,6 +48,10 @@ fn body_as_sent(written: &Body, payload: &Payload) -> Body {
             text: String::from_utf8_lossy(bytes).into_owned(),
             extra: extra.clone(),
         },
+        (Body::GraphQl(graphql), Payload::Bytes { bytes, .. }) => {
+            let sent = graphql_as_sent(graphql, bytes);
+            Body::GraphQl(sent.unwrap_or_else(|| graphql.clone()))
+        }
         (Body::Urlencoded { extra, .. }, Payload::Form(pairs)) => Body::Urlencoded {
             rows: entries(pairs),
             extra: extra.clone(),
