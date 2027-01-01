@@ -158,6 +158,10 @@ fn groups_of_an_ip_v6(written: &str) -> Option<[u16; 8]> {
 }
 
 fn shortest_ip_v6(groups: [u16; 8]) -> String {
+    if let [0, 0, 0, 0, 0, 0xffff, first, last] = groups {
+        let ([a, b], [c, d]) = (first.to_be_bytes(), last.to_be_bytes());
+        return format!("::ffff:{a}.{b}.{c}.{d}");
+    }
     let written = |groups: &[u16]| {
         let groups: Vec<String> = groups.iter().map(|group| format!("{group:x}")).collect();
         groups.join(":")
@@ -206,7 +210,7 @@ mod tests {
             (
                 "http://[::FFFF:127.0.0.1]/",
                 false,
-                "[::ffff:7f00:1]:80",
+                "[::ffff:127.0.0.1]:80",
                 "/",
             ),
             ("http://a.test./", false, "a.test:80", "/"),

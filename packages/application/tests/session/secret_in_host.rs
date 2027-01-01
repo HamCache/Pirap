@@ -306,13 +306,22 @@ fn a_header_named_by_a_secret_that_cannot_be_sent_tells_no_secret() {
 #[test]
 fn an_ip_v6_address_that_is_a_secret_is_told_in_no_spelling() {
     let asked = json!({"url": "http://[{{token}}]/example.com"});
-    for consent in [FakeConsent::yes(), FakeConsent::no()] {
-        let fails =
-            |order: &SendOrder, _: &dyn TripWatch| Err(SendError::HostNotFound(on_the_wire(order)));
-        let told = send(&asked, "2001:DB8::0:1", &watched(fails), &consent);
-        let everything = told.everything().to_lowercase();
-        for part in ["2001:db8", "db8::"] {
-            assert!(!everything.contains(part), "{everything}");
+    for (secret, at_the_client) in [
+        ("2001:DB8::0:1", "2001:db8::1"),
+        ("::FFFF:1.2.3.4", "::ffff:1.2.3.4"),
+    ] {
+        for consent in [FakeConsent::yes(), FakeConsent::no()] {
+            let fails = move |_: &SendOrder, _: &dyn TripWatch| {
+                Err(SendError::NotConnected {
+                    address: format!("{at_the_client}:80"),
+                    kind: std::io::ErrorKind::ConnectionRefused,
+                })
+            };
+            let told = send(&asked, secret, &watched(fails), &consent);
+            let everything = told.everything().to_lowercase();
+            for part in ["2001:db8", "db8::", "::ffff", "1.2.3.4", "102:304"] {
+                assert!(!everything.contains(part), "{everything}");
+            }
         }
     }
 }

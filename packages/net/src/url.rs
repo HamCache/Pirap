@@ -260,6 +260,39 @@ mod tests {
     }
 
     #[test]
+    fn a_host_is_written_as_the_questions_and_the_secrets_know_it() {
+        for host in [
+            "[::1]",
+            "[2001:DB8::0:1]",
+            "[2001:db8:0:0:1:0:0:1]",
+            "[1:0:0:2:0:0:0:3]",
+            "[1:2:3:4:5:6:7:0]",
+            "[::]",
+            "[::FFFF:1.2.3.4]",
+            "[::ffff:102:304]",
+            "[::1.2.3.4]",
+            "[64:ff9b::1.2.3.4]",
+            "Shop.Example.com",
+            "Bücher.test",
+        ] {
+            let known = pirap_domain::Address::of(&format!("http://{host}/")).unwrap();
+            assert_eq!(read_host(host).unwrap(), known.host, "{host}");
+        }
+        for wrong in [
+            "[1:2:3]",
+            "[1::2::3]",
+            "[:::]",
+            "[12345::]",
+            "[::1",
+            "[1:2:3:4:5:6:7:8:9]",
+        ] {
+            assert!(read_host(wrong).is_err(), "{wrong}");
+            let url = format!("http://{wrong}/");
+            assert!(pirap_domain::Address::of(&url).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
     fn a_url_without_a_scheme_is_http() {
         assert_eq!(target("localhost:3000/a").url(), "http://localhost:3000/a");
         assert_eq!(target("api.test").url(), "http://api.test/");
