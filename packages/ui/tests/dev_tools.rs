@@ -12,7 +12,9 @@ use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{MouseButton, TestAppContext, point, px};
 use pirap_application::SendPorts;
 use pirap_application::ports::{AppStore as _, LineKind, ScriptLine, ScriptMoment, StopSwitch};
-use pirap_application::session::{NewName, Place, WorkspaceSession};
+use pirap_application::session::{
+    ConsoleFilter, MOST_CONSOLE_ROWS, NewName, Place, WorkspaceSession,
+};
 use pirap_application::testing::{FakeConsent, FakeScripts, FakeSender, answer_to, outcome_of};
 use pirap_domain::{Actor, DevToolsTab, LanguageCode, Settings};
 use pirap_ui::screens::request::model::{RequestCommand, SaveInto, TreeCommand};
@@ -623,7 +625,7 @@ impl<'a> LongLog<'a> {
         let opened = backend.app.open(&shop.root, Arc::new(|_| {}));
         let session = opened.expect("the workspace opens");
         let ports = printing_when_told(backend.sending, |source| match source {
-            "many" => 5000,
+            "many" => MOST_CONSOLE_ROWS,
             "one" => 1,
             _ => 0,
         });
@@ -660,7 +662,18 @@ impl<'a> LongLog<'a> {
     }
 
     fn after_sending(&mut self, name: &str) -> Duration {
-        self.typical(|log| log.send(name), |log| log.app.cx.run_until_parked())
+        let took = self.typical(|log| log.send(name), |log| log.app.cx.run_until_parked());
+        self.expect_a_full_list_with_its_newest_line_drawn();
+        took
+    }
+
+    fn expect_a_full_list_with_its_newest_line_drawn(&mut self) {
+        let every = ConsoleFilter::All;
+        let lines = self.session.find_in_console(every, "", None).ids;
+        assert_eq!(lines.len(), MOST_CONSOLE_ROWS);
+        let newest = lines[lines.len() - 1];
+        let is_drawn = self.app.has(("dev-line", newest));
+        assert_eq!(is_drawn, self.app.has("dev-console-list"));
     }
 
     fn redraw(&mut self) {
@@ -692,6 +705,7 @@ fn a_new_row_among_5000_lines_of_10_kilobytes_costs_the_window_under_4_milliseco
     let mut times = BTreeMap::new();
     for tab in [DevToolsTab::Console, DevToolsTab::Network] {
         log.show(tab);
+        assert_eq!(log.app.has("dev-console-list"), tab == DevToolsTab::Console);
         let frame = log.typical(|_| {}, LongLog::redraw);
         let line = log.after_sending("one");
         let request = log.after_sending("none");
