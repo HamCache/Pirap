@@ -4,8 +4,8 @@ use std::thread;
 use std::time::Duration;
 
 use pirap_application::ports::{
-    Answer, BrowserError, CallbackError, Credentials, DocumentStore, Payload, SendError, SendOrder,
-    StopSwitch, StoreError, WatchEvent,
+    Answer, BrowserError, CallbackError, Credentials, DocumentStore, Payload, SecretChanges,
+    SendError, SendOrder, StopSwitch, StoreError, WatchEvent,
 };
 use pirap_application::session::{TokenView, WorkspaceSession};
 use pirap_application::testing::{
@@ -1076,4 +1076,144 @@ fn a_script_with_a_secret_in_reach_asks_for_the_login_server_too() {
     let to = |host: &str| format!("{script:?} > {host}");
     assert!(asked.contains(&to("login.test")), "{asked:?}");
     assert!(asked.contains(&to("api.test")), "{asked:?}");
+}
+
+fn openid_with_a_password(token: &str) -> Lab {
+    openid(json!({ "token": token, "grant": "password", "username": "ann" }))
+}
+
+fn id_token_for(seconds: i64) -> String {
+    id_token(&json!({ "iss": ISSUER, "aud": "shop app", "exp": NOW / 1000 + seconds }))
+}
+
+fn answering_the_grant(grant: &'static str, answer: Value) -> Arc<FakeSender> {
+    answering(Arc::new(move |order| {
+        if order.method == "GET" {
+            return (200, found(ISSUER));
+        }
+        assert_eq!(field(&form(order), "grant_type").unwrap(), grant);
+        (200, answer.clone())
+    }))
+}
+
+fn get_both_tokens(session: &WorkspaceSession) -> TokenView {
+    let both = json!({
+        "access_token": "access-1", "refresh_token": "refresh-1",
+        "id_token": id_token_for(600), "expires_in": 5,
+    });
+    let login = login_with(answering_the_grant("password", both), no_browser);
+    get(session, &login).unwrap()
+}
+
+#[test]
+fn each_token_ends_at_its_own_time_after_the_other_one_is_chosen() {
+    let (access_ends, id_ends) = (
+        Some(Timestamp::from_millis(NOW + 5_000)),
+        Some(Timestamp::from_millis(NOW + 600_000)),
+    );
+    let lab = openid_with_a_password("id_token");
+    let session = lab.open();
+    assert_eq!(get_both_tokens(&session).expires_at, id_ends);
+    change_auth(&session, "token", "access_token");
+    assert_eq!(session.token(&create()).unwrap().expires_at, access_ends);
+    lab.clock.advance_millis(60_000);
+    let renewed = json!({
+        "access_token": "access-2", "id_token": id_token_for(900), "expires_in": 60,
+    });
+    let renewing = answering_the_grant("refresh_token", renewed);
+    assert_eq!(sent_token(&session, &renewing).unwrap(), "Bearer access-2");
+
+    let lab = openid_with_a_password("access_token");
+    let session = lab.open();
+    assert_eq!(get_both_tokens(&session).expires_at, access_ends);
+    change_auth(&session, "token", "id_token");
+    assert_eq!(session.token(&create()).unwrap().expires_at, id_ends);
+    lab.clock.advance_millis(60_000);
+    let sent = sent_token(&session, &silent()).unwrap();
+    assert_eq!(sent, format!("Bearer {}", id_token_for(600)));
+}
+
+#[test]
+fn a_token_file_that_kept_the_end_of_the_id_token_is_still_read() {
+    let lab = openid_with_a_password("id_token");
+    get_both_tokens(&lab.open());
+    let end = SecretSlot::parse("oauth2/expires_at").unwrap();
+    let as_before = SecretChanges {
+        set: [(end, SecretValue::new((NOW + 600_000).to_string()))].into(),
+        ..SecretChanges::default()
+    };
+    let documents = &lab.workspace.documents;
+    documents.change_secrets(&create(), as_before).unwrap();
+    let session = lab.open();
+    lab.clock.advance_millis(60_000);
+    let token = session.token(&create()).unwrap();
+    assert_eq!(
+        token.expires_at,
+        Some(Timestamp::from_millis(NOW + 600_000))
+    );
+    let sent = sent_token(&session, &silent()).unwrap();
+    assert_eq!(sent, format!("Bearer {}", id_token_for(600)));
+}
+
+fn kept_tokens(lab: &Lab) -> [Option<String>; 3] {
+    [
+        "oauth2/access_token",
+        "oauth2/refresh_token",
+        "oauth2/id_token",
+    ]
+    .map(|slot| stored(lab, slot))
+}
+
+fn texts<const N: usize>(values: [&str; N]) -> [Option<String>; N] {
+    values.map(|value| Some(value.to_owned()).filter(|value| !value.is_empty()))
+}
+
+const RENEWED_WITHOUT_AN_ID_TOKEN: &str =
+    r#"{ "access_token": "access-2", "refresh_token": "refresh-2", "expires_in": 60 }"#;
+
+fn renewed_after(
+    chosen: &str,
+    millis: i64,
+    answer: &str,
+) -> (Result<String, SendProblem>, [Option<String>; 3]) {
+    let lab = openid_with_a_password(chosen);
+    let session = lab.open();
+    get_both_tokens(&session);
+    lab.clock.advance_millis(millis);
+    let answer = serde_json::from_str(answer).unwrap();
+    let renewing = answering_the_grant("refresh_token", answer);
+    (sent_token(&session, &renewing), kept_tokens(&lab))
+}
+
+#[test]
+fn a_renewal_without_an_id_token_keeps_the_tokens_it_did_bring() {
+    let no_token = Err(SendProblem::Login(LoginProblem::NoToken { status: 200 }));
+    let (sent, kept) = renewed_after("id_token", 700_000, RENEWED_WITHOUT_AN_ID_TOKEN);
+    assert_eq!(sent, no_token);
+    assert_eq!(kept, texts(["access-2", "refresh-2", ""]));
+}
+
+#[test]
+fn a_renewal_without_an_id_token_keeps_the_old_one_only_while_it_runs() {
+    let id = id_token_for(600);
+    let (sent, kept) = renewed_after("id_token", 595_000, RENEWED_WITHOUT_AN_ID_TOKEN);
+    assert_eq!(sent, Ok(format!("Bearer {id}")));
+    assert_eq!(kept, texts(["access-2", "refresh-2", &id]));
+    for (millis, id) in [(60_000, id.as_str()), (600_000, "")] {
+        let (sent, kept) = renewed_after("access_token", millis, RENEWED_WITHOUT_AN_ID_TOKEN);
+        assert_eq!(sent, Ok("Bearer access-2".to_owned()));
+        assert_eq!(kept, texts(["access-2", "refresh-2", id]));
+    }
+}
+
+#[test]
+fn a_renewal_never_sends_a_token_that_is_over_and_an_empty_answer_changes_nothing() {
+    let no_token = Err(SendProblem::Login(LoginProblem::NoToken { status: 200 }));
+    let only_refresh = r#"{ "refresh_token": "refresh-2" }"#;
+    let (sent, kept) = renewed_after("access_token", 60_000, only_refresh);
+    assert_eq!(sent, no_token);
+    assert_eq!(kept, texts(["", "refresh-2", &id_token_for(600)]));
+    let (sent, kept) = renewed_after("id_token", 700_000, "{}");
+    assert_eq!(sent, no_token);
+    assert_eq!(kept, texts(["access-1", "refresh-1", &id_token_for(600)]));
 }

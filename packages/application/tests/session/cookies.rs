@@ -1,9 +1,13 @@
-use pirap_application::ports::{DocumentStore, StoreError};
+use std::sync::Arc;
+
+use pirap_application::ports::{DocumentStore, StopSwitch, StoreError};
 use pirap_application::save_guard::Answers;
-use pirap_application::session::{SaveOutcome, SessionError};
-use pirap_domain::{Actor, Address, Cookies, Timestamp};
+use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
+use pirap_application::testing::{FakeConsent, FakeSender, answer_to};
+use pirap_domain::{Actor, Address, Cookies, DocPath, Timestamp};
 
 use crate::lab::{Lab, dev, environment, set};
+use crate::sending::{create, path, ports, request, send_with};
 
 fn take(cookies: &mut Cookies, text: &str) {
     let from = Address::of("https://a.test/").unwrap();
@@ -69,4 +73,68 @@ fn a_change_of_the_cookies_reaches_the_file() {
         .unwrap();
     assert_eq!(left, Cookies::default());
     assert_eq!(session.cookies(), Ok(left));
+}
+
+fn history_after_saving(lab: &Lab, session: &WorkspaceSession, text: &str) -> String {
+    session.edit_variable(&dev(), set("a", text)).unwrap();
+    let outcome = session.save(&dev(), &Answers::default(), &Actor::User);
+    assert!(
+        matches!(outcome, Ok(SaveOutcome::Saved { .. })),
+        "{outcome:?}"
+    );
+    lab.history_text()
+}
+
+fn login() -> DocPath {
+    path("collections/orders/new/login.yaml")
+}
+
+#[test]
+fn a_slow_request_does_not_bring_back_the_cookies_from_before_a_login() {
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"http://a.test/slow"}"#)),
+        (login(), request(r#"{"url":"http://a.test/login"}"#)),
+        (dev(), environment(&[("a", "")])),
+    ]);
+    let session = lab.open();
+    let logs_in = Arc::new(FakeSender::new(|order, _| {
+        let cookie = ("Set-Cookie", "basket=blue-horse-7");
+        Ok(answer_to(order, 200, &[cookie], ""))
+    }));
+    let meanwhile = session.clone();
+    let slow = Arc::new(FakeSender::new(move |order, _| {
+        let (consent, stop) = (FakeConsent::yes(), StopSwitch::default());
+        meanwhile
+            .send(&ports(&logs_in), &login(), &Actor::User, &consent, &stop)
+            .unwrap();
+        Ok(answer_to(order, 200, &[], ""))
+    }));
+    send_with(&session, &slow).unwrap();
+    let history = history_after_saving(&lab, &session, "x blue-horse-7");
+    assert!(!history.contains("blue-horse-7"), "{history}");
+    assert!(history.contains("x ***"), "{history}");
+}
+
+#[test]
+fn a_cookie_that_was_replaced_or_removed_stays_hidden_while_the_workspace_is_open() {
+    let lab = Lab::new([
+        (create(), request(r#"{"url":"http://a.test/"}"#)),
+        (dev(), environment(&[("a", "")])),
+    ]);
+    let session = lab.open();
+    let replaces_it = Arc::new(FakeSender::new(|order, _| {
+        let jar = order.cookies.as_ref().unwrap();
+        jar.take(&order.url, &["id=blue-horse-7".to_owned()]);
+        jar.take(&order.url, &["id=red-cow-88".to_owned()]);
+        Ok(answer_to(order, 200, &[], ""))
+    }));
+    send_with(&session, &replaces_it).unwrap();
+    let left = session.change_cookies(|cookies| {
+        let all: Vec<_> = cookies.iter().cloned().collect();
+        all.iter().for_each(|cookie| cookies.remove(cookie));
+    });
+    assert_eq!(left, Ok(Cookies::default()));
+    let history = history_after_saving(&lab, &session, "x blue-horse-7 y red-cow-88");
+    assert!(!history.contains("blue-horse-7"), "{history}");
+    assert!(!history.contains("red-cow-88"), "{history}");
 }

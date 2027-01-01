@@ -670,13 +670,13 @@ fn a_request_of_a_script_has_the_variables_the_cookies_and_no_file_the_user_did_
         let said = said.clone();
         on("own before", move |host, _| {
             let stop = StopSwitch::default();
-            answer_or_error(host.send(&get("http://{{host}}/login"), &stop), &said);
+            answer_or_error(host.send(&get("http://{{host}}/login"), &[], &stop), &said);
             let file: Request = serde_json::from_value(json!({
                 "url": "http://api.test/", "body": {"kind": "binary", "file": "/etc/passwd"},
             }))
             .unwrap();
-            answer_or_error(host.send(&file, &stop), &said);
-            answer_or_error(host.send(&get("{{missing}}"), &stop), &said);
+            answer_or_error(host.send(&file, &[], &stop), &said);
+            answer_or_error(host.send(&get("{{missing}}"), &[], &stop), &said);
         })
     };
     let bench = Bench::new(shop("{{host}}/orders"), work);
@@ -694,6 +694,101 @@ fn a_request_of_a_script_has_the_variables_the_cookies_and_no_file_the_user_did_
 }
 
 #[test]
+fn a_request_of_a_script_uses_what_the_script_set_or_removed_before_it() {
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let work = {
+        let said = said.clone();
+        on("own before", move |host, outcome| {
+            let stop = StopSwitch::default();
+            let login = get("http://{{host}}/{{user}}/{{area}}/{{team}}");
+            let mut set = vec![
+                change(Level::Environment, "host", Some("other.test")),
+                change(Level::Collection, "area", Some("north")),
+                change(Level::Global, "team", Some("red")),
+                change(Level::Run, "user", Some("ann")),
+            ];
+            answer_or_error(host.send(&login, &set, &stop), &said);
+            set.push(change(Level::Environment, "area", Some("south")));
+            answer_or_error(host.send(&login, &set, &stop), &said);
+            set[3].value = None;
+            answer_or_error(host.send(&login, &set, &stop), &said);
+            outcome.changes = set;
+        })
+    };
+    let bench = Bench::new(shop("{{host}}/{{area}}"), work);
+    bench.send().unwrap();
+    let expected = [
+        "http://other.test/ann/north/red",
+        "http://other.test/ann/south/red",
+        "http://other.test/south",
+    ];
+    assert_eq!(bench.urls(), expected);
+    let said = said.lock().unwrap();
+    assert!(said[2].contains("user"), "{}", said[2]);
+}
+
+#[test]
+fn a_token_a_script_just_made_asks_before_its_own_request_and_stays_hidden() {
+    for level in [Level::Run, Level::Environment, Level::Collection] {
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let work = {
+            let said = said.clone();
+            on("own before", move |host, outcome| {
+                let stop = StopSwitch::default();
+                let set = [change(level, "login_token", Some(LOGIN_TOKEN))];
+                let request = get("http://other.test/{{login_token}}");
+                answer_or_error(host.send(&request, &set, &stop), &said);
+                let shown = host.secrets().hide(LOGIN_TOKEN.to_owned());
+                said.lock().unwrap().push(shown);
+                host.print(line(LOGIN_TOKEN));
+                outcome.changes = vec![change(level, "login_token", Some("later"))];
+            })
+        };
+        let refused = Bench {
+            consent: FakeConsent::no(),
+            ..Bench::new(shop("{{host}}"), work)
+        };
+        let _ = refused.send();
+        let script = Carried::Script {
+            document: collection(),
+        };
+        assert!(
+            asked(&refused).contains(&("other.test".to_owned(), script)),
+            "{level:?}"
+        );
+        assert!(!refused.urls().iter().any(|url| url.contains("other.test")));
+        let said = said.lock().unwrap();
+        assert!(said[0].contains("other.test"), "{}", said[0]);
+        assert_eq!(said[1], "***", "{level:?}");
+        assert!(!refused.lab.history_text().contains(LOGIN_TOKEN));
+    }
+}
+
+#[test]
+fn a_plain_value_a_script_set_over_a_secret_still_asks_about_what_was_in_reach() {
+    let lab = Lab::new({
+        let mut documents = shop("{{host}}");
+        let pin = Variable::secret(name("pin"));
+        documents[0].1.variables_mut().unwrap().push(pin);
+        documents
+    });
+    lab.put_secret(&dev(), "pin", "blue-horse");
+    let work = on("own before", |host, _| {
+        let set = [change(Level::Environment, "pin", Some("red cow"))];
+        let request = get("http://other.test/?pin={{pin}}");
+        host.send(&request, &set, &StopSwitch::default()).unwrap();
+    });
+    let bench = Bench::in_a(lab, work);
+    bench.send().unwrap();
+    assert!(bench.urls()[0].contains("red"), "{:?}", bench.urls());
+    let first = bench.sender.orders().remove(0);
+    assert!(first.is_payload_private);
+    let hosts = asked(&bench).into_iter().map(|(host, _)| host);
+    assert!(hosts.into_iter().any(|host| host == "other.test"));
+    assert!(!bench.lab.history_text().contains("red cow"));
+}
+
+#[test]
 fn a_request_of_a_script_takes_the_proxy_the_check_of_the_server_and_the_time_of_its_request() {
     let mut documents = shop("{{host}}");
     documents[3].1 = request(
@@ -701,7 +796,7 @@ fn a_request_of_a_script_takes_the_proxy_the_check_of_the_server_and_the_time_of
             "settings":{"proxy":"off","verify_tls":false,"timeout_ms":1500,"send_auth_to_other_hosts":true}}"#,
     );
     let work = on("own before", |host, _| {
-        let _ = host.send(&get("http://api.test/"), &StopSwitch::default());
+        let _ = host.send(&get("http://api.test/"), &[], &StopSwitch::default());
     });
     let bench = Bench::new(documents, work);
     bench.send().unwrap();
@@ -718,7 +813,7 @@ fn the_answers_a_script_asks_for_have_a_limit_together() {
         let said = said.clone();
         on("own before", move |host, _| {
             for _ in 0..2 {
-                let answer = host.send(&get("http://api.test/"), &StopSwitch::default());
+                let answer = host.send(&get("http://api.test/"), &[], &StopSwitch::default());
                 answer_or_error(answer, &said);
             }
         })
@@ -751,7 +846,7 @@ fn a_script_with_a_secret_in_reach_asks_once_for_each_host_and_collection() {
     lab.put_secret(&collection(), "pin", "blue-horse");
     let work = on("own before", |host, _| {
         let stop = StopSwitch::default();
-        let _ = host.send(&get("http://other.test/"), &stop);
+        let _ = host.send(&get("http://other.test/"), &[], &stop);
     });
     let bench = Bench::in_a(lab, work);
     bench.send().unwrap();
@@ -819,7 +914,7 @@ fn a_request_of_a_script_that_nobody_agreed_to_is_not_sent() {
         let said = said.clone();
         on("own before", move |host, _| {
             let stop = StopSwitch::default();
-            answer_or_error(host.send(&get("http://other.test/"), &stop), &said);
+            answer_or_error(host.send(&get("http://other.test/"), &[], &stop), &said);
         })
     };
     let bench = Bench {
@@ -922,7 +1017,8 @@ fn a_request_of_a_script_takes_cookies_through_a_proxy_only_after_a_yes() {
                 ..Bench::new(
                     shop_by("https://api.test/orders", settings),
                     on("own before", |script, _| {
-                        let _ = script.send(&get("https://bank.test/"), &StopSwitch::default());
+                        let _ =
+                            script.send(&get("https://bank.test/"), &[], &StopSwitch::default());
                     }),
                 )
             };
@@ -960,7 +1056,7 @@ fn a_request_of_a_script_takes_cookies_by_a_safe_route_unasked() {
 fn sends_in_turn(source: &'static str, urls: &'static [&'static str]) -> Box<Work> {
     on(source, move |script, _| {
         for url in urls {
-            script.send(&get(url), &StopSwitch::default()).unwrap();
+            script.send(&get(url), &[], &StopSwitch::default()).unwrap();
         }
     })
 }
@@ -1068,7 +1164,7 @@ fn the_engine_can_hide_what_scripts_before_it_and_its_own_requests_made_known() 
             "folder before" => {
                 told.lock().unwrap().push(hide());
                 let stop = StopSwitch::default();
-                host.send(&get("{{host}}/login"), &stop).unwrap();
+                host.send(&get("{{host}}/login"), &[], &stop).unwrap();
                 told.lock().unwrap().push(hide());
             }
             _ => {}
@@ -1094,7 +1190,9 @@ fn the_engine_can_hide_what_scripts_before_it_and_its_own_requests_made_known() 
 fn what_the_request_of_a_script_sets_by_cookie_is_hidden_in_its_lines() {
     let work = on("own before", |host, _| {
         let stop = StopSwitch::default();
-        let answer = host.send(&get("http://api.test/login"), &stop).unwrap();
+        let answer = host
+            .send(&get("http://api.test/login"), &[], &stop)
+            .unwrap();
         host.print(line(answer.headers[0].1.clone()));
     });
     let bench = Bench {

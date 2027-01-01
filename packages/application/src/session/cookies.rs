@@ -21,8 +21,33 @@ pub(super) struct WorkspaceCookies {
 
 #[derive(Default)]
 struct Seen {
-    latest: Option<Cookies>,
+    values: CookieValues,
     trouble: Option<StoreError>,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct CookieValues(Vec<(String, SecretValue)>);
+
+impl CookieValues {
+    fn add(&mut self, more: impl IntoIterator<Item = (String, SecretValue)>) {
+        for value in more {
+            if !self.0.contains(&value) {
+                self.0.push(value);
+            }
+        }
+    }
+
+    fn add_all_of(&mut self, cookies: &Cookies) {
+        self.add((cookies.iter()).map(|cookie| (cookie.name.clone(), cookie.value.clone())));
+    }
+
+    pub(super) fn secrets(&self, finder: &SecretFinder) -> Vec<SecretValue> {
+        let secret = self.0.iter().filter(|(name, value)| {
+            let value = value.expose();
+            value.len() >= SHORTEST_KNOWN_VALUE || finder.looks_secret(Some(name), value)
+        });
+        secret.map(|(_, value)| value.clone()).collect()
+    }
 }
 
 impl fmt::Debug for WorkspaceCookies {
@@ -36,7 +61,7 @@ impl WorkspaceCookies {
         let mut seen = lock(&self.seen);
         match read {
             Ok(cookies) => {
-                seen.latest = Some(cookies.clone());
+                seen.values.add_all_of(&cookies);
                 Some(cookies)
             }
             Err(error) => {
@@ -133,6 +158,9 @@ impl CookieJar for WorkspaceCookies {
 impl State {
     pub(super) fn put_cookies(&mut self, read: Result<Cookies, StoreError>) {
         if self.cookies != read {
+            if let Ok(cookies) = &read {
+                self.cookies_seen.add_all_of(cookies);
+            }
             self.cookies = read;
             self.secrets_changed();
         }
@@ -141,14 +169,6 @@ impl State {
     pub(super) fn unread_cookies(&self) -> Option<&StoreError> {
         self.cookies.as_ref().err()
     }
-}
-
-pub(super) fn secrets_in(cookies: &Cookies, finder: &SecretFinder) -> Vec<SecretValue> {
-    let secret = cookies.iter().filter(|cookie| {
-        let value = cookie.value.expose();
-        value.len() >= SHORTEST_KNOWN_VALUE || finder.looks_secret(Some(&cookie.name), value)
-    });
-    secret.map(|cookie| cookie.value.clone()).collect()
 }
 
 impl WorkspaceSession {
@@ -161,9 +181,20 @@ impl WorkspaceSession {
     }
 
     pub(super) fn learn_from(&self, jar: &WorkspaceCookies, notices: &mut Vec<Notice>) {
-        let Seen { latest, trouble } = std::mem::take(&mut *lock(&jar.seen));
-        if let Some(cookies) = latest {
-            self.state().put_cookies(Ok(cookies));
+        let Seen {
+            values,
+            mut trouble,
+        } = std::mem::take(&mut *lock(&jar.seen));
+        if !values.0.is_empty() {
+            {
+                let mut state = self.state();
+                state.cookies_seen.add(values.0);
+                state.secrets_changed();
+            }
+            match self.documents.load_cookies() {
+                Ok(cookies) => self.state().put_cookies(Ok(cookies)),
+                Err(error) => trouble = trouble.or(Some(error)),
+            }
         }
         notices.extend(trouble.map(|error| Notice::Trouble(error.into())));
     }

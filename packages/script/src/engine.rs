@@ -40,9 +40,14 @@ const FULL_MEMORY: [&str; 2] = ["out of memory", "string too long"];
 
 pub(crate) enum Call {
     Print(ScriptLine),
-    Send(u32, Box<Request>),
+    Send(u32, Box<Asked>),
     Answered(u32, Box<Result<Answer, String>>),
     Finished(Box<Ending>),
+}
+
+pub(crate) struct Asked {
+    pub(crate) request: Request,
+    pub(crate) set_so_far: Vec<ValueChange>,
 }
 
 pub(crate) enum News {
@@ -327,9 +332,21 @@ impl State {
         }
         match request::sent_by_script(parts) {
             Ok(request) => {
-                self.hold(ctx, parts.len());
-                self.waiting_sends.borrow_mut().insert(id, parts.len());
-                self.call(Call::Send(id, Box::new(request)));
+                let mut set_so_far = Vec::new();
+                let mut bytes = parts.len();
+                self.record(|record| {
+                    bytes += record.changes.iter().map(bytes_of_change).sum::<usize>();
+                });
+                self.hold(ctx, bytes);
+                self.record(|record| set_so_far.clone_from(&record.changes));
+                self.waiting_sends.borrow_mut().insert(id, bytes);
+                self.call(Call::Send(
+                    id,
+                    Box::new(Asked {
+                        request,
+                        set_so_far,
+                    }),
+                ));
             }
             Err(fault) => self.finish_with(fault, None),
         }
@@ -397,6 +414,11 @@ impl State {
         self.link.take();
         self.answers.clear();
     }
+}
+
+fn bytes_of_change(change: &ValueChange) -> usize {
+    let value = change.value.as_ref().map_or(0, |value| value.text().len());
+    size_of::<ValueChange>() + change.name.len() + value
 }
 
 pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

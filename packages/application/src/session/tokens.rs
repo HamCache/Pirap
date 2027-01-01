@@ -84,6 +84,35 @@ struct Tokens {
     refresh: Option<String>,
     id: Option<String>,
     expires_at: Option<Timestamp>,
+    status: u16,
+}
+
+impl Tokens {
+    fn chosen_by(&self, login: &Login) -> Result<&str, LoginProblem> {
+        let chosen = match login.token_slot() {
+            TokenSlot::Id => &self.id,
+            _ => &self.access,
+        };
+        let status = self.status;
+        chosen.as_deref().ok_or(LoginProblem::NoToken { status })
+    }
+
+    fn is_empty(&self) -> bool {
+        self.access.is_none() && self.refresh.is_none() && self.id.is_none()
+    }
+
+    fn keep_what_still_runs(&mut self, before: &SecretMap, now: Timestamp) {
+        let running = |slot| {
+            let is_running = end_of(before, slot).is_none_or(|end| end > now);
+            let token = kept(before, slot).filter(|_| is_running);
+            token.map(str::to_owned)
+        };
+        if self.access.is_none() {
+            self.access = running(TokenSlot::Access);
+            self.expires_at = end_of(before, TokenSlot::Access);
+        }
+        self.id = self.id.take().or_else(|| running(TokenSlot::Id));
+    }
 }
 
 pub(super) struct Asking<'a> {
@@ -103,9 +132,17 @@ fn kept(tokens: &SecretMap, slot: TokenSlot) -> Option<&str> {
     Some(value.expose()).filter(|text| !text.is_empty())
 }
 
-fn end_of(tokens: &SecretMap) -> Option<Timestamp> {
+fn end_of(tokens: &SecretMap, slot: TokenSlot) -> Option<Timestamp> {
+    if slot == TokenSlot::Id {
+        return end_in(&claims_of(kept(tokens, slot)?)?);
+    }
     let millis = kept(tokens, TokenSlot::ExpiresAt)?.parse().ok()?;
     Some(Timestamp::from_millis(millis))
+}
+
+fn end_in(claims: &Map<String, Value>) -> Option<Timestamp> {
+    let seconds = claims.get("exp").and_then(whole_number)?;
+    seconds.checked_mul(1000).map(Timestamp::from_millis)
 }
 
 fn is_for(login: &Login, tokens: &SecretMap) -> bool {
@@ -114,7 +151,7 @@ fn is_for(login: &Login, tokens: &SecretMap) -> bool {
 
 fn usable_token(login: &Login, tokens: &SecretMap, now: Timestamp) -> Option<SecretValue> {
     let token = kept(tokens, login.token_slot())?;
-    let is_good = is_for(login, tokens) && !is_over(tokens, now);
+    let is_good = is_for(login, tokens) && !is_over(tokens, login.token_slot(), now);
     is_good.then(|| SecretValue::new(token))
 }
 
@@ -123,7 +160,7 @@ fn view_of(login: &Login, tokens: &SecretMap) -> TokenView {
         holder: login.holder.clone(),
         is_there: kept(tokens, login.token_slot()).is_some(),
         is_for_this_login: is_for(login, tokens),
-        expires_at: end_of(tokens),
+        expires_at: end_of(tokens, login.token_slot()),
         can_refresh: kept(tokens, TokenSlot::Refresh).is_some(),
     }
 }
@@ -135,8 +172,8 @@ fn needs_no_user(login: &Login) -> bool {
     )
 }
 
-fn is_over(tokens: &SecretMap, now: Timestamp) -> bool {
-    end_of(tokens).is_some_and(|end| end.as_millis() - SOONER_BY_MILLIS <= now.as_millis())
+fn is_over(tokens: &SecretMap, slot: TokenSlot, now: Timestamp) -> bool {
+    end_of(tokens, slot).is_some_and(|end| end.as_millis() - SOONER_BY_MILLIS <= now.as_millis())
 }
 
 pub(super) fn for_a_login(settings: &SendSettings) -> SendSettings {
@@ -252,13 +289,9 @@ impl WorkspaceSession {
             Some(refresh) => asking.refresh(refresh, &now_kept)?,
             None => asking.ask()?,
         };
-        let token = match login.token_slot() {
-            TokenSlot::Id => tokens.id.clone(),
-            _ => tokens.access.clone(),
-        };
+        let token = tokens.chosen_by(login).map(SecretValue::new);
         self.keep_token(login, tokens)?;
-        let token = token.ok_or(LoginProblem::NoToken { status: 200 })?;
-        Ok(SecretValue::new(token))
+        Ok(token?)
     }
 
     fn keep_token(&self, login: &Login, tokens: Tokens) -> Result<SecretMap, SessionError> {
@@ -319,6 +352,12 @@ impl WorkspaceSession {
 
 impl Asking<'_> {
     fn ask(&self) -> Result<Tokens, SendProblem> {
+        let tokens = self.ask_as_granted()?;
+        tokens.chosen_by(self.login)?;
+        Ok(tokens)
+    }
+
+    fn ask_as_granted(&self) -> Result<Tokens, SendProblem> {
         let login = &self.login.oauth2;
         if login.client_id.is_empty() {
             return Err(LoginProblem::NotFilled("client_id").into());
@@ -551,10 +590,12 @@ impl Asking<'_> {
         });
         let fields = vec![("refresh_token".to_owned(), refresh.to_owned())];
         let mut tokens = self.exchange(&endpoints, "refresh_token", fields, None, carried)?;
-        tokens.refresh.get_or_insert_with(|| refresh.to_owned());
-        if tokens.id.is_none() && self.login.token_slot() == TokenSlot::Access {
-            tokens.id = kept(before, TokenSlot::Id).map(str::to_owned);
+        if tokens.is_empty() {
+            let status = tokens.status;
+            return Err(LoginProblem::NoToken { status }.into());
         }
+        tokens.refresh.get_or_insert_with(|| refresh.to_owned());
+        tokens.keep_what_still_runs(before, self.session.app.clock.now());
         Ok(tokens)
     }
 
@@ -677,7 +718,7 @@ impl Asking<'_> {
         };
         let now = self.session.app.clock.now().as_millis();
         let after = |seconds: i64| now.checked_add(seconds.checked_mul(1000)?);
-        let mut tokens = Tokens {
+        let tokens = Tokens {
             access: text("access_token"),
             refresh: text("refresh_token"),
             id: text("id_token"),
@@ -686,19 +727,10 @@ impl Asking<'_> {
                 .and_then(whole_number)
                 .and_then(after)
                 .map(Timestamp::from_millis),
+            status,
         };
-        let wanted = match self.login.token_slot() {
-            TokenSlot::Id => &tokens.id,
-            _ => &tokens.access,
-        };
-        if wanted.is_none() {
-            return Err(LoginProblem::NoToken { status });
-        }
         if let (Some(id), true) = (&tokens.id, self.is_openid()) {
-            let end = self.check_id_token(id, endpoints, nonce)?;
-            if self.login.token_slot() == TokenSlot::Id {
-                tokens.expires_at = Some(end);
-            }
+            self.check_id_token(id, endpoints, nonce)?;
         }
         Ok(tokens)
     }
@@ -708,7 +740,7 @@ impl Asking<'_> {
         token: &str,
         endpoints: &Endpoints,
         nonce: Option<&str>,
-    ) -> Result<Timestamp, LoginProblem> {
+    ) -> Result<(), LoginProblem> {
         let claims = claims_of(token).ok_or(LoginProblem::WrongIdToken)?;
         let text = |field: &str| claims.get(field).and_then(Value::as_str);
         let client = self.login.oauth2.client_id.as_str();
@@ -720,15 +752,11 @@ impl Asking<'_> {
         let is_from_the_issuer =
             (endpoints.issuer.as_deref()).is_none_or(|issuer| text("iss") == Some(issuer));
         let has_the_nonce = nonce.is_none_or(|nonce| text("nonce") == Some(nonce));
-        let end = claims.get("exp").and_then(whole_number);
-        let end = end.and_then(|seconds| seconds.checked_mul(1000));
-        let end = end.map(Timestamp::from_millis);
-        let is_running = end.is_some_and(|end| end > self.session.app.clock.now());
-        match end {
-            Some(end) if is_for_the_client && is_from_the_issuer && has_the_nonce && is_running => {
-                Ok(end)
-            }
-            _ => Err(LoginProblem::WrongIdToken),
+        let is_running = end_in(&claims).is_some_and(|end| end > self.session.app.clock.now());
+        if is_for_the_client && is_from_the_issuer && has_the_nonce && is_running {
+            Ok(())
+        } else {
+            Err(LoginProblem::WrongIdToken)
         }
     }
 }

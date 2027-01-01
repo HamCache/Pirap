@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use pirap_application::ports::{
     Answer, CookieJar, ScriptHost, ScriptInfo, ScriptLevel, ScriptLimits, ScriptLine, ScriptMoment,
-    ScriptOrder, ScriptRunner, ScriptValue, SecretHider, Sent, StopSwitch, Timings,
+    ScriptOrder, ScriptRunner, ScriptValue, SecretHider, Sent, StopSwitch, Timings, ValueChange,
 };
 use pirap_application::testing::FakeConsent;
 use pirap_domain::Level;
@@ -38,7 +38,7 @@ impl SecretHider for Nobody {
 }
 
 impl ScriptHost for Nobody {
-    fn send(&self, _: &Request, _: &StopSwitch) -> Result<Answer, String> {
+    fn send(&self, _: &Request, _: &[ValueChange], _: &StopSwitch) -> Result<Answer, String> {
         Err("this script sends nothing".to_owned())
     }
 

@@ -68,6 +68,7 @@ pub use views::{
 
 use crate::app::AppPorts;
 use crate::document_fields::text_fields;
+use cookies::CookieValues;
 use following::Followed;
 use labels::Labels;
 use secret_sources::{SecretSources, secret_script_values};
@@ -208,6 +209,7 @@ struct State {
     workspace_is_changed: bool,
     workspace_stays_in_memory: bool,
     cookies: Result<Cookies, StoreError>,
+    cookies_seen: CookieValues,
     finder: Arc<SecretFinder>,
     known_secrets: Option<KnownSecrets>,
     secrets_version: u64,
@@ -657,6 +659,7 @@ impl WorkspaceSession {
                 workspace_is_changed: false,
                 workspace_stays_in_memory: false,
                 cookies: Ok(Cookies::default()),
+                cookies_seen: CookieValues::default(),
                 finder,
                 known_secrets: None,
                 secrets_version: 0,
