@@ -436,10 +436,37 @@ fn asked_with_the_proxy(url: &str) -> Vec<Delivery> {
     consent.asked().concat()
 }
 
+fn proxy_named_for(url: &str) -> String {
+    let asked = asked_with_the_proxy(url);
+    let named = asked.iter().find_map(|one| match &one.to.through {
+        Through::Proxy { server, .. } => Some(server.clone()),
+        Through::NoProxy | Through::TheProxyOfThisComputer => None,
+    });
+    named.unwrap()
+}
+
 fn to_the_proxy(url: &str) -> Delivery {
     let asked = asked_with_the_proxy(url);
     let is_to_it = |one: &Delivery| one.to.through == Through::NoProxy;
     asked.into_iter().find(is_to_it).unwrap()
+}
+
+#[test]
+fn a_proxy_is_named_by_its_ascii_host_and_its_real_port() {
+    for (typed, named) in [
+        (
+            "http://proxy.c\u{43e}mpany.test",
+            "http://proxy.xn--cmpany-wqf.test:80",
+        ),
+        ("HTTPS://Proxy.test/x", "https://proxy.test:443"),
+        ("proxy.test", "http://proxy.test:80"),
+        ("http://proxy.test:3128", "http://proxy.test:3128"),
+        ("socks5://ann:x@proxy.test", "socks5://proxy.test:1080"),
+        ("socks5h://[::1]", "socks5h://[::1]:1080"),
+        ("socks5://[::1]:81", "socks5://[::1]:81"),
+    ] {
+        assert_eq!(proxy_named_for(typed), named, "{typed}");
+    }
 }
 
 #[test]

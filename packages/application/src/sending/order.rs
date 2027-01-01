@@ -520,10 +520,12 @@ fn through(proxy: &Proxy) -> Through {
     match proxy {
         Proxy::System => Through::TheProxyOfThisComputer,
         Proxy::Off => Through::NoProxy,
-        Proxy::Custom { url, bypass, .. } => Through::Proxy {
-            server: origin_of_the_proxy(url),
-            bypass: bypass.clone(),
-        },
+        Proxy::Custom { url, bypass, .. } => {
+            Through::proxy(url, bypass.clone()).unwrap_or_else(|_| Through::Proxy {
+                server: origin_of_the_proxy(url),
+                bypass: bypass.clone(),
+            })
+        }
     }
 }
 

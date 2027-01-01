@@ -64,7 +64,7 @@ fn warnings(delivery: &Delivery) -> Vec<Msg> {
     }
     if let Through::Proxy { server, .. } = &to.through {
         said.push(Msg::RequestHostProxy {
-            proxy: server.clone(),
+            proxy: with_its_script(server.clone(), to.through.proxy_in_its_script()),
         });
     }
     if to.sends_auth_to_other_hosts {
@@ -83,7 +83,11 @@ fn place_of(to: &Destination) -> String {
         Speaks::Http => "http",
     };
     let place = format!("{scheme}://{}:{}", to.host, to.port);
-    match to.host_in_its_script() {
+    with_its_script(place, to.host_in_its_script())
+}
+
+fn with_its_script(place: String, name: Option<String>) -> String {
+    match name {
         Some(name) => format!("{place} ({name})"),
         None => place,
     }

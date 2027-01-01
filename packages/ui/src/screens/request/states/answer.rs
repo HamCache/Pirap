@@ -172,7 +172,7 @@ fn of_cookies(now: Instant) -> RequestModel {
     let unsafe_route = Destination {
         is_certificate_checked: false,
         through: Through::Proxy {
-            server: "http://proxy.example.net:3128".to_owned(),
+            server: "http://xn--bcher-kva.example:3128".to_owned(),
             bypass: Vec::new(),
         },
         ..to("shop.example.com")

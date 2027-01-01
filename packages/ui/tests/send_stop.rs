@@ -609,8 +609,19 @@ fn question_through_the_proxy(url: &str, cx: &mut TestAppContext) -> Vec<String>
 }
 
 #[gpui_kit::test]
+fn a_proxy_in_another_script_is_named_by_the_host_it_really_is(cx: &mut TestAppContext) {
+    let texts = question_through_the_proxy("http://proxy.c\u{43e}mpany.test", cx);
+    let named = "through http://proxy.xn--cmpany-wqf.test:80 (proxy.c\u{43e}mpany.test)";
+    assert!(texts.iter().any(|text| text == named), "{texts:?}");
+}
+
+#[gpui_kit::test]
 fn a_socks_proxy_that_gets_a_password_is_named_as_one(cx: &mut TestAppContext) {
     let texts = question_through_the_proxy("socks5://proxy.test", cx);
-    let named = "socks5://proxy.test:1080";
-    assert!(texts.iter().any(|text| text == named), "{texts:?}");
+    for named in [
+        "through socks5://proxy.test:1080",
+        "socks5://proxy.test:1080",
+    ] {
+        assert!(texts.iter().any(|text| text == named), "{texts:?}");
+    }
 }

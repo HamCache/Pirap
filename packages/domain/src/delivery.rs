@@ -1,3 +1,5 @@
+use std::fmt;
+
 use serde::Serialize;
 
 use crate::address::{Address, AddressError, name_in_its_script};
@@ -40,6 +42,20 @@ pub enum Through {
     Proxy { server: String, bypass: Vec<String> },
 }
 
+impl Through {
+    pub fn proxy(url: &str, bypass: Vec<String>) -> Result<Self, AddressError> {
+        let server = ProxyPlace::of(url)?.to_string();
+        Ok(Self::Proxy { server, bypass })
+    }
+
+    pub fn proxy_in_its_script(&self) -> Option<String> {
+        let Self::Proxy { server, .. } = self else {
+            return None;
+        };
+        name_in_its_script(&ProxyPlace::of(server).ok()?.address.host)
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Speaks {
@@ -55,6 +71,7 @@ impl Speaks {
 }
 
 struct ProxyPlace {
+    scheme: String,
     speaks: Speaks,
     address: Address,
 }
@@ -63,7 +80,8 @@ impl ProxyPlace {
     fn of(url: &str) -> Result<Self, AddressError> {
         let url = url.trim();
         let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
-        let (speaks, read_as) = match scheme.to_ascii_lowercase().as_str() {
+        let scheme = scheme.to_ascii_lowercase();
+        let (speaks, read_as) = match scheme.as_str() {
             "http" => (Speaks::Http, "http"),
             "https" => (Speaks::Http, "https"),
             "socks" | "socks5" | "socks5h" => (Speaks::Socks, "http"),
@@ -73,7 +91,17 @@ impl ProxyPlace {
         if speaks == Speaks::Socks && !names_a_port(rest) {
             address.port = SOCKS_PORT;
         }
-        Ok(Self { speaks, address })
+        Ok(Self {
+            scheme,
+            speaks,
+            address,
+        })
+    }
+}
+
+impl fmt::Display for ProxyPlace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}://{}", self.scheme, self.address)
     }
 }
 
