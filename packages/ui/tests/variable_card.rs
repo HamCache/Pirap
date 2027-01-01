@@ -192,6 +192,7 @@ fn a_local_value_wins(by: By, cx: &mut TestAppContext) {
         app.settle();
         app.has("approve-host")
     });
+    shop.fakes.clock.advance_millis(1000);
     app.click("approve-host");
     app.wait_until("the answer", |app| {
         app.settle();

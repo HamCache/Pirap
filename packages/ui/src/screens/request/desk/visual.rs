@@ -308,7 +308,6 @@ impl Desk {
         if is_agreed && !requests.held.can_be_approved(now) {
             return;
         }
-        requests.held.answered(now);
         requests.visuals.change(&path, |drawn| {
             drawn.access.waiting.retain(|asked| asked.host != host);
             if is_agreed {

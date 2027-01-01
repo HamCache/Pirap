@@ -8,7 +8,7 @@ use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
 use super::RequestScreen;
-use super::model::RequestCommand;
+use super::model::{Home, Leaving, Part, RequestCommand, Source};
 use super::questions::Asking;
 
 const TALLEST: f32 = 260.;
@@ -36,6 +36,40 @@ fn what(delivery: &Delivery, cx: &App) -> (Msg, String) {
             Msg::RequestHostCookies,
             Msg::RequestHostCookiesKept.text(cx).to_string(),
         ),
+    }
+}
+
+fn words_of_a_home(home: &Home, cx: &App) -> String {
+    let named = |kind: Msg, name: &str| format!("{} {name}", kind.text(cx));
+    match home {
+        Home::ThisRequest => Msg::RequestHostThisRequest.text(cx).to_string(),
+        Home::Globals => Msg::CardGlobal.text(cx).to_string(),
+        Home::Environment(name) => named(Msg::EnvironmentLabel, name),
+        Home::Collection(name) => named(Msg::GroupCollection, name),
+        Home::Folder(name) => named(Msg::GroupFolder, name),
+        Home::Other(name) => name.clone(),
+    }
+}
+
+fn words_of_a_source(source: &Source, cx: &App) -> String {
+    match source {
+        Source::File(path) => path.clone(),
+        Source::Document { part: None, home } => words_of_a_home(home, cx),
+        Source::Document {
+            part: Some(part),
+            home,
+        } => {
+            let part = match part {
+                Part::Auth => Msg::AuthTab,
+                Part::Proxy => Msg::ConfigProxy,
+                Part::Certificate => Msg::RequestHostCertificate,
+            };
+            let said = Msg::RequestHostPartOf {
+                part: part.text(cx).to_string(),
+                home: words_of_a_home(home, cx),
+            };
+            said.text(cx).to_string()
+        }
     }
 }
 
@@ -95,10 +129,11 @@ fn with_its_script(place: String, name: Option<String>) -> String {
     }
 }
 
-fn title_of(deliveries: &[Delivery], cx: &App) -> Msg {
+fn title_of(leaving: &[Leaving], cx: &App) -> Msg {
+    let deliveries: Vec<&Delivery> = leaving.iter().map(|one| &one.delivery).collect();
     let hosts: BTreeSet<&str> = deliveries.iter().map(|one| one.to.host.as_str()).collect();
     let mut hosts = hosts.into_iter();
-    match (hosts.next(), hosts.next(), deliveries) {
+    match (hosts.next(), hosts.next(), deliveries.as_slice()) {
         (Some(host), None, [one]) if matches!(one.what, Carried::Script { .. }) => {
             Msg::RequestHostTitleScript {
                 name: what(one, cx).1,
@@ -121,30 +156,31 @@ impl RequestScreen {
         &self,
         question: u64,
         name: &SharedString,
-        deliveries: &[Delivery],
+        leaving: &[Leaving],
         asking: &Asking,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tokens = tokens(cx);
-        let rows = deliveries.iter().enumerate().map(|(index, delivery)| {
+        let rows = leaving.iter().enumerate().map(|(index, leaving)| {
+            let Leaving { delivery, source } = leaving;
             let (kind, name) = what(delivery, cx);
             let warnings = warnings(delivery).into_iter().map(|said| {
                 words(said.text(cx))
                     .text_color(tokens.amber)
                     .into_any_element()
             });
-            let line = |label: Msg, value: String| {
+            let labelled = |label: Msg| {
+                let label = words(label.text(cx)).flex_none().w(px(72.));
                 div()
                     .flex()
                     .gap(px(12.))
-                    .child(
-                        words(label.text(cx))
-                            .flex_none()
-                            .w(px(72.))
-                            .text_color(tokens.muted),
-                    )
-                    .child(code(value).min_w_0())
+                    .child(label.text_color(tokens.muted))
             };
+            let line = |label: Msg, value: String| labelled(label).child(code(value).min_w_0());
+            let source = source.as_ref().map(|source| {
+                let said = words(words_of_a_source(source, cx)).min_w_0();
+                labelled(Msg::RequestHostSource).child(said.text_color(tokens.muted))
+            });
             div()
                 .flex()
                 .flex_col()
@@ -153,6 +189,7 @@ impl RequestScreen {
                 .py(px(10.))
                 .when(index > 0, |row| row.border_t_1().border_color(tokens.line))
                 .child(line(kind, name).font_weight(FontWeight::SEMIBOLD))
+                .children(source)
                 .child(line(Msg::RequestHostTo, place_of(&delivery.to)))
                 .child(
                     div()
@@ -170,11 +207,11 @@ impl RequestScreen {
         };
         let about = Msg::RequestHostAbout {
             name: self.name(name, cx).to_string(),
-            count: digits(deliveries.len() as u64),
+            count: digits(leaving.len() as u64),
         };
         Modal::new(
             "new-host",
-            title_of(deliveries, cx).text(cx),
+            title_of(leaving, cx).text(cx),
             ModalKind::Question,
             &asking.focus,
         )

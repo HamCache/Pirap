@@ -300,6 +300,7 @@ impl Desk {
             return self.carry_out(change, &MovePreview::default(), window, cx);
         }
         let asked = change.clone();
+        let edits = self.edits_of_requests();
         self.in_background(
             window,
             cx,
@@ -311,13 +312,13 @@ impl Desk {
                     session.preview_duplicate(item, name, Some(place))
                 }
             },
-            |desk, previewed, window, cx| match previewed {
+            move |desk, previewed, window, cx| match previewed {
                 Ok(told) if has_nothing_to_tell(&told) => {
                     desk.carry_out(change, &told, window, cx);
                 }
                 Ok(told) => {
                     let across = Box::new(Across { change, told });
-                    desk.ask_about_request(Some(Asked::Across(across)), window, cx);
+                    desk.ask_late(Asked::Across(across), edits, window, cx);
                 }
                 Err(error) => desk.refuse_the_change(&change, error, cx),
             },

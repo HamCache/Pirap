@@ -10,7 +10,8 @@ use common::requests::{enter, in_orders, request, shop_with};
 use common::shop::Shop;
 use gpui_kit::TestAppContext;
 use pirap_application::ports::{
-    AppStore, DocumentStore, ScriptError, ScriptFault, VaultCall, VaultRefusal, VaultUse,
+    AppStore, DocumentStore, ScriptError, ScriptFault, StopSwitch, VaultCall, VaultRefusal,
+    VaultUse,
 };
 use pirap_application::testing::{FakeScripts, outcome_of};
 use pirap_domain::{LanguageCode, SecretValue, Settings};
@@ -177,6 +178,52 @@ fn the_keyboard_allows_and_refuses(cx: &mut TestAppContext) {
     app.press("enter");
     approve_the_host_and_send(&mut app, &shop);
     assert_eq!(allowed(&shop), 1);
+}
+
+#[gpui_kit::test]
+fn the_vault_cannot_be_allowed_before_the_question_can_be_read(cx: &mut TestAppContext) {
+    let shop = shop(true, VaultUse::Read);
+    let mut app = open_the_request(&shop, "en", cx);
+    app.click("send");
+    wait(&mut app, "the vault is asked for", |app| {
+        app.has("allow-vault")
+    });
+    app.click("allow-vault");
+    assert!(app.has("allow-vault"));
+    assert_eq!(allowed(&shop), 0);
+    shop.fakes.clock.advance_millis(300);
+    app.click("allow-vault");
+    assert!(!app.has("allow-vault"));
+    approve_the_host_and_send(&mut app, &shop);
+    assert_eq!(allowed(&shop), 1);
+}
+
+#[gpui_kit::test]
+fn a_question_goes_away_with_the_script_that_asked(cx: &mut TestAppContext) {
+    let mut shop = shop(true, VaultUse::Read);
+    let of_the_script = StopSwitch::default();
+    let given_to_the_script = of_the_script.clone();
+    shop.fakes.scripts = Arc::new(FakeScripts::new(move |order, host, stop| {
+        let call = VaultCall {
+            name: "signing_key".to_owned(),
+            wanted: VaultUse::Read,
+            line: Some(2),
+        };
+        assert!(host.use_the_vault(&call, &given_to_the_script).is_err());
+        while !stop.is_stopped() {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        outcome_of(order)
+    }));
+    let mut app = open_the_request(&shop, "en", cx);
+    ask(&mut app, &shop);
+    of_the_script.stop();
+    wait(&mut app, "the question is gone", |app| {
+        !app.has("allow-vault")
+    });
+    assert_eq!(app.label("send"), "Stop", "the send still runs");
+    app.press("cmd-.");
+    assert_eq!((sent(&shop), allowed(&shop)), (0, 0));
 }
 
 #[gpui_kit::test]

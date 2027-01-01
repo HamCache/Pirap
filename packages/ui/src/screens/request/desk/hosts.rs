@@ -1,6 +1,8 @@
-use pirap_domain::Timestamp;
+use pirap_application::session::WorkspaceSession;
+use pirap_domain::{Carried, Delivery, DocKind, DocPath, SecretSlot, Timestamp};
 
-const A_DOUBLE_CLICK: i64 = 500;
+use crate::screens::request::model::{Home, Leaving, Part, Source};
+
 const TO_READ: i64 = 300;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -8,6 +10,7 @@ pub(super) enum Shown {
     #[default]
     Nothing,
     AnotherQuestion,
+    TheSaveGuard,
     TheSend(u64),
     ThePage(u64),
 }
@@ -15,8 +18,7 @@ pub(super) enum Shown {
 #[derive(Default)]
 pub(super) struct HostQuestions {
     shown: Shown,
-    held_since: Option<Timestamp>,
-    answered: Option<Timestamp>,
+    shown_since: Option<Timestamp>,
 }
 
 fn is_within(millis: i64, since: Option<Timestamp>, now: Timestamp) -> bool {
@@ -28,10 +30,8 @@ impl HostQuestions {
         if self.shown == now_shown {
             return;
         }
-        let takes_a_place = self.shown != Shown::Nothing;
         self.shown = now_shown;
-        let is_held = takes_a_place || is_within(A_DOUBLE_CLICK, self.answered, now);
-        self.held_since = is_held.then_some(now);
+        self.shown_since = Some(now);
     }
 
     pub fn is_about_a_page(&self) -> bool {
@@ -39,10 +39,65 @@ impl HostQuestions {
     }
 
     pub fn can_be_approved(&self, now: Timestamp) -> bool {
-        !is_within(TO_READ, self.held_since, now)
+        !is_within(TO_READ, self.shown_since, now)
     }
+}
 
-    pub fn answered(&mut self, now: Timestamp) {
-        self.answered = Some(now);
+pub(super) fn leaving(
+    session: &WorkspaceSession,
+    request: &DocPath,
+    deliveries: &[Delivery],
+) -> Vec<Leaving> {
+    let with_its_source = |delivery: &Delivery| Leaving {
+        source: source_of(session, request, &delivery.what),
+        delivery: delivery.clone(),
+    };
+    deliveries.iter().map(with_its_source).collect()
+}
+
+fn source_of(session: &WorkspaceSession, request: &DocPath, what: &Carried) -> Option<Source> {
+    match what {
+        Carried::Secret { document, slot } => Some(Source::Document {
+            part: part_of(slot),
+            home: home_of(session, request, document),
+        }),
+        Carried::Certificate { written, .. } | Carried::Attached { written, .. } => {
+            Some(Source::File(written.clone()))
+        }
+        Carried::Script { .. } | Carried::Cookies => None,
+    }
+}
+
+fn part_of(slot: &SecretSlot) -> Option<Part> {
+    if slot.is_of_a_token() {
+        return Some(Part::Auth);
+    }
+    let (area, _) = slot.as_str().split_once('/')?;
+    match area {
+        "auth" => Some(Part::Auth),
+        "proxy" => Some(Part::Proxy),
+        "certificate" => Some(Part::Certificate),
+        _ => None,
+    }
+}
+
+fn home_of(session: &WorkspaceSession, request: &DocPath, document: &DocPath) -> Home {
+    let title = || session.title_of(document);
+    match document.kind() {
+        DocKind::Request if document == request => Home::ThisRequest,
+        DocKind::Globals => Home::Globals,
+        DocKind::Environment => Home::Environment(title()),
+        DocKind::Collection => Home::Collection(title()),
+        DocKind::Folder => {
+            let mut titles = session.titles_above(document);
+            titles.push(title());
+            Home::Folder(titles.join(" / "))
+        }
+        DocKind::Workspace
+        | DocKind::Request
+        | DocKind::Flow
+        | DocKind::Layout
+        | DocKind::Nft
+        | DocKind::LoadTest => Home::Other(title()),
     }
 }

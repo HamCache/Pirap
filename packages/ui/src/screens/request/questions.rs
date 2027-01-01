@@ -509,9 +509,9 @@ impl RequestScreen {
             Question::NewHost {
                 question,
                 name,
-                deliveries,
+                leaving,
                 ..
-            } => self.new_host(question, &name, &deliveries, asking, cx),
+            } => self.new_host(question, &name, &leaving, asking, cx),
             Question::PageHost {
                 question,
                 name,

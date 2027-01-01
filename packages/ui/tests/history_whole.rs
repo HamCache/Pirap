@@ -112,6 +112,7 @@ fn sent<'a>(code: &str, shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
     app.click_row("List");
     app.click("send");
     if app.has("approve-host") {
+        shop.fakes.clock.advance_millis(1_000);
         app.click("approve-host");
     }
     app.wait_until("the answer", |app| app.says("200 OK"));
