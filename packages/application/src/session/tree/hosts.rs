@@ -22,16 +22,17 @@ impl WorkspaceSession {
         }
         let requests = plan.documents.iter();
         let requests = requests.filter(|path| path.kind() == DocKind::Request);
-        let started = Instant::now();
-        let requests = requests.take_while(|_| started.elapsed() < LONGEST_LOOK);
-        let deliveries = requests.flat_map(|request| self.deliveries_in_every_environment(request));
+        let until = Instant::now() + LONGEST_LOOK;
+        let requests = requests.take_while(|_| Instant::now() < until);
+        let deliveries =
+            requests.flat_map(|request| self.deliveries_in_every_environment(request, until));
         deliveries
             .filter(|delivery| known.contains(&delivery.key()))
             .filter_map(|delivery| moved_with(delivery, plan))
             .collect()
     }
 
-    fn deliveries_in_every_environment(&self, request: &DocPath) -> Vec<Delivery> {
+    fn deliveries_in_every_environment(&self, request: &DocPath, until: Instant) -> Vec<Delivery> {
         let (on_screen, environments, mentioned) = {
             let state = self.state();
             let mentioned = state.names_mentioned_around(request);
@@ -52,6 +53,9 @@ impl WorkspaceSession {
         let without_an_environment = deliveries_with(None);
         let mut deliveries = without_an_environment.clone();
         for (path, level) in environments {
+            if Instant::now() >= until {
+                break;
+            }
             let environment = Surroundings::of_an_environment(level.clone());
             if environment.declared().is_disjoint(&mentioned) {
                 let same = without_an_environment.iter().cloned();
