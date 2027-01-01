@@ -467,3 +467,35 @@ fn a_value_that_could_not_be_saved_is_asked_about_when_the_app_is_left(cx: &mut 
         assert_eq!(base_url(&shop), TYPED);
     }
 }
+
+#[gpui_kit::test]
+fn a_value_typed_in_the_card_is_saved_before_another_workspace_opens(cx: &mut TestAppContext) {
+    let shop = shop_with_a_card();
+    let mut app = open_requests(&shop, cx);
+    type_in_the_card(&mut app, TYPED);
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert_eq!(app.label("workspace"), "Workspace: other");
+    assert!(!app.has(CARD));
+    assert_eq!(base_url(&shop), TYPED);
+}
+
+#[gpui_kit::test]
+fn a_value_that_waits_for_an_answer_is_asked_about_before_another_workspace_opens(
+    cx: &mut TestAppContext,
+) {
+    let shop = shop_with_a_card();
+    let before = base_url(&shop);
+    let mut app = open_requests(&shop, cx);
+    type_in_the_card(&mut app, LOOKS_SECRET);
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert!(is_asked_about(&mut app, "base_url"), "{:?}", app.texts());
+    app.click("stay-here");
+    assert_eq!(app.label("workspace"), "Workspace: shop");
+    assert_eq!(app.find(IN_THE_CARD).value(), Some(LOOKS_SECRET));
+    app.send(Command::OpenWorkspace(root("/work/other")));
+    assert!(is_asked_about(&mut app, "base_url"), "{:?}", app.texts());
+    app.click("leave-anyway");
+    assert_eq!(app.label("workspace"), "Workspace: other");
+    assert!(!app.has(CARD));
+    assert_eq!(base_url(&shop), before);
+}

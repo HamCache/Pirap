@@ -57,7 +57,7 @@ impl Desk {
         }
         self.give_up_the_goal(cx);
         if self.has_written_everything(window, cx) {
-            self.move_in(arrival, window, cx);
+            self.move_in_or_ask(Box::new(arrival), None, window, cx);
             return;
         }
         self.chooser.is_busy = true;
@@ -159,14 +159,7 @@ impl Desk {
         }
         match goal {
             Goal::Workspace { arrival, .. } => {
-                self.chooser.is_busy = false;
-                self.refresh_chooser(cx);
-                match loses {
-                    Some(loses) => {
-                        self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
-                    }
-                    None => self.move_in(*arrival, window, cx),
-                }
+                self.move_in_or_ask(arrival, loses, window, cx);
             }
             Goal::Quit => {
                 if !self.is_waiting_for_the_commit()
@@ -175,6 +168,23 @@ impl Desk {
                     window.remove_window();
                 }
             }
+        }
+    }
+
+    fn move_in_or_ask(
+        &mut self,
+        arrival: Box<Arrival>,
+        unwritten: Option<Loss>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.chooser.is_busy = false;
+        self.refresh_chooser(cx);
+        match unwritten.or_else(|| self.text_of_the_page(cx)) {
+            Some(loses) => {
+                self.ask_to_leave(Leave::ForAnotherWorkspace(arrival), loses, window, cx);
+            }
+            None => self.move_in(*arrival, window, cx),
         }
     }
 
