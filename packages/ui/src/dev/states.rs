@@ -87,6 +87,8 @@ pub const STATES: &[&str] = &[
     "req-body-binary-missing",
     "req-body-graphql",
     "req-script",
+    "req-script-off",
+    "req-script-error",
     "req-settings",
     "req-settings-proxy",
     "req-settings-tls",
