@@ -12,7 +12,11 @@ use crate::screens::request::model::{Page, RequestChange};
 
 type Read = dyn Fn(&Page) -> String;
 type Write = dyn Fn(&str, &Page) -> Option<RequestChange>;
-type Allows = dyn Fn(&str) -> bool;
+type Keeps = dyn Fn(&str, &Page) -> Option<String>;
+
+fn unchanged_when(allows: impl Fn(&str) -> bool + 'static) -> Box<Keeps> {
+    Box::new(move |typed, _| allows(typed).then(|| typed.to_owned()))
+}
 
 pub(in crate::screens::request) struct TextBox {
     id: SharedString,
@@ -46,7 +50,7 @@ impl TextBox {
     ) -> Self {
         Self::filled(
             id,
-            Box::new(allows),
+            unchanged_when(allows),
             Rc::new(move |page| read(&page.request)),
             Box::new(move |typed, page| write(typed, &page.request)),
             page,
@@ -66,7 +70,27 @@ impl TextBox {
     ) -> Self {
         Self::filled(
             id,
-            Box::new(allows),
+            unchanged_when(allows),
+            Rc::new(read),
+            Box::new(write),
+            page,
+            window,
+            cx,
+        )
+    }
+
+    pub fn kept_as(
+        id: impl Into<SharedString>,
+        keeps: impl Fn(&str, &Page) -> Option<String> + 'static,
+        read: impl Fn(&Page) -> String + 'static,
+        write: impl Fn(&str, &Page) -> Option<RequestChange> + 'static,
+        page: &Page,
+        window: &mut Window,
+        cx: &mut Context<RequestScreen>,
+    ) -> Self {
+        Self::filled(
+            id,
+            Box::new(keeps),
             Rc::new(read),
             Box::new(write),
             page,
@@ -77,7 +101,7 @@ impl TextBox {
 
     fn filled(
         id: impl Into<SharedString>,
-        allows: Box<Allows>,
+        keeps: Box<Keeps>,
         read: Rc<Read>,
         write: Box<Write>,
         page: &Page,
@@ -98,13 +122,9 @@ impl TextBox {
                 let change = screen.model.page.as_ref().and_then(|page| {
                     let mut held = held.borrow_mut();
                     let before = held.get_or_insert_with(|| reads(page));
-                    let kept = if allows(&typed) {
-                        typed.as_ref()
-                    } else {
-                        before.as_str()
-                    };
-                    heard.replace(Some(kept.to_owned()));
-                    (reads(page) != kept).then(|| write(kept, page)).flatten()
+                    let kept = keeps(&typed, page).unwrap_or_else(|| before.clone());
+                    heard.replace(Some(kept.clone()));
+                    (reads(page) != kept).then(|| write(&kept, page)).flatten()
                 });
                 if let Some(change) = change {
                     screen.change(change, cx);
@@ -144,6 +164,10 @@ impl TextBox {
 
     pub fn focus(&self, window: &mut Window, cx: &mut Context<RequestScreen>) {
         self.text.update(cx, |text, cx| text.focus(window, cx));
+    }
+
+    pub fn typed(&self, cx: &gpui_kit::App) -> SharedString {
+        self.text.read(cx).text(cx)
     }
 
     pub fn is_wrong(&self, page: &Page, cx: &gpui_kit::App) -> bool {

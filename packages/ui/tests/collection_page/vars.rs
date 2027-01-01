@@ -1018,3 +1018,47 @@ fn a_value_and_its_labels_fit_in_the_smallest_window(cx: &mut TestAppContext) {
         app.close();
     }
 }
+
+#[gpui_kit::test]
+fn the_name_of_a_folder_follows_the_rules_of_the_tree(cx: &mut TestAppContext) {
+    for (language, tab, taken, invalid) in [
+        (
+            "en",
+            "Settings",
+            "This name is in use",
+            "This cannot be a file name. Use a letter or a number.",
+        ),
+        (
+            "th",
+            "Settings",
+            "ชื่อนี้มีแล้ว",
+            "ใช้เป็นชื่อไฟล์ไม่ได้ ใส่ตัวอักษรหรือตัวเลขด้วย",
+        ),
+    ] {
+        for by in [By::Mouse, By::Keyboard] {
+            let shop = shop_of_three_folders();
+            let mut app = open_in(language, &shop, cx);
+            app.open_group("Refunds");
+            app.click_arrow("Orders");
+            app.show_tab(tab, by);
+            for (typed, why) in [("returns", taken), (" Returns ", taken), ("...", invalid)] {
+                app.type_in("folder-name", typed, by);
+                assert!(
+                    app.says(why),
+                    "{language} {by:?} {typed}: {:?}",
+                    app.texts()
+                );
+                app.save(by);
+                let name = on_disk(&shop, &refunds()).name;
+                assert_eq!(name, "Refunds", "{language} {by:?} {typed}");
+            }
+            app.type_in("folder-name", "Money ", by);
+            app.write("back ");
+            assert!(!app.says(taken) && !app.says(invalid), "{language} {by:?}");
+            app.save(by);
+            let name = on_disk(&shop, &refunds()).name;
+            assert_eq!(name, "Money back", "{language} {by:?}");
+            app.close();
+        }
+    }
+}
