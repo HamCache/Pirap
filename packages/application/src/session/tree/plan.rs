@@ -213,7 +213,7 @@ pub(super) fn as_read(path: &DocPath, ready: &ReadyDocument) -> AsRead {
     }
 }
 
-fn written(document: Document, finder: &SecretFinder) -> Result<NewText, TreeError> {
+pub(super) fn written(document: Document, finder: &SecretFinder) -> Result<NewText, TreeError> {
     let cleared = as_it_was_saved(document, finder)?;
     Ok(NewText::Written(Box::new(cleared)))
 }

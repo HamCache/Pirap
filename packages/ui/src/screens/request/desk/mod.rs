@@ -255,7 +255,8 @@ impl Desk {
             | TreeError::OutsideACollection
             | TreeError::CollectionInsideAnother
             | TreeError::TooManyVariables
-            | TreeError::UsedSince(_) => SessionError::NotOpen(DocPath::workspace()),
+            | TreeError::UsedSince(_)
+            | TreeError::MayNotCreate => SessionError::NotOpen(DocPath::workspace()),
         };
         self.complain(&error, cx);
     }
