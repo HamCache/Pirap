@@ -193,6 +193,7 @@ fn of_a_file(now: Instant) -> RequestModel {
 fn new_host(now: Instant, what: Carried, to: Destination) -> RequestModel {
     RequestModel {
         question: Some(Question::NewHost {
+            question: 1,
             path: in_orders("create-order"),
             name: "Create order".into(),
             deliveries: vec![Delivery {

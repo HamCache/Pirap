@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, FontWeight, SharedString, div, px};
 use pirap_components::{ButtonKind, Modal, ModalKind, code, rich, words};
-use pirap_domain::{Carried, Delivery, Destination, DocPath, Speaks, Through};
+use pirap_domain::{Carried, Delivery, Destination, Speaks, Through};
 use pirap_text::{Msg, digits};
 use pirap_themes::tokens;
 
@@ -119,7 +119,7 @@ fn title_of(deliveries: &[Delivery], cx: &App) -> Msg {
 impl RequestScreen {
     pub(super) fn new_host(
         &self,
-        path: &DocPath,
+        question: u64,
         name: &SharedString,
         deliveries: &[Delivery],
         asking: &Asking,
@@ -165,7 +165,7 @@ impl RequestScreen {
         });
         let rows: Vec<_> = rows.collect();
         let answer = |is_agreed| RequestCommand::AnswerNewHost {
-            path: path.clone(),
+            question,
             is_agreed,
         };
         let about = Msg::RequestHostAbout {

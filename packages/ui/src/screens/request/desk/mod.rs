@@ -19,7 +19,7 @@ use crate::screens::request::model::{
     ChangedField, GroupChoice, Page, Question, RequestCommand, RequestModel, RequestNotice, SavedAs,
 };
 use crate::screens::request::sidebar::example_words;
-use hosts::HostQuestions;
+use hosts::{HostQuestions, Shown};
 use saving::{Guarding, Saving};
 use sending::{Sends, Work};
 
@@ -131,8 +131,9 @@ impl RequestDesk {
     }
 
     fn new_host(&self, session: &WorkspaceSession, branch: &BranchKey) -> Option<Question> {
-        let (_, path, deliveries) = self.asked_about_a_host(branch)?;
+        let (question, path, deliveries) = self.asked_about_a_host(branch)?;
         Some(Question::NewHost {
+            question,
             path: path.clone(),
             name: session.request_item(path)?.name.into(),
             deliveries: deliveries.to_vec(),
@@ -206,12 +207,12 @@ impl Desk {
         };
         let sender = &*self.backend.sending.sender;
         let model = open.request.model(&open.session, &open.branch, sender);
-        let asked = match &model.question {
-            Some(Question::NewHost { .. }) => open.request.asked_about_a_host(&open.branch),
-            _ => None,
+        let shown = match &model.question {
+            Some(Question::NewHost { question, .. }) => Shown::Host(*question),
+            Some(_) => Shown::AnotherQuestion,
+            None => Shown::Nothing,
         };
-        let asked = asked.map(|(question, _, _)| question);
-        open.request.hosts.show(asked, now);
+        open.request.hosts.show(shown, now);
         let shell = self.shell.read(cx);
         let (screen, branches) = (shell.request.clone(), shell.branches.clone());
         if model.question.is_some() {
@@ -354,8 +355,11 @@ impl Desk {
             RequestCommand::StopAsking(path) => self.stop_the_asking(&path, window, cx),
             RequestCommand::Secret(command) => self.obey_secret(command, window, cx),
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
-            RequestCommand::AnswerNewHost { path, is_agreed } => {
-                self.answer_new_host(&path, is_agreed, window, cx);
+            RequestCommand::AnswerNewHost {
+                question,
+                is_agreed,
+            } => {
+                self.answer_new_host(question, is_agreed, window, cx);
             }
             RequestCommand::SayAnswerNotSaved(file) => {
                 let path = file.display().to_string();

@@ -72,6 +72,7 @@ pub enum Question {
     },
     Guard(RequestGuard),
     NewHost {
+        question: u64,
         path: DocPath,
         name: SharedString,
         deliveries: Vec<Delivery>,
@@ -159,7 +160,7 @@ pub enum RequestCommand {
     Stop(DocPath),
     StopAsking(DocPath),
     AnswerNewHost {
-        path: DocPath,
+        question: u64,
         is_agreed: bool,
     },
     Secret(SecretCommand),

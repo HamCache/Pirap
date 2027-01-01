@@ -15,7 +15,7 @@ use pirap_application::session::EditPlace;
 use pirap_application::testing::{FakeSender, answer_to};
 use pirap_domain::request::{Body, ProxyChoice, ProxyServer, Request};
 use pirap_domain::{Address, Cookies, Timestamp};
-use pirap_ui::screens::request::model::{FilePlace, RequestCommand};
+use pirap_ui::screens::request::model::{FilePlace, Question, RequestCommand};
 use pirap_ui::shared::Command;
 
 const LIST: &str = "http://shop.test/List";
@@ -554,9 +554,7 @@ fn cmd_period_ends_the_question_of_a_token(cx: &mut TestAppContext) {
     assert!(server.got().is_empty());
 }
 
-#[gpui_kit::test]
-fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestAppContext) {
-    let server = SlowServer::default();
+fn two_that_ask(server: &SlowServer) -> Shop {
     let secretly = |name: &str| Request {
         url: format!("http://{}.test/{{{{api_token}}}}", name.to_lowercase()),
         ..request(name, "GET")
@@ -566,22 +564,45 @@ fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestA
         (in_orders("create"), secretly("Create")),
     ]);
     shop.fakes.sender = server.sender();
-    let mut app = open_requests(&shop, cx);
-    app.send(pirap_ui::shared::Command::UseEnvironment(Some(dev())));
-    app.click_row("Orders");
-    for name in ["List", "Create"] {
-        let row = app.row(name);
-        app.click_twice(("request", row));
+    shop
+}
+
+fn open_the_two<'a>(shop: &Shop, cx: &'a mut TestAppContext) -> Opened<'a> {
+    let mut app = open_both(shop, cx);
+    app.send(Command::UseEnvironment(Some(dev())));
+    app
+}
+
+fn asks(app: &mut Opened<'_>, host: &str) -> bool {
+    app.says(&format!("Send api_token to {host}?"))
+}
+
+fn send_and_ask(app: &mut Opened<'_>, name: &str) {
+    let send = RequestCommand::Send(in_orders(name));
+    app.send(Command::Request(send));
+}
+
+fn question_on_screen(app: &mut Opened<'_>) -> u64 {
+    let shell = app.shell.clone();
+    let question = shell.read_with(app.cx, |shell, cx| {
+        shell.request.read(cx).model.question.clone()
+    });
+    match question {
+        Some(Question::NewHost { question, .. }) => question,
+        other => panic!("{other:?}"),
     }
-    let asks = |app: &mut Opened<'_>, host: &str| app.says(&format!("Send api_token to {host}?"));
-    app.click(("tab", 0_usize));
+}
+
+#[gpui_kit::test]
+fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
     app.click("send");
     wait(&mut app, "the first question", |app| asks(app, "list.test"));
     later(&shop);
     app.click("approve-host");
-    app.send(pirap_ui::shared::Command::Request(
-        pirap_ui::screens::request::model::RequestCommand::Send(in_orders("create")),
-    ));
+    send_and_ask(&mut app, "create");
     wait(&mut app, "the second question", |app| {
         asks(app, "create.test")
     });
@@ -590,6 +611,66 @@ fn a_double_click_does_not_approve_the_host_question_that_follows(cx: &mut TestA
     shop.fakes.clock.advance_millis(300);
     app.click("approve-host");
     assert!(!app.has("approve-host"));
+}
+
+#[gpui_kit::test]
+fn a_host_question_that_takes_the_place_of_another_cannot_be_approved_at_once(
+    cx: &mut TestAppContext,
+) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the first question", |app| asks(app, "list.test"));
+    send_and_ask(&mut app, "create");
+    later(&shop);
+    app.press("cmd-.");
+    wait(&mut app, "the second question", |app| {
+        asks(app, "create.test")
+    });
+    app.click("approve-host");
+    assert!(asks(&mut app, "create.test"), "{:?}", app.texts());
+
+    let discard = RequestCommand::AskToDiscard(in_orders("list"));
+    app.send(Command::Request(discard));
+    assert!(!app.has("approve-host"));
+    later(&shop);
+    app.send(Command::Request(RequestCommand::LeaveQuestion));
+    app.click("approve-host");
+    assert!(asks(&mut app, "create.test"), "{:?}", app.texts());
+    shop.fakes.clock.advance_millis(300);
+    app.click("approve-host");
+    assert!(!app.has("approve-host"));
+}
+
+#[gpui_kit::test]
+fn an_answer_to_a_host_question_that_is_gone_answers_no_other(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let shop = two_that_ask(&server);
+    let mut app = open_the_two(&shop, cx);
+    app.click("send");
+    wait(&mut app, "the question", |app| asks(app, "list.test"));
+    let gone = question_on_screen(&mut app);
+    later(&shop);
+    app.press("cmd-.");
+    later(&shop);
+    app.click("send");
+    wait(&mut app, "the question again", |app| asks(app, "list.test"));
+    later(&shop);
+    for is_agreed in [true, false] {
+        app.send(Command::Request(RequestCommand::AnswerNewHost {
+            question: gone,
+            is_agreed,
+        }));
+        assert!(asks(&mut app, "list.test"), "{:?}", app.texts());
+    }
+    let asked_now = question_on_screen(&mut app);
+    app.send(Command::Request(RequestCommand::AnswerNewHost {
+        question: asked_now,
+        is_agreed: false,
+    }));
+    assert!(!app.has("refuse-host"));
+    assert!(server.got().is_empty());
 }
 
 fn choose(app: &mut Opened<'_>, place: EditPlace, old: &str, file: &str) {

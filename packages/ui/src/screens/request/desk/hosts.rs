@@ -3,9 +3,17 @@ use pirap_domain::Timestamp;
 const A_DOUBLE_CLICK: i64 = 500;
 const TO_READ: i64 = 300;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Shown {
+    #[default]
+    Nothing,
+    AnotherQuestion,
+    Host(u64),
+}
+
 #[derive(Default)]
 pub(super) struct HostQuestions {
-    shown: Option<u64>,
+    shown: Shown,
     held_since: Option<Timestamp>,
     answered: Option<Timestamp>,
 }
@@ -15,12 +23,14 @@ fn is_within(millis: i64, since: Option<Timestamp>, now: Timestamp) -> bool {
 }
 
 impl HostQuestions {
-    pub fn show(&mut self, question: Option<u64>, now: Timestamp) {
-        if self.shown == question {
+    pub fn show(&mut self, now_shown: Shown, now: Timestamp) {
+        if self.shown == now_shown {
             return;
         }
-        self.shown = question;
-        self.held_since = is_within(A_DOUBLE_CLICK, self.answered, now).then_some(now);
+        let takes_a_place = self.shown != Shown::Nothing;
+        self.shown = now_shown;
+        let is_held = takes_a_place || is_within(A_DOUBLE_CLICK, self.answered, now);
+        self.held_since = is_held.then_some(now);
     }
 
     pub fn can_be_approved(&self, now: Timestamp) -> bool {

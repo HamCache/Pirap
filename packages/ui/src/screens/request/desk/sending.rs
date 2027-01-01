@@ -438,16 +438,19 @@ impl Desk {
 
     pub(super) fn answer_new_host(
         &mut self,
-        path: &DocPath,
+        question: u64,
         is_agreed: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(key) = self.key_of_request(path) else {
-            return;
-        };
         let now = self.backend.clock.now();
         if let Some(open) = &mut self.open {
+            let asked = open.request.asked_about_a_host(&open.branch);
+            let asked = asked.filter(|(asked_now, _, _)| *asked_now == question);
+            let Some((_, path, _)) = asked else {
+                return;
+            };
+            let key = (open.branch.clone(), path.clone());
             if is_agreed && !open.request.hosts.can_be_approved(now) {
                 return;
             }
