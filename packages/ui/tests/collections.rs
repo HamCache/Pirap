@@ -443,6 +443,34 @@ fn a_move_to_a_place_with_the_same_name_offers_the_next_free_name(cx: &mut TestA
 }
 
 #[gpui_kit::test]
+fn a_copy_into_a_closed_group_with_the_same_name_gets_the_next_free_name(cx: &mut TestAppContext) {
+    for is_open in [false, true] {
+        let shop = shop_where_users_have_a_list();
+        let mut app = open_requests(&shop, cx);
+        if is_open {
+            app.click_arrow("Users");
+        }
+        app.click_row("Orders");
+        let row = app.row("Orders") + 1;
+        app.cx
+            .update(|window, cx| window.right_click(("request", row), cx));
+        app.settle();
+        app.click("tree-duplicate-to");
+        app.click("destination-1");
+        app.wait_until("the copy is said", |app| {
+            app.says("Copied \"List\" to \"Users\"")
+        });
+        if !is_open {
+            app.click_arrow("Users");
+        }
+        assert!(is_on_disk(&shop, LIST));
+        assert_eq!(title_on_disk(&shop, THEIR_LIST), "List");
+        assert_eq!(titles_of_users(&shop, &mut app), ["List", "List 2"]);
+        app.close();
+    }
+}
+
+#[gpui_kit::test]
 fn the_word_about_a_move_leaves_after_a_while(cx: &mut TestAppContext) {
     let shop = shop();
     let mut app = open_requests(&shop, cx);

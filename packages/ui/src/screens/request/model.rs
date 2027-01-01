@@ -396,40 +396,18 @@ pub enum RequestCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TreeCommand {
     CreateCollection(NewName),
-    CreateRequest {
-        into: DocPath,
-        name: NewName,
-    },
-    CreateFolder {
-        into: DocPath,
-        name: NewName,
-    },
-    Rename {
-        path: DocPath,
-        name: NewName,
-    },
-    Duplicate {
-        path: DocPath,
-        name: NewName,
-    },
+    CreateRequest { into: DocPath, name: NewName },
+    CreateFolder { into: DocPath, name: NewName },
+    Rename { path: DocPath, name: NewName },
+    Duplicate { path: DocPath, name: NewName },
     AskToDelete(DocPath),
     Delete(DocPath),
     ChooseWhereToMove(DocPath),
     LeaveTheMove,
-    Move {
-        item: DocPath,
-        place: Place,
-    },
-    DuplicateInto {
-        item: DocPath,
-        name: NewName,
-        into: DocPath,
-    },
+    Move { item: DocPath, place: Place },
+    DuplicateInto { item: DocPath, into: DocPath },
     ConfirmAcross,
-    Step {
-        item: DocPath,
-        step: Step,
-    },
+    Step { item: DocPath, step: Step },
     UndoMove,
     ForgetTheNote,
 }

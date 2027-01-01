@@ -3,14 +3,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, Bounds, Context, FocusHandle, Pixels, Point, SharedString, Size, Window, div, px,
 };
-use pirap_application::session::{NewName, Place, TreeItem, TreeKind};
+use pirap_application::session::{Place, TreeItem, TreeKind};
 use pirap_components::{ContextMenu, MenuEvent, MenuItem, MenuTone, PopupSide, Press};
 use pirap_domain::DocPath;
 use pirap_icons::Icon;
 use pirap_text::Msg;
 use pirap_themes::tokens;
 
-use super::naming::{NameFor, free_name};
+use super::naming::NameFor;
 use crate::screens::request::RequestScreen;
 use crate::screens::request::model::{Moving, RequestCommand, TreeCommand};
 
@@ -360,37 +360,18 @@ impl RequestScreen {
                         let item = item.clone();
                         screen.close_tree_menu(window, cx);
                         let command = if is_copying {
-                            screen.command_of_a_copy(item, into)
+                            TreeCommand::DuplicateInto { item, into }
                         } else {
                             let place = Place::at_the_end_of(&into);
-                            Some(TreeCommand::Move { item, place })
+                            TreeCommand::Move { item, place }
                         };
-                        if let Some(command) = command {
-                            screen.send(RequestCommand::Tree(command), cx);
-                        }
+                        screen.send(RequestCommand::Tree(command), cx);
                     }
                 });
             },
         )
         .note(Some(header))
         .into_any_element()
-    }
-
-    fn command_of_a_copy(&self, item: DocPath, into: DocPath) -> Option<TreeCommand> {
-        let tree = &self.model.menu.tree;
-        let current = tree.iter().find(|one| one.path == item)?.name.clone();
-        let taken: Vec<String> = (tree.iter())
-            .filter(|one| one.path.kind() == item.kind())
-            .filter(|one| one.path.enclosing_group().as_ref() == Some(&into))
-            .map(|one| one.name.to_lowercase())
-            .collect();
-        let name = if taken.contains(&current.to_lowercase()) {
-            free_name(&current, &taken)
-        } else {
-            current
-        };
-        let name = NewName::parse(&name).ok()?;
-        Some(TreeCommand::DuplicateInto { item, name, into })
     }
 
     fn highlight_in_the_tree_menu(&mut self, index: usize, cx: &mut Context<Self>) {

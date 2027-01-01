@@ -218,9 +218,13 @@ impl Desk {
                 self.ask_about_request(Some(Asked::DeleteFromTree(path)), window, cx);
             }
             TreeCommand::Delete(path) => self.delete_from_the_tree(path, window, cx),
-            TreeCommand::DuplicateInto { item, name, into } => {
-                let place = Place::at_the_end_of(&into);
-                self.move_or_ask(Change::Copy { item, name, place }, window, cx);
+            TreeCommand::DuplicateInto { item, into } => {
+                let session = self.session();
+                let name = session.and_then(|session| session.free_name_for_a_copy(&item, &into));
+                if let Some(name) = name {
+                    let place = Place::at_the_end_of(&into);
+                    self.move_or_ask(Change::Copy { item, name, place }, window, cx);
+                }
             }
             TreeCommand::ConfirmAcross => {
                 let asked = self
