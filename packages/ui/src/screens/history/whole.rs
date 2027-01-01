@@ -10,7 +10,7 @@ use pirap_application::ports::{Answer, HistoryCursor, Sent, Timings};
 use pirap_application::{ScriptReport, SentAnswer};
 use pirap_components::{
     Button, Columns, IconButton, Mark, ModalFocus, ModalFrame, ModalKind, Named as _, Notice,
-    TabChoice, TabRow, Tone, Track, banner, code, focus_ring, words,
+    TabChoice, TabRow, Tone, Track, banner, code, focus_ring, rich, words,
 };
 use pirap_domain::history::{HeaderLine, SendResult};
 use pirap_domain::{KeptBodies, KeptBody, KeptContent, KeptRow, KeptValue, RedactedText};
@@ -456,7 +456,7 @@ impl Whole {
             .border_t_1()
             .border_color(tokens(cx).line)
             .text_color(tokens(cx).muted)
-            .child(words(Msg::HistoryWholeSecrets.text(cx)));
+            .child(rich(&Msg::HistoryWholeSecrets, cx));
         let title = sent.title().text(cx);
         let frame = ModalFrame::new("history-whole", title, ModalKind::Form, &self.focus)
             .flex_col()

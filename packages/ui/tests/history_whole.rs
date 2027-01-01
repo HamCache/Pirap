@@ -260,9 +260,9 @@ fn a_search_finds_each_place(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_secret_stays_hidden_in_every_part(cx: &mut TestAppContext) {
-    let mut asked = asking(raw(r#"{"token":"{{api_token}}"}"#));
+    let mut asked = asking(raw(r#"{"echo":"{{api_token}}"}"#));
     asked.headers = vec![HeaderEntry::new("X-Made-Up", "{{api_token}}")];
-    let answer = format!(r#"{{"token":"{MADE_UP_SECRET}"}}"#);
+    let answer = format!(r#"{{"echo":"{MADE_UP_SECRET}"}}"#);
     let shop = shop_serving(asked, "application/json", answer);
     let mut app = opened(&shop, cx);
     for part in [

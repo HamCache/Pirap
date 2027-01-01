@@ -866,7 +866,7 @@
       "whole_no_headers": "รายการนี้ไม่มี header",
       "whole_unread": "อ่าน body ของรายการนี้ไม่ได้",
       "whole_unread_about": "รายการนี้อาจถูกลบจากประวัติแล้ว หรือ macOS ไม่ให้พิราบอ่าน `pirap/history/`",
-      "whole_secrets": "ค่าลับแสดงเป็น *** เสมอ",
+      "whole_secrets": "ค่าลับแสดงเป็น `***` เสมอ",
       "result_from": "ผล / จาก",
       "time_to": "เวลา / เป็น",
       "result": "ผล",

@@ -339,7 +339,7 @@ fn whole_state(state: &str) -> Option<(HistoryModel, Kept)> {
     let (media_type, body_bytes, answer) = match state {
         "whole" | "nobody" => (
             "application/json",
-            1_240,
+            1_200,
             kept("application/json", false, text(CREATED)),
         ),
         "cut" => (
