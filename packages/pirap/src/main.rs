@@ -22,11 +22,13 @@ const SETTINGS_FILE: &str = "settings.yaml";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn backend(folder: PathBuf) -> Backend {
-    let sending = sending::send_ports().expect("macOS starts the threads that send requests");
+    let store = Arc::new(AppFolder::at(&folder));
+    let sending =
+        sending::send_ports(store.clone()).expect("macOS starts the threads that send requests");
     let clock = Arc::new(SystemClock);
     let app = App::start(AppPorts {
         workspaces: Arc::new(FolderWorkspaces::new(FileOptions::default())),
-        store: Arc::new(AppFolder::at(&folder)),
+        store,
         clock: clock.clone(),
         ids: Arc::new(RandomIds::default()),
         editor: Arc::new(VsCode::default()),

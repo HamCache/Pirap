@@ -14,7 +14,7 @@ use pirap_application::save_guard::Answers;
 use pirap_application::session::{SaveOutcome, SessionError, WorkspaceSession};
 use pirap_application::testing::{
     CountingBytes, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, RecordingBrowser,
-    RecordingWatcher, answer_to,
+    RecordingWatcher, answer_to, packages_in_memory,
 };
 use pirap_application::{
     FileUse, Missing, SendPorts, SendProblem, SentAnswer, VariableEdit, WhyMissing,
@@ -67,6 +67,7 @@ pub fn ports(sender: &Arc<FakeSender>) -> SendPorts {
         random: Arc::new(CountingBytes::default()),
         scripts: Arc::new(FakeScripts::default()),
         watcher: Arc::new(RecordingWatcher::default()),
+        packages: packages_in_memory(),
     }
 }
 

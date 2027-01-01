@@ -1,15 +1,17 @@
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pirap_domain::{Address, DocPath, SecretValue};
+use pirap_domain::{Address, DocPath, PackageChecksum, SecretValue};
 
 use super::{RecordingBrowser, lock};
 use crate::SendPorts;
 use crate::ports::{
-    AddedHeader, AddedState, AddedValue, Answer, CallbackError, CallbackListener, Payload,
-    Randomness, ScriptEvent, ScriptHost, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptWatcher,
-    SendError, SendOrder, Sender, Sent, StopSwitch, Timings, WaitingCallback,
+    AddedHeader, AddedState, AddedValue, Answer, AppStoreError, CallbackError, CallbackListener,
+    PackageFiles, PackagePorts, PackageRegistries, PackageStore, Payload, Randomness, ScriptEvent,
+    ScriptHost, ScriptOrder, ScriptOutcome, ScriptRunner, ScriptWatcher, SendError, SendOrder,
+    Sender, Sent, StopSwitch, Timings, UnpackError, WaitingCallback,
 };
 
 type Respond = dyn Fn(&SendOrder, &StopSwitch) -> Result<Answer, SendError> + Send + Sync;
@@ -249,6 +251,66 @@ impl ScriptWatcher for RecordingWatcher {
     }
 }
 
+#[derive(Default)]
+pub struct MemoryPackages {
+    archives: Mutex<BTreeMap<PackageChecksum, Vec<u8>>>,
+    refuses: Mutex<Option<AppStoreError>>,
+}
+
+impl MemoryPackages {
+    pub fn kept(&self) -> usize {
+        lock(&self.archives).len()
+    }
+
+    pub fn forget_all(&self) {
+        lock(&self.archives).clear();
+    }
+
+    pub fn refuse(&self, error: Option<AppStoreError>) {
+        *lock(&self.refuses) = error;
+    }
+}
+
+impl PackageStore for MemoryPackages {
+    fn find(&self, checksum: &PackageChecksum) -> Result<Option<Vec<u8>>, AppStoreError> {
+        Ok(lock(&self.archives).get(checksum).cloned())
+    }
+
+    fn keep(&self, archive: &[u8]) -> Result<(), AppStoreError> {
+        if let Some(error) = lock(&self.refuses).clone() {
+            return Err(error);
+        }
+        lock(&self.archives).insert(PackageChecksum::of(archive), archive.to_vec());
+        Ok(())
+    }
+
+    fn unpack(
+        &self,
+        archive: &[u8],
+        most: u64,
+        stop: &StopSwitch,
+    ) -> Result<PackageFiles, UnpackError> {
+        let files = BTreeMap::from([("index.js".to_owned(), archive.to_vec())]);
+        let files = PackageFiles(files);
+        if stop.is_stopped() {
+            Err(UnpackError::Stopped)
+        } else if archive.is_empty() {
+            Err(UnpackError::Unreadable)
+        } else if files.size() > most {
+            Err(UnpackError::LargerThan(most))
+        } else {
+            Ok(files)
+        }
+    }
+}
+
+pub fn packages_in_memory() -> PackagePorts {
+    PackagePorts {
+        store: Arc::new(MemoryPackages::default()),
+        registries: PackageRegistries::default(),
+    }
+}
+
 pub fn send_ports() -> SendPorts {
     SendPorts {
         sender: Arc::new(FakeSender::default()),
@@ -257,6 +319,7 @@ pub fn send_ports() -> SendPorts {
         random: Arc::new(CountingBytes::default()),
         scripts: Arc::new(FakeScripts::default()),
         watcher: Arc::new(RecordingWatcher::default()),
+        packages: packages_in_memory(),
     }
 }
 

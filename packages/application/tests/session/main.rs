@@ -32,6 +32,8 @@ mod labels;
 #[cfg(test)]
 mod own_commits;
 #[cfg(test)]
+mod packages;
+#[cfg(test)]
 mod private_values;
 #[cfg(test)]
 mod request_menu;

@@ -9,7 +9,7 @@ use pirap_application::session::WorkspaceSession;
 use pirap_application::testing::{
     CountingBytes, CountingIds, FakeCallbacks, FakeConsent, FakeScripts, FakeSender, LineCodec,
     ManualClock, MemoryApp, MemoryDocuments, MemoryFiles, MemoryGit, MemoryWorkspace,
-    MemoryWorkspaces, RecordingBrowser, RecordingEditor, RecordingWatcher,
+    MemoryWorkspaces, RecordingBrowser, RecordingEditor, RecordingWatcher, packages_in_memory,
 };
 use pirap_application::{App, AppPorts, FileUse, SendPorts, SendProblem, VariableEdit};
 use pirap_domain::request::{Body, ClientCertificate, ProxyChoice, ProxyServer, Request};
@@ -149,6 +149,7 @@ fn ports(sender: FakeSender) -> SendPorts {
         random: Arc::new(CountingBytes::default()),
         scripts: Arc::new(FakeScripts::default()),
         watcher: Arc::new(RecordingWatcher::default()),
+        packages: packages_in_memory(),
     }
 }
 
