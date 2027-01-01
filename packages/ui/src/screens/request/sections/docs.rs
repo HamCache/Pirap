@@ -74,7 +74,13 @@ impl Tab for Docs {
     ) -> AnyElement {
         let page = shown.page;
         let content = match &self.editing {
-            Some(editing) => editing.editor.clone().into_any_element(),
+            Some(editing) => {
+                let title = Msg::DocsTitle.text(cx);
+                editing
+                    .editor
+                    .update(cx, |editor, cx| editor.set_label(title, cx));
+                editing.editor.clone().into_any_element()
+            }
             None if page.request.docs.trim().is_empty() => nothing_written(cx),
             None => reading(page, cx),
         };

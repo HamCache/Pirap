@@ -65,7 +65,7 @@ impl RequestScreen {
                             .items_center()
                             .gap(px(6.))
                             .min_w_0()
-                            .child(words("→").text_color(tokens.muted))
+                            .child(Icon::Arrow.sized(14.).text_color(tokens.muted))
                             .child(
                                 code(becomes)
                                     .min_w_0()
