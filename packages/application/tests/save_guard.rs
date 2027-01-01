@@ -419,3 +419,58 @@ fn the_kind_of_token_openid_connect_sends_is_not_a_credential() {
     let login = request(r#"{"auth":{"type":"openid_connect","token":"access_token"}}"#);
     assert!(SaveGuard::new(&finder).inspect(&login).is_empty());
 }
+
+#[test]
+fn every_line_with_a_credential_is_shown_without_it() {
+    let finder = finder();
+    let document = request(
+        r#"{"scripts":{"before_request":"const a = 1\napi_key = \"made-up-first-1\"\nb()\npassword = \"made-up-second-2\"\r\n"}}"#,
+    );
+    let findings = SaveGuard::new(&finder).inspect(&document);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].pointer(), "/scripts/before_request");
+    assert_eq!(
+        findings[0].masked_lines("***"),
+        [
+            (2, "api_key = \"***\"".to_owned()),
+            (4, "password = \"***\"".to_owned())
+        ]
+    );
+    let credentials: Vec<String> = findings[0]
+        .credentials()
+        .iter()
+        .map(|value| value.expose().to_owned())
+        .collect();
+    assert_eq!(credentials, ["made-up-first-1", "made-up-second-2"]);
+}
+
+#[test]
+fn the_names_of_a_move_are_told_before_it_is_made() {
+    let finder = finder();
+    let document = request(
+        r#"{"headers":[{"name":"X-Api-Key","value":"made-up-one-1"}],"docs":"password = \"made-up-two-2\"","params":[{"name":"token","value":"made-up-three-3"}]}"#,
+    );
+    let findings = SaveGuard::new(&finder).inspect(&document);
+    let home = VariableHome {
+        is_this_document: false,
+        names_in_use: [name("x_api_key")].into(),
+        secrets: &SecretMap::new(),
+    };
+    let names = SaveGuard::names_of_the_moves(&findings, &home);
+    let told: Vec<(&str, Vec<String>)> = findings
+        .iter()
+        .zip(&names)
+        .map(|(finding, names)| {
+            let names = names.iter().map(ToString::to_string);
+            (finding.pointer(), names.collect())
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("/params/0/value", vec!["token".to_owned()]),
+            ("/headers/0/value", vec!["x_api_key_2".to_owned()]),
+            ("/docs", vec![]),
+        ]
+    );
+}
