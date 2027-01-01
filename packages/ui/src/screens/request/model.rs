@@ -164,6 +164,7 @@ pub enum RequestCommand {
     Token(TokenCommand),
     OpenEnvironment,
     OpenLink(String),
+    SayAnswerNotSaved(PathBuf),
     SaveAnswer {
         got: Got,
         file: PathBuf,

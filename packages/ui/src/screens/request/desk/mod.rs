@@ -11,6 +11,7 @@ use pirap_application::session::{Conflict, SessionError, TreeError, WorkspaceSes
 use pirap_components::Toast;
 use pirap_domain::request::Request;
 use pirap_domain::{Actor, BranchKey, DocPath, RedactedText, TabMenu};
+use pirap_text::Msg;
 
 use crate::desk::{Desk, trouble};
 use crate::screens::request::model::{
@@ -319,6 +320,10 @@ impl Desk {
             RequestCommand::Token(command) => self.obey_token(command, window, cx),
             RequestCommand::AnswerNewHost { path, is_agreed } => {
                 self.answer_new_host(&path, is_agreed, window, cx);
+            }
+            RequestCommand::SayAnswerNotSaved(file) => {
+                let path = file.display().to_string();
+                self.toast(Toast::Problem(Msg::AnswerNotSaved { path }), cx);
             }
             RequestCommand::SaveAnswer { got, file } => {
                 self.save_answer_body(got, file, window, cx);

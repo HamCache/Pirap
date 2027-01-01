@@ -17,7 +17,8 @@ use pirap_themes::tokens;
 use super::{Part, centred, title};
 use crate::screens::environment::model::WriteFailure;
 use crate::screens::request::RequestScreen;
-use crate::screens::request::outcome::Got;
+use crate::screens::request::model::RequestCommand;
+use crate::screens::request::outcome::{Got, Reply};
 use shape::{FORMATTED_APART, LARGE, Shape};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -338,6 +339,12 @@ impl RequestScreen {
         problem: Option<WriteFailure>,
         cx: &mut Context<Self>,
     ) {
+        let is_shown = self.model.page.as_ref().is_some_and(
+            |page| matches!(&page.reply, Reply::Answered(shown) if shown == got),
+        );
+        if problem.is_some() && !is_shown {
+            self.send(RequestCommand::SayAnswerNotSaved(file.clone()), cx);
+        }
         self.with_body(got, cx, |body, _| {
             body.note = Some(match problem {
                 Some(problem) => Note::NotSaved(file, problem),

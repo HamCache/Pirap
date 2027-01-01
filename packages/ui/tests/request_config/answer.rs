@@ -8,7 +8,7 @@ use crate::common::Opened;
 use crate::common::requests::{self, open_requests};
 use crate::common::server::SlowServer;
 use crate::common::shop::Shop;
-use crate::{open_list, shop, wait};
+use crate::{in_orders, open_list, shop, shop_with, wait};
 
 const LIST: &str = "http://shop.test/List";
 const PRETTY: usize = 0;
@@ -572,4 +572,27 @@ fn the_draft_state_of_markdown_shows_its_preview(cx: &mut TestAppContext) {
     app.show("req-answer-markdown");
     assert!(app.is_view(PREVIEW));
     assert!(app.says("Order 1042"), "{:?}", app.texts());
+}
+
+#[gpui_kit::test]
+fn a_save_that_fails_after_another_request_is_shown_names_the_file(cx: &mut TestAppContext) {
+    let server = SlowServer::default();
+    let mut shop = shop_with(
+        ["List", "Create"].map(|name| {
+            let place = in_orders(&name.to_lowercase());
+            (place, requests::request(name, "GET"))
+        }),
+    );
+    shop.fakes.sender = server.sender();
+    let served = Served { server, shop };
+    let mut app = served.send("application/json", JSON, cx);
+    app.click("answer-save");
+    app.click_row("Create");
+    let full = pirap_application::ports::ExternalFileError::DiskFull;
+    served.shop.fakes.files.fail_next(full);
+    app.save_to(Some(target()));
+    wait(&mut app, "the failure", |app| {
+        let texts = app.texts();
+        texts.iter().any(|text| text.contains("response.bin"))
+    });
 }

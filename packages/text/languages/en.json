@@ -1632,6 +1632,7 @@
       "saved": "Saved to `{path}`",
       "not_json": "Not valid JSON. Shown as it came.",
       "large": "Large body. Lines are not wrapped.",
+      "not_saved": "Not saved. Press ⌘S to save",
       "formatting": "Formatting {size}",
       "empty_about": "The server sent no content.",
       "binary": "This body is not text",
