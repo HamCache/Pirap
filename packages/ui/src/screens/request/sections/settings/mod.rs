@@ -7,8 +7,10 @@ mod typed;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Window};
+use pirap_application::session::FieldState;
 use pirap_components::{Button, Mark};
 use pirap_domain::request::{ClientCertificate, ProxyServer, RequestSettings};
+use pirap_domain::{SecretSlot, SecretValue};
 use pirap_text::Msg;
 
 use self::groups::parsing;
@@ -186,6 +188,7 @@ impl RequestScreen {
             }
         }
         self.close_secrets(window, cx);
+        self.forget_left_behind(id == "config-proxy", id == "config-certificate", cx);
         alter(self, cx, restore);
         self.follow_settings(window, cx);
     }
@@ -195,6 +198,7 @@ impl RequestScreen {
             tab.revert();
         }
         self.close_secrets(window, cx);
+        self.forget_left_behind(true, true, cx);
         alter(self, cx, |settings| {
             *settings = RequestSettings {
                 run_scripts: settings.run_scripts,
@@ -203,6 +207,33 @@ impl RequestScreen {
             };
         });
         self.follow_settings(window, cx);
+    }
+
+    fn forget_left_behind(&mut self, proxy: bool, certificate: bool, cx: &mut Context<Self>) {
+        if let Some(tab) = self.settings_tab() {
+            if proxy {
+                tab.left_behind_proxy = None;
+            }
+            if certificate {
+                tab.left_behind_certificates.clear();
+            }
+        }
+        let slots = [
+            (proxy, SecretSlot::proxy_password()),
+            (certificate, SecretSlot::certificate_passphrase()),
+            (certificate, SecretSlot::pfx_passphrase()),
+        ];
+        for (_, slot) in slots.into_iter().filter(|(is_forgotten, _)| *is_forgotten) {
+            let page = self.model.page.as_ref();
+            let is_kept = page.is_some_and(|page| {
+                let mut kept = page.secrets.iter();
+                kept.any(|field| field.slot == slot && field.state != FieldState::Empty)
+            });
+            if is_kept {
+                let value = SecretValue::new(String::new());
+                self.change(RequestChange::Secret { slot, value }, cx);
+            }
+        }
     }
 
     fn close_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {

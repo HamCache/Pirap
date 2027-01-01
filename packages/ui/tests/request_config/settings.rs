@@ -674,6 +674,30 @@ fn coming_back_to_settings_shows_the_value_the_request_holds(cx: &mut TestAppCon
     assert!(!app.says("Type a whole number, 0 or more"));
 }
 
+#[gpui_kit::test]
+fn reset_forgets_the_proxy_that_was_left_behind(cx: &mut TestAppContext) {
+    for reset in ["reset-settings", "reset-config-proxy"] {
+        let shop = shop(request("List", "GET"));
+        let mut app = open_settings(&shop, cx);
+        own_proxy(&mut app);
+        write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+        leave(&mut app);
+        write(
+            &mut app,
+            "proxy/password",
+            "Proxy password",
+            "made-up-password",
+        );
+        click(&mut app, reset);
+        own_proxy(&mut app);
+        assert_eq!(url_of(&mut app), "", "{reset}");
+        write(&mut app, "config-proxy-url", "Proxy URL", PROXY_URL);
+        leave(&mut app);
+        let (_, _, password, _) = own(&sent(&mut app, &shop)).expect("an own proxy");
+        assert_eq!(password, "", "{reset}");
+    }
+}
+
 fn pfx_passphrase(order: &SendOrder) -> Option<String> {
     match &order.settings.client_certificate {
         Some(Certificate::Pfx { passphrase, .. }) => Some(passphrase.expose().to_owned()),
