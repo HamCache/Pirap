@@ -380,22 +380,36 @@ fn names_set_in(code: &str) -> BTreeSet<String> {
     let defined = after_each(code, "defineProperty(exports,").filter_map(|rest| {
         name_at_the_start(quoted(rest)?).filter(|name| quoted(rest) == Some(name))
     });
-    let listed = after_each(code, "module.exports")
-        .filter_map(|rest| rest.strip_prefix('=')?.trim_start().strip_prefix('{'))
-        .flat_map(names_of_an_object);
+    let listed = names_listed_in(code);
     set.chain(defined)
         .chain(listed)
         .map(str::to_owned)
         .collect()
 }
 
-fn names_of_an_object(text: &str) -> Vec<&str> {
+fn names_listed_in(code: &str) -> Vec<&str> {
+    const MARK: &str = "module.exports";
+    let mut names = Vec::new();
+    let mut left = code;
+    while let Some(at) = left.find(MARK) {
+        left = &left[at + MARK.len()..];
+        let list = left.trim_start().strip_prefix('=');
+        if let Some(list) = list.and_then(|list| list.trim_start().strip_prefix('{')) {
+            let (found, after) = names_of_an_object(list);
+            names.extend(found);
+            left = after;
+        }
+    }
+    names
+}
+
+fn names_of_an_object(text: &str) -> (Vec<&str>, &str) {
     let mut names = Vec::new();
     let (mut depth, mut is_at_a_key) = (0_usize, true);
     for (at, letter) in text.char_indices() {
         match letter {
             '{' | '[' | '(' => depth += 1,
-            '}' | ']' | ')' if depth == 0 => break,
+            '}' | ']' | ')' if depth == 0 => return (names, &text[at..]),
             '}' | ']' | ')' => depth -= 1,
             ',' if depth == 0 => is_at_a_key = true,
             letter if letter.is_whitespace() => {}
@@ -410,7 +424,7 @@ fn names_of_an_object(text: &str) -> Vec<&str> {
             _ => {}
         }
     }
-    names
+    (names, "")
 }
 
 fn modules_passed_on_by(code: &str) -> impl Iterator<Item = &str> {
@@ -616,5 +630,31 @@ impl Loader for Modules {
             module.meta()?.set("run", run.restore(ctx)?)?;
         }
         Ok(module)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    #[test]
+    fn a_file_with_many_lists_that_never_close_is_read_once() {
+        let code = "module.exports = {a, ".repeat(40_000);
+        let started = Instant::now();
+        let names = names_set_in(&code);
+        assert!(names.contains("a"));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn every_list_of_names_counts() {
+        let code = "module.exports = { one, two: 2 }; module.exports = { three() {} };";
+        let names = names_set_in(code);
+        assert_eq!(
+            names.into_iter().collect::<Vec<_>>(),
+            ["one", "three", "two"]
+        );
     }
 }
