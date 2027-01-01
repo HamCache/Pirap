@@ -11,6 +11,7 @@ use pirap_text::Msg;
 use pirap_themes::tokens;
 
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::inputs::EntryTable;
 use crate::screens::request::model::{FilePlace, Page, RequestChange, RowIsGone};
 
@@ -81,6 +82,7 @@ impl FormTable {
         let rows = rows_of(&page.request).iter().map(shown).collect();
         let table =
             cx.new(|_| KeyValues::new("body-form", "form-data", KeyValueColumns::Form, rows));
+        follow_with_the_card(&table, window, cx);
         let typing = cx.subscribe_in(
             &table,
             window,

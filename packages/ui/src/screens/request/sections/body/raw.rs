@@ -5,6 +5,7 @@ use pirap_domain::request::{Body, GraphQl, RawLanguage, Request};
 use pirap_text::Msg;
 
 use crate::screens::request::RequestScreen;
+use crate::screens::request::card::follow_with_the_card;
 use crate::screens::request::inputs::{CodeBox, Completes, TextBox, head};
 use crate::screens::request::model::{Page, RequestChange};
 
@@ -61,6 +62,7 @@ impl Raw {
         };
         let text = raw_text(&page.request).to_owned();
         let code = cx.new(|cx| CodeText::new(language, text, window, cx));
+        follow_with_the_card(&code, window, cx);
         let typing = CodeBox::new("body-raw", code.clone(), raw_text, raw_change, cx).completing(
             Completes::Text,
             page,

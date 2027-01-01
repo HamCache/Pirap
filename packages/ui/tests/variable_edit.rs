@@ -5,7 +5,9 @@ use std::time::Duration;
 use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{ElementId, MouseButton, TestAppContext, point, px};
 use pirap_application::ports::DocumentStore as _;
-use pirap_domain::request::{ProxyChoice, ProxyServer, Request};
+use pirap_domain::request::{
+    Body, FormRow, FormValue, ProxyChoice, ProxyServer, RawLanguage, Request,
+};
 use pirap_domain::{
     AuthData, DocPath, Document, Environment, Globals, Group, HeaderEntry, Variable,
 };
@@ -532,4 +534,73 @@ fn the_copy_button_puts_a_plain_value_on_the_clipboard(cx: &mut TestAppContext) 
     app.click(COPY);
     assert_eq!(app.clipboard().as_deref(), Some(OLD));
     assert!(app.says("Copied"));
+}
+
+fn with_body(body: Body) -> Shop {
+    let list = Request {
+        body,
+        ..request("List", "POST")
+    };
+    shop_with([(in_orders("list"), list)])
+}
+
+fn assert_the_card_opens_in_the_body(cx: &mut TestAppContext, body: Body, field: &'static str) {
+    let shop = with_body(body);
+    let mut app = at(&shop, Some("request-section-3"), cx);
+    app.click(field);
+    app.press("cmd-left");
+    app.press("alt-enter");
+    assert_the_card_shows_the_value(&mut app, field);
+}
+
+#[gpui_kit::test]
+fn the_card_opens_from_a_form_data_cell(cx: &mut TestAppContext) {
+    let body = Body::FormData {
+        rows: vec![FormRow {
+            extra: Default::default(),
+            name: "base".to_owned(),
+            value: FormValue::Value(VARIABLE.to_owned()),
+            content_type: String::new(),
+            enabled: true,
+            description: String::new(),
+        }],
+        extra: Default::default(),
+    };
+    assert_the_card_opens_in_the_body(cx, body, "value-0");
+}
+
+#[gpui_kit::test]
+fn the_card_opens_from_a_urlencoded_cell(cx: &mut TestAppContext) {
+    let body = Body::Urlencoded {
+        rows: vec![row()],
+        extra: Default::default(),
+    };
+    assert_the_card_opens_in_the_body(cx, body, "value-0");
+}
+
+#[gpui_kit::test]
+fn the_card_opens_from_the_raw_body_editor(cx: &mut TestAppContext) {
+    let body = Body::Raw {
+        language: RawLanguage::Text,
+        text: VARIABLE.to_owned(),
+        extra: Default::default(),
+    };
+    let shop = with_body(body);
+    let mut app = at(&shop, Some("request-section-3"), cx);
+    let labels = app.labels();
+    let editor = labels.iter().find(|label| label.starts_with("Body. "));
+    let place = app.cx.update(|window, _| {
+        let found = window.elements().into_iter().find(|element| {
+            element
+                .label()
+                .is_some_and(|label| Some(label) == editor.map(String::as_str))
+        });
+        found.map(|element| element.bounds().center())
+    });
+    let place = place.unwrap_or_else(|| panic!("{labels:?}"));
+    app.cx.simulate_click(place, Default::default());
+    app.settle();
+    app.press("cmd-up");
+    app.press("alt-enter");
+    assert_the_card_shows_the_value(&mut app, "body-raw");
 }
