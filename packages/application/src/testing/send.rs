@@ -139,6 +139,7 @@ type Waiting = dyn Fn(&StopSwitch) -> Result<Vec<(String, String)>, CallbackErro
 pub struct FakeCallbacks {
     wait: Arc<Waiting>,
     listened: Mutex<Vec<Address>>,
+    awaited: Mutex<Vec<String>>,
 }
 
 impl FakeCallbacks {
@@ -151,11 +152,16 @@ impl FakeCallbacks {
         Self {
             wait: Arc::new(wait),
             listened: Mutex::default(),
+            awaited: Mutex::default(),
         }
     }
 
     pub fn listened(&self) -> Vec<Address> {
         lock(&self.listened).clone()
+    }
+
+    pub fn awaited_states(&self) -> Vec<String> {
+        lock(&self.awaited).clone()
     }
 }
 
@@ -168,8 +174,13 @@ impl WaitingCallback for FakeWait {
 }
 
 impl CallbackListener for FakeCallbacks {
-    fn listen(&self, callback: &Address) -> Result<Box<dyn WaitingCallback>, CallbackError> {
+    fn listen(
+        &self,
+        callback: &Address,
+        state: &str,
+    ) -> Result<Box<dyn WaitingCallback>, CallbackError> {
         lock(&self.listened).push(callback.clone());
+        lock(&self.awaited).push(state.to_owned());
         Ok(Box::new(FakeWait(self.wait.clone())))
     }
 }

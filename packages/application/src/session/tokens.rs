@@ -494,7 +494,7 @@ impl Asking<'_> {
         let waiting = self
             .ports
             .callbacks
-            .listen(&callback)
+            .listen(&callback, &state)
             .map_err(from_callback)?;
         self.check_stop()?;
         self.ports

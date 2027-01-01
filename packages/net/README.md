@@ -6,7 +6,7 @@ The adapter that sends requests. `Http` implements the `Sender` port of `applica
 - `src/run.rs` is one call from start to end: connect, sign, send, answer a challenge, follow a redirect, read the answer.
 - `src/wire.rs` holds what the parts share: the target, the headers and the body before they are sent.
 - `src/auth/` has one file for each kind of authentication.
-- `src/callback.rs` waits for the browser after a login, and implements the `CallbackListener` port. It listens on this computer only, takes the path and the host of the Callback URL and nothing else, and stops listening after one answer, a stop, or five minutes. The implicit grant answers behind the `#`, which a browser never sends, so a small page hands it over with a `POST` from its own origin. `localhost` means 127.0.0.1.
+- `src/callback.rs` waits for the browser after a login, and implements the `CallbackListener` port. It listens on this computer only, takes the path and the host of the Callback URL and nothing else, and stops listening after one answer with the `state` of this login, a stop, or five minutes. A visit with another `state`, or none, gets a page and the wait goes on. The implicit grant answers behind the `#`, which a browser never sends, so a small page hands it over with a `POST` from its own origin. `localhost` means 127.0.0.1.
 - `added_headers` lists what Pirap adds to an order, for the Headers tab. It and `Draft` share `Framing`, so the list and the request cannot differ on `Content-Length` and `Transfer-Encoding`.
 - `System` decides whether a certificate is trusted and gives the proxy settings. `Mac` asks macOS; a test passes its own to `Http::on`, with `check_like_macos` and its own roots.
 

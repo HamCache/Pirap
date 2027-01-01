@@ -13,7 +13,11 @@ pub enum CallbackError {
 }
 
 pub trait CallbackListener: Send + Sync {
-    fn listen(&self, callback: &Address) -> Result<Box<dyn WaitingCallback>, CallbackError>;
+    fn listen(
+        &self,
+        callback: &Address,
+        state: &str,
+    ) -> Result<Box<dyn WaitingCallback>, CallbackError>;
 }
 
 pub trait WaitingCallback: Send {

@@ -272,6 +272,7 @@ fn a_login_in_the_browser_proves_itself_with_pkce() {
     assert_eq!(address, "https://login.test/authorize");
     let asked = pairs_in(query);
     let (state, verifier) = (base64url::encode(&[0; 32]), pkce::verifier(&[1; 32]));
+    assert_eq!(login.callbacks.awaited_states(), [state.as_str()]);
     let expected = format!(
         "tenant=1|response_type=code|client_id=shop app|redirect_uri=http://127.0.0.1:7473/callback|state={state}|code_challenge={}|code_challenge_method=S256|scope=orders read",
         pkce::challenge(&verifier)

@@ -15,7 +15,6 @@ const TIME_TO_WRITE: Duration = Duration::from_secs(1);
 const MOST_VISITS_AT_ONCE: usize = 16;
 const MOST_BYTES: usize = 128 * 1024;
 const MOST_HEADERS: usize = 100;
-const ANSWERS: [&str; 5] = ["code", "error", "state", "access_token", "id_token"];
 const HAND_OVER: &str = "const found=location.hash.slice(1);\
 const show=(id)=>{document.getElementById(id).hidden=false};\
 if(found){history.replaceState(null,'',location.pathname);\
@@ -48,7 +47,11 @@ impl Callbacks {
 }
 
 impl CallbackListener for Callbacks {
-    fn listen(&self, callback: &Address) -> Result<Box<dyn WaitingCallback>, CallbackError> {
+    fn listen(
+        &self,
+        callback: &Address,
+        state: &str,
+    ) -> Result<Box<dyn WaitingCallback>, CallbackError> {
         let at = (address_of(&callback.host), callback.port);
         let listener = TcpListener::bind(at).map_err(|error| match error.kind() {
             ErrorKind::AddrInUse => CallbackError::PortTaken(callback.port),
@@ -58,6 +61,7 @@ impl CallbackListener for Callbacks {
         Ok(Box::new(Waiting {
             listener,
             callback: callback.clone(),
+            state: state.to_owned(),
             words: self.words.clone(),
             ends: Instant::now() + self.waits,
         }))
@@ -81,6 +85,7 @@ fn failed(error: io::Error) -> CallbackError {
 struct Waiting {
     listener: TcpListener,
     callback: Address,
+    state: String,
     words: Vec<CallbackWords>,
     ends: Instant,
 }
@@ -216,14 +221,17 @@ impl Waiting {
             Some(_) | None => return Heard::All(Asked::Refused("405 Method Not Allowed")),
         };
         let pairs = pairs_in(text);
-        let is_answer = pairs
-            .iter()
-            .any(|(name, _)| ANSWERS.contains(&name.as_str()));
-        Heard::All(if is_answer {
+        Heard::All(if self.is_of_this_login(&pairs) {
             Asked::Answer(pairs)
         } else {
             Asked::Page
         })
+    }
+
+    fn is_of_this_login(&self, pairs: &[(String, String)]) -> bool {
+        let mut states = pairs.iter().filter(|(name, _)| name == "state");
+        let first = states.next().map(|(_, state)| state);
+        first == Some(&self.state) && states.next().is_none()
     }
 
     fn is_own_host(&self, host: &str) -> bool {
