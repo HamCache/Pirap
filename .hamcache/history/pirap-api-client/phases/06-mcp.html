@@ -378,6 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
     <a class="doc" href="07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
+    <a href="../plan.html#handoffs">เอกสารส่งต่อ <span class="count plain">35</span></a>
   </nav>
 </header>
 <main>
@@ -618,7 +619,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr><td>Import และ Export</td><td>ดูก่อนนำเข้า, นำเข้าซ้ำ, cURL, k6, ทุกรูปแบบที่แอป export ได้, รายงาน HTML ของ NFT กับ load test, Flow เป็น PNG, SVG, Mermaid, HTML และ Markdown</td><td><code>import_file</code>, <code>export_file</code></td></tr>
       <tr><td>Flows</td><td>ต่อผัง, กรอบทำพร้อมกัน, ขั้นที่รอ, หยิบค่าจากขั้นก่อน, รันถึงขั้นที่เลือก, เทียบกับ request ต้นฉบับ · กล่องใหม่ถูกจัดวางให้เอง</td><td><code>get_format</code>, <code>check_item</code>, <code>save_item</code>, <code>run_flow</code>, <code>get_run</code></td></tr>
       <tr><td>NFTs</td><td>เกณฑ์ จำนวนรอบ และผล</td><td><code>save_item</code>, <code>run_nft</code>, <code>get_run</code></td></tr>
-      <tr><td>Load test</td><td>แผนทุก executor, ผลสด, ปรับ VUs, พัก และไปต่อ</td><td><code>save_item</code>, <code>run_load_test</code>, <code>control_load_test</code>, <code>get_run</code>, <code>stop_run</code></td></tr>
+      <tr><td>Load test</td><td>แผนทุก executor, ผลสด, ปรับ VUs, พัก และไปต่อ · script ของ k6: เขียน รันเมื่อผู้ใช้เชื่อถือในแอปแล้ว และอ่านผล ตาม Q500 ของเฟส 5</td><td><code>save_item</code>, <code>run_load_test</code>, <code>control_load_test</code>, <code>get_run</code>, <code>stop_run</code></td></tr>
       <tr><td>Mock Server</td><td>สร้าง แก้เส้นทาง เปิด ปิด ดูคำขอ ล้าง อ่านเอกสารใหม่</td><td><code>save_item</code>, <code>start_mock</code>, <code>stop_mock</code>, <code>reset_mock</code>, <code>get_mock_log</code>, <code>refresh_mock</code></td></tr>
       <tr><td>ตัวอย่างคำตอบ</td><td>เก็บจากผลที่เพิ่งได้ แก้ และเพิ่มเข้า Mock</td><td><code>save_item</code></td></tr>
       <tr><td>History</td><td>ทุกแท็บ รวม Mock, คำขอกับคำตอบเต็ม, เปิดของเก่ามาแก้แล้วส่งใหม่</td><td><code>get_history</code>, <code>get_run</code>, <code>send_request</code></td></tr>
