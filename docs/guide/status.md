@@ -28,7 +28,7 @@ An earlier version in Rust was dropped in January 2027, because it used too much
 | 4 | [Flows](./flows), with steps in parallel, and [NFTs](./nfts) | `0.5.0` | Not started |
 | 5 | [Load tests](./load-tests) and k6 scripts | `0.6.0` | Not started |
 | 6 | [MCP](./mcp) | `0.7.0` | Not started |
-| 8 | [An AI panel in the app](./ai), which works with an AI program you already have | `0.8.0` | Not started |
+| 8 | [An AI panel in the app](./ai), with your own API key | `0.8.0` | Not started |
 
 Phases are built in the order of this table, so phase 7 comes before phase 4. A phase starts only when every test of the phase before it passes on macOS. Failed tests on Windows and Linux are listed as known problems. [Versions](./versions) explains the numbers.
 
