@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#1b2430,#eaf1fb);
+  --muted: light-dark(#526072,#93a4bb);
+  --line: light-dark(#d3dae2,#1a2535);
+  --panel: light-dark(#fff,#080c13);
+  --sunk: light-dark(#f3f6f8,#05080e);
+  --glass: light-dark(rgb(246 249 251/.72),rgb(4 7 14/.66));
+  --rim: light-dark(rgb(255 255 255/.9),rgb(255 255 255/.14));
+  --accent: light-dark(#0b5fd0,#74b8ff);
+  --on-accent: light-dark(#fff,#06264d);
+  --tint: light-dark(#dceafd,#0f2747);
+  --violet: light-dark(#6a3fa0,#c3a7f2);
+  --amber: light-dark(#855000,#f0b660);
+  --red: light-dark(#b3261e,#ff9189);
+  --green: light-dark(#19703a,#74d694);
+  --red-bg: light-dark(#fdecea,#2a1013);
+  --amber-bg: light-dark(#fdf1dc,#261b0a);
+  --ui: -apple-system,"SF Pro Text","Sukhumvit Set","Noto Sans Thai",system-ui,sans-serif;
+  --mono: ui-monospace,"SF Mono",Menlo,"Sukhumvit Set",monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  block-size: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+body {
+  font: 13px/1.5 var(--ui);
+  color: var(--ink);
+}

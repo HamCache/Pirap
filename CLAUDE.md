@@ -2,7 +2,7 @@
 
 A Postman-like desktop app for calling and testing APIs on macOS, Windows and Linux, planned in Go with Wails v3, React and TypeScript. The user picks a workspace folder, and everything is stored as files in that folder.
 
-Status: **planning only, no phase has started.** On 2027-01-02 the owner dropped the Rust version and started again from phase 0. This repository holds documents and the documentation site, and no code of the app. Start a phase only after the owner says so.
+Status: **phase 0 is built, and the owner still has to accept its look (gate T3). Phase 1 is next.** On 2027-01-02 the owner dropped the Rust version, started again from phase 0, and ordered every phase built in plan order, each with its own pull request (Q962). `prototype/wails-lab` holds the throwaway trial of phase 0, and no code of the app exists yet.
 
 ## Where things are
 
@@ -14,6 +14,7 @@ Status: **planning only, no phase has started.** On 2027-01-02 the owner dropped
 - `.hamcache/memory/GLOSSARY.md`: terms used in this project
 - `docs/`: the English documentation site (VitePress, Bun), published at pirap.hamcache.work on every push to `main`
 - `tasks/`: scripts for the repository and CI
+- `prototype/wails-lab/`: the trial of phase 0, never imported by the app. Its checks are `./bench.sh`, `./probe.sh` and `bunx playwright test`
 - `CHANGELOG.md`: the site reads its version from here. No version is released
 - `README.md` (English, default) and `README.th.md` (Thai): change both together
 

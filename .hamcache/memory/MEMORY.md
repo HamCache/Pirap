@@ -6,3 +6,4 @@
 - [CI on macOS](macos-ci.md) — Open when a CI job on macOS is cancelled or fails, or when you write a test that waits or measures time
 - [Running tests](running-tests.md) — Open before you run tests, or when the tests take long
 - [Restart in Go](restart-in-go.md) — Open before you pick a tool, embed a web page in the app, or look for the old Rust code
+- [What Wails can do](wails-facts.md) — Open before you build, package, test or measure the app, show foreign HTML, run a script, or write the editor, canvas or AI panel

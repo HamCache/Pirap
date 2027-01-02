@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Pirap Lab
+Comment=A pirap-lab application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/pirap-lab %u
+Terminal=false
+Type=Application
+Icon=pirap-lab
+Categories=Utility;
+StartupWMClass=pirap-lab
+
+ 

@@ -1,0 +1,57 @@
+name: "pirap-lab"
+arch: ${GOARCH}
+platform: "linux"
+version: "0.1.0"
+section: "default"
+priority: "extra"
+maintainer: "HamCache"
+description: "Experiment of Pirap phase 0"
+vendor: "HamCache"
+homepage: "https://pirap.hamcache.work"
+license: "MIT"
+release: "1"
+
+contents:
+  - src: "./bin/pirap-lab"
+    dst: "/usr/local/bin/pirap-lab"
+
+  - src: "./build/linux/icons/16x16.png"
+    dst: "/usr/share/icons/hicolor/16x16/apps/pirap-lab.png"
+  - src: "./build/linux/icons/32x32.png"
+    dst: "/usr/share/icons/hicolor/32x32/apps/pirap-lab.png"
+  - src: "./build/linux/icons/48x48.png"
+    dst: "/usr/share/icons/hicolor/48x48/apps/pirap-lab.png"
+  - src: "./build/linux/icons/64x64.png"
+    dst: "/usr/share/icons/hicolor/64x64/apps/pirap-lab.png"
+  - src: "./build/linux/icons/128x128.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/pirap-lab.png"
+  - src: "./build/linux/icons/256x256.png"
+    dst: "/usr/share/icons/hicolor/256x256/apps/pirap-lab.png"
+  - src: "./build/linux/icons/512x512.png"
+    dst: "/usr/share/icons/hicolor/512x512/apps/pirap-lab.png"
+
+  - src: "./build/linux/pirap-lab.desktop"
+    dst: "/usr/share/applications/pirap-lab.desktop"
+
+  - src: "./build/linux/nfpm/apparmor.profile"
+    dst: "/etc/apparmor.d/pirap-lab"
+    type: config
+    packager: deb
+
+depends:
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
+
+overrides:
+  rpm:
+    depends:
+      - gtk4
+      - webkitgtk6.0
+
+  archlinux:
+    depends:
+      - gtk4
+      - webkitgtk-6.0
+
+scripts:
+  postinstall: "./build/linux/nfpm/scripts/postinstall.sh"
