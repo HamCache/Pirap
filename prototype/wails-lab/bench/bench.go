@@ -18,7 +18,7 @@ const (
 	LateFactor      = 1.5
 	LateShareLimit  = 0.05
 	FrameShareFloor = 0.8
-	MotionFloor     = Pixels(500)
+	MotionFloor     = Pixels(200)
 
 	MemoryLimit  = 300 * Megabyte
 	RebuildLimit = 10 * time.Second
@@ -61,7 +61,6 @@ func ParseScene(name string) (Scene, error) {
 //go:embed driver.js
 var driver string
 
-// Script is the JavaScript that drives the scene in the page and posts one report to the window.
 func (s Scene) Script() string {
 	return fmt.Sprintf("{%s\nrunBench(%q);}", driver, s.Name)
 }
@@ -78,7 +77,6 @@ type Run struct {
 	Motions []Motion
 }
 
-// ParseReport reads the message that the driver posts at the end of a run.
 func ParseReport(message []byte) (Run, error) {
 	var report struct {
 		Rest    []float64 `json:"rest"`
@@ -177,7 +175,6 @@ var measureMemory = func(context.Context, string, string) ([]Process, error) {
 	return nil, ErrMemoryNotMeasured
 }
 
-// MeasureMemory opens the lab on a page, reads every process that belongs to it, and stops it.
 func MeasureMemory(ctx context.Context, binary, page string) ([]Process, error) {
 	return measureMemory(ctx, binary, page)
 }

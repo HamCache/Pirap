@@ -83,7 +83,7 @@ const runBench = async (scene) => {
     const pane = await waitFor(".react-flow__pane");
     await waitFor("[data-node-id]");
     const viewport = await waitFor(".react-flow__viewport");
-    const moved = { pan: 0, zoom: 0, box: 0 };
+    const moved = { "pan by drag": 0, "pan by wheel": 0, zoom: 0, box: 0 };
 
     const readViewport = () => new DOMMatrixReadOnly(getComputedStyle(viewport).transform);
 
@@ -108,13 +108,20 @@ const runBench = async (scene) => {
       };
     };
 
-    const pan = (sign) => {
+    const measurePan = () => {
       const before = readViewport();
-      return pull(pane, { x: sign * 300, y: sign * 120 }, () => {
+      return () => {
         const after = readViewport();
         return Math.hypot(after.e - before.e, after.f - before.f);
-      });
+      };
     };
+
+    const panByDrag = (sign) => pull(pane, { x: sign * 300, y: sign * 120 }, measurePan());
+
+    const panByWheel = (sign) => ({
+      move: (_, step) => wheel(pane, sign * step, false),
+      end: measurePan(),
+    });
 
     const zoom = (sign) => {
       const before = readViewport().a;
@@ -145,7 +152,8 @@ const runBench = async (scene) => {
     };
 
     const kinds = [
-      ["pan", pan],
+      ["pan by drag", panByDrag],
+      ["pan by wheel", panByWheel],
       ["zoom", zoom],
       ["box", box],
     ];

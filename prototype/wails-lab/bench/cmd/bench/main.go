@@ -53,6 +53,10 @@ func run(args []string) (bench.Outcome, error) {
 }
 
 func measureScene(scene bench.Scene) (bench.Outcome, error) {
+	backdrop, err := parseBackdrop(os.Getenv("LAB_BACKDROP"))
+	if err != nil {
+		return bench.NotMeasured, err
+	}
 	letSleep, err := keepAwake()
 	if err != nil {
 		return bench.NotMeasured, err
@@ -60,7 +64,7 @@ func measureScene(scene bench.Scene) (bench.Outcome, error) {
 	messages := make(chan string, 1)
 	app := application.New(application.Options{
 		Name:       "Pirap Lab Bench",
-		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(pages(os.Getenv("BENCH_PAGES")))},
+		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(frontend.Assets)},
 		ShouldQuit: func() bool { return false },
 		Mac:        application.MacOptions{ActivationPolicy: application.ActivationPolicyAccessory},
 		RawMessageHandler: func(_ application.Window, message string, _ *application.OriginInfo) {
@@ -81,7 +85,7 @@ func measureScene(scene bench.Scene) (bench.Outcome, error) {
 		AlwaysOnTop:    true,
 		BackgroundType: application.BackgroundTypeTranslucent,
 		Mac: application.MacWindow{
-			Backdrop:                application.MacBackdropTranslucent,
+			Backdrop:                backdrop,
 			TitleBar:                application.MacTitleBarHiddenInset,
 			InvisibleTitleBarHeight: 52,
 		},
@@ -98,11 +102,17 @@ func measureScene(scene bench.Scene) (bench.Outcome, error) {
 	return bench.NotMeasured, errors.New("the window closed before the run ended")
 }
 
-func pages(folder string) fs.FS {
-	if folder == "" {
-		return frontend.Assets
+func parseBackdrop(name string) (application.MacBackdrop, error) {
+	switch name {
+	case "", "blur":
+		return application.MacBackdropTranslucent, nil
+	case "glass":
+		return application.MacBackdropLiquidGlass, nil
+	case "solid":
+		return application.MacBackdropNormal, nil
+	default:
+		return 0, fmt.Errorf("LAB_BACKDROP %q: want blur, glass or solid", name)
 	}
-	return os.DirFS(folder)
 }
 
 func awaitReport(messages <-chan string) bench.Outcome {
@@ -188,7 +198,7 @@ type builder struct {
 }
 
 func (b builder) build(ctx context.Context, flags ...string) (time.Duration, error) {
-	args := slices.Concat([]string{"build", "-tags", "production", "-trimpath", "-buildvcs=false", "-ldflags=-w -s"}, flags, []string{"-o", b.binary, "."})
+	args := slices.Concat([]string{"build", "-tags", "production,private_mac_apis", "-trimpath", "-buildvcs=false", "-ldflags=-w -s"}, flags, []string{"-o", b.binary, "."})
 	command := exec.CommandContext(ctx, "go", args...)
 	command.Env = append(os.Environ(), "GOCACHE="+b.cache)
 	started := time.Now()
@@ -198,7 +208,6 @@ func (b builder) build(ctx context.Context, flags ...string) (time.Duration, err
 	return time.Since(started), nil
 }
 
-// rebuild changes one Go file through an overlay, so the file in the checkout stays as it is.
 func (b builder) rebuild(ctx context.Context, temporary string) (time.Duration, error) {
 	original, err := filepath.Abs(changedFile)
 	if err != nil {
@@ -209,7 +218,7 @@ func (b builder) rebuild(ctx context.Context, temporary string) (time.Duration, 
 		return 0, fmt.Errorf("read the file to change: %w", err)
 	}
 	changed := filepath.Join(temporary, changedFile)
-	source = append(source, "\nfunc init() { println(\"changed by the bench\") }\n"...)
+	source = append(source, "\nvar changedByBench = make(chan struct{})\n"...)
 	if err := os.WriteFile(changed, source, 0o600); err != nil {
 		return 0, fmt.Errorf("write the changed file: %w", err)
 	}

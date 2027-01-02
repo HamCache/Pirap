@@ -20,5 +20,5 @@ fi
 
 [ -d node_modules ] || bun install --frozen-lockfile
 bun run build
-go build -tags production -trimpath -buildvcs=false -o bin/bench ./bench/cmd/bench
+go build -tags production,private_mac_apis -trimpath -buildvcs=false -o bin/bench ./bench/cmd/bench
 exec bin/bench "$mode"
