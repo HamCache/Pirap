@@ -28,6 +28,7 @@ type: reference
 
 **Measuring**
 - A sleeping display hides about 150 MB. Measure with `caffeinate -d -u`.
+- While the screen is locked, WebKit draws nothing in a window, and a bench reports that it got no answer. Browser tests without a window still work.
 - A focused text field alone adds about 47 MB in the GPU process of WebKit.
 - A check must fail on a broken page. Wait for an element of the view, and never for the process only: the first bench of the lab passed an editor that did not open.
 **Why:** Each one cost hours to find, and none is in the documentation of Wails.

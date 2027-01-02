@@ -11,7 +11,7 @@
 Pirap (พิราบ, Thai for pigeon) will be an API client for macOS, Windows and Linux. It will store everything as files in a folder you choose and follow your git branch. Windows and Linux will be built and tested automatically, and will rely on the community for reports and fixes.
 
 > [!IMPORTANT]
-> There is no app to download yet. Phase 0, a throwaway trial, is done, and phase 1 is next. This repository holds the plan, the screen drafts, the design, the trial and the documentation site.
+> There is no app to download yet. Phase 0, a throwaway trial, is built, and phase 1 is next. This repository holds the plan, the screen drafts, the design, the trial and the documentation site.
 
 ## The plan
 
@@ -19,7 +19,7 @@ Pirap will be written in Go with [Wails](https://wails.io/), React and TypeScrip
 
 | Phase | Brings | Version | Status |
 | --- | --- | --- | --- |
-| 0 | A throwaway test of the window, the editor and the use of memory and disk | none | Done |
+| 0 | A throwaway test of the window, the editor and the use of memory and disk | none | Built |
 | 1 | Workspace folder, git, environments, secrets and history | 0.1.0 | Not started |
 | 2 | HTTP and GraphQL requests, and `pm` scripts | 0.2.0 | Not started |
 | 3 | Import and export of OpenAPI, Postman, Insomnia, Bruno, HAR and cURL, and gRPC, SSE, WebSocket and Kafka | 0.3.0 | Not started |

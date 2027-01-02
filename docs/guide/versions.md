@@ -29,7 +29,7 @@ Pirap follows [Semantic Versioning](https://semver.org/). Each build phase ends 
 | `0.8.0` | 8 | [AI panel](./ai) |
 | `1.0.0` | After 8 | All of the above, with a stable file format |
 
-Phase 0 is done and has no version. [Status](./status) says which phase is next.
+Phase 0 is built and has no version. [Status](./status) says which phase is next.
 
 Fixes between phases raise the last number, such as `0.2.1`.
 

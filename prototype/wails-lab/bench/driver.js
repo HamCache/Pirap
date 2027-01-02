@@ -25,11 +25,11 @@ const runBench = async (scene) => {
     new Promise((resolve, reject) => {
       const gaps = [];
       const started = performance.now();
-      let previous;
+      let previous = started;
       let frame = requestAnimationFrame(function step(now) {
         frame = requestAnimationFrame(step);
-        const gap = previous === undefined ? 0 : now - previous;
-        if (previous !== undefined) gaps.push(gap);
+        const gap = Math.max(0, now - previous);
+        gaps.push(gap);
         previous = now;
         try {
           onFrame(now - started, Math.min(gap, LONGEST_STEP));
@@ -40,6 +40,7 @@ const runBench = async (scene) => {
       });
       setTimeout(() => {
         cancelAnimationFrame(frame);
+        gaps.push(performance.now() - previous);
         resolve({ gaps, elapsed: performance.now() - started });
       }, length);
     });
@@ -56,9 +57,19 @@ const runBench = async (scene) => {
     );
   };
 
+  const countRows = async (list) => {
+    list.scrollTo({ top: list.scrollHeight, behavior: "instant" });
+    await wait(SETTLE);
+    const places = [...list.querySelectorAll("[aria-posinset]")].map((row) => Number(row.getAttribute("aria-posinset")));
+    list.scrollTo({ top: 0, behavior: "instant" });
+    await wait(SETTLE);
+    return Math.max(...places);
+  };
+
   const driveList = async () => {
     const list = await waitFor('[data-bench="list"]');
-    const items = Number((await waitFor("[aria-setsize]")).getAttribute("aria-setsize"));
+    await waitFor("[aria-posinset]");
+    const items = await countRows(list);
     let scrolled = 0;
     let asked = 0;
     let top = list.scrollTop;
