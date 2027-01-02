@@ -462,12 +462,12 @@ document.addEventListener('DOMContentLoaded', () => {
 <section id="verify">
   <h2>หลักฐาน</h2>
   <p>ผ่าน 5 จาก 5 ข้อ ลองกับ merge จริงห้าอัน: สี่อันถูกข้าม อีกอันที่ dependency เปลี่ยนรันเต็ม ผู้ตรวจอิสระรอบแรกพบสองข้อและแก้แล้ว รอบสองไม่พบ</p>
-  <p>ยังไม่มีใครเห็น workflow นี้ข้ามงานบน GitHub จริง เพราะ PR นี้แก้ <code>ci.yml</code> เอง รอบบน <code>main</code> หลัง merge จึงรันเต็มตามกติกา จะเห็นผลที่ PR ถัดไป</p>
+  <p>รอบบน <code>main</code> หลัง merge งานนี้รันเต็มตามกติกา เพราะงานนี้แก้ <code>ci.yml</code> เอง</p>
 </section>
 
 <section id="next">
   <h2>ส่งมอบและขั้นต่อไป</h2>
-  <p>ส่งเป็น pull request จาก branch <code>ci/skip-what-passed</code> รอผู้ใช้สั่ง merge</p>
+  <p>ส่งเป็น pull request จาก branch <code>ci/skip-what-passed</code> merge แล้ว (<a href="https://github.com/HamCache/Pirap/pull/20">HamCache/Pirap#20</a>) รอบแรกบน <code>main</code> ที่ข้ามได้คือ <a href="https://github.com/HamCache/Pirap/pull/21">HamCache/Pirap#21</a> ซึ่งแก้แค่เอกสาร จบใน 30 วินาที ส่วนการข้ามเพราะไฟล์ผ่านใน PR แล้วยังไม่เคยเห็นบน GitHub</p>
 </section>
 
 <section id="context">

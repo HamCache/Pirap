@@ -347,10 +347,10 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="doing" data-stage="ship" data-playbook="Bug fix" data-updated="2027-01-02" data-handoff="">
+<header data-status="done" data-stage="maintain" data-playbook="Bug fix" data-updated="2027-01-02" data-handoff="">
   <div class="top"><a class="back" href="../index.html">← หน้าโปรเจ็ค</a></div>
   <h1>hook post-commit ไม่เจอล็อกของพิราบ</h1>
-  <p class="meta"><span class="badge doing">กำลังทำ</span> Bug fix · 2027-01-02</p>
+  <p class="meta"><span class="badge done">เสร็จ</span> Bug fix · 2027-01-02</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a href="#frame">ภาพรวม</a>
     <a href="#decisions">การตัดสินใจ</a>
@@ -372,8 +372,8 @@ document.addEventListener('DOMContentLoaded', () => {
 <section id="frame">
   <h2>ภาพรวม</h2>
   <p class="lead">commit ที่ hook post-commit ทำต่อทันทีหลังกด Commit ในพิราบไม่หายอีก แม้เครื่องช้ามาก</p>
-  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="done"><span>วางแผน</span></li><li class="done"><span>สร้าง</span></li><li class="done"><span>ทดสอบและรีวิว</span></li><li class="now" aria-current="step"><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นส่งมอบต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/commit-hook-lock/plan.html ให้จบก่อน งานอยู่ขั้นส่งมอบ: สรุปสิ่งที่จะ push หรือส่งมอบ แล้วถามผมก่อนทุกครั้ง อย่า push เอง</code></pre></details>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="done"><span>วางแผน</span></li><li class="done"><span>สร้าง</span></li><li class="done"><span>ทดสอบและรีวิว</span></li><li class="done"><span>ส่งมอบ</span></li><li class="now" aria-current="step"><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>คุยเรื่องงานนี้ต่อใน session ใหม่</summary><pre class="prompt"><code>ผมอยากคุยต่อเรื่องงานที่เสร็จแล้วในโปรเจ็คนี้ อ่าน .hamcache/history/commit-hook-lock/plan.html ให้จบก่อน แล้วสรุปสั้นๆ ว่างานนี้ทำอะไรไป ผลเป็นอย่างไร และเหลืออะไรค้าง จากนั้นถามผมว่าอยากทำอะไรต่อ อย่าเพิ่งแก้ไฟล์จนกว่าผมจะบอก</code></pre></details>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i><i data-status="pass"></i></span> การทดสอบที่ผ่าน <b data-gate-count>5/5</b></p>
   <div class="frame">
     <div><b>Goal</b><span>hook post-commit ที่สั่ง commit ต่อทันทีต้องทำงานได้ทุกครั้ง ไม่ว่าเครื่องจะช้าแค่ไหน</span></div>
@@ -494,7 +494,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="next">
   <h2>ส่งมอบและขั้นต่อไป</h2>
-  <p>โค้ดอยู่ใน branch <code>fix/hook-after-commit</code> ยังไม่ได้เปิด pull request และยังไม่ได้ขึ้นเลขรุ่น</p>
+  <p>merge เข้า <code>main</code> แล้ว (<a href="https://github.com/HamCache/Pirap/pull/16">HamCache/Pirap#16</a>) และปล่อยเป็น <a href="https://github.com/HamCache/Pirap/releases/tag/v0.2.1">0.2.1</a></p>
   <p>ข้อจำกัดที่เหลือ: git ที่เก่ากว่า 2.54 และ hook <code>post-commit</code> ที่ตั้งใน config ของ git ยังพึ่งการเช็กทุก 2 ms แต่ละ commit ช้าลงราว 20 ms เพราะ git เปิด shell เพิ่มหนึ่งตัว</p>
 </section>
 
@@ -506,7 +506,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="glossary">
   <h2>คำศัพท์</h2>
-  <p class="empty-note">ยังว่าง · จะมีเมื่อมีคำใหม่</p>
+  <p class="empty-note">ข้าม · งานนี้ไม่มีคำใหม่</p>
 </section>
 
 <section id="units">
