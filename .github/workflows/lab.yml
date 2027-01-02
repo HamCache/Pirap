@@ -44,7 +44,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb imagemagick dbus-x11
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev apparmor xvfb imagemagick dbus-x11
       - name: Install NSIS
         if: runner.os == 'Windows'
         run: command -v makensis || choco install nsis --no-progress -y

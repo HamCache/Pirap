@@ -18,4 +18,8 @@ else
   echo "Warning: update-mime-database command not found. Custom URL schemes may not be immediately recognized." >&2
 fi
 
+if [ -f /etc/apparmor.d/pirap-lab ] && command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
+  apparmor_parser -r -T -W /etc/apparmor.d/pirap-lab || echo "Warning: AppArmor did not load the profile. The window may not open." >&2
+fi
+
 exit 0

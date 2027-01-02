@@ -9,10 +9,10 @@ platform: "linux"
 version: "0.1.0"
 section: "default"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A pirap-lab application"
+maintainer: "HamCache"
+description: "Experiment of Pirap phase 0"
 vendor: "HamCache"
-homepage: "https://wails.io"
+homepage: "https://pirap.hamcache.work"
 license: "MIT"
 release: "1"
 
@@ -37,6 +37,11 @@ contents:
 
   - src: "./build/linux/pirap-lab.desktop"
     dst: "/usr/share/applications/pirap-lab.desktop"
+
+  - src: "./build/linux/nfpm/apparmor.profile"
+    dst: "/etc/apparmor.d/pirap-lab"
+    type: config
+    packager: deb
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:
