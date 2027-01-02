@@ -1,0 +1,115 @@
+declare namespace Postman {
+  type Header = { key: string; value: string };
+
+  type HeaderList = {
+    get(name: string): string | undefined;
+    has(name: string, value?: string): boolean;
+    add(header: Header): void;
+    upsert(header: Header): void;
+    remove(name: string): void;
+    toObject(): Record<string, string>;
+  };
+
+  type Variables = {
+    get(key: string): any;
+    set(key: string, value: unknown): void;
+    has(key: string): boolean;
+    unset(key: string): void;
+    toObject(): Record<string, any>;
+    replaceIn(template: string): string;
+  };
+
+  type VariableScope = Variables & { clear(): void };
+
+  type Assertion = {
+    to: Assertion;
+    be: Assertion;
+    been: Assertion;
+    that: Assertion;
+    and: Assertion;
+    have: Assertion;
+    not: Assertion;
+    deep: Assertion;
+    ok: Assertion;
+    true: Assertion;
+    false: Assertion;
+    null: Assertion;
+    undefined: Assertion;
+    empty: Assertion;
+    exist: Assertion;
+    equal(expected: unknown, message?: string): Assertion;
+    eql(expected: unknown, message?: string): Assertion;
+    above(limit: number, message?: string): Assertion;
+    below(limit: number, message?: string): Assertion;
+    a(type: string, message?: string): Assertion;
+    an(type: string, message?: string): Assertion;
+    include(expected: unknown, message?: string): Assertion;
+    property(name: string, value?: unknown): Assertion;
+    lengthOf(length: number, message?: string): Assertion;
+    oneOf(list: readonly unknown[], message?: string): Assertion;
+    match(pattern: RegExp, message?: string): Assertion;
+  };
+
+  type ResponseAssertion = {
+    have: {
+      status(codeOrReason: number | string): void;
+      header(name: string, value?: string): void;
+      jsonBody(path?: string, value?: unknown): void;
+    };
+    be: {
+      ok: void;
+      success: void;
+      clientError: void;
+      serverError: void;
+      json: void;
+    };
+    not: ResponseAssertion;
+  };
+
+  type Response = {
+    code: number;
+    status: string;
+    responseTime: number;
+    headers: HeaderList;
+    json(): any;
+    text(): string;
+    to: ResponseAssertion;
+  };
+
+  type Request = {
+    method: string;
+    url: { toString(): string };
+    headers: HeaderList;
+    body?: { mode?: string; raw?: string };
+  };
+
+  type RequestDefinition = {
+    url: string;
+    method?: string;
+    header?: Header[] | Record<string, string>;
+    body?: { mode: "raw"; raw: string };
+  };
+
+  type Info = {
+    eventName: "prerequest" | "test";
+    iteration: number;
+    iterationCount: number;
+    requestName: string;
+    requestId: string;
+  };
+
+  type Pm = {
+    test(name: string, specification: (done: (error?: unknown) => void) => void): Pm;
+    expect(value: unknown, message?: string): Assertion;
+    response: Response;
+    request: Request;
+    environment: VariableScope & { name: string };
+    collectionVariables: VariableScope;
+    globals: VariableScope;
+    variables: Variables;
+    sendRequest(request: string | RequestDefinition, callback?: (error: Error | null, response: Response) => void): Promise<Response>;
+    info: Info;
+  };
+}
+
+declare const pm: Postman.Pm;
