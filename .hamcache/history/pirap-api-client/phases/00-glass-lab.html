@@ -409,6 +409,8 @@ document.addEventListener('DOMContentLoaded', () => {
   <ul>
     <li>WebKit เปิดการเชื่อมต่อล่วงหน้าเมื่อ script สั่งคลิกลิงก์ ก่อนที่ตัวกันการนำทางจะยกเลิก CSP และกฎปิดการโหลดกันไม่ได้ ชื่อโฮสต์จึงหลุดทาง DNS และ TLS ได้ ต้องปิดฟีเจอร์ <code>LinkPreconnect</code> ผ่าน API ภายในของ WebKit เรื่องนี้เป็นของ WebKit จึงยังใช้กับ Wails (พบในตัวทดลองเดิม ต้องวัดซ้ำ)</li>
     <li>TypeScript รุ่นล่าสุดบน npm คือ 7.1.2 และแพ็กเกจของรุ่นนี้ไม่มีตัววิเคราะห์ที่รันในหน้าเว็บ ช่องเขียนโค้ดจึงใช้ตัวที่มากับ Monaco (ลองเอง 2027-01-02)</li>
+    <li>บน Ubuntu 24.04 ไฟล์ .deb ต้องติดตั้ง AppArmor profile ที่ให้สิทธิ์ userns ไม่อย่างนั้น sandbox ของ WebKitGTK ทำให้แอปหยุดตอนเปิด ใส่ profile แล้วเปิดได้ ส่วน AppImage ไม่มีขั้นติดตั้ง จึงเปิดไม่ได้จนกว่าผู้ใช้จะเพิ่ม profile เอง ที่มา: GitHub Actions run 53319494241 และ 53320279882</li>
+    <li>บน macOS ต้อง build ด้วย tag <code>private_mac_apis</code> ไม่อย่างนั้น WebKit วาดหน้าเว็บทึบและเดสก์ท็อปไม่ทะลุกระจก ที่มา: mac_private_api_darwin.go ของ Wails 3.2.0 และสีของ Footer ที่วัดได้เปลี่ยนตามแถบสีหลังหน้าต่างเมื่อเปิด tag</li>
   </ul>
   <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
 </section>
