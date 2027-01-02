@@ -43,7 +43,7 @@ Select an entry to see its details, such as each variable that differs between t
 Select a request in the **Request** tab:
 
 - **View full request and response** opens the headers and bodies in a window, where you can search and copy them. History keeps up to 1 MB of a body. It does not keep files or content that is not text.
-- **Open in new tab** opens the request as an unsaved one. Nothing is sent until you select **Send**. Its secrets are empty, so fill them in first.
+- **Open in new tab** opens the request as an unsaved one. Nothing is sent until you select **Send**. Its secrets are empty, so fill them in first. **Save** starts at the folder that the old request is in.
 
 ## Filter the list
 
@@ -62,13 +62,16 @@ Secret values are hidden, and so are values that look like a credential but have
 
 ## The other tabs
 
-**Flows**, **NFTs** and **Load test** are on the screen and stay empty until their features are released.
+**Flows**, **NFTs** and **Load test** are on the screen and stay empty until their features are released. **Mock** comes with its own version.
 
 | Tab | What it will record | Version |
 | --- | --- | --- |
-| Flows | Flow runs and changes | `0.5.0` |
+| Mock | Mock servers you created, changed or deleted. Starting, stopping and the requests that come in are not recorded | `0.4.0` |
+| Flows | Flow runs with the response of each step, up to 1 MB for a step, and changes | `0.5.0` |
 | NFTs | Test runs, their results and changed limits | `0.5.0` |
 | Load test | Load test runs | `0.6.0` |
+
+From version `0.7.0`, an entry made by an AI program names it, such as "MCP: Claude Code", and you can filter by it.
 
 ## Common questions
 

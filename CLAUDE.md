@@ -41,7 +41,7 @@ Status: Phase 1 (workspace, git, Environment, secrets, History) is released, fir
 - NFT in this project means Non-Functional Test.
 - Start the next phase only when every test gate of the previous phase has passed.
 - Change the UI draft before changing the UI.
-- Pictures of released features come from `./tasks/doc-shots.sh`; the others in `docs/` are design drafts. When a phase is built, add its pictures to that script, and replace the captions, the `planned` lines and the `<Planned>` notes of its pages.
+- Pictures of released features come from `./tasks/doc-shots.sh`; the others in `docs/` are design drafts. When a phase is built, add its pictures to that script, and replace the captions, the `planned` lines and the `<Planned>` notes of its pages. Then compare every page that names the feature with the built app, and correct the page where they differ: pages of later phases are written from the plan.
 - Commit or push only when the owner asks.
 
 ## Git

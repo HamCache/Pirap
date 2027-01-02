@@ -22,11 +22,11 @@ Pirap follows [Semantic Versioning](https://semver.org/). Each build phase ends 
 | `0.1.0` | 1 | Workspaces, git branches, commits, environments, secrets, settings and the core of History |
 | `0.2.0` | 2 | Requests and scripts |
 | `0.3.0` | 3 | Import, export, SSE, WebSocket and webhooks |
-| `0.4.0` | 7 | Mock server |
+| `0.4.0` | 7 | [Mock servers](./mock-servers) |
 | `0.5.0` | 4 | Flows and NFTs |
 | `0.6.0` | 5 | Load tests and k6 script import |
 | `0.7.0` | 6 | MCP |
-| `0.8.0` | 8 | AI panel |
+| `0.8.0` | 8 | [AI panel](./ai) |
 | `1.0.0` | After 8 | All of the above, with a stable file format |
 
 [Status](./status) says which phase is being built.

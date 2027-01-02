@@ -16,6 +16,8 @@ The **Git** menu shows what you changed in the workspace since the last commit. 
 
 <Shot name="commit" alt="The Git menu: three staged files and two changed files on the left, the changed lines of dev.yaml on the right, and a commit message field with a Commit button below" caption="The Git menu with sample data." />
 
+**Changes** lists the changed files, and **Graph** shows the commits and branches of the repository. When nothing has changed, the screen shows the last commit and how many commits are not pushed.
+
 If the folder has no git repository, press **Initialize Git** first. It runs `git init` in the workspace folder and commits nothing.
 
 ## Make a commit
@@ -30,6 +32,8 @@ The commit goes to the branch named beside the button. A message then shows the 
 The button beside **Changes** and **Graph** switches between a list and a tree. In the tree, the plus of a folder stages every file in it. Pirap remembers your choice.
 
 If you staged files outside the workspace in another tool, they stay staged and are not in this commit. Pirap says how many it leaves out.
+
+Pirap does not show the lines of a binary file, or of a change over 1 MB or 20,000 lines. You can still stage and commit it.
 
 ## When a value looks like a secret
 
@@ -58,6 +62,8 @@ Your message and your staged files stay, so you can fix the problem and select *
 | Another tool moved the branch at the same time | The commit is made. Look at the graph before you go on, because the commit may not be where you expect it. |
 
 If a hook takes longer than a second, a **Stop** button appears. A stopped commit changes nothing. If the commit was already made when you stopped it, Pirap says so.
+
+A `post-commit` hook can stage files or commit again. This needs git 2.54 or later.
 
 If a hook adds a secret or a private file to the commit, Pirap tells you after the commit. Take it out before you push.
 

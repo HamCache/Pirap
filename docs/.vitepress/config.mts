@@ -49,10 +49,12 @@ const sidebar = [
       { text: "Git branches and drafts", link: "/guide/git" },
       { text: "Stage and commit", link: "/guide/commit" },
       { text: "Requests", link: "/guide/requests" },
+      { text: "When a request fails", link: "/guide/request-problems" },
       { text: "Environments", link: "/guide/environments" },
       { text: "Secrets", link: "/guide/secrets" },
       { text: "Settings", link: "/guide/settings" },
       { text: "Scripts", link: "/guide/scripts" },
+      { text: "Search and keyboard", link: "/guide/keyboard" },
     ],
   },
   {
@@ -65,6 +67,7 @@ const sidebar = [
   {
     text: "Testing",
     items: [
+      { text: "Mock servers", link: "/guide/mock-servers" },
       { text: "Flows", link: "/guide/flows" },
       { text: "NFTs", link: "/guide/nfts" },
       { text: "Load tests", link: "/guide/load-tests" },
@@ -73,6 +76,7 @@ const sidebar = [
   {
     text: "AI and records",
     items: [
+      { text: "AI in the app", link: "/guide/ai" },
       { text: "MCP", link: "/guide/mcp" },
       { text: "History", link: "/guide/history" },
     ],

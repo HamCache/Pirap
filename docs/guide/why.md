@@ -26,9 +26,9 @@ Pirap is an API client that stores your work as files in a folder you choose, ne
 ## What comes next
 
 - **Import and export** of [OpenAPI, Postman and other formats](./import-export) in version `0.3.0`.
-- **A mock server** that answers in place of a real API in version `0.4.0`.
+- **[Mock servers](./mock-servers)** that answer in place of a real API in version `0.4.0`.
 - **Tests** in the same app: [flows](./flows) and [NFTs](./nfts) in version `0.5.0`, and [load tests](./load-tests) in version `0.6.0`.
-- **AI access** through a local [MCP](./mcp) server in version `0.7.0`, and an AI panel in the app in version `0.8.0`.
+- **AI access** through a local [MCP](./mcp) server in version `0.7.0`, and an [AI panel in the app](./ai) in version `0.8.0`.
 
 ## What it is not
 
