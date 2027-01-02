@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,6 +58,7 @@ func measureScene(scene bench.Scene) (bench.Outcome, error) {
 	if err != nil {
 		return bench.NotMeasured, err
 	}
+	fmt.Println("backdrop:", cmp.Or(os.Getenv("LAB_BACKDROP"), "blur"))
 	letSleep, err := keepAwake()
 	if err != nil {
 		return bench.NotMeasured, err
@@ -92,7 +94,7 @@ func measureScene(scene bench.Scene) (bench.Outcome, error) {
 		Windows: application.WindowsWindow{BackdropType: application.Mica},
 	})
 	go func() {
-		outcome := awaitReport(messages)
+		outcome := awaitReport(messages, scene)
 		letSleep()
 		os.Exit(outcome.ExitCode())
 	}()
@@ -115,7 +117,7 @@ func parseBackdrop(name string) (application.MacBackdrop, error) {
 	}
 }
 
-func awaitReport(messages <-chan string) bench.Outcome {
+func awaitReport(messages <-chan string, scene bench.Scene) bench.Outcome {
 	select {
 	case message := <-messages:
 		run, err := bench.ParseReport([]byte(message))
@@ -124,7 +126,7 @@ func awaitReport(messages <-chan string) bench.Outcome {
 			return bench.NotMeasured
 		}
 		printRun(run)
-		return printVerdict(bench.JudgeSmoothness(run))
+		return printVerdict(bench.JudgeSmoothness(run, scene.Items))
 	case <-time.After(sceneLimit):
 		slog.Error("the page sent no report", "limit", sceneLimit)
 		return bench.NotMeasured
@@ -286,7 +288,7 @@ func measureStates(ctx context.Context, binary string) ([]bench.AppState, error)
 		name, page string
 		limit      bench.Bytes
 	}{
-		{"empty view", "about:blank", bench.MemoryLimit},
+		{"empty view", bench.BlankPage, bench.MemoryLimit},
 		{"request view", "/?view=request", bench.MemoryLimit},
 		{"editor view", "/?view=editor", bench.EditorMemoryLimit},
 		{"canvas view", "/?view=canvas", bench.MemoryLimit},

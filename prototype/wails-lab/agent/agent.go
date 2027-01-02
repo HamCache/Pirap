@@ -30,7 +30,7 @@ const (
 )
 
 var (
-	ErrAddress         = errors.New("address must be https, or http on this computer")
+	ErrAddress         = errors.New("address must be https, or http on 127.0.0.1 or ::1")
 	ErrUnknownProvider = errors.New("unknown provider")
 	ErrOutsideAddress  = errors.New("path is outside the saved address")
 	ErrRedirect        = errors.New("provider answered with a redirect")

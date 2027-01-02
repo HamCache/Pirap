@@ -9,6 +9,7 @@ import (
 type options struct {
 	page     string
 	backdrop application.MacBackdrop
+	rendered string
 }
 
 func parseOptions(getenv func(string) string) (options, error) {
@@ -20,7 +21,7 @@ func parseOptions(getenv func(string) string) (options, error) {
 	if page == "" {
 		page = "/"
 	}
-	return options{page: page, backdrop: backdrop}, nil
+	return options{page: page, backdrop: backdrop, rendered: getenv("LAB_RENDERED")}, nil
 }
 
 func parseBackdrop(name string) (application.MacBackdrop, error) {

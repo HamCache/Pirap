@@ -38,6 +38,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -45,27 +46,43 @@ import (
 )
 
 const (
-	pageProcess    = "com.apple.WebKit.WebContent"
-	startLimit     = 15 * time.Second
-	settleTime     = 5 * time.Second
-	stopLimit      = 3 * time.Second
-	pollTime       = 100 * time.Millisecond
-	processesLimit = 16384
-	nameLimit      = 64
+	pageProcess       = "com.apple.WebKit.WebContent"
+	defaultStartLimit = 15 * time.Second
+	settleTime        = 5 * time.Second
+	stopLimit         = 3 * time.Second
+	pollTime          = 100 * time.Millisecond
+	processesLimit    = 16384
+	nameLimit         = 64
 )
+
+var startLimit = defaultStartLimit
 
 func init() {
 	measureMemory = measureAppMemory
 }
 
 func measureAppMemory(ctx context.Context, binary, page string) (processes []Process, err error) {
-	app, err := startOnItsOwn(binary, page)
+	folder, err := os.MkdirTemp("", "pirap-bench-view-")
+	if err != nil {
+		return nil, fmt.Errorf("make a temporary folder: %w", err)
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(folder)) }()
+	rendered := filepath.Join(folder, "rendered")
+
+	app, err := startOnItsOwn(binary, page, rendered)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, stop(app)) }()
 
-	if err := waitForPage(ctx, app.Pid); err != nil {
+	ready := func() (bool, error) { return fileExists(rendered) }
+	if page == BlankPage {
+		ready = func() (bool, error) {
+			processes, err := processesOf(app.Pid)
+			return hasPage(processes), err
+		}
+	}
+	if err := waitUntil(ctx, ready); err != nil {
 		return nil, fmt.Errorf("open %s: %w", page, err)
 	}
 	if err := sleep(ctx, settleTime); err != nil {
@@ -83,9 +100,11 @@ func measureAppMemory(ctx context.Context, binary, page string) (processes []Pro
 
 // startOnItsOwn makes the app responsible for itself, as it is when the user opens it. WebKit's processes are
 // children of launchd, and macOS names the app as their responsible process only then: otherwise it names the terminal.
-func startOnItsOwn(binary, page string) (*os.Process, error) {
-	if err := os.Setenv("LAB_PAGE", page); err != nil {
-		return nil, fmt.Errorf("set LAB_PAGE: %w", err)
+func startOnItsOwn(binary, page, rendered string) (*os.Process, error) {
+	for name, value := range map[string]string{"LAB_PAGE": page, "LAB_RENDERED": rendered} {
+		if err := os.Setenv(name, value); err != nil {
+			return nil, fmt.Errorf("set %s: %w", name, err)
+		}
 	}
 	path := C.CString(binary)
 	defer C.free(unsafe.Pointer(path))
@@ -108,21 +127,26 @@ func stop(app *os.Process) error {
 	return nil
 }
 
-func waitForPage(ctx context.Context, app int) error {
+func waitUntil(ctx context.Context, ready func() (bool, error)) error {
 	ctx, cancel := context.WithTimeout(ctx, startLimit)
 	defer cancel()
 	for {
-		processes, err := processesOf(app)
-		if err != nil {
+		done, err := ready()
+		if done || err != nil {
 			return err
 		}
-		if hasPage(processes) {
-			return nil
-		}
 		if err := sleep(ctx, pollTime); err != nil {
-			return fmt.Errorf("no %s process: %w", pageProcess, err)
+			return fmt.Errorf("the view was not drawn: %w", err)
 		}
 	}
+}
+
+func fileExists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func hasPage(processes []Process) bool {

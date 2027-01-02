@@ -7,7 +7,7 @@ import (
 	"github.com/fastschema/qjs"
 )
 
-const quickJSOutOfMemory = "out of memory"
+const quickJSOutOfMemory = "InternalError: out of memory"
 
 type quickJSVM struct {
 	runtime *qjs.Runtime

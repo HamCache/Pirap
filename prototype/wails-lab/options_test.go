@@ -13,9 +13,9 @@ func TestParseOptions(t *testing.T) {
 		want    options
 		wantErr bool
 	}{
-		{"defaults", nil, options{"/", application.MacBackdropTranslucent}, false},
-		{"glass on a page", map[string]string{"LAB_BACKDROP": "glass", "LAB_PAGE": "/?view=flows"}, options{"/?view=flows", application.MacBackdropLiquidGlass}, false},
-		{"solid", map[string]string{"LAB_BACKDROP": "solid"}, options{"/", application.MacBackdropNormal}, false},
+		{"defaults", nil, options{page: "/", backdrop: application.MacBackdropTranslucent}, false},
+		{"glass on a page", map[string]string{"LAB_BACKDROP": "glass", "LAB_PAGE": "/?view=canvas", "LAB_RENDERED": "/tmp/seen"}, options{page: "/?view=canvas", backdrop: application.MacBackdropLiquidGlass, rendered: "/tmp/seen"}, false},
+		{"solid", map[string]string{"LAB_BACKDROP": "solid"}, options{page: "/", backdrop: application.MacBackdropNormal}, false},
 		{"unknown backdrop", map[string]string{"LAB_BACKDROP": "frost"}, options{}, true},
 	}
 	for _, test := range tests {

@@ -1,13 +1,32 @@
 import { memo, useEffect } from "react";
 import { Events } from "@wailsio/runtime";
+import type { View } from "@lab/core/libs/readView";
 
-type RenderedSignalProps = { view: string };
+const DRAWN = {
+  request: '[data-bench="list"] [aria-posinset]',
+  editor: ".monaco-editor .view-line",
+  canvas: "[data-node-id]",
+  assistant: "main",
+} satisfies Record<View, string>;
+
+const report = (view: View) => {
+  Events.Emit("lab:rendered", view).catch((error: unknown) => console.info("No Wails window listens", error));
+};
+
+type RenderedSignalProps = { view: View };
 
 const RenderedSignal = memo(function RenderedSignal({ view }: RenderedSignalProps) {
   useEffect(() => {
-    const elements = document.querySelectorAll("main *").length;
+    let frame = requestAnimationFrame(function look() {
+      if (document.querySelector(DRAWN[view])) {
+        report(view);
 
-    Events.Emit("lab:rendered", { view, elements }).catch((error: unknown) => console.info("No Wails window listens", error));
+        return;
+      }
+      frame = requestAnimationFrame(look);
+    });
+
+    return () => cancelAnimationFrame(frame);
   }, [view]);
 
   return null;

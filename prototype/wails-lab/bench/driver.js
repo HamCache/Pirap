@@ -58,7 +58,9 @@ const runBench = async (scene) => {
 
   const driveList = async () => {
     const list = await waitFor('[data-bench="list"]');
+    const items = Number((await waitFor("[aria-setsize]")).getAttribute("aria-setsize"));
     let scrolled = 0;
+    let asked = 0;
     let top = list.scrollTop;
     let direction = 1;
     let turnedAt = 0;
@@ -73,17 +75,20 @@ const runBench = async (scene) => {
       }
       const speed = 1 + 6 * Math.exp(-(time % SWIPE) / 200);
       const deltaY = direction * speed * step;
+      asked += Math.abs(deltaY);
       if (wheel(list, deltaY, false)) list.scrollBy({ top: deltaY, behavior: "instant" });
     };
 
-    return { onFrame, finish: () => [{ name: "list scroll", distance: scrolled }] };
+    return { onFrame, items, finish: () => [{ name: "list scroll", distance: scrolled, asked }] };
   };
 
   const driveCanvas = async () => {
     const pane = await waitFor(".react-flow__pane");
     await waitFor("[data-node-id]");
     const viewport = await waitFor(".react-flow__viewport");
+    const items = document.querySelectorAll("[data-node-id]").length;
     const moved = { "pan by drag": 0, "pan by wheel": 0, zoom: 0, box: 0 };
+    const asked = { "pan by drag": 0, "pan by wheel": 0, zoom: 0, box: 0 };
 
     const readViewport = () => new DOMMatrixReadOnly(getComputedStyle(viewport).transform);
 
@@ -94,8 +99,9 @@ const runBench = async (scene) => {
       target.dispatchEvent(new MouseEvent(`mouse${kind}`, init));
     };
 
-    const pull = (target, reach, readDistance) => {
+    const pull = (name, target, reach, readDistance) => {
       const start = centerOf(target);
+      asked[name] += Math.hypot(reach.x, reach.y);
       const at = (progress) => ({ x: start.x + reach.x * progress, y: start.y + reach.y * progress });
       send(target, "down", start);
       return {
@@ -116,10 +122,13 @@ const runBench = async (scene) => {
       };
     };
 
-    const panByDrag = (sign) => pull(pane, { x: sign * 300, y: sign * 120 }, measurePan());
+    const panByDrag = (sign) => pull("pan by drag", pane, { x: sign * 300, y: sign * 120 }, measurePan());
 
     const panByWheel = (sign) => ({
-      move: (_, step) => wheel(pane, sign * step, false),
+      move: (_, step) => {
+        asked["pan by wheel"] += step / 2;
+        wheel(pane, sign * step, false);
+      },
       end: measurePan(),
     });
 
@@ -144,9 +153,14 @@ const runBench = async (scene) => {
     let heldBox;
     const box = (sign, index) => {
       if (sign > 0) heldBox = findBox(index >> 1);
-      const before = centerOf(heldBox);
-      return pull(heldBox, { x: sign * 120, y: sign * 60 }, () => {
-        const after = centerOf(heldBox);
+      const onCanvas = () => {
+        const center = centerOf(heldBox);
+        const { e, f } = readViewport();
+        return { x: center.x - e, y: center.y - f };
+      };
+      const before = onCanvas();
+      return pull("box", heldBox, { x: sign * 120, y: sign * 60 }, () => {
+        const after = onCanvas();
         return Math.hypot(after.x - before.x, after.y - before.y);
       });
     };
@@ -175,9 +189,10 @@ const runBench = async (scene) => {
 
     return {
       onFrame,
+      items,
       finish: () => {
         endStroke();
-        return Object.entries(moved).map(([name, distance]) => ({ name: `canvas ${name}`, distance }));
+        return Object.entries(moved).map(([name, distance]) => ({ name: `canvas ${name}`, distance, asked: asked[name] }));
       },
     };
   };
@@ -188,11 +203,11 @@ const runBench = async (scene) => {
   };
 
   try {
-    const { onFrame, finish } = await { list: driveList, canvas: driveCanvas }[scene]();
+    const { onFrame, items, finish } = await { list: driveList, canvas: driveCanvas }[scene]();
     await wait(SETTLE);
     const rest = await record(REST, () => {});
     const drive = await record(DRIVE, onFrame);
-    post({ rest: rest.gaps, gaps: drive.gaps, elapsed: drive.elapsed, motions: finish() });
+    post({ rest: rest.gaps, gaps: drive.gaps, elapsed: drive.elapsed, items, motions: finish() });
   } catch (error) {
     post({ error: String(error) });
   }

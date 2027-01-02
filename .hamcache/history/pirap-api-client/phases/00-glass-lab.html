@@ -476,17 +476,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="try">
   <h2>ลองใช้</h2>
-  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+  <p>รันใน <code>prototype/wails-lab</code> บน macOS ต้องมี Go กับ Bun</p>
+  <ul>
+    <li><code>./bench.sh list</code> และ <code>./bench.sh canvas</code> วัดความลื่น 20 วินาที ใส่ <code>LAB_BACKDROP=glass</code> เพื่อวัดกับ Liquid Glass</li>
+    <li><code>./bench.sh resources</code> วัดหน่วยความจำ เวลา build และดิสก์</li>
+    <li><code>./probe.sh isolation</code> ลองให้หน้าแปลกปลอมติดต่อออกข้างนอก 45 ทาง</li>
+    <li><code>./probe.sh stream</code> ลอง AI SDK กับ server จำลองในเครื่อง</li>
+  </ul>
+  <p>ภาพหน้าต่างจริงเทียบแบบร่าง: <a href="../../../documents/phase-0-look/index.html">ช่วง 0: หน้าต่างจริงเทียบกับแบบร่าง</a></p>
 </section>
 
 <section id="verify">
   <h2>หลักฐาน</h2>
-  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+  <p>สรุป: Wails v3 กับ React ทำได้ครบทุกเรื่องที่แผนต้องใช้บน macOS ส่วนหน้าตา (T3) ยังรอผู้ใช้รับ</p>
+  <table>
+    <thead><tr><th>เรื่อง</th><th>เลือก</th><th>เพราะ</th></tr></thead>
+    <tbody>
+      <tr><td>กระจก</td><td>เบลอเป็นค่าเริ่มต้น และ Liquid Glass ให้เลือกได้</td><td>เห็นสีจากด้านหลังจริงทั้งสองแบบ ต้อง build ด้วย tag <code>private_mac_apis</code> ไม่อย่างนั้น WebKit วาดพื้นทึบ</td></tr>
+      <tr><td>ตัวรัน script</td><td>Sobek ใน process แยก</td><td>เริ่มใน 3 ms ใช้ 11 MB ส่วน QuickJS ใช้ 273 ถึง 342 ms และ 77 MB ทั้งสองตัวถูกหยุดได้เหมือนกัน</td></tr>
+      <tr><td>หน้าแปลกปลอม</td><td>webview ของเราเองวางทับหน้าต่าง</td><td>กันได้ครบ 45 ทาง หน้าต่างที่สองของ Wails กันไม่ได้</td></tr>
+      <tr><td>ช่องเขียนโค้ด</td><td>Monaco 0.58</td><td>เติมคำ <code>pm</code> ได้และพิมพ์ไทยถูก แต่ใช้ราว 316 MB เพดานของหน้านี้จึงเป็น 400 MB (Q963 รอผู้ใช้ยืนยัน)</td></tr>
+      <tr><td>ผืนงาน Flow</td><td>React Flow 13</td><td>60 กล่องลื่นทั้งลาก เลื่อน และซูม</td></tr>
+      <tr><td>AI SDK</td><td>ใช้ได้ ช่วง 8 ส่งข้อความผ่าน <code>stream.go</code> ของ Wails</td><td>กุญแจอยู่ใน Go อย่างเดียว และยกเลิกถึง server ใน 1 ms</td></tr>
+    </tbody>
+  </table>
+  <p>ผู้ตรวจอิสระสามคนพบว่าตัววัดรุ่นแรกผ่านได้แม้หน้าจอพัง จึงแก้ตัววัดให้ตรวจว่าหน้าถูกวาดจริง มีครบ 1,000 แถวและ 60 กล่อง ขยับอย่างน้อยครึ่งหนึ่งของที่สั่ง และไม่ค้างเกิน 250 ms แล้ววัดใหม่ทั้งหมด ผลในตารางการทดสอบเป็นของตัววัดรุ่นหลัง</p>
+  <p>ปัญหาที่รู้อยู่: AppImage เปิดไม่ได้บน Ubuntu 24.04 ให้ใช้ไฟล์ <code>.deb</code> ส่วนหน้าแปลกปลอมกับการทดลอง AI SDK ยังไม่ได้ลองบน Windows และ Linux</p>
 </section>
 
 <section id="next">
   <h2>ส่งมอบและขั้นต่อไป</h2>
-  <p class="empty-note">ยังว่าง · จะมีในขั้นส่งมอบ</p>
+  <ul>
+    <li>ผู้ใช้ดูภาพแล้วบอกว่ารับหรือไม่ (T3)</li>
+    <li>ช่วง 1: ใช้ tag <code>private_mac_apis</code>, ใส่ AppArmor profile ในไฟล์ <code>.deb</code>, ให้ CI รอสัญญาณว่าหน้าถูกวาดแล้ว และตรวจความต่างสีของแถวที่เลือกด้วย</li>
+    <li>ช่วง 2: สร้าง webview กันหน้าแปลกปลอมของ Windows กับ Linux, ปิดเมนูคลิกขวาของมันและลองทางนั้นใน probe, ใช้โฟลเดอร์ cache ของแอปแทนโฟลเดอร์ชั่วคราวร่วม, ให้ policy ของหน้าเป็นชั้นบังคับ</li>
+    <li>ช่วง 8: รายการ path ที่อนุญาตต่อผู้ให้บริการ, จำกัดขนาดคำตอบ เวลาที่เงียบ และจำนวนคำขอพร้อมกัน, รับคำสั่งหยุดที่มาถึงก่อนคำสั่งเริ่ม</li>
+    <li>ก่อนออกรุ่น: ตรึงรุ่นและตรวจ SHA-256 ของเครื่องมือสร้าง AppImage ที่ Wails ดาวน์โหลด</li>
+  </ul>
 </section>
 
 <section id="context">

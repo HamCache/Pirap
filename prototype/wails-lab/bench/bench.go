@@ -19,6 +19,8 @@ const (
 	LateShareLimit  = 0.05
 	FrameShareFloor = 0.8
 	MotionFloor     = Pixels(200)
+	MotionShare     = 0.5
+	FreezeLimit     = 250 * time.Millisecond
 
 	MemoryLimit       = 300 * Megabyte
 	EditorMemoryLimit = 400 * Megabyte
@@ -44,16 +46,17 @@ func (p Pixels) String() string {
 }
 
 type Scene struct {
-	Name string
-	Page string
+	Name  string
+	Page  string
+	Items int
 }
 
 func ParseScene(name string) (Scene, error) {
 	switch name {
 	case "list":
-		return Scene{Name: name, Page: "/?view=request"}, nil
+		return Scene{Name: name, Page: "/?view=request", Items: 1000}, nil
 	case "canvas":
-		return Scene{Name: name, Page: "/?view=canvas"}, nil
+		return Scene{Name: name, Page: "/?view=canvas", Items: 60}, nil
 	default:
 		return Scene{}, fmt.Errorf("scene %q: want list or canvas", name)
 	}
@@ -66,15 +69,23 @@ func (s Scene) Script() string {
 	return fmt.Sprintf("{%s\nrunBench(%q);}", driver, s.Name)
 }
 
+// Motion is how far one thing moved on the screen, and how far the driver asked it to move.
+// Asked is zero when the page decides the distance, as for zoom.
 type Motion struct {
 	Name     string
 	Distance Pixels
+	Asked    Pixels
+}
+
+func (m Motion) floor() Pixels {
+	return max(MotionFloor, m.Asked*MotionShare)
 }
 
 type Run struct {
 	Rest    []time.Duration
 	Gaps    []time.Duration
 	Elapsed time.Duration
+	Items   int
 	Motions []Motion
 }
 
@@ -83,9 +94,11 @@ func ParseReport(message []byte) (Run, error) {
 		Rest    []float64 `json:"rest"`
 		Gaps    []float64 `json:"gaps"`
 		Elapsed float64   `json:"elapsed"`
+		Items   int       `json:"items"`
 		Motions []struct {
 			Name     string  `json:"name"`
 			Distance float64 `json:"distance"`
+			Asked    float64 `json:"asked"`
 		} `json:"motions"`
 		Error string `json:"error"`
 	}
@@ -101,9 +114,10 @@ func ParseReport(message []byte) (Run, error) {
 		Rest:    milliseconds(report.Rest),
 		Gaps:    milliseconds(report.Gaps),
 		Elapsed: millisecond(report.Elapsed),
+		Items:   report.Items,
 	}
 	for _, motion := range report.Motions {
-		run.Motions = append(run.Motions, Motion{Name: motion.Name, Distance: Pixels(motion.Distance)})
+		run.Motions = append(run.Motions, Motion{Name: motion.Name, Distance: Pixels(motion.Distance), Asked: Pixels(motion.Asked)})
 	}
 	return run, nil
 }
@@ -177,6 +191,9 @@ var measureMemory = func(context.Context, string, string) ([]Process, error) {
 	return nil, ErrMemoryNotMeasured
 }
 
+// BlankPage draws nothing. Every other page is measured only after the lab says that its view is drawn.
+const BlankPage = "about:blank"
+
 func MeasureMemory(ctx context.Context, binary, page string) ([]Process, error) {
 	return measureMemory(ctx, binary, page)
 }
@@ -239,7 +256,7 @@ func (v Verdict) Outcome() Outcome {
 	return outcome
 }
 
-func JudgeSmoothness(run Run) Verdict {
+func JudgeSmoothness(run Run, items int) Verdict {
 	period := run.RestPeriod()
 	late := lateAfter(period)
 	lateFrames := 0
@@ -256,7 +273,15 @@ func JudgeSmoothness(run Run) Verdict {
 	frameShare := share(float64(len(run.Gaps)), expected)
 	gap := Percentile(run.Gaps, 0.95)
 
+	longest := Percentile(run.Gaps, 1)
+
 	checks := []Check{
+		{
+			Name:    "items on the page",
+			Value:   fmt.Sprint(run.Items),
+			Limit:   fmt.Sprintf("exactly %d", items),
+			Outcome: outcomeOf(run.Items == items, NotMeasured),
+		},
 		{
 			Name:    "frames that arrived",
 			Value:   fmt.Sprintf("%d of %.0f, %.1f%%", len(run.Gaps), expected, frameShare*100),
@@ -275,6 +300,12 @@ func JudgeSmoothness(run Run) Verdict {
 			Limit:   fmt.Sprintf("at most %.0f%%", LateShareLimit*100),
 			Outcome: outcomeOf(lateShare <= LateShareLimit, OverLimit),
 		},
+		{
+			Name:    "longest time between frames",
+			Value:   formatMilliseconds(longest),
+			Limit:   "at most " + formatMilliseconds(FreezeLimit),
+			Outcome: outcomeOf(longest <= FreezeLimit, OverLimit),
+		},
 	}
 	if len(run.Motions) == 0 {
 		checks = append(checks, Check{Name: "movement", Value: "none reported", Limit: "at least " + MotionFloor.String(), Outcome: NotMeasured})
@@ -283,8 +314,8 @@ func JudgeSmoothness(run Run) Verdict {
 		checks = append(checks, Check{
 			Name:    "movement, " + motion.Name,
 			Value:   motion.Distance.String(),
-			Limit:   "at least " + MotionFloor.String(),
-			Outcome: outcomeOf(motion.Distance >= MotionFloor, NotMeasured),
+			Limit:   "at least " + motion.floor().String(),
+			Outcome: outcomeOf(motion.Distance >= motion.floor(), NotMeasured),
 		})
 	}
 	return Verdict{Checks: checks}

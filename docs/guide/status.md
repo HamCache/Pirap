@@ -1,6 +1,6 @@
 ---
 title: Status
-description: Pirap is in planning and no phase has started. This page lists the phases, what each one brings, and the version it ends in.
+description: Phase 0, a throwaway trial, is done and phase 1 is next. This page lists the phases, what each one brings, and the version it ends in.
 faq:
   - q: Is there a release date for the first version?
     a: No. A phase starts when every test of the phase before it passes on macOS, so the phases have an order but no dates.
@@ -14,13 +14,13 @@ faq:
 
 # Status
 
-Pirap is in planning. **No phase has started and there is nothing to download.**
+**Phase 0, a throwaway trial, is done. Phase 1 is next, and there is nothing to download yet.**
 
 An earlier version in Rust was dropped in January 2027, because it used too much of the computer to build. Pirap starts again from phase 0 in Go, with [Wails](https://wails.io/), React and TypeScript.
 
 | Phase | What it brings | Version | State |
 | --- | --- | --- | --- |
-| 0 | A throwaway trial of the glass window, the script editor and the flow canvas, on macOS, with a build for Windows and Linux, which also measures memory, disk and build time | None | Not started |
+| 0 | A throwaway trial of the glass window, the script editor and the flow canvas, on macOS, with a build for Windows and Linux, which also measures memory, disk and build time | None | Done |
 | 1 | [Workspace files](./workspace), [git branches and drafts](./git), [commits](./commit), [environments](./environments), [secrets](./secrets), [settings](./settings) and the core of [History](./history) | `0.1.0` | Not started |
 | 2 | [Requests](./requests) over HTTP and GraphQL, and [`pm` scripts](./scripts) with the vault, packages and the visualizer | `0.2.0` | Not started |
 | 3 | [Import and export](./import-export), [SSE, WebSocket and webhooks](./realtime), gRPC, Kafka and a terminal tab | `0.3.0` | Not started |

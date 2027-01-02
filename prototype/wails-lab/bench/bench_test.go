@@ -18,7 +18,8 @@ func smoothRun() Run {
 		Rest:    repeat(sixtyHertz, 120),
 		Gaps:    repeat(sixtyHertz, 1200),
 		Elapsed: 20 * time.Second,
-		Motions: []Motion{{Name: "scroll", Distance: 40_000}},
+		Items:   1000,
+		Motions: []Motion{{Name: "scroll", Distance: 40_000, Asked: 50_000}},
 	}
 }
 
@@ -43,13 +44,18 @@ func TestJudgeSmoothness(t *testing.T) {
 		{"no frames at rest", func(r *Run) { r.Rest = nil }, NotMeasured},
 		{"page did not move", func(r *Run) { r.Motions = []Motion{{Name: "scroll"}} }, NotMeasured},
 		{"one of two things did not move", func(r *Run) { r.Motions = append(r.Motions, Motion{Name: "box", Distance: MotionFloor - 1}) }, NotMeasured},
+		{"less than half of the movement asked for", func(r *Run) { r.Motions[0].Distance = 24_999 }, NotMeasured},
+		{"half of the movement asked for", func(r *Run) { r.Motions[0].Distance = 25_000 }, Passed},
+		{"fewer items than asked for", func(r *Run) { r.Items = 999 }, NotMeasured},
+		{"one gap at the limit", func(r *Run) { r.Gaps[7] = FreezeLimit }, Passed},
+		{"one freeze", func(r *Run) { r.Gaps[7] = FreezeLimit + time.Microsecond }, OverLimit},
 		{"no movement reported", func(r *Run) { r.Motions = nil }, NotMeasured},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			run := smoothRun()
 			test.change(&run)
-			verdict := JudgeSmoothness(run)
+			verdict := JudgeSmoothness(run, 1000)
 			if verdict.Outcome() != test.want {
 				t.Errorf("outcome = %q, want %q, checks:\n%v", verdict.Outcome(), test.want, verdict.Checks)
 			}
@@ -147,14 +153,15 @@ func TestPercentile(t *testing.T) {
 }
 
 func TestParseReport(t *testing.T) {
-	run, err := ParseReport([]byte(`{"rest":[16.5],"gaps":[17,33.25],"elapsed":20000,"motions":[{"name":"scroll","distance":12.5}]}`))
+	run, err := ParseReport([]byte(`{"rest":[16.5],"gaps":[17,33.25],"elapsed":20000,"items":60,"motions":[{"name":"scroll","distance":12.5,"asked":14}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(run.Rest, []time.Duration{16500 * time.Microsecond}) ||
 		!slices.Equal(run.Gaps, []time.Duration{17 * time.Millisecond, 33250 * time.Microsecond}) ||
 		run.Elapsed != 20*time.Second ||
-		!slices.Equal(run.Motions, []Motion{{"scroll", 12.5}}) {
+		!slices.Equal(run.Motions, []Motion{{"scroll", 12.5, 14}}) ||
+		run.Items != 60 {
 		t.Errorf("run = %+v", run)
 	}
 

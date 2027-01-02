@@ -28,7 +28,13 @@ func run() error {
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	app.Event.On("lab:rendered", func(event *application.CustomEvent) {
-		slog.Info("rendered", "page", event.Data)
+		slog.Info("rendered", "view", event.Data)
+		if options.rendered == "" {
+			return
+		}
+		if err := os.WriteFile(options.rendered, fmt.Append(nil, event.Data), 0o600); err != nil {
+			slog.Error("report the drawn view", "error", err)
+		}
 	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:          "Pirap Lab",

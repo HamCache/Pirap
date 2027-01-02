@@ -67,7 +67,7 @@ func execute(machine vm, task request) outcome {
 	switch {
 	case !time.Now().Before(deadline):
 		return outcome{Output: output, Stop: TimeReached}
-	case task.Engine == QuickJS && strings.Contains(output.Error, quickJSOutOfMemory):
+	case task.Engine == QuickJS && strings.HasPrefix(output.Error, quickJSOutOfMemory):
 		return outcome{Output: output, Stop: MemoryReached}
 	default:
 		return outcome{Output: output, Stop: NotStopped}
