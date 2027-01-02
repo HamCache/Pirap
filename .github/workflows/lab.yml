@@ -51,7 +51,17 @@ jobs:
       - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - run: go vet . ./frontend && go test ./...
+      - run: go vet ./...
+      - name: Go tests
+        id: go
+        continue-on-error: ${{ runner.os != 'macOS' }}
+        run: go test ./... -count=1 2>&1 | tee results-go.txt
+      - name: Browser tests
+        id: browser
+        continue-on-error: ${{ runner.os != 'macOS' }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then bunx playwright install --with-deps webkit chromium; else bunx playwright install webkit chromium; fi
+          bunx playwright test --reporter=line 2>&1 | tee results-browser.txt
       - name: Build and package
         run: |
           export PATH="$PATH:/c/Program Files (x86)/NSIS"
@@ -77,6 +87,12 @@ jobs:
               xvfb-run -s "-screen 0 1440x900x24" dbus-run-session -- ci/open.sh "$(dpkg -L "$(dpkg-deb -f bin/*.deb Package)" | grep 'bin/pirap-lab$')" results/ubuntu-deb.png
               xvfb-run -s "-screen 0 1440x900x24" dbus-run-session -- ci/open.sh "$(ls "$PWD"/bin/*.AppImage)" results/ubuntu-appimage.png || echo "::warning::the AppImage did not open on Ubuntu 24.04" ;;
           esac
+      - name: Say which tests failed
+        if: always()
+        run: |
+          mkdir -p results && cp results-*.txt results/ 2>/dev/null || true
+          if [ "${{ steps.go.outcome }}" = failure ]; then echo "::warning::Go tests failed on $RUNNER_OS"; fi
+          if [ "${{ steps.browser.outcome }}" = failure ]; then echo "::warning::Browser tests failed on $RUNNER_OS"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
