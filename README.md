@@ -11,7 +11,7 @@
 Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in Rust. It stores everything as files in a folder you choose and follows your git branch.
 
 > [!NOTE]
-> Version 0.2.0 is the second of seven steps to 1.0. It sends HTTP and GraphQL requests, runs `pm` scripts, and manages environments, secrets and history. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
+> Version 0.2.0 is the second of nine steps to 1.0.0. It sends HTTP and GraphQL requests, runs `pm` scripts, and manages environments, secrets and history. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">

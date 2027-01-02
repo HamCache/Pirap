@@ -33,9 +33,13 @@ You turn permissions on or off for each workspace. A workspace you have not allo
 
 | Tool | At first |
 | --- | --- |
-| `list_workspaces`, `list_requests`, `get_request`, `get_history` | On |
-| `send_request`, `run_flow`, `run_nft` | On |
-| `save_request`, `import_file`, `run_load_test`, `delete_item` | Off |
+| **Read:** `list_workspaces`, `list_items`, `get_item`, `search`, `get_format`, `check_item`, `preview_request`, `get_run`, `get_history`, `get_changes`, `get_git`, `get_mock_log`, `export_file` | On |
+| **Send:** `send_request`, `send_message`, `load_schema`, `get_token`, `run_flow`, `run_nft`, `stop_run`, `start_mock`, `stop_mock`, `reset_mock` | On |
+| **Edit:** `save_item`, `move_item`, `import_file`, `refresh_mock`, `undo_change` | Off |
+| **Load test:** `run_load_test`, `control_load_test` | Off |
+| **Delete:** `delete_item` | Off |
+
+The tools work while the app is closed. While it is open, you see each step and each changed file as it happens, and you can stop a run.
 
 ## What an AI cannot do
 
@@ -45,6 +49,8 @@ You turn permissions on or off for each workspace. A workspace you have not allo
 - Attach a file from your computer, or remove a secret label.
 - Save a value that Pirap recognises as a credential to a YAML file. Pirap [moves it to a secret variable](#when-an-ai-edits-a-request) or refuses the save, and tells the AI.
 - Change its own permissions or approve anything.
+- Stage, commit or switch branch. It can read the branch, the changed files and their lines.
+- Stop a run that you started, or drop your unsaved edits.
 
 When an edit or a send waits for your approval, the MCP icon in the side menu shows how many are waiting. You see the number from every screen. Open **Waiting for you** in the MCP menu to look at each one and decide.
 

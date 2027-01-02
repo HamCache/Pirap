@@ -721,7 +721,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <ul>
     <li>เริ่มสร้างเมื่อช่วง 6 ผ่านครบทุกข้อ และคุณสั่ง</li>
     <li>ก่อนเริ่ม: ดูร่างหน้าจอ ตอบเรื่องที่รออยู่ใน การตัดสินใจ และถาม Anthropic เรื่องการเปิด Claude Code ในแผง</li>
-    <li>ถ้า Anthropic ตอบว่าไม่ได้: ตัด Claude ออกจากแผง คงแผงไว้ให้ AI ที่ใช้ ACP และใช้ Claude จากข้างนอกผ่าน MCP ของช่วง 6</li>
+    <li>ถ้า Anthropic ตอบว่าไม่ได้: ช่วงนี้ออกโดยไม่มีแผง ใช้ Claude จากข้างนอกผ่าน MCP ของช่วง 6 และแผงรอจนมี Provider ที่ทดสอบได้ ตาม Q426</li>
     <li>ไว้รุ่นถัดไป: เก็บบทสนทนาข้ามการปิดแอป, หลายบทสนทนาพร้อมกัน, แนบรูป, โมเดลที่รันในเครื่อง และแผงในหน้าต่างแยก</li>
   </ul>
 </section>
@@ -776,7 +776,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>cargo test -p pirap-ui --test assistant</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง ai ทั้ง 13 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 ดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด และใช้ VoiceOver หนึ่งรอบ</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น ข้อความที่ทยอยมาถูกอ่านเป็นประโยค ไม่แย่ง focus และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>แผงไม่ทำให้แอปช้า</td><td>performance</td><td><code>./tasks/perf.sh</code> เพิ่มแถว: ข้อความทยอยมา 200 ชิ้นต่อวินาที, บทสนทนา 500 ขั้น และแผงเปิดว่าง</td><td>เฟรมไม่เกิน 16.7 ms, CPU ตอนว่างไม่เกิน 1%, หน่วยความจำของบทสนทนาไม่เกิน 50 MB และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัยของ MCP กับ process, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T12" data-status="todo"><td>T12</td><td>ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic</td><td>review</td><td>ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น</td><td>มีคำตอบเป็นลายลักษณ์อักษรว่าได้ หรือเปลี่ยน Done check เป็นแบบใช้จากข้างนอกตาม Q426 และรุ่นที่ออกไม่มี Claude ในแผง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic</td><td>review</td><td>ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น</td><td>มีคำตอบเป็นลายลักษณ์อักษรว่าได้ หรือเปลี่ยน Done check เป็นแบบใช้จากข้างนอกตาม Q426 และรุ่นที่ออกยังไม่มีแผง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T13" data-status="todo"><td>T13</td><td>รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.8.0</code> แล้ว <code>1.0.0</code>, <code>./tasks/package-dmg.sh</code> แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้</td><td>คำสั่ง exit 0, แอปเปิดได้, แผง AI หา Claude Code ที่ติดตั้งทีหลังเจอ และไม่มีหน้าใดมี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>

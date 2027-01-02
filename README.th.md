@@ -11,7 +11,7 @@
 พิราบเป็นแอปเรียก API บน macOS เขียนด้วย Rust เก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์ที่คุณเลือก และเปลี่ยนหน้าจอตาม git branch
 
 > [!NOTE]
-> รุ่น 0.2.0 เป็นก้าวที่สองจากเจ็ดก้าวไปถึง 1.0 ส่ง request แบบ HTTP และ GraphQL รัน `pm` script และจัดการ Environment ค่าลับ และ History ได้ ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
+> รุ่น 0.2.0 เป็นก้าวที่สองจากเก้าก้าวไปถึง 1.0.0 ส่ง request แบบ HTTP และ GraphQL รัน `pm` script และจัดการ Environment ค่าลับ และ History ได้ ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
