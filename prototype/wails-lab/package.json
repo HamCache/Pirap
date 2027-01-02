@@ -1,0 +1,36 @@
+{
+  "name": "pirap-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "bun run build && playwright test"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.129",
+    "@ai-sdk/react": "^4.0.219",
+    "@base-ui/react": "^1.10.0",
+    "@tanstack/react-virtual": "^3.15.7",
+    "@wailsio/runtime": "3.2.0",
+    "@xyflow/react": "^13.1.0",
+    "ai": "^7.1.23",
+    "monaco-editor": "^0.58.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "overrides": {
+    "dompurify": "^3.5.0"
+  }
+}

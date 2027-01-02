@@ -1,0 +1,17 @@
+{
+	"fixed": {
+		"file_version": "0.1.0",
+		"product_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"FileVersion": "0.1.0",
+			"ProductVersion": "0.1.0",
+			"CompanyName": "HamCache",
+			"FileDescription": "A pirap-lab application",
+			"LegalCopyright": "© 2027, HamCache",
+			"ProductName": "Pirap Lab",
+			"Comments": "This is a comment"
+		}
+	}
+}
