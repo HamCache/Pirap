@@ -10,6 +10,11 @@ const open = async (page: Page, theme: (typeof THEMES)[number]) => {
   await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
 };
 
+const askForTransparency = async (page: Page, value: "reduce" | "no-preference") => {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value }] });
+};
+
 const contrastOnPixels = async (page: Page, text: Locator) => {
   const { color, opacity } = await text.evaluate((element) => {
     let opacity = 1;
@@ -102,19 +107,34 @@ for (const theme of THEMES) {
   }
 }
 
-test("the desktop shows through the glass and not through the panel", async ({ page }) => {
+const pictureOver = async (page: Page, desktop: (typeof DESKTOPS)[number], area: Locator) => {
+  await page.evaluate((desktop) => document.body.style.setProperty("background", desktop), desktop);
+
+  return (await area.screenshot()).toString("base64");
+};
+
+const glassAreas = (page: Page) => [page.getByRole("banner"), page.getByRole("navigation"), page.getByRole("complementary")];
+
+test("the desktop shows through the glass and not through the panel", async ({ page, browserName }) => {
+  if (browserName === "chromium") await askForTransparency(page, "no-preference");
   await open(page, "light");
-  const over = async (desktop: (typeof DESKTOPS)[number], area: Locator) => {
-    await page.evaluate((desktop) => document.body.style.setProperty("background", desktop), desktop);
 
-    return (await area.screenshot()).toString("base64");
-  };
-
-  for (const area of [page.getByRole("banner"), page.getByRole("navigation"), page.getByRole("complementary")]) {
-    const white = await over("white", area);
-    await expect.poll(() => over("black", area)).not.toBe(white);
+  for (const area of glassAreas(page)) {
+    const white = await pictureOver(page, "white", area);
+    await expect.poll(() => pictureOver(page, "black", area)).not.toBe(white);
   }
 
   const panel = page.getByRole("main");
-  expect(await over("black", panel)).toBe(await over("white", panel));
+  expect(await pictureOver(page, "black", panel)).toBe(await pictureOver(page, "white", panel));
+});
+
+test("the glass is solid when the system asks for less transparency", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright can set this only through CDP");
+  await askForTransparency(page, "reduce");
+  await open(page, "light");
+
+  for (const area of [page.getByRole("navigation"), page.getByRole("complementary")]) {
+    const white = await pictureOver(page, "white", area);
+    expect(await pictureOver(page, "black", area)).toBe(white);
+  }
 });
