@@ -347,10 +347,10 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="done" data-stage="maintain" data-playbook="feature" data-updated="2026-12-31" data-handoff="2026-12-31-1612-phase-1-second-review.md">
+<header data-status="done" data-stage="maintain" data-playbook="feature" data-updated="2027-01-02" data-handoff="2026-12-31-1612-phase-1-second-review.md">
   <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
   <h1>ช่วง 1: Workspace, git และ Environment</h1>
-  <p class="meta"><span class="badge done">เสร็จ</span> feature · 2026-12-31</p>
+  <p class="meta"><span class="badge done">เสร็จ</span> feature · 2027-01-02</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="../plan.html">แผนหลัก</a>
     <p>แบ่งเป็น 7 phase</p>
@@ -371,7 +371,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a href="#tests">การทดสอบ</a>
     </details>
     </div>
-    <a class="doc" href="02-request.html"><span class="no doing">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · กำลังทำ</span></span></a>
+    <a class="doc" href="02-request.html"><span class="no done">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
@@ -401,6 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <li>แผง branch มีปุ่มสลับไป branch ที่เลือก แทนกล่องคัดลอกคำสั่ง <code>git switch</code> พิราบสั่ง <code>git switch</code> ให้เมื่อกด ไม่บังคับสลับและไม่ทิ้งงานที่ยังไม่ commit <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui/src/screens/branches.rs</code> <code>crates/store/src/git/changes</code> <code>CLAUDE.md</code></span></li>
     <li>แอปเริ่มด้วยธีมสว่างเสมอ ไม่ตาม macOS ผู้ใช้ยังเลือกตามระบบหรือมืดได้ในหน้าตั้งค่า คำสั่งนี้แทนส่วน "ธีมเริ่มตามระบบ" ใน Q1 ของหน้านี้ <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/domain/src/settings.rs</code></span></li>
     <li>ผู้ใช้ลองแอปที่ build จาก a225ee8 แล้วรับหน้าตาตาม T5: "ปรับแอ๊ปเราให้ Default เป็น Theme สว่างนะ นอกนั้นโอเคละ ลุยให้จบ phase1 เลยครับ" <span class="who">ผู้ใช้</span> <span class="touches"><code>crates/ui</code></span></li>
+    <li>ข้อเล็กที่ยังไม่แก้ของช่วง 1 ให้ลองซ้ำแล้วแก้เป็น v0.2.2 หลัง feat/git-discard merge เริ่มจากข้อที่อาจทำข้อมูลหาย <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/store/src/git/changes</code> <code>packages/ui/src/desk</code> <code>packages/ui/src/screens/git</code></span></li>
   </ul>
   <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
   <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
