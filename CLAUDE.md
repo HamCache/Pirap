@@ -28,6 +28,7 @@ Code will go in `packages/`, `e2e/` and `build/`, as `.hamcache/memory/folder-st
 ## Rules
 
 - The owner chose Go, Wails v3, React, TypeScript, Base UI with Tailwind CSS, Monaco, Sobek, AI SDK, golangci-lint, oxlint and oxfmt. Every other tool is a proposal until the owner picks it.
+- JavaScript packages: Bun only, each at the newest version that passes the npm audit. `./tasks/packages-check.sh` checks it.
 - Hexagonal Architecture: `packages/domain` must not call UI, network or file code, `packages/application` must not depend on an adapter, and the UI reaches Go only through Wails services.
 - A page that Pirap did not write never goes in an iframe of the main window: Wails lets an embedded iframe reach the bound Go methods.
 - Every release is built for macOS, Windows and Linux. Gates must pass on macOS. On Windows and Linux, CI builds, installs, opens and tests the app; a failed build blocks the release, and a failed test goes on the Install page as a known problem. Nobody tries those two by hand, so they rely on the community. Code for one system goes in an adapter, and a file name, path or key that works on only one of them is a bug.
