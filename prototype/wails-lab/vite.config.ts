@@ -5,9 +5,11 @@ import { defineConfig } from "vite";
 
 const root = resolve(import.meta.dirname, "frontend");
 
+const port = Number(process.env["PORT_LAB"] ?? 9310);
+
 export default defineConfig({
   root,
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@lab": resolve(root, "src") } },
-  preview: { host: "127.0.0.1", port: 9310, strictPort: true },
+  preview: { host: "127.0.0.1", port, strictPort: true },
 });

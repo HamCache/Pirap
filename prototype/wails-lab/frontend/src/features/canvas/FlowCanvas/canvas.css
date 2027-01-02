@@ -1,0 +1,60 @@
+.react-flow {
+  --xy-background-color: var(--sunk);
+  --xy-background-pattern-color: color-mix(in srgb, var(--muted) 35%, transparent);
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-width: 1.8;
+  --xy-edge-stroke-selected: var(--accent);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-connectionline-stroke-width: 1.8;
+  --xy-edge-label-background-color: var(--sunk);
+  --xy-edge-label-color: var(--ink);
+  --xy-handle-background-color: var(--muted);
+  --xy-handle-border-color: var(--panel);
+  --xy-minimap-background-color: var(--panel);
+  --xy-minimap-mask-background-color: color-mix(in srgb, var(--sunk) 65%, transparent);
+  --xy-minimap-mask-stroke-color: var(--accent);
+  --xy-minimap-node-background-color: var(--muted);
+  --xy-attribution-background-color: transparent;
+}
+
+.react-flow__handle {
+  inline-size: 9px;
+  block-size: 9px;
+}
+
+.react-flow__attribution a {
+  color: var(--muted);
+}
+
+.react-flow__minimap {
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.canvas-icon {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.canvas-icon-globe {
+  --icon: url("./icons/globe.svg");
+}
+
+.canvas-icon-branch {
+  --icon: url("./icons/branch.svg");
+}
+
+.canvas-icon-clock {
+  --icon: url("./icons/clock.svg");
+}
+
+.canvas-icon-stop {
+  --icon: url("./icons/stop.svg");
+}
+
+.canvas-icon-repeat {
+  --icon: url("./icons/repeat.svg");
+}
