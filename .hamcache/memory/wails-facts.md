@@ -24,6 +24,7 @@ type: reference
 - Monaco: import `suggestController.js` by itself. `getJavaScriptWorker()` rejects until the language is loaded, so try again. The view takes about 316 MB.
 - React Flow: set `nodeDragThreshold={0}` and keep its attribution.
 - AI: use Wails `stream.go`, not events. Give the AI SDK a model object, never a string. Go removes the key from the answer, its headers and its errors, also when two pieces share it.
+- In a build script, turn an absolute path into a URL with `pathToFileURL` before `import()`. On Windows `import("D:\...")` fails.
 
 **Measuring**
 - A sleeping display hides about 150 MB. Measure with `caffeinate -d -u`.

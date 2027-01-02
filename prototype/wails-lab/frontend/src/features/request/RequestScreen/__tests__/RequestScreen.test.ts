@@ -111,7 +111,8 @@ test("the desktop shows through the glass and not through the panel", async ({ p
   };
 
   for (const area of [page.getByRole("banner"), page.getByRole("navigation"), page.getByRole("complementary")]) {
-    expect(await over("black", area)).not.toBe(await over("white", area));
+    const white = await over("white", area);
+    await expect.poll(() => over("black", area)).not.toBe(white);
   }
 
   const panel = page.getByRole("main");

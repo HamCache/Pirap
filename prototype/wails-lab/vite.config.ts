@@ -1,6 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 
@@ -17,7 +18,7 @@ const dropBrowserTypes = (): Plugin => ({
   load: {
     filter: { id: /features\/typescript\/lib\/lib\.js$/ },
     handler: async (id) => {
-      const { libFileMap }: { libFileMap: Record<string, string> } = await import(id);
+      const { libFileMap }: { libFileMap: Record<string, string> } = await import(pathToFileURL(id).href);
       const kept = Object.entries(libFileMap)
         .filter(([name]) => !BROWSER_TYPES.test(name))
         .map(([name, types]) => [name, types.replace(DOC_COMMENTS, "")]);
