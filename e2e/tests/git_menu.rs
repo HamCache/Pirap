@@ -393,6 +393,7 @@ fn a_stop_that_comes_after_the_commit_tells_that_it_was_made(cx: &mut TestAppCon
     let work = WorkInBackground::start(app.cx);
     let process = start_a_commit_with_a_long_hook(&repository, &mut app);
     send_at_once(&mut app, Command::LeaveApp);
+    wait_for_an_end(&mut app, "leave-anyway");
     send_at_once(&mut app, Command::LeaveAnyway);
     wait_for_an_end(&mut app, "toast");
     drop(work);
